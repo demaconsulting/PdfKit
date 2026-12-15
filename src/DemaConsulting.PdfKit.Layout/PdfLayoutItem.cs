@@ -18,7 +18,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     </para>
 ///     <para>
 ///         <see cref="DisplayBounds"/> are in display space: points, origin at the top-left corner of the page as
-///         shown, y down, the same space as <see cref="PdfLayoutPage.Width"/> and <see cref="PdfLayoutPage.Height"/>
+///         shown, y down, the same space as <see cref="PdfLayoutPage.DisplayWidth"/> and <see cref="PdfLayoutPage.DisplayHeight"/>
 ///         and as the bounds of the page's decorations. On a page taken from the tagged structure (see
 ///         <see cref="PdfLayoutPage.Source"/>), <see cref="StructureType"/>, <see cref="HeadingLevel"/>, and
 ///         <see cref="StructureElement"/> describe the structure element the item comes from; on a page analyzed by

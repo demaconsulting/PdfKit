@@ -10,7 +10,7 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         The location lets a caller go from what the interpreter reported (a glyph, a path, an image) back to the
 ///         operation that produced it, for example to remove or recolor it: for a page scope,
-///         <see cref="OperationIndex"/> is an index into the list <see cref="PdfPage.GetContentOperations()"/> returns,
+///         <see cref="OperationIndex"/> is an index into the list <see cref="PdfPage.GetContentOperations(long?)"/> returns,
 ///         so the operation can be edited and stored with
 ///         <see cref="PdfPage.SetContent(IEnumerable{PdfContentOperation})"/>. Inside a form or a Type 3 glyph the
 ///         index is into that stream's operations, and <see cref="Scope"/> says which operation drew the form.

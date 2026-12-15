@@ -34,7 +34,7 @@ public partial class PdfKitLayoutTests
         Assert.Equal(
             [PdfLayoutRegionKind.Table, PdfLayoutRegionKind.Table, PdfLayoutRegionKind.List],
             geometric.Regions.Select(region => region.Kind).Order());
-        Assert.All(geometric.Regions, region => Assert.Equal(PdfLayoutRegionSource.Geometric, region.Source));
+        Assert.All(geometric.Regions, region => Assert.Equal(PdfLayoutSource.Geometry, region.Source));
         Assert.All(geometric.Regions, region => Assert.InRange(region.Confidence, 0.3, 0.95));
         Assert.Equal(geometric.Regions.OrderBy(region => region.FirstItemIndex), geometric.Regions);
     }
@@ -87,7 +87,7 @@ public partial class PdfKitLayoutTests
         {
             Assert.Equal(PdfLayoutSource.Structure, page.Source);
             var tagged = Assert.IsType<PdfLayoutTable>(Assert.Single(page.Regions));
-            Assert.Equal((PdfLayoutRegionSource.Tagged, 1.0), (tagged.Source, tagged.Confidence));
+            Assert.Equal((PdfLayoutSource.Structure, 1.0), (tagged.Source, tagged.Confidence));
             Assert.NotNull(tagged.StructureElement);
             Assert.Equal(9, tagged.ContentItems.Count);
         }
@@ -96,7 +96,7 @@ public partial class PdfKitLayoutTests
         Assert.Empty(onlyGeometric.Regions);
         Assert.Equal(PdfLayoutSource.Geometry, forced.Source);
         var detected = Assert.IsType<PdfLayoutTable>(Assert.Single(forced.Regions));
-        Assert.Equal((PdfLayoutRegionSource.Geometric, 3, 3), (detected.Source, detected.RowCount, detected.ColumnCount));
+        Assert.Equal((PdfLayoutSource.Geometry, 3, 3), (detected.Source, detected.RowCount, detected.ColumnCount));
         Assert.Equal("r1c2", detected.Rows[1].Cells[2].Text);
     }
 

@@ -44,7 +44,7 @@ public sealed class PdfTextMarkupAnnotation : PdfAnnotation
     ///     exactly. Letters drawn by annotation appearances (<see cref="PdfLetter.SourceAnnotation"/>) are not part of
     ///     the page's own text and are left out.
     /// </remarks>
-    /// <param name="text">The text of the annotation's page (<see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>); must not be null.</param>
+    /// <param name="text">The text of the annotation's page (<see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>); must not be null.</param>
     /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
     /// <returns>The marked letters; empty when none.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>

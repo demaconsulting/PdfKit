@@ -43,17 +43,17 @@ public class PdfTextNormalizationTests
 
         // Assert: the text is unchanged; one private use glyph, on the second letter
         Assert.Equal(Ligature + Bullet + Decomposed, text.Text);
-        Assert.Equal(1, text.PrivateUseCount);
+        Assert.Equal(1, text.Statistics.PrivateUseCount);
         Assert.Equal([false, true, false], text.Letters.Select(letter => letter.IsPrivateUse));
-        Assert.Equal(0, text.UnmappedGlyphCount);
+        Assert.Equal(0, text.Statistics.UnmappedGlyphCount);
 
         // Assert: one issue for the font, named, counted, and not a warning
         var issue = Assert.Single(text.Issues);
         Assert.Equal(
-            (PdfExtractionIssueKind.PrivateUseCharacters, PdfExtractionIssueSeverity.Information, 1, 0),
+            (PdfIssueKind.PrivateUseCharacters, PdfIssueSeverity.Information, 1, 0),
             (issue.Kind, issue.Severity, issue.Count, issue.PageIndex));
         Assert.Equal("font F (Helvetica): 1 glyph maps to private use characters, which have no standard meaning", issue.Message);
-        Assert.Equal(24, (int)PdfExtractionIssueKind.PrivateUseCharacters);
+        Assert.Equal(24, (int)PdfIssueKind.PrivateUseCharacters);
     }
 
     /// <summary>
@@ -71,7 +71,7 @@ public class PdfTextNormalizationTests
         // Assert: the text holds the letters; the letter still holds the ligature; the private use glyph is still counted
         Assert.Equal("fi" + Bullet + Decomposed, text.Text);
         Assert.Equal(Ligature, text.Letters[0].Text);
-        Assert.Equal(1, text.PrivateUseCount);
+        Assert.Equal(1, text.Statistics.PrivateUseCount);
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ public class PdfTextNormalizationTests
         Assert.Equal(Ligature + Bullet + "\u00E9", nfc.Text);
         Assert.Equal("fi" + Bullet + "\u00E9", nfkc.Text);
         Assert.Equal(nfkc.Text, both.Text);
-        Assert.All([nfc, nfkc, both], result => Assert.Equal(1, result.PrivateUseCount));
+        Assert.All([nfc, nfkc, both], result => Assert.Equal(1, result.Statistics.PrivateUseCount));
     }
 
     /// <summary>
@@ -116,10 +116,10 @@ public class PdfTextNormalizationTests
         var notApplied = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ApplyActualText = false }, TestContext.Current.CancellationToken);
 
         // Assert: applied, the text is the replacement and nothing is counted or reported; not applied, the glyph counts
-        Assert.Equal(("-", 0), (applied.Text, applied.PrivateUseCount));
+        Assert.Equal(("-", 0), (applied.Text, applied.Statistics.PrivateUseCount));
         Assert.Empty(applied.Issues);
-        Assert.Equal((Bullet, 1), (notApplied.Text, notApplied.PrivateUseCount));
-        Assert.Single(notApplied.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
+        Assert.Equal((Bullet, 1), (notApplied.Text, notApplied.Statistics.PrivateUseCount));
+        Assert.Single(notApplied.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters);
     }
 
     /// <summary>
@@ -135,9 +135,9 @@ public class PdfTextNormalizationTests
         var text = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MaxIssues = 0 }, TestContext.Current.CancellationToken);
 
         // Assert: the glyph is counted, the summary dropped, and the page says the budget was spent
-        Assert.Equal(1, text.PrivateUseCount);
-        Assert.DoesNotContain(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
-        Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.IssueLimitReached);
+        Assert.Equal(1, text.Statistics.PrivateUseCount);
+        Assert.DoesNotContain(text.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters);
+        Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.IssueLimitReached);
     }
 
     /// <summary>

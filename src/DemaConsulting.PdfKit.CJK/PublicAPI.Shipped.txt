@@ -1,0 +1,5 @@
+#nullable enable
+DemaConsulting.PdfKit.CJK.PdfKitCjk
+static DemaConsulting.PdfKit.CJK.PdfKitCjk.CMapNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static DemaConsulting.PdfKit.CJK.PdfKitCjk.Provider.get -> DemaConsulting.PdfKit.IPdfPredefinedCMapProvider!
+static DemaConsulting.PdfKit.CJK.PdfKitCjk.Register() -> void

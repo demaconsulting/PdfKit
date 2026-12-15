@@ -31,10 +31,10 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         <b>When decorations are found.</b> Content the page marks as an <c>/Artifact</c> is reported as a
 ///         decoration whenever <see cref="PdfLayoutOptions.HonorArtifacts"/> is set (the default), by every analysis.
 ///         Headers and footers that are not marked are found by repetition, which compares the page with its
-///         neighbors and so only happens in <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/> over several pages (at least
+///         neighbors and so only happens in <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/> over several pages (at least
 ///         three, or two for page numbers; see <see cref="PdfLayoutOptions.HeadersFooters"/>);
-///         <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/> and
-///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/> see one page
+///         <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/> and
+///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/> see one page
 ///         only and leave such blocks in the body.
 ///     </para>
 ///     <para>
@@ -142,12 +142,12 @@ public sealed partial class PdfLayoutPage
     /// <summary>
     ///     Gets the width of the page as displayed, in points.
     /// </summary>
-    public double Width { get; internal init; }
+    public double DisplayWidth { get; internal init; }
 
     /// <summary>
     ///     Gets the height of the page as displayed, in points.
     /// </summary>
-    public double Height { get; internal init; }
+    public double DisplayHeight { get; internal init; }
 
     /// <summary>
     ///     Gets the body of the page: its text blocks and figures in reading order, without the decorations
@@ -184,8 +184,8 @@ public sealed partial class PdfLayoutPage
     ///         <see cref="PdfLayoutItem.DisplayBounds"/> in the same display space as the items. The list is empty when
     ///         the page marks no artifacts (or <see cref="PdfLayoutOptions.HonorArtifacts"/> is off) and no repeated
     ///         block was found, which is always so for
-    ///         <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/> and
-    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/> and
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>
     ///         on a page without artifacts.
     ///     </para>
     ///     <para>
@@ -199,23 +199,23 @@ public sealed partial class PdfLayoutPage
 
     /// <summary>
     ///     Gets the text of the page's annotations (form field values, free text, stamps, and others), reported apart
-    ///     from the body when <see cref="PdfLayoutOptions.AnnotationAppearances"/> selects their kinds; empty by
+    ///     from the body when <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selects their kinds; empty by
     ///     default. Never null.
     /// </summary>
     /// <remarks>
     ///     <para>
     ///         One item per annotation that gave text, in the order of the page's <c>/Annots</c> array (for
-    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>:
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>:
     ///         in the order the annotations first appear in the letters). The items are in no block, are not part of
     ///         <see cref="Items"/> or <see cref="Decorations"/> and have no reading index, so
     ///         <see cref="GetText"/>, <see cref="Coverage"/>, and <see cref="BodyFontSize"/> are the same with and
     ///         without them; to read them with the body, merge them by <see cref="PdfLayoutAnnotationText.DisplayRectangle"/>
     ///         and <see cref="PdfLayoutItem.DisplayBounds"/>. Their issues are in <see cref="Issues"/>, and a limit
     ///         that cut them short sets <see cref="IsTruncated"/>; their glyphs are not in
-    ///         <see cref="UnmappedGlyphCount"/> or <see cref="HiddenGlyphCount"/>.
+    ///         <see cref="Statistics"/>.
     ///     </para>
     ///     <para>
-    ///         For <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>,
+    ///         For <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>,
     ///         letters that have a <see cref="PdfLetter.SourceAnnotation"/> are taken out of the body and reported here,
     ///         whatever the options say, so a caller that extracted a page with annotations selected gets the same
     ///         separation; nothing is extracted there, so there are no form value items.
@@ -256,68 +256,32 @@ public sealed partial class PdfLayoutPage
     ///         The issues are those PdfKitCore reports for the page's extraction (see
     ///         <see cref="PdfPageText.Issues"/> and <see cref="PdfLogicalPage.Issues"/>), followed, on a page laid
     ///         out from the structure, by the structure tree's issues whose element has content on the page, and by the
-    ///         limits of the layout itself: kind <see cref="PdfExtractionIssueKind.LimitReached"/> with
-    ///         <see cref="PdfExtractionIssue.LimitName"/> <c>MaxLetters</c> when the page had more letters than
+    ///         limits of the layout itself: kind <see cref="PdfIssueKind.LimitReached"/> with
+    ///         <see cref="PdfIssue.LimitName"/> <c>MaxLetters</c> when the page had more letters than
     ///         <see cref="PdfLayoutOptions.MaxLettersPerPage"/>, and <c>MaxGraphItems</c> (severity
-    ///         <see cref="PdfExtractionIssueSeverity.Information"/>) when the reading order is approximate. Issues of
+    ///         <see cref="PdfIssueSeverity.Information"/>) when the reading order is approximate. Issues of
     ///         the structure tree that no analyzed page can claim are not here but in
     ///         <see cref="PdfLayoutDocument.Issues"/>.
     ///     </para>
     ///     <para>
     ///         Whenever <see cref="IsTruncated"/> is true, at least one issue of kind
-    ///         <see cref="PdfExtractionIssueKind.LimitReached"/> explains it. For a page from
-    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///         <see cref="PdfIssueKind.LimitReached"/> explains it. For a page from
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>
     ///         nothing was extracted, so only the unmapped-glyph issues (one per font of the letters) and the layout
     ///         limits are reported. The kinds are not exhaustive: handle unknown values.
     ///     </para>
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues { get; internal init; } = [];
+    public IReadOnlyList<PdfIssue> Issues { get; internal init; } = [];
 
     /// <summary>
-    ///     Gets the number of the page's letters that have no Unicode text and that no applied replacement text
-    ///     supplies (see <see cref="PdfPageText.UnmappedGlyphCount"/> and <see cref="PdfLetter.HasUnicode"/>).
+    ///     Gets the counts of the page's glyphs without Unicode text, private use characters, and hidden glyphs, as the
+    ///     text extraction of the page counted them (see <see cref="PdfPageText.Statistics"/>). Never null.
     /// </summary>
     /// <remarks>
-    ///     Counted by the extraction, so it is not limited by <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
-    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
-    ///     it is counted from the letters given.
+    ///     A letter without Unicode text that no replacement text supplies is a placeholder in the text, and a hidden
+    ///     letter is one the page paints invisibly (see <see cref="PdfLetter.HiddenReasons"/>), whether or not it was kept.
     /// </remarks>
-    public int UnmappedGlyphCount { get; internal init; }
-
-    /// <summary>
-    ///     Gets the number of the page's letters whose text is a private use character (see
-    ///     <see cref="PdfLetter.IsPrivateUse"/> and <see cref="PdfPageText.PrivateUseCount"/>) and that no applied
-    ///     replacement text covers. Default 0.
-    /// </summary>
-    /// <remarks>
-    ///     Private use characters have no standard meaning (symbol and icon fonts map bullets and pictograms to them),
-    ///     so their text is as little readable as an unmapped glyph's. Counted by the extraction, so it is not limited by
-    ///     <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
-    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
-    ///     it is counted from the letters given. The affected fonts are named by issues of kind
-    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/> in <see cref="Issues"/>. The text of the layout is
-    ///     not changed (the characters stay in the words and blocks).
-    /// </remarks>
-    public int PrivateUseCount { get; internal init; }
-
-    /// <summary>
-    ///     Gets the number of the page's letters that a reader cannot see for any reason (see
-    ///     <see cref="PdfLetter.HiddenReasons"/> and <see cref="PdfPageText.HiddenGlyphCount"/>), whether they were
-    ///     kept or left out by <see cref="PdfLayoutOptions.HiddenText"/>. Default 0.
-    /// </summary>
-    /// <remarks>
-    ///     Counted by the extraction, so it is not limited by <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
-    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
-    ///     it is counted from the letters given. Letters dropped by
-    ///     <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/> being false are not counted.
-    /// </remarks>
-    public int HiddenGlyphCount { get; internal init; }
-
-    /// <summary>
-    ///     Gets how many of the page's hidden letters have each single <see cref="PdfHiddenReason"/>; a letter with
-    ///     several reasons counts once for each, and reasons nobody has are absent. Never null.
-    /// </summary>
-    public IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts { get; internal init; } = new Dictionary<PdfHiddenReason, int>();
+    public PdfTextStatistics Statistics { get; internal init; } = PdfTextStatistics.Empty;
 
     /// <summary>
     ///     Gets a value indicating whether the reading order is approximate because the page has more items than the
@@ -331,20 +295,20 @@ public sealed partial class PdfLayoutPage
     /// <remarks>
     ///     <para>
     ///         The kind is computed on both analysis paths and for
-    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>
     ///         from what the analysis already knows, without decoding any pixel (documented heuristics):
     ///     </para>
     ///     <list type="bullet">
     ///         <item><description>
     ///             <see cref="PdfLayoutContentKind.OcrLayer"/>: at least half of the letters seen are hidden by the invisible
-    ///             rendering mode (<see cref="PdfHiddenReason.InvisibleRenderMode"/>), and at least one is. This is the
+    ///             rendering mode (<see cref="PdfHiddenReasons.InvisibleRenderMode"/>), and at least one is. This is the
     ///             rule behind the "likely an OCR text layer" wording of the hidden text issue (kind
-    ///             <see cref="PdfExtractionIssueKind.HiddenText"/>), which is still reported as before. The letters seen are
+    ///             <see cref="PdfIssueKind.HiddenText"/>), which is still reported as before. The letters seen are
     ///             those of the body, the decorations, and the figures, and the hidden letters left out of the layout by
     ///             <see cref="PdfHiddenTextHandling.Exclude"/>; letters that <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/>
     ///             set to false dropped, and letters beyond <see cref="PdfLayoutOptions.MaxLettersPerPage"/>, are not seen,
     ///             so such a page is <see cref="PdfLayoutContentKind.ImageOnly"/> or <see cref="PdfLayoutContentKind.Empty"/>
-    ///             instead. It does not depend on <see cref="PdfLayoutOptions.HiddenText"/>.
+    ///             instead. It does not depend on <see cref="PdfTextExtractionOptions.HiddenText"/>.
     ///         </description></item>
     ///         <item><description>
     ///             <see cref="PdfLayoutContentKind.Text"/>: the page has letters and they are not mostly invisible.

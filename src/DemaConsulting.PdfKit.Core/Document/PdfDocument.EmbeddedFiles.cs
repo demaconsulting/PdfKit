@@ -32,7 +32,7 @@ public sealed partial class PdfDocument
     ///     <para>
     ///         Never null: a document that embeds nothing has an empty collection. Read on first access and cached: the
     ///         snapshot does not follow later edits of the document. Only the descriptive entries are read; a file's
-    ///         data is decoded only when <see cref="PdfEmbeddedFile.GetBytes()"/> or
+    ///         data is decoded only when <see cref="PdfEmbeddedFile.GetBytes(long?)"/> or
     ///         <see cref="PdfEmbeddedFile.OpenRead"/> is called, so a document without embedded files costs nothing.
     ///     </para>
     ///     <para>

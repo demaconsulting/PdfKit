@@ -34,13 +34,13 @@ public class PdfPageLabelsWriterTests
 
         // Act: set the labels, read them in the same document, then save and reopen
         document.SetPageLabels(ranges);
-        var sameDocument = document.PageLabels!.ToArray();
+        var sameDocument = document.PageLabels.ToArray();
         using var reopened = PdfDocument.Open(document.ToArray());
 
         // Assert: equal ranges both ways, the labels of the pages, and the page of a label
         Assert.Equal(ranges, sameDocument);
-        Assert.Equal(ranges, reopened.PageLabels!.ToArray());
-        Assert.Empty(reopened.PageLabels!.Issues);
+        Assert.Equal(ranges, reopened.PageLabels.ToArray());
+        Assert.Empty(reopened.PageLabels.Issues);
         Assert.Equal(
             ["i", "ii", "1", "2", "3", "App-III", "App-IV", "A", "B", "xb", "xc", "Back"],
             Enumerable.Range(0, 12).Select(reopened.GetPageLabel));
@@ -84,7 +84,7 @@ public class PdfPageLabelsWriterTests
         Assert.False(dictionaries[3].ContainsKey("S"));
         Assert.Equal("Café", ((PdfString)dictionaries[3]["P"]).ToText());
         Assert.Equal("R", ((PdfName)dictionaries[4]["S"]).Value);
-        Assert.Null(reopened.PageLabels![0].Prefix);
+        Assert.Null(reopened.PageLabels[0].Prefix);
     }
 
     /// <summary>
@@ -107,7 +107,7 @@ public class PdfPageLabelsWriterTests
         // Assert: a tree with kids and limits, and every range
         Assert.True(root.ContainsKey("Kids"));
         Assert.False(root.ContainsKey("Limits"));
-        Assert.Equal(ranges, reopened.PageLabels!.ToArray());
+        Assert.Equal(ranges, reopened.PageLabels.ToArray());
     }
 
     /// <summary>
@@ -136,7 +136,7 @@ public class PdfPageLabelsWriterTests
         Assert.Equal(["A", "B", "C", "N1", "N2", "N3"], Enumerable.Range(0, 6).Select(incremental.GetPageLabel));
         Assert.Equal(nextBefore + 1, nextAfter);
         Assert.Equal("e", again);
-        Assert.Null(document.PageLabels);
+        Assert.False(document.PageLabels.IsPresent);
         Assert.Equal("5", document.GetPageLabel(4));
         Assert.False(document.Catalog.ContainsKey("PageLabels"));
     }
@@ -165,7 +165,7 @@ public class PdfPageLabelsWriterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => document.SetPageLabels([new(0, PdfPageLabelStyle.UpperRoman, null, 2_000_000)]));
         Assert.Throws<ArgumentOutOfRangeException>(() => document.SetPageLabels([new(0, (PdfPageLabelStyle)9, null, 1)]));
         Assert.Throws<ArgumentException>(() => document.SetPageLabels([new(0, PdfPageLabelStyle.DecimalArabic, new string('p', PdfPageLabels.MaxPrefixLength + 1), 1)]));
-        Assert.Null(document.PageLabels);
+        Assert.False(document.PageLabels.IsPresent);
         Assert.False(document.Catalog.ContainsKey("PageLabels"));
         Assert.Throws<ObjectDisposedException>(() =>
         {

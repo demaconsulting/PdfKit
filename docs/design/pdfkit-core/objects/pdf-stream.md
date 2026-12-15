@@ -59,11 +59,11 @@ The stream is not synchronized: concurrent reads are safe, modifying its diction
 - *Postconditions*: The stream is unchanged; every call decodes afresh (nothing is cached, which keeps the stream
   immutable apart from its dictionary).
 
-**GetDecodedData(IPdfObjectResolver? resolver = null)**: calls the internal `DecodeToArray` with
-`DefaultMaxDecodedBytes` (internal, 64 MiB; it was 512 MiB in 0.1.0-beta.2) and returns the data as a new array the
+**GetDecodedData(IPdfObjectResolver? resolver = null, long? maxBytes = null)**: calls the internal `DecodeToArray` with
+`maxBytes`, or `DefaultMaxDecodedBytes` (internal, 64 MiB) when it is null, and returns the data as a new array the
 caller owns. `DefaultMaxDecodedBytes` is the one constant that is also the default of
 `PdfInterpreterOptions.MaxContentBytes` and the limit of the joined page content, so every public decoding entry point
-has the same default budget. **GetDecodedData(resolver, maxBytes)** (public) is the same with a chosen limit on the
+has the same default budget. A chosen `maxBytes` limits the
 output of each filter; a `maxBytes` that is negative or larger than `Array.MaxLength` is refused with
 `ArgumentOutOfRangeException`, and output beyond it (including unfiltered data longer than it) is refused with
 `PdfFormatException` while decoding, so a bomb is not inflated. `MaxDecodedBytes` (internal, 512 MiB) is

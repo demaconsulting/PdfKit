@@ -47,7 +47,7 @@ public class NumberTreeReaderTests
         var resolver = new TestObjectResolver();
         var first = resolver.Add(2, Leaf((0, "a"), (1, "b")));
         var second = resolver.Add(3, Leaf((1, "dup"), (5, "c")));
-        var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([first, second]) };
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray([first, second]) };
 
         // Act: read the tree
         var entries = NumberTreeReader.ReadAll(root, resolver, out var truncated);
@@ -68,7 +68,7 @@ public class NumberTreeReaderTests
         var resolver = new TestObjectResolver();
         var wrong = Leaf((100, "far"));
         wrong["Limits"] = new PdfArray([new PdfInteger(0), new PdfInteger(1)]);
-        var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([wrong]) };
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray([wrong]) };
 
         // Act: read the tree
         var entries = NumberTreeReader.ReadAll(root, resolver, out _);
@@ -87,9 +87,9 @@ public class NumberTreeReaderTests
         var resolver = new TestObjectResolver();
         var rootReference = new PdfReference(1, 0);
         var leaf = resolver.Add(3, Leaf((4, "four")));
-        var kid = new PdfDictionary { [PdfName.Kids] = new PdfArray([rootReference, leaf, leaf]) };
+        var kid = new PdfDictionary { [PdfNames.Kids] = new PdfArray([rootReference, leaf, leaf]) };
         var kidReference = resolver.Add(2, kid);
-        resolver.Add(1, new PdfDictionary { [PdfName.Kids] = new PdfArray([kidReference, kidReference]) });
+        resolver.Add(1, new PdfDictionary { [PdfNames.Kids] = new PdfArray([kidReference, kidReference]) });
 
         // Act: read the tree
         var entries = NumberTreeReader.ReadAll(rootReference, resolver, out var truncated);
@@ -114,7 +114,7 @@ public class NumberTreeReaderTests
         var node = Leaf((42, "deep"));
         for (var level = 0; level < depth; level++)
         {
-            node = new PdfDictionary { [PdfName.Kids] = new PdfArray([node]) };
+            node = new PdfDictionary { [PdfNames.Kids] = new PdfArray([node]) };
         }
 
         // Act: read the tree
@@ -133,7 +133,7 @@ public class NumberTreeReaderTests
     {
         // Arrange: a root with two leaves of two pairs each (the root, 2 kid entries, and 4 pairs: 7 entries)
         var resolver = new TestObjectResolver();
-        var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([Leaf((0, "a"), (1, "b")), Leaf((2, "c"), (3, "d"))]) };
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray([Leaf((0, "a"), (1, "b")), Leaf((2, "c"), (3, "d"))]) };
 
         // Act: read with a budget one short, an exact budget, and a zero budget
         var shortRead = NumberTreeReader.ReadAll(root, resolver, 6, out var shortTruncated);
@@ -172,7 +172,7 @@ public class NumberTreeReaderTests
         }
 
         kids.Add(Leaf((2, "two")));
-        var root = new PdfDictionary { [PdfName.Kids] = kids };
+        var root = new PdfDictionary { [PdfNames.Kids] = kids };
 
         // Act: read with a budget of 100 entries, and with the default budget
         var limited = NumberTreeReader.ReadAll(root, resolver, 100, out var limitedTruncated);
@@ -197,7 +197,7 @@ public class NumberTreeReaderTests
         var cyclicKid = resolver.Add(5, new PdfReference(5, 0));
         var cyclicKey = resolver.Add(6, new PdfReference(6, 0));
         var good = new PdfDictionary { ["Nums"] = new PdfArray([cyclicKey, new PdfInteger(1), new PdfInteger(2), new PdfInteger(20)]) };
-        var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([cyclicKid, good, new PdfInteger(3)]) };
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray([cyclicKid, good, new PdfInteger(3)]) };
 
         // Act: read the damaged tree, a missing root, and a root that is not a dictionary
         var entries = NumberTreeReader.ReadAll(root, resolver, out _);

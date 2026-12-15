@@ -19,8 +19,34 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         between threads.
 ///     </para>
 /// </remarks>
-public sealed class PdfVerificationOptions
+public sealed record PdfVerificationOptions
 {
+    /// <summary>
+    ///     The value of <see cref="MaxSignatureContentsSize"/>.
+    /// </summary>
+    private int _maxSignatureContentsSize = 1_048_576;
+
+    /// <summary>
+    ///     The value of <see cref="MaxRevisionsAnalyzed"/>.
+    /// </summary>
+    private int _maxRevisionsAnalyzed = 100;
+
+    /// <summary>
+    ///     The value of <see cref="MaxChangedObjects"/>.
+    /// </summary>
+    private int _maxChangedObjects = 10_000;
+
+    /// <summary>
+    ///     The value of <see cref="MaxSignatures"/>.
+    /// </summary>
+    private int _maxSignatures = 1000;
+
+    /// <summary>
+    ///     Gets the default options: no password, no trust evaluation, strict form-fill certification, and the default
+    ///     limits.
+    /// </summary>
+    public static PdfVerificationOptions Default { get; } = new();
+
     /// <summary>
     ///     Gets the user or owner password of an encrypted document, or null (the default) for none.
     /// </summary>
@@ -68,32 +94,56 @@ public sealed class PdfVerificationOptions
     /// <summary>
     ///     Gets the largest signature contents accepted, in bytes; 1 048 576 by default. Must be at least 1024.
     /// </summary>
-    public int MaxSignatureContentsSize { get; init; } = 1_048_576;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set below 1024.</exception>
+    public int MaxSignatureContentsSize
+    {
+        get => _maxSignatureContentsSize;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1024);
+            _maxSignatureContentsSize = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the largest number of later revisions analyzed per signature; 100 by default. Must be at least 1.
     /// </summary>
-    public int MaxRevisionsAnalyzed { get; init; } = 100;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set below 1.</exception>
+    public int MaxRevisionsAnalyzed
+    {
+        get => _maxRevisionsAnalyzed;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxRevisionsAnalyzed = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the largest number of objects compared per revision; 10 000 by default. Must be at least 1.
     /// </summary>
-    public int MaxChangedObjects { get; init; } = 10_000;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set below 1.</exception>
+    public int MaxChangedObjects
+    {
+        get => _maxChangedObjects;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxChangedObjects = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the largest number of signatures verified; 1000 by default. Must be at least 1.
     /// </summary>
-    public int MaxSignatures { get; init; } = 1000;
-
-    /// <summary>
-    ///     Checks that the limits are usable.
-    /// </summary>
-    /// <exception cref="ArgumentException">Thrown when a limit is below its minimum.</exception>
-    internal void Validate()
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set below 1.</exception>
+    public int MaxSignatures
     {
-        if (MaxSignatureContentsSize < 1024 || MaxRevisionsAnalyzed < 1 || MaxChangedObjects < 1 || MaxSignatures < 1)
+        get => _maxSignatures;
+        init
         {
-            throw new ArgumentException("The verification limits are below their minimums.");
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxSignatures = value;
         }
     }
 }

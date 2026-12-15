@@ -17,11 +17,49 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 public class PdfDocumentTests
 {
     /// <summary>
-    ///     Proves that the form member is null for a document without a form, is read on first access, and throws once
-    ///     the document is disposed.
+    ///     Proves the rule for optional document features: the read models of a form, page labels, and optional content
+    ///     are never null and say whether the document has the feature (<c>IsPresent</c>), while the scalar results
+    ///     (encryption and XMP metadata) stay null when absent.
     /// </summary>
     [Fact]
-    public void PdfDocument_Form_Lazy_NullWithoutAcroForm()
+    public void PdfDocument_OptionalFeatures_Absent_NeverNullWithIsPresentFalse()
+    {
+        // Arrange: a created document has none of the features; the others have a form and page labels
+        using var document = AnnotationTestFile.CreateDocument(2);
+        using var withForm = FormTestFile.Open("<< /Fields [10 0 R] >>", ["<< /T (a) /FT /Tx /V (x) >>"]);
+        using var withLabels = AnnotationTestFile.CreateDocument(2);
+        withLabels.SetPageLabels([new PdfPageLabelRange(0, PdfPageLabelStyle.LowerRoman, null, 1)]);
+
+        // Act: read the models
+        var form = document.Form;
+        var labels = document.PageLabels;
+        var optionalContent = document.OptionalContent;
+
+        // Assert: absent features are empty, present and never null; their issues are empty and their members work
+        Assert.False(form.IsPresent);
+        Assert.Empty(form.Fields);
+        Assert.Empty(form.Issues);
+        Assert.False(labels.IsPresent);
+        Assert.Empty(labels);
+        Assert.Equal("2", labels.GetLabel(1));
+        Assert.False(optionalContent.IsPresent);
+        Assert.Empty(optionalContent.Groups);
+        Assert.True(optionalContent.IsVisible(new PdfDictionary()));
+        Assert.True(withForm.Form.IsPresent);
+        Assert.True(withLabels.PageLabels.IsPresent);
+        Assert.Equal("ii", withLabels.PageLabels.GetLabel(1));
+
+        // Assert: scalar results stay nullable
+        Assert.Null(document.Encryption);
+        Assert.Null(document.GetXmpInfo());
+    }
+
+    /// <summary>
+    ///     Proves that the form member is not present (and not null) for a document without a form, is read on first
+    ///     access, and throws once the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Form_Lazy_NotPresentWithoutAcroForm()
     {
         // Arrange: a created document, which has no form, and a file with one
         using var document = AnnotationTestFile.CreateDocument(1);
@@ -33,8 +71,11 @@ public class PdfDocumentTests
         document.Dispose();
 
         // Assert: no form for the created document, the field for the file, and a throw after disposal
-        Assert.Null(none);
-        Assert.Equal("x", Assert.Single(form!.Fields).Value);
+        Assert.NotNull(none);
+        Assert.False(none.IsPresent);
+        Assert.Empty(none.Fields);
+        Assert.True(form.IsPresent);
+        Assert.Equal("x", Assert.Single(form.Fields).Value);
         Assert.Throws<ObjectDisposedException>(() => document.Form);
     }
 
@@ -271,7 +312,7 @@ public class PdfDocumentTests
         // Act / Assert: each invalid argument is refused
         Assert.Throws<ArgumentNullException>(() => PdfDocument.Open((Stream)null!));
         Assert.Throws<ArgumentNullException>(() => PdfDocument.Open((string)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open((byte[])null!));
+        Assert.Throws<PdfFormatException>(() => PdfDocument.Open((byte[])null!));
         Assert.Throws<ArgumentException>(() => PdfDocument.Open(string.Empty));
         Assert.Throws<ArgumentException>(() => PdfDocument.Open(closed));
     }
@@ -393,9 +434,9 @@ public class PdfDocumentTests
         var catalog = document.Catalog;
 
         // Assert: the trailer names the catalog
-        Assert.Equal(new PdfReference(1, 0), trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), trailer[PdfNames.Root]);
         Assert.Same(catalog, document.GetObject(new PdfObjectId(1, 0)));
-        Assert.Equal(PdfName.Catalog, catalog[PdfName.Type]);
+        Assert.Equal(PdfNames.Catalog, catalog[PdfNames.Type]);
     }
 
     /// <summary>
@@ -433,7 +474,7 @@ public class PdfDocumentTests
         Assert.Null(revisions[0].HybridStreamOffset);
         Assert.Equal(hybridStreamOffset, revisions[2].HybridStreamOffset);
         Assert.Equal(data.Length, revisions[2].EndOffset);
-        Assert.Equal(revisions[1].CrossReferenceOffset, Assert.IsType<PdfInteger>(revisions[2].Trailer[PdfName.Prev]).Value);
+        Assert.Equal(revisions[1].CrossReferenceOffset, Assert.IsType<PdfInteger>(revisions[2].Trailer[PdfNames.Prev]).Value);
         Assert.Equal("second update", Assert.IsType<PdfString>(document.GetObject(new PdfObjectId(5, 0))).ToText());
         Assert.Contains("ends at", revisions[0].ToString(), StringComparison.Ordinal);
     }
@@ -697,7 +738,7 @@ public class PdfDocumentTests
         // Assert: refused, with the entry and the property unchanged
         Assert.IsType<ObjectDisposedException>(error);
         Assert.Equal("Old", info.Title);
-        Assert.Equal("Old", Assert.IsType<PdfString>(info.Dictionary[PdfName.Title]).ToText());
+        Assert.Equal("Old", Assert.IsType<PdfString>(info.Dictionary[PdfNames.Title]).ToText());
     }
 
     /// <summary>
@@ -713,16 +754,16 @@ public class PdfDocumentTests
         // Assert: the minimal structure
         Assert.Equal(new Version(1, 7), document.Version);
         Assert.Equal(new Version(1, 7), document.HeaderVersion);
-        Assert.Equal(new PdfReference(1, 0), document.Trailer[PdfName.Root]);
-        Assert.Equal(PdfName.Catalog, document.Catalog[PdfName.Type]);
-        Assert.Equal(new PdfReference(2, 0), document.Catalog[PdfName.Pages]);
+        Assert.Equal(new PdfReference(1, 0), document.Trailer[PdfNames.Root]);
+        Assert.Equal(PdfNames.Catalog, document.Catalog[PdfNames.Type]);
+        Assert.Equal(new PdfReference(2, 0), document.Catalog[PdfNames.Pages]);
         var root = Assert.IsType<PdfDictionary>(document.GetObject(new PdfObjectId(2, 0)));
-        Assert.Equal(new PdfInteger(0).Value, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
+        Assert.Equal(new PdfInteger(0).Value, Assert.IsType<PdfInteger>(root[PdfNames.Count]).Value);
         Assert.Equal(0, document.PageCount);
         Assert.Empty(document.Revisions);
         Assert.False(document.IsEncrypted);
         Assert.False(document.IsRepaired);
-        Assert.False(document.Trailer.ContainsKey(PdfName.Info));
+        Assert.False(document.Trailer.ContainsKey(PdfNames.Info));
     }
 
     /// <summary>
@@ -807,9 +848,9 @@ public class PdfDocumentTests
         var before = document.Pages;
         var replacement = new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.Parent] = new PdfReference(2, 0),
-            [PdfName.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(100), new PdfInteger(200)]),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.Parent] = new PdfReference(2, 0),
+            [PdfNames.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(100), new PdfInteger(200)]),
         };
 
         // Act: replace the page object
@@ -834,7 +875,7 @@ public class PdfDocumentTests
     {
         // Arrange: an opened file with an edited page and a temporary path
         using var document = PdfDocument.Open(SimpleFile());
-        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        document.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(90);
         using var workspace = ScratchDirectory.Create("pdfkit-test-");
         var path = workspace.PathOf("save.pdf");
         using var stream = new MemoryStream();
@@ -883,7 +924,7 @@ public class PdfDocumentTests
     {
         // Arrange: an edited document and a stream already holding three bytes, positioned after them
         using var document = PdfDocument.Open(SimpleFile());
-        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        document.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(90);
         using var stream = new MemoryStream();
         stream.Write([1, 2, 3]);
 
@@ -908,7 +949,7 @@ public class PdfDocumentTests
         // Arrange: the single-page file with an edited page
         var original = SimpleFile();
         using var document = PdfDocument.Open(original);
-        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(180);
+        document.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(180);
 
         // Act: save incrementally
         using var stream = new MemoryStream();
@@ -993,7 +1034,7 @@ public class PdfDocumentTests
         // Assert: the created header, and the raised effective version of the update
         Assert.Equal(new Version(1, 4), created.HeaderVersion);
         Assert.Equal(new Version(1, 4), savedCreated.HeaderVersion);
-        Assert.Equal(new PdfName("2.0"), opened.Catalog[PdfName.Version]);
+        Assert.Equal(new PdfName("2.0"), opened.Catalog[PdfNames.Version]);
         Assert.Equal(new Version(1, 7), updated.HeaderVersion);
         Assert.Equal(new Version(2, 0), updated.Version);
     }
@@ -1013,7 +1054,7 @@ public class PdfDocumentTests
         document.Version = new Version(1, 7);
 
         // Assert: no catalog version, and invalid versions refused
-        Assert.False(document.Catalog.ContainsKey(PdfName.Version));
+        Assert.False(document.Catalog.ContainsKey(PdfNames.Version));
         Assert.Equal(new Version(1, 7), document.Version);
         Assert.Throws<ArgumentOutOfRangeException>(() => document.Version = new Version(1, 8));
         Assert.Throws<ArgumentOutOfRangeException>(() => document.Version = new Version(2, 1));
@@ -1032,7 +1073,7 @@ public class PdfDocumentTests
         // Arrange: a created document, whose information was read
         using var document = PdfDocument.Create();
         var info = document.Info;
-        var trailerHadInfo = document.Trailer.Get(PdfName.Info) is not null;
+        var trailerHadInfo = document.Trailer.Get(PdfNames.Info) is not null;
 
         // Act: set the title and save
         info.Title = "Created";
@@ -1040,7 +1081,7 @@ public class PdfDocumentTests
 
         // Assert: reading did not add /Info, the change did, and the saved file has the title
         Assert.False(trailerHadInfo);
-        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfName.Info]);
+        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfNames.Info]);
         Assert.Same(info.Dictionary, document.GetObject(reference.Id));
         Assert.Equal("Created", saved.Info.Title);
     }
@@ -1072,14 +1113,14 @@ public class PdfDocumentTests
         // Assert: reading wrote no update; the change made /Info a reference to the same dictionary
         Assert.Equal("Direct", title);
         Assert.Equal(data, unchanged);
-        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfName.Info]);
+        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfNames.Info]);
         Assert.Same(document.Info.Dictionary, document.GetObject(reference.Id));
 
         // Assert: both saves keep the title and add the author; the update is a new revision
         Assert.Equal(("Direct", "Me"), (full.Info.Title, full.Info.Author));
         Assert.Equal(("Direct", "Me"), (incremental.Info.Title, incremental.Info.Author));
         Assert.Equal(2, incremental.Revisions.Count);
-        Assert.IsType<PdfReference>(incremental.Trailer[PdfName.Info]);
+        Assert.IsType<PdfReference>(incremental.Trailer[PdfNames.Info]);
     }
 
     /// <summary>
@@ -1092,11 +1133,11 @@ public class PdfDocumentTests
         // Arrange: a created document, whose information was read
         using var document = PdfDocument.Create();
         var info = document.Info;
-        var trailerHadInfo = document.Trailer.Get(PdfName.Info) is not null;
+        var trailerHadInfo = document.Trailer.Get(PdfNames.Info) is not null;
 
         // Act: set a custom entry directly in the dictionary, then save
         info.Dictionary["Custom"] = PdfString.FromText("Value");
-        var trailerEntry = document.Trailer.Get(PdfName.Info);
+        var trailerEntry = document.Trailer.Get(PdfNames.Info);
         using var saved = PdfDocument.Open(document.ToArray());
 
         // Assert: the change named the dictionary in the trailer at once, and the saved file has the entry
@@ -1130,7 +1171,7 @@ public class PdfDocumentTests
         // Assert: a new revision whose information object has both entries
         Assert.True(result.HasNewRevision);
         Assert.Equal(2, updated.Revisions.Count);
-        Assert.IsType<PdfReference>(updated.Trailer[PdfName.Info]);
+        Assert.IsType<PdfReference>(updated.Trailer[PdfNames.Info]);
         Assert.Equal("Direct", updated.Info.Title);
         Assert.Equal("Value", updated.Info.Dictionary.Get<PdfString>("Custom")!.ToText());
     }
@@ -1157,7 +1198,7 @@ public class PdfDocumentTests
         Assert.Equal(new[] { PdfPageSize.Letter, PdfPageSize.A5 }, document.Pages.Select(page => page.MediaBox));
         Assert.Equal(new[] { PdfPageSize.Letter, PdfPageSize.A5 }, saved.Pages.Select(page => page.MediaBox));
         Assert.Equal("0 0 m 1 1 l S", Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
-        Assert.Equal(2, Assert.IsType<PdfInteger>(saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])![PdfName.Count]).Value);
+        Assert.Equal(2, Assert.IsType<PdfInteger>(saved.Resolve<PdfDictionary>(saved.Catalog[PdfNames.Pages])![PdfNames.Count]).Value);
     }
 
     /// <summary>
@@ -1196,7 +1237,7 @@ public class PdfDocumentTests
         target.AddPage(PdfPageSize.A4).SetContent("T"u8);
 
         // Act: import pages 2 and 0 before the target's page, then append the whole source
-        var imported = target.ImportPages(source, [2, 0], 0);
+        var imported = target.ImportPages(source, [2, 0], new PdfImportOptions { InsertIndex = 0 });
         var appended = target.AppendDocument(source);
 
         // Assert: C, A, T, A, B, C, with the returned pages being the new ones
@@ -1224,7 +1265,7 @@ public class PdfDocumentTests
         Assert.Throws<ArgumentNullException>(() => target.ImportPages(source, null!));
         Assert.Throws<ArgumentException>(() => target.ImportPages(target, [0]));
         Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [1]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [0], 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [0], new PdfImportOptions { InsertIndex = 1 }));
         Assert.Throws<ObjectDisposedException>(() => target.ImportPages(disposed, [0]));
         Assert.Throws<ArgumentNullException>(() => target.AppendDocument(null!));
         Assert.Equal(0, target.PageCount);
@@ -1239,7 +1280,7 @@ public class PdfDocumentTests
     {
         // Arrange: a document
         using var document = PdfDocument.Create();
-        var group = new PdfTransparencyGroup { Knockout = true };
+        var group = new PdfTransparencyGroup { IsKnockout = true };
 
         // Act: create forms with and without the optional values, and finish one
         var form = document.CreateFormXObject(new PdfRectangle(0, 0, 40, 30), PdfMatrix.Scaling(0.5, 0.5), group);
@@ -1472,7 +1513,7 @@ public class PdfDocumentTests
         };
         var xml = XmpPacket("€uro");
         using var document = PdfDocument.Create();
-        document.Catalog[PdfName.Metadata] = document.AddObject(PdfStream.Create([.. encoding.GetPreamble(), .. encoding.GetBytes(xml)]));
+        document.Catalog[PdfNames.Metadata] = document.AddObject(PdfStream.Create([.. encoding.GetPreamble(), .. encoding.GetBytes(xml)]));
 
         // Act: read the metadata
         var text = document.GetXmpMetadata();
@@ -1490,7 +1531,7 @@ public class PdfDocumentTests
         // Arrange: a created document, and one whose /Metadata is a dictionary
         using var missing = PdfDocument.Create();
         using var notStream = PdfDocument.Create();
-        notStream.Catalog[PdfName.Metadata] = new PdfDictionary();
+        notStream.Catalog[PdfNames.Metadata] = new PdfDictionary();
 
         // Act / Assert: no text and no XML document for either
         Assert.Null(missing.GetXmpMetadata());
@@ -1530,7 +1571,7 @@ public class PdfDocumentTests
     {
         // Arrange: a document whose metadata stream holds the text
         using var document = PdfDocument.Create();
-        document.Catalog[PdfName.Metadata] = document.AddObject(PdfStream.Create(Encoding.UTF8.GetBytes(xml)));
+        document.Catalog[PdfNames.Metadata] = document.AddObject(PdfStream.Create(Encoding.UTF8.GetBytes(xml)));
 
         // Act / Assert: the text reads, the document does not
         Assert.Equal(xml, document.GetXmpMetadata());
@@ -1555,10 +1596,10 @@ public class PdfDocumentTests
 
         // Assert: the UTF-8 text is in the file as is; the stream is typed and unfiltered; the text reads back
         Assert.True(bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(xml)) >= 0);
-        var stream = saved.Resolve<PdfStream>(saved.Catalog.Get(PdfName.Metadata))!;
-        Assert.Equal(new PdfName("Metadata"), stream.Dictionary.Get(PdfName.Type));
-        Assert.Equal(new PdfName("XML"), stream.Dictionary.Get(PdfName.Subtype));
-        Assert.False(stream.Dictionary.ContainsKey(PdfName.Filter));
+        var stream = saved.Resolve<PdfStream>(saved.Catalog.Get(PdfNames.Metadata))!;
+        Assert.Equal(new PdfName("Metadata"), stream.Dictionary.Get(PdfNames.Type));
+        Assert.Equal(new PdfName("XML"), stream.Dictionary.Get(PdfNames.Subtype));
+        Assert.False(stream.Dictionary.ContainsKey(PdfNames.Filter));
         Assert.Equal(xml, saved.GetXmpMetadata());
     }
 
@@ -1647,7 +1688,7 @@ public class PdfDocumentTests
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata("<!DOCTYPE x><x/>"));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata(new XDocument(new XDocumentType("x", null, null, "<!ENTITY e 'v'>"), new XElement("x"))));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata(new XDocument(new XElement("x", "\u0001"))));
-        Assert.False(document.Catalog.ContainsKey(PdfName.Metadata));
+        Assert.False(document.Catalog.ContainsKey(PdfNames.Metadata));
     }
 
     /// <summary>
@@ -1794,7 +1835,7 @@ public class PdfDocumentTests
     {
         // Arrange: a document with the language de-DE and one tagged page with an identified paragraph
         using var document = PdfDocument.Create();
-        document.StructureBuilder.Language = "de-DE";
+        document.Language = "de-DE";
         var page = document.AddPage(PdfPageSize.A4);
         var content = page.BeginContent();
         using var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
@@ -1916,7 +1957,7 @@ public class PdfDocumentTests
         Assert.Equal(2, pages.Count);
         Assert.Equal(2, document.PageCount);
         Assert.Equal(
-            [PdfExtractionIssueKind.PageTreeCycle, PdfExtractionIssueKind.SkippedPageTreeNode],
+            [PdfIssueKind.PageTreeCycle, PdfIssueKind.SkippedPageTreeNode],
             issues.Select(issue => issue.Kind));
         Assert.Equal(new PdfObjectId(2, 0), issues[0].ObjectId);
         Assert.Equal(1, issues[1].Count);
@@ -1942,7 +1983,7 @@ public class PdfDocumentTests
 
         // Assert: no pages and one failure
         Assert.Equal(0, count);
-        Assert.Equal(PdfExtractionIssueKind.PageAccessFailure, Assert.Single(issues).Kind);
+        Assert.Equal(PdfIssueKind.PageAccessFailure, Assert.Single(issues).Kind);
     }
 
     /// <summary>
@@ -1985,7 +2026,7 @@ public class PdfDocumentTests
         // Assert: one replaced-object issue naming the object and the offsets of both definitions
         Assert.True(document.IsRepaired);
         var issue = Assert.Single(issues);
-        Assert.Equal(PdfExtractionIssueKind.ReplacedObject, issue.Kind);
+        Assert.Equal(PdfIssueKind.ReplacedObject, issue.Kind);
         Assert.Equal(new PdfObjectId(3, 0), issue.ObjectId);
         Assert.Equal(earlier.ToString(CultureInfo.InvariantCulture), issue.Context["earlierOffset"]);
         Assert.Equal(later.ToString(CultureInfo.InvariantCulture), issue.Context["laterOffset"]);
@@ -2014,8 +2055,8 @@ public class PdfDocumentTests
 
         // Assert: one warning that says the encryption setting was ignored
         var issue = Assert.Single(issues);
-        Assert.Equal(PdfExtractionIssueKind.ConflictingTrailers, issue.Kind);
-        Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
+        Assert.Equal(PdfIssueKind.ConflictingTrailers, issue.Kind);
+        Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
         Assert.Equal("ignored", issue.Context["encrypt"]);
         Assert.False(document.IsEncrypted);
     }
@@ -2042,7 +2083,7 @@ public class PdfDocumentTests
 
         // Assert: 100 individual issues and a summary of the other 49
         Assert.Equal(101, issues.Count);
-        Assert.All(issues, issue => Assert.Equal(PdfExtractionIssueKind.ReplacedObject, issue.Kind));
+        Assert.All(issues, issue => Assert.Equal(PdfIssueKind.ReplacedObject, issue.Kind));
         Assert.Equal(49, issues[^1].Count);
         Assert.Null(issues[^1].ObjectId);
     }
@@ -2064,7 +2105,7 @@ public class PdfDocumentTests
         // Assert: nothing before; three issues after, naming the page, the object, and the entry
         Assert.Empty(before);
         Assert.Equal(3, issues.Count);
-        Assert.All(issues, issue => Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, issue.Kind));
+        Assert.All(issues, issue => Assert.Equal(PdfIssueKind.InvalidPageContents, issue.Kind));
         Assert.Equal([0, 0, 1], issues.Select(issue => issue.PageIndex));
         Assert.Equal([new PdfObjectId(9, 0), new PdfObjectId(6, 0), new PdfObjectId(10, 0)], issues.Select(issue => issue.ObjectId));
         Assert.Equal(["1", "2", "0"], issues.Select(issue => issue.Context["entry"]));
@@ -2110,8 +2151,8 @@ public class PdfDocumentTests
 
         // Assert: 1000 content issues and the limit issue last
         Assert.Equal(1001, issues.Count);
-        Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, issues[999].Kind);
-        Assert.Equal(PdfExtractionIssueKind.IssueLimitReached, issues[^1].Kind);
+        Assert.Equal(PdfIssueKind.InvalidPageContents, issues[999].Kind);
+        Assert.Equal(PdfIssueKind.IssueLimitReached, issues[^1].Kind);
         Assert.Equal("PageContentIssues", issues[^1].LimitName);
     }
 
@@ -2144,35 +2185,34 @@ public class PdfDocumentTests
         };
 
         // Assert: the content issues are there without calling ValidatePages
-        Assert.Equal(3, document.Issues.Count(issue => issue.Kind == PdfExtractionIssueKind.InvalidPageContents));
+        Assert.Equal(3, document.Issues.Count(issue => issue.Kind == PdfIssueKind.InvalidPageContents));
     }
 
     /// <summary>
-    ///     Proves that options that do not ask for validation, and the plain overloads, leave the content check to the
-    ///     caller, and that options are required.
+    ///     Proves that options that do not ask for validation, and null options (the defaults), leave the content check
+    ///     to the caller.
     /// </summary>
     [Fact]
-    public void PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException()
+    public void PdfDocument_Open_DefaultOptionsOrNull_NoValidation()
     {
         // Arrange: a document with damaged content entries
         var data = DamagedContentsFile();
         using var stream = new MemoryStream(data);
 
-        // Act: open with default options
-        using var document = PdfDocument.Open(data, null, new PdfOpenOptions());
+        // Act: open with default options, and with null options
+        using var explicitDefault = PdfDocument.Open(data, null, new PdfOpenOptions());
+        using var fromNull = PdfDocument.Open(data, null, null);
+        using var fromStream = PdfDocument.Open(stream, null, null);
 
-        // Assert: no content issues until validated; every overload refuses null options
-        Assert.Empty(document.Issues);
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open("document.pdf", null, (PdfOpenOptions)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(data, null, (PdfOpenOptions)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(new ReadOnlyMemory<byte>(data), null, (PdfOpenOptions)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(stream, null, (PdfOpenOptions)null!));
+        // Assert: no content issues until validated
+        Assert.Empty(explicitDefault.Issues);
+        Assert.Empty(fromNull.Issues);
+        Assert.Empty(fromStream.Issues);
     }
 
     /// <summary>
-    ///     Proves that the call shapes of the first beta release still compile and bind to the same overloads after the
-    ///     overloads with options were added (the first release has only the overloads with an optional password); the
-    ///     test is as much about compiling as about running.
+    ///     Proves that the call shapes of the first beta release still compile and bind after the options became an
+    ///     optional parameter of the same methods; the test is as much about compiling as about running.
     /// </summary>
     [Fact]
     public void PdfDocument_Open_BetaOneCallShapes_StillBind()
@@ -2196,10 +2236,10 @@ public class PdfDocumentTests
         using var fromStream = PdfDocument.Open(stream, null);
         using var fromStreamOnly = PdfDocument.Open(streamOnly);
         using var fromStreamNamed = PdfDocument.Open(streamNamed, password: null);
-        Func<Stream, string?, PdfDocument> streamGroup = PdfDocument.Open;
-        Func<string, string?, PdfDocument> pathGroup = PdfDocument.Open;
+        Func<Stream, string?, PdfDocument> streamGroup = (source, password) => PdfDocument.Open(source, password);
+        Func<string, string?, PdfDocument> pathGroup = (source, password) => PdfDocument.Open(source, password);
 
-        // Assert: all of them opened the document, and the method groups bind to the password overloads
+        // Assert: all of them opened the document, and the delegates over the password shapes work
         Assert.All(
             new[] { fromPath, fromPathOnly, fromPathNamed, fromArray, fromMemory, fromStream, fromStreamOnly, fromStreamNamed },
             document => Assert.Equal(1, document.PageCount));
@@ -2437,14 +2477,14 @@ public class PdfDocumentTests
             new PdfObjectId(2, 0),
             new PdfDictionary
             {
-                [PdfName.Type] = PdfName.Pages,
-                [PdfName.Kids] = new PdfArray([new PdfReference(99, 0), new PdfReference(3, 0)]),
+                [PdfNames.Type] = PdfNames.Pages,
+                [PdfNames.Kids] = new PdfArray([new PdfReference(99, 0), new PdfReference(3, 0)]),
             });
         var after = document.Issues;
 
         // Assert: clean before; the skipped kid is reported afterwards
         Assert.Empty(before);
-        Assert.Equal(PdfExtractionIssueKind.SkippedPageTreeNode, Assert.Single(after).Kind);
+        Assert.Equal(PdfIssueKind.SkippedPageTreeNode, Assert.Single(after).Kind);
         Assert.Equal(1, document.PageCount);
     }
 
@@ -2485,15 +2525,15 @@ public class PdfDocumentTests
     ///     Proves that every extraction issue kind has the explicit numeric value that is never renumbered or reused.
     /// </summary>
     [Fact]
-    public void PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues()
+    public void PdfIssueKind_DocumentKinds_HaveExplicitValues()
     {
         // Assert: the values of the kinds added for document-level issues
-        Assert.Equal(11, (int)PdfExtractionIssueKind.PageTreeCycle);
-        Assert.Equal(12, (int)PdfExtractionIssueKind.SkippedPageTreeNode);
-        Assert.Equal(13, (int)PdfExtractionIssueKind.InvalidPageContents);
-        Assert.Equal(14, (int)PdfExtractionIssueKind.ReplacedObject);
-        Assert.Equal(15, (int)PdfExtractionIssueKind.PageAccessFailure);
-        Assert.Equal(23, (int)PdfExtractionIssueKind.ConflictingTrailers);
+        Assert.Equal(11, (int)PdfIssueKind.PageTreeCycle);
+        Assert.Equal(12, (int)PdfIssueKind.SkippedPageTreeNode);
+        Assert.Equal(13, (int)PdfIssueKind.InvalidPageContents);
+        Assert.Equal(14, (int)PdfIssueKind.ReplacedObject);
+        Assert.Equal(15, (int)PdfIssueKind.PageAccessFailure);
+        Assert.Equal(23, (int)PdfIssueKind.ConflictingTrailers);
     }
 
     /// <summary>
@@ -2608,5 +2648,56 @@ public class PdfDocumentTests
         text.Append(CultureInfo.InvariantCulture, $"{int.MaxValue} 1\n{offsets[2]:D10} 00000 n \n");
         text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {int.MaxValue + 1L} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
         return Encoding.ASCII.GetBytes(text.ToString());
+    }
+
+    /// <summary>
+    ///     Proves that the options records share one default instance each with the documented values, and refuse a
+    ///     value outside its range when it is set.
+    /// </summary>
+    [Fact]
+    public void PdfOptions_Defaults_AreSharedInstancesWithDocumentedValuesAndValidateWhenSet()
+    {
+        // Assert: the defaults are shared instances with the documented values
+        Assert.Same(PdfOpenOptions.Default, PdfOpenOptions.Default);
+        Assert.False(PdfOpenOptions.Default.ValidatePages);
+        Assert.Equal((PdfSaveMode.Full, PdfCrossReferenceFormat.Table, true), (PdfSaveOptions.Default.Mode, PdfSaveOptions.Default.CrossReferenceFormat, PdfSaveOptions.Default.CompressStreams));
+        Assert.Null(PdfEmbeddedFileOptions.Default.MediaType);
+        Assert.Null(PdfImportOptions.Default.InsertIndex);
+        Assert.Equal((256, 1_048_576), (PdfStructureReadOptions.Default.MaxDepth, PdfStructureReadOptions.Default.MaxNodes));
+        Assert.Equal(0.9, PdfLogicalReadingOptions.Default.MinimumCoverage);
+
+        // Assert: a value outside its range is refused when it is set
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfImportOptions { InsertIndex = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfImportOptions { StructureWrapper = (PdfStandardStructureType)9999 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfEmbeddedFileOptions { Relationship = (PdfAssociatedFileRelationship)99 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfStructureReadOptions { MaxDepth = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfStructureReadOptions { MaxNodes = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfLogicalReadingOptions { MinimumCoverage = 1.5 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfLogicalReadingOptions { MaxTextLength = -1 });
+    }
+
+    /// <summary>
+    ///     Proves that setting the document language writes the catalog's <c>/Lang</c> as a text string, that it reads
+    ///     back, that null removes it, and that a disposed document refuses the change.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Language_Set_WritesAndRemovesCatalogEntry()
+    {
+        // Arrange: a new document without a language
+        var document = PdfDocument.Create();
+        Assert.Null(document.Language);
+
+        // Act: set the language, then remove it
+        document.Language = "de-DE";
+        var written = ((PdfString)document.Catalog["Lang"]).ToText();
+        var readBack = document.Language;
+        document.Language = null;
+
+        // Assert: the entry is written and read back, and null removes it
+        Assert.Equal(("de-DE", "de-DE"), (written, readBack));
+        Assert.Null(document.Language);
+        Assert.False(document.Catalog.ContainsKey("Lang"));
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => document.Language = "en");
     }
 }

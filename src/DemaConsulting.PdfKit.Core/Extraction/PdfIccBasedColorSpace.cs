@@ -10,7 +10,7 @@ namespace DemaConsulting.PdfKit;
 ///     Immutable; the profile stream belongs to the document, so <see cref="GetProfileBytes"/> needs the document to be
 ///     open. PdfKit does not read the profile: it hands over its bytes.
 /// </remarks>
-public sealed class PdfIccBasedColorSpace : PdfColorSpaceInfo
+public sealed class PdfIccBasedColorSpace : PdfColorSpace
 {
     /// <summary>
     ///     The largest size of a decoded ICC profile read by <see cref="GetProfileBytes"/>: 64 MiB.
@@ -35,7 +35,7 @@ public sealed class PdfIccBasedColorSpace : PdfColorSpaceInfo
         PdfObject definition,
         PdfStream profile,
         int components,
-        PdfColorSpaceInfo? alternate,
+        PdfColorSpace? alternate,
         IReadOnlyList<double>? range,
         IPdfObjectResolver resolver)
         : base(PdfColorSpaceFamily.IccBased, components, definition)
@@ -62,7 +62,7 @@ public sealed class PdfIccBasedColorSpace : PdfColorSpaceInfo
     ///     null when the profile stream names none (a consumer then uses the device space with <see cref="N"/>
     ///     components).
     /// </summary>
-    public PdfColorSpaceInfo? Alternate { get; }
+    public PdfColorSpace? Alternate { get; }
 
     /// <summary>
     ///     Gets the valid ranges of the components (<c>/Range</c>): a minimum and a maximum for each, <c>2 × N</c>

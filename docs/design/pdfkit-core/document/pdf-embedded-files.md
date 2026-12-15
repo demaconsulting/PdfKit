@@ -24,27 +24,27 @@ given.
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfEmbeddedFiles.cs` (the collection, the bounds, the
 lookup, and the text helpers), `PdfEmbeddedFiles.Reader.cs` (the bounded reader of the name tree, the annotations, the
 associated files, and the file specifications), `PdfEmbeddedFile.cs` (one file and its lazy data),
-`PdfEmbeddedFileSource.cs` (the flags), `PdfPortfolio.cs` (the portfolio description and `PdfPortfolioField`),
-`PdfEmbeddedFileBuilder.cs` (the writer), `PdfEmbeddedFileOptions.cs` (the descriptive entries and the association),
-and `PdfAssociatedFileRelationship.cs` (the enumeration).
-`PdfDocument.EmbeddedFiles.cs` (the lazy property and the builder property) belongs to the `PdfDocument` unit. The issue
-kind `EmbeddedFileDefect`, its factory in `ExtractionIssueMapper`, and the shared `ExtractionIssueLog` belong to the
-Extraction subsystem, which owns the issue model, the full-tree read `NameTreeReader.ReadAll` to the
-`NameTreeReader` unit, and the tree writing (`NameTreeEditor`, `TreeNodePool`) to the `TreeWriter` unit.
+`PdfEmbeddedFileSources.cs` (the flags), `PdfPortfolio.cs` (the portfolio description and `PdfPortfolioField`),
+`PdfEmbeddedFileBuilder.cs` (the writer), `PdfEmbeddedFileOptions.cs` (the descriptive entries and the association), and
+`PdfAssociatedFileRelationship.cs` (the enumeration). `PdfDocument.EmbeddedFiles.cs` (the lazy property and the builder
+property) belongs to the `PdfDocument` unit. The issue kind `EmbeddedFileDefect`, its factory
+(`IssueFactory.CreateEmbeddedFileDefect`), and the shared `IssueLog` belong to the `Foundation` folder, which holds the
+issue model, the full-tree read `NameTreeReader.ReadAll` to the `NameTreeReader` unit, and the tree writing
+(`NameTreeEditor`, `TreeNodePool`) to the `TreeWriter` unit.
 
 #### Data Model
 
 - **PdfEmbeddedFiles** (public sealed partial class implementing `IReadOnlyList<PdfEmbeddedFile>`, private constructors,
   created by `Read`): the list, `Count`, the indexer, `Find`, `Portfolio`, `IsTruncated`, and `Issues` (a snapshot of
   the log). Private state: the document (the resolver), the files by embedded file stream (compared by reference), the
-  `ExtractionIssueLog`, and a flag that the file limit was reached. The list is complete when the constructor returns,
+  `IssueLog`, and a flag that the file limit was reached. The list is complete when the constructor returns,
   so the snapshot is immutable apart from the log and thread-safe.
 - **PdfEmbeddedFile** (public sealed class, internal constructor): `Source`, `Name`, `TreeName`, `PageIndex`,
   `Annotation`, `ObjectId`, `FileSpecification`, `Stream`, `Description`, `MediaType`, `Relationship`, `Size`,
-  `EncodedSize`, `Created`, `Modified`, `CheckSum`, `CollectionItem`, `GetBytes()`, `GetBytes(long)`, `OpenRead()`,
-  `VerifyCheckSum()`, and `ToString()`. `Source`, `TreeName`, `PageIndex`, and `Annotation` have internal setters
-  because a file reached in a second place gains them; the reader sets them before the snapshot is returned.
-- **PdfEmbeddedFileSource** (public `[Flags]` enumeration): `None` (0), `NameTree` (1), `Annotation` (2), and
+  `EncodedSize`, `CreationDate`, `ModificationDate`, `CheckSum`, `CollectionItem`, `GetBytes()`, `GetBytes(long)`,
+  `OpenRead()`, `VerifyCheckSum()`, and `ToString()`. `Source`, `TreeName`, `PageIndex`, and `Annotation` have internal
+  setters because a file reached in a second place gains them; the reader sets them before the snapshot is returned.
+- **PdfEmbeddedFileSources** (public `[Flags]` enumeration): `None` (0), `NameTree` (1), `Annotation` (2), and
   `Associated` (4).
 - **PdfPortfolio** (public sealed class, internal `Read`): `Dictionary`, `InitialDocument`, `View`, `Schema`, and
   `SortKeys`. **PdfPortfolioField** (public sealed record): `Key`, `Name`, `FieldType`, `Order`, `IsVisible`,
@@ -52,14 +52,15 @@ Extraction subsystem, which owns the issue model, the full-tree read `NameTreeRe
 - Bounds (internal constants): the name tree limits of `NameTreeReader` (32 levels, 1,048,576 entries), 10,000 files,
   1,000,000 page annotation entries scanned, 1,000 entries per `/AF` array, 4,096 characters per name or key, 65,536
   characters per description or collection value, 1,000 portfolio schema fields, 100 portfolio sort keys, 100 collection
-  item entries per file, 1,024 bytes of checksum, and 100 defect issues (in `ExtractionIssueLog`).
+  item entries per file, 1,024 bytes of checksum, and 100 defect issues (in `IssueLog`).
 - **PdfEmbeddedFileBuilder** (public sealed class, internal constructor, created by `PdfDocument.EmbeddedFileBuilder`):
   `Count`, `Names` (the names added through the builder, unordered), `Contains(fileName)`, and
   `Add(fileName, data, options)`, which returns the reference of the file specification. Internally: the document, the
   `NameTreeEditor` that writes the tree, a dictionary of the file specifications added, by name (ordinal), and a changed
   flag.
-- **PdfEmbeddedFileOptions** (public sealed class with init-only properties): `MediaType`, `Description`, `Created`,
-  `Modified`, `Relationship` (`PdfAssociatedFileRelationship?`), and `AssociatedPage` (`PdfPage?`).
+- **PdfEmbeddedFileOptions** (public sealed class with init-only properties): `MediaType`, `Description`,
+  `CreationDate`, `ModificationDate`, `Relationship` (`PdfAssociatedFileRelationship?`), and `AssociatedPage`
+  (`PdfPage?`).
 - **PdfAssociatedFileRelationship** (public enumeration): `Source`, `Data`, `Alternative`, `Supplement`,
   `EncryptedPayload`, `FormData`, `Schema`, and `Unspecified`; the member name is the name that is written.
 
@@ -147,12 +148,12 @@ Nothing is decoded.
 **Descriptive entries**: `Name` is the decoded name or the tree key. `Description` is `/Desc` as text. `MediaType` is
 the stream's `/Subtype` name (the name object holds the decoded value, so an escaped slash reads as `/` in
 `application/pdf`). `Relationship` is the `/AFRelationship` name. From the stream's `/Params`: `Size` when a
-non-negative integer; `Created` and `Modified` through `PdfDate.TryParse`; `CheckSum` from the string's bytes (at most
-1,024) as lowercase hexadecimal digits. An entry that is present but invalid reads as absent with one
+non-negative integer; `CreationDate` and `ModificationDate` through `PdfDate.TryParse`; `CheckSum` from the string's
+bytes (at most 1,024) as lowercase hexadecimal digits. An entry that is present but invalid reads as absent with one
 `EmbeddedFileDefect`. `CollectionItem` renders the entries of `/CI` as text: a string, a name, a number, or a nested
 item dictionary (`/P` prefix and `/D` data) at one level.
 
-**Data**: `GetBytes()` is `PdfStream.DecodeToArray(resolver, 512 MiB)` and `GetBytes(maxBytes)` the same with the
+**Data**: `GetBytes(maxBytes = null)` is `PdfStream.DecodeToArray(resolver, limit)` with 512 MiB for null, else the
 caller's limit after checking it is between zero and `Array.MaxLength`; the filter pipeline enforces the limit on the
 output of each filter, so a hostile stream is refused while it decodes. Every call decodes afresh and returns a new
 array. `OpenRead` wraps the decoded array in a non-writable `MemoryStream`. `VerifyCheckSum` decodes with the default
@@ -172,7 +173,7 @@ field key and a sort key are cut at 4,096 characters like other names and keys, 
 
 #### Error Handling
 
-Malformed data never throws: entries that cannot be used are skipped and reported as `PdfExtractionIssue` values of kind
+Malformed data never throws: entries that cannot be used are skipped and reported as `PdfIssue` values of kind
 `EmbeddedFileDefect` (a specification without an embedded stream, an external file name, a repeated tree key, an invalid
 date, size, or checksum, a cut name or description, a damaged portfolio field, or unreadable pages), and every limit
 that cuts the read short is reported as `LimitReached` with the `LimitName` `EmbeddedFileEntries`, `EmbeddedFiles`,
@@ -188,7 +189,8 @@ characters, because the name is untrusted.
 
 The builder throws before it changes anything it cannot undo: `ArgumentNullException` for a null name,
 `ArgumentException` for an invalid or already used name, a media type that is not `type/subtype`, a description that is
-too long, an undefined relationship, a page association without a relationship, and a page of another document,
+too long, a page association without a relationship, and a page of another document (an undefined relationship is
+refused earlier, with `ArgumentOutOfRangeException`, when the `PdfEmbeddedFileOptions` value is initialized),
 `InvalidOperationException` beyond 10,000 files or 1,000 entries of an `/AF` array, or when no object number is left,
 `ObjectDisposedException` through the document, and `PdfFormatException` when the catalog cannot be loaded. A failed
 `Add` leaves the document as it was (an `/AF` array created for the file is the only exception, and an empty array is
@@ -221,9 +223,8 @@ stream, and it writes `/F` in ASCII with underscores for other characters, the f
   **PdfDocument** — `Pages`, `Catalog`, `AddObject`, and the tracker's `Set` (through the pool).
 - **PdfStream** (*Objects* subsystem) — creating the compressed embedded file stream;
   `System.Security.Cryptography.MD5` (part of .NET) — the checksum.
-- **PdfExtractionIssue**, `PdfExtractionIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
-  subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
-  `PdfDocument.Issues` and `PdfForm`).
+- **PdfIssue**, `PdfIssueKind`, `IssueFactory`, and `IssueLog` (the `Foundation` folder, which holds the issue model
+  and its shared construction).
 
 #### Callers
 

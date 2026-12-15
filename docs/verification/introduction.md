@@ -140,6 +140,8 @@ not software items, and have no verification design here.
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
     - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
     - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
+    - **ImageContainerMap (Unit)** — the mapping between image file containers and PDF image dictionaries, with the PNG
+      and TIFF writers
   - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, transparency, and glyph
     runs, and the parsing and writing of content operations
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
@@ -165,6 +167,7 @@ not software items, and have no verification design here.
   - **Extraction (Subsystem)** — text and image extraction devices run by the interpreter
     - **PdfTextExtractor (Unit)** — public text extraction device, its letters, page text result, and options
     - **PdfImageExtractor (Unit)** — public image listing device, its page images, and options
+    - **ImageFileExporter (Unit)** — lossless export of an extracted image to a JPEG, JPEG 2000, PNG, or TIFF file
   - **Structure (Subsystem)** — reading the logical structure of tagged documents
     - **PdfStructureTree (Unit)** — public entry point: mark information, bounded tree walk, lookups, usability, and
       issues

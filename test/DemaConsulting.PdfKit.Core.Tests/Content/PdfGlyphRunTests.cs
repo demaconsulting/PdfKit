@@ -3,7 +3,7 @@ using DemaConsulting.PdfKit.Content;
 namespace DemaConsulting.PdfKit.Core.Tests.Content;
 
 /// <summary>
-///     Unit tests for the <see cref="PdfGlyphRun"/> class and its <see cref="PdfGlyphOffset"/> values.
+///     Unit tests for the <see cref="PdfGlyphRun"/> class and its <see cref="PdfPoint"/> values.
 /// </summary>
 /// <remarks>
 ///     The unit has no dependencies: each test creates runs directly and checks what they report, the text each
@@ -41,7 +41,7 @@ public class PdfGlyphRunTests
         var glyphIds = new List<int> { 1, 2 };
         var clusters = new List<int> { 0, 1 };
         var advances = new List<double> { 500, 400 };
-        var offsets = new List<PdfGlyphOffset> { default, new(10, -20) };
+        var offsets = new List<PdfPoint> { default, new(10, -20) };
 
         // Act: create the run, then change every list
         var run = new PdfGlyphRun(glyphIds, "ab", clusters, advances, offsets);
@@ -54,7 +54,7 @@ public class PdfGlyphRunTests
         Assert.Equal([1, 2], run.GlyphIds);
         Assert.Equal([0, 1], run.Clusters!);
         Assert.Equal([500.0, 400.0], run.Advances!);
-        Assert.Equal([default, new PdfGlyphOffset(10, -20)], run.Offsets!);
+        Assert.Equal([default, new PdfPoint(10, -20)], run.Offsets!);
         Assert.Equal("ab", run.Text);
         Assert.False(run.GlyphIds is int[]);
     }
@@ -73,7 +73,7 @@ public class PdfGlyphRunTests
 
         // Act / Assert: positions that are not finite, and lists of the wrong length
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfGlyphRun([1], advances: [double.NaN]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfGlyphRun([1], offsets: [new PdfGlyphOffset(0, double.PositiveInfinity)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfGlyphRun([1], offsets: [new PdfPoint(0, double.PositiveInfinity)]));
         Assert.Throws<ArgumentException>(() => new PdfGlyphRun([1, 2], advances: [500]));
         Assert.Throws<ArgumentException>(() => new PdfGlyphRun([1, 2], offsets: [default]));
         Assert.Throws<ArgumentException>(() => new PdfGlyphRun([1, 2], "ab", clusters: [0]));
@@ -188,7 +188,7 @@ public class PdfGlyphRunTests
     public void PdfGlyphRun_Layout_AdvancesAndXOffsets_AdjustmentsAndEndAdjustment()
     {
         // Arrange: glyphs of width 500 that advance by 520 and 480, the second moved 10 units right
-        var run = new PdfGlyphRun([1, 2], advances: [520, 480], offsets: [default, new PdfGlyphOffset(10, 0)]);
+        var run = new PdfGlyphRun([1, 2], advances: [520, 480], offsets: [default, new PdfPoint(10, 0)]);
 
         // Act: lay them out
         var segment = Assert.Single(run.Layout([500, 500]));
@@ -211,7 +211,7 @@ public class PdfGlyphRunTests
         var run = new PdfGlyphRun(
             [1, 5, 3],
             advances: [600, 0, 580],
-            offsets: [default, new PdfGlyphOffset(-450, 120), default]);
+            offsets: [default, new PdfPoint(-450, 120), default]);
 
         // Act: lay them out with the widths 600, 300, and 580
         var segments = run.Layout([600, 300, 580]);
@@ -239,14 +239,14 @@ public class PdfGlyphRunTests
     ///     displacement.
     /// </summary>
     [Fact]
-    public void PdfGlyphOffset_Values_CoordinatesAndEquality()
+    public void PdfPoint_Values_CoordinatesAndEquality()
     {
         // Act: an offset and the default value
-        var offset = new PdfGlyphOffset(-12.5, 40);
+        var offset = new PdfPoint(-12.5, 40);
 
         // Assert: its coordinates, value equality, and the zero default
         Assert.Equal((-12.5, 40.0), (offset.X, offset.Y));
-        Assert.Equal(new PdfGlyphOffset(-12.5, 40), offset);
-        Assert.Equal((0.0, 0.0), (default(PdfGlyphOffset).X, default(PdfGlyphOffset).Y));
+        Assert.Equal(new PdfPoint(-12.5, 40), offset);
+        Assert.Equal((0.0, 0.0), (default(PdfPoint).X, default(PdfPoint).Y));
     }
 }

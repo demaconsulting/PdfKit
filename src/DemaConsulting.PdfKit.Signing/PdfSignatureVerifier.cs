@@ -118,14 +118,12 @@ public static class PdfSignatureVerifier
     /// <param name="pdf">The PDF file.</param>
     /// <param name="options">The verification options; null for the defaults (no trust evaluation).</param>
     /// <returns>The findings for every signature and document timestamp.</returns>
-    /// <exception cref="ArgumentException">Thrown when the options' limits are invalid.</exception>
     /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
     public static PdfSignatureVerification Verify(ReadOnlyMemory<byte> pdf, PdfVerificationOptions? options = null)
     {
-        options ??= new PdfVerificationOptions();
-        options.Validate();
+        options ??= PdfVerificationOptions.Default;
         using var document = PdfDocument.Open(pdf, options.Password);
 
         // The signature fields; a damaged or oversized field tree is reported, not thrown. Any limit or failure leaves
@@ -405,7 +403,7 @@ public static class PdfSignatureVerifier
                 Certificates = crypto.Certificates,
                 DigestAlgorithmOid = crypto.DigestAlgorithmOid,
                 SignatureAlgorithmOid = crypto.SignatureAlgorithmOid,
-                ByteRange = range.Values,
+                ByteRange = SignatureByteRange.ToRanges(range.Values),
                 IsByteRangeValid = range.IsValid,
                 CoveredRevisionIndex = range.CoveredRevisionIndex,
                 CoversWholeFile = range.CoversWholeFile,
@@ -714,7 +712,7 @@ public static class PdfSignatureVerifier
         /// <returns><see langword="true"/> for the <c>ETSI.RFC3161</c> encoding or the <c>/DocTimeStamp</c> type.</returns>
         private static bool IsDocumentTimestamp(PdfDictionary signature, PdfDocument owner) =>
             signature.Get<PdfName>(SignatureNames.SubFilter, owner) == SignatureNames.Rfc3161 ||
-            signature.Get<PdfName>(PdfName.Type, owner) == SignatureNames.DocTimeStamp;
+            signature.Get<PdfName>(SignatureNames.Type, owner) == SignatureNames.DocTimeStamp;
 
         /// <summary>
         ///     Lists the revisions that define or free an object number, oldest first.
@@ -789,7 +787,7 @@ public static class PdfSignatureVerifier
                 return true;
             }
 
-            if (signature.Get(PdfName.Contents) is not PdfString direct)
+            if (signature.Get(SignatureNames.Contents) is not PdfString direct)
             {
                 issues.Add(new PdfSignatureIssue(
                     PdfSignatureIssueKind.ContentsMismatch,

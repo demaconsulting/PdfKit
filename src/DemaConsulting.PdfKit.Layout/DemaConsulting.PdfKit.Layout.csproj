@@ -3,6 +3,8 @@
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
+    <!-- The low-level access API is experimental (diagnostic PDFKIT0001); this project uses it on purpose. -->
+    <NoWarn>$(NoWarn);PDFKIT0001</NoWarn>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>DemaConsulting.PdfKit.Layout</RootNamespace>
@@ -69,6 +71,20 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <!-- The public API surface is tracked in PublicAPI.Shipped.txt (released surface) and PublicAPI.Unshipped.txt
+         (changes since the last release). One pair covers every target framework because all of them compile the
+         same source. RS0016/RS0017 (undeclared or stale entries) and the nullable-annotation rules RS0036/RS0037
+         are warnings and so, with TreatWarningsAsErrors, build errors: every public API change must be recorded in
+         PublicAPI.Unshipped.txt (see .github/standards/api-design.md). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
   </ItemGroup>
 
   <!-- The layout library is built only on the public API of PdfKitCore; the project reference becomes a NuGet

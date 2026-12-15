@@ -22,7 +22,7 @@ Tables 51 and 52):
 - Color: `FillColor` and `StrokeColor` (`PdfColorState.Initial`: DeviceGray 0).
 - Text state: `CharacterSpacing` (0), `WordSpacing` (0), `HorizontalScaling` (100), `Leading` (0), `Font` (null),
   `FontSize` (0), `FontResourceName` (null), `TextRenderingMode` (fill), `TextRise` (0).
-- Transparency: `StrokeAlpha` (1), `FillAlpha` (1), `BlendMode` (`/Normal`), `SoftMask` (null), `SoftMaskInfo` (null),
+- Transparency: `StrokeAlpha` (1), `FillAlpha` (1), `RawBlendMode` (`/Normal`), `RawSoftMask` (null), `SoftMask` (null),
   `AlphaIsShape` (false), `TextKnockout` (true).
 - Overprint and stroke adjustment: `StrokeAdjustment` (false), `StrokeOverprint` (false), `FillOverprint` (false),
   `OverprintMode` (0).
@@ -33,15 +33,14 @@ Tables 51 and 52):
 empty (`IsClipEmpty`, false), described below.
 
 `PdfSoftMask` (public sealed positional record `PdfSoftMask(PdfDictionary Dictionary, PdfMatrix Transform)`):
-`Dictionary` (the soft-mask dictionary, the same instance as `PdfGraphicsState.SoftMask`), `Transform` (the CTM when
+`Dictionary` (the soft-mask dictionary, the same instance as `PdfGraphicsState.RawSoftMask`), `Transform` (the CTM when
 `gs` set the mask), and the `init` properties `Subtype` (`PdfSoftMaskSubtype`: `Unknown` = 0, `Alpha` = 1,
 `Luminosity` = 2), `Group` (`PdfStream?`, the resolved `/G` form), `Backdrop` (`IReadOnlyList<double>?`, `/BC`; null
 when absent, malformed, or longer than 32), and `TransferFunction` (`PdfObject?`, the resolved `/TR` as written).
-`PdfGraphicsState.SoftMask` is unchanged (the raw dictionary; not obsolete, so code written against `0.1.0-beta.1`
-compiles and binds as before); `SoftMaskInfo` is the typed view the interpreter sets with it, and code that sets one
-with `with` must set both. Adding the property changes `Equals` and `ToString` of the state, which are not a contract.
+`PdfGraphicsState.RawSoftMask` is the raw dictionary; `SoftMask` is the typed view the interpreter sets with it, and
+code that sets one with `with` must set both.
 
-`PdfColorState` (public sealed record): `ColorSpaceName` (required `PdfName`), `ColorSpace` (`PdfObject?`, the
+`PdfColorState` (public sealed record): `ColorSpaceName` (required `PdfName`), `RawColorSpace` (`PdfObject?`, the
 resolved space; null when the resources do not define it), `Components` (required `IReadOnlyList<PdfObject>`), the
 derived `PatternName` (a trailing name), `Pattern` (`PdfObject?`: the pattern object the interpreter resolved from the
 `/Pattern` resources when `scn`/`SCN` named it — a stream for a tiling pattern, a dictionary for a shading pattern —

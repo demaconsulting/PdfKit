@@ -14,7 +14,7 @@ namespace DemaConsulting.PdfKit;
 ///         <b>Why it exists.</b> A function is PDF semantics with well-defined domain and range clipping and a small
 ///         PostScript-subset interpreter. Every consumer that turns a Separation or DeviceN sample into a color, or
 ///         samples a shading, needs the same evaluator; one hardened implementation next to the typed color space
-///         model (<see cref="PdfSeparationColorSpace.TintTransformFunction"/>) serves them all. Like the rest of
+///         model (<see cref="PdfSeparationColorSpace.TintTransform"/>) serves them all. Like the rest of
 ///         PdfKit it works on component values only: it never decodes pixels and does no color management.
 ///     </para>
 ///     <para>
@@ -43,8 +43,9 @@ namespace DemaConsulting.PdfKit;
 ///         most 65,536 instructions.
 ///     </para>
 ///     <para>
-///         <b>Reasons, breakpoints, and cost.</b> <see cref="Load"/> and <see cref="Evaluate"/> only say that they
-///         failed; <see cref="TryLoad"/>, <see cref="TryLoadAll"/>, and <see cref="TryEvaluate"/> also give a
+///         <b>Reasons, breakpoints, and cost.</b> <see cref="Load"/> throws a <see cref="PdfException"/> for a
+///         function that cannot be loaded, and <see cref="Evaluate"/> only says that it failed; <see cref="TryLoad"/>,
+///         <see cref="TryLoadAll"/>, and <see cref="TryEvaluate"/> never throw for damage and also give a
 ///         <see cref="PdfFunctionFailure"/> (unsupported, malformed, or a limit), returned and never stored, so the
 ///         function stays immutable. <see cref="Breakpoints"/> lists where a stitching function changes piece, and
 ///         <see cref="EstimatedCost"/> is a relative hint of the work of one evaluation.
@@ -186,18 +187,22 @@ public abstract class PdfFunction
     /// <remarks>
     ///     <para>
     ///         The object is the value of a <c>/Function</c> entry (of a shading), the tint transform of a color space
-    ///         (<see cref="PdfSeparationColorSpace.TintTransform"/>), or any other function: a function dictionary, or a
+    ///         (<see cref="PdfSeparationColorSpace.RawTintTransform"/>), or any other function: a function dictionary, or a
     ///         stream for a sampled or PostScript calculator function, given directly or as a reference. Loading
     ///         decodes the stream data of a sampled function and parses a PostScript program once, so that
     ///         <see cref="Evaluate"/> only computes.
     ///     </para>
     ///     <para>
-    ///         Damage never throws: a missing or unreadable object, an unknown type, missing or malformed entries
-    ///         (<c>/Domain</c>, <c>/Range</c>, <c>/Size</c>, <c>/Bounds</c>, and the like, or arrays of the wrong
-    ///         length), a sample table or program that is too large, a stream that cannot be decoded, a program that
-    ///         does not parse, and a stitching function that contains itself or is nested too deep all give null. The
-    ///         limits are listed in the remarks of <see cref="PdfFunction"/>. Only an
-    ///         <see cref="ObjectDisposedException"/> (the document is disposed) is passed on.
+    ///         A function that cannot be loaded throws: a missing or unreadable object, an unknown type, missing or
+    ///         malformed entries (<c>/Domain</c>, <c>/Range</c>, <c>/Size</c>, <c>/Bounds</c>, and the like, or arrays of
+    ///         the wrong length), a sample table or program that is too large, a stream that cannot be decoded, a
+    ///         program that does not parse, and a stitching function that contains itself or is nested too deep. The
+    ///         exception is a <see cref="PdfFormatException"/> with the code <see cref="PdfErrorCodes.FormatMalformed"/>,
+    ///         a <see cref="PdfUnsupportedFeatureException"/> with <see cref="PdfErrorCodes.FeatureUnsupported"/>, or
+    ///         a <see cref="PdfFormatException"/> with <see cref="PdfErrorCodes.LimitExceeded"/>, by the
+    ///         <see cref="PdfFunctionFailure"/> that <see cref="TryLoad"/> reports. The limits are listed in the
+    ///         remarks of <see cref="PdfFunction"/>. Use <see cref="TryLoad"/> when damage is an ordinary result; it
+    ///         never throws for it.
     ///     </para>
     ///     <para>
     ///         Reads the objects it needs through <paramref name="resolver"/> and is not safe against concurrent
@@ -206,13 +211,18 @@ public abstract class PdfFunction
     /// </remarks>
     /// <param name="resolver">The document, or another resolver of the references in the function; must not be null.</param>
     /// <param name="function">The function object, a reference to it, or null.</param>
-    /// <returns>The function; null when <paramref name="function"/> is null, is not a function, or is damaged.</returns>
+    /// <returns>The function; never null.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public static PdfFunction? Load(IPdfObjectResolver resolver, PdfObject? function)
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when <paramref name="function"/> is null, is not a function, is damaged, or is beyond a limit.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the function uses something PdfKit does not support.</exception>
+    public static PdfFunction Load(IPdfObjectResolver resolver, PdfObject? function)
     {
         ArgumentNullException.ThrowIfNull(resolver);
-        return new FunctionLoader(resolver).Load(function);
+        var loader = new FunctionLoader(resolver);
+        return loader.Load(function) ?? throw CreateLoadException(loader.Failure);
     }
 
     /// <summary>
@@ -229,27 +239,51 @@ public abstract class PdfFunction
     ///         outputs add up to the components it needs. At most 32 functions are read from an array.
     ///     </para>
     ///     <para>
-    ///         As <see cref="Load"/>, damage never throws and gives null: one function of the array that cannot be
-    ///         loaded makes the whole entry unusable, because dropping it would shift the components.
+    ///         As <see cref="Load"/>, damage throws: one function of the array that cannot be loaded makes the whole
+    ///         entry unusable, because dropping it would shift the components.
     ///     </para>
     /// </remarks>
     /// <param name="resolver">The document, or another resolver of the references in the functions; must not be null.</param>
     /// <param name="functions">A function, an array of functions, a reference to either, or null.</param>
-    /// <returns>The functions, at least one; null when <paramref name="functions"/> is null, is empty, or has a function that cannot be loaded.</returns>
+    /// <returns>The functions, at least one; never null.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public static IReadOnlyList<PdfFunction>? LoadAll(IPdfObjectResolver resolver, PdfObject? functions)
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when <paramref name="functions"/> is null, is empty, has a function that cannot be loaded, or is beyond
+    ///     a limit.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a function uses something PdfKit does not support.</exception>
+    public static IReadOnlyList<PdfFunction> LoadAll(IPdfObjectResolver resolver, PdfObject? functions)
     {
         ArgumentNullException.ThrowIfNull(resolver);
-        return new FunctionLoader(resolver).LoadAll(functions);
+        var loader = new FunctionLoader(resolver);
+        return loader.LoadAll(functions) ?? throw CreateLoadException(loader.Failure);
     }
 
     /// <summary>
-    ///     Loads a function as <see cref="Load"/> does and, when that is not possible, says why.
+    ///     Creates the exception for a function that could not be loaded.
+    /// </summary>
+    /// <param name="failure">The reason the loader reports.</param>
+    /// <returns>The exception to throw: unsupported, limit, or malformed.</returns>
+    private static PdfException CreateLoadException(PdfFunctionFailure failure) => failure switch
+    {
+        PdfFunctionFailure.Unsupported => new PdfUnsupportedFeatureException("The function uses a type, sample size, operator, or filter that is not supported.")
+        {
+            Feature = "function",
+        },
+        PdfFunctionFailure.LimitExceeded => new PdfFormatException("The function is beyond a limit on its size, nesting, or number of functions.")
+        {
+            Code = PdfErrorCodes.LimitExceeded,
+        },
+        _ => new PdfFormatException("The function is missing, is not a function, or is damaged."),
+    };
+
+    /// <summary>
+    ///     Loads a function as <see cref="Load"/> does and, when that is not possible, says why instead of throwing.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         Like <see cref="Load"/>, damage never throws. The reason is the first defect found: for a stitching
+    ///         Unlike <see cref="Load"/>, damage never throws. The reason is the first defect found: for a stitching
     ///         function, the defect of the piece that failed. A missing or non-function object, a missing or wrong
     ///         entry, a stream that cannot be decoded, a program that does not parse, and a function that contains
     ///         itself are <see cref="PdfFunctionFailure.Malformed"/>; a <c>/FunctionType</c> other than 0, 2, 3, and

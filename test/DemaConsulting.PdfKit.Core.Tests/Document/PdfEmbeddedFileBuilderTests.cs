@@ -46,8 +46,8 @@ public class PdfEmbeddedFileBuilderTests
         {
             MediaType = "text/markdown",
             Description = "Markdown source",
-            Created = created,
-            Modified = modified,
+            CreationDate = created,
+            ModificationDate = modified,
             Relationship = PdfAssociatedFileRelationship.Source,
         });
         document.EmbeddedFileBuilder.Add("data.bin", binary);
@@ -70,13 +70,13 @@ public class PdfEmbeddedFileBuilderTests
         Assert.Equal("Markdown source", guide.Description);
         Assert.Equal("Source", guide.Relationship);
         Assert.Equal((long)source.Length, guide.Size);
-        Assert.Equal(created, guide.Created);
-        Assert.Equal(modified, guide.Modified);
+        Assert.Equal(created, guide.CreationDate);
+        Assert.Equal(modified, guide.ModificationDate);
         Assert.Equal(Convert.ToHexString(MD5.HashData(source)).ToLowerInvariant(), guide.CheckSum);
         Assert.True(guide.VerifyCheckSum());
         Assert.Equal(source, guide.GetBytes());
         Assert.True(guide.EncodedSize < source.Length);
-        Assert.Equal(PdfEmbeddedFileSource.NameTree | PdfEmbeddedFileSource.Associated, guide.Source);
+        Assert.Equal(PdfEmbeddedFileSources.NameTree | PdfEmbeddedFileSources.Associated, guide.Source);
         Assert.Equal("guide.md", guide.TreeName);
         Assert.Null(guide.PageIndex);
 
@@ -85,21 +85,21 @@ public class PdfEmbeddedFileBuilderTests
         Assert.Null(plain.Description);
         Assert.Null(plain.Relationship);
         Assert.Equal(binary, plain.GetBytes());
-        Assert.Equal(PdfEmbeddedFileSource.NameTree, plain.Source);
+        Assert.Equal(PdfEmbeddedFileSources.NameTree, plain.Source);
         Assert.Equal(1000L, plain.Size);
-        Assert.Null(plain.Created);
+        Assert.Null(plain.CreationDate);
         Assert.Equal("Supplement", unicode.Relationship);
         Assert.Equal(1, unicode.PageIndex);
-        Assert.Equal(PdfEmbeddedFileSource.NameTree | PdfEmbeddedFileSource.Associated, unicode.Source);
+        Assert.Equal(PdfEmbeddedFileSources.NameTree | PdfEmbeddedFileSources.Associated, unicode.Source);
         Assert.Equal("text"u8.ToArray(), unicode.GetBytes());
 
         // Assert: the raw entries of the specification, the stream, and the associated files arrays
-        Assert.Equal("Filespec", ((PdfName)specification[PdfName.Type]).Value);
+        Assert.Equal("Filespec", ((PdfName)specification[PdfNames.Type]).Value);
         Assert.Equal("guide.md", Assert.IsType<PdfString>(specification["F"]).ToText());
         Assert.Equal("Caf_-__.txt", Assert.IsType<PdfString>(unicode.FileSpecification["F"]).ToText());
         Assert.Equal("Café-概要.txt", Assert.IsType<PdfString>(unicode.FileSpecification["UF"]).ToText());
-        Assert.Equal("EmbeddedFile", ((PdfName)guide.Stream.Dictionary[PdfName.Type]).Value);
-        Assert.Equal("FlateDecode", ((PdfName)guide.Stream.Dictionary[PdfName.Filter]).Value);
+        Assert.Equal("EmbeddedFile", ((PdfName)guide.Stream.Dictionary[PdfNames.Type]).Value);
+        Assert.Equal("FlateDecode", ((PdfName)guide.Stream.Dictionary[PdfNames.Filter]).Value);
         Assert.Same(guide.Stream, Assert.IsType<PdfStream>(reopened.Resolve(((PdfDictionary)guide.FileSpecification["EF"])["UF"])));
         Assert.Single(Assert.IsType<PdfArray>(reopened.Resolve(reopened.Catalog["AF"])));
         Assert.Single(Assert.IsType<PdfArray>(reopened.Resolve(reopened.Pages[1].Dictionary["AF"])));
@@ -378,7 +378,7 @@ public class PdfEmbeddedFileBuilderTests
         }
 
         Assert.Throws<ArgumentException>(() => builder.Add("d.txt", data, new PdfEmbeddedFileOptions { Description = new string('d', PdfEmbeddedFiles.MaxDescriptionLength + 1) }));
-        Assert.Throws<ArgumentException>(() => builder.Add("r.txt", data, new PdfEmbeddedFileOptions { Relationship = (PdfAssociatedFileRelationship)99 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfEmbeddedFileOptions { Relationship = (PdfAssociatedFileRelationship)99 });
         Assert.Throws<ArgumentException>(() => builder.Add("p.txt", data, new PdfEmbeddedFileOptions { AssociatedPage = document.Pages[0] }));
         Assert.Throws<ArgumentException>(() => builder.Add("f.txt", data, new PdfEmbeddedFileOptions
         {

@@ -4,8 +4,8 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     An image that page content can draw: a JPEG, a PNG, or a raw pixel buffer, ready to be written as an image
-///     XObject.
+///     An image that page content can draw: a JPEG, a JPEG 2000 file, a PNG, a CCITT-compressed TIFF, or a raw pixel
+///     buffer, ready to be written as an image XObject.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -24,7 +24,17 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="FromJpeg(ReadOnlySpan{byte})"/> embeds JPEG data unchanged with the <c>DCTDecode</c> filter, so
 ///         there is no loss of quality and no decoding cost; readers decode it themselves. Gray, RGB (YCbCr), and
 ///         CMYK JPEGs, baseline or progressive, are supported; Adobe CMYK JPEGs, which store inverted values, get a
-///         <c>/Decode</c> array that inverts them back. EXIF orientation is not applied.
+///         <c>/Decode</c> array that inverts them back, and a JPEG with an Adobe APP14 marker states the color
+///         transform of the marker in the <c>/ColorTransform</c> decode parameter. EXIF orientation is not applied.
+///     </para>
+///     <para>
+///         <see cref="FromJpeg2000(ReadOnlySpan{byte})"/> embeds a JPEG 2000 file or codestream unchanged with the
+///         <c>JPXDecode</c> filter (alpha of the data as <c>/SMaskInData</c>), and
+///         <see cref="FromTiff(ReadOnlySpan{byte})"/> embeds the CCITT Group 3 or Group 4 strips of a single-page
+///         TIFF unchanged with the <c>CCITTFaxDecode</c> filter and the decode parameters its tags give; other TIFF
+///         compressions are rejected with <see cref="PdfErrorCodes.ImageTiffUnsupported"/>. Neither decodes a pixel.
+///         The reverse direction, <c>PdfPageImage.TryExportFile</c>, writes such images back to files from the same
+///         container mapping.
 ///     </para>
 ///     <para>
 ///         <see cref="FromPng(ReadOnlySpan{byte})"/> embeds the compressed image data of a gray, RGB, or palette PNG
@@ -45,8 +55,9 @@ namespace DemaConsulting.PdfKit;
 ///         mask (<c>/SMask</c>). Alpha in which every pixel is fully opaque never produces a soft mask.
 ///     </para>
 ///     <para>
-///         <c>FlateDecode</c> with predictors needs PDF 1.2, color key masks PDF 1.3, soft masks PDF 1.4, and 16-bit
-///         samples PDF 1.5. The document version is not raised automatically: the caller chooses a version that covers
+///         <c>FlateDecode</c> with predictors needs PDF 1.2, color key masks PDF 1.3, soft masks PDF 1.4, 16-bit
+///         samples and JPEG 2000 (<c>JPXDecode</c>, with <c>/SMaskInData</c>) PDF 1.5, and CCITT fax data PDF 1.0. The
+///         document version is not raised automatically: the caller chooses a version that covers
 ///         the features used. Instances are immutable and thread-safe.
 ///     </para>
 /// </remarks>
@@ -118,9 +129,59 @@ public sealed class PdfImage
     private static readonly PdfName ColumnsKey = new("Columns");
 
     /// <summary>
+    ///     The name <c>ColorTransform</c>, the key of the color transform in the <c>DCTDecode</c> decode parameters.
+    /// </summary>
+    private static readonly PdfName ColorTransformKey = new("ColorTransform");
+
+    /// <summary>
+    ///     The name <c>K</c>, the key of the CCITT coding scheme in the decode parameters.
+    /// </summary>
+    private static readonly PdfName KKey = new("K");
+
+    /// <summary>
+    ///     The name <c>Rows</c>, the key of the number of rows in the CCITT decode parameters.
+    /// </summary>
+    private static readonly PdfName RowsKey = new("Rows");
+
+    /// <summary>
+    ///     The name <c>BlackIs1</c>, the key of the CCITT pixel polarity.
+    /// </summary>
+    private static readonly PdfName BlackIs1Key = new("BlackIs1");
+
+    /// <summary>
+    ///     The name <c>EncodedByteAlign</c>, the key of the CCITT row alignment.
+    /// </summary>
+    private static readonly PdfName EncodedByteAlignKey = new("EncodedByteAlign");
+
+    /// <summary>
+    ///     The name <c>EndOfLine</c>, the key of the CCITT end-of-line codes.
+    /// </summary>
+    private static readonly PdfName EndOfLineKey = new("EndOfLine");
+
+    /// <summary>
+    ///     The name <c>EndOfBlock</c>, the key of the CCITT end-of-block code.
+    /// </summary>
+    private static readonly PdfName EndOfBlockKey = new("EndOfBlock");
+
+    /// <summary>
     ///     The name <c>DCTDecode</c>, the filter of JPEG data.
     /// </summary>
     private static readonly PdfName DctDecodeName = new("DCTDecode");
+
+    /// <summary>
+    ///     The name <c>JPXDecode</c>, the filter of JPEG 2000 data.
+    /// </summary>
+    private static readonly PdfName JpxDecodeName = new("JPXDecode");
+
+    /// <summary>
+    ///     The name <c>CCITTFaxDecode</c>, the filter of CCITT Group 3 and Group 4 data.
+    /// </summary>
+    private static readonly PdfName CcittFaxDecodeName = new("CCITTFaxDecode");
+
+    /// <summary>
+    ///     The name <c>SMaskInData</c>, the key that tells readers the alpha channel of JPEG 2000 data is the soft mask.
+    /// </summary>
+    private static readonly PdfName SMaskInDataKey = new("SMaskInData");
 
     /// <summary>
     ///     The name <c>DeviceGray</c>.
@@ -184,24 +245,26 @@ public sealed class PdfImage
 
     /// <summary>
     ///     Gets the number of bits of each color component (of each palette index for an indexed image): 1, 2, 4, 8,
-    ///     or 16.
+    ///     or 16; for JPEG 2000 data, the depth its first component has, which the data itself carries.
     /// </summary>
     public int BitsPerComponent { get; }
 
     /// <summary>
-    ///     Gets the color space of the samples.
+    ///     Gets the color space of the samples; for JPEG 2000 data, the color space its channels imply (gray, RGB, or
+    ///     CMYK), although the color space the data states is used when it has one.
     /// </summary>
     public PdfImageColorSpace ColorSpace { get; }
 
     /// <summary>
     ///     Gets a value indicating whether the image has varying transparency, written as a soft mask
-    ///     (<c>/SMask</c>).
+    ///     (<c>/SMask</c>), or for JPEG 2000 data as the alpha channel the data carries (<c>/SMaskInData</c>).
     /// </summary>
     /// <remarks>
-    ///     Only images created from pixel buffers can have a soft mask: the alpha of an RGBA buffer or a separate alpha
-    ///     buffer, when some pixel is not fully opaque. JPEG and PNG images never have one.
+    ///     The alpha of an RGBA buffer or a separate alpha buffer, when some pixel is not fully opaque, and the alpha
+    ///     channel of a JPEG 2000 file whose channel definitions declare one. JPEG, PNG, and TIFF images never have
+    ///     one.
     /// </remarks>
-    public bool HasAlpha => SoftMask is not null;
+    public bool HasAlpha => SoftMask is not null || SMaskInData > 0;
 
     /// <summary>
     ///     Gets a value indicating whether the image has fully transparent samples, written as a color key mask
@@ -214,7 +277,8 @@ public sealed class PdfImage
     public bool HasColorKeyMask => ColorKeyMask is not null;
 
     /// <summary>
-    ///     Gets the filter that encoded <see cref="Data"/>: <c>DCTDecode</c> or <c>FlateDecode</c>.
+    ///     Gets the filter that encoded <see cref="Data"/>: <c>DCTDecode</c>, <c>FlateDecode</c>, <c>JPXDecode</c>, or
+    ///     <c>CCITTFaxDecode</c>.
     /// </summary>
     private PdfName Filter { get; }
 
@@ -245,37 +309,34 @@ public sealed class PdfImage
     private byte[]? SoftMask { get; init; }
 
     /// <summary>
-    ///     Gets the number of samples per pixel of PNG-predicted data (the <c>/Colors</c> decode parameter), or 0 when
-    ///     the data is not predicted and needs no decode parameters.
+    ///     Gets the decode parameters of the filter (<c>/DecodeParms</c>) as keys and immutable values, or
+    ///     <see langword="null"/> when the data needs none.
     /// </summary>
-    private int PredictorColors { get; init; }
+    private IReadOnlyList<KeyValuePair<PdfName, PdfObject>>? FilterParameters { get; init; }
 
     /// <summary>
-    ///     Creates an image from JPEG data held in an array.
+    ///     Gets the <c>/SMaskInData</c> value of JPEG 2000 data whose alpha channel is the soft mask: 1, or 2 for
+    ///     premultiplied color; 0 for none.
     /// </summary>
-    /// <param name="data">The complete JPEG data; copied, so the caller may reuse the array.</param>
-    /// <returns>The image, embedding the data unchanged.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when the JPEG data is malformed (see <see cref="FromJpeg(ReadOnlySpan{byte})"/>).
-    /// </exception>
-    /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when the JPEG uses a feature that is not supported (see <see cref="FromJpeg(ReadOnlySpan{byte})"/>).
-    /// </exception>
-    public static PdfImage FromJpeg(byte[] data)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        return FromJpeg(new ReadOnlySpan<byte>(data));
-    }
+    private int SMaskInData { get; init; }
 
     /// <summary>
-    ///     Creates an image from JPEG data.
+    ///     Gets a value indicating whether the image dictionary leaves out the color space because the JPEG 2000 data
+    ///     states it (ISO 32000-2 §8.9.5.1: a color space is not required for <c>JPXDecode</c>, and when present it
+    ///     overrides the data's own). The bit depth is always left out for <c>JPXDecode</c>.
+    /// </summary>
+    private bool UsesColorSpaceOfData { get; init; }
+
+    /// <summary>
+    ///     Creates an image from JPEG data (a <c>byte[]</c> converts implicitly).
     /// </summary>
     /// <remarks>
     ///     The JPEG markers up to the first scan are read for the width, height, component count (1 gray, 3 RGB, 4
-    ///     CMYK), and precision; the data itself is embedded unchanged with the <c>DCTDecode</c> filter. A
+    ///     CMYK). The data itself is embedded unchanged with the <c>DCTDecode</c> filter. A
     ///     four-component JPEG with an Adobe APP14 marker gets the decode array <c>[1 0 1 0 1 0 1 0]</c>, because
-    ///     Adobe applications store CMYK inverted.
+    ///     Adobe applications store CMYK inverted; a three- or four-component JPEG with that marker also gets the
+    ///     decode parameter <c>/ColorTransform</c> from the marker's transform byte (1 for YCbCr or YCCK, 0 for
+    ///     RGB or CMYK), so the dictionary states what the marker announces.
     /// </remarks>
     /// <param name="data">The complete JPEG data; copied.</param>
     /// <returns>The image, embedding the data unchanged.</returns>
@@ -302,6 +363,7 @@ public sealed class PdfImage
         return new PdfImage(info.Width, info.Height, info.BitsPerComponent, colorSpace, DctDecodeName, data.ToArray())
         {
             DecodeValues = info.Components == 4 && info.AdobeTransform is not null ? InvertedCmykDecode : null,
+            FilterParameters = GetColorTransform(info),
         };
     }
 
@@ -322,26 +384,7 @@ public sealed class PdfImage
     public static PdfImage FromJpeg(Stream stream) => FromJpeg(ReadAll(stream));
 
     /// <summary>
-    ///     Creates an image from PNG data held in an array.
-    /// </summary>
-    /// <param name="data">The complete PNG data; only read.</param>
-    /// <returns>The image, embedding the compressed PNG image data unchanged.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when the PNG data is malformed (see <see cref="FromPng(ReadOnlySpan{byte})"/>).
-    /// </exception>
-    /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when the PNG would need its pixels decoded or has an unknown critical chunk (see
-    ///     <see cref="FromPng(ReadOnlySpan{byte})"/>).
-    /// </exception>
-    public static PdfImage FromPng(byte[] data)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        return FromPng(new ReadOnlySpan<byte>(data));
-    }
-
-    /// <summary>
-    ///     Creates an image from PNG data, embedding its compressed image data without decoding any pixel.
+    ///     Creates an image from PNG data (a <c>byte[]</c> converts implicitly), embedding its compressed image data without decoding any pixel.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -446,18 +489,18 @@ public sealed class PdfImage
     {
         // Read the container only; the compressed image data is embedded as it is
         var png = PngReader.Read(data);
-        var colorSpace = png.ColorType switch
-        {
-            PngReader.Gray => PdfImageColorSpace.DeviceGray,
-            PngReader.Rgb => PdfImageColorSpace.DeviceRgb,
-            _ => PdfImageColorSpace.Indexed,
-        };
-
-        return new PdfImage(png.Width, png.Height, png.BitDepth, colorSpace, PdfName.FlateDecode, png.ImageData)
+        var colorSpace = ImageContainerMap.GetImageColorSpace(png.ColorType);
+        return new PdfImage(png.Width, png.Height, png.BitDepth, colorSpace, PdfNames.FlateDecode, png.ImageData)
         {
             Palette = png.Palette,
             ColorKeyMask = png.TransparentRanges,
-            PredictorColors = png.Colors,
+            FilterParameters =
+            [
+                new(PredictorKey, new PdfInteger(PngPredictor)),
+                new(ColorsKey, new PdfInteger(png.Colors)),
+                new(BitsPerComponentKey, new PdfInteger(png.BitDepth)),
+                new(ColumnsKey, new PdfInteger(png.Width)),
+            ],
         };
     }
 
@@ -477,6 +520,175 @@ public sealed class PdfImage
     ///     <see cref="FromPng(ReadOnlySpan{byte})"/>).
     /// </exception>
     public static PdfImage FromPng(Stream stream) => FromPng(ReadAll(stream));
+
+    /// <summary>
+    ///     Creates an image from JPEG 2000 data (a <c>byte[]</c> converts implicitly), embedding it unchanged with the
+    ///     <c>JPXDecode</c> filter.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         PdfKit embeds images; it does not decode pixels. The data (a <c>.jp2</c> file or a raw <c>.j2k</c>
+    ///         codestream) is embedded unchanged and PDF readers decode it themselves (ISO 32000-2 §7.4.9). Only
+    ///         headers are read: for a JP2 file the image header, color specification, palette, and channel definition
+    ///         boxes (ISO/IEC 15444-1 Annex I), and for both the SIZ marker segment of the codestream.
+    ///     </para>
+    ///     <para>
+    ///         <strong>Image dictionary.</strong> <c>/Width</c> and <c>/Height</c> come from the data.
+    ///         <c>/BitsPerComponent</c> is left out because the data carries its own depth. <c>/ColorSpace</c> is
+    ///         left out when the JP2 file has a color specification box, because PDF readers then use the data's own
+    ///         color space (ISO 32000-2 §8.9.5.1: the entry is not required for <c>JPXDecode</c>, and when present it
+    ///         overrides the data's); for a JP2 file without one and for a raw codestream, which has none, it is
+    ///         <c>DeviceGray</c>, <c>DeviceRGB</c>, or <c>DeviceCMYK</c> by the number of color channels (1, 3, or 4;
+    ///         a raw codestream has no channel definitions, so its 1, 3, or 4 components are gray, RGB, or CMYK, and a
+    ///         four-component codestream is CMYK, never RGB with alpha). <see cref="ColorSpace"/> reports that same
+    ///         color space for every JPEG 2000 image, and <see cref="BitsPerComponent"/> the depth of the first
+    ///         component.
+    ///     </para>
+    ///     <para>
+    ///         <strong>Alpha.</strong> A JP2 file whose channel definition box declares an opacity channel (type 1)
+    ///         gets <c>/SMaskInData 1</c>, and one that declares a premultiplied opacity channel (type 2)
+    ///         <c>/SMaskInData 2</c>, so readers use the channel as the image's soft mask; <see cref="HasAlpha"/> is
+    ///         then true. Without a channel definition box no channel is taken for alpha. More than one alpha channel
+    ///         is unsupported.
+    ///     </para>
+    ///     <para>
+    ///         JPEG 2000 needs PDF 1.5. The color channels must be 1 (gray), 3 (RGB or sYCC), or 4 (CMYK); a palette
+    ///         makes its columns the channels. The codestream is not examined beyond SIZ, so damage inside it is not
+    ///         detected here.
+    ///     </para>
+    /// </remarks>
+    /// <param name="data">The complete JPEG 2000 data; copied.</param>
+    /// <returns>The image, embedding the data unchanged.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the data is neither a JP2 file nor a codestream, a box or the SIZ segment is invalid, cut off, or
+    ///     runs past the data, a JP2 file has no header or codestream box, or the header boxes disagree with the
+    ///     codestream. <see cref="PdfFormatException.Offset"/> is the position in the data.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown with <see cref="PdfErrorCodes.ImageJpeg2000Unsupported"/> when the channels are not gray, RGB, or CMYK
+    ///     with at most one alpha channel, or a raw codestream has a component count other than 1, 3, or 4.
+    /// </exception>
+    public static PdfImage FromJpeg2000(ReadOnlySpan<byte> data)
+    {
+        // Read the header values; the data itself is embedded as it is
+        var info = Jpeg2000Reader.Read(data);
+        var colorSpace = info.ColorChannels switch
+        {
+            1 => PdfImageColorSpace.DeviceGray,
+            3 => PdfImageColorSpace.DeviceRgb,
+            _ => PdfImageColorSpace.DeviceCmyk,
+        };
+
+        return new PdfImage(info.Width, info.Height, info.BitsPerComponent, colorSpace, JpxDecodeName, data.ToArray())
+        {
+            SMaskInData = info.AlphaMode,
+            UsesColorSpaceOfData = info.IsJp2 && info.HasColorSpecification,
+        };
+    }
+
+    /// <summary>
+    ///     Creates an image from JPEG 2000 data read from a stream.
+    /// </summary>
+    /// <param name="stream">The stream, read from its current position to its end and left open.</param>
+    /// <returns>The image, embedding the data unchanged.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="stream"/> is not readable.</exception>
+    /// <exception cref="IOException">Thrown when reading the stream fails.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the data is malformed (see <see cref="FromJpeg2000(ReadOnlySpan{byte})"/>).
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when the channel layout is not supported (see <see cref="FromJpeg2000(ReadOnlySpan{byte})"/>).
+    /// </exception>
+    public static PdfImage FromJpeg2000(Stream stream) => FromJpeg2000(ReadAll(stream));
+
+    /// <summary>
+    ///     Creates an image from a single-page TIFF file with CCITT Group 3 or Group 4 compression (a <c>byte[]</c>
+    ///     converts implicitly), embedding its compressed strips unchanged with the <c>CCITTFaxDecode</c> filter.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         PdfKit embeds images; it does not decode pixels. CCITT data is the same bit stream in a TIFF file and
+    ///         in a PDF stream, so only the tags are read (both byte orders) and the data is embedded unchanged; PDF
+    ///         readers decode it themselves (ISO 32000-2 §7.4.6). The image is bilevel: 1 bit per component,
+    ///         <c>DeviceGray</c>.
+    ///     </para>
+    ///     <para>
+    ///         <strong>Decode parameters</strong> (the table the export shares, see
+    ///         <c>PdfPageImage.TryExportFile</c>): Compression 4 is <c>/K -1</c>; Compression 3 is <c>/K 0</c>, or
+    ///         <c>/K 4</c> when <c>T4Options</c> bit 0 says two-dimensional coding (any positive value tells readers
+    ///         that rows are tagged), with <c>/EndOfLine true</c> and <c>/EncodedByteAlign true</c> when bit 2 says
+    ///         fill bits. Photometric interpretation 1 (black is zero) is <c>/BlackIs1 true</c>; 0 (white is zero) is
+    ///         the default. <c>/Columns</c> is the image width, <c>/Rows</c> its length, and <c>/EndOfBlock false</c>,
+    ///         because the number of rows is known and a TIFF strip carries no end-of-block code of its own. The
+    ///         resolution tags are not used (the size on the page is set when the image is drawn).
+    ///     </para>
+    ///     <para>
+    ///         <strong>Strips.</strong> Every strip of a TIFF file is coded independently, so a Group 4 file with
+    ///         several strips cannot simply have its strips joined: the second strip's first row would be coded against
+    ///         a white line instead of the row above it. A single strip is always accepted. Several strips are accepted
+    ///         only for one-dimensional Group 3 data (T4Options bit 0 clear), whose rows do not depend on one another
+    ///         and each start with an end-of-line code, so the strips are joined unchanged in strip order; every strip
+    ///         must then start with an end-of-line code. Group 4 and two-dimensional Group 3 files with several strips
+    ///         are unsupported.
+    ///     </para>
+    ///     <para>
+    ///         <strong>Unsupported</strong> (<see cref="PdfErrorCodes.ImageTiffUnsupported"/>, with a message that points
+    ///         to <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/>): other compressions, several
+    ///         pages, BigTIFF, anything but one bilevel sample per pixel, a fill order other than 1, the uncompressed
+    ///         mode, and the several-strip cases above. The data is not examined beyond the tags, so damage inside it is
+    ///         not detected here.
+    ///     </para>
+    /// </remarks>
+    /// <param name="data">The complete TIFF file; only read.</param>
+    /// <returns>The image, embedding the compressed strips unchanged.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the TIFF data is malformed: not a TIFF file, a directory entry, value, or strip that is invalid
+    ///     or runs past the data, a missing required tag, or a strip count that does not match the image length.
+    ///     <see cref="PdfFormatException.Offset"/> is the position in the data.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown with <see cref="PdfErrorCodes.ImageTiffUnsupported"/> for a TIFF that would need its pixels processed
+    ///     or whose strips cannot be joined unchanged.
+    /// </exception>
+    public static PdfImage FromTiff(ReadOnlySpan<byte> data)
+    {
+        // Read the tags and the strips; the compressed data is embedded as it is
+        var tiff = TiffReader.Read(data);
+        var ccitt = ImageContainerMap.FromTiff(tiff.Tags);
+        List<KeyValuePair<PdfName, PdfObject>> parameters =
+        [
+            new(KKey, new PdfInteger(ccitt.K)),
+            new(ColumnsKey, new PdfInteger(tiff.Width)),
+            new(RowsKey, new PdfInteger(tiff.Height)),
+        ];
+        AddFlag(parameters, BlackIs1Key, ccitt.BlackIs1);
+        AddFlag(parameters, EncodedByteAlignKey, ccitt.EncodedByteAlign);
+        AddFlag(parameters, EndOfLineKey, ccitt.EndOfLine);
+
+        // The number of rows is known, so readers need no end-of-block code
+        parameters.Add(new(EndOfBlockKey, PdfBoolean.False));
+        return new PdfImage(tiff.Width, tiff.Height, 1, PdfImageColorSpace.DeviceGray, CcittFaxDecodeName, tiff.Data)
+        {
+            FilterParameters = parameters,
+        };
+    }
+
+    /// <summary>
+    ///     Creates an image from a single-page CCITT-compressed TIFF file read from a stream.
+    /// </summary>
+    /// <param name="stream">The stream, read from its current position to its end and left open.</param>
+    /// <returns>The image, embedding the compressed strips unchanged.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="stream"/> is not readable.</exception>
+    /// <exception cref="IOException">Thrown when reading the stream fails.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the TIFF data is malformed (see <see cref="FromTiff(ReadOnlySpan{byte})"/>).
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when the TIFF would need its pixels processed (see <see cref="FromTiff(ReadOnlySpan{byte})"/>).
+    /// </exception>
+    public static PdfImage FromTiff(Stream stream) => FromTiff(ReadAll(stream));
 
     /// <summary>
     ///     Creates an image from a raw pixel buffer.
@@ -561,8 +773,12 @@ public sealed class PdfImage
     {
         ArgumentNullException.ThrowIfNull(addObject);
 
-        // The image dictionary states the size, color space, component size, and filter of the samples
-        var dictionary = CreateImageDictionary(CreateColorSpace(), BitsPerComponent, Filter);
+        // The image dictionary states the size, color space, component size, and filter of the samples; JPEG 2000 data
+        // carries its own component size and, when it has a color specification, its own color space
+        var dictionary = CreateImageDictionary(
+            UsesColorSpaceOfData ? null : CreateColorSpace(),
+            Filter == JpxDecodeName ? null : BitsPerComponent,
+            Filter);
         if (DecodeValues is not null)
         {
             dictionary[DecodeKey] = CreateIntegerArray(DecodeValues);
@@ -573,22 +789,27 @@ public sealed class PdfImage
             dictionary[MaskKey] = CreateIntegerArray(ColorKeyMask);
         }
 
-        // PNG image data is still PNG-filtered; the decode parameters let readers reverse the row filters
-        if (PredictorColors > 0)
+        if (SMaskInData > 0)
         {
-            dictionary[PdfName.DecodeParms] = new PdfDictionary
+            dictionary[SMaskInDataKey] = new PdfInteger(SMaskInData);
+        }
+
+        // The filter's parameters (PNG predictors, CCITT fax parameters, the JPEG color transform) let readers decode
+        if (FilterParameters is not null)
+        {
+            var parameters = new PdfDictionary();
+            foreach (var (key, value) in FilterParameters)
             {
-                [PredictorKey] = new PdfInteger(PngPredictor),
-                [ColorsKey] = new PdfInteger(PredictorColors),
-                [BitsPerComponentKey] = new PdfInteger(BitsPerComponent),
-                [ColumnsKey] = new PdfInteger(Width),
-            };
+                parameters[key] = value;
+            }
+
+            dictionary[PdfNames.DecodeParms] = parameters;
         }
 
         // The soft mask is an 8-bit gray image of the same size whose samples are the alpha values
         if (SoftMask is not null)
         {
-            var maskDictionary = CreateImageDictionary(DeviceGrayName, 8, PdfName.FlateDecode);
+            var maskDictionary = CreateImageDictionary(DeviceGrayName, 8, PdfNames.FlateDecode);
             dictionary[SoftMaskKey] = addObject(new PdfStream(maskDictionary, SoftMask));
         }
 
@@ -607,7 +828,7 @@ public sealed class PdfImage
     {
         var colorSpace = format == PdfPixelFormat.Gray8 ? PdfImageColorSpace.DeviceGray : PdfImageColorSpace.DeviceRgb;
         return new PdfImage(
-            width, height, 8, colorSpace, PdfName.FlateDecode, RawImageEncoder.Compress(samples.Color))
+            width, height, 8, colorSpace, PdfNames.FlateDecode, RawImageEncoder.Compress(samples.Color))
         {
             SoftMask = CompressOptional(samples.Alpha),
         };
@@ -620,6 +841,41 @@ public sealed class PdfImage
     /// <returns>The compressed samples, or <see langword="null"/>.</returns>
     private static byte[]? CompressOptional(byte[]? samples) =>
         samples is null ? null : RawImageEncoder.Compress(samples);
+
+    /// <summary>
+    ///     Creates the <c>DCTDecode</c> decode parameters that state the color transform an Adobe APP14 marker
+    ///     announces.
+    /// </summary>
+    /// <param name="info">The JPEG values.</param>
+    /// <returns>
+    ///     <c>/ColorTransform 1</c> (YCbCr or YCCK) or <c>/ColorTransform 0</c> (RGB or CMYK) for a three- or
+    ///     four-component JPEG with an Adobe marker; null otherwise, where the defaults (1 for three components, 0 for
+    ///     four) already agree with what readers infer.
+    /// </returns>
+    private static KeyValuePair<PdfName, PdfObject>[]? GetColorTransform(JpegInfo info)
+    {
+        if (info.AdobeTransform is not { } transform || info.Components is not (3 or 4))
+        {
+            return null;
+        }
+
+        var isTransformed = transform != 0;
+        return [new(ColorTransformKey, new PdfInteger(isTransformed ? 1 : 0))];
+    }
+
+    /// <summary>
+    ///     Adds a boolean decode parameter that is true; a false value is the default and is left out.
+    /// </summary>
+    /// <param name="parameters">The parameters.</param>
+    /// <param name="key">The parameter name.</param>
+    /// <param name="value">The value.</param>
+    private static void AddFlag(List<KeyValuePair<PdfName, PdfObject>> parameters, PdfName key, bool value)
+    {
+        if (value)
+        {
+            parameters.Add(new(key, PdfBoolean.True));
+        }
+    }
 
     /// <summary>
     ///     Reads the rest of a stream into memory.
@@ -651,21 +907,32 @@ public sealed class PdfImage
     /// <summary>
     ///     Creates the dictionary of an image stream of this image's size.
     /// </summary>
-    /// <param name="colorSpace">The color space object.</param>
-    /// <param name="bitsPerComponent">The component size in bits.</param>
+    /// <param name="colorSpace">The color space object, or <see langword="null"/> to leave it out.</param>
+    /// <param name="bitsPerComponent">The component size in bits, or <see langword="null"/> to leave it out.</param>
     /// <param name="filter">The filter of the stream data.</param>
     /// <returns>A new image dictionary.</returns>
-    private PdfDictionary CreateImageDictionary(PdfObject colorSpace, int bitsPerComponent, PdfName filter) =>
-        new()
+    private PdfDictionary CreateImageDictionary(PdfObject? colorSpace, int? bitsPerComponent, PdfName filter)
+    {
+        var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = XObjectName,
-            [PdfName.Subtype] = ImageName,
+            [PdfNames.Type] = XObjectName,
+            [PdfNames.Subtype] = ImageName,
             [WidthKey] = new PdfInteger(Width),
             [HeightKey] = new PdfInteger(Height),
-            [ColorSpaceKey] = colorSpace,
-            [BitsPerComponentKey] = new PdfInteger(bitsPerComponent),
-            [PdfName.Filter] = filter,
         };
+        if (colorSpace is not null)
+        {
+            dictionary[ColorSpaceKey] = colorSpace;
+        }
+
+        if (bitsPerComponent is not null)
+        {
+            dictionary[BitsPerComponentKey] = new PdfInteger(bitsPerComponent.Value);
+        }
+
+        dictionary[PdfNames.Filter] = filter;
+        return dictionary;
+    }
 
     /// <summary>
     ///     Creates the color space object of the image.

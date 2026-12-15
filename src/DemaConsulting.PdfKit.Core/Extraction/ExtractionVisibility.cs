@@ -18,8 +18,8 @@ internal static class ExtractionVisibility
     /// <param name="cropBox">The page's crop box in page space.</param>
     /// <param name="renderMode">The text rendering mode of a glyph, or null for an image.</param>
     /// <param name="zeroSize">Whether the glyph's point size or the image's placement is degenerate.</param>
-    /// <returns>The reasons; <see cref="PdfHiddenReason.None"/> when the glyph or image is not hidden.</returns>
-    internal static PdfHiddenReason Classify(
+    /// <returns>The reasons; <see cref="PdfHiddenReasons.None"/> when the glyph or image is not hidden.</returns>
+    internal static PdfHiddenReasons Classify(
         PdfGraphicsState state,
         PdfRectangle bounds,
         bool optionalContentHidden,
@@ -27,39 +27,39 @@ internal static class ExtractionVisibility
         PdfTextRenderingMode? renderMode,
         bool zeroSize)
     {
-        var reasons = PdfHiddenReason.None;
+        var reasons = PdfHiddenReasons.None;
 
         // Rendering modes 3 (invisible) and 7 (clip only) paint nothing
         if (renderMode is PdfTextRenderingMode.Invisible or PdfTextRenderingMode.Clip)
         {
-            reasons |= PdfHiddenReason.InvisibleRenderMode;
+            reasons |= PdfHiddenReasons.InvisibleRenderMode;
         }
 
         // Fully transparent: every channel the glyph paints has alpha 0 (an image paints with the fill alpha)
         if (IsTransparent(state, renderMode))
         {
-            reasons |= PdfHiddenReason.Transparent;
+            reasons |= PdfHiddenReasons.Transparent;
         }
 
         // Entirely outside the clip, entirely outside the crop box (boundary contact counts as inside)
         if (state.IsOutsideClip(bounds))
         {
-            reasons |= PdfHiddenReason.ClippedOut;
+            reasons |= PdfHiddenReasons.ClippedOut;
         }
 
         if (bounds.Right < cropBox.Left || bounds.Left > cropBox.Right || bounds.Top < cropBox.Bottom || bounds.Bottom > cropBox.Top)
         {
-            reasons |= PdfHiddenReason.OutsideCropBox;
+            reasons |= PdfHiddenReasons.OutsideCropBox;
         }
 
         if (optionalContentHidden)
         {
-            reasons |= PdfHiddenReason.OptionalContentHidden;
+            reasons |= PdfHiddenReasons.OptionalContentHidden;
         }
 
         if (zeroSize)
         {
-            reasons |= PdfHiddenReason.ZeroSize;
+            reasons |= PdfHiddenReasons.ZeroSize;
         }
 
         return reasons;
@@ -73,7 +73,7 @@ internal static class ExtractionVisibility
 
     /// <summary>
     ///     Computes the heuristic reasons a glyph is hidden: below the minimum size, soft masked, and the color of the
-    ///     background. The reasons that depend on later paint (<see cref="PdfHiddenReason.Occluded"/>) are decided
+    ///     background. The reasons that depend on later paint (<see cref="PdfHiddenReasons.Occluded"/>) are decided
     ///     after the run.
     /// </summary>
     /// <param name="e">The glyph event.</param>
@@ -81,23 +81,23 @@ internal static class ExtractionVisibility
     /// <param name="pointSize">The size of the glyph on the page, in points.</param>
     /// <param name="minimumSize">The size below which a glyph is too small to see, in points; 0 for no check.</param>
     /// <param name="tracker">The paint recorded so far.</param>
-    /// <returns>The reasons that apply; <see cref="PdfHiddenReason.None"/> when none does.</returns>
-    internal static PdfHiddenReason ClassifyHeuristic(in PdfGlyphEvent e, PdfHiddenReason certain, double pointSize, double minimumSize, PaintTracker tracker)
+    /// <returns>The reasons that apply; <see cref="PdfHiddenReasons.None"/> when none does.</returns>
+    internal static PdfHiddenReasons ClassifyHeuristic(in PdfGlyphEvent e, PdfHiddenReasons certain, double pointSize, double minimumSize, PaintTracker tracker)
     {
-        var reasons = PdfHiddenReason.None;
+        var reasons = PdfHiddenReasons.None;
         if (pointSize > double.Epsilon && pointSize < minimumSize)
         {
-            reasons |= PdfHiddenReason.BelowMinimumSize;
+            reasons |= PdfHiddenReasons.BelowMinimumSize;
         }
 
         if (PaintTracker.HasSoftMask(e.State) || tracker.InSoftMaskedGroup)
         {
-            reasons |= PdfHiddenReason.SoftMasked;
+            reasons |= PdfHiddenReasons.SoftMasked;
         }
 
-        if (certain == PdfHiddenReason.None && IsSameColorAsBackground(e.State, e.RenderingMode, PaintBox.From(e.Bounds), tracker))
+        if (certain == PdfHiddenReasons.None && IsSameColorAsBackground(e.State, e.RenderingMode, PaintBox.From(e.Bounds), tracker))
         {
-            reasons |= PdfHiddenReason.SameColorAsBackground;
+            reasons |= PdfHiddenReasons.SameColorAsBackground;
         }
 
         return reasons;

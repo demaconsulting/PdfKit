@@ -34,7 +34,7 @@ public partial class PdfKitCoreTests
         var page = document.Pages[0];
 
         // Act: read the page's operations and those of the form it draws
-        var operations = page.GetContentOperations(out var issues);
+        var (operations, issues) = page.ReadContentOperations();
         var formName = Assert.IsType<PdfName>(operations.Single(operation => operation.Operator == "Do").Operands[0]);
         var formResources = Assert.IsType<PdfDictionary>(document.Resolve(page.Resources["XObject"]));
         var formOperations = PdfContentParser.Parse(Assert.IsType<PdfStream>(document.Resolve(formResources[formName])), document);
@@ -68,7 +68,7 @@ public partial class PdfKitCoreTests
             .Build());
 
         // Act: read the operations
-        var operations = document.Pages[0].GetContentOperations(out var issues);
+        var (operations, issues) = document.Pages[0].ReadContentOperations();
 
         // Assert: every valid operation, the unknown operator passed through, the image data, and the defects
         Assert.Equal(["q", "cm", "w", "xyz", "BI", "Q"], operations.Select(operation => operation.Operator));
@@ -93,7 +93,7 @@ public partial class PdfKitCoreTests
             .Rectangle(50, 50, 20, 20).Fill()
             .Finish();
         using var document = PdfDocument.Open(built.ToArray());
-        var operations = document.Pages[0].GetContentOperations();
+        var operations = document.Pages[0].GetContentOperations().ToList();
 
         // Act: remove the second rectangle and its fill, store the list, save, and reopen
         var second = operations.FindIndex(operation => operation.Operator == "re" && operation.Operands[0] is PdfInteger { Value: 50 });
@@ -151,8 +151,8 @@ public partial class PdfKitCoreTests
         Assert.Equal("VH\uFFFD", text);
         Assert.Equal(SyntheticFontBuilder.VGlyph, symbolic.GetGlyphId(0x41));
         Assert.Equal((2, 0), (composite.GetGlyphId(0x65), composite.GetGlyphId(5)));
-        Assert.Empty(symbolic.Warnings);
-        Assert.Empty(composite.Warnings);
+        Assert.Empty(symbolic.Issues);
+        Assert.Empty(composite.Issues);
     }
 
     /// <summary>
@@ -184,7 +184,7 @@ public partial class PdfKitCoreTests
             {
                 foreach (var code in font!.ReadCodes(shown.Bytes.Span))
                 {
-                    text.Append(font.GetUnicode(code.Code) ?? Rune.ReplacementChar.ToString());
+                    text.Append(font.GetUnicode(code.CharacterCode) ?? Rune.ReplacementChar.ToString());
                 }
             }
         }
@@ -297,8 +297,8 @@ public partial class PdfKitCoreTests
         // Assert: Courier's fixed AFM width, its name, and no program
         Assert.Equal((PdfStandardFontName.Courier, 0.6), (courier.StandardFont!.Value, courier.GetWidth('H')));
         Assert.Null(courier.Program);
-        Assert.Empty(embedded.Warnings);
-        Assert.Empty(courier.Warnings);
+        Assert.Empty(embedded.Issues);
+        Assert.Empty(courier.Issues);
     }
 
     /// <summary>
@@ -331,7 +331,7 @@ public partial class PdfKitCoreTests
         var device = new RecordingContentDevice();
 
         // Act: interpret the page
-        new PdfContentInterpreter(device).Run(document.Pages[0]);
+        new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the form's text, doubled, inside the optional content group, located in the form drawn by operation 3
         Assert.Equal("Hia", device.Text);
@@ -372,7 +372,7 @@ public partial class PdfKitCoreTests
         public override void ShowGlyph(in PdfGlyphEvent e) => Text.Append(e.Unicode);
 
         /// <inheritdoc />
-        public override void Operation(in PdfOperationEvent e) =>
+        public override void BeforeOperation(in PdfOperationEvent e) =>
             Operators.Add($"{e.Operation.Operator}@{string.Join('.', e.Location.GetPath())}");
     }
 
@@ -393,13 +393,13 @@ public partial class PdfKitCoreTests
             .Finish();
         using var document = PdfDocument.Open(built.ToArray());
         var page = document.Pages[0];
-        var operations = page.GetContentOperations();
+        var operations = page.GetContentOperations().ToList();
         operations.Add(new PdfContentOperation("myOp", new PdfInteger(1)));
         page.SetContent(operations);
         var device = new TextAndOperatorDevice();
 
         // Act: interpret the page
-        new PdfContentInterpreter(device).Run(page);
+        new PdfContentInterpreter(device).Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the text, and every operation in order with its path (the form's under the Do)
         Assert.Equal("Hello", device.Text.ToString());
@@ -432,7 +432,7 @@ public partial class PdfKitCoreTests
         var device = new RecordingContentDevice();
 
         // Act: interpret the page with the default options
-        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert: no exception, no operation, and one unreadable-content issue
         Assert.Null(exception);
@@ -550,9 +550,9 @@ public partial class PdfKitCoreTests
         // text, with a glyph limit of 10,000
         var exception = Record.Exception(() =>
         {
-            new PdfContentInterpreter(device, options).Run(document.Pages[0]);
-            new PdfContentInterpreter(fanOutDevice, options).Run(document.Pages[1]);
-            new PdfContentInterpreter(extractor, options).Run(document.Pages[1]);
+            new PdfContentInterpreter(device, options).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+            new PdfContentInterpreter(fanOutDevice, options).Run(document.Pages[1], cancellationToken: TestContext.Current.CancellationToken);
+            new PdfContentInterpreter(extractor, options).Run(document.Pages[1], cancellationToken: TestContext.Current.CancellationToken);
         });
 
         // Assert: no exception; 32 nested forms ran; the fan-out stopped at the limit; every limit was reported
@@ -740,7 +740,7 @@ public partial class PdfKitCoreTests
         var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: "H" at (10, 20), "O" 42 points to the right, both with their CIDs
-        Assert.Equal((10.0, 20.0), letters[0].Origin);
+        Assert.Equal(new PdfPoint(10.0, 20.0), letters[0].Origin);
         Assert.Equal(52, letters[1].Origin.X, 9);
         Assert.Equal((1, 2), (letters[0].Cid!.Value, letters[1].Cid!.Value));
     }
@@ -764,7 +764,7 @@ public partial class PdfKitCoreTests
         var letter = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters.First(found => found.Text == "D");
 
         // Act: remove the letter's operation, store the operations, save, and reopen
-        var operations = page.GetContentOperations();
+        var operations = page.GetContentOperations().ToList();
         var removed = operations[letter.Location.OperationIndex];
         operations.RemoveAt(letter.Location.OperationIndex);
         page.SetContent(operations);
@@ -790,7 +790,7 @@ public partial class PdfKitCoreTests
         const string Shaped = "office A\u030A";
         char[] shapedCharacters = ['o', 'f', '\uFB01', 'c', 'e', ' ', 'A', '\u030A'];
         int[] glyphIds = [.. shapedCharacters.Select(character => GlyphId(font, character))];
-        var run = new PdfGlyphRun(glyphIds, Shaped, [0, 1, 2, 4, 5, 6, 7, 7], glyphIds.Select(font.GetAdvanceWidth).ToArray(), new PdfGlyphOffset[glyphIds.Length]);
+        var run = new PdfGlyphRun(glyphIds, Shaped, [0, 1, 2, 4, 5, 6, 7, 7], glyphIds.Select(font.GetAdvanceWidth).ToArray(), new PdfPoint[glyphIds.Length]);
         var span = new PdfDictionary { ["ActualText"] = PdfString.FromText("hy") };
         using var built = PdfDocument.Create();
         built.AddPage(PdfPageSize.A4).BeginContent()
@@ -880,7 +880,7 @@ public partial class PdfKitCoreTests
 
         // Assert: the fixture displays 100 wide and 200 tall, with the page-space origin at the top left
         Assert.Equal((100.0, 200.0), (fixturePage.DisplayWidth, fixturePage.DisplayHeight));
-        Assert.Equal((0.0, 0.0), fixturePage.ToDisplay(0, 0));
+        Assert.Equal(new PdfPoint(0.0, 0.0), fixturePage.ToDisplay(0, 0));
 
         // Assert: upside down, the letter's display box is mirrored in both axes and its baseline runs leftward
         Assert.Equal(300 - letter.Bounds.Right, letter.DisplayBounds.X, 9);
@@ -913,16 +913,16 @@ public partial class PdfKitCoreTests
         var cut = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 2 }, token);
 
         // Assert: the unknown operator and the font's unmapped glyphs are reported, and the letters tell which glyphs
-        Assert.Equal(3, text.UnmappedGlyphCount);
+        Assert.Equal(3, text.Statistics.UnmappedGlyphCount);
         Assert.Equal([true, false, false, false], text.Letters.Select(letter => letter.HasUnicode));
-        Assert.Contains(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation && issue.Location!.Value.OperationIndex == 6);
-        var unmapped = Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        Assert.Contains(text.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation && issue.Location!.Value.OperationIndex == 6);
+        var unmapped = Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
         Assert.Equal((3, "CidFont"), (unmapped.Count, unmapped.FontName));
         Assert.False(text.IsTruncated);
 
         // Assert: the cut page is truncated, and a limit issue names the limit that did it
         Assert.True(cut.IsTruncated);
-        Assert.Contains(cut.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength" && issue.LimitValue == 2);
+        Assert.Contains(cut.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxTextLength" && issue.LimitValue == 2);
     }
 
     /// <summary>
@@ -944,12 +944,12 @@ public partial class PdfKitCoreTests
 
         // Assert: the default is what the font maps; the private use glyph is counted and reported
         Assert.Equal("\uFB01\uF0B7e\u0301", text.Text);
-        Assert.Equal(1, text.PrivateUseCount);
-        Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
+        Assert.Equal(1, text.Statistics.PrivateUseCount);
+        Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters);
 
         // Assert: the normalized text has the letters; the count does not change
         Assert.Equal("fi\uF0B7\u00E9", clean.Text);
-        Assert.Equal(1, clean.PrivateUseCount);
+        Assert.Equal(1, clean.Statistics.PrivateUseCount);
     }
 
     /// <summary>
@@ -1066,7 +1066,7 @@ public partial class PdfKitCoreTests
 
         // Act: list the image, convert a full and an empty tint, and load the function array
         var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
-        var space = Assert.IsType<PdfSeparationColorSpace>(image.ColorSpaceInfo);
+        var space = Assert.IsType<PdfSeparationColorSpace>(image.ColorSpace);
         var full = new double[4];
         var none = new double[4];
         var fullConverted = space.TryToAlternate([1.0], full);
@@ -1078,6 +1078,6 @@ public partial class PdfKitCoreTests
         Assert.True(noneConverted);
         Assert.Equal([0.0, 0.0, 0.0, 1.0], full);
         Assert.Equal([0.0, 0.0, 0.0, 0.0], none);
-        Assert.Equal(2, array!.Count);
+        Assert.Equal(2, array.Count);
     }
 }

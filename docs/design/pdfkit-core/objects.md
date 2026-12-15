@@ -15,7 +15,8 @@ units:
 - **PdfObject** — the abstract root `PdfObject`, the scalar types (`PdfNull`, `PdfBoolean`, `PdfNumber`,
   `PdfInteger`, `PdfReal`), indirect references (`PdfReference`, `PdfObjectId`), and the `IPdfObjectResolver`
   interface.
-- **PdfName** — name objects with byte-exact equality and predefined well-known names.
+- **PdfName** — name objects with byte-exact equality, a factory that shares the common names, and the internal table
+  of predefined well-known names.
 - **PdfString** — string objects, PDF text-string decoding, and text-string creation, including the internal
   PDFDocEncoding table.
 - **PdfArray** — the mutable array object.
@@ -52,7 +53,7 @@ these types. Stream decoding and encoding are offered on `PdfStream` but perform
 - *Role*: Provider (implemented by consuming the *Filters* subsystem).
 - *Contract*: `Decode` returns a `PdfStreamDecodeResult` with the decoded data and any remaining image filters and
   parameters; `GetDecodedData` returns a new array of fully decoded data, limited to 64 MiB of output per filter unless
-  the `GetDecodedData(resolver, maxBytes)` overload gives another limit.
+  the `maxBytes` argument of `GetDecodedData(resolver, maxBytes)` gives another limit.
 - *Constraints*: Throw `PdfFormatException`, `PdfUnsupportedFeatureException`, or `InvalidOperationException` as
   described in *PdfStream*.
 

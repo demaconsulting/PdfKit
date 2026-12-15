@@ -52,7 +52,7 @@ public class NameTreeReaderTests
         var resolver = new TestObjectResolver();
         var first = resolver.Add(2, Leaf("a", "m", ("apple", 1)));
         var second = resolver.Add(3, Leaf("n", "z", ("pear", 2)));
-        var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([first, second]) };
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray([first, second]) };
 
         // Act: look up a key in the second kid
         var value = NameTreeReader.Find(root, Bytes("pear"), resolver);
@@ -71,7 +71,7 @@ public class NameTreeReaderTests
         var resolver = new TestObjectResolver();
         var wrong = Leaf("a", "b", ("zebra", 7));
         var unlimited = new PdfDictionary { ["Names"] = new PdfArray([Key("other"), new PdfInteger(8)]) };
-        var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([wrong, unlimited]) };
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray([wrong, unlimited]) };
 
         // Act: look up the misplaced key
         var value = NameTreeReader.Find(root, Bytes("zebra"), resolver);
@@ -89,9 +89,9 @@ public class NameTreeReaderTests
         // Arrange: a root whose kid lists the root again, and a node shared twice
         var resolver = new TestObjectResolver();
         var rootReference = new PdfReference(1, 0);
-        var kid = new PdfDictionary { [PdfName.Kids] = new PdfArray([rootReference, rootReference]) };
+        var kid = new PdfDictionary { [PdfNames.Kids] = new PdfArray([rootReference, rootReference]) };
         var kidReference = resolver.Add(2, kid);
-        resolver.Add(1, new PdfDictionary { [PdfName.Kids] = new PdfArray([kidReference, kidReference]) });
+        resolver.Add(1, new PdfDictionary { [PdfNames.Kids] = new PdfArray([kidReference, kidReference]) });
 
         // Act: look up a key that is nowhere
         var value = NameTreeReader.Find(rootReference, Bytes("x"), resolver);
@@ -115,7 +115,7 @@ public class NameTreeReaderTests
         PdfDictionary node = new() { ["Names"] = new PdfArray([Key("deep"), new PdfInteger(1)]) };
         for (var level = 0; level < depth; level++)
         {
-            node = new PdfDictionary { [PdfName.Kids] = new PdfArray([node]) };
+            node = new PdfDictionary { [PdfNames.Kids] = new PdfArray([node]) };
         }
 
         // Act: look up the key
@@ -139,7 +139,7 @@ public class NameTreeReaderTests
             kids.Add(new PdfDictionary { ["Names"] = new PdfArray([Key($"k{index}"), new PdfInteger(index)]) });
         }
 
-        var root = new PdfDictionary { [PdfName.Kids] = kids };
+        var root = new PdfDictionary { [PdfNames.Kids] = kids };
 
         // Act: look up the last key with room for every entry but the last pair, then for all nine entries
         var limited = NameTreeReader.Find(root, Bytes("k3"), resolver, 8);
@@ -171,7 +171,7 @@ public class NameTreeReaderTests
         }
 
         kids.Add(new PdfDictionary { ["Names"] = new PdfArray([Key("k"), new PdfInteger(7)]) });
-        var root = new PdfDictionary { [PdfName.Kids] = kids };
+        var root = new PdfDictionary { [PdfNames.Kids] = kids };
 
         // Act: look up the key with a budget of 100 entries, and with the default budget
         var limited = NameTreeReader.Find(root, Bytes("k"), resolver, 100);
@@ -211,7 +211,7 @@ public class NameTreeReaderTests
         }
 
         kids.Add(new PdfDictionary { ["Names"] = new PdfArray([Key("k"), new PdfInteger(7)]) });
-        var root = new PdfDictionary { [PdfName.Kids] = kids };
+        var root = new PdfDictionary { [PdfNames.Kids] = kids };
 
         // Act: look up the key with a budget of 10,000 entries (enough for every kid entry, not for every pair), and
         // with the default budget
@@ -234,7 +234,7 @@ public class NameTreeReaderTests
         var cycle = resolver.Add(9, new PdfReference(9, 0));
         var root = new PdfDictionary
         {
-            [PdfName.Kids] = new PdfArray([cycle, Leaf("a", "z", ("key", 5))]),
+            [PdfNames.Kids] = new PdfArray([cycle, Leaf("a", "z", ("key", 5))]),
             ["Names"] = new PdfArray([Key("bad"), cycle]),
         };
 
@@ -265,7 +265,7 @@ public class NameTreeReaderTests
         var root = new PdfDictionary
         {
             ["Names"] = new PdfArray([Key("root"), new PdfInteger(0)]),
-            [PdfName.Kids] = new PdfArray(
+            [PdfNames.Kids] = new PdfArray(
             [
                 Leaf("x", "y", ("a", 1), ("b", 2)),
                 new PdfDictionary { ["Names"] = new PdfArray([new PdfName("c"), indirect, Key("a"), new PdfInteger(4), Key("odd")]) },
@@ -293,7 +293,7 @@ public class NameTreeReaderTests
         var rootReference = new PdfReference(1, 0);
         var leaf = resolver.Add(2, new PdfDictionary { ["Names"] = new PdfArray([Key("k"), new PdfInteger(1), new PdfInteger(7), new PdfInteger(2)]) });
         var cycle = resolver.Add(9, new PdfReference(9, 0));
-        resolver.Add(1, new PdfDictionary { [PdfName.Kids] = new PdfArray([rootReference, leaf, leaf, cycle, new PdfInteger(5)]) });
+        resolver.Add(1, new PdfDictionary { [PdfNames.Kids] = new PdfArray([rootReference, leaf, leaf, cycle, new PdfInteger(5)]) });
 
         // Act: read the tree, an absent tree, and a root that is not a dictionary
         var pairs = NameTreeReader.ReadAll(rootReference, resolver, out var truncated);
@@ -324,11 +324,11 @@ public class NameTreeReaderTests
             kids.Add(new PdfDictionary { ["Names"] = new PdfArray([Key($"k{index}"), new PdfInteger(index)]) });
         }
 
-        var root = new PdfDictionary { [PdfName.Kids] = kids };
+        var root = new PdfDictionary { [PdfNames.Kids] = kids };
         PdfDictionary deep = new() { ["Names"] = new PdfArray([Key("deep"), new PdfInteger(1)]) };
         for (var level = 0; level < NameTreeReader.MaxDepth + 1; level++)
         {
-            deep = new PdfDictionary { [PdfName.Kids] = new PdfArray([deep]) };
+            deep = new PdfDictionary { [PdfNames.Kids] = new PdfArray([deep]) };
         }
 
         // Act: read with the budget one short of all entries, with all of them, an invalid budget, and the deep chain
@@ -361,7 +361,7 @@ public class NameTreeReaderTests
             kids.Add(leaf);
         }
 
-        var root = new PdfDictionary { [PdfName.Kids] = kids };
+        var root = new PdfDictionary { [PdfNames.Kids] = kids };
 
         // Act: read with a budget of 100 entries and with the default
         var limited = NameTreeReader.ReadAll(root, resolver, 100, out var limitedTruncated);

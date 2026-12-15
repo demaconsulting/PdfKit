@@ -44,13 +44,13 @@ public class PdfStructureContentTests
 
         // Assert: the issues are the page text's, with the unknown operator among them
         Assert.Equal(content.Text.Issues, content.Issues);
-        Assert.Contains(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
+        Assert.Contains(content.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation);
 
         // Act: combine the text issues with image-pass issues that repeat one limit and one defect, and add a limit and a
         // defect the text pass did not see
-        var operations = new PdfExtractionIssue(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "operations") { LimitName = "MaxOperations", LimitValue = 5 };
-        var images = new PdfExtractionIssue(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "images") { LimitName = "MaxImages", LimitValue = 7 };
-        var syntax = new PdfExtractionIssue(PdfExtractionIssueKind.ContentSyntax, PdfExtractionIssueSeverity.Warning, "repeated defect");
+        var operations = new PdfIssue(PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "operations") { LimitName = "MaxOperations", LimitValue = 5 };
+        var images = new PdfIssue(PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "images") { LimitName = "MaxImages", LimitValue = 7 };
+        var syntax = new PdfIssue(PdfIssueKind.ContentSyntax, PdfIssueSeverity.Warning, "repeated defect");
         var later = syntax with { Message = "defect after the text pass stopped" };
         var combined = PdfStructureContent.CombineIssues([operations, syntax], [operations with { Message = "again" }, images, syntax, later]);
 
@@ -77,9 +77,9 @@ public class PdfStructureContentTests
 
         // Assert: the text pass stopped before the operator, the linked issues still name it, and the limit appears once
         Assert.True(content.Text.IsTruncated);
-        Assert.DoesNotContain(content.Text.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
-        Assert.Single(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
-        Assert.Single(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
+        Assert.DoesNotContain(content.Text.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation);
+        Assert.Single(content.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation);
+        Assert.Single(content.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
     }
 
     /// <summary>
@@ -163,8 +163,8 @@ public class PdfStructureContentTests
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the page's MCID 0 and the form's MCID 0 are told apart; both draws of the form are linked
-        Assert.Equal("Page", content.GetText(root.Elements.First()));
-        Assert.Equal("FormForm", content.GetText(root.Elements.Last()));
+        Assert.Equal("Page", content.GetText(root.EnumerateElements().First()));
+        Assert.Equal("FormForm", content.GetText(root.EnumerateElements().Last()));
         Assert.Empty(content.UnreferencedLetters);
     }
 
@@ -205,7 +205,7 @@ public class PdfStructureContentTests
             formContent: "BT /F1 12 Tf 72 600 Td (Note) Tj ET\n",
             annotations: true);
         var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
-        var (link, figure, note) = (tree.Children[0].Elements.ElementAt(0), tree.Children[0].Elements.ElementAt(1), tree.Children[0].Elements.ElementAt(2));
+        var (link, figure, note) = (tree.Children[0].EnumerateElements().ElementAt(0), tree.Children[0].EnumerateElements().ElementAt(1), tree.Children[0].EnumerateElements().ElementAt(2));
 
         // Act: link the page
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
@@ -355,8 +355,8 @@ public class PdfStructureContentTests
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: A and C tagged, B an artifact
-        Assert.Equal("A", content.GetText(tree.Children[0].Elements.First()));
-        Assert.Equal("C", content.GetText(tree.Children[0].Elements.Last()));
+        Assert.Equal("A", content.GetText(tree.Children[0].EnumerateElements().First()));
+        Assert.Equal("C", content.GetText(tree.Children[0].EnumerateElements().Last()));
         Assert.Equal("B", Assert.Single(content.Artifacts).Text);
         Assert.Empty(content.UnreferencedLetters);
     }
@@ -434,8 +434,8 @@ public class PdfStructureContentTests
 
         // Assert: the rules
         Assert.Equal("DoctorFIX", content.GetText(root));
-        Assert.Equal("Doctor", content.GetText(root.Elements.First()));
-        Assert.Equal("X", content.GetText(root.Elements.Last()));
+        Assert.Equal("Doctor", content.GetText(root.EnumerateElements().First()));
+        Assert.Equal("X", content.GetText(root.EnumerateElements().Last()));
         Assert.Equal("Doctor" + "fi" + "X", raw.GetText(root));
         Assert.Equal(("Doc", true), (cut, truncated));
         content.GetText(root, out var notTruncated);
@@ -457,7 +457,7 @@ public class PdfStructureContentTests
         var annotations = page.GetAnnotations();
 
         // Act: link with the caller's results
-        var content = PdfStructureContent.Link(tree, page, text, images, annotations);
+        var content = PdfStructureContent.LinkExtracted(tree, page, text, images, annotations, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the same result objects, and the letters are the caller's
         Assert.Same(text, content.Text);
@@ -537,9 +537,9 @@ public class PdfStructureContentTests
         // Act / Assert: nulls, a foreign page, and invalid text options
         Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(null!, page, null, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(tree, null!, null, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(tree, page, null!, [], []));
-        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(tree, page, text, null!, []));
-        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(tree, page, text, [], null!));
+        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.LinkExtracted(tree, page, null!, [], [], cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.LinkExtracted(tree, page, text, null!, [], cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.LinkExtracted(tree, page, text, [], null!, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentException>(() => PdfStructureContent.Link(tree, other.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfStructureContent.Link(tree, page, new PdfStructureContentOptions { Text = new PdfTextExtractionOptions { MaxTextLength = -1 } }, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentNullException>(() => content.GetLetters((PdfStructureElement)null!));

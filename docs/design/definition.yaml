@@ -91,6 +91,7 @@ input-files:
   - docs/design/pdfkit-core/images/jpeg-reader.md
   - docs/design/pdfkit-core/images/png-reader.md
   - docs/design/pdfkit-core/images/raw-image-encoder.md
+  - docs/design/pdfkit-core/images/image-container-map.md
   - docs/design/pdfkit-core/content.md
   - docs/design/pdfkit-core/content/pdf-content-builder.md
   - docs/design/pdfkit-core/content/pdf-matrix.md
@@ -110,6 +111,7 @@ input-files:
   - docs/design/pdfkit-core/extraction.md
   - docs/design/pdfkit-core/extraction/pdf-text-extractor.md
   - docs/design/pdfkit-core/extraction/pdf-image-extractor.md
+  - docs/design/pdfkit-core/extraction/image-file-exporter.md
   - docs/design/pdfkit-core/structure.md
   - docs/design/pdfkit-core/structure/pdf-structure-tree.md
   - docs/design/pdfkit-core/structure/pdf-structure-element.md

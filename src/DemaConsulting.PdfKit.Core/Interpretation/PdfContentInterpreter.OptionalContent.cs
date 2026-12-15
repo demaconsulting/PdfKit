@@ -37,7 +37,7 @@ public sealed partial class PdfContentInterpreter
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     private void SelectOptionalContent(IPdfObjectResolver resolver)
     {
-        _optionalContent = (resolver as PdfDocument)?.OptionalContent;
+        _optionalContent = (resolver as PdfDocument)?.OptionalContent is { IsPresent: true } optionalContent ? optionalContent : null;
         _optionalContentContext = _options.OptionalContent ?? PdfOptionalContentContext.Default;
     }
 

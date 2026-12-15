@@ -55,8 +55,8 @@ public readonly record struct PdfContentScopeEvent
     /// </summary>
     /// <remarks>
     ///     A renderer composites a transparency group with the fill alpha, blend mode, and soft mask of this state
-    ///     (<see cref="PdfGraphicsState.FillAlpha"/>, <see cref="PdfGraphicsState.BlendMode"/>,
-    ///     <see cref="PdfGraphicsState.SoftMaskInfo"/>), while the content inside starts from <see cref="State"/>. The
+    ///     (<see cref="PdfGraphicsState.FillAlpha"/>, <see cref="PdfGraphicsState.RawBlendMode"/>,
+    ///     <see cref="PdfGraphicsState.SoftMask"/>), while the content inside starts from <see cref="State"/>. The
     ///     end event carries the same value as the begin event.
     /// </remarks>
     public PdfGraphicsState? InvokingState { get; init; }

@@ -13,19 +13,26 @@ public sealed partial class PdfPageLabels
     /// </summary>
     /// <param name="catalog">The catalog.</param>
     /// <param name="document">The document the catalog belongs to.</param>
-    /// <returns>The snapshot, or null when the catalog has no <c>/PageLabels</c> number tree.</returns>
+    /// <returns>The snapshot; one that is not present (see <see cref="IsPresent"/>) when the catalog has no <c>/PageLabels</c> number tree.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    internal static PdfPageLabels? Read(PdfDictionary catalog, PdfDocument document)
+    internal static PdfPageLabels Read(PdfDictionary catalog, PdfDocument document)
     {
         if (PdfForm.ReadEntry(catalog, "PageLabels", document) is not PdfDictionary root)
         {
-            return null;
+            return CreateAbsent(document);
         }
 
         var labels = new PdfPageLabels(document);
         labels.ReadRanges(root);
         return labels;
     }
+
+    /// <summary>
+    ///     Creates the page labels of a document that has none.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>Page labels that are not present.</returns>
+    internal static PdfPageLabels CreateAbsent(PdfDocument document) => new(document, isPresent: false);
 
     /// <summary>
     ///     Reads the ranges of a number tree.

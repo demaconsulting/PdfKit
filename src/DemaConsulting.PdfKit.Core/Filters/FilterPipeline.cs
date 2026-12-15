@@ -277,10 +277,14 @@ internal static class FilterPipeline
             {
                 var message = $"The stream data of {current.Length} bytes exceeds the {budget.Remaining} bytes the decoding budget has left.";
                 budget.Exhaust();
-                throw new PdfFormatException(message) { Code = PdfErrorCodes.LimitExceeded };
+                throw new PdfFormatException(message) { Code = PdfErrorCodes.LimitDecodedSize };
             }
 
-            budget.Charge(current.Length);
+            if (!budget.Charge(current.Length))
+            {
+                budget.Exhaust();
+                throw new PdfFormatException("The stream data exceeds what the decoding budget has left.") { Code = PdfErrorCodes.LimitDecodedSize };
+            }
         }
 
         return new PdfStreamDecodeResult(current, [], []);
@@ -306,11 +310,10 @@ internal static class FilterPipeline
         long maxOutputBytes,
         DecodeBudget budget)
     {
+        ReadOnlyMemory<byte> output;
         try
         {
-            var output = ApplyFilter(kind, data, parms, resolver, maxOutputBytes);
-            budget.Charge(output.Length);
-            return output;
+            output = ApplyFilter(kind, data, parms, resolver, maxOutputBytes);
         }
         catch (PdfFormatException)
         {
@@ -327,6 +330,15 @@ internal static class FilterPipeline
 
             throw;
         }
+
+        // Another thread sharing the budget may have taken what the output needed since the limit was read
+        if (!budget.Charge(output.Length))
+        {
+            budget.Exhaust();
+            throw new PdfFormatException("The filter output exceeds what the decoding budget has left.") { Code = PdfErrorCodes.LimitDecodedSize };
+        }
+
+        return output;
     }
 
     /// <summary>
@@ -605,7 +617,7 @@ internal static class FilterPipeline
     /// </exception>
     private static List<PdfName> ReadFilters(PdfDictionary dictionary, IPdfObjectResolver? resolver)
     {
-        var value = Resolve(dictionary.Get(PdfName.Filter), resolver, "/Filter");
+        var value = Resolve(dictionary.Get(PdfNames.Filter), resolver, "/Filter");
         switch (value)
         {
             case PdfNull:
@@ -620,7 +632,7 @@ internal static class FilterPipeline
                     throw new PdfFormatException(
                         $"The stream /Filter array names {array.Count} filters, more than the limit of {MaxFilters}.")
                     {
-                        Code = PdfErrorCodes.LimitExceeded,
+                        Code = PdfErrorCodes.FormatStreamInvalid,
                     };
                 }
 
@@ -653,7 +665,7 @@ internal static class FilterPipeline
         var parms = new PdfObject[filterCount];
         Array.Fill<PdfObject>(parms, PdfNull.Instance);
 
-        switch (Resolve(dictionary.Get(PdfName.DecodeParms), resolver, "/DecodeParms"))
+        switch (Resolve(dictionary.Get(PdfNames.DecodeParms), resolver, "/DecodeParms"))
         {
             // One dictionary: the parameters of the single filter, or shared by every filter of an array
             case PdfDictionary shared:
@@ -783,19 +795,28 @@ internal static class FilterPipeline
     /// </summary>
     /// <remarks>
     ///     Lets a caller that decodes many streams for one task (a content interpreter decoding the forms of a page)
-    ///     bound the work of all of them together. An instance is not thread-safe.
+    ///     bound the work of all of them together. An instance is not thread-safe, but it may charge a
+    ///     <see cref="PdfInterpreterBudget"/> counter that several instances on several threads share: every charge
+    ///     is then also taken from that counter, and what is left is what both have left.
     /// </remarks>
     internal sealed class DecodeBudget
     {
         /// <summary>
+        ///     The counter of a shared budget that every charge is also taken from, or null.
+        /// </summary>
+        private readonly BudgetCounter? _shared;
+
+        /// <summary>
         ///     Initializes a new instance of the <see cref="DecodeBudget"/> class with nothing charged.
         /// </summary>
         /// <param name="limit">The largest number of bytes that may be charged; not negative.</param>
+        /// <param name="shared">The counter of a shared budget that charges are also taken from, or null.</param>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="limit"/> is negative.</exception>
-        public DecodeBudget(long limit)
+        public DecodeBudget(long limit, BudgetCounter? shared = null)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(limit);
             Limit = limit;
+            _shared = shared;
         }
 
         /// <summary>
@@ -804,24 +825,40 @@ internal static class FilterPipeline
         public long Limit { get; }
 
         /// <summary>
-        ///     Gets the number of bytes charged.
+        ///     Gets the number of bytes charged (and taken from the shared counter).
         /// </summary>
         public long Used { get; private set; }
 
         /// <summary>
-        ///     Gets the number of bytes that may still be charged.
+        ///     Gets the number of bytes that may still be charged: what is left of the limit and of the shared counter.
         /// </summary>
-        public long Remaining => Limit - Used;
+        public long Remaining => _shared is null ? Limit - Used : Math.Min(Limit - Used, _shared.Remaining);
 
         /// <summary>
-        ///     Charges bytes, at most up to the limit.
+        ///     Gets a value indicating whether the shared counter, not the limit of this budget, is what is spent.
+        /// </summary>
+        public bool IsSharedSpent => _shared is not null && Used < Limit && _shared.Remaining == 0;
+
+        /// <summary>
+        ///     Charges bytes, at most up to the limit and what the shared counter has left.
         /// </summary>
         /// <param name="bytes">The number of bytes; not negative.</param>
-        public void Charge(long bytes) => Used = Math.Min(Limit, Used + bytes);
+        /// <returns><see langword="true"/> when all the bytes were charged; <see langword="false"/> when less was left.</returns>
+        public bool Charge(long bytes)
+        {
+            var amount = Math.Min(bytes, Limit - Used);
+            if (_shared is not null)
+            {
+                amount = _shared.TakeUpTo(amount);
+            }
+
+            Used += amount;
+            return amount == bytes;
+        }
 
         /// <summary>
         ///     Charges everything that is left, after a decode that needed more.
         /// </summary>
-        public void Exhaust() => Used = Limit;
+        public void Exhaust() => Charge(Remaining);
     }
 }

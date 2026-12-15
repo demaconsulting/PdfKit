@@ -84,7 +84,7 @@ public partial class PdfKitCoreTests
         Assert.Equal(6, bodyIndex);
         Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8"], again.Pages.Select(page => page.Label));
         Assert.True(updated.AsSpan(0, original.Length).SequenceEqual(original));
-        Assert.Empty(again.PageLabels!.Issues);
+        Assert.Empty(again.PageLabels.Issues);
     }
 
     /// <summary>
@@ -105,7 +105,7 @@ public partial class PdfKitCoreTests
         {
             MediaType = "text/markdown",
             Description = "Markdown source of this document",
-            Modified = modified,
+            ModificationDate = modified,
             Relationship = PdfAssociatedFileRelationship.Source,
         });
         var original = built.ToArray();
@@ -125,7 +125,7 @@ public partial class PdfKitCoreTests
         // Assert: every entry of the first file, the associated files, and the update
         Assert.Equal(("guide.md", "text/markdown", "Source"), (file.Name, file.MediaType, file.Relationship));
         Assert.Equal("Markdown source of this document", file.Description);
-        Assert.Equal(modified, file.Modified);
+        Assert.Equal(modified, file.ModificationDate);
         Assert.Equal((long)markdown.Length, file.Size);
         Assert.Equal(markdown, file.GetBytes());
         Assert.True(file.VerifyCheckSum());
@@ -148,7 +148,7 @@ public partial class PdfKitCoreTests
         // Arrange: a contents page with a tagged link to the name "chapter-1", and the chapter page it names
         using var built = PdfDocument.Create();
         var structure = built.StructureBuilder;
-        structure.Language = "en-US";
+        built.Language = "en-US";
         structure.EnablePdfUa("Linked guide");
         var contents = built.AddPage(PdfPageSize.A4);
         var chapter = built.AddPage(PdfPageSize.A4);
@@ -160,7 +160,7 @@ public partial class PdfKitCoreTests
         {
             using var paragraph = document.BeginChild(PdfStandardStructureType.P);
             using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
-            var annotation = contents.AddNamedDestinationLink(new PdfRectangle(72, 700, 160, 714), "chapter-1", "Chapter 1");
+            var annotation = contents.AddLinkAnnotation(new PdfRectangle(72, 700, 160, 714), PdfDestinationTarget.Named("chapter-1"), "Chapter 1");
             using (first.Tag(link))
             {
                 DrawLine(first, 72, 702, "Chapter 1");
@@ -212,7 +212,7 @@ public partial class PdfKitCoreTests
 
         content.Finish();
         paragraph.End();
-        built.StructureBuilder.Language = "en-US";
+        built.Language = "en-US";
         built.Info.Author = "Jane Doe";
         built.StructureBuilder.EnablePdfUa("Archived report");
         built.EnablePdfA(PdfAConformance.A3a);

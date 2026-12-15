@@ -7,13 +7,13 @@
 The `PdfImageExtractor` unit lists the images of a page: every image XObject and inline image the page and the form
 XObjects it draws paint, once per draw, with the image's parameters, masks, data, and placement, and optionally the
 image resources that are never drawn. It is a content device run by the content interpreter. It also reports the content
-defects of the run as `PdfExtractionIssue` values and honors a cancellation token.
+defects of the run as `PdfIssue` values and honors a cancellation token.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractor.cs`, `PdfPageImage.cs`,
 `PdfPageImageSource.cs`, and `PdfImageExtractionOptions.cs`, `ImageDescriber.cs` (the reading of image dictionaries,
 shared with the interpreter's image events), `ImageInfoSource.cs` (the per-run source of the descriptions that
 `PdfImageEvent.GetImage` returns), and for the typed color space model
-`PdfColorSpaceFamily.cs`, `PdfColorSpaceInfo.cs`, `PdfIndexedColorSpace.cs`, `PdfIccBasedColorSpace.cs`,
+`PdfColorSpaceFamily.cs`, `PdfColorSpace.cs`, `PdfIndexedColorSpace.cs`, `PdfIccBasedColorSpace.cs`,
 `PdfSeparationColorSpace.cs`, `PdfCalibratedColorSpace.cs`, and `ColorSpaceReader.cs`; the issue types and
 `ExtractionIssueMapper.cs` belong to the *PdfTextExtractor* unit.
 
@@ -34,38 +34,37 @@ and references to the event's data.
 `PdfPageImage` (public sealed class with an internal constructor taking the document's resolver and internal `init`
 accessors): `Source` (`PdfPageImageSource.XObject` or `Inline`), `ResourceName`, `ObjectId`, `Stream` (XObjects),
 `Dictionary` (expanded for inline images), `Resources` (the resources of the content stream the image came from; null
-when it has none), `Width` and `Height` (0 unless a positive integer), `BitsPerComponent` (1
-for a stencil mask without it, else null when absent), `ColorSpace` (resolved; null when absent or an undefined inline
-resource name), `ColorSpaceName` (the family: the name, or the array's first element; the undefined inline name as
-written), `Filters`, `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `DecodeArray`, `ComponentCount`,
-`Intent`, `EncodedData`, `IsDrawn`,
-`Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, and the derived `Mcid`; the placement
-values are null for undrawn images. The typed members are additive to the raw ones: `ColorSpaceInfo` (read from
-`ColorSpace` and `Resources` on first use and kept), `SoftMaskImage` and `StencilMaskImage` (page images of the mask
-streams), `ColorKeyMask` (the integers of a `/Mask` array), and `Matte` (the numbers of `/Matte`), and the inputs of the
-image decoders: `SMaskInData` (an `int`: 1 or 2 as stored, otherwise 0), `JBIG2Globals` (the stream named by the
-`/JBIG2Globals` entry of the parameters of the `JBIG2Decode` filter, or null), and `GetJbig2GlobalsBytes()` /
-`GetJbig2GlobalsBytes(long maxBytes)` (the globals decoded through their own filters, default limit 64 MiB). The first
-two are read on first use under a lock and kept (the document's object store is not thread-safe, so the lock also
-serializes the decoding of the globals of one image); a read that fails for a disposed document keeps nothing.
+when it has none), `Width` and `Height` (0 unless a positive integer), `BitsPerComponent` (1 for a stencil mask without
+it, else null when absent), `RawColorSpace` (resolved; null when absent or an undefined inline resource name),
+`ColorSpaceName` (the family: the name, or the array's first element; the undefined inline name as written), `Filters`,
+`DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `IsInterpolated`, `DecodeArray`, `ComponentCount`, `Intent`,
+`EncodedData`, `IsDrawn`, `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, and the derived
+`Mcid`; the placement values are null for undrawn images. The typed members are additive to the raw ones: `ColorSpace`
+(the typed model, read from `RawColorSpace` and `Resources` on first use and kept), `SoftMaskImage` and
+`StencilMaskImage` (page images of the mask streams), `ColorKeyMask` (the integers of a `/Mask` array), and `Matte` (the
+numbers of `/Matte`), and the inputs of the image decoders: `SMaskInData` (an `int`: 1 or 2 as stored, otherwise 0),
+`JBIG2Globals` (the stream named by the `/JBIG2Globals` entry of the parameters of the `JBIG2Decode` filter, or null),
+and `GetJbig2GlobalsBytes(long? maxBytes = null)` (the globals decoded through their own filters, default limit 64 MiB).
+The first two are read on first use under a lock and kept (the document's object store is not thread-safe, so the lock
+also serializes the decoding of the globals of one image); a read that fails for a disposed document keeps nothing.
 **FindJbig2Parameters** takes the filters as stored (one resolved object each, so that positions match the parameters)
 and the parameter dictionary at the position of the first `JBIG2Decode` filter: the `/DecodeParms` dictionary for one
 filter, or the array entry at that position (resolved), else null.
 
-`PdfColorSpaceInfo` (public class with an internal constructor): `Family` (`PdfColorSpaceFamily`: `Unknown`,
+`PdfColorSpace` (public class with an internal constructor): `Family` (`PdfColorSpaceFamily`: `Unknown`,
 `DeviceGray`, `DeviceRgb`, `DeviceCmyk`, `CalGray`, `CalRgb`, `Lab`, `IccBased`, `Indexed`, `Separation`, `DeviceN`,
 `Pattern`), `ComponentCount` (null for a pattern and an unknown or damaged space), and `Definition` (the resolved
 object). Its sealed subclasses carry the parameters: `PdfIndexedColorSpace` (`Base`, `HighValue` 0 to 255, `Lookup`
 bytes), `PdfIccBasedColorSpace` (`N`, `Profile`, `Alternate`, `Range`, and `GetProfileBytes()`, which decodes the
 profile stream on each call with a limit of 64 MiB), `PdfSeparationColorSpace` for both separation and DeviceN
-(`Colorants`, `Alternate`, `TintTransform`, the function object as stored, and `TintTransformFunction`, the same
+(`Colorants`, `Alternate`, `RawTintTransform`, the function object as stored, and `TintTransform`, the same
 function as a typed `PdfFunction` of the *Functions* subsystem, loaded on first use under a lock
 (`System.Threading.Lock`) from the document the color space was read with, kept, and null when it
 cannot be loaded), and `PdfCalibratedColorSpace` for CalGray, CalRGB, and Lab (`WhitePoint`, `BlackPoint`, `Gamma`,
 `Matrix`, `Range`, with the defaults of ISO 32000-2 applied and members that the family lacks null). `ColorSpaceReader`
 (internal) builds them.
 
-`PdfColorSpaceInfo` also has `AlternateComponentCount` (`int?`) and
+`PdfColorSpace` also has `AlternateComponentCount` (`int?`) and
 `bool TryToAlternate(ReadOnlySpan<double> components, Span<double> alternate)`, which converts the components of one
 sample to the components of its alternate space, component values only. It is a bool (not a void method that throws) so
 that a decoder calling it per sample can tell a damaged color space from a color without exception handling in its loop.
@@ -82,7 +81,7 @@ from loading its function.
 `PdfImageExtractionOptions` (public sealed record): `IncludeUndrawnImages` (false) and `Default`.
 
 `PdfImageExtractor` also holds the list of issues found while the content ran, read through `Issues`
-(`IReadOnlyList<PdfExtractionIssue>`, in the order found). It holds the content defects the interpreter reports,
+(`IReadOnlyList<PdfIssue>`, in the order found). It holds the content defects the interpreter reports,
 mapped with the table of the *PdfTextExtractor* unit (`ExtractionIssueMapper.FromContent`, page index of the page),
 limits such as `MaxImages` as `LimitReached` issues included; every font error of the interpreter is dropped (the
 summary and a font that cannot be found or loaded alike), since the image pass does not read text. The list is bounded
@@ -95,9 +94,8 @@ interpreter's budget and are bounded by the number of distinct image dictionarie
 
 #### Key Methods
 
-**Extract(page, options)**: runs `Extract(page, options, CancellationToken.None)`. **Extract(page, cancellationToken)**:
-the same with null options. **Extract(page, options, cancellationToken)**: creates an extractor, runs the page with a
-new `PdfContentInterpreter` and the token (`Run(page, PdfMatrix.Identity, cancellationToken)`), and returns
+**Extract(page, options = null, cancellationToken = default)**: null options mean the defaults; creates an extractor,
+runs the page with a new `PdfContentInterpreter` and the token (`Run(page, null, cancellationToken)`), and returns
 `GetResult()`; a cancelled listing throws `OperationCanceledException` and returns no partial list. The static methods
 return only the images; a caller that wants the issues creates the extractor, runs the page itself, and reads `Issues`.
 
@@ -158,7 +156,7 @@ number of integers (exactly two for each component when the component count is k
 finite numbers of a `/Matte` array with one number for each color component of the parent image (any non-empty array
 when that count is unknown), else null with an `ImageDefect` warning.
 
-**ColorSpaceReader.Read(colorSpace)** (`PdfPageImage.ColorSpaceInfo` creates a reader with the document and the image's
+**ColorSpaceReader.Read(colorSpace)** (`PdfPageImage.ColorSpace` creates a reader with the document and the image's
 resources): the device names, `/Pattern`, and any other name looked up in the resources' `/ColorSpace` dictionary
 (undefined: unknown); arrays by their first name: `Indexed` (needs the base, a highest index from 0 to 255, and a string
 or stream palette; a stream is decoded with a limit of 1 MiB and an undecodable one is an empty palette), `ICCBased`
@@ -193,7 +191,7 @@ quad, the event's IsOptionalContentHidden, page crop box, no rendering mode, deg
 flags. The static `Extract` passes `options.OptionalContent` to the interpreter it creates. The extractor also feeds
 the shared `PaintTracker` (see the *Extraction* subsystem design) with the paths, images, shadings, clips, and state
 events of the content, and remembers the tracker's record count after each drawn image's own paint
-(`_imagePaintCount`). `GetResult` calls `MarkOccludedImages`, which adds `PdfHiddenReason.Occluded` to each drawn image
+(`_imagePaintCount`). `GetResult` calls `MarkOccludedImages`, which adds `PdfHiddenReasons.Occluded` to each drawn image
 whose bounds a later opaque rectangle or image contains (`PaintTracker.IsCoveredAfter`); the reason is set in place (the
 property has an internal setter), is never removed, and so is stable across repeated reads. The other heuristic reasons
 apply to text only.
@@ -212,7 +210,7 @@ is not thread-safe (one per page and run); a `CancellationToken` is.
 - **PdfContentDevice** and **PdfContentInterpreter** (Interpretation subsystem) — the image and scope events, scopes,
   locations, and marked content; the interpreter that runs the page.
 - **PdfContentIssue** (Content subsystem) and **PdfTextExtractor** (this subsystem) — the issues the interpreter
-  reports, and the mapping to `PdfExtractionIssue`.
+  reports, and the mapping to `PdfIssue`.
 - **PdfDocumentFont** (Fonts subsystem) — the resources of Type 3 glyph procedures.
 - **PdfPage** (Document subsystem) — the resources, the resolver, the display transformation, `PdfQuadrilateral`,
   `PdfRectangle`, and `PdfDisplayRectangle`.

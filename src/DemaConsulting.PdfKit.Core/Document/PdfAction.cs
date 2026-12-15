@@ -267,7 +267,7 @@ public sealed class PdfGoToAction : PdfAction
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     internal PdfGoToAction(PdfDictionary dictionary, PdfObjectId? objectId, IPdfObjectResolver resolver, PdfDocument? document)
         : base(dictionary, objectId, resolver) =>
-        Destination = PdfDestination.Read(dictionary.Get(PdfName.D), resolver, document);
+        Destination = PdfDestination.Read(dictionary.Get(PdfNames.D), resolver, document);
 
     /// <summary>
     ///     Gets the destination (<c>/D</c>), resolved in the document; <see langword="null"/> when missing.
@@ -297,7 +297,7 @@ public sealed class PdfRemoteGoToAction : PdfAction
     {
         FileSpecification = ReadFileSpecification(dictionary, resolver, allowWindowsFallback: false);
         FileName = ReadFileName(FileSpecification, resolver);
-        Destination = NameTreeReader.TryResolve(dictionary.Get(PdfName.D), resolver) is { } destination and not PdfNull ? destination : null;
+        Destination = NameTreeReader.TryResolve(dictionary.Get(PdfNames.D), resolver) is { } destination and not PdfNull ? destination : null;
         NewWindow = ReadNewWindow(dictionary, resolver);
     }
 
@@ -383,7 +383,7 @@ public sealed class PdfNamedAction : PdfAction
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     internal PdfNamedAction(PdfDictionary dictionary, PdfObjectId? objectId, IPdfObjectResolver resolver)
         : base(dictionary, objectId, resolver) =>
-        Name = NameTreeReader.TryResolve(dictionary.Get(PdfName.N), resolver) as PdfName;
+        Name = NameTreeReader.TryResolve(dictionary.Get(PdfNames.N), resolver) as PdfName;
 
     /// <summary>
     ///     Gets the command (<c>/N</c>), for example <c>/NextPage</c>, <c>/PrevPage</c>, <c>/FirstPage</c>, or

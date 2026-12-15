@@ -59,6 +59,7 @@ public sealed partial class PdfDocument
     ///     Thrown when no object number below <see cref="int.MaxValue"/> is left past every number the document
     ///     uses or declares (for example when the file uses object number <see cref="int.MaxValue"/>).
     /// </exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfReference AddObject(PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -88,6 +89,7 @@ public sealed partial class PdfDocument
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the object number is 0 or <see cref="int.MaxValue"/>.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public void SetObject(PdfObjectId id, PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -149,8 +151,8 @@ public sealed partial class PdfDocument
         var point = PageEditor.FindInsertionPoint(Catalog, this, Pages, index);
         var page = new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.MediaBox] = mediaBox.ToPdfArray(),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.MediaBox] = mediaBox.ToPdfArray(),
         };
         PageEditor.InsertAt(point, [(_tracker.Add(page), page)], this);
         return RebuildPages()[index];
@@ -222,30 +224,7 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    ///     Imports pages from another document at the end of this document.
-    /// </summary>
-    /// <remarks>
-    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int)"/>. The outline items, form fields, and structure of
-    ///     the pages are imported with them; use <see cref="ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions)"/>
-    ///     to choose which features come along.
-    /// </remarks>
-    /// <param name="source">The document to copy from; must not be this document.</param>
-    /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are added; may repeat.</param>
-    /// <returns>The new pages, in order.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a source index is not a page position of the source.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
-    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes)
-    {
-        ThrowIfDisposed();
-        return ImportPages(source, sourcePageIndexes, Pages.Count);
-    }
-
-    /// <summary>
-    ///     Imports pages from another document, inserting them at a position of this document.
+    ///     Imports pages from another document, by default at the end of this document.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -273,24 +252,27 @@ public sealed partial class PdfDocument
     /// </remarks>
     /// <param name="source">The document to copy from; must not be this document.</param>
     /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are inserted; may repeat.</param>
-    /// <param name="insertIndex">The position of the first new page, from 0 to <see cref="PageCount"/>.</param>
-    /// <param name="options">The features to import with the pages, or <see langword="null"/> for the defaults.</param>
+    /// <param name="options">
+    ///     The features to import with the pages and the position to insert them at (<see cref="PdfImportOptions.InsertIndex"/>),
+    ///     or <see langword="null"/> for <see cref="PdfImportOptions.Default"/>: the end of this document.
+    /// </param>
     /// <returns>The new pages, in order.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="sourcePageIndexes"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when a source index is not a page position of the source, or <paramref name="insertIndex"/> is
-    ///     outside 0 to <see cref="PageCount"/>.
+    ///     Thrown when a source index is not a page position of the source, or <see cref="PdfImportOptions.InsertIndex"/>
+    ///     is beyond <see cref="PageCount"/>.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when a source value is nested too deeply to copy.</exception>
-    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex, PdfImportOptions? options)
+    /// <exception cref="InvalidOperationException">Thrown when a source value is nested too deeply to copy, or the structure tree cannot be appended to.</exception>
+    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, PdfImportOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(sourcePageIndexes);
         ThrowIfDisposed();
+        options ??= PdfImportOptions.Default;
         if (ReferenceEquals(source, this))
         {
             throw new ArgumentException("Pages cannot be imported from the same document; use MovePage instead.", nameof(source));
@@ -305,6 +287,7 @@ public sealed partial class PdfDocument
             throw new ArgumentOutOfRangeException(nameof(sourcePageIndexes), indexes[invalid], "A source page index is not a page of the source document.");
         }
 
+        var insertIndex = options.InsertIndex ?? Pages.Count;
         var point = PageEditor.FindInsertionPoint(Catalog, this, Pages, insertIndex);
         if (indexes.Count == 0)
         {
@@ -322,98 +305,31 @@ public sealed partial class PdfDocument
         var imported = RebuildPages();
 
         // Then what belongs to the pages beyond their own objects: outline items, form fields, structure, information
-        PageFeatureEditor.Import(source, this, importer, imported, options ?? PdfImportOptions.Default);
+        PageFeatureEditor.Import(source, this, importer, imported, options);
         return [.. imported.Skip(insertIndex).Take(copies.Count)];
     }
-
-    /// <summary>
-    ///     Imports pages from another document at the end of this document, with the given import options.
-    /// </summary>
-    /// <remarks>
-    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int, PdfImportOptions?)"/>.
-    /// </remarks>
-    /// <param name="source">The document to copy from; must not be this document.</param>
-    /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are added; may repeat.</param>
-    /// <param name="options">The features to import with the pages; must not be null.</param>
-    /// <returns>The new pages, in order.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a source index is not a page position of the source.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when a value is nested too deeply to copy, or the structure tree cannot be appended to.</exception>
-    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, PdfImportOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        ThrowIfDisposed();
-        return ImportPages(source, sourcePageIndexes, Pages.Count, options);
-    }
-
-    /// <summary>
-    ///     Imports pages from another document, inserting them at a position of this document, with the default
-    ///     import options.
-    /// </summary>
-    /// <remarks>
-    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int, PdfImportOptions?)"/>, which also describes the
-    ///     document-level features (outline items, form fields, and structure) imported with the pages by default; pass
-    ///     <see langword="null"/> or <see cref="PdfImportOptions"/> there to choose them.
-    /// </remarks>
-    /// <param name="source">The document to copy from; must not be this document.</param>
-    /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are inserted; may repeat.</param>
-    /// <param name="insertIndex">The position of the first new page, from 0 to <see cref="PageCount"/>.</param>
-    /// <returns>The new pages, in order.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a source index or <paramref name="insertIndex"/> is out of range.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when a value is nested too deeply to copy, or the structure tree cannot be appended to.</exception>
-    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex) =>
-        ImportPages(source, sourcePageIndexes, insertIndex, null);
 
     /// <summary>
     ///     Appends every page of another document to the end of this document, in order.
     /// </summary>
     /// <remarks>
-    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int)"/> for what is copied. The outline items, form
-    ///     fields, and structure of the pages are imported with them; use
-    ///     <see cref="AppendDocument(PdfDocument, PdfImportOptions)"/> to choose which features come along.
+    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions?)"/> for what is copied and
+    ///     which document-level features come along. The pages always go to the end: <see cref="PdfImportOptions.InsertIndex"/>
+    ///     of <paramref name="options"/> is ignored.
     /// </remarks>
     /// <param name="source">The document to copy from; must not be this document.</param>
+    /// <param name="options">The features to import with the pages, or <see langword="null"/> for <see cref="PdfImportOptions.Default"/>.</param>
     /// <returns>The new pages, in order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
-    public IReadOnlyList<PdfPage> AppendDocument(PdfDocument source)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        return ImportPages(source, Enumerable.Range(0, source.PageCount));
-    }
-
-    /// <summary>
-    ///     Appends every page of another document to the end of this document, in order, with the given import options.
-    /// </summary>
-    /// <remarks>
-    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int, PdfImportOptions?)"/> for what is copied.
-    /// </remarks>
-    /// <param name="source">The document to copy from; must not be this document.</param>
-    /// <param name="options">The features to import with the pages; must not be null.</param>
-    /// <returns>The new pages, in order.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
     /// <exception cref="InvalidOperationException">Thrown when a value is nested too deeply to copy, or the structure tree cannot be appended to.</exception>
-    public IReadOnlyList<PdfPage> AppendDocument(PdfDocument source, PdfImportOptions options)
+    public IReadOnlyList<PdfPage> AppendDocument(PdfDocument source, PdfImportOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(options);
-        return ImportPages(source, Enumerable.Range(0, source.PageCount), options);
+        return ImportPages(source, Enumerable.Range(0, source.PageCount), (options ?? PdfImportOptions.Default) with { InsertIndex = null });
     }
 
     /// <summary>

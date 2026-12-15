@@ -244,14 +244,14 @@ internal sealed class LayoutGlyph
     public bool IsArtifact => ArtifactSequence is not null;
 
     /// <summary>
-    ///     Gets the reasons the letter is hidden from a reader (<see cref="PdfHiddenReason.None"/> for a visible one).
+    ///     Gets the reasons the letter is hidden from a reader (<see cref="PdfHiddenReasons.None"/> for a visible one).
     /// </summary>
-    public PdfHiddenReason HiddenReasons { get; private init; }
+    public PdfHiddenReasons HiddenReasons { get; private init; }
 
     /// <summary>
     ///     Gets a value indicating whether the letter is hidden from a reader for any reason.
     /// </summary>
-    public bool IsHidden => HiddenReasons != PdfHiddenReason.None;
+    public bool IsHidden => HiddenReasons != PdfHiddenReasons.None;
 
     /// <summary>
     ///     Gets the extent of the glyph box along the baseline.
@@ -458,7 +458,7 @@ internal sealed class LayoutGlyph
         string? artifactSubtype = null,
         PdfLetter? letter = null,
         PdfDisplayRectangle? displayBounds = null,
-        PdfHiddenReason hiddenReasons = PdfHiddenReason.None,
+        PdfHiddenReasons hiddenReasons = PdfHiddenReasons.None,
         bool isMonospace = false)
     {
         // Sanitize the box and keep it ordered
@@ -698,7 +698,7 @@ internal sealed class LayoutGlyph
     /// <param name="display">The page's display transformation.</param>
     /// <param name="point">The page-space point.</param>
     /// <returns>The frame coordinates.</returns>
-    private static (double U, double V) ToFrame(TextFrame frame, PdfMatrix display, (double X, double Y) point)
+    private static (double U, double V) ToFrame(TextFrame frame, PdfMatrix display, PdfPoint point)
     {
         var shown = display.Transform(point.X, point.Y);
         return frame.ToFrame(shown.X, shown.Y);

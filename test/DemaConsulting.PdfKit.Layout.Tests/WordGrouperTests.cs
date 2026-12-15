@@ -498,8 +498,8 @@ public class WordGrouperTests
         [
             TestGlyphs.At("a", 0, 100, 0),
             TestGlyphs.At("b", 5, 100, 1),
-            TestGlyphs.At("c", 10, 100, 2, hiddenReasons: PdfHiddenReason.InvisibleRenderMode),
-            TestGlyphs.At("d", 15, 100, 3, hiddenReasons: PdfHiddenReason.InvisibleRenderMode | PdfHiddenReason.ClippedOut),
+            TestGlyphs.At("c", 10, 100, 2, hiddenReasons: PdfHiddenReasons.InvisibleRenderMode),
+            TestGlyphs.At("d", 15, 100, 3, hiddenReasons: PdfHiddenReasons.InvisibleRenderMode | PdfHiddenReasons.ClippedOut),
             TestGlyphs.At(" ", 20, 100, 4),
             TestGlyphs.At("e", 25, 100, 5),
             TestGlyphs.At("f", 30, 100, 6),
@@ -512,8 +512,8 @@ public class WordGrouperTests
         // Assert: the hidden run is a word of its own, hidden as a whole, with the union of its reasons
         Assert.Equal(["ab", "cd", "ef"], split.Select(word => word.Text));
         Assert.Equal([false, true, false], split.Select(word => word.IsHidden));
-        Assert.Equal(PdfHiddenReason.None, split[0].HiddenReasons);
-        Assert.Equal(PdfHiddenReason.InvisibleRenderMode | PdfHiddenReason.ClippedOut, split[1].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.None, split[0].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.InvisibleRenderMode | PdfHiddenReasons.ClippedOut, split[1].HiddenReasons);
 
         // Assert: without the split the neighbors share a word that still reports its hidden letters
         Assert.Equal(["abcd", "ef"], joined.Select(word => word.Text));
@@ -532,9 +532,9 @@ public class WordGrouperTests
         LayoutGlyph[] glyphs =
         [
             TestGlyphs.At("a", 0, 100, 0),
-            TestGlyphs.At("a", 0, 100, 1, hiddenReasons: PdfHiddenReason.Transparent),
+            TestGlyphs.At("a", 0, 100, 1, hiddenReasons: PdfHiddenReasons.Transparent),
             TestGlyphs.At("e", 50, 100, 2),
-            TestGlyphs.At("\u0301", 51, 100, 3, width: 3, hiddenReasons: PdfHiddenReason.Transparent),
+            TestGlyphs.At("\u0301", 51, 100, 3, width: 3, hiddenReasons: PdfHiddenReasons.Transparent),
         ];
 
         // Act: group with and without the split
@@ -563,7 +563,7 @@ public class WordGrouperTests
         LayoutGlyph[] glyphs =
         [
             TestGlyphs.At("a", 0, 100, 0),
-            TestGlyphs.At(" ", 5, 100, 1, hiddenReasons: PdfHiddenReason.OutsideCropBox),
+            TestGlyphs.At(" ", 5, 100, 1, hiddenReasons: PdfHiddenReasons.OutsideCropBox),
             TestGlyphs.At("b", 10, 100, 2),
         ];
 

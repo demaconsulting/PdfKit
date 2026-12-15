@@ -367,7 +367,7 @@ internal static class CommandTestSupport
     {
         using var document = PdfDocument.Create();
         var structure = document.StructureBuilder;
-        structure.Language = "en-US";
+        document.Language = "en-US";
         structure.EnablePdfUa("Clean sample");
         document.AddPage(PdfPageSize.Letter).BeginContent().Finish();
         structure.BeginElement(PdfStandardStructureType.Document).End();
@@ -383,7 +383,7 @@ internal static class CommandTestSupport
     {
         using var document = PdfDocument.Create();
         var structure = document.StructureBuilder;
-        structure.Language = "en-US";
+        document.Language = "en-US";
         structure.EnablePdfUa("Tagged sample");
         var content = document.AddPage(PdfPageSize.Letter).BeginContent();
         using (var root = structure.BeginElement(PdfStandardStructureType.Document))

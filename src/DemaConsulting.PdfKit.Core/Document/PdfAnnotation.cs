@@ -29,8 +29,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         Reading never throws for malformed data. An entry of <c>/Annots</c> that is not a dictionary, has no valid
 ///         <c>/Rect</c> (four finite numbers), or cannot be loaded is skipped and reported as a
-///         <see cref="PdfAnnotationIssue"/>; other entries that are missing, of the wrong type, or cannot be loaded
-///         read as <see langword="null"/> (or <see cref="PdfAnnotationFlag.None"/>, or an empty list). An instance is
+///         <see cref="PdfIssueKind.AnnotationDefect"/> issue (see <see cref="PdfPage.ReadAnnotations"/>); other entries that are missing, of the wrong type, or cannot be loaded
+///         read as <see langword="null"/> (or <see cref="PdfAnnotationFlags.None"/>, or an empty list). An instance is
 ///         an immutable snapshot of the annotation when it was read and is thread-safe; <see cref="Dictionary"/> is the
 ///         document's own mutable dictionary. Instances are created only by the library.
 ///     </para>
@@ -143,14 +143,14 @@ public partial class PdfAnnotation
         Index = source.Index;
         Rectangle = source.Rectangle;
         DisplayRectangle = source.DisplayRectangle;
-        Subtype = source.Resolve(PdfName.Subtype) as PdfName;
+        Subtype = source.Resolve(PdfNames.Subtype) as PdfName;
         IsMarkup = Subtype is not null && MarkupSubtypes.Contains(Subtype.Value);
 
         // Common entries
-        Contents = source.ReadText(PdfName.Contents);
+        Contents = source.ReadText(PdfNames.Contents);
         Name = source.ReadText(UniqueNameKey);
-        ModifiedText = source.ReadText(ModifiedKey);
-        Modified = PdfDate.TryParse(ModifiedText, out var modified) ? modified : null;
+        RawModificationDate = source.ReadText(ModifiedKey);
+        ModificationDate = PdfDate.TryParse(RawModificationDate, out var modified) ? modified : null;
         Flags = ReadFlags(source.Resolve(FlagsKey));
 
         // Markup entries; the relationships are references to other annotations
@@ -159,8 +159,8 @@ public partial class PdfAnnotation
         PopupId = (source.Dictionary.Get(PopupKey) as PdfReference)?.Id;
         InReplyToId = (source.Dictionary.Get(InReplyToKey) as PdfReference)?.Id;
         ReplyType = source.Resolve(ReplyTypeKey) as PdfName;
-        CreationDateText = source.ReadText(CreationDateKey);
-        CreationDate = PdfDate.TryParse(CreationDateText, out var created) ? created : null;
+        RawCreationDate = source.ReadText(CreationDateKey);
+        CreationDate = PdfDate.TryParse(RawCreationDate, out var created) ? created : null;
 
         // Optional content: the entry as stored, and the document that evaluates it
         OptionalContent = source.Dictionary.Get(OptionalContentKey);
@@ -214,18 +214,18 @@ public partial class PdfAnnotation
     ///     Gets the modification date as written (<c>/M</c>), which may be a date string or free text; or
     ///     <see langword="null"/>.
     /// </summary>
-    public string? ModifiedText { get; }
+    public string? RawModificationDate { get; }
 
     /// <summary>
-    ///     Gets the modification date parsed from <see cref="ModifiedText"/>, or <see langword="null"/> when it is
+    ///     Gets the modification date parsed from <see cref="RawModificationDate"/>, or <see langword="null"/> when it is
     ///     missing or not a PDF date.
     /// </summary>
-    public DateTimeOffset? Modified { get; }
+    public DateTimeOffset? ModificationDate { get; }
 
     /// <summary>
     ///     Gets the annotation flags (<c>/F</c>).
     /// </summary>
-    public PdfAnnotationFlag Flags { get; }
+    public PdfAnnotationFlags Flags { get; }
 
     /// <summary>
     ///     Gets a value indicating whether the subtype is a markup annotation type (ISO 32000-2 §12.5.6.2), such as a
@@ -274,10 +274,10 @@ public partial class PdfAnnotation
     ///     Gets the creation date of a markup annotation as written (<c>/CreationDate</c>), which may be a date string
     ///     or free text; or <see langword="null"/>.
     /// </summary>
-    public string? CreationDateText { get; }
+    public string? RawCreationDate { get; }
 
     /// <summary>
-    ///     Gets the creation date of a markup annotation parsed from <see cref="CreationDateText"/>, or
+    ///     Gets the creation date of a markup annotation parsed from <see cref="RawCreationDate"/>, or
     ///     <see langword="null"/> when it is missing or not a PDF date.
     /// </summary>
     public DateTimeOffset? CreationDate { get; }
@@ -305,7 +305,7 @@ public partial class PdfAnnotation
     /// <returns><see langword="true"/> when the annotation is visible.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public bool IsOptionalContentVisible(PdfOptionalContentContext? context = null) =>
-        OptionalContent is null || _document?.OptionalContent is not { } optionalContent || optionalContent.IsVisible(OptionalContent, context);
+        OptionalContent is null || _document?.OptionalContent is not { IsPresent: true } optionalContent || optionalContent.IsVisible(OptionalContent, context);
 
     /// <summary>
     ///     Describes the annotation, for diagnostics.
@@ -317,32 +317,33 @@ public partial class PdfAnnotation
     ///     Reads the annotations of a page.
     /// </summary>
     /// <param name="page">The page; must not be null.</param>
-    /// <param name="issues">The entries skipped and the defects found, in order.</param>
-    /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
+    /// <returns>
+    ///     The annotations in <c>/Annots</c> order (empty when the page has none), and the entries skipped and the
+    ///     defects found, in order.
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    internal static IReadOnlyList<PdfAnnotation> ReadPage(PdfPage page, out IReadOnlyList<PdfAnnotationIssue> issues)
+    internal static PdfReadResult<IReadOnlyList<PdfAnnotation>, PdfIssue> ReadPage(PdfPage page)
     {
-        var found = new List<PdfAnnotationIssue>();
-        issues = found.AsReadOnly();
+        var found = new List<PdfIssue>();
         var resolver = page.Resolver;
 
         // /Annots is an array (or a reference to one); anything else means no annotations
-        var entry = page.Dictionary.Get(PdfName.Annots);
+        var entry = page.Dictionary.Get(PdfNames.Annots);
         var annots = NameTreeReader.TryResolve(entry, resolver);
         if (annots is null && entry is not null)
         {
-            found.Add(new PdfAnnotationIssue(-1, (entry as PdfReference)?.Id, "The /Annots array cannot be loaded; no annotations are read."));
-            return [];
+            found.Add(IssueFactory.CreateAnnotationEntryDefect(page.Index, null, (entry as PdfReference)?.Id, "The /Annots array cannot be loaded; no annotations are read."));
+            return Result([], found);
         }
 
         if (annots is not PdfArray array)
         {
             if (annots is not null and not PdfNull)
             {
-                found.Add(new PdfAnnotationIssue(-1, (entry as PdfReference)?.Id, "/Annots is not an array; no annotations are read."));
+                found.Add(IssueFactory.CreateAnnotationEntryDefect(page.Index, null, (entry as PdfReference)?.Id, "/Annots is not an array; no annotations are read."));
             }
 
-            return [];
+            return Result([], found);
         }
 
         // Each entry on its own: a damaged one is skipped and reported
@@ -356,13 +357,22 @@ public partial class PdfAnnotation
             }
             else
             {
-                found.Add(new PdfAnnotationIssue(index, (array[index] as PdfReference)?.Id, problem));
+                found.Add(IssueFactory.CreateAnnotationEntryDefect(page.Index, index, (array[index] as PdfReference)?.Id, problem));
             }
         }
 
         LinkRelationships(annotations);
-        return annotations.AsReadOnly();
+        return Result(annotations.AsReadOnly(), found);
     }
+
+    /// <summary>
+    ///     Packs the annotations and the issues of a page read.
+    /// </summary>
+    /// <param name="annotations">The annotations.</param>
+    /// <param name="issues">The issues, which the result takes over.</param>
+    /// <returns>The result.</returns>
+    private static PdfReadResult<IReadOnlyList<PdfAnnotation>, PdfIssue> Result(IReadOnlyList<PdfAnnotation> annotations, List<PdfIssue> issues) =>
+        new(annotations, issues.AsReadOnly());
 
     /// <summary>
     ///     Reads the quadrilaterals of <c>/QuadPoints</c>, eight numbers each.
@@ -444,7 +454,7 @@ public partial class PdfAnnotation
                 displayRectangle,
                 context.Resolver,
                 context.Document);
-            return (source.Resolve(PdfName.Subtype) as PdfName)?.Value switch
+            return (source.Resolve(PdfNames.Subtype) as PdfName)?.Value switch
             {
                 "Link" => new PdfLinkAnnotation(source),
                 "Popup" => new PdfPopupAnnotation(source),
@@ -497,11 +507,11 @@ public partial class PdfAnnotation
     ///     Reads the flags, keeping undefined bits; an unsigned 32-bit value is accepted.
     /// </summary>
     /// <param name="value">The resolved <c>/F</c> value.</param>
-    /// <returns>The flags; <see cref="PdfAnnotationFlag.None"/> when missing, not an integer, or out of range.</returns>
-    private static PdfAnnotationFlag ReadFlags(PdfObject? value) =>
+    /// <returns>The flags; <see cref="PdfAnnotationFlags.None"/> when missing, not an integer, or out of range.</returns>
+    private static PdfAnnotationFlags ReadFlags(PdfObject? value) =>
         value is PdfInteger { Value: >= int.MinValue and <= uint.MaxValue } flags
-            ? (PdfAnnotationFlag)unchecked((int)flags.Value)
-            : PdfAnnotationFlag.None;
+            ? (PdfAnnotationFlags)unchecked((int)flags.Value)
+            : PdfAnnotationFlags.None;
 
     /// <summary>
     ///     Reads eight numbers of an array.

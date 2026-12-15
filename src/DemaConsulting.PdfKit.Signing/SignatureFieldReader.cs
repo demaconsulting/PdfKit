@@ -11,6 +11,42 @@ namespace DemaConsulting.PdfKit.Signing;
 /// </remarks>
 internal static class SignatureNames
 {
+    /// <summary>The page annotations entry.</summary>
+    public static readonly PdfName Annots = PdfName.Of("Annots");
+
+    /// <summary>The page content streams entry.</summary>
+    public static readonly PdfName Contents = PdfName.Of("Contents");
+
+    /// <summary>The page tree children entry.</summary>
+    public static readonly PdfName Kids = PdfName.Of("Kids");
+
+    /// <summary>The stream length entry.</summary>
+    public static readonly PdfName Length = PdfName.Of("Length");
+
+    /// <summary>The object stream object count entry.</summary>
+    public static readonly PdfName N = PdfName.Of("N");
+
+    /// <summary>The annotation page entry.</summary>
+    public static readonly PdfName P = PdfName.Of("P");
+
+    /// <summary>The trailer's document catalog entry.</summary>
+    public static readonly PdfName Root = PdfName.Of("Root");
+
+    /// <summary>The object subtype entry.</summary>
+    public static readonly PdfName Subtype = PdfName.Of("Subtype");
+
+    /// <summary>The object type entry.</summary>
+    public static readonly PdfName Type = PdfName.Of("Type");
+
+    /// <summary>The catalog's version override entry.</summary>
+    public static readonly PdfName Version = PdfName.Of("Version");
+
+    /// <summary>The cross-reference stream type.</summary>
+    public static readonly PdfName XRef = PdfName.Of("XRef");
+
+    /// <summary>The object stream type.</summary>
+    public static readonly PdfName ObjStm = PdfName.Of("ObjStm");
+
     /// <summary>The catalog's interactive form entry.</summary>
     public static readonly PdfName AcroForm = new("AcroForm");
 
@@ -279,7 +315,7 @@ internal static class SignatureFieldReader
             var value = field.Get(SignatureNames.V) ?? item.Value;
 
             // Kids with names are child fields; kids without names are the field's widgets
-            var kids = field.Get<PdfArray>(PdfName.Kids, document);
+            var kids = field.Get<PdfArray>(SignatureNames.Kids, document);
             var childFields = TakeChildFields(document, kids, ref queued, ref isTruncated);
             if (childFields.Count > 0)
             {
@@ -422,7 +458,7 @@ internal static class SignatureFieldReader
             return null;
         }
 
-        return parameters.Get<PdfInteger>(PdfName.P, document)?.Value switch
+        return parameters.Get<PdfInteger>(SignatureNames.P, document)?.Value switch
         {
             1 => PdfCertificationLevel.NoChanges,
             3 => PdfCertificationLevel.FormFillingAndAnnotations,
@@ -453,7 +489,7 @@ internal static class SignatureFieldReader
             return null;
         }
 
-        var permissions = parameters.Get(PdfName.P);
+        var permissions = parameters.Get(SignatureNames.P);
         if (permissions is null)
         {
             return PdfCertificationLevel.FormFilling;

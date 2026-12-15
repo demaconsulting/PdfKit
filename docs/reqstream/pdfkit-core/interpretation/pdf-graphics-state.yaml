@@ -75,7 +75,7 @@ sections:
                   no longer holds; the raw dictionary stays so that code written against the first release keeps
                   working.
                 tests:
-                  - PdfGraphicsState_SoftMaskInfo_HeldAsGiven
+                  - PdfGraphicsState_SoftMask_HeldAsGiven
                   - PdfGraphicsState_Initial_StandardInitialValues
 
               - id: PdfKitCore-PdfGraphicsState-Dash

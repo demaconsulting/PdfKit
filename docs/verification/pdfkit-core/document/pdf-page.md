@@ -8,7 +8,8 @@ parser, or the object store; pages that build content also get a `TrackingTestRe
 `DocumentResourceCache` (Content subsystem, a documented dependency); a private resolver double that refuses every
 request stands in for a disposed document. `PdfStream` decoding and the filters are real, and so are the content
 parser and content operation (Content subsystem, documented dependencies) behind the content operation methods.
-`PdfRectangle` is tested directly.
+`PdfRectangle` is tested directly in `Foundation/PdfRectangleTests.cs` (the construction from a corner and a size), and
+`PdfPoint` in `Foundation/PdfPointTests.cs`.
 
 The link annotation members are verified with unit tests in `Document/PdfPageLinkTests.cs`. Their pages belong to real
 documents created with `PdfDocument.Create` (the owning document is a documented dependency of the page), and the
@@ -33,7 +34,11 @@ N/A - standard test environment.
 - Joined content is limited, separators and unfiltered parts included, and decoding stops at the limit.
 - Content access fails with `ObjectDisposedException` when the document is disposed, while the geometry stays
   readable.
-- Rectangles are normalized, reject non-finite coordinates, are read only from four numbers, and intersect correctly.
+- Rectangles are normalized, reject non-finite coordinates, are read only from four numbers, intersect correctly, and
+  can be created from a corner and a size (a negative size extends the other way; a value that is not finite names its
+  parameter).
+- A point has value equality, deconstructs, converts implicitly from and to the coordinate tuple, formats with the
+  invariant culture, and is what the matrix transformation and the quadrilateral corners give and accept.
 - Setting the media box and crop box writes the page's own entries (whole coordinates as integers) and keeps the crop
   box limited to the media box; setting the rotation writes the normalized value and refuses non-multiples of 90.
 - Replacing and appending content adds new stream objects through the tracker for every form of `/Contents`, and is
@@ -56,9 +61,9 @@ N/A - standard test environment.
   and read back as the same areas, and an existing annotations array, direct or indirect, gains the link.
 - A go-to link names the target page with a position or the whole page, reads back with its page index and view, and
   a target of another document, a null target, a non-finite position, and an empty, null, or non-ASCII URI are refused.
-- The overload of the content streams with issues reports each skipped entry (dangling reference, non-stream value,
-  entry that cannot be loaded) with page, object, and position, reports nothing for a blank page, and leaves the
-  overload without issues skipping silently and throwing for an entry that cannot be loaded.
+- `ReadContentStreams` (the content streams with issues) reports each skipped entry (dangling reference, non-stream
+  value, entry that cannot be loaded) with page, object, and position, reports nothing for a blank page, and leaves
+  `GetContentStreams` skipping silently and throwing for an entry that cannot be loaded.
 - The user unit is the page's positive number or 1.0, is not inherited, and stays readable after disposal; the
   display transformation stays in default units and the scaled variant multiplies every display coordinate by it.
 
@@ -85,6 +90,10 @@ reference, a dictionary, or a reference that cannot be loaded gives one issue at
 absent `/Contents` give none. This scenario is tested by
 `PdfPage_GetContentStreams_SingleInvalidContents_ReportedUnlessBlank`.
 
+**PdfPage_ReadContentStreams_IssuesListChangedAfterwards_ResultKeepsSnapshot**: a result built from an issue list that
+is changed afterwards keeps the issues it was created with, and a null list gives no issues. This scenario is tested by
+`PdfPage_ReadContentStreams_IssuesListChangedAfterwards_ResultKeepsSnapshot`.
+
 **PdfPage_GetContentStreams_WithoutIssues_KeepsSilentSkippingAndThrowsOnLoadFailure** (error path): the overload
 without issues returns nothing for an array of a dangling reference and a number, and throws `PdfFormatException` for a
 `/Contents` that cannot be loaded, as before. This scenario is tested by
@@ -110,9 +119,9 @@ thread, and a stream of 2 MiB is still returned. This scenario is tested by
 
 **PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException** (error path): a Flate stream that
 inflates to 8 MiB of spaces ending in `q` and `Q` is refused with a 1 MiB limit by `GetContentData(long)`,
-`GetContentOperations(long)`, and `GetContentOperations(long, out issues)`, each message naming the limit, and is read
-as the two operations with a 16 MiB limit; a negative limit is refused. This scenario is tested by
-`PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException`.
+`GetContentOperations(long)`, and `ReadContentOperations(long)`, each message naming the limit and the code
+`limit.decoded-size`, and is read as the two operations with a 16 MiB limit; a negative limit is refused. This scenario
+is tested by `PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException`.
 
 **PdfPage_GetContentData_DefaultLimit_Is64MiBLikeTheInterpreter** (boundary): a Flate stream of exactly 64 MiB of
 spaces is returned by `GetContentData()` and equals `PdfInterpreterOptions.Default.MaxContentBytes`, while one of 64 MiB
@@ -136,6 +145,30 @@ numbers, a name, and null are rejected. This scenario is tested by `PdfRectangle
 
 **PdfRectangle_Intersect_Rectangles_ReturnsOverlap** (boundary): an overlap is computed; touching and distant
 rectangles have none. This scenario is tested by `PdfRectangle_Intersect_Rectangles_ReturnsOverlap`.
+
+**PdfRectangle_FromSize_CornerAndSize_MatchesEdges**: `FromSize(10, 20, 100, 50)` equals the rectangle with the edges
+(10, 20) and (110, 70) and has width 100 and height 50; `FromSize(110, 70, -100, -50)` gives the same rectangle. This
+scenario is tested by `PdfRectangle_FromSize_CornerAndSize_MatchesEdges`.
+
+**PdfRectangle_FromSize_NotFinite_ThrowsArgumentOutOfRange** (error path): a NaN `x`, an infinite `y`, a NaN `width`,
+and an infinite `height` are each refused with `ArgumentOutOfRangeException` that names the parameter. This scenario is
+tested by `PdfRectangle_FromSize_NotFinite_ThrowsArgumentOutOfRange`.
+
+**PdfPoint_Equality_SameCoordinates_EqualAndDeconstructs**: a point equals one with the same coordinates and not one
+with another, deconstructs into its two coordinates, and the default value is the origin. This scenario is tested by
+`PdfPoint_Equality_SameCoordinates_EqualAndDeconstructs`.
+
+**PdfPoint_TupleConversion_BothDirections_KeepsCoordinates**: a tuple converts implicitly to a point and a point to a
+tuple with the same coordinates, and `FromTuple` and `ToTuple` agree with the conversions. This scenario is tested by
+`PdfPoint_TupleConversion_BothDirections_KeepsCoordinates`.
+
+**PdfPoint_ToString_AnyCulture_UsesInvariantFormat** (boundary): under a culture with a decimal comma, the point
+(1.5, -2.25) still formats as `(1.5, -2.25)`. This scenario is tested by
+`PdfPoint_ToString_AnyCulture_UsesInvariantFormat`.
+
+**PdfPoint_PublicMembers_ReturnAndAcceptPoints**: a quadrilateral built from tuples equals one built from points, its
+corners are points, and the transformation of a matrix gives the point (3, 4) for (1, 1) under a translation by (2, 3).
+This scenario is tested by `PdfPoint_PublicMembers_ReturnAndAcceptPoints`.
 
 **PdfPage_MediaBox_Set_WritesEntryAndLimitsCropBox**: a Letter page with an inset crop box gets a 300 by 400.5 media
 box; the entry has an integer and a real coordinate, and the crop box is limited to the new media box. This scenario
@@ -288,18 +321,19 @@ empty array gets a link with two quadrilaterals; the reference is appended to th
 numbers, and the bounds of the two areas read back unchanged. This scenario is tested by
 `PdfPage_AddLinkAnnotation_QuadPointsAndExistingAnnots_Appended`.
 
-**PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid** (error path): a link to the second page at
-(12, 700) reads back as a go-to action with page index 1, kind `XYZ`, and that left and top, and a link without
+**PdfPage_AddLinkAnnotation_PageDestination_WritesDestinationAndRefusesInvalid** (error path): a link to the second page
+at (12, 700) reads back as a go-to action with page index 1, kind `XYZ`, and that left and top, and a link without
 coordinates as kind `Fit`; the two annotations are different objects. A page of another document, a null page, a NaN
 left, an infinite top, a null URI, an empty URI, and a URI with a non-ASCII character are refused with the documented
-exceptions. This scenario is tested by `PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid`.
+exceptions. This scenario is tested by `PdfPage_AddLinkAnnotation_PageDestination_WritesDestinationAndRefusesInvalid`.
 
-**PdfPage_AddNamedDestinationLink_WritesGoToActionWithNameString**: a plain link and one with a description, a non-ASCII
-name, and quad points are added next to a URI link; the plain link has the `GoTo` action with the name as a string, the
-`Link` subtype, the print flag, three border zeros, and no description, and the three annotations are in the page's
-`/Annots` in order. After saving and reopening, the described link reads back as a go-to action whose destination has
-the name `Café`, with the description and one quadrilateral, and the URI link is still a URI action. An empty and a null
-name are refused. This scenario is tested by `PdfPage_AddNamedDestinationLink_WritesGoToActionWithNameString`.
+**PdfPage_AddLinkAnnotation_NamedDestination_WritesGoToActionWithNameString**: a plain link and one with a description,
+a non-ASCII name, and quad points are added next to a URI link; the plain link has the `GoTo` action with the name as a
+string, the `Link` subtype, the print flag, three border zeros, and no description, and the three annotations are in the
+page's `/Annots` in order. After saving and reopening, the described link reads back as a go-to action whose destination
+has the name `Café`, with the description and one quadrilateral, and the URI link is still a URI action. An empty and a
+null name are refused. This scenario is tested by
+`PdfPage_AddLinkAnnotation_NamedDestination_WritesGoToActionWithNameString`.
 
 **PdfPage_Label_DocumentLabels_FromDocumentOrDecimal**: a page constructed without a document has the decimal page
 number as its label; the pages of a document with Roman labels from the first page and prefixed decimal labels from the

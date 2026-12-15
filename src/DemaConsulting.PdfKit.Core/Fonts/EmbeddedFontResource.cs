@@ -292,16 +292,16 @@ internal sealed class EmbeddedFontResource : PdfFontResource
         var name = new PdfName(font.BaseFontName);
         var type0 = new PdfDictionary
         {
-            [PdfName.Type] = FontName,
-            [PdfName.Subtype] = Type0Name,
+            [PdfNames.Type] = FontName,
+            [PdfNames.Subtype] = Type0Name,
             [BaseFontKey] = name,
             [EncodingKey] = IdentityHName,
         };
         var type0Reference = addObject(type0);
         var cidFont = new PdfDictionary
         {
-            [PdfName.Type] = FontName,
-            [PdfName.Subtype] = isCff ? CidFontType0Name : CidFontType2Name,
+            [PdfNames.Type] = FontName,
+            [PdfNames.Subtype] = isCff ? CidFontType0Name : CidFontType2Name,
             [BaseFontKey] = name,
             [CidSystemInfoKey] = new PdfDictionary
             {
@@ -320,7 +320,7 @@ internal sealed class EmbeddedFontResource : PdfFontResource
         type0[DescendantFontsKey] = new PdfArray([cidFontReference]);
         type0[ToUnicodeKey] = toUnicodeReference;
         cidFont[FontDescriptorName] = descriptorReference;
-        cidFont[PdfName.W] = new PdfArray();
+        cidFont[PdfNames.W] = new PdfArray();
         if (!isCff)
         {
             cidFont[CidToGidMapKey] = IdentityName;
@@ -377,18 +377,18 @@ internal sealed class EmbeddedFontResource : PdfFontResource
         _type0[BaseFontKey] = isCff ? new PdfName(baseName + "-Identity-H") : name;
         _cidFont[BaseFontKey] = name;
         _descriptor[FontNameKey] = name;
-        _cidFont[PdfName.W] = CreateWidths();
+        _cidFont[PdfNames.W] = CreateWidths();
 
         // Replace the two placeholder streams under their reserved identities; a CFF subset is a bare CID-keyed CFF
         // program (CIDFontType0C), a whole CFF face an OpenType program
         var fileDictionary = new PdfDictionary { [Length1Key] = new PdfInteger(program.Length) };
         if (isCff)
         {
-            fileDictionary = new PdfDictionary { [PdfName.Subtype] = isSubset ? CidFontType0CName : OpenTypeName };
+            fileDictionary = new PdfDictionary { [PdfNames.Subtype] = isSubset ? CidFontType0CName : OpenTypeName };
         }
-        setObject(_fontFile, PdfStream.Create(program, [PdfName.FlateDecode], fileDictionary));
+        setObject(_fontFile, PdfStream.Create(program, [PdfNames.FlateDecode], fileDictionary));
         var toUnicode = ToUnicodeCMapWriter.Write(_texts, GetGlyphsWithoutText());
-        setObject(_toUnicode, PdfStream.Create(toUnicode, [PdfName.FlateDecode]));
+        setObject(_toUnicode, PdfStream.Create(toUnicode, [PdfNames.FlateDecode]));
         _isDirty = false;
     }
 
@@ -488,7 +488,7 @@ internal sealed class EmbeddedFontResource : PdfFontResource
         var box = metrics.BoundingBox;
         var descriptor = new PdfDictionary
         {
-            [PdfName.Type] = FontDescriptorName,
+            [PdfNames.Type] = FontDescriptorName,
             [FontNameKey] = name,
             [FlagsKey] = new PdfInteger(ComputeFlags(font)),
             [FontBBoxKey] = new PdfArray([Whole(box.Left), Whole(box.Bottom), Whole(box.Right), Whole(box.Top)]),

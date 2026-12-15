@@ -30,7 +30,7 @@ namespace DemaConsulting.PdfKit;
 ///         so <see cref="Decode"/> needs the document to be open. Not thread-safe while the document is being changed.
 ///     </para>
 /// </remarks>
-public sealed class PdfPageImage
+public sealed partial class PdfPageImage
 {
     /// <summary>
     ///     The document that resolves the references of the image dictionary.
@@ -45,7 +45,7 @@ public sealed class PdfPageImage
     /// <summary>
     ///     The typed color space, read on first use; written only while holding <see cref="_colorSpaceLock"/>.
     /// </summary>
-    private volatile PdfColorSpaceInfo? _colorSpaceInfo;
+    private volatile PdfColorSpace? _colorSpaceInfo;
 
     /// <summary>
     ///     Guards the first reads of <see cref="SMaskInData"/> and <see cref="JBIG2Globals"/> and the decoding of the
@@ -106,7 +106,7 @@ public sealed class PdfPageImage
     /// </summary>
     /// <remarks>
     ///     A consumer that decodes an inline image reads the color spaces its <c>/ColorSpace</c> names refer to from
-    ///     here (<c>/ColorSpace</c> subdictionary); <see cref="ColorSpace"/> is already resolved through them.
+    ///     here (<c>/ColorSpace</c> subdictionary); <see cref="RawColorSpace"/> is already resolved through them.
     /// </remarks>
     public PdfDictionary? Resources { get; internal init; }
 
@@ -132,34 +132,34 @@ public sealed class PdfPageImage
     ///     given by a resource name is resolved through the <c>/ColorSpace</c> resources of the content that draws it.
     ///     Null when absent (stencil masks, JPEG 2000) or when a resource name is not defined.
     /// </summary>
-    public PdfObject? ColorSpace { get; internal init; }
+    public PdfObject? RawColorSpace { get; internal init; }
 
     /// <summary>
-    ///     Gets the color space family: <see cref="ColorSpace"/> itself when it is a name, or the first element of the
+    ///     Gets the color space family: <see cref="RawColorSpace"/> itself when it is a name, or the first element of the
     ///     array (such as <c>/ICCBased</c> or <c>/Indexed</c>); for an inline image resource name that is not defined,
     ///     the name as written; null when there is no color space.
     /// </summary>
     public PdfName? ColorSpaceName { get; internal init; }
 
     /// <summary>
-    ///     Gets the color space as a typed model: its <see cref="PdfColorSpaceInfo.Family"/> and number of components,
+    ///     Gets the color space as a typed model: its <see cref="PdfColorSpace.Family"/> and number of components,
     ///     and for an indexed, ICC-based, separation, DeviceN, or CIE-based space the parameters a decoder needs
     ///     (<see cref="PdfIndexedColorSpace"/>, <see cref="PdfIccBasedColorSpace"/>,
     ///     <see cref="PdfSeparationColorSpace"/>, and <see cref="PdfCalibratedColorSpace"/>). Null when
-    ///     <see cref="ColorSpace"/> is null (stencil masks, JPEG 2000, an inline resource name that is not defined).
+    ///     <see cref="RawColorSpace"/> is null (stencil masks, JPEG 2000, an inline resource name that is not defined).
     /// </summary>
     /// <remarks>
-    ///     Read from <see cref="ColorSpace"/> on first use, through the <c>/ColorSpace</c> resources in
+    ///     Read from <see cref="RawColorSpace"/> on first use, through the <c>/ColorSpace</c> resources in
     ///     <see cref="Resources"/> for names nested in the color space (and for any other name that is not a device
-    ///     space), and then kept; it never throws for a damaged color space (see <see cref="PdfColorSpaceInfo"/>), but
+    ///     space), and then kept; it never throws for a damaged color space (see <see cref="PdfColorSpace"/>), but
     ///     needs the document to be open. Pixels are not decoded and colors not converted.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public PdfColorSpaceInfo? ColorSpaceInfo
+    public PdfColorSpace? ColorSpace
     {
         get
         {
-            if (ColorSpace is null)
+            if (RawColorSpace is null)
             {
                 return null;
             }
@@ -173,7 +173,7 @@ public sealed class PdfPageImage
 
             lock (_colorSpaceLock)
             {
-                return _colorSpaceInfo ??= new ColorSpaceReader(_resolver, Resources).Read(ColorSpace);
+                return _colorSpaceInfo ??= new ColorSpaceReader(_resolver, Resources).Read(RawColorSpace);
             }
         }
     }
@@ -240,7 +240,7 @@ public sealed class PdfPageImage
     ///     </para>
     ///     <para>
     ///         An inline image has no indirect objects, so its globals are always null. Use
-    ///         <see cref="GetJbig2GlobalsBytes()"/> for the decoded bytes a JBIG2 decoder takes.
+    ///         <see cref="GetJbig2GlobalsBytes(long?)"/> for the decoded bytes a JBIG2 decoder takes.
     ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
@@ -262,34 +262,25 @@ public sealed class PdfPageImage
     }
 
     /// <summary>
-    ///     Decodes the JBIG2 global data (<see cref="JBIG2Globals"/>) through its own filters, with the default limit of
-    ///     64 MiB on the output.
+    ///     Decodes the JBIG2 global data (<see cref="JBIG2Globals"/>) through its own filters, with a limit on the
+    ///     output.
     /// </summary>
     /// <remarks>
     ///     Every call decodes afresh. The limit applies to the output of each filter, as for
-    ///     <see cref="PdfStream.GetDecodedData(IPdfObjectResolver?, long)"/>. Decoding reads the document, so the
+    ///     <see cref="PdfStream.GetDecodedData(IPdfObjectResolver?, long?)"/>. Decoding reads the document, so the
     ///     decodes of one image run one after the other.
     /// </remarks>
-    /// <returns>The decoded globals; null when <see cref="JBIG2Globals"/> is null.</returns>
-    /// <exception cref="PdfFormatException">Thrown when the filters or data of the globals are malformed or the data exceeds the limit.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the globals use a filter PdfKit does not know or an image compression filter.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public byte[]? GetJbig2GlobalsBytes() => GetJbig2GlobalsBytes(PdfStream.DefaultMaxDecodedBytes);
-
-    /// <summary>
-    ///     Decodes the JBIG2 global data (<see cref="JBIG2Globals"/>) through its own filters, with a given limit on the
-    ///     output.
-    /// </summary>
-    /// <param name="maxBytes">The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>.</param>
+    /// <param name="maxBytes">The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>; null for 64 MiB.</param>
     /// <returns>The decoded globals; null when <see cref="JBIG2Globals"/> is null.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxBytes"/> is negative or larger than <see cref="Array.MaxLength"/>.</exception>
     /// <exception cref="PdfFormatException">Thrown when the filters or data of the globals are malformed or the data exceeds <paramref name="maxBytes"/>.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the globals use a filter PdfKit does not know or an image compression filter.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public byte[]? GetJbig2GlobalsBytes(long maxBytes)
+    public byte[]? GetJbig2GlobalsBytes(long? maxBytes = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
+        var limit = maxBytes ?? PdfStream.DefaultMaxDecodedBytes;
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, Array.MaxLength);
         var globals = JBIG2Globals;
         if (globals is null)
         {
@@ -298,7 +289,7 @@ public sealed class PdfPageImage
 
         lock (_decoderInputLock)
         {
-            return globals.GetDecodedData(_resolver, maxBytes);
+            return globals.GetDecodedData(_resolver, limit);
         }
     }
 
@@ -347,7 +338,7 @@ public sealed class PdfPageImage
     ///     Gets the color-key mask: when <see cref="Mask"/> is an array, its integers, a minimum and a maximum for each
     ///     color component, <c>2 × ComponentCount</c> values in all; a sample whose components all lie within their
     ///     ranges is masked out. Null when <see cref="Mask"/> is not an array or the array is not usable (an
-    ///     <see cref="PdfExtractionIssueKind.ImageDefect"/> is reported for an unusable one).
+    ///     <see cref="PdfIssueKind.ImageDefect"/> is reported for an unusable one).
     /// </summary>
     public IReadOnlyList<int>? ColorKeyMask { get; internal init; }
 
@@ -359,14 +350,14 @@ public sealed class PdfPageImage
     /// <remarks>
     ///     Read only for a soft mask image (<see cref="SoftMaskImage"/>). An array that does not have one finite
     ///     number for each color component of the image the mask belongs to is ignored, and an
-    ///     <see cref="PdfExtractionIssueKind.ImageDefect"/> is reported.
+    ///     <see cref="PdfIssueKind.ImageDefect"/> is reported.
     /// </remarks>
     public IReadOnlyList<double>? Matte { get; internal init; }
 
     /// <summary>
     ///     Gets a value indicating whether the image asks to be interpolated when scaled (<c>/Interpolate true</c>).
     /// </summary>
-    public bool Interpolate { get; internal init; }
+    public bool IsInterpolated { get; internal init; }
 
     /// <summary>
     ///     Gets the <c>/Decode</c> array of the image as numbers, exactly as stored (so the inverted array
@@ -379,7 +370,7 @@ public sealed class PdfPageImage
     ///         <see cref="ComponentCount"/> components (a stencil mask has one pair, <c>[0 1]</c> or <c>[1 0]</c>). It
     ///         is usable when it has exactly that many finite numbers; when the number of components is not known, when
     ///         it has an even number of values from 2 to 64. An array that is not usable is not returned, and
-    ///         <see cref="PdfImageExtractor.Issues"/> has an <see cref="PdfExtractionIssueKind.ImageDefect"/> warning
+    ///         <see cref="PdfImageExtractor.Issues"/> has an <see cref="PdfIssueKind.ImageDefect"/> warning
     ///         for it. A property cannot be named <c>Decode</c> because <see cref="Decode"/> is the method that decodes
     ///         the data; <see cref="Dictionary"/> has the raw entry.
     ///     </para>
@@ -439,7 +430,7 @@ public sealed class PdfPageImage
 
     /// <summary>
     ///     Gets where the <c>Do</c> or inline image operation is, or null when the image is not drawn: for the page
-    ///     itself, its index in <see cref="PdfPage.GetContentOperations()"/>.
+    ///     itself, its index in <see cref="PdfPage.GetContentOperations(long?)"/>.
     /// </summary>
     public PdfContentLocation? Location { get; internal init; }
 
@@ -454,10 +445,10 @@ public sealed class PdfPageImage
     public int? Mcid => MarkedContent?.NearestMcid;
 
     /// <summary>
-    ///     Gets the reasons the image is hidden from a reader (see <see cref="PdfHiddenReason"/>): fully transparent
+    ///     Gets the reasons the image is hidden from a reader (see <see cref="PdfHiddenReasons"/>): fully transparent
     ///     (fill alpha 0), entirely clipped out or outside the crop box, in optional content that is off, placed
-    ///     with no area, or (<see cref="PdfHiddenReason.Occluded"/>) covered by a later opaque rectangle or image.
-    ///     <see cref="PdfHiddenReason.None"/> for a visible image and for an undrawn one.
+    ///     with no area, or (<see cref="PdfHiddenReasons.Occluded"/>) covered by a later opaque rectangle or image.
+    ///     <see cref="PdfHiddenReasons.None"/> for a visible image and for an undrawn one.
     /// </summary>
     /// <remarks>
     ///     Images are always listed with their flags; <see cref="PdfTextExtractionOptions.HiddenText"/> concerns text
@@ -466,7 +457,7 @@ public sealed class PdfPageImage
     ///     other reasons that apply to text only (same color as the background, soft mask, minimum size) are not
     ///     reported for images.
     /// </remarks>
-    public PdfHiddenReason HiddenReasons { get; internal set; }
+    public PdfHiddenReasons HiddenReasons { get; internal set; }
 
     /// <summary>
     ///     Gets the fraction of the image's bounds that lies inside the clipping region and the page's crop box, from 0
@@ -482,7 +473,7 @@ public sealed class PdfPageImage
     ///     bounds, so the fraction is the most of the image that can be seen. Bounds without area are 1 when they lie
     ///     inside both regions and 0 otherwise. It does not make an image hidden (<see cref="IsHidden"/>): an image is
     ///     hidden for being clipped or off the page only when nothing of it is inside
-    ///     (<see cref="PdfHiddenReason.ClippedOut"/>, <see cref="PdfHiddenReason.OutsideCropBox"/>). Transparency,
+    ///     (<see cref="PdfHiddenReasons.ClippedOut"/>, <see cref="PdfHiddenReasons.OutsideCropBox"/>). Transparency,
     ///     optional content, occlusion, and soft masks are not part of it.
     /// </remarks>
     public double VisibleFraction { get; internal init; } = 1.0;
@@ -490,23 +481,23 @@ public sealed class PdfPageImage
     /// <summary>
     ///     Gets a value indicating whether the image is hidden for any reason.
     /// </summary>
-    public bool IsHidden => HiddenReasons != PdfHiddenReason.None;
+    public bool IsHidden => HiddenReasons != PdfHiddenReasons.None;
 
     /// <summary>
     ///     Gets a value indicating whether the image lies entirely outside the clipping region.
     /// </summary>
-    public bool IsClippedOut => (HiddenReasons & PdfHiddenReason.ClippedOut) != 0;
+    public bool IsClippedOut => (HiddenReasons & PdfHiddenReasons.ClippedOut) != 0;
 
     /// <summary>
     ///     Gets a value indicating whether the image lies entirely outside the page's crop box.
     /// </summary>
-    public bool IsOutsideCropBox => (HiddenReasons & PdfHiddenReason.OutsideCropBox) != 0;
+    public bool IsOutsideCropBox => (HiddenReasons & PdfHiddenReasons.OutsideCropBox) != 0;
 
     /// <summary>
     ///     Gets a value indicating whether the image is in optional content that is off (its own <c>/OC</c> entry, a
     ///     marked-content sequence, or a form).
     /// </summary>
-    public bool IsInHiddenOptionalContent => (HiddenReasons & PdfHiddenReason.OptionalContentHidden) != 0;
+    public bool IsOptionalContentHidden => (HiddenReasons & PdfHiddenReasons.OptionalContentHidden) != 0;
 
     /// <summary>
     ///     Decodes the image data through its general-purpose filters, stopping before the first image compression

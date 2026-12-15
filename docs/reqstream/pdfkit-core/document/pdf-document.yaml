@@ -344,7 +344,7 @@ sections:
                 tests:
                   - PageFeatureEditor_Import_Outlines_KeepsItemsOfImportedPages
                   - PageFeatureEditor_Import_Outlines_OptionOff_NothingImported
-                  - PageFeatureEditor_Import_NullOptions_Refused
+                  - PageFeatureEditor_Import_NullOptions_UsesDefaults
 
               - id: PdfKitCore-PdfDocument-RemovePageFeatures
                 title: >-
@@ -487,7 +487,7 @@ sections:
                   - PdfDocument_Issues_AfterSetObject_WalkedAgain
                   - PdfDocument_Issues_AfterPageEdit_WalksTreeAgain
                   - PdfDocument_Issues_Disposed_ThrowsObjectDisposedException
-                  - PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues
+                  - PdfIssueKind_DocumentKinds_HaveExplicitValues
 
               - id: PdfKitCore-PdfDocument-ValidatePages
                 title: >-
@@ -507,14 +507,14 @@ sections:
                 title: >-
                   The PdfDocument unit shall open a document from a file path, a byte array, memory, or a stream with
                   a password and open options, checking the pages and sharing a MemoryStream's buffer when the options
-                  ask for it, refusing null options, and shall keep every call shape of the first release bound to
-                  the same overloads without ambiguity.
+                  ask for it, taking null options as the defaults, as optional parameters of the same
+                  method, and shall keep every call shape of the first release working.
                 justification: |
                   Consumers need the issues complete as soon as a document is opened, and adding the options must
                   not break or silently rebind any existing call.
                 tests:
                   - PdfDocument_Open_ValidatePagesOption_IssuesAvailable
-                  - PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException
+                  - PdfDocument_Open_DefaultOptionsOrNull_NoValidation
                   - PdfDocument_Open_BetaOneCallShapes_StillBind
 
               - id: PdfKitCore-PdfDocument-OpenLimits
@@ -523,7 +523,7 @@ sections:
                   parsed-value budget, the object stream cache budget, the total object stream decode limit, the
                   decoded size limit of one object stream, and the limit on the entries of a cross-reference section),
                   with the limits of the library as defaults, a documented range for each that is validated when the
-                  option is set, and the chosen limits applied by every overload that takes options.
+                  option is set, and the chosen limits applied by every Open method.
                 justification: |
                   A host that accepts large, trusted documents needs to open files that exceed the fixed limits, and a
                   host that reads untrusted documents needs to tighten them, instead of pre-rejecting files; the
@@ -532,33 +532,36 @@ sections:
                 tests:
                   - PdfOpenOptions_Limits_Defaults_AreTheLibraryLimits
                   - PdfOpenOptions_Limits_OutOfRange_ThrowsArgumentOutOfRangeException
+                  - PdfOptions_Defaults_AreSharedInstancesWithDocumentedValuesAndValidateWhenSet
                   - PdfDocument_Open_ParsedValueLimit_HostChoosesWhatOpens
                   - PdfDocument_Open_ObjectStreamLimits_HostChoosesWhatOpens
                   - PdfDocument_Open_CrossReferenceEntryLimit_RepairsWhenExceeded
               - id: PdfKitCore-PdfDocument-OptionalContent
                 title: >-
                   The PdfDocument unit shall give the optional content of the document, read from the catalog's
-                  /OCProperties on first access and cached, or null when the catalog has none or its entry is not a
-                  dictionary, and throw the disposed-object exception once the document is disposed.
+                  /OCProperties on first access and cached, never null (a snapshot that is not present, with no groups
+                  or issues and everything visible, when the catalog has none or its entry is not a dictionary), and
+                  throw the disposed-object exception once the document is disposed.
                 justification: |
                   The interpreter, the extractors, and annotations find the layers of a document through the document;
-                  reading them once keeps documents without layers free of cost.
+                  reading them once keeps documents without layers free of cost, and a snapshot that is never null
+                  spares callers a null check.
                 tests:
-                  - PdfOptionalContent_Document_NoProperties_IsNull
+                  - PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull
                   - PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose
 
               - id: PdfKitCore-PdfDocument-Form
                 title: >-
                   The PdfDocument unit shall give the interactive form of the document, read from the catalog's
-                  /AcroForm on first access and cached (the snapshot not following later edits of the catalog), or null
-                  when the catalog has none or its entry is not a dictionary, and throw the disposed-object exception
-                  once the document is disposed.
+                  /AcroForm on first access and cached (the snapshot not following later edits of the catalog), never
+                  null (a form that is not present, with no fields or issues, when the catalog has none or its entry is
+                  not a dictionary), and throw the disposed-object exception once the document is disposed.
                 justification: |
                   Consumers find the fields of a document through the document; reading the form once keeps documents
-                  without a form free of cost.
+                  without a form free of cost, and a form that is never null spares callers a null check.
                 tests:
-                  - PdfDocument_Form_Lazy_NullWithoutAcroForm
-                  - PdfForm_NoAcroForm_FormIsNull
+                  - PdfDocument_Form_Lazy_NotPresentWithoutAcroForm
+                  - PdfForm_NoAcroForm_FormIsNotPresent
                   - PdfForm_Cached_SameInstanceOnSecondAccess
                   - PdfForm_DisposedDocument_ThrowsObjectDisposedException
 
@@ -578,18 +581,21 @@ sections:
               - id: PdfKitCore-PdfDocument-Language
                 title: >-
                   The PdfDocument unit shall give the catalog's language entry (/Lang) as text, and null when it is
-                  absent, empty, not a string, or cannot be loaded, without throwing for a damaged value, and throw the
-                  disposed-object exception once the document is disposed.
+                  absent, empty, not a string, or cannot be loaded, without throwing for a damaged value, write the
+                  entry when the language is set and remove it for null, and throw the disposed-object exception once
+                  the document is disposed.
                 justification: |
                   The document language is the default for text-to-speech and hyphenation; a damaged entry must not
                   make reading the document properties fail.
                 tests:
                   - PdfDocument_Language_CatalogLang_TextOrNull
+                  - PdfDocument_Language_Set_WritesAndRemovesCatalogEntry
 
               - id: PdfKitCore-PdfDocument-PageLabels
                 title: >-
                   The PdfDocument unit shall give the page labels of the document, read on first access and cached,
-                  null when the catalog has no page label tree, give the label of a page by index (the decimal page
+                  never null (page labels that are not present, with no ranges or issues, when the catalog has no page
+                  label tree), give the label of a page by index (the decimal page
                   number without labels) and find the first page that has a label, refuse an index outside the pages,
                   and throw the disposed-object exception once the document is disposed.
                 justification: |

@@ -446,3 +446,13 @@ sections:
           - PdfKitSigning-PdfSignatureVerifier-ChangeOptions
         tests:
           - PdfKitSigning_Verify_HostileInputs_ReportsIssuesWithoutThrowing
+
+      - id: PdfKitSigning-FlatPublicNamespaces
+        title: >-
+          The library shall keep every public type in the one signing namespace.
+        tags: [system]
+        justification: |
+          Consumers should not depend on the file layout of the library; one public namespace keeps their code stable
+          as the units are reorganized.
+        tests:
+          - PdfKitSigning_PublicNamespaces_AllPublicTypes_InTheSigningNamespace

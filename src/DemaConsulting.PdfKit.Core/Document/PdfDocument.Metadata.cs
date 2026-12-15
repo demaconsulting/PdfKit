@@ -54,7 +54,7 @@ public sealed partial class PdfDocument
     public string? GetXmpMetadata()
     {
         ThrowIfDisposed();
-        if (Resolve(Catalog.Get(PdfName.Metadata)) is not PdfStream stream)
+        if (Resolve(Catalog.Get(PdfNames.Metadata)) is not PdfStream stream)
         {
             return null;
         }
@@ -98,23 +98,36 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    ///     Gets the document's language, the catalog's <c>/Lang</c> entry (ISO 32000-2 §14.9.2.2): a language tag such
-    ///     as <c>en-US</c> that applies to the document's text where no more specific language is given.
+    ///     Gets or sets the document's language, the catalog's <c>/Lang</c> entry (ISO 32000-2 §14.9.2.2): a language
+    ///     tag such as <c>en-US</c> that applies to the document's text where no more specific language is given;
+    ///     <see langword="null"/> removes it.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The value is the text string as stored, not checked to be a valid language tag. It is read each time
-    ///         and never changes the document; <see cref="PdfStructureBuilder.Language"/> writes the entry when a
-    ///         tagged document is built.
+    ///         The value is the text string as stored, not checked to be a valid language tag. It is read each time;
+    ///         setting it writes the entry (a tagged PDF/UA document needs one, see <see cref="PdfStructureBuilder.EnablePdfUa"/>).
     ///     </para>
     ///     <para>
-    ///         Never throws for a damaged value: an entry that is absent, not a string, or empty, and a catalog that
-    ///         cannot be loaded, read as <see langword="null"/>.
+    ///         Reading never throws for a damaged value: an entry that is absent, not a string, or empty, and a catalog
+    ///         that cannot be loaded, read as <see langword="null"/>.
     ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public string? Language
     {
+        set
+        {
+            ThrowIfDisposed();
+            if (value is null)
+            {
+                Catalog.Remove("Lang");
+            }
+            else
+            {
+                Catalog["Lang"] = PdfString.FromText(value);
+            }
+        }
+
         get
         {
             ThrowIfDisposed();
@@ -157,7 +170,7 @@ public sealed partial class PdfDocument
         ThrowIfDisposed();
         try
         {
-            if (Resolve(Catalog.Get(PdfName.Metadata)) is not PdfStream stream)
+            if (Resolve(Catalog.Get(PdfNames.Metadata)) is not PdfStream stream)
             {
                 return null;
             }
@@ -282,9 +295,9 @@ public sealed partial class PdfDocument
     {
         ThrowIfDisposed();
         var catalog = Catalog;
-        if (catalog.ContainsKey(PdfName.Metadata))
+        if (catalog.ContainsKey(PdfNames.Metadata))
         {
-            catalog.Remove(PdfName.Metadata);
+            catalog.Remove(PdfNames.Metadata);
         }
     }
 
@@ -298,11 +311,11 @@ public sealed partial class PdfDocument
     {
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = MetadataType,
-            [PdfName.Subtype] = XmlSubtype,
+            [PdfNames.Type] = MetadataType,
+            [PdfNames.Subtype] = XmlSubtype,
         };
         var stream = PdfStream.Create(data, null, dictionary);
-        Catalog[PdfName.Metadata] = AddObject(stream);
+        Catalog[PdfNames.Metadata] = AddObject(stream);
     }
 
     /// <summary>

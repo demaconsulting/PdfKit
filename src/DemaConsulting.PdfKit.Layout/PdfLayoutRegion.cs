@@ -18,10 +18,10 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         and uses <see cref="FirstItemIndex"/> to put each region where its first content is read:
 ///         iterate <see cref="PdfLayoutPage.Items"/>, emit the region when <see cref="PdfLayoutItem.ReadingIndex"/>
 ///         equals <see cref="FirstItemIndex"/>, and skip the items <see cref="PdfLayoutPage.GetRegionOf"/> reports as
-///         belonging to a region. Tagged regions (<see cref="Source"/> <see cref="PdfLayoutRegionSource.Tagged"/>)
+///         belonging to a region. Tagged regions (<see cref="Source"/> <see cref="PdfLayoutSource.Structure"/>)
 ///         exist only for pages laid out from the tagged structure (<see cref="PdfLayoutSource.Structure"/>) and only
 ///         while <see cref="PdfLayoutOptions.StructuredRegions"/> is set (the default). Geometric regions
-///         (<see cref="PdfLayoutRegionSource.Geometric"/>) exist only when <see cref="PdfLayoutOptions.RegionDetection"/>
+///         (<see cref="PdfLayoutSource.Geometry"/>) exist only when <see cref="PdfLayoutOptions.RegionDetection"/>
 ///         asks for them, on pages laid out by geometry; they are heuristic and carry a <see cref="Confidence"/>
 ///         below 1. The items of a geometric region are blocks the detection made (a table cell's words are grouped
 ///         per cell, a list item's label and body per item), so <see cref="PdfLayoutPage.Items"/> of a page with
@@ -46,7 +46,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         part), the same <see cref="FirstPageIndex"/> and <see cref="LastPageIndex"/>, and the
 ///         position of each row or item in the whole table or list, so the parts can be joined. This holds when all
 ///         pages of the document are analyzed together: a page analyzed alone
-///         (<see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/> or
+///         (<see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/> or
 ///         <see cref="PdfLayoutOptions.PageIndexes"/>) reads only its own part of the structure, so the counts, row and
 ///         item indexes, and page range then describe that part; the identifier and path are the same either way.
 ///         Tables that the
@@ -74,7 +74,7 @@ public abstract class PdfLayoutRegion
         IReadOnlyList<PdfLayoutItem> contentItems,
         int firstPageIndex,
         int lastPageIndex)
-        : this(kind, element, contentItems, firstPageIndex, lastPageIndex, PdfLayoutRegionSource.Tagged, 1.0, ComputePath(element))
+        : this(kind, element, contentItems, firstPageIndex, lastPageIndex, PdfLayoutSource.Structure, 1.0, ComputePath(element))
     {
     }
 
@@ -92,7 +92,7 @@ public abstract class PdfLayoutRegion
         int pageIndex,
         double confidence,
         string path)
-        : this(kind, null, contentItems, pageIndex, pageIndex, PdfLayoutRegionSource.Geometric, confidence, path)
+        : this(kind, null, contentItems, pageIndex, pageIndex, PdfLayoutSource.Geometry, confidence, path)
     {
     }
 
@@ -115,7 +115,7 @@ public abstract class PdfLayoutRegion
         IReadOnlyList<PdfLayoutItem> contentItems,
         int firstPageIndex,
         int lastPageIndex,
-        PdfLayoutRegionSource source,
+        PdfLayoutSource source,
         double confidence,
         string path)
     {
@@ -140,7 +140,7 @@ public abstract class PdfLayoutRegion
     /// <summary>
     ///     Gets where the region comes from: the tagged structure or the geometry of the page.
     /// </summary>
-    public PdfLayoutRegionSource Source { get; }
+    public PdfLayoutSource Source { get; }
 
     /// <summary>
     ///     Gets how sure the detection is that the region is what it says, in (0, 1]: 1 for a tagged region (the

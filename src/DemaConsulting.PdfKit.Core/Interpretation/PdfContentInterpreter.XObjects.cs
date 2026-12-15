@@ -30,7 +30,7 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
-        switch (TryResolve(stream.Dictionary.Get(PdfName.Subtype)))
+        switch (TryResolve(stream.Dictionary.Get(PdfNames.Subtype)))
         {
             case PdfName { Value: "Image" }:
                 if (TryCountImage())
@@ -70,7 +70,7 @@ public sealed partial class PdfContentInterpreter
 
         if (scope.Count(PdfContentScopeKind.Form) >= _options.MaxFormDepth)
         {
-            Report(PdfContentIssueKind.RecursionDepthExceeded, $"Forms are nested deeper than {_options.MaxFormDepth}; the form {name} is not drawn.");
+            ReportLimit(PdfContentIssueKind.RecursionDepthExceeded, $"Forms are nested deeper than {_options.MaxFormDepth}; the form {name} is not drawn.", nameof(PdfInterpreterOptions.MaxFormDepth), _options.MaxFormDepth);
             return;
         }
 
@@ -89,7 +89,7 @@ public sealed partial class PdfContentInterpreter
             IsTransparencyGroup = setup.Transparency.IsGroup,
             IsIsolated = setup.Transparency.IsIsolated,
             IsKnockout = setup.Transparency.IsKnockout,
-            GroupColorSpace = setup.Transparency.ColorSpace,
+            RawGroupColorSpace = setup.Transparency.ColorSpace,
             IsOptionalContentHidden = hidden,
         };
         RunFormContent(formScope, stream, setup);
@@ -165,7 +165,7 @@ public sealed partial class PdfContentInterpreter
         return new FormSetup(
             ReadMatrixEntry(dictionary.Get("Matrix"), resolver),
             boundingBox,
-            TryResolve(resolver, dictionary.Get(PdfName.Resources)) as PdfDictionary,
+            TryResolve(resolver, dictionary.Get(PdfNames.Resources)) as PdfDictionary,
             group,
             ReadTransparencyGroup(group, resolver),
             dictionary.Get("OC"));
@@ -230,7 +230,7 @@ public sealed partial class PdfContentInterpreter
     /// <param name="content">What to run and how.</param>
     private void RunNested(NestedContent content)
     {
-        if (!TryGetContent(content.Stream, out var parsed))
+        if (!TryGetContent(content.Stream, content.Scope.Kind == PdfContentScopeKind.Form ? "XObject" : null, out var parsed))
         {
             return;
         }
@@ -248,9 +248,9 @@ public sealed partial class PdfContentInterpreter
             {
                 FillAlpha = 1.0,
                 StrokeAlpha = 1.0,
-                BlendMode = PdfGraphicsState.Initial.BlendMode,
+                RawBlendMode = PdfGraphicsState.Initial.RawBlendMode,
+                RawSoftMask = null,
                 SoftMask = null,
-                SoftMaskInfo = null,
             };
         }
 

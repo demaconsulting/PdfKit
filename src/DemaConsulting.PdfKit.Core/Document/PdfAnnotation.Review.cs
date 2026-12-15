@@ -77,7 +77,7 @@ public partial class PdfAnnotation
     /// </summary>
     /// <param name="change">The state-change annotation.</param>
     /// <returns>The date, or <see langword="null"/> when it has none.</returns>
-    internal static DateTimeOffset? GetStateDate(PdfAnnotation change) => change.Modified ?? change.CreationDate;
+    internal static DateTimeOffset? GetStateDate(PdfAnnotation change) => change.ModificationDate ?? change.CreationDate;
 
     /// <summary>
     ///     Chooses the later of two state changes of one model, the candidate coming later in <c>/Annots</c>.

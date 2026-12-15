@@ -90,8 +90,8 @@ public sealed class PdfFormWidget
         // Geometry and flags: a widget without a valid rectangle has none rather than a made-up one
         Rectangle = PdfRectangle.TryRead(PdfForm.ReadEntry(dictionary, "Rect", resolver), resolver, out var rectangle) ? rectangle : null;
         Flags = PdfForm.ReadEntry(dictionary, "F", resolver) is PdfInteger { Value: >= int.MinValue and <= uint.MaxValue } flags
-            ? (PdfAnnotationFlag)unchecked((int)flags.Value)
-            : PdfAnnotationFlag.None;
+            ? (PdfAnnotationFlags)unchecked((int)flags.Value)
+            : PdfAnnotationFlags.None;
 
         // Appearance state and the name of the on appearance
         AppearanceState = (NameTreeReader.TryResolve(dictionary.Get(AppearanceStateKey), resolver) as PdfName)?.Value;
@@ -129,9 +129,9 @@ public sealed class PdfFormWidget
     public PdfRectangle? Rectangle { get; }
 
     /// <summary>
-    ///     Gets the annotation flags (<c>/F</c>) of the widget; <see cref="PdfAnnotationFlag.None"/> when missing.
+    ///     Gets the annotation flags (<c>/F</c>) of the widget; <see cref="PdfAnnotationFlags.None"/> when missing.
     /// </summary>
-    public PdfAnnotationFlag Flags { get; }
+    public PdfAnnotationFlags Flags { get; }
 
     /// <summary>
     ///     Gets the name of the appearance the widget shows (<c>/AS</c>), for example <c>Yes</c> or <c>Off</c>; null
@@ -288,7 +288,7 @@ public sealed class PdfFormWidget
             return null;
         }
 
-        foreach (var key in new[] { PdfName.N, PdfName.D })
+        foreach (var key in new[] { PdfNames.N, PdfNames.D })
         {
             // Keys are distinct, so the first state that is not Off is at most the second key
             if (NameTreeReader.TryResolve(appearance.Get(key), resolver) is PdfDictionary states &&

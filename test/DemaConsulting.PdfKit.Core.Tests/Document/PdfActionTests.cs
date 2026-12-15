@@ -54,7 +54,7 @@ public class PdfActionTests
         using var document = AnnotationTestFile.CreateDocument(1);
         var reference = document.AddObject(AnnotationTestFile.Action("URI"));
         var link = AnnotationTestFile.Annotation("Link");
-        link[PdfName.A] = reference;
+        link[PdfNames.A] = reference;
         AnnotationTestFile.Add(document, document.Pages[0], link);
 
         // Act: read the action
@@ -100,7 +100,7 @@ public class PdfActionTests
         }
 
         var action = AnnotationTestFile.Action("GoTo");
-        action[PdfName.D] = array;
+        action[PdfNames.D] = array;
         AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.LinkWithAction(action));
 
         // Act: read the destination
@@ -134,7 +134,7 @@ public class PdfActionTests
             ["chapter"] = new PdfArray([AnnotationTestFile.PageReference(document, 1), new PdfName("Fit")]),
             ["appendix"] = new PdfDictionary
             {
-                [PdfName.D] = new PdfArray([AnnotationTestFile.PageReference(document, 2), new PdfName("FitH"), new PdfInteger(500)]),
+                [PdfNames.D] = new PdfArray([AnnotationTestFile.PageReference(document, 2), new PdfName("FitH"), new PdfInteger(500)]),
             },
         };
         AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.LinkWithDestination(new PdfName("chapter")));
@@ -172,10 +172,10 @@ public class PdfActionTests
             ["Limits"] = new PdfArray([PdfString.FromText("n"), PdfString.FromText("z")]),
             ["Names"] = new PdfArray([PdfString.FromText("sec.2"), new PdfArray([AnnotationTestFile.PageReference(document, 2), new PdfName("XYZ"), new PdfInteger(0), new PdfInteger(792), PdfNull.Instance])]),
         };
-        var tree = new PdfDictionary { [PdfName.Kids] = new PdfArray([document.AddObject(firstKid), document.AddObject(secondKid)]) };
+        var tree = new PdfDictionary { [PdfNames.Kids] = new PdfArray([document.AddObject(firstKid), document.AddObject(secondKid)]) };
         document.Catalog["Names"] = new PdfDictionary { ["Dests"] = document.AddObject(tree) };
         var action = AnnotationTestFile.Action("GoTo");
-        action[PdfName.D] = PdfString.FromText("sec.2");
+        action[PdfNames.D] = PdfString.FromText("sec.2");
         AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.LinkWithAction(action));
         AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.LinkWithDestination(new PdfName("sec.2")));
 
@@ -200,7 +200,7 @@ public class PdfActionTests
         // Arrange: an unknown name, a page that is not in the document, an empty array, a number, and a name whose
         // value is not a destination
         using var document = AnnotationTestFile.CreateDocument(1);
-        var stray = document.AddObject(new PdfDictionary { [PdfName.Type] = PdfName.Page });
+        var stray = document.AddObject(new PdfDictionary { [PdfNames.Type] = PdfNames.Page });
         document.Catalog["Dests"] = new PdfDictionary { ["broken"] = new PdfInteger(3) };
         AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.LinkWithDestination(PdfString.FromText("missing")));
         AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.LinkWithDestination(new PdfArray([stray, new PdfName("Fit")])));
@@ -256,9 +256,9 @@ public class PdfActionTests
         // Arrange: a GoToR action with a file specification dictionary, an explicit remote destination, and NewWindow
         using var document = AnnotationTestFile.CreateDocument(1);
         var action = AnnotationTestFile.Action("GoToR");
-        action["F"] = new PdfDictionary { [PdfName.Type] = new PdfName("Filespec"), ["F"] = PdfString.FromText("other.pdf"), ["UF"] = PdfString.FromText("oth\u00E9r.pdf") };
+        action["F"] = new PdfDictionary { [PdfNames.Type] = new PdfName("Filespec"), ["F"] = PdfString.FromText("other.pdf"), ["UF"] = PdfString.FromText("oth\u00E9r.pdf") };
         var remoteDestination = new PdfArray([new PdfInteger(4), new PdfName("Fit")]);
-        action[PdfName.D] = remoteDestination;
+        action[PdfNames.D] = remoteDestination;
         action["NewWindow"] = PdfBoolean.True;
         AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.LinkWithAction(action));
 
@@ -349,7 +349,7 @@ public class PdfActionTests
         // Arrange: a named action, a JavaScript action, and an action without /S
         using var document = AnnotationTestFile.CreateDocument(1);
         var named = AnnotationTestFile.Action("Named");
-        named[PdfName.N] = new PdfName("NextPage");
+        named[PdfNames.N] = new PdfName("NextPage");
         var script = AnnotationTestFile.Action("JavaScript");
         script["JS"] = PdfString.FromText("app.alert(1)");
         var untyped = new PdfDictionary();
@@ -378,13 +378,13 @@ public class PdfActionTests
     {
         // Arrange: a page built directly over an in-memory resolver, with a link to a page object and to a name
         var resolver = new TestObjectResolver();
-        var target = resolver.Add(5, new PdfDictionary { [PdfName.Type] = PdfName.Page });
+        var target = resolver.Add(5, new PdfDictionary { [PdfNames.Type] = PdfNames.Page });
         var annots = new PdfArray([
             AnnotationTestFile.LinkWithDestination(new PdfArray([target, new PdfName("Fit")])),
             AnnotationTestFile.LinkWithDestination(new PdfName("chapter")),
         ]);
         var box = new PdfRectangle(0, 0, 612, 792);
-        var page = new PdfPage(resolver, 0, null, new PdfDictionary { [PdfName.Annots] = annots }, box, box, 0, []);
+        var page = new PdfPage(resolver, 0, null, new PdfDictionary { [PdfNames.Annots] = annots }, box, box, 0, []);
 
         // Act: read the links
         var destinations = page.GetAnnotations().Cast<PdfLinkAnnotation>().Select(link => link.Destination!).ToList();

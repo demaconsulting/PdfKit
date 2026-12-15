@@ -73,10 +73,10 @@ internal sealed partial class PageFeatureEditor
     {
         var kept = new List<(PdfReference Reference, PdfDictionary Dictionary)>();
         var changed = false;
-        foreach (var (reference, item) in ReadSiblings(parent.Get(PdfName.First), document, ref budget))
+        foreach (var (reference, item) in ReadSiblings(parent.Get(PdfNames.First), document, ref budget))
         {
             var childrenChanged = depth < MaxDepth && PruneOutline(document, item, reference, removed, depth + 1, ref budget);
-            var hasKids = item.Get(PdfName.First) is PdfReference;
+            var hasKids = item.Get(PdfNames.First) is PdfReference;
             var dead = LeadsTo(document, item, removed);
             if (dead && !hasKids)
             {
@@ -87,8 +87,8 @@ internal sealed partial class PageFeatureEditor
             // An item that only holds kept items stays as a plain item
             if (dead)
             {
-                item.Remove(PdfName.Dest);
-                item.Remove(PdfName.A);
+                item.Remove(PdfNames.Dest);
+                item.Remove(PdfNames.A);
                 changed = true;
             }
 
@@ -98,7 +98,7 @@ internal sealed partial class PageFeatureEditor
 
         if (changed)
         {
-            LinkItems(parentReference, parent, kept, closed: parent.Get(PdfName.Count) is PdfInteger { Value: < 0 });
+            LinkItems(parentReference, parent, kept, closed: parent.Get(PdfNames.Count) is PdfInteger { Value: < 0 });
         }
 
         return changed;
@@ -125,7 +125,7 @@ internal sealed partial class PageFeatureEditor
     {
         if (document.Resolve(document.Catalog.Get(AcroFormKey)) is not PdfDictionary form ||
             document.Resolve(form.Get(FieldsKey)) is not PdfArray fields ||
-            document.Resolve(page.Get(PdfName.Annots)) is not PdfArray annotations)
+            document.Resolve(page.Get(PdfNames.Annots)) is not PdfArray annotations)
         {
             return;
         }
@@ -133,7 +133,7 @@ internal sealed partial class PageFeatureEditor
         foreach (var annotation in annotations.OfType<PdfReference>())
         {
             if (document.Resolve(annotation) is not PdfDictionary widget ||
-                document.Resolve(widget.Get(PdfName.Subtype)) is not PdfName subtype || subtype != WidgetSubtype)
+                document.Resolve(widget.Get(PdfNames.Subtype)) is not PdfName subtype || subtype != WidgetSubtype)
             {
                 continue;
             }
@@ -160,9 +160,9 @@ internal sealed partial class PageFeatureEditor
         var current = widget;
         for (var depth = 0; depth < MaxDepth; depth++)
         {
-            var parentReference = current.Get(PdfName.Parent) as PdfReference;
+            var parentReference = current.Get(PdfNames.Parent) as PdfReference;
             var parent = parentReference is null ? null : document.Resolve(parentReference) as PdfDictionary;
-            var list = parent is null ? fields : document.Resolve(parent.Get(PdfName.Kids)) as PdfArray;
+            var list = parent is null ? fields : document.Resolve(parent.Get(PdfNames.Kids)) as PdfArray;
             if (list is null)
             {
                 return;
@@ -226,18 +226,18 @@ internal sealed partial class PageFeatureEditor
         PruneElement(document, root, null, removed, 1, visited, isRoot: true);
 
         // The page's key, and the keys of its annotations, no longer lead anywhere
-        if (page.Get(PdfName.StructParents) is PdfInteger pageKey)
+        if (page.Get(PdfNames.StructParents) is PdfInteger pageKey)
         {
             bookkeeper.RemoveKey(pageKey.Value);
         }
 
         bookkeeper.RemoveOwner(page);
-        if (document.Resolve(page.Get(PdfName.Annots)) is PdfArray annotations)
+        if (document.Resolve(page.Get(PdfNames.Annots)) is PdfArray annotations)
         {
             var structParentKeys = annotations
                 .Select(annotation => document.Resolve(annotation))
                 .OfType<PdfDictionary>()
-                .Select(dictionary => dictionary.Get(PdfName.StructParent))
+                .Select(dictionary => dictionary.Get(PdfNames.StructParent))
                 .OfType<PdfInteger>();
             foreach (var key in structParentKeys)
             {
@@ -327,7 +327,7 @@ internal sealed partial class PageFeatureEditor
             return false;
         }
 
-        var type = (document.Resolve(dictionary.Get(PdfName.Type)) as PdfName)?.Value;
+        var type = (document.Resolve(dictionary.Get(PdfNames.Type)) as PdfName)?.Value;
         return type is "MCR" or "OBJR"
             ? (IdOf(dictionary.Get(PageKey)) ?? page) == removed
             : PruneElement(document, dictionary, page, removed, depth + 1, visited, isRoot: false);

@@ -1,3 +1,5 @@
+using DemaConsulting.PdfKit.Objects;
+
 namespace DemaConsulting.PdfKit.Signing;
 
 /// <summary>
@@ -99,8 +101,59 @@ public enum PdfSignatureIssueKind
 ///     A problem found while verifying a signature or reading the signatures of a document.
 /// </summary>
 /// <remarks>
-///     Immutable and thread-safe.
+///     Immutable and thread-safe. The issue implements <see cref="IPdfIssue"/>: <see cref="Code"/> is the stable code
+///     of the <see cref="Kind"/> (one of the <c>PdfErrorCodes.Signature*</c> constants), and <see cref="Severity"/> is
+///     <see cref="PdfIssueSeverity.Error"/> for a signature that does not verify and
+///     <see cref="PdfIssueSeverity.Warning"/> for a signature that could not be checked completely or is weak or not
+///     trusted. A signature issue has no page or object location, so <see cref="IPdfIssue.PageIndex"/> and
+///     <see cref="IPdfIssue.ObjectId"/> are null.
 /// </remarks>
 /// <param name="Kind">The kind of problem.</param>
 /// <param name="Message">A description for people.</param>
-public sealed record PdfSignatureIssue(PdfSignatureIssueKind Kind, string Message);
+public sealed record PdfSignatureIssue(PdfSignatureIssueKind Kind, string Message) : IPdfIssue
+{
+    /// <summary>
+    ///     Gets the stable, machine-readable code of the <see cref="Kind"/>, one of the
+    ///     <c>PdfErrorCodes.Signature*</c> constants; a kind that a later version adds and this version does not know
+    ///     has <see cref="PdfErrorCodes.IssueOther"/>.
+    /// </summary>
+    public string Code => Kind switch
+    {
+        PdfSignatureIssueKind.MalformedSignature => PdfErrorCodes.SignatureMalformed,
+        PdfSignatureIssueKind.InvalidByteRange => PdfErrorCodes.SignatureInvalidByteRange,
+        PdfSignatureIssueKind.ContentsMismatch => PdfErrorCodes.SignatureContentsMismatch,
+        PdfSignatureIssueKind.MalformedCms => PdfErrorCodes.SignatureMalformedCms,
+        PdfSignatureIssueKind.Unsupported => PdfErrorCodes.SignatureUnsupported,
+        PdfSignatureIssueKind.WeakAlgorithm => PdfErrorCodes.SignatureWeakAlgorithm,
+        PdfSignatureIssueKind.DigestMismatch => PdfErrorCodes.SignatureDigestMismatch,
+        PdfSignatureIssueKind.InvalidSignature => PdfErrorCodes.SignatureInvalid,
+        PdfSignatureIssueKind.SigningCertificateNotBound => PdfErrorCodes.SignatureCertificateNotBound,
+        PdfSignatureIssueKind.InvalidTimestamp => PdfErrorCodes.SignatureInvalidTimestamp,
+        PdfSignatureIssueKind.UntrustedCertificate => PdfErrorCodes.SignatureUntrustedCertificate,
+        PdfSignatureIssueKind.DisallowedChanges => PdfErrorCodes.SignatureDisallowedChanges,
+        PdfSignatureIssueKind.ChangeAnalysisIncomplete => PdfErrorCodes.SignatureChangeAnalysisIncomplete,
+        PdfSignatureIssueKind.SignatureNotCovered => PdfErrorCodes.SignatureNotCovered,
+        PdfSignatureIssueKind.InvalidCertification => PdfErrorCodes.SignatureInvalidCertification,
+        _ => PdfErrorCodes.IssueOther,
+    };
+
+    /// <summary>
+    ///     Gets how much the issue matters: <see cref="PdfIssueSeverity.Warning"/> for
+    ///     <see cref="PdfSignatureIssueKind.Unsupported"/>, <see cref="PdfSignatureIssueKind.WeakAlgorithm"/>,
+    ///     <see cref="PdfSignatureIssueKind.UntrustedCertificate"/>, and
+    ///     <see cref="PdfSignatureIssueKind.ChangeAnalysisIncomplete"/>, which do not prove the signature wrong, and
+    ///     <see cref="PdfIssueSeverity.Error"/> for every other kind.
+    /// </summary>
+    public PdfIssueSeverity Severity => Kind is PdfSignatureIssueKind.Unsupported
+        or PdfSignatureIssueKind.WeakAlgorithm
+        or PdfSignatureIssueKind.UntrustedCertificate
+        or PdfSignatureIssueKind.ChangeAnalysisIncomplete
+        ? PdfIssueSeverity.Warning
+        : PdfIssueSeverity.Error;
+
+    /// <inheritdoc/>
+    int? IPdfIssue.PageIndex => null;
+
+    /// <inheritdoc/>
+    PdfObjectId? IPdfIssue.ObjectId => null;
+}

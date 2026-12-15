@@ -144,10 +144,10 @@ public class InterpretationSubsystemTests
         var page = device.ContentBegun[0];
         Assert.True(page.Scope.IsTransparencyGroup && page.Scope.IsIsolated);
         Assert.Null(page.InvokingState);
-        Assert.Equal("DeviceRGB", Assert.IsType<PdfName>(page.Scope.GroupColorSpace).Value);
+        Assert.Equal("DeviceRGB", Assert.IsType<PdfName>(page.Scope.RawGroupColorSpace).Value);
 
         // Assert: the soft mask has the matrix of the gs operator although the CTM changed afterwards
-        var mask = device.Paths[0].State.SoftMaskInfo!;
+        var mask = device.Paths[0].State.SoftMask!;
         Assert.Equal(new PdfMatrix(0.5, 0, 0, 0.5, 10, 10), mask.Transform);
         Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), device.Paths[0].State.Transform);
         Assert.Equal(PdfSoftMaskSubtype.Luminosity, mask.Subtype);
@@ -158,10 +158,10 @@ public class InterpretationSubsystemTests
         // Assert: the group form starts reset, and its scope event holds the values the page had
         var form = device.ContentBegun[1];
         Assert.True(form.Scope.IsTransparencyGroup && form.Scope.IsKnockout);
-        Assert.Equal((1.0, new PdfName("Normal")), (device.Paths[1].State.FillAlpha, (PdfName)device.Paths[1].State.BlendMode));
-        Assert.Null(device.Paths[1].State.SoftMaskInfo);
+        Assert.Equal((1.0, new PdfName("Normal")), (device.Paths[1].State.FillAlpha, (PdfName)device.Paths[1].State.RawBlendMode));
+        Assert.Null(device.Paths[1].State.SoftMask);
         Assert.Equal(0.5, form.InvokingState!.FillAlpha);
-        Assert.Same(mask, form.InvokingState.SoftMaskInfo);
+        Assert.Same(mask, form.InvokingState.SoftMask);
         Assert.Empty(device.Issues);
     }
 
@@ -199,10 +199,10 @@ public class InterpretationSubsystemTests
         public RecordingContentDevice? Nested { get; private set; }
 
         /// <inheritdoc />
-        public override void SaveState(in PdfStateEvent e) => _depth += e.Stored ? 1 : 0;
+        public override void SaveState(in PdfStateEvent e) => _depth += e.IsStored ? 1 : 0;
 
         /// <inheritdoc />
-        public override void RestoreState(in PdfStateEvent e) => _depth -= e.Applied ? 1 : 0;
+        public override void RestoreState(in PdfStateEvent e) => _depth -= e.IsApplied ? 1 : 0;
 
         /// <inheritdoc />
         public override void ShowGlyph(in PdfGlyphEvent e) => Glyphs.Add(e);
@@ -238,7 +238,7 @@ public class InterpretationSubsystemTests
         var device = new StackMirroringDevice(document.Pages[0], cache);
 
         // Act: run the page; its page-level paint runs the page again with the shared cache
-        new PdfContentInterpreter(device, null, cache).Run(document.Pages[0]);
+        new PdfContentInterpreter(device, null, cache).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the form's paint sees the page's save and its own two (3), the page's paint none, and the unwinding
         // of the form's two states leaves the mirror empty at the end
@@ -341,7 +341,7 @@ public class InterpretationSubsystemTests
         Assert.Equal("Hi", device.Text);
         var first = device.Glyphs[0];
         Assert.Equal(PdfStandardFontName.Helvetica, first.Font.StandardFont);
-        Assert.Equal((72.0, 700.0), first.Origin);
+        Assert.Equal(new PdfPoint(72.0, 700.0), first.Origin);
         Assert.Equal(72 + (0.722 * 12), device.Glyphs[1].Origin.X, Precision);
         Assert.Equal(700 - (0.207 * 12), first.Bounds.Bottom, Precision);
         Assert.Equal(700 + (0.718 * 12), first.Bounds.Top, Precision);
@@ -368,7 +368,7 @@ public class InterpretationSubsystemTests
             Shaped,
             [0, 2, 2, 4],
             [550, 600, 0, 900],
-            [default, default, new PdfGlyphOffset(-450, 80), default]);
+            [default, default, new PdfPoint(-450, 80), default]);
         using var built = PdfDocument.Create();
         built.AddPage(PdfPageSize.A4).BeginContent()
             .BeginText().SetFont(openSans, 12).MoveText(72, 700).ShowText("Hi")
@@ -417,7 +417,7 @@ public class InterpretationSubsystemTests
         Assert.Equal(4, device.Glyphs.Count);
         Assert.All(device.Glyphs.Take(2), glyph => Assert.True(glyph.IsVertical));
         Assert.Equal([(100.0, 200.0), (100.0, 190.0)], device.Glyphs.Take(2).Select(glyph => glyph.Origin));
-        Assert.Equal((0.0, -10.0), device.Glyphs[0].Advance);
+        Assert.Equal(new PdfPoint(0.0, -10.0), device.Glyphs[0].Advance);
         Assert.Equal(189.2, device.Glyphs[0].Bounds.Bottom, Precision);
         Assert.All(device.Glyphs.Skip(2), glyph => Assert.False(glyph.IsVertical));
         Assert.Equal([(100.0, 150.0), (110.0, 150.0)], device.Glyphs.Skip(2).Select(glyph => glyph.Origin));
@@ -488,7 +488,7 @@ public class InterpretationSubsystemTests
 
         // Act: interpret the page
         var device = new RecordingContentDevice();
-        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert: no exception; the unknown operator was passed through; the form ran once; the text used the
         // fallback font; every defect reported
@@ -536,7 +536,7 @@ public class InterpretationSubsystemTests
         var device = new CountingDevice();
 
         // Act: interpret the page with the default options
-        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert: no exception; exactly the default number of glyphs shown; the limit reported once
         Assert.Null(exception);
@@ -561,9 +561,9 @@ public class InterpretationSubsystemTests
         var (imageDevice, shadingDevice, issueDevice) = (new CountingDevice(), new CountingDevice(), new CountingDevice());
 
         // Act: interpret each page with the default options
-        new PdfContentInterpreter(imageDevice).Run(images.Pages[0]);
-        new PdfContentInterpreter(shadingDevice).Run(shadings.Pages[0]);
-        new PdfContentInterpreter(issueDevice).Run(issues.Pages[0]);
+        new PdfContentInterpreter(imageDevice).Run(images.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(shadingDevice).Run(shadings.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(issueDevice).Run(issues.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the image and shading fan-outs stopped at their default limits, each reported once
         Assert.Equal(PdfInterpreterOptions.Default.MaxImages, imageDevice.ImageCount);
@@ -597,8 +597,8 @@ public class InterpretationSubsystemTests
         var limited = new CountingDevice();
 
         // Act: interpret with the default options, and with an operation limit just below the work
-        new PdfContentInterpreter(device).Run(document.Pages[0]);
-        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxOperations = 4110 + 1003 + 1024 - 1 }).Run(document.Pages[0]);
+        new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxOperations = 4110 + 1003 + 1024 - 1 }).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: every inline image painted, the long dash array skipped on each of the 1,000 runs, and no limit
         // reached: the 4,110 operations plus the parameters and dash elements, each read once
@@ -640,9 +640,9 @@ public class InterpretationSubsystemTests
 
         // Act: interpret the first page with a parsed content limit of 10,000 units, the second with a decoded content
         // limit of 50,000 bytes, and the first with the defaults
-        new PdfContentInterpreter(nested, new PdfInterpreterOptions { MaxContentValues = 10_000 }).Run(document.Pages[0]);
-        new PdfContentInterpreter(bomb, new PdfInterpreterOptions { MaxContentBytes = 50_000 }).Run(document.Pages[1]);
-        new PdfContentInterpreter(defaults).Run(document.Pages[0]);
+        new PdfContentInterpreter(nested, new PdfInterpreterOptions { MaxContentValues = 10_000 }).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(bomb, new PdfInterpreterOptions { MaxContentBytes = 50_000 }).Run(document.Pages[1], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(defaults).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: F1 and F2 ran, F3 did not fit and was skipped; the page content bomb was skipped; by default all ran
         Assert.Equal(1 + 1001 + 1001, nested.OperationCount);
@@ -693,8 +693,8 @@ public class InterpretationSubsystemTests
         var defaults = new RecordingContentDevice();
 
         // Act: interpret the page with a font limit of 2,500,000 bytes, and with the defaults
-        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxFontBytes = 2_500_000 }).Run(document.Pages[0]);
-        new PdfContentInterpreter(defaults).Run(document.Pages[0]);
+        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxFontBytes = 2_500_000 }).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(defaults).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the 50 sharing fonts and the first copy fit the limit; the other two copies are reported, naming the
         // limit, and show A through their encoding; by default everything fits
@@ -721,7 +721,7 @@ public class InterpretationSubsystemTests
         var before = Run(page);
 
         // Act: remove the operation that showed B, store the edited operations, and interpret again
-        var operations = page.GetContentOperations();
+        var operations = page.GetContentOperations().ToList();
         operations.RemoveAt(before.Glyphs.Single(glyph => glyph.Unicode == "B").Location.OperationIndex);
         page.SetContent(operations);
         var after = Run(page);
@@ -785,8 +785,8 @@ public class InterpretationSubsystemTests
         var skipped = new RecordingContentDevice();
 
         // Act: interpret with the default options and with invisible text skipped
-        new PdfContentInterpreter(flagged).Run(document.Pages[0]);
-        new PdfContentInterpreter(skipped, new PdfInterpreterOptions { SkipInvisibleText = true }).Run(document.Pages[0]);
+        new PdfContentInterpreter(flagged).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(skipped, new PdfInterpreterOptions { SkipInvisibleText = true }).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: all text with the invisible glyphs flagged, or only the visible text
         Assert.Equal("SeenHidden", flagged.Text);
@@ -828,7 +828,7 @@ public class InterpretationSubsystemTests
         var device = new GlyphCountingDevice();
 
         // Act: interpret the page
-        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert: the three glyphs arrived; the other events were ignored without error
         Assert.Null(exception);
@@ -901,7 +901,7 @@ public class InterpretationSubsystemTests
         public override void PaintShading(in PdfShadingEvent e) => ShadingCount++;
 
         /// <inheritdoc/>
-        public override void Operation(in PdfOperationEvent e) => OperationCount++;
+        public override void BeforeOperation(in PdfOperationEvent e) => OperationCount++;
 
         /// <inheritdoc/>
         public override void ReportIssue(PdfContentIssue issue) => IssueKinds.Add(issue.Kind);

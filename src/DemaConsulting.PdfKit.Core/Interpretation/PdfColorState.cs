@@ -10,7 +10,7 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         Content interpretation passes colors through without converting them: a renderer converts them with its
 ///         own color management, and text extraction reports them as they are. The color space operators
-///         (<c>CS</c>/<c>cs</c>) set <see cref="ColorSpaceName"/>, resolve <see cref="ColorSpace"/> through the
+///         (<c>CS</c>/<c>cs</c>) set <see cref="ColorSpaceName"/>, resolve <see cref="RawColorSpace"/> through the
 ///         resources' <c>/ColorSpace</c> dictionary (device spaces and <c>/Pattern</c> are names), and set the initial
 ///         components of the space; the color operators (<c>SC</c>/<c>sc</c>, <c>SCN</c>/<c>scn</c>) replace the
 ///         components; <c>G</c>/<c>g</c>, <c>RG</c>/<c>rg</c>, and <c>K</c>/<c>k</c> set a device space and its
@@ -29,7 +29,7 @@ public sealed record PdfColorState
     public static PdfColorState Initial { get; } = new()
     {
         ColorSpaceName = new PdfName("DeviceGray"),
-        ColorSpace = new PdfName("DeviceGray"),
+        RawColorSpace = new PdfName("DeviceGray"),
         Components = Array.AsReadOnly<PdfObject>([new PdfInteger(0)]),
     };
 
@@ -45,7 +45,7 @@ public sealed record PdfColorState
     ///     name or an array such as <c>[/ICCBased 5 0 R]</c>) with its top-level reference resolved; null when the
     ///     resources do not define the name.
     /// </summary>
-    public PdfObject? ColorSpace { get; init; }
+    public PdfObject? RawColorSpace { get; init; }
 
     /// <summary>
     ///     Gets the color operands: numbers for the components, followed by a pattern name for <c>scn</c> and

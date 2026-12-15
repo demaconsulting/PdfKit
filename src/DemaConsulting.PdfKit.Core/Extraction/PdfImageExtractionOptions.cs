@@ -22,8 +22,8 @@ public sealed record PdfImageExtractionOptions
     public bool IncludeUndrawnImages { get; init; }
 
     /// <summary>
-    ///     Gets the context optional content is evaluated in by <see cref="PdfImageExtractor.Extract(PdfPage, PdfImageExtractionOptions)"/>,
-    ///     or null for <see cref="PdfOptionalContentContext.Default"/>. It decides <see cref="PdfPageImage.IsInHiddenOptionalContent"/>.
+    ///     Gets the context optional content is evaluated in by <see cref="PdfImageExtractor.Extract(PdfPage, PdfImageExtractionOptions, CancellationToken)"/>,
+    ///     or null for <see cref="PdfOptionalContentContext.Default"/>. It decides <see cref="PdfPageImage.IsOptionalContentHidden"/>.
     /// </summary>
     /// <remarks>
     ///     Used when the static <c>Extract</c> methods create the interpreter. A caller that runs the page with its own

@@ -7,7 +7,7 @@ namespace DemaConsulting.PdfKit.Layout;
 /// <remarks>
 ///     <para>
 ///         The analyzer extracts the annotations of a page apart from the page's own content (see
-///         <see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>), so that the
+///         <see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>), so that the
 ///         body, the structure coverage of a tagged page, and the decorations are what they are without annotations.
 ///         The letters of each annotation are grouped into words and lines by the body's own grouping, and the lines
 ///         become the text of the item. A page with no annotation selected, which is the default, has
@@ -25,7 +25,7 @@ internal sealed class AnnotationLayout
     /// <param name="texts">The annotation texts, in <c>/Annots</c> order.</param>
     /// <param name="issues">The issues of the annotation extraction.</param>
     /// <param name="isTruncated">Whether a limit cut the annotation letters or text short.</param>
-    private AnnotationLayout(IReadOnlyList<PdfLayoutAnnotationText> texts, IReadOnlyList<PdfExtractionIssue> issues, bool isTruncated)
+    private AnnotationLayout(IReadOnlyList<PdfLayoutAnnotationText> texts, IReadOnlyList<PdfIssue> issues, bool isTruncated)
     {
         Texts = texts;
         Issues = issues;
@@ -45,7 +45,7 @@ internal sealed class AnnotationLayout
     /// <summary>
     ///     Gets the issues the annotation extraction reported for the page, plus the letter limit when it was reached.
     /// </summary>
-    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
+    public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
     ///     Gets a value indicating whether a limit cut the annotation letters or text short.

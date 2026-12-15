@@ -48,10 +48,10 @@ consumer needs a single `using` directive for the common types. It contains twen
   write them.
 - **PdfDate** — the parser and formatter of PDF date strings.
 - **PdfAnnotation** — the typed, read-only annotations of a page (`PdfAnnotation`, `PdfLinkAnnotation`,
-  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`), the review state of
-  an annotation (`PdfAnnotationReviewState`), their flags (`PdfAnnotationFlag`), the defects found reading
-  them (`PdfAnnotationIssue`), and the appearance an annotation shows (`PdfAppearance`, `PdfAppearanceKind`): the
-  selected appearance stream mapped into the annotation's rectangle.
+  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`), the review state of an
+  annotation (`PdfAnnotationReviewState`), their flags (`PdfAnnotationFlags`), the defects found reading them
+  (`PdfIssue` of kind `AnnotationDefect`), and the appearance an annotation shows (`PdfAppearance`,
+  `PdfAppearanceKind`): the selected appearance stream mapped into the annotation's rectangle.
 - **PdfOptionalContent** — the optional content (layers) of a document (`PdfOptionalContent`,
   `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
   `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`), the context of an evaluation
@@ -60,11 +60,11 @@ consumer needs a single `using` directive for the common types. It contains twen
   (`PdfDocument.OptionalContent`) and annotations (`PdfAnnotation.IsOptionalContentVisible`) give it to consumers; the
   interpreter and the extractors use it to find hidden content.
 - **PdfForm** — the interactive form (AcroForm) of a document (`PdfForm`, `PdfFormField`, `PdfFormWidget`,
-  `PdfFormChoiceOption`, `PdfFormFieldType`, `PdfFormFieldFlag`): the field tree with inherited attributes, the values
+  `PdfFormChoiceOption`, `PdfFormFieldType`, `PdfFormFieldFlags`): the field tree with inherited attributes, the values
   of text, choice, and button fields, and the widgets with their pages. The document (`PdfDocument.Form`) gives it to
   consumers.
 - **PdfEmbeddedFiles** — the files embedded in a document (`PdfEmbeddedFiles`, `PdfEmbeddedFile`,
-  `PdfEmbeddedFileSource`, `PdfPortfolio`, `PdfPortfolioField`): the name-tree attachments, file attachment
+  `PdfEmbeddedFileSources`, `PdfPortfolio`, `PdfPortfolioField`): the name-tree attachments, file attachment
   annotations, and associated files, each with its name, descriptive entries, and lazily decoded data, and the portfolio
   description. The document (`PdfDocument.EmbeddedFiles`) gives it to consumers. The unit also embeds files
   (`PdfEmbeddedFileBuilder`, `PdfEmbeddedFileOptions`, `PdfAssociatedFileRelationship`), given by
@@ -100,12 +100,12 @@ consumer needs a single `using` directive for the common types. It contains twen
   and node pool, by the writers of the catalog's name trees.
 - **PdfNamedDestinationBuilder** — registers named destinations (`PdfDocument.NamedDestinationBuilder`) and writes them
   into the catalog's `/Names /Dests` name tree, merged with the names the document has; links that lead to a name are
-  added by `PdfPage.AddNamedDestinationLink`.
+  added by `PdfPage.AddLinkAnnotation` with `PdfDestinationTarget.Named`.
 
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
 which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
 `Interpretation` and `Extraction` subsystems' (they use the page, not the other way round, except that `PdfDocument` and
-`PdfPage` depend on the `Extraction` subsystem's `PdfTextExtractor` unit, which owns `PdfExtractionIssue`, to report
+`PdfPage` depend on the `Extraction` subsystem's `PdfTextExtractor` unit, which owns `PdfIssue`, to report
 document and page damage); the meaning of XMP
 properties (the metadata is exchanged as XML text or an XML document, without schema modeling); writing annotations
 other than links; the logical structure of a tagged document, which is the `StructureWriting` subsystem's (the document
@@ -118,10 +118,10 @@ instances, and the positions reported by saves are already shaped for them.
 
 **PdfDocument.Open**: opens a document.
 
-- *Type*: Public static methods, `Open(Stream stream, string? password = null)`,
-  `Open(string path, string? password = null)`, `Open(byte[] data, string? password = null)`, and
-  `Open(ReadOnlyMemory<byte> data, string? password = null)`, with the overloads `Open(path | data | memory | stream,
-  string?, PdfOpenOptions)` (no two-argument overload takes the options, so `Open(x, null)` stays unambiguous).
+- *Type*: Public static methods, `Open(Stream stream, string? password = null, PdfOpenOptions? options = null)`,
+  `Open(string path, string? password = null, PdfOpenOptions? options = null)`, and
+  `Open(ReadOnlyMemory<byte> data, string? password = null, PdfOpenOptions? options = null)` (a `byte[]` converts
+  implicitly). The password stays a parameter of its own, not part of the options.
 - *Role*: Provider, consumed by applications.
 - *Contract*: The stream is read from its current position to its end and never closed; the file is read whole and
   closed before returning; an array or memory is used without copying and must not be modified while the document is
@@ -143,19 +143,20 @@ instances, and the positions reported by saves are already shaped for them.
 
 **PdfDocument members**: the opened or created document.
 
-- *Type*: Public instance members: `HeaderVersion`, `Version` (get and set), `Trailer`, `Catalog`, `Info`, `Pages`,
+- *Type*: Public instance members: `HeaderVersion`, `Version` (get and set), `Info`, `Pages`,
   `PageCount`, `Revisions`, `IsEncrypted`, `Encryption` (the `PdfEncryptionInfo` of the Security subsystem; null when
-  not encrypted or created; refused after disposal), `IsRepaired`, `GetObject(PdfObjectId)`, `Resolve(PdfObject?)`,
-  `Resolve<T>(PdfObject?)`, `AddObject(PdfObject)`, `SetObject(PdfObjectId, PdfObject)`, `AddPage(PdfRectangle)`,
+  not encrypted or created; refused after disposal), `IsRepaired`, `Resolve(PdfObject?)`,
+  `Resolve<T>(PdfObject?)`, `AddPage(PdfRectangle)`,
   `InsertPage(int, PdfRectangle)`, `RemovePage(int)`, `MovePage(int, int)`,
-  `ImportPages(PdfDocument, IEnumerable<int>)`, `ImportPages(PdfDocument, IEnumerable<int>, int)`,
-  `ImportPages(PdfDocument, IEnumerable<int>, PdfImportOptions)`,
-  `ImportPages(PdfDocument, IEnumerable<int>, int, PdfImportOptions?)`,
-  `AppendDocument(PdfDocument)`, `AppendDocument(PdfDocument, PdfImportOptions)`,
+  `ImportPages(PdfDocument, IEnumerable<int>, PdfImportOptions?)` and
+  `AppendDocument(PdfDocument, PdfImportOptions?)` (the options are optional; `PdfImportOptions.InsertIndex` gives the
+  position of the first imported page, and `AppendDocument` always appends and ignores it),
   `CreateFormXObject(PdfRectangle, PdfMatrix?, PdfTransparencyGroup?)`,
   `Save(Stream, PdfSaveOptions?)`, `Save(string, PdfSaveOptions?)`,
   `ToArray(PdfSaveOptions?)`, `GetXmpMetadata()`, `GetXmpMetadataDocument()`, `SetXmpMetadata(string)`,
-  `SetXmpMetadata(XDocument)`, `RemoveXmpMetadata()`, `StructureBuilder`, `Issues`, `ValidatePages()`, and `Dispose()`.
+  `SetXmpMetadata(XDocument)`, `RemoveXmpMetadata()`, `StructureBuilder`, `Issues`, `ValidatePages()`, and `Dispose()`,
+  and the low-level members `Trailer`, `Catalog`, `GetObject(PdfObjectId)`, `AddObject(PdfObject)`, and
+  `SetObject(PdfObjectId, PdfObject)`, which are experimental (diagnostic `PDFKIT0001`).
   `PdfDocument` implements `IPdfObjectResolver` and `IDisposable`.
 - *Role*: Provider, consumed by applications and by later PdfKit steps.
 - *Contract*: Objects are loaded on first access and the same instance is returned every time; added and replaced
@@ -178,7 +179,7 @@ instances, and the positions reported by saves are already shaped for them.
 **Document-level issues**: what the document tolerated.
 
 - *Type*: Public members `PdfDocument.Issues` and `PdfDocument.ValidatePages()` (both of type
-  `IReadOnlyList<PdfExtractionIssue>`), `PdfPage.GetContentStreams(out IReadOnlyList<PdfExtractionIssue>)`, and the
+  `IReadOnlyList<PdfIssue>`), `PdfPage.ReadContentStreams()` (a `PdfReadResult` of the streams and the issues), and the
   record `PdfOpenOptions` with `ValidatePages`; the issue kinds `PageTreeCycle`, `SkippedPageTreeNode`,
   `InvalidPageContents`, `ReplacedObject`, `ConflictingTrailers`, and `PageAccessFailure`, and `LimitReached` with the
   limit names `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
@@ -190,26 +191,27 @@ instances, and the positions reported by saves are already shaped for them.
 - *Constraints*: `ObjectDisposedException` after disposal; the issue counts are capped (100 tree issues, 1000 content
   issues, 100 recorded replacements) and a final issue says so.
 
-**PdfPage, PdfRectangle, PdfQuadrilateral, PdfDisplayRectangle, PdfDocumentInfo, PdfDate, and PdfRevision**: the values
-the document reports.
+**PdfPage, PdfPoint, PdfRectangle, PdfQuadrilateral, PdfDisplayRectangle, PdfDocumentInfo, PdfDate, and PdfRevision**:
+the values the document reports.
 
-- *Type*: Public classes and structs with internal constructors (except `PdfRectangle`, `PdfQuadrilateral`,
+- *Type*: Public classes and structs with internal constructors (except `PdfPoint`, `PdfRectangle`, `PdfQuadrilateral`,
   `PdfDisplayRectangle`, and the static `PdfDate`).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `PdfPage` exposes `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three
-  settable), `Resources`, `GetContentStreams()`, `GetContentData()` and `GetContentData(long maxBytes)` (64 MiB limit
-  by default), `GetContentOperations()` (also with `out IReadOnlyList<PdfContentIssue>`, and with a `long maxBytes`
-  limit, with or without the `out`), `SetContent(ReadOnlySpan<byte>)`,
+  settable), `Resources`, `GetContentStreams()`, `GetContentData(long? maxBytes = null)` (64 MiB limit by default),
+  `GetContentOperations(long? maxBytes = null)`, `ReadContentOperations(long? maxBytes)` (the operations, as an
+  `IReadOnlyList<PdfContentOperation>`, with the `PdfContentIssue` values), `SetContent(ReadOnlySpan<byte>)`,
   `SetContent(IEnumerable<PdfContentOperation>)`, `AppendContent(ReadOnlySpan<byte>)`, and
-  `BeginContent(PdfContentPlacement)`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a
-  `PdfRectangle`, or a `PdfQuadrilateral`), `GetAnnotations()` (also with `out IReadOnlyList<PdfAnnotationIssue>`), and
-  `AddLinkAnnotation` (to a URI, or to a page of the document, with optional description and quadrilateral areas);
-  `PdfDisplayRectangle` exposes `X`, `Y`, `Width`, `Height`, `Right`, and
-  `Bottom`; `PdfPageSize` provides `Letter`,
-  `Legal`, `A3`, `A4`, and `A5`; `PdfQuadrilateral` exposes its four corners, `FromRectangle`, and `GetBounds`;
-  `PdfDocumentInfo` exposes the six text entries and the two dates, settable, and the
-  dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date string; `PdfRevision` exposes `Index`,
-  `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset`, `EndOffset`, and `Trailer`.
+  `BeginContent(PdfContentPlacement)`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a `PdfPoint`, a
+  `PdfRectangle`, or a `PdfQuadrilateral`), `GetAnnotations()` (and `ReadAnnotations()`, with the `PdfIssue` values of
+  the skipped entries), and `AddLinkAnnotation` (to a URI, or to a page of the document, with optional description and
+  quadrilateral areas); `PdfDisplayRectangle` exposes `X`, `Y`, `Width`, `Height`, `Right`, and `Bottom`; `PdfPageSize`
+  provides `Letter`, `Legal`, `A3`, `A4`, and `A5`; `PdfPoint` has `X` and `Y` and converts implicitly from and to the
+  tuple `(double X, double Y)`; `PdfRectangle.FromSize` creates a rectangle from a corner and a size; `PdfQuadrilateral`
+  exposes its four corners (`PdfPoint` values), `FromRectangle`, and `GetBounds`; `PdfDocumentInfo` exposes the six text
+  entries and the two dates, settable, and the dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date
+  string; `PdfRevision` (experimental) exposes `Index`, `CrossReferenceOffset`, `IsCrossReferenceStream`,
+  `HybridStreamOffset`, `EndOffset`, and `Trailer`.
 - *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed; malformed
   content operators are reported as issues, never thrown. `AddLinkAnnotation` refuses a null or non-ASCII URI, a
   target of another document, and a coordinate that is not finite, before adding anything.
@@ -219,16 +221,17 @@ the document reports.
 - *Type*: Public classes with internal constructors (`PdfAnnotation` and its subclasses `PdfLinkAnnotation`,
   `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`; `PdfAction` and its
   subclasses `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`; the sealed
-  `PdfDestination`), the enumerations `PdfAnnotationFlag` and `PdfDestinationKind`, and the record `PdfAnnotationIssue`.
+  `PdfDestination`), the enumerations `PdfAnnotationFlags` and `PdfDestinationKind`, and the issues that
+  `PdfPage.ReadAnnotations` reports as `PdfIssue` values.
 - *Role*: Provider, consumed by applications.
 - *Contract*: Immutable snapshots taken when `GetAnnotations` runs: common, markup, and type-specific entries;
   rectangles in page and display space; QuadPoints oriented along the text; popup and reply relationships among the
   page's annotations; link actions by type and destinations resolved to page indexes, named destinations included;
-  remote and launch targets as written. `Dictionary` members are the document's live objects.
-  `GetAppearance(kind)` (and the overload with an out `problem`) selects the normal, rollover, or down appearance stream
-  (a stream, or the state `/AS` names, the form field's value, or `Off`) and maps it into the rectangle as ISO 32000-2
-  §12.5.5 specifies: the `PdfAppearance` gives the stream, the state, the `FitMatrix` to run it with
-  (`PdfContentInterpreter.RunForm`), and the `FormToPageMatrix`.
+  remote and launch targets as written. `Dictionary` members are the document's live objects. `GetAppearance(kind)` (and
+  `ReadAppearance(kind)`, which also returns why a damaged appearance is unusable) selects the normal, rollover, or down
+  appearance stream (a stream, or the state `/AS` names, the form field's value, or `Off`) and maps it into the
+  rectangle as ISO 32000-2 §12.5.5 specifies: the `PdfAppearance` gives the stream, the state, the `FitMatrix` to run it
+  with (`PdfContentInterpreter.RunForm`), and the `FormToPageMatrix`.
 - *Constraints*: Never throw for malformed data (skipped entries are reported, other defects read as absent; an
   appearance that cannot be used is null with a reason); `ArgumentOutOfRangeException` for an undefined appearance kind;
   `ObjectDisposedException` once the document is disposed.
@@ -241,49 +244,55 @@ the document reports.
   `PdfOptionalContentEvent` and `PdfOptionalContentBaseState`; `PdfAnnotation` gains `OptionalContent` and
   `IsOptionalContentVisible`.
 - *Role*: Provider, consumed by applications, the interpreter, and the extractors.
-- *Contract*: A snapshot of `/OCProperties` read on first access (`Groups`, `DefaultConfiguration`,
-  `AlternateConfigurations`, `Issues`); `FindGroup` finds a group by reference or dictionary instance; `IsOn` gives the
+- *Contract*: A snapshot of `/OCProperties` read on first access (`IsPresent`, `Groups`, `DefaultConfiguration`,
+  `AlternateConfigurations`, `Issues`); `PdfDocument.OptionalContent` is never null: without `/OCProperties` the
+  snapshot is not present (`IsPresent` is false), has no groups and no issues, and shows everything; `FindGroup` finds a
+  group by reference or dictionary instance; `IsOn` gives the
   state of a group in a context; `IsVisible` evaluates what the `/OC` entry of content holds (a group or a membership
   dictionary with a policy or a visibility expression) in a `PdfOptionalContentContext` (configuration, intent, event,
   automatic states). `PdfOptionalContentContext.Default` is viewing and `ForPrint` is printing.
 - *Constraints*: Never throw for malformed data; damaged, unknown, and over-bound optional content is visible and
-  reported in `Issues`; `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
+  reported in `Issues`; `ObjectDisposedException` once the document is disposed; snapshot-safe, not immutable (`Issues`
+  may grow after the first read).
 
 **PdfForm and its companions**: the interactive form (AcroForm) of a document.
 
 - *Type*: The sealed public classes `PdfForm` (created only by `PdfDocument.Form`), `PdfFormField`, and
   `PdfFormWidget`, the record struct `PdfFormChoiceOption`, and the enumerations `PdfFormFieldType` and
-  `PdfFormFieldFlag`.
+  `PdfFormFieldFlags`.
 - *Role*: Provider, consumed by applications.
-- *Contract*: A snapshot of `/AcroForm` read on first access: every field node depth first with its walked parent,
-  children, and full name, its type and flags, the attributes it inherits (`/FT`, `/Ff`, `/V`, `/DV`, `/DA`, `/Q`,
-  `/Opt`, `/MaxLen`), its value as text, its selected export and display values and options (choice fields, including
-  multiple selection), its checked state and export value (check boxes and radio buttons, with `/Opt` indexes), and
-  its widgets with page index, rectangle, display rectangle, flags, captions, on-state, and annotation; the form's
-  `/NeedAppearances`, `/DA`, `/Q`, `/DR`, and `/SigFlags`; `FindField` by full name and `FindWidget` by object.
+- *Contract*: A snapshot of `/AcroForm` read on first access (`PdfDocument.Form` is never null: without `/AcroForm` the
+  form is not present, `IsPresent` is false, and it has no fields and no issues): every field node depth first with its
+  walked parent, children, and full name, its type and flags, the attributes it inherits (`/FT`, `/Ff`, `/V`, `/DV`,
+  `/DA`, `/Q`, `/Opt`, `/MaxLen`), its value as text, its selected export and display values and options (choice fields,
+  including multiple selection), its checked state and export value (check boxes and radio buttons, with `/Opt`
+  indexes), and its widgets with page index, rectangle, display rectangle, flags, captions, on-state, and annotation;
+  the form's `/NeedAppearances`, `/DA`, `/Q`, `/DR`, and `/SigFlags`; `FindField` by full name and `FindWidget` by
+  object.
 - *Constraints*: Never throw for malformed data; the walk is iterative and visits each node once, bounded in depth
   (64), fields (10,000), widgets per field (1,000), entries (200,000), options (10,000), and value length (1 MiB);
   defects are `FormDefect` issues and limits `LimitReached` issues in `Issues`, with `IsTruncated`;
-  `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
+  `ObjectDisposedException` once the document is disposed; snapshot-safe, not immutable (`Issues` may grow after the
+  first read).
 
 **PdfEmbeddedFiles and its companions**: the files embedded in a document.
 
 - *Type*: The sealed public classes `PdfEmbeddedFiles` (created only by `PdfDocument.EmbeddedFiles`),
   `PdfEmbeddedFile`, and `PdfPortfolio`, the record `PdfPortfolioField`, and the flags enumeration
-  `PdfEmbeddedFileSource`; and for writing the sealed public classes `PdfEmbeddedFileBuilder` (created only by
+  `PdfEmbeddedFileSources`; and for writing the sealed public classes `PdfEmbeddedFileBuilder` (created only by
   `PdfDocument.EmbeddedFileBuilder`) and `PdfEmbeddedFileOptions` and the enumeration `PdfAssociatedFileRelationship`.
 - *Role*: Provider, consumed by applications.
 - *Contract*: A snapshot read on first access: the files of the catalog's `/Names /EmbeddedFiles` name tree, of file
   attachment annotations (with page index and annotation), and of the `/AF` arrays of the catalog and the pages, each
   listed once with the places it was found; each file's name (`/UF`, `/F`, or the tree key), description, media type,
   relationship, stated size, stored size, dates, checksum, and collection item; the data decoded only on request
-  (`GetBytes`, `GetBytes(maxBytes)`, `OpenRead`) with the output of each filter limited, and `VerifyCheckSum`; the
+  (`GetBytes(long? maxBytes = null)`, `OpenRead`) with the output of each filter limited, and `VerifyCheckSum`; the
   portfolio (`/Collection`) with its initial document, view, schema, and sort; `Find` by name.
 - *Constraints*: Never throw for malformed data and never decode data while listing; the walks are iterative and
   visit each node once, bounded by the name tree limits, 10,000 files, 1,000,000 annotation entries, 1,000 entries per
   `/AF` array, and fixed name and description lengths; defects are `EmbeddedFileDefect` issues and limits
   `LimitReached` issues in `Issues`, with `IsTruncated`; the library never writes a file and the name is untrusted text;
-  `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
+  `ObjectDisposedException` once the document is disposed.
 
 **PdfOutline and its companions**: the outline (bookmarks) of a document.
 
@@ -299,7 +308,7 @@ the document reports.
 - *Constraints*: Never throw for malformed data; each item is read once (a cycle or a shared item ends its list), at
   most 100,000 items, 64 levels, and 4,096 characters of title are kept; defects are `MetadataDefect` issues and limits
   `LimitReached` issues (`OutlineItems`, `OutlineDepth`) in `Issues`, with `IsTruncated`; `ObjectDisposedException` once
-  the document is disposed; additive to `0.1.0-beta.1`.
+  the document is disposed.
 
 **PdfPageLabels and its companions**: the page labels of a document.
 
@@ -307,14 +316,15 @@ the document reports.
   `PdfPageLabelRange`, and the enumeration `PdfPageLabelStyle`, with `PdfDocument.GetPageLabel`,
   `PdfDocument.TryGetPageIndex`, and `PdfPage.Label`.
 - *Role*: Provider, consumed by applications.
-- *Contract*: A snapshot read on first access (null without a `/PageLabels` number tree) of the ranges ordered by start
-  page; the label of each page (decimal, Roman, or letter number from the range's first number, after its prefix; the
+- *Contract*: A snapshot read on first access of the ranges ordered by start page (`PdfDocument.PageLabels` is never
+  null: without a `/PageLabels` number tree it is not present, `IsPresent` is false, and it has no ranges and no
+  issues); the label of each page (decimal, Roman, or letter number from the range's first number, after its prefix; the
   decimal page number before the first range and without labels, so `GetPageLabel` and `PdfPage.Label` never return
   null); the first page that has a label (ordinal comparison).
 - *Constraints*: Never throw for malformed data; the tree is read with the number tree limits, at most 100,000 ranges
   and 1,024 characters of prefix are kept, and a Roman or letter numeral longer than 1,024 characters is written in
   decimal digits; defects are `MetadataDefect` issues and limits `LimitReached` issues in `Issues`, with `IsTruncated`;
-  `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
+  `ObjectDisposedException` once the document is disposed.
 
 **PdfXmpInfo and its companions**: the typed XMP metadata of a document.
 
@@ -328,7 +338,7 @@ the document reports.
 - *Constraints*: Never throw for unreadable, malformed, or hostile metadata (an information that is not well-formed
   and carries the reason in `Issues`); document type definitions are refused and no resolver is used; at most 1,000
   descriptions, 1,000 items per property, and 65,536 characters per value are read; defects are `MetadataDefect` issues
-  and the description limit a `LimitReached` issue; additive to `0.1.0-beta.1`.
+  and the description limit a `LimitReached` issue.
 
 **PdfAOutput and PdfAChecker**: PDF/A-3 output and its checker.
 
@@ -489,10 +499,10 @@ Metadata and annotations work as follows:
    the catalog entry.
 2. **Annotations.** `PdfDocument` gives each page of its page list the document itself. `PdfPage.GetAnnotations` lets
    `PdfAnnotation` read `/Annots`: each entry must be a dictionary with a valid `/Rect` whose display image (through the
-   page's `DisplayTransform`) is finite, or it is skipped with a `PdfAnnotationIssue`; the subtype selects the class;
-   every other entry is resolved tolerantly (`NameTreeReader.TryResolve`) and reads as absent when damaged. Popup,
-   parent, and reply references are then linked among the page's annotations by object identifier. The appearance of an
-   annotation (`PdfAnnotation.GetAppearance`) is selected and mapped on demand, not when the page is read: the
+   page's `DisplayTransform`) is finite, or it is skipped with an `AnnotationDefect` issue; the subtype selects the
+   class; every other entry is resolved tolerantly (`NameTreeReader.TryResolve`) and reads as absent when damaged.
+   Popup, parent, and reply references are then linked among the page's annotations by object identifier. The appearance
+   of an annotation (`PdfAnnotation.GetAppearance`) is selected and mapped on demand, not when the page is read: the
    `/AP` entry for the kind, the state, and the geometry of the standard's algorithm are described in the design of
    `PdfAnnotation`; a widget without `/AS` finds its field through `PdfForm`.
 3. **Links.** `PdfLinkAnnotation` reads `/A` with `PdfAction` and `/Dest` with `PdfDestination`. A destination page is
@@ -504,11 +514,13 @@ Metadata and annotations work as follows:
    array, in place when the array is indirect, so that an incremental save carries the annotation and the array; the
    returned reference is what a structure element's `AddAnnotation` takes.
 5. **Optional content.** `PdfDocument.OptionalContent` reads the catalog's `/OCProperties` once, on first access, into a
-   `PdfOptionalContent` snapshot (null when the catalog has no such dictionary). The interpreter and the extractors take
+   `PdfOptionalContent` snapshot (never null: a snapshot that is not present, with `IsPresent` false and everything
+   visible, when the catalog has no such dictionary). The interpreter and the extractors take
    it from the document their run's resolver is; an annotation takes it from its owning document. The rules and the
    bounds are in the design of `PdfOptionalContent`.
 6. **Interactive form.** `PdfDocument.Form` reads the catalog's `/AcroForm` once, on first access, into a `PdfForm`
-   snapshot (null when the catalog has no such dictionary): an iterative walk of the field tree that enters each
+   snapshot (never null: a form that is not present, with `IsPresent` false and no fields, when the catalog has no such
+   dictionary): an iterative walk of the field tree that enters each
    dictionary once, passes the inheritable attributes down, decodes the values by field type, and gives each terminal
    field its widgets; the page of a widget is resolved on first use. The signing library keeps its own reader of
    signature fields. The rules and the bounds are in the design of `PdfForm`.
@@ -523,15 +535,17 @@ Metadata and annotations work as follows:
    (and, for an associated file, the `/AF` entry) at once, and the file is listed in the `/Names /EmbeddedFiles` name
    tree, merged with the attachments the document has, when the document is saved or its `EmbeddedFiles` is read.
 8. **Page labels, language, and typed metadata.** `PdfDocument.PageLabels` reads the catalog's `/PageLabels` number tree
-   once, on first access, through `NumberTreeReader.ReadAll` into a `PdfPageLabels` snapshot (null without a tree);
+   once, on first access, through `NumberTreeReader.ReadAll` into a `PdfPageLabels` snapshot (never null: not present,
+   with `IsPresent` false and no ranges, without a tree);
    `GetPageLabel` and `PdfPage.Label` compute a label from the ranges, and `TryGetPageIndex` looks it up in a dictionary
-   built lazily over the page count. `PdfDocument.Language` reads the catalog's `/Lang` on each call.
-   `PdfDocument.GetXmpInfo` decodes and parses the metadata stream with the same safe XML parser as the XMP text and
-   document members and gives the result to `PdfXmpInfo.Read`, which never throws for the metadata. The rules and the
-   bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`. PDF/A-3 output (`PdfDocument.EnablePdfA`) is written
-   by the `PdfAOutput` unit: it stores the level, and `CompleteCatalogWriters` completes it (the information defaults,
-   the synchronized XMP metadata, the output intent, and the associated files) before every save, so that information
-   set after enabling is synchronized; `PdfAChecker` reads the saved document back and reports common problems.
+   built lazily over the page count. `PdfDocument.Language` reads the catalog's `/Lang` on each call and writes it when
+   set (null removes it). `PdfDocument.GetXmpInfo` decodes and parses the metadata stream with the same safe XML parser
+   as the XMP text and document members and gives the result to `PdfXmpInfo.Read`, which never throws for the metadata.
+   The rules and the bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`. PDF/A-3 output
+   (`PdfDocument.EnablePdfA`) is written by the `PdfAOutput` unit: it stores the level, and `CompleteCatalogWriters`
+   completes it (the information defaults, the synchronized XMP metadata, the output intent, and the associated files)
+   before every save, so that information set after enabling is synchronized; `PdfAChecker` reads the saved document
+   back and reports common problems.
 9. **Outline.** `PdfDocument.Outline` reads the catalog's `/Outlines` tree once, on first access and under a lock, into
    a `PdfOutline` snapshot (never null): the reader follows `/First` and `/Next`, tracks the dictionaries it has met by
    identity so that a cycle or a shared item ends its list, reads each item's children before its values so that items
@@ -541,8 +555,8 @@ Metadata and annotations work as follows:
    them with their links and counts into the catalog, after the existing outline or in place of it. Named destinations
    are registered through `PdfDocument.NamedDestinationBuilder`, which writes them into the catalog's `/Names /Dests`
    name tree, merged with the names the document has, when the document is saved or a named destination is looked up
-   (`FindNamedDestination` completes the builder first); `PdfPage.AddNamedDestinationLink` adds links that lead to a
-   name.
+   (`FindNamedDestination` completes the builder first); `PdfPage.AddLinkAnnotation` with `PdfDestinationTarget.Named`
+   adds links that lead to a name.
 10. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
    `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
    and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an

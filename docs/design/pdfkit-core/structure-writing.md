@@ -42,7 +42,7 @@ pages and annotations, and forgets removed pages and annotations.
 - *Type*: Public sealed class.
 - *Role*: Provider, consumed by applications and by the document's save.
 - *Contract*: Obtained from `PdfDocument.StructureBuilder`. Properties: `UntaggedContent`
-  (`PdfUntaggedContentHandling`: `Allow`, `Report`, `Throw`), `UntaggedContentIssues` (`PdfUaIssue` list), `Language`,
+  (`PdfUntaggedContentHandling`: `Allow`, `Report`, `Throw`), `UntaggedContentIssues` (`PdfUaIssue` list),
   `DisplayDocumentTitle` (true), `TabOrderFollowsStructure` (true), `IsStarted`, and `OpenElementCount`. Methods:
   `BeginElement(PdfStandardStructureType, PdfStructureElementBuilder?)`,
   `BeginElement(string customType, PdfStandardStructureType mapsTo, PdfStructureElementBuilder?)`,
@@ -77,11 +77,10 @@ pages and annotations, and forgets removed pages and annotations.
 - *Contract*: Properties: `Parent`, `Type` (`PdfName` as written), `StandardType`, `IsOpen`, `ObjectId`, `Title`,
   `Language`, `AlternateDescription`, `ActualText`, `Expansion`, and `Id`. Methods: `BeginChild` (a standard type, or a
   custom type with the standard type it maps to), `End()`, `Dispose()` (ends the element), `AddClass(string)`,
-  `SetAttribute(PdfName owner, PdfName key, PdfObject)`, `SetBoundingBox(PdfRectangle)`,
-  `SetPlacement(PdfStructurePlacement)`, `SetTableScope(PdfStructureTableScope)`, `SetCellSpan(int rowSpan, int
-  colSpan)`, `SetTableHeaders(IEnumerable<string>)`, `SetTableSummary(string)`,
-  `SetListNumbering(PdfStructureListNumbering)`, and `AddAnnotation` of a page with a `PdfReference` or a
-  `PdfAnnotation`.
+  `SetAttribute(PdfName owner, PdfName key, PdfObject)`, `SetCellSpan(int rowSpan, int colSpan)`,
+  `SetTableHeaders(IEnumerable<string>)`, and `AddAnnotation` of a page with a `PdfReference` or a `PdfAnnotation`. The
+  single-valued typed attributes are properties (`null` removes the attribute): `BoundingBox`, `Placement`,
+  `TableScope`, `TableSummary`, and `ListNumbering`.
 - *Constraints*: `ArgumentNullException`, `ArgumentException` (the owner key `/O` as an attribute, a duplicate
   identifier or class), `ArgumentOutOfRangeException` (undefined values, spans below 1), and
   `InvalidOperationException` (ending with open children, an ended element getting kids or annotations, an undefined
@@ -169,7 +168,7 @@ nodes of the parent tree and the ID tree, are produced by `TreeWriter` in a fixe
 produced them: a later save replaces the same objects through the document's change tracking, so saving twice does not
 grow the file. The parent tree only grows, so none of its nodes is left over; the ID tree can shrink when identifiers
 are removed, and the nodes no longer needed are replaced by null. Properties and attributes are written to the element's
-dictionary as they are set and can change until the save; `Language`, `DisplayDocumentTitle`, and
+dictionary as they are set and can change until the save; `PdfDocument.Language`, `DisplayDocumentTitle`, and
 `TabOrderFollowsStructure` decide what the save writes to the catalog and the pages.
 
 **Incremental append.** The first call of `BeginElement` or `DefineClass` opens the document's existing structure tree

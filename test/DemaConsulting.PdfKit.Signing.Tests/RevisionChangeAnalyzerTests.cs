@@ -150,7 +150,7 @@ public class RevisionChangeAnalyzerTests
     {
         // Arrange: an update that sets the catalog's type to the same value, rewriting the catalog
         var form = SigningTestDocuments.FormDocument();
-        var pdf = SigningTestDocuments.Update(form, document => document.Catalog[PdfName.Type] = new PdfName("Catalog"));
+        var pdf = SigningTestDocuments.Update(form, document => document.Catalog[SignatureNames.Type] = new PdfName("Catalog"));
         using var document = PdfDocument.Open(pdf);
 
         // Act: analyze
@@ -280,7 +280,7 @@ public class RevisionChangeAnalyzerTests
         {
             var array = list == "Fields"
                 ? SignatureFieldReader.GetAcroForm(document)!.Get<PdfArray>("Fields", document)!
-                : document.Pages[0].Dictionary.Get<PdfArray>(PdfName.Annots, document)!;
+                : document.Pages[0].Dictionary.Get<PdfArray>(SignatureNames.Annots, document)!;
             var items = array.ToList();
             Assert.True(items.Count >= 2);
             array.Clear();
@@ -338,8 +338,8 @@ public class RevisionChangeAnalyzerTests
         var cyclic = SigningTestDocuments.Update(form, document =>
         {
             document.Info.Title = "Changed";
-            var rootEntry = document.Catalog.Get(PdfName.Pages)!;
-            document.Resolve<PdfDictionary>(rootEntry)!.Get<PdfArray>(PdfName.Kids, document)!.Add(rootEntry);
+            var rootEntry = document.Catalog.Get(new PdfName("Pages"))!;
+            document.Resolve<PdfDictionary>(rootEntry)!.Get<PdfArray>(SignatureNames.Kids, document)!.Add(rootEntry);
         });
         using var intactDocument = PdfDocument.Open(intact);
         using var cyclicDocument = PdfDocument.Open(cyclic);
@@ -349,7 +349,7 @@ public class RevisionChangeAnalyzerTests
         var cyclicChanges = RevisionChangeAnalyzer.AnalyzeRevision(cyclic, cyclicDocument.Revisions, 1, null, 10_000);
 
         // Assert: the damage is reported by the document and truncates the analysis; the intact update is analyzed
-        Assert.Contains(cyclicDocument.Issues, issue => issue.Kind == PdfExtractionIssueKind.PageTreeCycle);
+        Assert.Contains(cyclicDocument.Issues, issue => issue.Kind == PdfIssueKind.PageTreeCycle);
         Assert.True(cyclicChanges.IsTruncated);
         Assert.Equal(PdfModificationLevel.Other, cyclicChanges.Level);
         Assert.False(intactChanges.IsTruncated);
@@ -399,9 +399,9 @@ public class RevisionChangeAnalyzerTests
             var dictionary = original.ValueDictionary!;
             value = document.AddObject(new PdfDictionary
             {
-                [PdfName.Type] = new PdfName("Sig"),
+                [SignatureNames.Type] = new PdfName("Sig"),
                 ["ByteRange"] = dictionary["ByteRange"],
-                [PdfName.Contents] = dictionary[PdfName.Contents],
+                [SignatureNames.Contents] = dictionary[SignatureNames.Contents],
                 ["Reason"] = PdfString.FromText("Spoofed"),
             });
         }

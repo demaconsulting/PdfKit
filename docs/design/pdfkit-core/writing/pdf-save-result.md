@@ -9,7 +9,8 @@ lengths, offsets, identities, and the positions of tracked values — so that ca
 can locate and patch what was written.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Writing/PdfSaveResult.cs` and
-`src/DemaConsulting.PdfKit.Core/Writing/PdfByteRange.cs` (namespace `DemaConsulting.PdfKit`).
+`src/DemaConsulting.PdfKit.Core/Writing/PdfByteRange.cs` (namespace `DemaConsulting.PdfKit`). Both types carry
+`[Experimental("PDFKIT0001")]`, as does `PdfSaveOptions.TrackedObjects`.
 
 #### Data Model
 

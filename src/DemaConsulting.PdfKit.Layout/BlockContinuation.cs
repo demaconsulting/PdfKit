@@ -243,7 +243,7 @@ internal static class BlockContinuation
         }
 
         // The cells of a table and the items of a list are not paragraphs a break can cut
-        if (page.GetRegionOf(block)?.Source == PdfLayoutRegionSource.Geometric)
+        if (page.GetRegionOf(block)?.Source == PdfLayoutSource.Geometry)
         {
             return false;
         }

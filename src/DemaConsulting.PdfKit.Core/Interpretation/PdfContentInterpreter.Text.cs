@@ -203,12 +203,12 @@ public sealed partial class PdfContentInterpreter
             }
         }
 
-        if (font.Warnings.Count > 0)
+        if (font.Issues.Count > 0)
         {
-            // The issue names only the first defect; it carries the font, whose Warnings list every one
-            var more = font.Warnings.Count > 1 ? $" ({font.Warnings.Count - 1} more)" : string.Empty;
+            // The issue names only the first defect; it carries the font, whose Issues list every one
+            var more = font.Issues.Count > 1 ? $" ({font.Issues.Count - 1} more)" : string.Empty;
             DeliverIssue(
-                CreateIssue(PdfContentIssueKind.FontError, $"The font {name?.ToString() ?? font.ToString()} has defects: {font.Warnings[0]}{more}") with
+                CreateIssue(PdfContentIssueKind.FontError, $"The font {name?.ToString() ?? font.ToString()} has defects: {font.Issues[0].Message}{more}") with
                 {
                     Code = PdfErrorCodes.FontDefect,
                     Font = font,
@@ -218,15 +218,18 @@ public sealed partial class PdfContentInterpreter
 
         if (limited)
         {
+            var shared = _fontBytes.IsSharedSpent;
+            var fontLimit = shared ? _options.SharedBudget!.FontBytes.Total : _options.MaxFontBytes;
+            var owner = shared ? "the shared budget's" : "the run's limit of";
             DeliverIssue(
                 CreateIssue(
                     PdfContentIssueKind.FontError,
-                    $"The font {name?.ToString() ?? font.ToString()} is loaded without the font streams beyond the run's limit of {_options.MaxFontBytes} decoded font bytes (MaxFontBytes).") with
+                    $"The font {name?.ToString() ?? font.ToString()} is loaded without the font streams beyond {owner} {fontLimit} decoded font bytes (MaxFontBytes).") with
                 {
                     Code = PdfErrorCodes.LimitExceeded,
                     FontResourceName = name,
                     LimitName = nameof(PdfInterpreterOptions.MaxFontBytes),
-                    LimitValue = _options.MaxFontBytes,
+                    LimitValue = fontLimit,
                 });
         }
 
@@ -519,7 +522,7 @@ public sealed partial class PdfContentInterpreter
         {
             Font = font,
             Bytes = glyph.Bytes,
-            Code = glyph.Code,
+            CharacterCode = glyph.Code,
             Unicode = font.GetUnicode(glyph.Code),
             Cid = font.GetCid(glyph.Code),
             GlyphId = font.GetGlyphId(glyph.Code),
@@ -619,7 +622,7 @@ public sealed partial class PdfContentInterpreter
 
         if (scope.Count(PdfContentScopeKind.Type3Glyph) >= _options.MaxType3Depth)
         {
-            Report(PdfContentIssueKind.RecursionDepthExceeded, $"Type 3 glyphs are nested deeper than {_options.MaxType3Depth}; the glyph procedure is not interpreted.");
+            ReportLimit(PdfContentIssueKind.RecursionDepthExceeded, $"Type 3 glyphs are nested deeper than {_options.MaxType3Depth}; the glyph procedure is not interpreted.", nameof(PdfInterpreterOptions.MaxType3Depth), _options.MaxType3Depth);
             return;
         }
 

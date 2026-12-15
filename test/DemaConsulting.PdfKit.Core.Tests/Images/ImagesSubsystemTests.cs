@@ -35,7 +35,7 @@ public class ImagesSubsystemTests
         Assert.Equal(PdfImageColorSpace.DeviceCmyk, image.ColorSpace);
         Assert.Equal(120, image.Width);
         Assert.Equal(80, image.Height);
-        Assert.Equal(new PdfName("DCTDecode"), stream.Dictionary[PdfName.Filter]);
+        Assert.Equal(new PdfName("DCTDecode"), stream.Dictionary[PdfNames.Filter]);
         Assert.Equal([1, 0, 1, 0, 1, 0, 1, 0], TestImageCollector.GetIntegers(stream.Dictionary["Decode"]));
         Assert.Equal(data, stream.EncodedData.ToArray());
     }
@@ -70,9 +70,9 @@ public class ImagesSubsystemTests
         // Assert: the color space, the bit depth, the joined image data, and the decode parameters
         Assert.Equal(colorSpace, image.ColorSpace);
         Assert.Equal(bitDepth, TestImageCollector.GetInteger(stream.Dictionary, "BitsPerComponent"));
-        Assert.Equal(PdfName.FlateDecode, stream.Dictionary[PdfName.Filter]);
+        Assert.Equal(PdfNames.FlateDecode, stream.Dictionary[PdfNames.Filter]);
         Assert.Equal(TestPngWriter.ReadImageData(data), stream.EncodedData.ToArray());
-        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfName.DecodeParms]);
+        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfNames.DecodeParms]);
         Assert.Equal(15, TestImageCollector.GetInteger(parameters, "Predictor"));
         Assert.Equal(colors, TestImageCollector.GetInteger(parameters, "Colors"));
         Assert.Equal(bitDepth, TestImageCollector.GetInteger(parameters, "BitsPerComponent"));
@@ -189,10 +189,125 @@ public class ImagesSubsystemTests
         Assert.Equal(2, collector.Objects.Count);
         var mask = collector.GetStream(new PdfReference(1, 0));
         var stream = collector.GetStream(reference);
-        Assert.Equal(new PdfName("Image"), mask.Dictionary[PdfName.Subtype]);
+        Assert.Equal(new PdfName("Image"), mask.Dictionary[PdfNames.Subtype]);
         Assert.Equal(new PdfName("DeviceGray"), mask.Dictionary["ColorSpace"]);
         Assert.Equal(new PdfReference(1, 0), stream.Dictionary["SMask"]);
-        Assert.Equal(new PdfName("XObject"), stream.Dictionary[PdfName.Type]);
+        Assert.Equal(new PdfName("XObject"), stream.Dictionary[PdfNames.Type]);
+    }
+
+    /// <summary>
+    ///     Proves that images made from a PNG, a 16-bit RGB PNG, and a JPEG file come back from a saved and reopened
+    ///     document as files whose compressed data is identical to the originals', with equivalent header, palette, and
+    ///     transparency chunks: the mapping between containers and image dictionaries is one table for both
+    ///     directions.
+    /// </summary>
+    [Fact]
+    public void ImagesSubsystem_ContainerMapping_PngAndJpeg_RoundTripThroughExport()
+    {
+        // Arrange: a 2-bit palette PNG with three entries and a transparent index, a 16-bit RGB PNG with a key color,
+        // and a JPEG, drawn on a page that is saved and opened again
+        byte[] palette = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        var paletteFile = TestPngWriter.Write(6, 5, 3, 2, TestPngWriter.CreatePattern(6, 5, 1, 2), palette: palette, transparency: [255, 0], imageDataChunks: 3);
+        var rgbFile = TestPngWriter.Write(7, 4, 2, 16, TestPngWriter.CreatePattern(7, 4, 3, 16), transparency: [0, 1, 0, 2, 0, 3], imageDataChunks: 2);
+        var jpeg = TestJpegBuilder.Create(8, 4, 3);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .DrawImage(PdfImage.FromPng(paletteFile), 10, 10, 60, 50)
+            .DrawImage(PdfImage.FromPng(rgbFile), 100, 10, 70, 40)
+            .DrawImage(PdfImage.FromJpeg(jpeg), 200, 10, 80, 40)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: export every image of the page
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var files = images.Select(image =>
+        {
+            Assert.True(image.TryExportFile(out var file, out var reason), reason);
+            return file;
+        }).ToArray();
+
+        // Assert: the palette PNG has the original header and transparency, its palette extended with black, and the
+        // original compressed data
+        var palettePng = TestPngWriter.ReadChunks(files[0].Data.ToArray());
+        var paletteOriginal = TestPngWriter.ReadChunks(paletteFile);
+        Assert.Equal(("image/png", ".png"), (files[0].MediaType, files[0].Extension));
+        Assert.Equal(paletteOriginal[0].Data, palettePng[0].Data);
+        Assert.Equal([.. palette, 0, 0, 0], palettePng.Single(chunk => chunk.Type == "PLTE").Data);
+        Assert.Equal([255, 0], palettePng.Single(chunk => chunk.Type == "tRNS").Data);
+        Assert.Equal(TestPngWriter.ReadImageData(paletteFile), TestPngWriter.ReadImageData(files[0].Data.ToArray()));
+
+        // Assert: the RGB PNG has the original header, key color, and compressed data, and no palette
+        var rgbPng = TestPngWriter.ReadChunks(files[1].Data.ToArray());
+        Assert.Equal(TestPngWriter.ReadChunks(rgbFile)[0].Data, rgbPng[0].Data);
+        Assert.Equal([0, 1, 0, 2, 0, 3], rgbPng.Single(chunk => chunk.Type == "tRNS").Data);
+        Assert.DoesNotContain(rgbPng, chunk => chunk.Type == "PLTE");
+        Assert.Equal(TestPngWriter.ReadImageData(rgbFile), TestPngWriter.ReadImageData(files[1].Data.ToArray()));
+
+        // Assert: the JPEG file is the original
+        Assert.Equal(("image/jpeg", ".jpg"), (files[2].MediaType, files[2].Extension));
+        Assert.Equal(jpeg, files[2].Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that images made from JPEG 2000 data, CCITT TIFF files, and an Adobe CMYK JPEG come back from a
+    ///     saved and reopened document as files whose compressed data is identical to the originals': JPEG 2000 and
+    ///     JPEG files unchanged, and TIFF files whose strip is the original strip (the strips of a one-dimensional
+    ///     Group 3 file joined) with the tags the original had.
+    /// </summary>
+    [Fact]
+    public void ImagesSubsystem_ContainerMapping_Jpeg2000TiffAndCmykJpeg_RoundTripThroughExport()
+    {
+        // Arrange: a JP2 file with an alpha channel, a raw codestream, a Group 4 TIFF (black is zero), a two-dimensional
+        // Group 3 TIFF with fill bits, a one-dimensional Group 3 TIFF with two strips, and an Adobe YCCK JPEG
+        var jp2 = TestJpeg2000Builder.Jp2(16, 8, 4, channels: [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0)]);
+        var codestream = TestJpeg2000Builder.Codestream(16, 8, 3);
+        byte[] g4Strip = [0x26, 0xA0, 0x3F, 0x00, 0x10, 0x01];
+        byte[] g3Strip = [0x00, 0x18, 0xAA, 0x55, 0x00, 0x1B];
+        byte[][] twoStrips = [[0x00, 0x18, 0x01, 0x02], [0x00, 0x10, 0x03]];
+        var g4 = TestTiffBuilder.Ccitt(64, 32, 4, [g4Strip], photometric: 1);
+        var g3 = TestTiffBuilder.Ccitt(64, 32, 3, [g3Strip], littleEndian: false, t4Options: 5);
+        var g3Strips = TestTiffBuilder.Ccitt(64, 4, 3, twoStrips, t4Options: 0, rowsPerStrip: 2);
+        var cmyk = TestJpegBuilder.Create(8, 8, 4, adobeTransform: 2);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .DrawImage(PdfImage.FromJpeg2000(jp2), 0, 0, 16, 8)
+            .DrawImage(PdfImage.FromJpeg2000(codestream), 20, 0, 16, 8)
+            .DrawImage(PdfImage.FromTiff(g4), 40, 0, 32, 16)
+            .DrawImage(PdfImage.FromTiff(g3), 80, 0, 64, 32)
+            .DrawImage(PdfImage.FromTiff(g3Strips), 160, 0, 128, 8)
+            .DrawImage(PdfImage.FromJpeg(cmyk), 300, 0, 8, 8)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: export every image of the page
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var files = images.Select(image =>
+        {
+            Assert.True(image.TryExportFile(out var file, out var reason), reason);
+            return file;
+        }).ToArray();
+
+        // Assert: JPEG 2000 and the JPEG are the original files
+        Assert.Equal(("image/jp2", ".jp2"), (files[0].MediaType, files[0].Extension));
+        Assert.Equal(jp2, files[0].Data.ToArray());
+        Assert.Equal(("image/x-jp2-codestream", ".j2k"), (files[1].MediaType, files[1].Extension));
+        Assert.Equal(codestream, files[1].Data.ToArray());
+        Assert.Equal(cmyk, files[5].Data.ToArray());
+
+        // Assert: the Group 4 file has the original strip and tags, the resolution of the drawn size (2 pixels per point)
+        var tiff4 = new TestTiffReader(files[2].Data.ToArray());
+        Assert.Equal(("image/tiff", ".tif"), (files[2].MediaType, files[2].Extension));
+        Assert.Equal(g4Strip, tiff4.GetStrips());
+        Assert.Equal(new uint[] { 64, 32, 4, 1 }, new[] { tiff4.Get(256), tiff4.Get(257), tiff4.Get(259), tiff4.Get(262) });
+        Assert.Equal(144.0, tiff4.GetResolution(282));
+
+        // Assert: the two-dimensional Group 3 file keeps its options, and the two strips are one strip of joined data
+        var tiff3 = new TestTiffReader(files[3].Data.ToArray());
+        Assert.Equal(g3Strip, tiff3.GetStrips());
+        Assert.Equal(new uint[] { 3, 5, 0 }, new[] { tiff3.Get(259), tiff3.Get(292), tiff3.Get(262) });
+        var tiffStrips = new TestTiffReader(files[4].Data.ToArray());
+        Assert.Equal([.. twoStrips.SelectMany(strip => strip)], tiffStrips.GetStrips());
+        Assert.Equal(0u, tiffStrips.Get(292));
     }
 
     /// <summary>

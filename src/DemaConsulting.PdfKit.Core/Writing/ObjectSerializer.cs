@@ -86,7 +86,7 @@ internal sealed class ObjectSerializer
     /// <summary>
     ///     The <c>/Type</c> value of XMP metadata streams, which are never compressed on output.
     /// </summary>
-    private static readonly PdfName MetadataType = PdfName.Metadata;
+    private static readonly PdfName MetadataType = PdfNames.Metadata;
 
     /// <summary>
     ///     The containers currently being written, used to detect a container that contains itself.
@@ -519,8 +519,8 @@ internal sealed class ObjectSerializer
     {
         ArgumentNullException.ThrowIfNull(dictionary);
         return FilterPipeline.TryRemoveCryptFilters(
-            dictionary.Get(PdfName.Filter),
-            dictionary.Get(PdfName.DecodeParms),
+            dictionary.Get(PdfNames.Filter),
+            dictionary.Get(PdfNames.DecodeParms),
             resolver,
             out filter,
             out parameters);
@@ -540,12 +540,12 @@ internal sealed class ObjectSerializer
         // Crypt filters are never written, even when named through an indirect entry: the data is in the clear
         // and the written file has no /Encrypt
         var overrides = new List<KeyValuePair<PdfName, PdfObject?>>(3);
-        var hasFilter = stream.Dictionary.ContainsKey(PdfName.Filter);
-        var hasParameters = stream.Dictionary.ContainsKey(PdfName.DecodeParms);
+        var hasFilter = stream.Dictionary.ContainsKey(PdfNames.Filter);
+        var hasParameters = stream.Dictionary.ContainsKey(PdfNames.DecodeParms);
         if (TryGetWrittenFilterEntries(stream.Dictionary, Settings.Resolver, out var filter, out var parameters))
         {
-            overrides.Add(new(PdfName.Filter, filter));
-            overrides.Add(new(PdfName.DecodeParms, parameters));
+            overrides.Add(new(PdfNames.Filter, filter));
+            overrides.Add(new(PdfNames.DecodeParms, parameters));
             hasFilter = filter is not null;
             hasParameters = parameters is not null;
         }
@@ -555,12 +555,12 @@ internal sealed class ObjectSerializer
         if (ShouldCompress(stream.Dictionary, hasFilter, hasParameters))
         {
             data = FlateFilter.Encode(data.Span);
-            overrides.RemoveAll(entry => entry.Key == PdfName.Filter);
-            overrides.Add(new(PdfName.Filter, PdfName.FlateDecode));
+            overrides.RemoveAll(entry => entry.Key == PdfNames.Filter);
+            overrides.Add(new(PdfNames.Filter, PdfNames.FlateDecode));
         }
 
         // The length is always the bytes really written, as a direct integer
-        overrides.Insert(0, new(PdfName.Length, new PdfInteger(data.Length)));
+        overrides.Insert(0, new(PdfNames.Length, new PdfInteger(data.Length)));
 
         // Dictionary, then the data framed by the keywords on their own lines
         var start = Output.Position;
@@ -586,7 +586,7 @@ internal sealed class ObjectSerializer
         Settings.CompressStreams &&
         !hasFilter &&
         !hasParameters &&
-        !(dictionary.Get(PdfName.Type) is PdfName type && type == MetadataType);
+        !(dictionary.Get(PdfNames.Type) is PdfName type && type == MetadataType);
 
     /// <summary>
     ///     Writes a name with its leading slash, escaping bytes that are not regular printable characters.

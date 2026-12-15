@@ -486,8 +486,8 @@ public class PdfContentBuilderTests
         var marked = new PdfGlyphRun(
             [SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.DieresisGlyph, SyntheticFontBuilder.VGlyph],
             advances: [600, 0, 580],
-            offsets: [default, new PdfGlyphOffset(-450, 120), default]);
-        var lowered = new PdfGlyphRun([SyntheticFontBuilder.SmileGlyph], offsets: [new PdfGlyphOffset(0, -200)]);
+            offsets: [default, new PdfPoint(-450, 120), default]);
+        var lowered = new PdfGlyphRun([SyntheticFontBuilder.SmileGlyph], offsets: [new PdfPoint(0, -200)]);
 
         // Act: show both runs and a plain one
         builder.ShowGlyphs(marked).ShowGlyphs(lowered).ShowGlyphs(new PdfGlyphRun([1, 2])).EndText().Finish();
@@ -667,7 +667,7 @@ public class PdfContentBuilderTests
         builder.SaveState().BeginText().SetTextRise(5).EndText().RestoreState();
 
         // Act: after Q, show a glyph raised by 100 units (1 point at 10 points)
-        builder.BeginText().ShowGlyphs(new PdfGlyphRun([1], offsets: [new PdfGlyphOffset(0, 100)])).EndText().Finish();
+        builder.BeginText().ShowGlyphs(new PdfGlyphRun([1], offsets: [new PdfPoint(0, 100)])).EndText().Finish();
 
         // Assert: the glyph is shown at 1 + 1 and the rise returns to 1, the rise in effect after Q
         Assert.Equal(
@@ -918,7 +918,6 @@ public class PdfContentBuilderTests
         Assert.Throws<ArgumentNullException>(() => builder.SetGraphicsState(null!));
         Assert.Throws<ArgumentNullException>(() => builder.BeginMarkedContent(null!));
         Assert.Throws<ArgumentNullException>(() => text.ShowText((string)null!));
-        Assert.Throws<ArgumentNullException>(() => text.ShowText((PdfTextItem[])null!));
         Assert.Throws<ArgumentException>(() => text.ShowText("a", PdfTextItem.FromString(null!)));
         Assert.Throws<ArgumentException>(() => builder.BeginMarkedContent(
             new PdfName("Span"),
@@ -966,10 +965,10 @@ public class PdfContentBuilderTests
         var cmyk = PdfColor.FromCmyk(0.1, 0.2, 0.3, 0.4);
 
         // Assert: spaces, components, equality, the default value, and the text form
-        Assert.Equal(PdfColorSpace.DeviceGray, gray.Space);
+        Assert.Equal(PdfDeviceColorSpace.DeviceGray, gray.Space);
         Assert.Equal([0.25], gray.Components);
         Assert.Equal([0.2, 0.4, 1.0], rgb.Components);
-        Assert.Equal(PdfColorSpace.DeviceCmyk, cmyk.Space);
+        Assert.Equal(PdfDeviceColorSpace.DeviceCmyk, cmyk.Space);
         Assert.Equal([0.1, 0.2, 0.3, 0.4], cmyk.Components);
         Assert.Equal(PdfColor.FromRgb(0.2, 0.4, 1.0), rgb);
         Assert.Equal(PdfColor.Black, default);

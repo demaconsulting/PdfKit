@@ -35,7 +35,7 @@ internal static class PageEditor
     /// <summary>
     ///     The inheritable page attributes, in the order they are materialized.
     /// </summary>
-    private static readonly PdfName[] InheritableKeys = [PdfName.Resources, PdfName.MediaBox, PdfName.CropBox, PdfName.Rotate];
+    private static readonly PdfName[] InheritableKeys = [PdfNames.Resources, PdfNames.MediaBox, PdfNames.CropBox, PdfNames.Rotate];
 
     /// <summary>
     ///     Finds where pages inserted at a position of the page list go in the page tree, without changing anything.
@@ -95,7 +95,7 @@ internal static class PageEditor
         var position = point.Position;
         foreach (var (reference, page) in newPages)
         {
-            page[PdfName.Parent] = new PdfReference(point.ParentId);
+            page[PdfNames.Parent] = new PdfReference(point.ParentId);
             if (applyDefaults)
             {
                 ApplyDefaults(page, point.Ancestors, resolver);
@@ -198,9 +198,9 @@ internal static class PageEditor
         // Write only the counts that differ, so unchanged nodes stay unchanged
         foreach (var (node, count) in counts)
         {
-            if (node.Get(PdfName.Count) is not PdfInteger { } existing || existing.Value != count)
+            if (node.Get(PdfNames.Count) is not PdfInteger { } existing || existing.Value != count)
             {
-                node[PdfName.Count] = new PdfInteger(count);
+                node[PdfNames.Count] = new PdfInteger(count);
             }
         }
 
@@ -251,25 +251,25 @@ internal static class PageEditor
     private static void ApplyDefaults(PdfDictionary page, IReadOnlyList<PageTreeNode> ancestors, IPdfObjectResolver resolver)
     {
         // The defaults a reader would apply, made explicit
-        if (!page.ContainsKey(PdfName.MediaBox))
+        if (!page.ContainsKey(PdfNames.MediaBox))
         {
-            page[PdfName.MediaBox] = PageTree.DefaultMediaBox.ToPdfArray();
+            page[PdfNames.MediaBox] = PageTree.DefaultMediaBox.ToPdfArray();
         }
 
-        if (!page.ContainsKey(PdfName.Resources))
+        if (!page.ContainsKey(PdfNames.Resources))
         {
-            page[PdfName.Resources] = new PdfDictionary();
+            page[PdfNames.Resources] = new PdfDictionary();
         }
 
         // Values the new ancestors would otherwise lend the page
-        if (!page.ContainsKey(PdfName.CropBox) && Defines(ancestors, PdfName.CropBox, resolver))
+        if (!page.ContainsKey(PdfNames.CropBox) && Defines(ancestors, PdfNames.CropBox, resolver))
         {
-            page[PdfName.CropBox] = CloneDirect(page[PdfName.MediaBox], 0);
+            page[PdfNames.CropBox] = CloneDirect(page[PdfNames.MediaBox], 0);
         }
 
-        if (!page.ContainsKey(PdfName.Rotate) && Defines(ancestors, PdfName.Rotate, resolver))
+        if (!page.ContainsKey(PdfNames.Rotate) && Defines(ancestors, PdfNames.Rotate, resolver))
         {
-            page[PdfName.Rotate] = new PdfInteger(0);
+            page[PdfNames.Rotate] = new PdfInteger(0);
         }
     }
 
@@ -292,12 +292,12 @@ internal static class PageEditor
     /// <returns><see langword="true"/> for a resource dictionary, a rectangle, or a rotation number.</returns>
     private static bool IsValid(PdfName key, PdfObject value, IPdfObjectResolver resolver)
     {
-        if (key == PdfName.Resources)
+        if (key == PdfNames.Resources)
         {
             return resolver.Resolve(value) is PdfDictionary;
         }
 
-        return key == PdfName.Rotate
+        return key == PdfNames.Rotate
             ? resolver.Resolve(value) is PdfNumber
             : PdfRectangle.TryRead(value, resolver, out _);
     }
@@ -359,13 +359,13 @@ internal static class PageEditor
     /// <returns>The kids array, which may be an indirect object of its own.</returns>
     private static PdfArray GetOrCreateKids(PdfDictionary node, IPdfObjectResolver resolver)
     {
-        if (resolver.Resolve(node.Get(PdfName.Kids)) is PdfArray kids)
+        if (resolver.Resolve(node.Get(PdfNames.Kids)) is PdfArray kids)
         {
             return kids;
         }
 
         kids = [];
-        node[PdfName.Kids] = kids;
+        node[PdfNames.Kids] = kids;
         return kids;
     }
 

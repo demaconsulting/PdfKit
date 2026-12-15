@@ -14,7 +14,9 @@ resources, and the execution frame), `.GraphicsState.cs` (graphics state, `gs`, 
 (path construction, painting, and clipping), `.Text.cs` (text operators, glyph events, font cache, and Type 3 glyph
 procedures), `.XObjects.cs` (`Do`, forms, images, inline images, shadings, and nested runs), `.MarkedContent.cs`
 (marked content and compatibility sections), `PdfInterpreterOptions.cs`, `PdfInterpreterCache.cs` (the shared font
-cache), and `OperatorTable.cs`. The interpreter reads
+cache), `PdfInterpreterBudget.cs` (the render-wide budget), `PdfRunStatistics.cs` (the per-run consumption), and
+`OperatorTable.cs`, and `Foundation/BudgetCounter.cs` (the all-or-nothing counter that the budget and the filter
+pipeline share). The interpreter reads
 resources with `ResourceLookup` (owned by the **PdfContentDevice** unit, which shares it with
 `PdfContentScope.GetResource`).
 
@@ -63,7 +65,20 @@ budgets. `MaxNameLength` (255) and `MaxDashLength` (1,024) are internal constant
 `PdfInterpreterOptions` (public sealed record): `SkipInvisibleText`, `InterpretType3Glyphs`, `ReportOperations`,
 `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`,
 `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`, `ResetGroupTransparency` (default
-true), and the static `Default`.
+true), `SharedBudget` (a `PdfInterpreterBudget`, null by default), and the static `Default`.
+
+`PdfInterpreterBudget` (public sealed class) holds eight `BudgetCounter` objects (internal, in the `Foundation` folder),
+one per limit, each a total and a
+`long` remaining that `TryTake` (all or nothing) and `TakeUpTo` (what is left) reduce with a compare-and-swap loop; its
+`Limits`, `Consumed`, and `Remaining` read them as a `PdfRunStatistics` (public readonly record struct). The
+interpreter's counts are charged through `TryCount`, which checks the run limit first and takes from the shared counter
+only work the run limit allows, and counts only work that was done; the content and font byte budgets are `DecodeBudget`
+objects with the shared counter as a second limit (`Remaining` is the smaller of the two, `Charge` takes from both and
+reports whether all of it fit, `Exhaust` charges what is left of the binding limit); the parsed value units are taken
+with `TakeUpTo` in `ParseCharged`. When a charge finds less left than the limit it read (another thread spent it), the
+decode or parse fails as an exceeded limit. `Statistics` is read from the run's counters: `_contentBytes.Used`,
+`_contentValues`, `_fontBytes.Used`, `_operationCount`, `_glyphCount`, `_imageCount`, `_shadingCount`, and
+`_pathSegmentCount`, which a run resets when it begins, so the statistics are those of the latest run.
 
 `OperatorTable` (internal static class) maps each of the 71 operators of ISO 32000-2 Table 50 (its 73 less `ID` and
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand
@@ -85,24 +100,24 @@ reported per run.
 
 **Run(page, initialTransform, cancellationToken)** (the transformation and the token are optional): creates a `Page`
 scope (with `Page` set, and the page's resources and resolver as the scope's `Resources` and `Resolver`), decodes the
-page's content with
-`PdfPage.GetContentData(budget, problems)` (charged to `_contentBytes`; content held in one stream is not copied) and
-parses it with `ParseCharged` (a `PdfException` becomes one `UnreadableContent` issue and empty content). The page's
-`/Contents` entries that are a dangling reference or not a stream are recorded in `problems` and each becomes one
-`UnreadableContent` issue (operation index and offset -1) placed before the parser's issues; `ExtractionIssueMapper`
-maps them to `UnreadableStream`. The rest of the content runs. Then it runs the root with
-the page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`. The overloads without a token run with
-`CancellationToken.None`; the transformation defaults to the identity.
+page's content with `PdfPage.GetContentData(budget, problems)` (charged to `_contentBytes`; content held in one stream
+is not copied) and parses it with `ParseCharged` (a `PdfException` becomes one `UnreadableContent` issue and empty
+content). The page's `/Contents` entries that are a dangling reference or not a stream are recorded in `problems` and
+each becomes one `UnreadableContent` issue (operation index and offset -1) placed before the parser's issues;
+`ExtractionIssueMapper` maps them to `UnreadableStream`. The rest of the content runs. Then it runs the root with the
+page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`. The token defaults to `CancellationToken.None`
+and a null transformation is the identity.
 
-**RunForm(form, resolver, initialTransform[, cancellationToken])**: reads the form's `FormSetup` (`GetFormSetup`, which
-needs only the resolver), creates a root `Form` scope whose `Resources` are the form's own `/Resources` (none when it
-has none) and a placeholder frame (no operations) holding the resolver, then `RunFormContent`. It is the entry used to
-run annotation appearance streams (see *PdfAnnotation*, *PdfTextExtractor*): the form's `/Matrix` is applied after the
-caller's initial transformation, which is the fit matrix of the standard's appearance algorithm. The form `/Matrix`
-reader (`ReadMatrixEntry`) is internal so that `PdfAnnotation.GetAppearance` reads the matrix as the interpreter does.
+**RunForm(form, resolver, initialTransform = null, cancellationToken = default)**: reads the form's `FormSetup`
+(`GetFormSetup`, which needs only the resolver), creates a root `Form` scope whose `Resources` are the form's own
+`/Resources` (none when it has none) and a placeholder frame (no operations) holding the resolver, then
+`RunFormContent`. It is the entry used to run annotation appearance streams (see *PdfAnnotation*, *PdfTextExtractor*):
+the form's `/Matrix` is applied after the caller's initial transformation, which is the fit matrix of the standard's
+appearance algorithm. The form `/Matrix` reader (`ReadMatrixEntry`) is internal so that `PdfAnnotation.GetAppearance`
+reads the matrix as the interpreter does.
 
-**Run(operations, resources, resolver, initialTransform[, cancellationToken])**: refuses a list holding null, creates
-an `Operations` scope whose `Resources` and `Resolver` are the arguments, and runs the root.
+**Run(operations, resources, resolver, initialTransform = null, cancellationToken = default)**: refuses a list holding
+null, creates an `Operations` scope whose `Resources` and `Resolver` are the arguments, and runs the root.
 
 **Cancellation.** `BeginRun(cancellationToken)` polls the token (`ThrowIfCancellationRequested`) before it touches any
 state, so a token that is already cancelled throws before any event is delivered and leaves the interpreter idle; it
@@ -132,14 +147,14 @@ reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` (th
 reports the parser's issues with their location on the content's first execution in the run, executes the operations
 until the end or the stop, ends marked content left open (reporting it unless the run stopped), and restores the frame's
 leftover saves one by one, innermost first, reporting each as a `RestoreState` event of cause `FrameEnd`
-(`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `Operation`, reports unknown
-operators outside compatibility sections, applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose
-used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family (`TryExecute` holds
-the checks and the dispatch and returns whether the operation ran); then, for a device that overrides
-`OperationExecuted` and when `ReportOperations` is set, it reports the operation again with the resulting state and
-`IsExecuted`, also for skipped operations and after the nested content run of `Do`; an operation that throws, or that
-the operation limit refuses, is not reported. `TryCountOperation` and `TryCountWork` (the elements of a dash array and
-the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`, `TryCountShading`, and
+(`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `BeforeOperation`, reports
+unknown operators outside compatibility sections, applies `OperatorTable.Check`, skips with `OperandMismatch` an
+operation whose used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family
+(`TryExecute` holds the checks and the dispatch and returns whether the operation ran); then, for a device that
+overrides `AfterOperation` and when `ReportOperations` is set, it reports the operation again with the resulting state
+and `IsExecuted`, also for skipped operations and after the nested content run of `Do`; an operation that throws, or
+that the operation limit refuses, is not reported. `TryCountOperation` and `TryCountWork` (the elements of a dash array
+and the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`, `TryCountShading`, and
 `TryCountPathSegments` charge the run's counter of their limit through `TryCount`; beyond `MaxOperations`, `MaxGlyphs`,
 `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports `OperationLimitReached` (naming the limit, and carrying it
 as `LimitName` with the configured `LimitValue`), sets the stopped flag that ends every loop of the run, and returns
@@ -151,10 +166,14 @@ always reported.
 
 **Content**: `TryGetContent` returns a stream's cached `ParsedContent`, reports the kept `Failure` of a stream that
 could not be read, or decodes the stream with `PdfStream.DecodeCompletely(resolver, _contentBytes)` and parses it with
-`ParseCharged`, caching the result or the failure (message ending with the spent limit, if one is spent).
-`ParseCharged` parses with a `PdfContentParser` whose value budget is what is left of `MaxContentValues`, adds the
-parser's `ValuesUsed` on success, and on `IsValueLimitExceeded` spends the rest and throws a `PdfFormatException`
-naming the limit.
+`ParseCharged`, caching the result or the failure (a `ContentFailure` with the message, which ends with the spent limit
+if one is spent, and the code and limit: `DescribeFailure` gives an exception with `limit.decoded-size` the code
+`limit.decoded-size` and `LimitName` `MaxContentBytes`, and a spent `MaxContentValues` budget the code `limit.exceeded`
+and `LimitName` `MaxContentValues`; any other failure keeps `content.unreadable`). `ApplyFailure` sets these, and the
+`ResourceCategory` `XObject` for a form, on the `UnreadableContent` issue of a page, form, or glyph procedure that
+cannot be read. `ParseCharged` parses with a `PdfContentParser` whose value budget is what is left of
+`MaxContentValues`, adds the parser's `ValuesUsed` on success, and on `IsValueLimitExceeded` spends the rest and throws
+a `PdfFormatException` naming the limit.
 
 **Resources**: every scope holds its effective resources (`PdfContentScope.Resources`) and resolver, decided when the
 scope is created, before its frame: the page's resources (page), the `resources` argument (operation list), the form's
@@ -170,8 +189,10 @@ code finer than the kind (`text.no-font`, `content.no-current-point`). `PdfConte
 `ResourceLookup.Read` without the cache and without reporting.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
-`Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. Each of them then calls
-`RaiseStateEvent`, which builds the `PdfStateEvent` (`State`, `Depth` = `_savedStates.Count`, `Stored`, `Applied`,
+`Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. The depth issues
+(`StateDepthExceeded` for `MaxStateDepth`, `RecursionDepthExceeded` for `MaxFormDepth` and `MaxType3Depth`) carry the
+option's name as `LimitName` and its configured value as `LimitValue`. Each of them then calls
+`RaiseStateEvent`, which builds the `PdfStateEvent` (`State`, `Depth` = `_savedStates.Count`, `IsStored`, `IsApplied`,
 `Cause`, the current location, and the frame's marked content) and calls `SaveState` or `RestoreState` on the device,
 also when `ReportOperations` is off (see the state event table of the subsystem design). `cm` multiplies M × CTM
 with `TextPositioner.TryMultiply`. `J` and `j` accept 0, 1, and 2; `d` needs an array of at most `MaxDashLength`
@@ -186,8 +207,8 @@ line entries (a `/D` array of more than `MaxDashLength` elements is reported and
 reported once as `MissingResource`, since the cache makes the report once per dictionary), `/BC` (an array of at most 32
 numbers, else null), and `/TR` (resolved and kept as written, `/Identity` included). The `PdfSoftMask` itself is
 created each time `gs` applies the dictionary (`ExtGStateEffect.Apply` → `CreateSoftMask`), because it carries
-`_state.Transform`, the CTM at the `gs` operator; the cached parts are shared. `SoftMask` (the raw dictionary) and
-`SoftMaskInfo` are always set together (`SoftMask` is the instance `SoftMaskInfo.Dictionary` holds) and cleared
+`_state.Transform`, the CTM at the `gs` operator; the cached parts are shared. `RawSoftMask` (the raw dictionary) and
+`SoftMask` are always set together (`RawSoftMask` is the instance `SoftMask.Dictionary` holds) and cleared
 together by `/SMask /None`; both are saved and restored with the state. The matrix is that of the content that ran
 `gs`, in the coordinate system of the run (the initial transformation included), so a consumer maps the mask group with
 `RunForm(mask.Group, resolver, mask.Transform)`.
@@ -265,14 +286,14 @@ are untouched — and the same dictionary reported for every execution. `sh` rep
 **Transparency groups**: `ReadFormSetup` reads the `/Group` dictionary once per form and run (`ReadTransparencyGroup`,
 also used for the page): a dictionary whose `/S` is `/Transparency` is a group, with `/I` and `/K` (false unless the
 boolean true) and the resolved `/CS`; any other subtype, or no `/Group`, is not a group. The scope holds the result
-(`IsTransparencyGroup`, `IsIsolated`, `IsKnockout`, `GroupColorSpace`). When `RunNested` starts a scope that is a group
-and `ResetGroupTransparency` is set, the state the content starts from has `FillAlpha` and `StrokeAlpha` 1, `BlendMode`
-`/Normal`, and no `SoftMask` or `SoftMaskInfo` (ISO 32000-2 §11.6.6); the state before the reset is the `InvokingState`
-of the scope event (set for every nested run, null for the run's root scope, whose state starts from the initial one
-anyway) and is what is restored when the content ends. The alpha source flag (`/AIS`) and text knockout (`/TK`) are not
-reset: §11.6.6 lists only the blend mode, the alpha constants, and the soft mask as initialized at the start of a group,
-and `/AIS` only qualifies how those constants are read. With the option off the content starts from the invoking state
-unchanged, as `0.1.0-beta.1` did, and the scope still identifies the group.
+(`IsTransparencyGroup`, `IsIsolated`, `IsKnockout`, `RawGroupColorSpace`). When `RunNested` starts a scope that is a
+group and `ResetGroupTransparency` is set, the state the content starts from has `FillAlpha` and `StrokeAlpha` 1,
+`RawBlendMode` `/Normal`, and no `RawSoftMask` or `SoftMask` (ISO 32000-2 §11.6.6); the state before the reset is the
+`InvokingState` of the scope event (set for every nested run, null for the run's root scope, whose state starts from the
+initial one anyway) and is what is restored when the content ends. The alpha source flag (`/AIS`) and text knockout
+(`/TK`) are not reset: §11.6.6 lists only the blend mode, the alpha constants, and the soft mask as initialized at the
+start of a group, and `/AIS` only qualifies how those constants are read. With the option off the content starts from
+the invoking state unchanged, as `0.1.0-beta.1` did, and the scope still identifies the group.
 
 **Marked content**: `BMC`/`BDC` push a `PdfMarkedContent` node (property lists named by `BDC` resolved through
 `/Properties`; beyond `MaxStateDepth` counted and reported once); `EMC` ends the innermost node of the frame or

@@ -29,7 +29,7 @@ public sealed class PdfSigningResult
         DateTimeOffset? timestampTime)
     {
         FieldName = fieldName;
-        ByteRange = byteRange;
+        ByteRange = SignatureByteRange.ToRanges(byteRange);
         ContentsSize = contentsSize;
         SignatureSize = signatureSize;
         Length = length;
@@ -43,10 +43,11 @@ public sealed class PdfSigningResult
     public string FieldName { get; }
 
     /// <summary>
-    ///     Gets the byte range the signature covers: <c>[0, a, b, c]</c>, the whole file except the <c>/Contents</c>
-    ///     string between offsets a and b.
+    ///     Gets the byte ranges the signature covers: the whole file except the <c>/Contents</c> string, as the range
+    ///     before it (starting at offset 0) and the range after it (the four values <c>[0, a, b, c]</c> of
+    ///     <c>/ByteRange</c> are <c>(0, a)</c> and <c>(b, c)</c>).
     /// </summary>
-    public IReadOnlyList<long> ByteRange { get; }
+    public IReadOnlyList<PdfByteRange> ByteRange { get; }
 
     /// <summary>
     ///     Gets the number of bytes reserved for the signature (half the length of the hexadecimal string).

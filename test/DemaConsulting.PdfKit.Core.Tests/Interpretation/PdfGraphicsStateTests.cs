@@ -42,9 +42,9 @@ public class PdfGraphicsStateTests
         Assert.Equal(0.0, state.TextRise);
         Assert.Equal(1.0, state.StrokeAlpha);
         Assert.Equal(1.0, state.FillAlpha);
-        Assert.Equal(new PdfName("Normal"), state.BlendMode);
+        Assert.Equal(new PdfName("Normal"), state.RawBlendMode);
+        Assert.Null(state.RawSoftMask);
         Assert.Null(state.SoftMask);
-        Assert.Null(state.SoftMaskInfo);
         Assert.False(state.AlphaIsShape);
         Assert.True(state.TextKnockout);
         Assert.False(state.StrokeAdjustment);
@@ -92,8 +92,8 @@ public class PdfGraphicsStateTests
         {
             StrokeAlpha = 0.5,
             FillAlpha = 0.25,
-            BlendMode = new PdfName("Multiply"),
-            SoftMask = softMask,
+            RawBlendMode = new PdfName("Multiply"),
+            RawSoftMask = softMask,
             AlphaIsShape = true,
             TextKnockout = false,
             StrokeAdjustment = true,
@@ -106,8 +106,8 @@ public class PdfGraphicsStateTests
         // Assert: every value is held as given, the dictionaries by identity
         Assert.Equal(0.5, state.StrokeAlpha);
         Assert.Equal(0.25, state.FillAlpha);
-        Assert.Equal(new PdfName("Multiply"), state.BlendMode);
-        Assert.Same(softMask, state.SoftMask);
+        Assert.Equal(new PdfName("Multiply"), state.RawBlendMode);
+        Assert.Same(softMask, state.RawSoftMask);
         Assert.True(state.AlphaIsShape);
         Assert.False(state.TextKnockout);
         Assert.True(state.StrokeAdjustment);
@@ -127,13 +127,13 @@ public class PdfGraphicsStateTests
         var pattern = new PdfColorState
         {
             ColorSpaceName = new PdfName("CS1"),
-            ColorSpace = new PdfArray([new PdfName("Pattern"), new PdfName("DeviceRGB")]),
+            RawColorSpace = new PdfArray([new PdfName("Pattern"), new PdfName("DeviceRGB")]),
             Components = [new PdfReal(0.5), new PdfInteger(1), new PdfInteger(0), new PdfName("P1")],
         };
         var rgb = new PdfColorState
         {
             ColorSpaceName = new PdfName("DeviceRGB"),
-            ColorSpace = new PdfName("DeviceRGB"),
+            RawColorSpace = new PdfName("DeviceRGB"),
             Components = [new PdfInteger(1), new PdfInteger(0), new PdfInteger(0)],
         };
 
@@ -158,7 +158,7 @@ public class PdfGraphicsStateTests
         var color = new PdfColorState
         {
             ColorSpaceName = new PdfName("Pattern"),
-            ColorSpace = new PdfName("Pattern"),
+            RawColorSpace = new PdfName("Pattern"),
             Components = [new PdfName("P1")],
             Pattern = shading,
         };
@@ -181,7 +181,7 @@ public class PdfGraphicsStateTests
     ///     and that the typed mask keeps its entries and transformation.
     /// </summary>
     [Fact]
-    public void PdfGraphicsState_SoftMaskInfo_HeldAsGiven()
+    public void PdfGraphicsState_SoftMask_HeldAsGiven()
     {
         // Arrange: a soft-mask dictionary, its typed value with entries, and a transformation
         var dictionary = new PdfDictionary { ["S"] = new PdfName("Alpha") };
@@ -196,15 +196,15 @@ public class PdfGraphicsStateTests
         };
 
         // Act: set both views, and copy the state with other values
-        var state = PdfGraphicsState.Initial with { SoftMask = dictionary, SoftMaskInfo = mask };
+        var state = PdfGraphicsState.Initial with { RawSoftMask = dictionary, SoftMask = mask };
         var copy = state with { LineWidth = 3 };
 
         // Assert: the state holds both as given, none by default, and the typed value its entries
-        Assert.Same(dictionary, state.SoftMask);
-        Assert.Same(mask, state.SoftMaskInfo);
-        Assert.Same(dictionary, state.SoftMaskInfo.Dictionary);
-        Assert.Null(PdfGraphicsState.Initial.SoftMaskInfo);
-        Assert.Same(mask, copy.SoftMaskInfo);
+        Assert.Same(dictionary, state.RawSoftMask);
+        Assert.Same(mask, state.SoftMask);
+        Assert.Same(dictionary, state.SoftMask.Dictionary);
+        Assert.Null(PdfGraphicsState.Initial.SoftMask);
+        Assert.Same(mask, copy.SoftMask);
         Assert.Equal(transform, mask.Transform);
         Assert.Equal((PdfSoftMaskSubtype.Alpha, 1), (mask.Subtype, mask.Backdrop.Count));
         Assert.Same(group, mask.Group);

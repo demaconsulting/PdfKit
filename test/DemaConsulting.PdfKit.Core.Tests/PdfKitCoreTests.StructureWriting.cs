@@ -41,7 +41,7 @@ public partial class PdfKitCoreTests
         // and the second row; running header and footer on both pages
         using var built = PdfDocument.Create();
         var structure = built.StructureBuilder;
-        structure.Language = "en-US";
+        built.Language = "en-US";
         structure.UntaggedContent = PdfUntaggedContentHandling.Throw;
         var first = built.AddPage(PdfPageSize.A4);
         var second = built.AddPage(PdfPageSize.A4);
@@ -52,7 +52,7 @@ public partial class PdfKitCoreTests
             using var headerRow = table.BeginChild(PdfStandardStructureType.TR);
             using var nameHeader = headerRow.BeginChild(PdfStandardStructureType.TH);
             using var valueHeader = headerRow.BeginChild(PdfStandardStructureType.TH);
-            nameHeader.SetTableScope(PdfStructureTableScope.Column);
+            nameHeader.TableScope = PdfStructureTableScope.Column;
             var content = first.BeginContent();
             using (content.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Header))
             {
@@ -117,7 +117,7 @@ public partial class PdfKitCoreTests
         Assert.True(tree.IsTagged);
         Assert.True(tree.IsUsable);
         Assert.Empty(tree.Issues);
-        Assert.Equal(["TR", "TR", "TR"], table1.Elements.Select(row => row.StandardType?.Value));
+        Assert.Equal(["TR", "TR", "TR"], table1.EnumerateElements().Select(row => row.StandardType?.Value));
         Assert.Equal([0, 1], logicalTable.Children.SelectMany(row => row.Children).SelectMany(cell => cell.PageIndexes).Distinct().Order());
         Assert.True(logical.IsUsable);
         Assert.Equal(0, logical.Coverage.UnreferencedLetterCount);
@@ -129,7 +129,7 @@ public partial class PdfKitCoreTests
             [("Pagination", "Header"), ("Layout", null), ("Pagination", "Footer")],
             logical.Pages[1].Artifacts.Select(artifact => (artifact.Type?.Value, artifact.Subtype?.Value)));
         Assert.Contains(logical.Pages[1].Artifacts, artifact => artifact.Text.Contains("Name", StringComparison.Ordinal));
-        Assert.Equal("Column", logicalTable.Element.Elements.First().Elements.First().TableScope?.Value);
+        Assert.Equal("Column", logicalTable.Element.EnumerateElements().First().EnumerateElements().First().TableScope?.Value);
     }
 
     /// <summary>
@@ -143,7 +143,7 @@ public partial class PdfKitCoreTests
         // Arrange: a one-page document with every kind of element, written as PDF/UA-identified
         using var built = PdfDocument.Create();
         var structure = built.StructureBuilder;
-        structure.Language = "en-US";
+        built.Language = "en-US";
         structure.EnablePdfUa("Guide");
         structure.DefineClass("Wide", new PdfName("Layout"), [KeyValuePair.Create(new PdfName("Placement"), (PdfObject)new PdfName("Block"))]);
         var page = built.AddPage(PdfPageSize.A4);
@@ -159,7 +159,7 @@ public partial class PdfKitCoreTests
             }
 
             using var list = document.BeginChild(PdfStandardStructureType.L);
-            list.SetListNumbering(PdfStructureListNumbering.Decimal);
+            list.ListNumbering = PdfStructureListNumbering.Decimal;
             using var item = list.BeginChild(PdfStandardStructureType.LI);
             using var label = item.BeginChild(PdfStandardStructureType.Lbl);
             using var body = item.BeginChild(PdfStandardStructureType.LBody);
@@ -175,7 +175,7 @@ public partial class PdfKitCoreTests
 
             using var figure = document.BeginChild(PdfStandardStructureType.Figure);
             figure.AlternateDescription = "A blue square";
-            figure.SetBoundingBox(new PdfRectangle(72, 600, 152, 680));
+            figure.BoundingBox = new PdfRectangle(72, 600, 152, 680);
             using (content.Tag(figure))
             {
                 content.Rectangle(72, 600, 80, 80).Fill();
@@ -183,7 +183,7 @@ public partial class PdfKitCoreTests
 
             using var paragraph = document.BeginChild(PdfStandardStructureType.P);
             using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
-            var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 560, 140, 574), "https://example.com/", "Example site");
+            var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 560, 140, 574), new Uri("https://example.com/"), "Example site");
             using (content.Tag(link))
             {
                 DrawLine(content, 72, 562, "Example");
@@ -494,7 +494,7 @@ public partial class PdfKitCoreTests
         // Arrange: a page, a paragraph element, and the default handling
         using var built = PdfDocument.Create();
         var structure = built.StructureBuilder;
-        structure.Language = "en";
+        built.Language = "en";
         var page = built.AddPage(PdfPageSize.A4);
         using var paragraph = structure.BeginElement(PdfStandardStructureType.P);
         Assert.Equal(PdfUntaggedContentHandling.Allow, structure.UntaggedContent);

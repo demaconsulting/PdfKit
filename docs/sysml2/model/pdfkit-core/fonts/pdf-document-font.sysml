@@ -28,6 +28,7 @@ package PdfKitCore_PdfDocumentFont {
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Type3.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Widths.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Programs.cs",
+                "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Streams.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFontKind.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontDescriptor.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontProgram.cs",

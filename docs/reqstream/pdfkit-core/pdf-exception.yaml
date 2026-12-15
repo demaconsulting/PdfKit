@@ -114,3 +114,40 @@ sections:
               - StandardSecurityHandler_Create_PublicKeyHandler_ThrowsPdfUnsupportedFeatureException
               - StandardSecurityHandler_Create_UnsupportedVersionOrRevision_ThrowsPdfUnsupportedFeatureException
               - StandardSecurityHandler_Create_UnsupportedCryptFilterMethod_ThrowsPdfUnsupportedFeatureException
+
+          - id: PdfKitCore-PdfException-IssueModel
+            title: >-
+              The PdfException unit shall provide one issue interface with a stable code, a severity, a message, and the
+              page and object location where there is one, implemented by every issue family, with a code for every kind
+              of every family from the catalog, a catalog that the user guide lists completely, and a read result that
+              returns a value with its issues.
+            justification: |
+              Consumers must log, count, filter, and map the diagnostics of every family without a case for each, and a
+              code that is in no catalog or is not documented cannot be relied on; reading with issues is a result, not
+              an out parameter.
+            tests:
+              - IPdfIssue_EveryFamily_ReportsCodeSeverityMessageAndLocation
+              - PdfIssue_KindsOfEveryFamily_MapToOneDefinedCode
+              - PdfErrorCodes_Constants_ListedInUserGuideCatalog
+              - PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity
+              - PdfStructureTree_Read_CyclicElement_ReportedAndTerminates
+              - PdfStructureTree_Read_DeepNesting_DepthLimitTruncates
+              - PdfAnnotation_AnnotsNotArray_NoAnnotationsAndIssue
+              - PdfAnnotation_AnnotsCannotBeLoaded_Reported
+
+          - id: PdfKitCore-PdfException-LimitCodes
+            title: >-
+              The PdfException unit shall use a limit code only for an exhausted budget: a decoded size beyond its limit
+              shall have one code as an exception and as an issue, the issue naming the limit and the resource category,
+              and a bound on the shape of one input that costs nothing to refuse, such as the predictor row size, shall
+              be a format code.
+            justification: |
+              A renderer skips a damaged object but fails the whole job when a budget is spent; it must tell the two
+              apart by code, not by message text.
+            tests:
+              - PdfErrorCodes_LimitFamily_OnlyBudgetCodes
+              - Predictor_Decode_RowSizeBeyondMaximum_ThrowsFormatPredictorRowSizeNotALimit
+              - PdfStream_GetDecodedData_BeyondLimit_ThrowsLimitDecodedSize
+              - DecodeOutput_GetSpan_FillToLimit_KeepsAllBytesAndRefusesNext
+              - PdfContentInterpreter_Run_HostileFlateContent_SkippedWithinDefaultLimit
+              - PdfContentInterpreter_Run_UnreadableContent_CodeSaysWhetherALimitWasSpent

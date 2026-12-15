@@ -20,7 +20,7 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
 `DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains nine units:
 
 - **PdfContentBuilder** — the public builder (`PdfContentBuilder` in six partial files, one for tagging), with the
-  value types it uses (`PdfColor`, `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
+  value types it uses (`PdfColor`, `PdfDeviceColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
   `PdfTextRenderingMode`, `PdfTextItem`, and `PdfContentPlacement`), the tagging types `PdfMarkedContentScope`,
   `PdfArtifactType`, `PdfArtifactSubtype`, and `PdfArtifactEdges`, and the internal `IContentTarget` contract with the
   page or form it writes to.
@@ -30,7 +30,7 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
   internal per-document cache of resource objects (`DocumentResourceCache`).
 - **PdfExtGState** — the public graphics state parameter set for opacity and blend mode, with `PdfBlendMode`.
 - **PdfFormXObject** — the public form XObject, with `PdfTransparencyGroup`.
-- **PdfGlyphRun** — the public shaped glyph run, with `PdfGlyphOffset` and the internal layout segments.
+- **PdfGlyphRun** — the public shaped glyph run, with its offsets as `PdfPoint` values and the internal layout segments.
 - **PdfContentOperation** — the public content operation (operator and operands, or an inline image) and the
   serializer of operation lists.
 - **PdfContentParser** — the public tolerant parser of content-stream bytes into operations, with the issues it
@@ -79,13 +79,13 @@ later one (transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6; 
 **PdfGlyphRun**: the public shaped glyph run.
 
 - *Type*: Public sealed class with a public constructor taking the glyph IDs and the optional text, clusters,
-  advances, and offsets (`PdfGlyphOffset`), all in glyph space units (1/1000 em).
+  advances, and offsets (`PdfPoint`), all in glyph space units (1/1000 em).
 - *Role*: Provider, consumed by applications that shape text and by `PdfContentBuilder.ShowGlyphs`.
 - *Contract*: `GlyphIds`, `Text`, `Clusters`, `Advances`, `Offsets`, `Count`, and `MaxClusterTextLength`; internally
   `GetGlyphTexts()` and `Layout(fontWidths)`.
 - *Constraints*: Checked completely when created (argument exceptions); immutable and thread-safe.
 
-**PdfMatrix**, **PdfColor**, **PdfTextItem**, **PdfGlyphOffset**, **PdfExtGState**, **PdfTransparencyGroup**, and the
+**PdfMatrix**, **PdfColor**, **PdfTextItem**, **PdfExtGState**, **PdfTransparencyGroup**, and the
 enumerations: immutable public values with value equality, checked when they are created.
 
 **PdfContentParser**: the public parser of existing content.
@@ -94,8 +94,10 @@ enumerations: immutable public values with value equality, checked when they are
 - *Role*: Provider, consumed by applications, by `PdfPage.GetContentOperations` (Document subsystem), and by later
   steps that interpret content.
 - *Contract*: `ReadOperations()` (lazy, single pass, once), `Issues` (grows while reading, at most 1,000), and the
-  static `Parse(ReadOnlyMemory<byte>)`, `Parse(ReadOnlyMemory<byte>, out IReadOnlyList<PdfContentIssue>)`, and
-  `Parse(PdfStream, IPdfObjectResolver?)`, which return a new editable `List<PdfContentOperation>`.
+  static `Parse(ReadOnlyMemory<byte>)` and `Parse(PdfStream, IPdfObjectResolver?)`, which return a new
+  `IReadOnlyList<PdfContentOperation>` (a caller that edits copies it into a list), and
+  `ParseWithIssues(ReadOnlyMemory<byte>)`, which returns the list and the issues as a
+  `PdfReadResult<IReadOnlyList<PdfContentOperation>, PdfContentIssue>`.
 - *Constraints*: Never throws for malformed content; throws `PdfFormatException` only when the value budget is
   exceeded (or the stack runs low); not thread-safe.
 

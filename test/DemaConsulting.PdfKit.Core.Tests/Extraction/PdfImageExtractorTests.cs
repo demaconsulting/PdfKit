@@ -44,11 +44,11 @@ public class PdfImageExtractorTests
         Assert.Equal(new PdfObjectId(5, 0), image.ObjectId);
         Assert.NotNull(image.Stream);
         Assert.Equal((2, 2, 8), (image.Width, image.Height, image.BitsPerComponent));
-        Assert.Equal(new PdfName("DeviceRGB"), image.ColorSpace);
+        Assert.Equal(new PdfName("DeviceRGB"), image.RawColorSpace);
         Assert.Equal("DeviceRGB", image.ColorSpaceName!.Value);
         Assert.Equal(["FlateDecode"], image.Filters.Select(filter => filter.Value));
         Assert.Null(image.DecodeParms);
-        Assert.True(image.Interpolate);
+        Assert.True(image.IsInterpolated);
         Assert.False(image.IsImageMask);
         Assert.True(image.IsDrawn);
         Assert.Equal(new PdfMatrix(60, 0, 0, 40, 10, 20), image.Placement);
@@ -144,10 +144,10 @@ public class PdfImageExtractorTests
         // Assert: the page's Indexed space, the form's CalGray space, and the undefined name alone
         Assert.Equal(3, images.Count);
         Assert.Equal("Indexed", images[0].ColorSpaceName!.Value);
-        Assert.IsType<PdfArray>(images[0].ColorSpace);
+        Assert.IsType<PdfArray>(images[0].RawColorSpace);
         Assert.Equal("CalGray", images[1].ColorSpaceName!.Value);
         Assert.Equal(PdfContentScopeKind.Form, images[1].Location!.Value.Scope.Kind);
-        Assert.Null(images[2].ColorSpace);
+        Assert.Null(images[2].RawColorSpace);
         Assert.Equal("CS9", images[2].ColorSpaceName!.Value);
     }
 
@@ -174,11 +174,11 @@ public class PdfImageExtractorTests
         // Assert: the parameters read as the full keys: size, depth, Indexed space over DeviceCMYK, filters, parameters
         Assert.Equal((2, 1, 8), (image.Width, image.Height, image.BitsPerComponent));
         Assert.Equal("Indexed", image.ColorSpaceName!.Value);
-        Assert.Equal("DeviceCMYK", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(image.ColorSpace)[1]).Value);
+        Assert.Equal("DeviceCMYK", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(image.RawColorSpace)[1]).Value);
         Assert.Equal(["ASCIIHexDecode", "FlateDecode"], image.Filters.Select(filter => filter.Value));
         Assert.Equal(2, Assert.IsType<PdfArray>(image.DecodeParms).Count);
         Assert.False(image.IsImageMask);
-        Assert.True(image.Interpolate);
+        Assert.True(image.IsInterpolated);
         Assert.Equal("Perceptual", Assert.IsType<PdfName>(image.Dictionary["Intent"]).Value);
     }
 
@@ -212,7 +212,7 @@ public class PdfImageExtractorTests
         if (key == "CS")
         {
             Assert.Equal(full, image.ColorSpaceName!.Value);
-            Assert.Equal(full, Assert.IsType<PdfName>(image.ColorSpace).Value);
+            Assert.Equal(full, Assert.IsType<PdfName>(image.RawColorSpace).Value);
         }
         else
         {
@@ -294,7 +294,7 @@ public class PdfImageExtractorTests
         Assert.IsType<PdfStream>(images[1].Mask);
         Assert.True(images[2].IsImageMask);
         Assert.Equal(1, images[2].BitsPerComponent);
-        Assert.Null(images[2].ColorSpace);
+        Assert.Null(images[2].RawColorSpace);
         Assert.Null(images[2].ColorSpaceName);
         Assert.Null(images[0].SoftMask!.Dictionary.Get("SMask"));
     }
@@ -430,7 +430,7 @@ public class PdfImageExtractorTests
 
         // Act: list the images
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var images = extractor.GetResult();
 
         // Assert: the decode arrays as stored, the component counts, and the intents
@@ -475,7 +475,7 @@ public class PdfImageExtractorTests
 
         // Act: list the images
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var images = extractor.GetResult();
         var issues = extractor.Issues;
 
@@ -485,7 +485,7 @@ public class PdfImageExtractorTests
 
         // Assert: one defect per damaged image dictionary, with the page and the object
         Assert.Equal(5, issues.Count);
-        Assert.All(issues, issue => Assert.Equal((PdfExtractionIssueKind.ImageDefect, PdfExtractionIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex)));
+        Assert.All(issues, issue => Assert.Equal((PdfIssueKind.ImageDefect, PdfIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex)));
         Assert.Equal(new PdfObjectId(5, 0), issues[0].ObjectId);
         Assert.Contains("image /Im0 has 2 values; 6 are needed for 3 component(s)", issues[0].Message, StringComparison.Ordinal);
         Assert.Contains("image /Im1 is not an array", issues[1].Message, StringComparison.Ordinal);
@@ -523,13 +523,13 @@ public class PdfImageExtractorTests
         var clean = new PdfImageExtractor(page);
 
         // Act: run the page into each extractor
-        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxImages = 2 }).Run(page);
-        new PdfContentInterpreter(clean).Run(page);
+        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxImages = 2 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(clean).Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: two images listed, and one error issue naming the limit, the page, and the operation that hit it
         Assert.Equal(2, limited.GetResult().Count);
         var issue = Assert.Single(limited.Issues);
-        Assert.Equal((PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "MaxImages"), (issue.Kind, issue.Severity, issue.LimitName));
+        Assert.Equal((PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "MaxImages"), (issue.Kind, issue.Severity, issue.LimitName));
         Assert.Equal(2L, issue.LimitValue);
         Assert.Equal((0, 2), (issue.PageIndex, issue.Location!.Value.OperationIndex));
 
@@ -550,12 +550,12 @@ public class PdfImageExtractorTests
 
         // Act: run the page into an extractor
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: no images, and one warning for the missing resource at operation 0
         Assert.Empty(extractor.GetResult());
         var issue = Assert.Single(extractor.Issues);
-        Assert.Equal((PdfExtractionIssueKind.MissingResource, PdfExtractionIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex));
+        Assert.Equal((PdfIssueKind.MissingResource, PdfIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex));
         Assert.Equal(0, issue.Location!.Value.OperationIndex);
     }
 
@@ -575,9 +575,9 @@ public class PdfImageExtractorTests
         var recorder = new RecordingContentDevice();
 
         // Act: run the page into the recorder and into an image extractor
-        new PdfContentInterpreter(recorder).Run(document.Pages[0]);
+        new PdfContentInterpreter(recorder).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the interpreter reports the font defect; the image pass does not
         Assert.Contains(recorder.Issues, issue => issue.Kind == PdfContentIssueKind.FontError);

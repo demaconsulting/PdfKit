@@ -11,7 +11,7 @@ out as `TJ` elements relative to the font's widths. PdfKit does not shape text i
 bidirectional processing); the run is the interface through which callers such as CanvasNet and MarkPrint, which have
 already shaped their text, draw the result with `PdfContentBuilder.ShowGlyphs`.
 
-Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfGlyphRun.cs`, `PdfGlyphOffset.cs`, and `GlyphRunSegment.cs`
+Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfGlyphRun.cs` and `GlyphRunSegment.cs`
 (the internal `GlyphRunSegment` and `GlyphRunElement`).
 
 #### Data Model
@@ -23,13 +23,14 @@ Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfGlyphRun.cs`, `PdfGlyph
 - `Clusters` (`IReadOnlyList<int>?`): per glyph, the UTF-16 index in `Text` where its cluster starts, or none.
 - `Advances` (`IReadOnlyList<double>?`): per glyph, the advance in glyph space units (1/1000 em), or none (the font's
   widths).
-- `Offsets` (`IReadOnlyList<PdfGlyphOffset>?`): per glyph, the displacement in glyph space units, or none.
+- `Offsets` (`IReadOnlyList<PdfPoint>?`): per glyph, the displacement in glyph space units (`X` right, `Y` up), or
+  none.
 - `_glyphTexts` (`string?[]`, read-only): the text each glyph carries, computed when the run is created.
 - `Count` and the constant `MaxClusterTextLength` (256 UTF-16 code units, the ToUnicode destination limit of
   ISO 32000-2 §9.10.3).
 
-`PdfGlyphOffset` is a public readonly record struct of two `double` values, `X` (right) and `Y` (up), in glyph space
-units; its default is no displacement. `GlyphRunElement` is an internal readonly record struct of a glyph index (−1
+An offset is a `PdfPoint` (the *PdfPage* unit), in glyph space units; no offset is a displacement of the origin.
+`GlyphRunElement` is an internal readonly record struct of a glyph index (−1
 for an adjustment) and a `TJ` adjustment, with the factories `Glyph(index)` and `Adjust(value)`; `GlyphRunSegment` is
 an internal record of a vertical offset `Y` and its elements.
 
@@ -83,7 +84,7 @@ the problem.
 
 #### Dependencies
 
-None beyond the .NET base class library.
+- **PdfPoint** (PdfPage unit, Document subsystem) — the type of the offsets.
 
 #### Callers
 

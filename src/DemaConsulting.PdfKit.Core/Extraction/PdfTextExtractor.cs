@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="Extract(PdfPage, PdfTextExtractionOptions)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the result. A
+///         <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the result. A
 ///         caller that needs other events in the same pass can instead create the extractor, run the page with its own
 ///         interpreter (the page must be run with the identity initial transformation, so that page space is the
 ///         page's default user space), and call <see cref="GetResult"/>.
@@ -51,14 +51,14 @@ namespace DemaConsulting.PdfKit;
 ///         brings it into the text, so one whose letters are all excluded as hidden costs nothing. The number of
 ///         letters is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxGlyphs"/>; a run stopped by an
 ///         interpreter limit also sets <see cref="PdfPageText.IsTruncated"/>. Every truncation is explained by an
-///         issue of kind <see cref="PdfExtractionIssueKind.LimitReached"/> that names the limit.
+///         issue of kind <see cref="PdfIssueKind.LimitReached"/> that names the limit.
 ///     </para>
 ///     <para>
 ///         <b>Diagnostics.</b> The extractor collects what went wrong in <see cref="PdfPageText.Issues"/> instead of
 ///         hiding it: the content defects the interpreter reports (each with its location), one issue per warning of
 ///         each font the page shows (once per font and page, also when a shared interpreter loaded the font on an
 ///         earlier page), the limits that were reached, and, per font, a summary of the glyphs that have no Unicode
-///         text (<see cref="PdfPageText.UnmappedGlyphCount"/>, <see cref="PdfLetter.HasUnicode"/>). The number of
+///         text (<see cref="PdfTextStatistics.UnmappedGlyphCount"/>, <see cref="PdfLetter.HasUnicode"/>). The number of
 ///         issues is bounded by <see cref="PdfTextExtractionOptions.MaxIssues"/>.
 ///     </para>
 ///     <para>
@@ -67,7 +67,7 @@ namespace DemaConsulting.PdfKit;
 ///         box, in optional content that is off, zero size, and the documented heuristics: the color of the background,
 ///         covered by a later opaque rectangle or image, soft masked, below the minimum size), and the page counts its
 ///         hidden glyphs
-///         (<see cref="PdfPageText.HiddenGlyphCount"/>). <see cref="PdfTextExtractionOptions.HiddenText"/> chooses
+///         (<see cref="PdfTextStatistics.HiddenGlyphCount"/>). <see cref="PdfTextExtractionOptions.HiddenText"/> chooses
 ///         whether hidden letters are kept, marked with an issue, or excluded; the default keeps them. Detection is
 ///         conservative and from the content alone, without rendering: text over images, shadings, patterns, or curved
 ///         or translucent shapes, and text of low contrast, are not detected. Whether a glyph is covered by later
@@ -84,13 +84,13 @@ namespace DemaConsulting.PdfKit;
 ///         (<see cref="PdfLetter.SourceAnnotation"/>), and lists the text of each annotation in
 ///         <see cref="PdfPageText.AnnotationTexts"/>. Hidden and no-view annotations and annotations in optional
 ///         content that is off are skipped. The value of a form field that has no usable appearance is reported without
-///         letters (<see cref="PdfAnnotationTextSource.FormValue"/>). <see cref="ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>
+///         letters (<see cref="PdfAnnotationTextSource.FormValue"/>). <see cref="ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>
 ///         extracts the annotations alone, for a caller that handles the page's own text itself.
 ///     </para>
 ///     <para>
 ///         <b>Cancellation.</b> <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> honors a
 ///         <see cref="CancellationToken"/> by throwing <see cref="OperationCanceledException"/> (see
-///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/> for where it is polled); a
+///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix?, CancellationToken)"/> for where it is polled); a
 ///         cancelled extraction returns no result.
 ///     </para>
 ///     <para>
@@ -185,7 +185,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <summary>
     ///     The issues found while the content ran (the interpreter's defects, font warnings, limits), in order.
     /// </summary>
-    private readonly List<PdfExtractionIssue> _issues = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     The fonts whose warnings were already reported on this page, compared by identity.
@@ -242,23 +242,23 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <summary>
     ///     The number of hidden glyphs found so far for each single reason.
     /// </summary>
-    private readonly Dictionary<PdfHiddenReason, int> _hiddenReasonCounts = [];
+    private readonly Dictionary<PdfHiddenReasons, int> _hiddenReasonCounts = [];
 
     /// <summary>
-    ///     The single flags of <see cref="PdfHiddenReason"/>, in order, that the tallies iterate.
+    ///     The single flags of <see cref="PdfHiddenReasons"/>, in order, that the tallies iterate.
     /// </summary>
-    private static readonly PdfHiddenReason[] SingleReasons =
+    private static readonly PdfHiddenReasons[] SingleReasons =
     [
-        PdfHiddenReason.InvisibleRenderMode,
-        PdfHiddenReason.Transparent,
-        PdfHiddenReason.ClippedOut,
-        PdfHiddenReason.OutsideCropBox,
-        PdfHiddenReason.OptionalContentHidden,
-        PdfHiddenReason.ZeroSize,
-        PdfHiddenReason.SameColorAsBackground,
-        PdfHiddenReason.Occluded,
-        PdfHiddenReason.SoftMasked,
-        PdfHiddenReason.BelowMinimumSize,
+        PdfHiddenReasons.InvisibleRenderMode,
+        PdfHiddenReasons.Transparent,
+        PdfHiddenReasons.ClippedOut,
+        PdfHiddenReasons.OutsideCropBox,
+        PdfHiddenReasons.OptionalContentHidden,
+        PdfHiddenReasons.ZeroSize,
+        PdfHiddenReasons.SameColorAsBackground,
+        PdfHiddenReasons.Occluded,
+        PdfHiddenReasons.SoftMasked,
+        PdfHiddenReasons.BelowMinimumSize,
     ];
 
     /// <summary>
@@ -277,56 +277,11 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="page">The page whose content will be run into the extractor; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/>.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
-    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative, or
-    ///     <see cref="PdfTextExtractionOptions.HiddenText"/> is not a defined value, or
-    ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> has an undefined flag.
-    /// </exception>
     public PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(page);
-        options ??= PdfTextExtractionOptions.Default;
-        if (options.UnmappedCharacter is null)
-        {
-            throw new ArgumentException("The unmapped character text must not be null.", nameof(options));
-        }
-
-        if (options.MaxTextLength < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The text length limit must not be negative.");
-        }
-
-        if (options.MaxIssues < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The issue limit must not be negative.");
-        }
-
-        if (!Enum.IsDefined(options.HiddenText))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The hidden text handling is not a defined value.");
-        }
-
-        if (!Enum.IsDefined(options.UnicodeNormalization))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The Unicode normalization form is not a defined value.");
-        }
-
-        if (double.IsNaN(options.MinimumVisibleFontSize) || options.MinimumVisibleFontSize < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The minimum visible font size must be a number from 0 up.");
-        }
-
-        if ((options.AnnotationAppearances & ~PdfAnnotationAppearanceKinds.All) != 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The annotation appearance kinds contain an undefined flag.");
-        }
-
         _page = page;
-        _options = options;
+        _options = options ?? PdfTextExtractionOptions.Default;
         _display = page.DisplayTransform;
         _paint = new PaintTracker(page.CropBox, page.Resolver);
     }
@@ -335,41 +290,22 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     ///     Extracts the text of a page.
     /// </summary>
     /// <remarks>
-    ///     Runs the page's content with a new <see cref="PdfContentInterpreter"/> (default interpreter options) into a
-    ///     new extractor. Malformed content never makes extraction fail; what can be read is extracted, and what went
-    ///     wrong is described by <see cref="PdfPageText.Issues"/>. Reads the page's content and resources from its
-    ///     document.
-    /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/>.</param>
-    /// <returns>The letters and the plain text of the page.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
-    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative.
-    /// </exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null) =>
-        Extract(page, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Extracts the text of a page, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
+    ///     <para>
+    ///         Runs the page's content with a new <see cref="PdfContentInterpreter"/> (default interpreter options) into a
+    ///         new extractor. Malformed content never makes extraction fail; what can be read is extracted, and what went
+    ///         wrong is described by <see cref="PdfPageText.Issues"/>. Reads the page's content and resources from its
+    ///         document.
+    ///     </para>
     ///     <para>
     ///         For callers that must stay responsive while hostile or huge content is extracted (a service with a
     ///         deadline, a user interface). The token is polled as described for
-    ///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/>: before the run, at the
+    ///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix?, CancellationToken)"/>: before the run, at the
     ///         start of each content stream, and every 64 units of work. A single filter decode or font parse cannot be
     ///         interrupted.
     ///     </para>
     ///     <para>
     ///         Cancellation throws <see cref="OperationCanceledException"/> and returns no partial result (it is never
-    ///         reported as an issue and never swallowed). Everything else is as in
-    ///         <see cref="Extract(PdfPage, PdfTextExtractionOptions)"/>. Tokens are thread-safe; the extraction itself
+    ///         reported as an issue and never swallowed). Tokens are thread-safe; the extraction itself
     ///         uses one extractor and interpreter per call, so concurrent calls for different pages are safe as far as
     ///         the document allows concurrent reading.
     ///     </para>
@@ -379,16 +315,9 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="cancellationToken">The token that cancels the extraction.</param>
     /// <returns>The letters and the plain text of the page.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
-    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative.
-    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)
+    public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null, CancellationToken cancellationToken = default)
     {
         // The optional content context of the options is the interpreter's, so hidden layers are recognized; the
         // annotation pass (when the options select annotations) reuses the interpreter, so fonts are shared
@@ -413,7 +342,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
 
         // The unmapped-glyph summaries are built here, one per font, so that every snapshot is consistent with the
         // letters it holds; they count against the issue budget like the other issues
-        var issues = new List<PdfExtractionIssue>(_issues);
+        var issues = new List<PdfIssue>(_issues);
         var budgeted = _budgetedIssues;
         var dropped = _issuesDropped;
         AddGlyphSummaries(issues, ref budgeted, ref dropped);
@@ -459,7 +388,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             new PdfPageText.GlyphTallies(
                 _unmappedCount,
                 hiddenCount,
-                new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(reasonCounts)),
+                new ReadOnlyDictionary<PdfHiddenReasons, int>(new Dictionary<PdfHiddenReasons, int>(reasonCounts)),
                 _privateUseCount),
             [.. _annotationTexts],
             _page.DisplayTransform);
@@ -472,7 +401,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="issues">The issues, appended to.</param>
     /// <param name="budgeted">The number of issues that count against the budget so far; updated.</param>
     /// <param name="dropped">Whether an issue was dropped for want of budget; set when one is.</param>
-    private void AddGlyphSummaries(List<PdfExtractionIssue> issues, ref int budgeted, ref bool dropped)
+    private void AddGlyphSummaries(List<PdfIssue> issues, ref int budgeted, ref bool dropped)
     {
         // Unmapped glyphs first, then private use glyphs, each font in the order it first showed one
         var summaries = _unmapped
@@ -524,7 +453,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
 
         if (ExtractionIssueMapper.FromContent(issue, _page.Index) is { } mapped)
         {
-            AddIssue(TagWithAnnotation(mapped), always: mapped.Kind == PdfExtractionIssueKind.LimitReached);
+            AddIssue(TagWithAnnotation(mapped), always: mapped.Kind == PdfIssueKind.LimitReached);
         }
     }
 
@@ -535,7 +464,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="always">
     ///     Whether the issue is kept even when the budget is spent: limit issues explain an incomplete result.
     /// </param>
-    private void AddIssue(PdfExtractionIssue issue, bool always)
+    private void AddIssue(PdfIssue issue, bool always)
     {
         if (always)
         {
@@ -571,14 +500,14 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         }
 
         _lastCheckedFont = font;
-        if (font.Warnings.Count == 0 || !_reportedFonts.Add(font))
+        if (font.Issues.Count == 0 || !_reportedFonts.Add(font))
         {
             return;
         }
 
-        foreach (var warning in font.Warnings)
+        foreach (var issue in font.Issues)
         {
-            AddIssue(ExtractionIssueMapper.FromFontWarning(font, resourceName, warning, _page.Index, location), always: false);
+            AddIssue(ExtractionIssueMapper.FromFontIssue(font, resourceName, issue, _page.Index, location), always: false);
         }
     }
 
@@ -757,7 +686,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         var letter = new PdfLetter
         {
             Text = e.Unicode,
-            Code = e.Code,
+            CharacterCode = e.CharacterCode,
             Cid = e.Cid,
             GlyphId = e.GlyphId,
             GlyphName = e.GlyphName,
@@ -813,11 +742,11 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <summary>
     ///     Tallies a glyph when it is hidden and decides whether hidden text is excluded.
     /// </summary>
-    /// <param name="hidden">The reasons the glyph is hidden; <see cref="PdfHiddenReason.None"/> when it is not.</param>
+    /// <param name="hidden">The reasons the glyph is hidden; <see cref="PdfHiddenReasons.None"/> when it is not.</param>
     /// <returns><see langword="true"/> when the glyph is hidden and hidden text is excluded.</returns>
-    private bool IsExcludedAsHidden(PdfHiddenReason hidden)
+    private bool IsExcludedAsHidden(PdfHiddenReasons hidden)
     {
-        if (hidden == PdfHiddenReason.None)
+        if (hidden == PdfHiddenReasons.None)
         {
             return false;
         }
@@ -854,8 +783,8 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <summary>
     ///     Counts a hidden glyph, in total and once for each reason that applies.
     /// </summary>
-    /// <param name="reasons">The reasons the glyph is hidden; not <see cref="PdfHiddenReason.None"/>.</param>
-    private void TallyHidden(PdfHiddenReason reasons)
+    /// <param name="reasons">The reasons the glyph is hidden; not <see cref="PdfHiddenReasons.None"/>.</param>
+    private void TallyHidden(PdfHiddenReasons reasons)
     {
         _hiddenCount++;
         foreach (var reason in SingleReasons.Where(reason => (reasons & reason) != 0))
@@ -976,7 +905,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             // The first time the text limit cuts the page short, say which limit it was (always kept: it explains
             // the truncation)
             AddIssue(
-                ExtractionIssueMapper.CreateLimitReached(
+                IssueFactory.CreateLimitReached(
                     $"The text of the page exceeds the limit of {_options.MaxTextLength} UTF-16 code units (MaxTextLength); the rest of the page is not extracted.",
                     nameof(PdfTextExtractionOptions.MaxTextLength),
                     _options.MaxTextLength,

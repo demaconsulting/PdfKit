@@ -105,10 +105,10 @@ public sealed partial class PdfContentInterpreter
             var pathEvent = new PdfPathEvent
             {
                 Path = path,
-                Fill = fill,
+                IsFilled = fill,
                 FillRule = rule,
-                Stroke = stroke,
-                Close = close,
+                IsStroked = stroke,
+                IsClosed = close,
                 Location = CurrentLocation,
                 State = _state,
                 MarkedContent = frame.MarkedContent,

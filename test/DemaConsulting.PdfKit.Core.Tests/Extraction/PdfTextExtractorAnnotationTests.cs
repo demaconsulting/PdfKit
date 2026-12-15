@@ -6,8 +6,8 @@ namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 /// <summary>
 ///     Unit tests of the annotation text behavior of the PdfTextExtractor unit:
 ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/>, <see cref="PdfLetter.SourceAnnotation"/>,
-///     <see cref="PdfPageText.AnnotationTexts"/>, <see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>,
-///     <see cref="PdfTextExtractor.AddAnnotationAppearances"/>, and the <see cref="PdfExtractionIssueKind.AnnotationAppearance"/>
+///     <see cref="PdfPageText.AnnotationTexts"/>, <see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>,
+///     <see cref="PdfTextExtractor.AddAnnotationAppearances"/>, and the <see cref="PdfIssueKind.AnnotationAppearance"/>
 ///     issue.
 /// </summary>
 /// <remarks>
@@ -97,7 +97,7 @@ public class PdfTextExtractorAnnotationTests
         // Assert: one entry, with the field, the rectangles, and the source
         var entry = Assert.Single(text.AnnotationTexts);
         Assert.Equal(("Hello", "name", 0, PdfAnnotationTextSource.Appearance), (entry.Text, entry.FieldName, entry.AnnotationIndex, entry.Source));
-        Assert.Same(document.Form!.FindField("name"), entry.Field);
+        Assert.Same(document.Form.FindField("name"), entry.Field);
         Assert.Equal(new PdfRectangle(100, 600, 200, 612), entry.Rectangle);
         Assert.Equal(180, entry.DisplayRectangle.Y);
         Assert.Contains("name: Hello", entry.ToString());
@@ -348,8 +348,8 @@ public class PdfTextExtractorAnnotationTests
 
         // Assert: one summary of information severity with the counts
         var issue = Assert.Single(text.Issues);
-        Assert.Equal(PdfExtractionIssueKind.AnnotationAppearance, issue.Kind);
-        Assert.Equal(PdfExtractionIssueSeverity.Information, issue.Severity);
+        Assert.Equal(PdfIssueKind.AnnotationAppearance, issue.Kind);
+        Assert.Equal(PdfIssueSeverity.Information, issue.Severity);
         Assert.Equal(3, issue.Count);
         Assert.Equal(0, issue.PageIndex);
         Assert.Equal(("2", "0", "1"), (issue.Context["hidden"], issue.Context["optionalContentOff"], issue.Context["noAppearance"]));
@@ -382,7 +382,7 @@ public class PdfTextExtractorAnnotationTests
         Assert.Equal(4, withHidden.Letters.Count(letter => letter.IsHidden));
         Assert.Equal("new", withoutHidden.Text);
         Assert.Equal("new", Assert.Single(withoutHidden.AnnotationTexts).Text);
-        Assert.Equal(4, withoutHidden.HiddenGlyphCount);
+        Assert.Equal(4, withoutHidden.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
@@ -524,7 +524,7 @@ public class PdfTextExtractorAnnotationTests
         // Assert: the text stops inside the annotation's text, and the limit is named
         Assert.True(text.IsTruncated);
         Assert.Equal("Page\nHe", text.Text);
-        var issue = Assert.Single(text.Issues, item => item.Kind == PdfExtractionIssueKind.LimitReached);
+        var issue = Assert.Single(text.Issues, item => item.Kind == PdfIssueKind.LimitReached);
         Assert.Equal((nameof(PdfTextExtractionOptions.MaxTextLength), 7L), (issue.LimitName, issue.LimitValue));
     }
 
@@ -552,9 +552,9 @@ public class PdfTextExtractorAnnotationTests
         var text = PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken);
 
         // Assert: two defects, then the issue limit; the summary was dropped
-        Assert.Equal(2, text.Issues.Count(issue => issue.Kind == PdfExtractionIssueKind.AnnotationAppearance));
-        Assert.Contains(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.IssueLimitReached);
-        Assert.All(text.Issues.Where(issue => issue.Kind == PdfExtractionIssueKind.AnnotationAppearance), issue => Assert.Contains("no area", issue.Message));
+        Assert.Equal(2, text.Issues.Count(issue => issue.Kind == PdfIssueKind.AnnotationAppearance));
+        Assert.Contains(text.Issues, issue => issue.Kind == PdfIssueKind.IssueLimitReached);
+        Assert.All(text.Issues.Where(issue => issue.Kind == PdfIssueKind.AnnotationAppearance), issue => Assert.Contains("no area", issue.Message));
     }
 
     /// <summary>
@@ -573,7 +573,7 @@ public class PdfTextExtractorAnnotationTests
 
         // Assert: truncated, with the limit named
         Assert.True(text.IsTruncated);
-        var issue = Assert.Single(text.Issues, item => item.Kind == PdfExtractionIssueKind.LimitReached);
+        var issue = Assert.Single(text.Issues, item => item.Kind == PdfIssueKind.LimitReached);
         Assert.Equal(("MaxAnnotations", (long)PdfTextExtractor.MaxAnnotations), (issue.LimitName, issue.LimitValue));
     }
 
@@ -601,7 +601,7 @@ public class PdfTextExtractorAnnotationTests
 
         // Assert: the text is read, and the recursion is an issue that names the annotation
         Assert.Equal("Hi", text.Text);
-        var issue = Assert.Single(text.Issues, item => item.Kind == PdfExtractionIssueKind.RecursiveContent);
+        var issue = Assert.Single(text.Issues, item => item.Kind == PdfIssueKind.RecursiveContent);
         Assert.Equal("0", issue.Context["annotationIndex"]);
         Assert.Equal(new PdfObjectId(10, 0), issue.ObjectId);
     }
@@ -628,10 +628,10 @@ public class PdfTextExtractorAnnotationTests
 
         // Assert: the good one is read; the broken one is a warning naming its annotation, and counted in the summary
         Assert.Equal("Good", text.Text);
-        var defect = Assert.Single(text.Issues, item => item.Severity == PdfExtractionIssueSeverity.Warning);
-        Assert.Equal((PdfExtractionIssueKind.AnnotationAppearance, new PdfObjectId(10, 0), "0"), (defect.Kind, defect.ObjectId, defect.Context["annotationIndex"]));
+        var defect = Assert.Single(text.Issues, item => item.Severity == PdfIssueSeverity.Warning);
+        Assert.Equal((PdfIssueKind.AnnotationAppearance, new PdfObjectId(10, 0), "0"), (defect.Kind, defect.ObjectId, defect.Context["annotationIndex"]));
         Assert.Contains("/BBox", defect.Message);
-        Assert.Equal(1, Assert.Single(text.Issues, item => item.Severity == PdfExtractionIssueSeverity.Information).Count);
+        Assert.Equal(1, Assert.Single(text.Issues, item => item.Severity == PdfIssueSeverity.Information).Count);
     }
 
     /// <summary>
@@ -653,7 +653,7 @@ public class PdfTextExtractorAnnotationTests
         var text = PdfTextExtractor.Extract(document.Pages[0], Kinds(PdfAnnotationAppearanceKinds.Stamps), TestContext.Current.CancellationToken);
 
         // Assert: the missing resource is an issue of the annotation
-        var issue = Assert.Single(text.Issues, item => item.Kind == PdfExtractionIssueKind.MissingResource);
+        var issue = Assert.Single(text.Issues, item => item.Kind == PdfIssueKind.MissingResource);
         Assert.Equal("0", issue.Context["annotationIndex"]);
         Assert.Equal(new PdfObjectId(10, 0), issue.ObjectId);
     }
@@ -665,14 +665,8 @@ public class PdfTextExtractorAnnotationTests
     [Fact]
     public void PdfTextExtractor_AnnotationAppearances_UndefinedKindBits_ThrowsArgumentOutOfRange()
     {
-        // Arrange: a page and options with a flag outside the defined ones
-        using var document = OpenKinds(PageContent);
-        var options = new PdfTextExtractionOptions { AnnotationAppearances = (PdfAnnotationAppearanceKinds)32 };
-
-        // Act / Assert: refused
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(document.Pages[0], options));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfTextExtractor.ExtractAnnotationAppearances(document.Pages[0], options, TestContext.Current.CancellationToken));
+        // Act / Assert: refused when a flag outside the defined ones is set
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractionOptions { AnnotationAppearances = (PdfAnnotationAppearanceKinds)32 });
     }
 
     /// <summary>

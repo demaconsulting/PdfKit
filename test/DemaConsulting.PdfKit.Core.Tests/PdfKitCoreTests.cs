@@ -339,7 +339,7 @@ public partial class PdfKitCoreTests
         var page = Assert.Single(document.Pages);
 
         // Assert: the compressed page dictionary
-        Assert.Equal(PdfName.Page, page.Dictionary[PdfName.Type]);
+        Assert.Equal(PdfNames.Page, page.Dictionary[PdfNames.Type]);
         Assert.Equal(new PdfObjectId(3, 0), page.ObjectId);
     }
 
@@ -427,7 +427,7 @@ public partial class PdfKitCoreTests
         Assert.True(document.IsRepaired);
         Assert.False(document.IsEncrypted);
         Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
-        Assert.Contains(issues, issue => issue.Kind == PdfExtractionIssueKind.ConflictingTrailers);
+        Assert.Contains(issues, issue => issue.Kind == PdfIssueKind.ConflictingTrailers);
     }
 
     /// <summary>
@@ -465,7 +465,7 @@ public partial class PdfKitCoreTests
         Assert.True(document.IsRepaired);
         Assert.False(document.IsEncrypted);
         Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
-        Assert.Contains(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.ConflictingTrailers);
+        Assert.Contains(document.Issues, issue => issue.Kind == PdfIssueKind.ConflictingTrailers);
     }
 
     /// <summary>
@@ -497,7 +497,7 @@ public partial class PdfKitCoreTests
         Assert.True(document.IsRepaired);
         Assert.Equal(1, document.PageCount);
         Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
-        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.ReplacedObject);
+        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfIssueKind.ReplacedObject);
     }
 
     /// <summary>
@@ -527,7 +527,7 @@ public partial class PdfKitCoreTests
         // Assert: the content is intact
         Assert.Equal(1, document.PageCount);
         Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
-        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.ReplacedObject);
+        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfIssueKind.ReplacedObject);
     }
 
     /// <summary>
@@ -1049,10 +1049,10 @@ public partial class PdfKitCoreTests
         var danglingIssues = dangling.ValidatePages();
 
         // Assert: the cycle is reported; the dangling entry only after validation, naming its page and object
-        Assert.Contains(cyclicIssues, issue => issue.Kind == PdfExtractionIssueKind.PageTreeCycle);
+        Assert.Contains(cyclicIssues, issue => issue.Kind == PdfIssueKind.PageTreeCycle);
         Assert.Empty(danglingBefore);
         var invalid = Assert.Single(danglingIssues);
-        Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, invalid.Kind);
+        Assert.Equal(PdfIssueKind.InvalidPageContents, invalid.Kind);
         Assert.Equal(0, invalid.PageIndex);
         Assert.Equal(new PdfObjectId(9, 0), invalid.ObjectId);
         Assert.Equal(2.0, dangling.Pages[0].UserUnit);
@@ -1264,7 +1264,7 @@ public partial class PdfKitCoreTests
         // Arrange: a fixture with an added object, a replaced content stream, and a nested edit
         using var document = PdfDocument.Open(FixtureLoader.Load("content-stream-lzw.pdf"));
         var page = document.Pages[0];
-        var contentReference = Assert.IsType<PdfReference>(page.Dictionary[PdfName.Contents]);
+        var contentReference = Assert.IsType<PdfReference>(page.Dictionary[PdfNames.Contents]);
         document.SetObject(contentReference.Id, PdfStream.Create("1 0 0 rg 0 0 10 10 re f"u8));
         page.Dictionary["ExtraNote"] = document.AddObject(new PdfDictionary { ["Kind"] = new PdfName("Note") });
 
@@ -1432,10 +1432,10 @@ public partial class PdfKitCoreTests
         var content = Encoding.ASCII.GetBytes("q 1 0 0 1 72 72 cm 0 0 100 100 re S Q");
         PdfName[][] choices =
         [
-            [PdfName.FlateDecode],
-            [PdfName.ASCIIHexDecode],
-            [PdfName.ASCII85Decode],
-            [PdfName.ASCII85Decode, PdfName.FlateDecode],
+            [PdfNames.FlateDecode],
+            [PdfNames.ASCIIHexDecode],
+            [PdfNames.ASCII85Decode],
+            [PdfNames.ASCII85Decode, PdfNames.FlateDecode],
         ];
         foreach (var filters in choices)
         {
@@ -1481,9 +1481,9 @@ public partial class PdfKitCoreTests
             new[] { new PdfRectangle(0, 0, 100, 100), PdfPageSize.A4, PdfPageSize.Letter },
             saved.Pages.Select(page => page.MediaBox));
         Assert.Equal([180, 0, 0], saved.Pages.Select(page => page.Rotation));
-        var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])!;
-        Assert.Single(root.Get<PdfArray>(PdfName.Kids)!);
-        Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
+        var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfNames.Pages])!;
+        Assert.Single(root.Get<PdfArray>(PdfNames.Kids)!);
+        Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfNames.Count]).Value);
     }
 
     /// <summary>
@@ -1553,7 +1553,7 @@ public partial class PdfKitCoreTests
 
         // Act: append the fixture, import the second shared page first and the first one later, and save
         merged.AppendDocument(mixed);
-        merged.ImportPages(fonts, [1], 0);
+        merged.ImportPages(fonts, [1], new PdfImportOptions { InsertIndex = 0 });
         merged.ImportPages(fonts, [0]);
         using var saved = PdfDocument.Open(merged.ToArray());
 
@@ -1806,7 +1806,7 @@ public partial class PdfKitCoreTests
         var page = document.AddPage(PdfPageSize.Letter);
 
         // Act: create the images, draw them, then save and reopen
-        var images = files.Select(PdfImage.FromPng).ToArray();
+        var images = files.Select(file => PdfImage.FromPng(file)).ToArray();
         page.BeginContent()
             .DrawImage(images[0], 72, 500, 90, 70)
             .DrawImage(images[1], 200, 500, 90, 70)
@@ -1884,6 +1884,114 @@ public partial class PdfKitCoreTests
         Assert.Equal((4, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(fallback));
         Assert.True(fallback.HasAlpha);
     }
+
+    /// <summary>
+    ///     Proves that JP2 files and raw JPEG 2000 codestreams become images that report their size, depth, and color
+    ///     space, with the alpha channel a channel definition declares, and that a layout that cannot be described is
+    ///     unsupported.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Jpeg2000Images_Jp2AndCodestream_ReportHeaderAndAlpha()
+    {
+        // Arrange: a gray JP2 file, an RGB JP2 file with alpha, a CMYK codestream, and a codestream of two components
+        var gray = TestJpeg2000Builder.Jp2(640, 480, 1, 17);
+        var rgba = TestJpeg2000Builder.Jp2(320, 200, 4, channels: [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0)]);
+        var cmyk = TestJpeg2000Builder.Codestream(100, 50, 4, 10);
+
+        // Act: create the images, one from a stream
+        var grayImage = PdfImage.FromJpeg2000(gray);
+        using var rgbaStream = new MemoryStream(rgba);
+        var rgbaImage = PdfImage.FromJpeg2000(rgbaStream);
+        var cmykImage = PdfImage.FromJpeg2000(cmyk);
+
+        // Assert: the size, depth, color space, and alpha of each
+        Assert.Equal((640, 480, 8, PdfImageColorSpace.DeviceGray), Describe(grayImage));
+        Assert.Equal((320, 200, 8, PdfImageColorSpace.DeviceRgb), Describe(rgbaImage));
+        Assert.Equal((100, 50, 10, PdfImageColorSpace.DeviceCmyk), Describe(cmykImage));
+        Assert.Equal([false, true, false], [grayImage.HasAlpha, rgbaImage.HasAlpha, cmykImage.HasAlpha]);
+        var error = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromJpeg2000(TestJpeg2000Builder.Codestream(8, 8, 2)));
+        Assert.Equal(PdfErrorCodes.ImageJpeg2000Unsupported, error.Code);
+    }
+
+    /// <summary>
+    ///     Proves that CCITT Group 3 and Group 4 TIFF files become bilevel images whose strips are embedded unchanged,
+    ///     that other TIFF compressions are unsupported with the TIFF code, and that the images are written to and read
+    ///     back from a saved document with their decode parameters.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_TiffImages_CcittGroup3And4_EmbedStripsWithDecodeParameters()
+    {
+        // Arrange: a Group 4 file (big-endian), a Group 3 file with fill bits, and a PackBits file
+        byte[] g4Strip = [0x26, 0xA0, 0x3F, 0x00, 0x10, 0x01];
+        byte[] g3Strip = [0x00, 0x18, 0xAA, 0x55];
+        var g4 = TestTiffBuilder.Ccitt(200, 100, 4, [g4Strip], littleEndian: false);
+        var g3 = TestTiffBuilder.Ccitt(64, 8, 3, [g3Strip], t4Options: 4);
+        using var document = PdfDocument.Create();
+
+        // Act: create the images, draw them, then save and reopen
+        var images = new[] { PdfImage.FromTiff(g4), PdfImage.FromTiff(g3) };
+        document.AddPage(PdfPageSize.Letter).BeginContent()
+            .DrawImage(images[0], 72, 500, 100, 50)
+            .DrawImage(images[1], 200, 500, 64, 8)
+            .Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+        var found = PdfImageExtractor.Extract(saved.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: bilevel gray images over the unchanged strips, with the parameters of the tags
+        Assert.Equal((200, 100, 1, PdfImageColorSpace.DeviceGray), Describe(images[0]));
+        Assert.Equal(g4Strip, found[0].EncodedData.ToArray());
+        Assert.Equal(g3Strip, found[1].EncodedData.ToArray());
+        Assert.Equal(["CCITTFaxDecode"], found[0].Filters.Select(filter => filter.Value));
+        var group4 = Assert.IsType<PdfDictionary>(found[0].DecodeParms);
+        Assert.Equal(-1, Assert.IsType<PdfInteger>(group4["K"]).Value);
+        Assert.Equal(200, Assert.IsType<PdfInteger>(group4["Columns"]).Value);
+        var group3 = Assert.IsType<PdfDictionary>(found[1].DecodeParms);
+        Assert.Equal(PdfBoolean.True, group3["EncodedByteAlign"]);
+
+        // Assert: other compressions are unsupported with the TIFF code
+        var error = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromTiff(TestTiffBuilder.Ccitt(8, 8, 32773, [[1, 2, 3]])));
+        Assert.Equal(PdfErrorCodes.ImageTiffUnsupported, error.Code);
+    }
+
+    /// <summary>
+    ///     Proves that the images of a built document that need no decoding (PNG, JPEG, JPEG 2000, and CCITT TIFF
+    ///     images) are exported as files with their compressed data unchanged, and that an image that needs decoding is
+    ///     refused with its reason code.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ExportImages_EmbeddedImages_FilesWithUnchangedData()
+    {
+        // Arrange: one image of each kind and a pixel image, saved and reopened
+        var png = TestPngWriter.Write(6, 4, 2, 8, TestPngWriter.CreatePattern(6, 4, 3, 8), imageDataChunks: 2);
+        var jpeg = TestJpegBuilder.Create(8, 8, 3);
+        var jp2 = TestJpeg2000Builder.Jp2(16, 16, 3);
+        byte[] strip = [0x26, 0xA0, 0x3F, 0x00, 0x10, 0x01];
+        var tiff = TestTiffBuilder.Ccitt(64, 32, 4, [strip]);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .DrawImage(PdfImage.FromPng(png), 10, 10, 60, 40)
+            .DrawImage(PdfImage.FromJpeg(jpeg), 100, 10, 40, 40)
+            .DrawImage(PdfImage.FromJpeg2000(jp2), 200, 10, 40, 40)
+            .DrawImage(PdfImage.FromTiff(tiff), 300, 10, 64, 32)
+            .DrawImage(PdfImage.FromPixels([1, 2, 3], 1, 1, PdfPixelFormat.Rgb24), 400, 10, 10, 10)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: export every image of the page
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var results = images.Select(image => (Ok: image.TryExportFile(out var file, out var reason), File: file, Reason: reason)).ToArray();
+
+        // Assert: the file types, and the compressed data inside each unchanged
+        Assert.Equal([".png", ".jpg", ".jp2", ".tif"], results.Take(4).Select(result => result.File!.Extension));
+        Assert.Equal(TestPngWriter.ReadImageData(png), TestPngWriter.ReadImageData(results[0].File!.Data.ToArray()));
+        Assert.Equal(jpeg, results[1].File!.Data.ToArray());
+        Assert.Equal(jp2, results[2].File!.Data.ToArray());
+        Assert.Equal(strip, new TestTiffReader(results[3].File!.Data.ToArray()).GetStrips());
+
+        // Assert: the pixel image needs a decoder
+        Assert.Equal((false, PdfErrorCodes.ExportNeedsDecode), (results[4].Ok, results[4].Reason));
+    }
+
     /// <summary>
     ///     Proves that raw gray, RGB, and RGBA pixel buffers, and gray or RGB buffers with a separate alpha buffer,
     ///     become 8-bit images, with alpha only where a pixel is not opaque.
@@ -2155,7 +2263,7 @@ public partial class PdfKitCoreTests
         var page = document.AddPage(PdfPageSize.A5);
         var form = document.CreateFormXObject(
             new PdfRectangle(0, 0, 100, 100),
-            group: new PdfTransparencyGroup { ColorSpace = PdfColorSpace.DeviceRgb, Isolated = true });
+            group: new PdfTransparencyGroup { ColorSpace = PdfDeviceColorSpace.DeviceRgb, IsIsolated = true });
         form.BeginContent().SetFillColor(PdfColor.FromRgb(0, 1, 0)).Circle(50, 50, 50).Fill().Finish();
 
         // Act: draw with a translucent multiply state, then the group form, and save
@@ -2356,7 +2464,7 @@ public partial class PdfKitCoreTests
     /// <param name="document">The document.</param>
     /// <returns>The permanent and changing parts.</returns>
     private static string[] IdOf(PdfDocument document) =>
-        [.. document.Trailer.Get<PdfArray>(PdfName.ID)!.Select(item => Convert.ToHexString(((PdfString)item).Bytes.Span))];
+        [.. document.Trailer.Get<PdfArray>(PdfNames.ID)!.Select(item => Convert.ToHexString(((PdfString)item).Bytes.Span))];
 
     /// <summary>
     ///     Adds a page with the given media box and unencoded content to a document, through the object model.
@@ -2375,19 +2483,19 @@ public partial class PdfKitCoreTests
     /// <param name="content">The content stream.</param>
     private static void AddManualPage(PdfDocument document, PdfRectangle mediaBox, PdfStream content)
     {
-        var rootReference = Assert.IsType<PdfReference>(document.Catalog[PdfName.Pages]);
+        var rootReference = Assert.IsType<PdfReference>(document.Catalog[PdfNames.Pages]);
         var root = Assert.IsType<PdfDictionary>(document.GetObject(rootReference.Id));
         var page = new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.Parent] = rootReference,
-            [PdfName.MediaBox] = new PdfArray([new PdfReal(mediaBox.Left), new PdfReal(mediaBox.Bottom), new PdfReal(mediaBox.Right), new PdfReal(mediaBox.Top)]),
-            [PdfName.Resources] = new PdfDictionary(),
-            [PdfName.Contents] = document.AddObject(content),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.Parent] = rootReference,
+            [PdfNames.MediaBox] = new PdfArray([new PdfReal(mediaBox.Left), new PdfReal(mediaBox.Bottom), new PdfReal(mediaBox.Right), new PdfReal(mediaBox.Top)]),
+            [PdfNames.Resources] = new PdfDictionary(),
+            [PdfNames.Contents] = document.AddObject(content),
         };
-        var kids = root.Get<PdfArray>(PdfName.Kids)!;
+        var kids = root.Get<PdfArray>(PdfNames.Kids)!;
         kids.Add(document.AddObject(page));
-        root[PdfName.Count] = new PdfInteger(kids.Count);
+        root[PdfNames.Count] = new PdfInteger(kids.Count);
     }
 
     /// <summary>

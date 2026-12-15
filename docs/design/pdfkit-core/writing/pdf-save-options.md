@@ -16,7 +16,8 @@ also declares the `PdfSaveMode` and `PdfCrossReferenceFormat` enumerations.
 
 **PdfCrossReferenceFormat**: `Table` (a classic table) or `Stream` (a cross-reference stream, PDF 1.5).
 
-**PdfSaveOptions** (sealed class with `init`-only properties; immutable once initialized):
+**PdfSaveOptions** (sealed record with `init`-only properties and a shared `Default`; immutable once initialized; each
+property is validated when it is set):
 
 - **Mode**: `PdfSaveMode`, default `Full`.
 - **CrossReferenceFormat**: `PdfCrossReferenceFormat`, default `Table`; full saves only.
@@ -33,10 +34,11 @@ The defaults produce a file every reader understands, at a reasonable size, and 
 
 **Validate()** (internal): called by both save operations before writing.
 
-- *Algorithm*: refuse an undefined `Mode` or `CrossReferenceFormat`; a null `TrackedObjects` or one holding null;
-  `UseObjectStreams` without `Stream`; and, for `Incremental`, any full-save choice changed from its default
-  (`Stream`, `UseObjectStreams`, or `RemoveEncryption`), because an update follows the original file and those
-  choices would be silently ignored.
+- *Algorithm*: refuse (the `init` accessors already refuse an undefined `Mode` or `CrossReferenceFormat`, and a null
+  `TrackedObjects` or one holding null, with `ArgumentOutOfRangeException`, `ArgumentNullException`, or
+  `ArgumentException`) `UseObjectStreams` without `Stream`; and, for `Incremental`, any full-save choice changed from
+  its default (`Stream`, `UseObjectStreams`, or `RemoveEncryption`), because an update follows the original file and
+  those choices would be silently ignored.
 - *Postconditions*: returns normally for a valid combination; the options are not changed.
 
 #### Error Handling

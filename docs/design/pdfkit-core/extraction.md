@@ -13,15 +13,19 @@ or off-page content), because text extracted from such content can mislead whoev
 extractor also reads the text of annotations from their appearance streams.
 
 The subsystem lives in the `Extraction/` source folder; every type is public and in the root namespace
-`DemaConsulting.PdfKit`. It contains two units:
+`DemaConsulting.PdfKit`. It contains three units:
 
 - **PdfTextExtractor** — the text extraction device (`PdfTextExtractor`), its letters (`PdfLetter`), its result
   (`PdfPageText`), its options (`PdfTextExtractionOptions`), and the diagnostics types both extractors share
-  (`PdfExtractionIssue` with `PdfExtractionIssueKind` and `PdfExtractionIssueSeverity`, and the internal
-  `ExtractionIssueMapper`), and the hidden content types (`PdfHiddenReason`, `PdfHiddenTextHandling`, and the internal
+  (`PdfIssue` with `PdfIssueKind` and `PdfIssueSeverity`, in the `Foundation` folder; the internal
+  `ExtractionIssueMapper`), the glyph counts (`PdfTextStatistics`), and the hidden content types (`PdfHiddenReasons`,
+  `PdfHiddenTextHandling`, and the internal
   `ExtractionVisibility`, which the image extractor shares).
 - **PdfImageExtractor** — the image listing device (`PdfImageExtractor`), its page images (`PdfPageImage` with
   `PdfPageImageSource`), and its options (`PdfImageExtractionOptions`).
+- **ImageFileExporter** — `PdfPageImage.TryExportFile` and its result `PdfExportedImage`: a complete JPEG, JPEG 2000,
+  PNG, or TIFF file made from an image whose compressed data needs no decoding, or a stable `export.*` reason code
+  (the internal `ImageFileExporter` decides and assembles through the Images subsystem's `ImageContainerMap`).
 
 **Coordinate spaces.** Every position is given in page space, the page's default user space (y upward, crop box and
 rotation not applied, the space the interpreter reports when a page runs with the identity transformation), and the
@@ -45,30 +49,31 @@ structure tree is not applied (marked-content `/ActualText` is).
 - *Contract*: `Extract(PdfPage, PdfTextExtractionOptions?)` returns a `PdfPageText`; the constructor
   `PdfTextExtractor(PdfPage, PdfTextExtractionOptions?)` and `GetResult()` let a caller run the page itself.
   `Extract(PdfPage, PdfTextExtractionOptions?, CancellationToken)` honors a cancellation token. `PdfPageText` has
-  `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues` (read-only list of `PdfExtractionIssue`),
-  and `UnmappedGlyphCount`. `PdfLetter` is an immutable record of the letter's text, codes, font, sizes, geometry,
-  rendering mode, colors, marked content, replacement text, and location, with `HasUnicode`. `PdfTextExtractionOptions`
-  has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength`
-  (16,000,000), `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default, `Mark`, `Exclude`),
-  and `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has `HiddenReasons` (a
-  `PdfHiddenReason` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, `IsInHiddenOptionalContent`, and
-  `VisibleFraction`, and `PdfTextExtractionOptions.MinimumVisibleFontSize` (1 point) sets the size below which text is
-  `BelowMinimumSize`; `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`.
-  `PdfTextExtractionOptions.AnnotationAppearances` (a `PdfAnnotationAppearanceKinds` flags value, `None` by default)
-  opts in to the text of annotations: `PdfLetter` has `SourceAnnotation`, `SourceAnnotationIndex`, and
-  `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a `PdfAnnotationText` per annotation, and
-  `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass alone. Text under a region:
-  `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, a page-space rectangle, or a display-space
-  rectangle) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by default, `HalfArea`, `Any`, `Contained`).
+  `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues` (read-only list of `PdfIssue`), and
+  `Statistics` (a `PdfTextStatistics`). `PdfLetter` is an immutable record of the letter's text, codes, font, sizes,
+  geometry, rendering mode, colors, marked content, replacement text, and location, with `HasUnicode`.
+  `PdfTextExtractionOptions` has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true),
+  `MaxTextLength` (16,000,000), `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default,
+  `Mark`, `Exclude`), and `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has
+  `HiddenReasons` (a `PdfHiddenReasons` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`,
+  `IsOptionalContentHidden`, and `VisibleFraction`, and `PdfTextExtractionOptions.MinimumVisibleFontSize` (1 point) sets
+  the size below which text is `BelowMinimumSize`; `PdfTextStatistics` has `HiddenGlyphCount` and
+  `HiddenGlyphReasonCounts`. `PdfTextExtractionOptions.AnnotationAppearances` (a `PdfAnnotationAppearanceKinds` flags
+  value, `None` by default) opts in to the text of annotations: `PdfLetter` has `SourceAnnotation`,
+  `SourceAnnotationIndex`, and `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a `PdfAnnotationText` per
+  annotation, and `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass alone. Text under a region:
+  `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, or a display-space rectangle; a page-space
+  `PdfRectangle` converts implicitly to a quadrilateral) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by
+  default, `HalfArea`, `Any`, `Contained`).
 - *Constraints*: Never throws for malformed content (what can be read is extracted and what went wrong is reported in
   `Issues`); `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments,
   `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
   is cancelled. One extractor per page and run; not thread-safe (tokens are).
 
-**PdfExtractionIssue**: one problem found while extracting.
+**PdfIssue**: one problem found while extracting.
 
-- *Type*: Public sealed record with the non-exhaustive enumerations `PdfExtractionIssueKind` and
-  `PdfExtractionIssueSeverity` (`Information`, `Warning`, `Error`).
+- *Type*: Public sealed record with the non-exhaustive enumerations `PdfIssueKind` and
+  `PdfIssueSeverity` (`Information`, `Warning`, `Error`).
 - *Role*: Provider, consumed by applications and by the Structure subsystem.
 - *Contract*: `Kind`, `Severity`, and `Message`, and the optional `Code` (a stable `PdfErrorCodes` constant, derived
   from the kind unless set), `PageIndex`, `Location`, `FontResourceName`,
@@ -81,22 +86,35 @@ structure tree is not applied (marked-content `/ActualText` is).
 
 - *Type*: Public sealed class deriving from `PdfContentDevice`.
 - *Role*: Provider, consumed by applications.
-- *Contract*: `Extract(PdfPage, PdfImageExtractionOptions?)` returns a read-only list of `PdfPageImage`; the
-  constructor and `GetResult()` let a caller run the page itself, after which `Issues` holds the extraction issues of
-  the content. The overload `Extract(PdfPage, PdfImageExtractionOptions?, CancellationToken)` honors a
-  cancellation token. `PdfPageImage` gives the source, names, dictionary,
-  parameters, masks, decode array, component count, rendering intent, data, placement, bounds, location, and marked
-  content, and `Decode()`.
-  `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false) and `OptionalContent` (null, viewing). `PdfPageImage`
-  also has `HiddenReasons`, `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, `IsInHiddenOptionalContent`, and
-  `VisibleFraction` (0 to 1; the same axis-aligned approximation as `PdfLetter.VisibleFraction`, 1 for an undrawn
-  image); images are always listed, hidden or not.
+- *Contract*: `Extract(PdfPage, PdfImageExtractionOptions? = null, CancellationToken = default)` returns a read-only
+  list of `PdfPageImage`; the constructor and `GetResult()` let a caller run the page itself, after which `Issues` holds
+  the extraction issues of the content. The trailing optional `CancellationToken` is honored. `PdfPageImage` gives the
+  source, names, dictionary, parameters, masks, decode array, component count, rendering intent, data, placement,
+  bounds, location, and marked content, and `Decode()`. `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false)
+  and `OptionalContent` (null, viewing). `PdfPageImage` also has `HiddenReasons`, `IsHidden`, `IsClippedOut`,
+  `IsOutsideCropBox`, `IsOptionalContentHidden`, and `VisibleFraction` (0 to 1; the same axis-aligned approximation as
+  `PdfLetter.VisibleFraction`, 1 for an undrawn image); images are always listed, hidden or not.
 - *Constraints*: As for the text extractor; `PdfPageImage.Decode` throws `PdfFormatException` or
   `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues);
   an unusable `/Decode` array is an `ImageDefect` warning in `Issues` and `DecodeArray` is null.
 
+**PdfPageImage.TryExportFile**: the lossless export of an extracted image to a file.
+
+- *Type*: Public instance method `bool TryExportFile(out PdfExportedImage? file, out string? reason)` of `PdfPageImage`
+  (a partial class); `PdfExportedImage` is a public sealed record with `Data` (`ReadOnlyMemory<byte>`), `MediaType`,
+  and `Extension`.
+- *Role*: Provider, consumed by applications that write embedded images to files (for example DocDown).
+- *Contract*: Returns a complete JPEG, JPEG 2000, PNG, or TIFF file when the image's compressed data needs no decoding,
+  and otherwise false with the `PdfErrorCodes.Export*` constant of the reason. The container mapping is documented in
+  *ImageContainerMap* (Images subsystem) and in the user guide.
+- *Constraints*: Never throws for malformed data (`export.invalid-data`); `ObjectDisposedException` when the document is
+  disposed and a reference must be resolved. Thread safety as `PdfPageImage` (immutable; not thread-safe while the
+  document changes).
+
 **Consumed interfaces**:
 
+- `ImageContainerMap`, `JpegReader`, `PngReader`, and `RawImageEncoder` (Images subsystem), and `FilterPipeline`
+  (Filters subsystem) for the export.
 - `PdfContentInterpreter`, `PdfContentDevice`, and the events `PdfGlyphEvent`, `PdfImageEvent`,
   `PdfMarkedContentEvent`, and `PdfContentScopeEvent` with `PdfContentScope`, `PdfContentLocation`,
   `PdfMarkedContent`, `PdfGraphicsState`, and `PdfColorState` (Interpretation subsystem), and the issues they
@@ -118,29 +136,29 @@ its letters report the replacement and the span's number, and the plain text rec
 span's first extracted letter, or when the span ends if it extracted none.
 
 **Diagnostics.** Extraction never fails for malformed content, so it says what it could not do. Both extractors map the
-interpreter's content issues with one `ExtractionIssueMapper` (the table is in *PdfTextExtractor*), so the text pass
-and the image pass of a page describe a defect in the same way. The text extractor adds what only it can see: every
-warning of every font the page shows (once per font and page, also when a shared interpreter loaded the font earlier),
-one `UnmappedGlyphs` summary per font with a count and the reason from `PdfDocumentFont.GetUnmappedReason()`, and a
+interpreter's content issues with one `ExtractionIssueMapper` (the table is in *PdfTextExtractor*), so the text pass and
+the image pass of a page describe a defect in the same way. The text extractor adds what only it can see: every warning
+of every font the page shows (once per font and page, also when a shared interpreter loaded the font earlier), one
+`UnmappedGlyphs` summary per font with a count and the reason from `PdfDocumentFont.GetUnmappedReason()`, and a
 `LimitReached` issue naming `MaxTextLength` when the text limit truncates the page. The issues are bounded by
 `PdfTextExtractionOptions.MaxIssues` (1,000): when the budget is spent, further issues are dropped and one
 `IssueLimitReached` issue is added, except that `LimitReached` issues are always kept, so a truncated result
 (`IsTruncated`) always has an issue that names the limit. The image extractor is bounded by the interpreter's
 `MaxIssues` and does not report fonts or undecodable images (image data is never decoded). A letter whose font gives no
-text has `Text` null (`HasUnicode` false) and counts in `UnmappedGlyphCount`, unless an applied `/ActualText` supplies
-the text; a glyph mapped to an empty string is known to be no text and is not unmapped.
+text has `Text` null (`HasUnicode` false) and counts in `Statistics.UnmappedGlyphCount`, unless an applied `/ActualText`
+supplies the text; a glyph mapped to an empty string is known to be no text and is not unmapped.
 
 **Text quality.** A glyph whose text is a private use character (`PdfLetter.IsPrivateUse`) is as little readable as an
-unmapped glyph, so it is counted in `PdfPageText.PrivateUseCount` under the same rule (an applied `/ActualText` covers
-it) and summarized per font by an information issue of kind `PrivateUseCharacters`. Cleaning the text is opt in:
-`PdfTextExtractionOptions.ExpandLigatures` and `UnicodeNormalization` (`None`, `NFC`, `NFKC`) rewrite `PdfPageText.Text`
-with the public `PdfTextNormalizer` and leave the letters, the annotation texts, the text limit, and the default
-output unchanged.
+unmapped glyph, so it is counted in `PdfPageText.Statistics.PrivateUseCount` under the same rule (an applied
+`/ActualText` covers it) and summarized per font by an information issue of kind `PrivateUseCharacters`. Cleaning the
+text is opt in: `PdfTextExtractionOptions.ExpandLigatures` and `UnicodeNormalization` (`None`, `NFC`, `NFKC`) rewrite
+`PdfPageText.Text` with the public `PdfTextNormalizer` and leave the letters, the annotation texts, the text limit, and
+the default output unchanged.
 
 **Hidden content.** Text a reader does not see is still returned by every text extractor, which makes it an injection
 vector for programs that read the text (a language model, for example) as well as the normal home of the text layer of
 a scanned page. Each glyph and each drawn image is classified with the same rules (`ExtractionVisibility.Classify`) into
-`PdfHiddenReason` flags from the interpreter's event and the page: `InvisibleRenderMode` (rendering mode 3, or 7 for
+`PdfHiddenReasons` flags from the interpreter's event and the page: `InvisibleRenderMode` (rendering mode 3, or 7 for
 clip only), `Transparent` (alpha 0 of every channel the glyph paints: fill alpha for modes 0 and 4, stroke alpha for 1
 and 5, both for 2 and 6; images use the fill alpha), `ClippedOut` (the glyph or image box is entirely outside the clip
 bounds of its state), `OutsideCropBox` (entirely outside `PdfPage.CropBox`, compared in page space, which is the space
@@ -191,7 +209,8 @@ The `PdfTextExtractionOptions.OptionalContent` context is passed to
 the interpreter the static `Extract` methods create (a caller with its own interpreter sets it in the interpreter's
 options).
 
-The text extractor tallies each hidden glyph (`HiddenGlyphCount`, and once per reason in `HiddenGlyphReasonCounts`)
+The text extractor tallies each hidden glyph (`Statistics.HiddenGlyphCount`, and once per reason in
+`Statistics.HiddenGlyphReasonCounts`)
 after the glyphs that `IncludeInvisibleText` dropped and after the text limit truncated the page are left out, and
 applies `HiddenText`: `Include` (the default) keeps the letters and adds nothing, so that the text, letters, and issues
 are those of `0.1.0-beta.1`; `Mark` also adds one `HiddenText` warning per page that has hidden glyphs, with the number
@@ -232,7 +251,7 @@ space at a gap or a line change (see *PdfTextExtractor*); words and reading orde
 letters and letters from annotation appearances are not filtered by the page helpers (they carry their reasons and
 `SourceAnnotation`); the annotation conveniences leave the appearance letters out.
 
-**Cancellation.** The `Extract` overloads with a `CancellationToken` pass it to the interpreter, which polls it before
+**Cancellation.** The `Extract` methods pass their `CancellationToken` to the interpreter, which polls it before
 the run, at the start of every content stream, and every 64 units of work (see *PdfContentInterpreter*). A cancelled
 extraction throws `OperationCanceledException` and returns no partial result; cancellation is never an issue and never
 swallowed. A caller that runs the page with its own interpreter passes the token to `Run` itself.
@@ -268,6 +287,16 @@ inline image) and shared by every draw (references resolved, unreadable entries 
 remembered by stream and object identifier. With `IncludeUndrawnImages`, `GetResult` then
 walks the `/XObject` resources of the page and of the forms drawn (in the order first drawn, known forms tracked in a
 set so a form run costs constant time) and adds each image stream not drawn, once.
+
+**Image export.** `PdfPageImage.TryExportFile` decides from the image dictionary alone and never decodes a pixel. It
+refuses stencil masks, soft masks, and explicit masks (a file would lose them), removes ASCII filters in front of the
+one image or Flate filter, and then maps the filter to a container: `DCTDecode` to a JPEG (the stream unchanged; default
+`/Decode`, or the inversion of an Adobe CMYK JPEG, whose marker the file carries too), `JPXDecode` to a JP2 file or a
+codestream (unchanged), `FlateDecode` with a PNG predictor to a PNG (the stream is the `IDAT` payload; the palette is
+rewritten as `PLTE`, an ICC profile recompressed as `iCCP`, a color key as `tRNS`), and `CCITTFaxDecode` to a TIFF with
+one strip (unchanged). Everything else, or an image whose parameters do not match its dictionary, is a reason code the
+caller maps to a fallback decoder. The mapping table is the one of `ImageContainerMap`, shared with the import
+factories. The compressed data is never inflated, so a damaged stream is exported as damaged.
 
 ```mermaid
 flowchart LR

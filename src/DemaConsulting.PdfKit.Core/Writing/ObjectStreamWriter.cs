@@ -97,10 +97,10 @@ internal static class ObjectStreamWriter
         // Dictionary entries readers need to find the objects
         var dictionary = new PdfDictionary
         {
-            { PdfName.Type, PdfName.ObjStm },
-            { PdfName.N, new PdfInteger(objects.Count) },
-            { PdfName.First, new PdfInteger(headerBytes.Length) },
+            { PdfNames.Type, PdfNames.ObjStm },
+            { PdfNames.N, new PdfInteger(objects.Count) },
+            { PdfNames.First, new PdfInteger(headerBytes.Length) },
         };
-        return PdfStream.Create(data, compress ? [PdfName.FlateDecode] : null, dictionary);
+        return PdfStream.Create(data, compress ? [PdfNames.FlateDecode] : null, dictionary);
     }
 }

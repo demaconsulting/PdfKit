@@ -394,8 +394,8 @@ public sealed class PdfStandardFont : PdfFont
         // Build the font dictionary that names the font and, for the text fonts, its encoding
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = FontTypeName,
-            [PdfName.Subtype] = Type1Name,
+            [PdfNames.Type] = FontTypeName,
+            [PdfNames.Subtype] = Type1Name,
             [BaseFontKey] = new PdfName(BaseFontName),
         };
         if (!IsSymbolic)

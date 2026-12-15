@@ -588,7 +588,7 @@ public class FontsSubsystemTests
     /// <param name="bytes">The string bytes.</param>
     /// <returns>The text, with U+FFFD for codes without text.</returns>
     private static string DecodeText(PdfDocumentFont font, byte[] bytes) =>
-        string.Concat(font.ReadCodes(bytes).Select(code => font.GetUnicode(code.Code) ?? Rune.ReplacementChar.ToString()));
+        string.Concat(font.ReadCodes(bytes).Select(code => font.GetUnicode(code.CharacterCode) ?? Rune.ReplacementChar.ToString()));
 
     /// <summary>
     ///     Proves that the fonts the library writes are split into codes by their type: one byte for standard
@@ -740,7 +740,7 @@ public class FontsSubsystemTests
         Assert.Equal(PdfFontProgramKind.TrueType, font.Program.Kind);
         Assert.True(program.GlyphCount > 76);
         Assert.Null(font.StandardFont);
-        Assert.Empty(font.Warnings);
+        Assert.Empty(font.Issues);
     }
 
     /// <summary>
@@ -752,7 +752,7 @@ public class FontsSubsystemTests
     {
         // Arrange: a TrueType font whose ToUnicode stream is not valid Flate data
         var resolver = new TestObjectResolver();
-        var toUnicode = new PdfStream(new PdfDictionary { ["Filter"] = PdfName.FlateDecode }, new byte[] { 1, 2, 3, 4 });
+        var toUnicode = new PdfStream(new PdfDictionary { ["Filter"] = PdfNames.FlateDecode }, new byte[] { 1, 2, 3, 4 });
         var dictionary = new PdfDictionary
         {
             ["Type"] = new PdfName("Font"),
@@ -768,7 +768,7 @@ public class FontsSubsystemTests
 
         // Assert: the text still decodes through the default encoding, and the defects are described
         Assert.Equal("Hi", DecodeText(font, "Hi"u8.ToArray()));
-        Assert.NotEmpty(font.Warnings);
+        Assert.NotEmpty(font.Issues);
         Assert.Equal(0.0, font.GetWidth('H'));
     }
 
@@ -786,9 +786,9 @@ public class FontsSubsystemTests
         var cmap = Encoding.Latin1.GetBytes(
             "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange " +
             $"2 beginbfchar <41> <0058> {string.Concat(Enumerable.Repeat("0 ", 1_000_000))}<42> <0059> endbfchar endcmap end end");
-        var flate = new PdfDictionary { ["Filter"] = PdfName.FlateDecode };
+        var flate = new PdfDictionary { ["Filter"] = PdfNames.FlateDecode };
         var toUnicode = resolver.Add(1, new PdfStream(flate, TestEncoders.ZlibCompress(cmap)));
-        var program = new PdfStream(new PdfDictionary { ["Filter"] = PdfName.FlateDecode }, TestEncoders.ZlibCompress(new byte[(64 * 1024 * 1024) + 1]));
+        var program = new PdfStream(new PdfDictionary { ["Filter"] = PdfNames.FlateDecode }, TestEncoders.ZlibCompress(new byte[(64 * 1024 * 1024) + 1]));
         PdfDictionary Font() => new()
         {
             ["Type"] = new PdfName("Font"),
@@ -810,7 +810,7 @@ public class FontsSubsystemTests
 
         // Assert: the mappings around the flood are kept and the flood reported; the oversized program is not read
         Assert.Equal("XY", DecodeText(font, "AB"u8.ToArray()));
-        Assert.Contains(font.Warnings, warning => warning.StartsWith("CMap: A bfchar mapping is not", StringComparison.Ordinal));
+        Assert.Contains(font.Issues, issue => issue.Message.StartsWith("CMap: A bfchar mapping is not", StringComparison.Ordinal));
         Assert.Null(font.GetGlyphId(0x41));
         Assert.Throws<PdfFormatException>(() => font.Program!.GetData());
 
@@ -878,8 +878,8 @@ public class FontsSubsystemTests
             Assert.NotEqual(0, openSans.GetGlyphId(code));
         }
 
-        Assert.Empty(openSans.Warnings);
-        Assert.Empty(sourceSans.Warnings);
+        Assert.Empty(openSans.Issues);
+        Assert.Empty(sourceSans.Issues);
     }
 
     /// <summary>
@@ -953,14 +953,14 @@ public class FontsSubsystemTests
 
         // Act: split a string of three codes and decode each
         var codes = font.ReadCodes([0x81, 0x40, 0x81, 0x41, 0x81, 0x42]);
-        var cids = codes.Select(code => font.GetCid(code.Code)).ToArray();
-        var text = string.Concat(codes.Select(code => font.GetUnicode(code.Code)));
+        var cids = codes.Select(code => font.GetCid(code.CharacterCode)).ToArray();
+        var text = string.Concat(codes.Select(code => font.GetUnicode(code.CharacterCode)));
 
         // Assert: two-byte codes, their CIDs, and the text of those CIDs
         Assert.Equal(3, codes.Count);
         Assert.Equal([633, 634, 635], cids);
         Assert.Equal("\u4E00\u4E8C\u4E09", text);
-        Assert.Empty(font.Warnings);
+        Assert.Empty(font.Issues);
 
         // Cleanup
         PdfPredefinedCMaps.Reset();

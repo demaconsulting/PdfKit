@@ -89,13 +89,13 @@ public class PdfContentDeviceTests
         var collector = new ImageCollector();
 
         // Act: run the page into the collector, and list the same images with the extractor
-        new PdfContentInterpreter(collector).Run(document.Pages[0]);
+        new PdfContentInterpreter(collector).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var listed = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
         var first = collector.Images[0].GetImage();
 
         // Assert: the typed members of the first image and its soft mask
         Assert.Equal(5, collector.Images.Count);
-        Assert.Equal(PdfColorSpaceFamily.DeviceRgb, first.ColorSpaceInfo!.Family);
+        Assert.Equal(PdfColorSpaceFamily.DeviceRgb, first.ColorSpace!.Family);
         Assert.Equal((4, 4, 8), (first.Width, first.Height, first.BitsPerComponent));
         Assert.Equal([0.5, 0.25, 0], first.SoftMaskImage!.Matte);
         Assert.Null(first.StencilMaskImage);
@@ -104,16 +104,16 @@ public class PdfContentDeviceTests
 
         // Assert: the stencil mask, the color-key mask, and the inline image's color space from the page resources
         Assert.True(collector.Images[2].GetImage().StencilMaskImage!.IsImageMask);
-        Assert.Equal(PdfColorSpaceFamily.Indexed, collector.Images[2].GetImage().ColorSpaceInfo!.Family);
+        Assert.Equal(PdfColorSpaceFamily.Indexed, collector.Images[2].GetImage().ColorSpace!.Family);
         Assert.Equal([250, 255, 0, 5, 0, 5], collector.Images[3].GetImage().ColorKeyMask);
-        Assert.Equal(PdfColorSpaceFamily.Indexed, collector.Images[4].GetImage().ColorSpaceInfo!.Family);
+        Assert.Equal(PdfColorSpaceFamily.Indexed, collector.Images[4].GetImage().ColorSpace!.Family);
 
         // Assert: one description for every event of the same image, and the same values as the extractor lists
         Assert.Same(first, collector.Images[1].GetImage());
         for (var index = 0; index < collector.Images.Count; index++)
         {
             var image = collector.Images[index].GetImage();
-            Assert.Equal(listed[index].ColorSpaceInfo?.Family, image.ColorSpaceInfo?.Family);
+            Assert.Equal(listed[index].ColorSpace?.Family, image.ColorSpace?.Family);
             Assert.Equal(listed[index].SoftMaskImage?.Matte, image.SoftMaskImage?.Matte);
             Assert.Equal(listed[index].StencilMaskImage?.Width, image.StencilMaskImage?.Width);
             Assert.Equal(listed[index].ColorKeyMask, image.ColorKeyMask);
@@ -150,7 +150,7 @@ public class PdfContentDeviceTests
 
         // Assert: the direct entries are read, and the fraction is the visible area over the area
         Assert.Equal((2, 3, 8), (described.Width, described.Height, described.BitsPerComponent));
-        Assert.Equal(PdfColorSpaceFamily.DeviceGray, described.ColorSpaceInfo!.Family);
+        Assert.Equal(PdfColorSpaceFamily.DeviceGray, described.ColorSpace!.Family);
         Assert.Same(dictionary, described.Dictionary);
         Assert.Equal(0.5, half, 9);
         Assert.Equal(0.25, quarter, 9);
@@ -188,8 +188,8 @@ public class PdfContentDeviceTests
             device.BeginMarkedContent(in markedEvent);
             device.MarkPoint(in markedEvent);
             device.EndMarkedContent(in markedEvent);
-            device.Operation(in operationEvent);
-            device.OperationExecuted(in operationEvent);
+            device.BeforeOperation(in operationEvent);
+            device.AfterOperation(in operationEvent);
             device.ReportIssue(new PdfContentIssue(PdfContentIssueKind.UnknownOperator, "test", -1, 0));
             device.EndContent(in scopeEvent);
         });
@@ -216,8 +216,8 @@ public class PdfContentDeviceTests
         {
             State = state,
             Depth = 5,
-            Stored = true,
-            Applied = true,
+            IsStored = true,
+            IsApplied = true,
             Cause = PdfStateEventCause.FrameEnd,
             Location = location,
             MarkedContent = marked,
@@ -232,9 +232,9 @@ public class PdfContentDeviceTests
 
         // Assert: nothing happened; the event is not stored or applied by default and holds what it was given
         Assert.Null(exception);
-        Assert.False(plain.Stored || plain.Applied);
+        Assert.False(plain.IsStored || plain.IsApplied);
         Assert.Equal((0, PdfStateEventCause.Operator), (plain.Depth, plain.Cause));
-        Assert.Equal((5, true, true, PdfStateEventCause.FrameEnd, 3), (full.Depth, full.Stored, full.Applied, full.Cause, full.Location.OperationIndex));
+        Assert.Equal((5, true, true, PdfStateEventCause.FrameEnd, 3), (full.Depth, full.IsStored, full.IsApplied, full.Cause, full.Location.OperationIndex));
         Assert.Same(state, full.State);
         Assert.Same(marked, full.MarkedContent);
         Assert.Equal(0, (int)PdfStateEventCause.Operator);
@@ -248,7 +248,7 @@ public class PdfContentDeviceTests
     public void PdfContentDevice_ClipEventGlyphs_NullByDefaultHeldAsGiven()
     {
         // Arrange: a glyph list
-        var glyphs = new[] { new PdfGlyphEvent { Font = PdfDocumentFont.Fallback, State = PdfGraphicsState.Initial, Code = 65 } };
+        var glyphs = new[] { new PdfGlyphEvent { Font = PdfDocumentFont.Fallback, State = PdfGraphicsState.Initial, CharacterCode = 65 } };
 
         // Act: create a clip event without and with glyphs
         var without = new PdfClipEvent { Path = PdfPath.Empty, State = PdfGraphicsState.Initial };
@@ -308,14 +308,14 @@ public class PdfContentDeviceTests
         {
             Font = PdfDocumentFont.Fallback,
             Bytes = new byte[] { 0x00, 0x41 },
-            Code = 0x41,
+            CharacterCode = 0x41,
             RenderingMode = state.TextRenderingMode,
             Location = location,
             State = state,
             MarkedContent = marked,
         };
-        var path1 = new PdfPathEvent { Path = PdfPath.Empty, Fill = true, Location = location, State = state };
-        var path2 = new PdfPathEvent { Path = PdfPath.Empty, Fill = true, Location = location, State = state };
+        var path1 = new PdfPathEvent { Path = PdfPath.Empty, IsFilled = true, Location = location, State = state };
+        var path2 = new PdfPathEvent { Path = PdfPath.Empty, IsFilled = true, Location = location, State = state };
 
         // Assert: the payload is carried; values compare by content
         Assert.Equal(2, glyph.CodeLength);
@@ -341,7 +341,7 @@ public class PdfContentDeviceTests
             "/FirstChar 97 /LastChar 97 /Widths [500] >>");
         if (resources is not null)
         {
-            font[PdfName.Resources] = resources;
+            font[PdfNames.Resources] = resources;
         }
 
         return font;
@@ -362,7 +362,7 @@ public class PdfContentDeviceTests
         var fontResources = new PdfDictionary();
         world.AddResource(fontResources, "ColorSpace", "CS2", new PdfName("DeviceCMYK"));
         var own = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
-        own.Dictionary[PdfName.Resources] = formResources;
+        own.Dictionary[PdfNames.Resources] = formResources;
         world.AddResource("XObject", "Own", own);
         world.AddResource("XObject", "Inherit", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty));
         world.AddResource("Font", "T3Own", Type3Font(world, fontResources));
@@ -403,7 +403,7 @@ public class PdfContentDeviceTests
         var formResources = new PdfDictionary();
         world.AddResource(formResources, "ColorSpace", "CS1", new PdfName("DeviceRGB"));
         var withResources = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
-        withResources.Dictionary[PdfName.Resources] = formResources;
+        withResources.Dictionary[PdfNames.Resources] = formResources;
         var without = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
         var pageDevice = new RecordingContentDevice();
         var formDevice = new RecordingContentDevice();
@@ -488,7 +488,7 @@ public class PdfContentDeviceTests
             IsTransparencyGroup = true,
             IsIsolated = true,
             IsKnockout = true,
-            GroupColorSpace = colorSpace,
+            RawGroupColorSpace = colorSpace,
         };
         var invoking = PdfGraphicsState.Initial with { FillAlpha = 0.5 };
 
@@ -498,9 +498,9 @@ public class PdfContentDeviceTests
 
         // Assert: a plain scope is not a group and has no group entries; a group scope holds what it was given
         Assert.False(plain.IsTransparencyGroup || plain.IsIsolated || plain.IsKnockout);
-        Assert.Null(plain.GroupColorSpace);
+        Assert.Null(plain.RawGroupColorSpace);
         Assert.True(group.IsTransparencyGroup && group.IsIsolated && group.IsKnockout);
-        Assert.Same(colorSpace, group.GroupColorSpace);
+        Assert.Same(colorSpace, group.RawGroupColorSpace);
 
         // Assert: the invoking state is absent by default and held as given
         Assert.Null(withoutInvoking.InvokingState);

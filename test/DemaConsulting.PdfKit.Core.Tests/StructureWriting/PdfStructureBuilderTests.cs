@@ -45,12 +45,12 @@ public class PdfStructureBuilderTests
         // Assert: root with Type and K, mark information, the element's own entries
         var root = Root(document);
         Assert.True(builder.IsStarted);
-        Assert.Equal("StructTreeRoot", Assert.IsType<PdfName>(root[PdfName.Type]).Value);
+        Assert.Equal("StructTreeRoot", Assert.IsType<PdfName>(root[PdfNames.Type]).Value);
         Assert.Equal(element.ObjectId, Assert.IsType<PdfReference>(Assert.Single(Assert.IsType<PdfArray>(root["K"]))).Id);
         Assert.True(Assert.IsType<PdfBoolean>(Assert.IsType<PdfDictionary>(document.Catalog["MarkInfo"])["Marked"]).Value);
         Assert.Same(builder, document.StructureBuilder);
-        Assert.Equal(("StructElem", "Document"), (((PdfName)element.Dictionary[PdfName.Type]).Value, ((PdfName)element.Dictionary["S"]).Value));
-        Assert.Equal(document.Catalog["StructTreeRoot"], element.Dictionary[PdfName.P]);
+        Assert.Equal(("StructElem", "Document"), (((PdfName)element.Dictionary[PdfNames.Type]).Value, ((PdfName)element.Dictionary["S"]).Value));
+        Assert.Equal(document.Catalog["StructTreeRoot"], element.Dictionary[PdfNames.P]);
         Assert.True(element.IsOpen);
         Assert.Equal(1, builder.OpenElementCount);
     }
@@ -95,7 +95,7 @@ public class PdfStructureBuilderTests
         // Act and assert: kids in order, parents set, the open child blocks ending
         var kids = Assert.IsType<PdfArray>(table.Dictionary["K"]);
         Assert.Equal([first.ObjectId, second.ObjectId], kids.Select(kid => Assert.IsType<PdfReference>(kid).Id));
-        Assert.Equal(table.Reference, first.Dictionary[PdfName.P]);
+        Assert.Equal(table.Reference, first.Dictionary[PdfNames.P]);
         Assert.Same(table, first.Parent);
         Assert.Throws<InvalidOperationException>(table.End);
         first.End();
@@ -249,7 +249,7 @@ public class PdfStructureBuilderTests
         // Arrange: one tagged page with an identified element
         using var document = PdfDocument.Create();
         var builder = document.StructureBuilder;
-        builder.Language = "de-DE";
+        document.Language = "de-DE";
         var page = document.AddPage(PdfPageSize.A4);
         var content = page.BeginContent();
         using var element = builder.BeginElement(PdfStandardStructureType.P);
@@ -275,7 +275,7 @@ public class PdfStructureBuilderTests
         Assert.IsType<PdfReference>(root["IDTree"]);
         Assert.Equal(0L, Assert.IsType<PdfInteger>(page.Dictionary["StructParents"]).Value);
         Assert.Equal("S", Assert.IsType<PdfName>(page.Dictionary["Tabs"]).Value);
-        Assert.Equal("de-DE", builder.Language);
+        Assert.Equal("de-DE", document.Language);
         Assert.Equal("de-DE", ((PdfString)document.Catalog["Lang"]).ToText());
         Assert.True(Assert.IsType<PdfBoolean>(Assert.IsType<PdfDictionary>(document.Catalog["ViewerPreferences"])["DisplayDocTitle"]).Value);
     }
@@ -354,7 +354,7 @@ public class PdfStructureBuilderTests
     {
         // Arrange
         using var document = PdfDocument.Create();
-        var element = new PdfDictionary { [PdfName.Type] = new PdfName("StructElem"), ["S"] = new PdfName("P") };
+        var element = new PdfDictionary { [PdfNames.Type] = new PdfName("StructElem"), ["S"] = new PdfName("P") };
 
         // Act
         var reference = document.StructureBuilder.AddElementObject(element);
@@ -401,8 +401,8 @@ public class PdfStructureBuilderTests
         var builder = document.StructureBuilder;
         builder.DisplayDocumentTitle = false;
         builder.TabOrderFollowsStructure = false;
-        builder.Language = "en";
-        builder.Language = null;
+        document.Language = "en";
+        document.Language = null;
         var page = document.AddPage(PdfPageSize.A4);
         var content = page.BeginContent();
         using var element = builder.BeginElement(PdfStandardStructureType.P);
@@ -421,7 +421,7 @@ public class PdfStructureBuilderTests
         Assert.False(document.Catalog.ContainsKey("ViewerPreferences"));
         Assert.False(document.Catalog.ContainsKey("Lang"));
         Assert.False(page.Dictionary.ContainsKey("Tabs"));
-        Assert.Null(builder.Language);
+        Assert.Null(document.Language);
     }
 
     /// <summary>
@@ -609,7 +609,7 @@ public class PdfStructureBuilderTests
     {
         // Arrange: a document whose catalog holds the root directly
         using var direct = PdfDocument.Create();
-        direct.Catalog["StructTreeRoot"] = new PdfDictionary { [PdfName.Type] = new PdfName("StructTreeRoot") };
+        direct.Catalog["StructTreeRoot"] = new PdfDictionary { [PdfNames.Type] = new PdfName("StructTreeRoot") };
 
         // Act and assert
         Assert.Throws<InvalidOperationException>(() => direct.StructureBuilder.BeginElement(PdfStandardStructureType.P));
@@ -617,7 +617,7 @@ public class PdfStructureBuilderTests
         // A root whose single kid is an element reference becomes the first of an array when appending
         using var single = PdfDocument.Create();
         var existingElement = single.AddObject(new PdfDictionary { ["S"] = new PdfName("Document") });
-        var root = new PdfDictionary { [PdfName.Type] = new PdfName("StructTreeRoot"), ["K"] = existingElement };
+        var root = new PdfDictionary { [PdfNames.Type] = new PdfName("StructTreeRoot"), ["K"] = existingElement };
         single.Catalog["StructTreeRoot"] = single.AddObject(root);
         single.StructureBuilder.BeginElement(PdfStandardStructureType.P).End();
         Assert.Equal(2, Assert.IsType<PdfArray>(root["K"]).Count);
@@ -634,7 +634,7 @@ public class PdfStructureBuilderTests
         // Arrange: an existing structure tree whose parent tree has an entry at Int64.MaxValue, and a new page
         using var document = PdfDocument.Create();
         var parentTree = new PdfDictionary { ["Nums"] = new PdfArray([new PdfInteger(long.MaxValue), new PdfArray()]) };
-        var root = new PdfDictionary { [PdfName.Type] = new PdfName("StructTreeRoot"), ["K"] = new PdfArray(), ["ParentTree"] = parentTree };
+        var root = new PdfDictionary { [PdfNames.Type] = new PdfName("StructTreeRoot"), ["K"] = new PdfArray(), ["ParentTree"] = parentTree };
         document.Catalog["StructTreeRoot"] = document.AddObject(root);
         var page = document.AddPage(PdfPageSize.A4);
         var content = page.BeginContent();

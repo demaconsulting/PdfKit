@@ -3,7 +3,7 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfName unit of the Objects subsystem: PDF name objects, their
-#   byte-exact equality, their text presentation, and the predefined well-known names
+#   byte-exact equality, their text presentation, the factory that creates any name, and the predefined well-known names
 
 sections:
   - title: PdfKitCore Requirements
@@ -41,10 +41,16 @@ sections:
                   - PdfName_ToString_Called_ReturnsSlashPrefixedName
 
               - id: PdfKitCore-PdfName-Predefined
-                title: The PdfName unit shall provide predefined names for the dictionary keys and filter names used to
-                  read and write PDF structure.
+                title: >-
+                  The PdfName unit shall hold the dictionary keys and filter names used to read and write PDF
+                  structure as internal predefined names, and create a name of any text with PdfName.Of, sharing the
+                  predefined instance when there is one.
                 justification: |
                   Code that navigates, edits, and writes documents uses the same structural keys repeatedly; predefined
-                  names avoid spelling mistakes and repeated allocations.
+                  names avoid spelling mistakes and repeated allocations. Keeping them internal leaves the public
+                  surface to the name type itself, and PdfName.Of gives callers the same sharing without a cache that
+                  hostile text could grow.
                 tests:
                   - PdfName_PredefinedNames_Read_HaveExpectedValues
+                  - PdfName_Of_KnownAndUnknownText_EqualsConstructedName
+                  - PdfNames_Find_EveryPredefinedName_ReturnsTheSharedInstance

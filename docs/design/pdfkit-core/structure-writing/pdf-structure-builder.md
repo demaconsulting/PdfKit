@@ -31,8 +31,8 @@ and also registered in the document's resource cache, through which content buil
   pages that have structure (by dictionary identity, for their tab order), the objects of the ID tree written so far
   (reused by later writes), whether an ID tree the builder did not write exists (`_foreignIdTree`), the number of open
   elements (`OpenElementCount`), and the untagged content issues recorded so far.
-- The settings: `UntaggedContent` (`PdfUntaggedContentHandling`, default `Allow`), `Language` (the catalog's `/Lang`),
-  `DisplayDocumentTitle` (default true), and `TabOrderFollowsStructure` (default true).
+- The settings: `UntaggedContent` (`PdfUntaggedContentHandling`, default `Allow`), `DisplayDocumentTitle` (default
+  true), and `TabOrderFollowsStructure` (default true).
 - The delegates of the document that add an indirect object and replace one, so the builder adds elements as they are
   begun and replaces the tree nodes of earlier saves.
 

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
@@ -42,8 +43,8 @@ namespace DemaConsulting.PdfKit;
 ///         open the saved file.
 ///     </para>
 ///     <para>
-///         <strong>Merging and splitting.</strong> The methods <see cref="ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions)"/>
-///         and <see cref="AppendDocument(PdfDocument, PdfImportOptions)"/> copy pages from another document with
+///         <strong>Merging and splitting.</strong> The methods <see cref="ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions?)"/>
+///         and <see cref="AppendDocument(PdfDocument, PdfImportOptions?)"/> copy pages from another document with
 ///         everything they use. The document-level features of the pages (outline items, form fields, and the logical
 ///         structure of tagged content) are imported too by default; pass a <see cref="PdfImportOptions"/> to turn
 ///         features off, to group the imported items under one new item, or to take the document information.
@@ -269,11 +270,11 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
             }
             else if (value > _headerVersion)
             {
-                Catalog[PdfName.Version] = new PdfName(value.ToString(2));
+                Catalog[PdfNames.Version] = new PdfName(value.ToString(2));
             }
-            else if (Catalog.ContainsKey(PdfName.Version))
+            else if (Catalog.ContainsKey(PdfNames.Version))
             {
-                Catalog.Remove(PdfName.Version);
+                Catalog.Remove(PdfNames.Version);
             }
 
             _version = value;
@@ -290,6 +291,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     <c>/ID</c>) and builds the structural entries itself.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfDictionary Trailer
     {
         get
@@ -309,7 +311,8 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when a replaced catalog reference cannot be resolved.</exception>
-    public PdfDictionary Catalog => Resolve(Trailer.Get(PdfName.Root)) as PdfDictionary ?? _catalog;
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
+    public PdfDictionary Catalog => Resolve(Trailer.Get(PdfNames.Root)) as PdfDictionary ?? _catalog;
 
     /// <summary>
     ///     Gets the document information: title, author, dates, and the other entries of the trailer's
@@ -336,7 +339,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
                 // An existing dictionary held directly in the trailer is promoted to an object on its first change,
                 // so that an incremental save can carry the change; a missing one is added on its first change.
                 // Every instance checks that the document is still open before a change
-                var entry = _trailer.Get(PdfName.Info);
+                var entry = _trailer.Get(PdfNames.Info);
                 var existing = Resolve(entry) as PdfDictionary;
                 _info = existing switch
                 {
@@ -463,18 +466,18 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     {
         // The catalog and the empty page tree root, as the first two objects
         var tracker = new ChangeTracker(1);
-        var catalog = new PdfDictionary { [PdfName.Type] = PdfName.Catalog };
+        var catalog = new PdfDictionary { [PdfNames.Type] = PdfNames.Catalog };
         var catalogReference = tracker.Add(catalog);
         var pages = new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Pages,
-            [PdfName.Kids] = new PdfArray(),
-            [PdfName.Count] = new PdfInteger(0),
+            [PdfNames.Type] = PdfNames.Pages,
+            [PdfNames.Kids] = new PdfArray(),
+            [PdfNames.Count] = new PdfInteger(0),
         };
-        catalog[PdfName.Pages] = tracker.Add(pages);
+        catalog[PdfNames.Pages] = tracker.Add(pages);
 
         // The trailer names the catalog; the writers build the structural entries
-        var trailer = new PdfDictionary { [PdfName.Root] = catalogReference };
+        var trailer = new PdfDictionary { [PdfNames.Root] = catalogReference };
         return new PdfDocument(trailer, catalog, tracker);
     }
 
@@ -482,11 +485,25 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     Opens a document from a stream.
     /// </summary>
     /// <remarks>
-    ///     The stream is read from its current position to its end into memory, so it may be closed as soon as
-    ///     this method returns. The document never closes or disposes the stream; the caller keeps ownership.
+    ///     <para>
+    ///         The stream is read from its current position to its end into memory, so it may be closed as soon as
+    ///         this method returns. The document never closes or disposes the stream; the caller keeps ownership.
+    ///     </para>
+    ///     <para>
+    ///         With <see cref="PdfOpenOptions.ShareMemoryStreamBuffer"/> and a <see cref="MemoryStream"/> whose buffer
+    ///         is publicly visible (<see cref="MemoryStream.TryGetBuffer"/> succeeds, which is the case for a stream
+    ///         created without a byte array or with <c>publiclyVisible: true</c>), the document reads the bytes from
+    ///         the stream's current position to its end <b>in place, without copying</b>, which saves a copy of the
+    ///         whole file for large documents. Ownership then works like
+    ///         <see cref="Open(ReadOnlyMemory{byte}, string?, PdfOpenOptions?)"/>: the caller must not write to the
+    ///         stream, change its length, or otherwise modify its buffer for as long as the document (or anything
+    ///         read from it) is in use. The caller may close the stream, and its position is left unchanged. Any
+    ///         other stream, or a <see cref="MemoryStream"/> whose buffer is not visible, is copied as usual.
+    ///     </para>
     /// </remarks>
     /// <param name="stream">The stream holding the PDF file; must be readable.</param>
     /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
+    /// <param name="options">The options, or null for <see cref="PdfOpenOptions.Default"/>.</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="stream"/> is not readable.</exception>
@@ -494,8 +511,25 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    public static PdfDocument Open(Stream stream, string? password = null) =>
-        Open(CopyToMemory(stream), password);
+    [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
+        Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters among its public overloads",
+        Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
+    public static PdfDocument Open(Stream stream, string? password = null, PdfOpenOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        options ??= PdfOpenOptions.Default;
+        if (options.ShareMemoryStreamBuffer &&
+            stream is MemoryStream { CanRead: true } memory &&
+            memory.TryGetBuffer(out var segment))
+        {
+            // Read from the current position to the end of the stream, in place
+            var start = (int)Math.Min(memory.Position, memory.Length);
+            return Open(new ReadOnlyMemory<byte>(segment.Array!, segment.Offset + start, (int)memory.Length - start), password, options);
+        }
+
+        return Open(CopyToMemory(stream), password, options);
+    }
 
     /// <summary>
     ///     Opens a document from a file.
@@ -506,6 +540,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </remarks>
     /// <param name="path">The path of the PDF file.</param>
     /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
+    /// <param name="options">The options, or null for <see cref="PdfOpenOptions.Default"/>.</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="path"/> is empty.</exception>
@@ -514,40 +549,27 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfFormatException">Thrown when the file cannot be read as a PDF document.</exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    public static PdfDocument Open(string path, string? password = null)
+    [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
+        Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters among its public overloads",
+        Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
+    public static PdfDocument Open(string path, string? password = null, PdfOpenOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return Open(new ReadOnlyMemory<byte>(File.ReadAllBytes(path)), password);
+        return Open(new ReadOnlyMemory<byte>(File.ReadAllBytes(path)), password, options);
     }
 
     /// <summary>
-    ///     Opens a document from a byte array.
-    /// </summary>
-    /// <remarks>
-    ///     The array is used without copying, so it must not be modified while the document is in use.
-    /// </remarks>
-    /// <param name="data">The PDF file data.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
-    /// <returns>The opened document.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
-    /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    public static PdfDocument Open(byte[] data, string? password = null)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        return Open(new ReadOnlyMemory<byte>(data), password);
-    }
-
-    /// <summary>
-    ///     Opens a document from memory.
+    ///     Opens a document from memory (a <c>byte[]</c> converts implicitly).
     /// </summary>
     /// <remarks>
     ///     The memory is used without copying, so it must not be modified while the document is in use. Several
-    ///     documents may share the same memory.
+    ///     documents may share the same memory. With <see cref="PdfOpenOptions.ValidatePages"/> the document is
+    ///     checked with <see cref="ValidatePages"/> before it is returned.
     /// </remarks>
     /// <param name="data">The PDF file data.</param>
     /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
+    /// <param name="options">The options, or null for <see cref="PdfOpenOptions.Default"/>.</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the data has no <c>%PDF-</c> header with a version in its first 1024 bytes, or neither its
@@ -555,8 +577,15 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    public static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null) =>
-        OpenWithLimits(data, password, ObjectStore.Limits.Default);
+    [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
+        Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters among its public overloads",
+        Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
+    public static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null, PdfOpenOptions? options = null)
+    {
+        options ??= PdfOpenOptions.Default;
+        return Validate(OpenWithLimits(data, password, options.GetLimits()), options);
+    }
 
     /// <summary>
     ///     Loads an indirect object.
@@ -575,6 +604,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the object's object stream or crypt filter is not supported.
     /// </exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfObject GetObject(PdfObjectId id)
     {
         ThrowIfDisposed();
@@ -726,7 +756,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         PdfObject value;
         try
         {
-            value = store.Resolve(store.Catalog.Get(PdfName.Version));
+            value = store.Resolve(store.Catalog.Get(PdfNames.Version));
         }
         catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException)
         {
@@ -811,7 +841,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <returns>The first object number that is free in every revision of the file.</returns>
     private static long PreviousSize(ObjectStore store)
     {
-        var declared = store.Trailer.Get(PdfName.Size) is PdfInteger { Value: > 0 } size
+        var declared = store.Trailer.Get(PdfNames.Size) is PdfInteger { Value: > 0 } size
             ? Math.Min(size.Value, (long)int.MaxValue + 1)
             : 0L;
         return Math.Max(Math.Max(declared, store.HighestObjectNumber + 1L), 1L);
@@ -828,5 +858,5 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <param name="dictionary">The information dictionary: a new one, or the one held directly in the trailer.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private void AttachInformation(PdfDictionary dictionary) => _trailer[PdfName.Info] = AddObject(dictionary);
+    private void AttachInformation(PdfDictionary dictionary) => _trailer[PdfNames.Info] = AddObject(dictionary);
 }

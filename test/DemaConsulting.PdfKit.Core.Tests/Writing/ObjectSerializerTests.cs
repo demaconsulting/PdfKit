@@ -145,7 +145,7 @@ public class ObjectSerializerTests
         // Arrange: nested containers, including empty ones
         var value = new PdfDictionary
         {
-            { PdfName.Type, PdfName.Page },
+            { PdfNames.Type, PdfNames.Page },
             { "Array", new PdfArray { new PdfInteger(1), new PdfName("N"), new PdfString("s"u8.ToArray()), new PdfArray() } },
             { "Empty", new PdfDictionary() },
             { "Nested", new PdfDictionary { { "K", PdfNull.Instance } } },
@@ -192,7 +192,7 @@ public class ObjectSerializerTests
     public void ObjectSerializer_WriteIndirectObject_Stream_WritesActualLength()
     {
         // Arrange: a stream whose dictionary declares a wrong, indirect-looking length
-        var dictionary = new PdfDictionary { { PdfName.Length, new PdfInteger(999) }, { PdfName.Type, new PdfName("XObject") } };
+        var dictionary = new PdfDictionary { { PdfNames.Length, new PdfInteger(999) }, { PdfNames.Type, new PdfName("XObject") } };
         var stream = new PdfStream(dictionary, "abc"u8.ToArray());
 
         // Act: write it as object 1
@@ -200,7 +200,7 @@ public class ObjectSerializerTests
 
         // Assert: the exact framing, the dictionary unchanged, and the data read back by the parser
         Assert.Equal("1 0 obj\n<</Length 3 /Type /XObject>>\nstream\nabc\nendstream\nendobj\n", Encoding.ASCII.GetString(written));
-        Assert.Equal(999L, ((PdfInteger)dictionary[PdfName.Length]).Value);
+        Assert.Equal(999L, ((PdfInteger)dictionary[PdfNames.Length]).Value);
         var parsed = Assert.IsType<PdfStream>(new ObjectParser(new Lexer(written)).ParseIndirectObject().Value);
         Assert.Equal("abc"u8.ToArray(), parsed.EncodedData.ToArray());
     }
@@ -232,9 +232,9 @@ public class ObjectSerializerTests
         // Arrange: an unfiltered stream, an already filtered one, a metadata stream, and one with parameters
         var content = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("0 0 m 10 10 l S\n", 50)));
         var plain = new PdfStream([], content);
-        var filtered = PdfStream.Create(content, [PdfName.ASCIIHexDecode]);
-        var metadata = new PdfStream(new PdfDictionary { { PdfName.Type, PdfName.Metadata } }, content);
-        var parms = new PdfStream(new PdfDictionary { { PdfName.DecodeParms, new PdfDictionary() } }, content);
+        var filtered = PdfStream.Create(content, [PdfNames.ASCIIHexDecode]);
+        var metadata = new PdfStream(new PdfDictionary { { PdfNames.Type, PdfNames.Metadata } }, content);
+        var parms = new PdfStream(new PdfDictionary { { PdfNames.DecodeParms, new PdfDictionary() } }, content);
         var settings = new SerializerSettings(true, null, [], null);
 
         // Act: write each and parse it back
@@ -243,13 +243,13 @@ public class ObjectSerializerTests
             .ToList();
 
         // Assert: only the plain stream gained a filter; every stream still decodes to the content
-        Assert.Equal(PdfName.FlateDecode, results[0].Dictionary.Get(PdfName.Filter));
+        Assert.Equal(PdfNames.FlateDecode, results[0].Dictionary.Get(PdfNames.Filter));
         Assert.True(results[0].EncodedData.Length < content.Length);
         Assert.Equal(filtered.EncodedData.ToArray(), results[1].EncodedData.ToArray());
         Assert.Equal(content, results[2].EncodedData.ToArray());
         Assert.Equal(content, results[3].EncodedData.ToArray());
         Assert.All(results.Take(3), stream => Assert.Equal(content, stream.GetDecodedData()));
-        Assert.False(plain.Dictionary.ContainsKey(PdfName.Filter));
+        Assert.False(plain.Dictionary.ContainsKey(PdfNames.Filter));
     }
 
     /// <summary>
@@ -262,13 +262,13 @@ public class ObjectSerializerTests
         // Arrange: a crypt filter alone with its parameters, one before Flate with aligned parameters, and a
         // stream with no crypt filter; the default settings ask for nothing special
         var crypt = new PdfName("Crypt");
-        var cryptParameters = new PdfDictionary { { PdfName.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
+        var cryptParameters = new PdfDictionary { { PdfNames.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
         var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) }, { "Columns", new PdfInteger(4) } };
-        var alone = new PdfStream(new PdfDictionary { { PdfName.Filter, crypt }, { PdfName.DecodeParms, cryptParameters } }, "data"u8.ToArray());
+        var alone = new PdfStream(new PdfDictionary { { PdfNames.Filter, crypt }, { PdfNames.DecodeParms, cryptParameters } }, "data"u8.ToArray());
         var aligned = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, new PdfArray { crypt, PdfName.FlateDecode } }, { PdfName.DecodeParms, new PdfArray { cryptParameters, flateParameters } } },
+            new PdfDictionary { { PdfNames.Filter, new PdfArray { crypt, PdfNames.FlateDecode } }, { PdfNames.DecodeParms, new PdfArray { cryptParameters, flateParameters } } },
             "data"u8.ToArray());
-        var untouched = new PdfStream(new PdfDictionary { { PdfName.Filter, PdfName.FlateDecode }, { PdfName.DecodeParms, flateParameters } }, "data"u8.ToArray());
+        var untouched = new PdfStream(new PdfDictionary { { PdfNames.Filter, PdfNames.FlateDecode }, { PdfNames.DecodeParms, flateParameters } }, "data"u8.ToArray());
 
         // Act: write each with the plain settings and parse it back
         var results = new[] { alone, aligned, untouched }
@@ -276,24 +276,24 @@ public class ObjectSerializerTests
             .ToList();
 
         // Assert: a lone crypt filter goes with its parameters, and the data is written unchanged
-        Assert.False(results[0].Dictionary.ContainsKey(PdfName.Filter));
-        Assert.False(results[0].Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.False(results[0].Dictionary.ContainsKey(PdfNames.Filter));
+        Assert.False(results[0].Dictionary.ContainsKey(PdfNames.DecodeParms));
         Assert.Equal("data"u8.ToArray(), results[0].EncodedData.ToArray());
 
         // Assert: in an array, the parameters stay aligned with the remaining filters
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.Filter]));
-        var remaining = Assert.Single(Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.DecodeParms]));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(results[1].Dictionary[PdfNames.Filter]));
+        var remaining = Assert.Single(Assert.IsType<PdfArray>(results[1].Dictionary[PdfNames.DecodeParms]));
         Assert.Equal(12L, Assert.IsType<PdfDictionary>(remaining).Get<PdfInteger>("Predictor")!.Value);
 
         // Assert: other filters are untouched
-        Assert.Equal(PdfName.FlateDecode, results[2].Dictionary[PdfName.Filter]);
-        Assert.IsType<PdfDictionary>(results[2].Dictionary[PdfName.DecodeParms]);
+        Assert.Equal(PdfNames.FlateDecode, results[2].Dictionary[PdfNames.Filter]);
+        Assert.IsType<PdfDictionary>(results[2].Dictionary[PdfNames.DecodeParms]);
 
         // Assert: the dictionaries in memory are unchanged
-        Assert.Equal([crypt, PdfName.FlateDecode], Assert.IsType<PdfArray>(aligned.Dictionary[PdfName.Filter]));
-        Assert.Equal(2, ((PdfArray)aligned.Dictionary[PdfName.DecodeParms]).Count);
-        Assert.Equal(crypt, alone.Dictionary[PdfName.Filter]);
-        Assert.Same(cryptParameters, alone.Dictionary[PdfName.DecodeParms]);
+        Assert.Equal([crypt, PdfNames.FlateDecode], Assert.IsType<PdfArray>(aligned.Dictionary[PdfNames.Filter]));
+        Assert.Equal(2, ((PdfArray)aligned.Dictionary[PdfNames.DecodeParms]).Count);
+        Assert.Equal(crypt, alone.Dictionary[PdfNames.Filter]);
+        Assert.Same(cryptParameters, alone.Dictionary[PdfNames.DecodeParms]);
     }
 
     /// <summary>
@@ -307,22 +307,22 @@ public class ObjectSerializerTests
         // Arrange: a resolver holding a lone crypt filter, a crypt-then-Flate array with aligned parameters, and
         // a Flate filter with parameters, each as an indirect object
         var resolver = new TestObjectResolver();
-        var cryptParameters = new PdfDictionary { { PdfName.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
+        var cryptParameters = new PdfDictionary { { PdfNames.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
         var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) }, { "Columns", new PdfInteger(4) } };
         var cryptReference = resolver.Add(8, new PdfName("Crypt"));
         var cryptParametersReference = resolver.Add(9, cryptParameters);
-        var arrayReference = resolver.Add(10, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode });
+        var arrayReference = resolver.Add(10, new PdfArray { new PdfName("Crypt"), PdfNames.FlateDecode });
         var parametersReference = resolver.Add(11, new PdfArray { cryptParameters, flateParameters });
-        var flateReference = resolver.Add(12, PdfName.FlateDecode);
+        var flateReference = resolver.Add(12, PdfNames.FlateDecode);
         var flateParametersReference = resolver.Add(13, flateParameters);
         var alone = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, cryptReference }, { PdfName.DecodeParms, cryptParametersReference } },
+            new PdfDictionary { { PdfNames.Filter, cryptReference }, { PdfNames.DecodeParms, cryptParametersReference } },
             "data"u8.ToArray());
         var aligned = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, arrayReference }, { PdfName.DecodeParms, parametersReference } },
+            new PdfDictionary { { PdfNames.Filter, arrayReference }, { PdfNames.DecodeParms, parametersReference } },
             "data"u8.ToArray());
         var untouched = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, flateReference }, { PdfName.DecodeParms, flateParametersReference } },
+            new PdfDictionary { { PdfNames.Filter, flateReference }, { PdfNames.DecodeParms, flateParametersReference } },
             "data"u8.ToArray());
         var settings = SerializerSettings.Plain with { Resolver = resolver };
 
@@ -333,25 +333,25 @@ public class ObjectSerializerTests
         var results = written.Select(ReadStream).ToList();
 
         // Assert: the lone indirect crypt filter goes with its parameters, and no crypt filter is named
-        Assert.False(results[0].Dictionary.ContainsKey(PdfName.Filter));
-        Assert.False(results[0].Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.False(results[0].Dictionary.ContainsKey(PdfNames.Filter));
+        Assert.False(results[0].Dictionary.ContainsKey(PdfNames.DecodeParms));
         Assert.All(written.Take(2), bytes => Assert.DoesNotContain("Crypt", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal));
         Assert.All(written.Take(2), bytes => Assert.DoesNotContain("StdCF", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal));
 
         // Assert: the indirect array and parameters are inlined, still aligned
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.Filter]));
-        var remaining = Assert.Single(Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.DecodeParms]));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(results[1].Dictionary[PdfNames.Filter]));
+        var remaining = Assert.Single(Assert.IsType<PdfArray>(results[1].Dictionary[PdfNames.DecodeParms]));
         Assert.Equal(12L, Assert.IsType<PdfDictionary>(remaining).Get<PdfInteger>("Predictor")!.Value);
 
         // Assert: indirect entries without a crypt filter are written as the same references
-        Assert.Equal(flateReference.Id, Assert.IsType<PdfReference>(results[2].Dictionary[PdfName.Filter]).Id);
-        Assert.Equal(flateParametersReference.Id, Assert.IsType<PdfReference>(results[2].Dictionary[PdfName.DecodeParms]).Id);
+        Assert.Equal(flateReference.Id, Assert.IsType<PdfReference>(results[2].Dictionary[PdfNames.Filter]).Id);
+        Assert.Equal(flateParametersReference.Id, Assert.IsType<PdfReference>(results[2].Dictionary[PdfNames.DecodeParms]).Id);
 
         // Assert: the dictionaries in memory are unchanged
-        Assert.Same(cryptReference, alone.Dictionary[PdfName.Filter]);
-        Assert.Same(cryptParametersReference, alone.Dictionary[PdfName.DecodeParms]);
-        Assert.Same(arrayReference, aligned.Dictionary[PdfName.Filter]);
-        Assert.Same(parametersReference, aligned.Dictionary[PdfName.DecodeParms]);
+        Assert.Same(cryptReference, alone.Dictionary[PdfNames.Filter]);
+        Assert.Same(cryptParametersReference, alone.Dictionary[PdfNames.DecodeParms]);
+        Assert.Same(arrayReference, aligned.Dictionary[PdfNames.Filter]);
+        Assert.Same(parametersReference, aligned.Dictionary[PdfNames.DecodeParms]);
     }
 
     /// <summary>
@@ -365,7 +365,7 @@ public class ObjectSerializerTests
         var cyclic = new PdfArray();
         cyclic.Add(cyclic);
         var deep = Nest(ObjectParser.MaxNestingDepth + 1);
-        var direct = new PdfDictionary { { PdfName.Contents, new PdfStream([], ReadOnlyMemory<byte>.Empty) } };
+        var direct = new PdfDictionary { { PdfNames.Contents, new PdfStream([], ReadOnlyMemory<byte>.Empty) } };
         var nul = PdfName.FromBytes("A\0"u8);
 
         // Act / Assert: each is refused
@@ -436,7 +436,7 @@ public class ObjectSerializerTests
     public void ObjectSerializer_ToBytes_Value_MatchesWrittenBytes()
     {
         // Arrange: a dictionary with a reference that is renumbered
-        var value = new PdfDictionary { { PdfName.Parent, new PdfReference(9, 0) } };
+        var value = new PdfDictionary { { PdfNames.Parent, new PdfReference(9, 0) } };
         var settings = new SerializerSettings(false, new Dictionary<PdfObjectId, PdfObjectId> { [new(9, 0)] = new(2, 0) }, [value], null);
 
         // Act: serialize both ways

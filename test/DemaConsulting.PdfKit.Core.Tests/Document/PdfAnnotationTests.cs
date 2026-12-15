@@ -5,8 +5,8 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 
 /// <summary>
 ///     Unit tests for the PdfAnnotation unit: <see cref="PdfAnnotation"/>, <see cref="PdfLinkAnnotation"/>,
-///     <see cref="PdfTextMarkupAnnotation"/>, <see cref="PdfPopupAnnotation"/>, <see cref="PdfAnnotationFlag"/>, and
-///     <see cref="PdfAnnotationIssue"/>.
+///     <see cref="PdfTextMarkupAnnotation"/>, <see cref="PdfPopupAnnotation"/>, <see cref="PdfAnnotationFlags"/>, and
+///     <see cref="PdfIssue"/> of kind <see cref="PdfIssueKind.AnnotationDefect"/>.
 /// </summary>
 /// <remarks>
 ///     Annotations are written as low-level objects into pages of a created document (PdfKit writes no annotations),
@@ -43,9 +43,9 @@ public class PdfAnnotationTests
         Assert.Equal(new PdfRectangle(100, 600, 200, 620), annotation.Rectangle);
         Assert.Equal("Check this – please", annotation.Contents);
         Assert.Equal("note-1", annotation.Name);
-        Assert.Equal("D:20240102030405Z", annotation.ModifiedText);
-        Assert.Equal(new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero), annotation.Modified);
-        Assert.Equal(PdfAnnotationFlag.Print | PdfAnnotationFlag.Locked, annotation.Flags);
+        Assert.Equal("D:20240102030405Z", annotation.RawModificationDate);
+        Assert.Equal(new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero), annotation.ModificationDate);
+        Assert.Equal(PdfAnnotationFlags.Print | PdfAnnotationFlags.Locked, annotation.Flags);
         Assert.True(annotation.IsMarkup);
         Assert.Equal("Reviewer", annotation.Title);
         Assert.Equal("Comment", annotation.Subject);
@@ -74,11 +74,11 @@ public class PdfAnnotationTests
         var annotation = AnnotationTestFile.SingleAnnotation(document);
 
         // Assert: the raw date only, and nulls and no flags for the wrong types
-        Assert.Equal("yesterday", annotation.ModifiedText);
-        Assert.Null(annotation.Modified);
+        Assert.Equal("yesterday", annotation.RawModificationDate);
+        Assert.Null(annotation.ModificationDate);
         Assert.Null(annotation.Contents);
         Assert.Null(annotation.Title);
-        Assert.Equal(PdfAnnotationFlag.None, annotation.Flags);
+        Assert.Equal(PdfAnnotationFlags.None, annotation.Flags);
     }
 
     /// <summary>
@@ -103,7 +103,7 @@ public class PdfAnnotationTests
         var flags = AnnotationTestFile.SingleAnnotation(document).Flags;
 
         // Assert: the bits as written
-        Assert.Equal((PdfAnnotationFlag)expected, flags);
+        Assert.Equal((PdfAnnotationFlags)expected, flags);
     }
 
     /// <summary>
@@ -178,10 +178,10 @@ public class PdfAnnotationTests
         Assert.Equal(new PdfName(subtype), annotation.Subtype);
         Assert.True(annotation.IsMarkup);
         var quad = Assert.Single(annotation.QuadPoints);
-        Assert.Equal((100.0, 600.0), quad.BottomLeft);
-        Assert.Equal((200.0, 600.0), quad.BottomRight);
-        Assert.Equal((200.0, 620.0), quad.TopRight);
-        Assert.Equal((100.0, 620.0), quad.TopLeft);
+        Assert.Equal(new PdfPoint(100.0, 600.0), quad.BottomLeft);
+        Assert.Equal(new PdfPoint(200.0, 600.0), quad.BottomRight);
+        Assert.Equal(new PdfPoint(200.0, 620.0), quad.TopRight);
+        Assert.Equal(new PdfPoint(100.0, 620.0), quad.TopLeft);
     }
 
     /// <summary>
@@ -245,7 +245,7 @@ public class PdfAnnotationTests
         var action = AnnotationTestFile.Action("URI");
         action["URI"] = PdfString.FromText("https://example.com/");
         var link = AnnotationTestFile.LinkWithAction(action);
-        link[PdfName.Dest] = new PdfArray([AnnotationTestFile.PageReference(document, 1), new PdfName("Fit")]);
+        link[PdfNames.Dest] = new PdfArray([AnnotationTestFile.PageReference(document, 1), new PdfName("Fit")]);
         link["QuadPoints"] = AnnotationTestFile.Numbers(100, 620, 200, 620, 100, 600, 200, 600);
         AnnotationTestFile.Add(document, document.Pages[0], link);
 
@@ -269,7 +269,7 @@ public class PdfAnnotationTests
         using var document = AnnotationTestFile.CreateDocument(1);
         AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.Annotation("Link"));
         var broken = AnnotationTestFile.Annotation("Link");
-        broken[PdfName.A] = PdfString.FromText("not an action");
+        broken[PdfNames.A] = PdfString.FromText("not an action");
         AnnotationTestFile.Add(document, document.Pages[0], broken);
 
         // Act: read the links
@@ -296,7 +296,7 @@ public class PdfAnnotationTests
         var note = AnnotationTestFile.Annotation("Text");
         var noteReference = AnnotationTestFile.Add(document, page, note);
         var popup = AnnotationTestFile.Annotation("Popup", 220, 500, 400, 620);
-        popup[PdfName.Parent] = noteReference;
+        popup[PdfNames.Parent] = noteReference;
         popup["Open"] = PdfBoolean.True;
         note["Popup"] = AnnotationTestFile.Add(document, page, popup);
         var reply = AnnotationTestFile.Annotation("Text");
@@ -334,7 +334,7 @@ public class PdfAnnotationTests
         AnnotationTestFile.Add(document, document.Pages[0], reply);
         var popup = AnnotationTestFile.Annotation("Popup");
         var popupReference = AnnotationTestFile.Add(document, document.Pages[0], popup);
-        popup[PdfName.Parent] = popupReference;
+        popup[PdfNames.Parent] = popupReference;
         var note = AnnotationTestFile.Annotation("Text");
         note["Popup"] = otherNote;
         AnnotationTestFile.Add(document, document.Pages[0], note);
@@ -363,11 +363,11 @@ public class PdfAnnotationTests
         custom["VendorData"] = new PdfInteger(42);
         AnnotationTestFile.AddEntry(document.Pages[0], custom);
         var untyped = AnnotationTestFile.Annotation("Square");
-        untyped.Remove(PdfName.Subtype);
+        untyped.Remove(PdfNames.Subtype);
         AnnotationTestFile.AddEntry(document.Pages[0], untyped);
 
         // Act: read the annotations
-        var annotations = document.Pages[0].GetAnnotations(out var issues);
+        var (annotations, issues) = document.Pages[0].ReadAnnotations();
 
         // Assert: two base annotations, direct (no identifier), with their entries; no issue
         Assert.Equal(2, annotations.Count);
@@ -406,12 +406,13 @@ public class PdfAnnotationTests
         AnnotationTestFile.Add(document, page, AnnotationTestFile.Annotation("Square"));
 
         // Act: read the annotations
-        var annotations = page.GetAnnotations(out var issues);
+        var (annotations, issues) = page.ReadAnnotations();
 
         // Assert: the valid annotation at index 6, and one issue per skipped entry in order
         var annotation = Assert.Single(annotations);
         Assert.Equal(6, annotation.Index);
-        Assert.Equal([0, 1, 2, 3, 4, 5], issues.Select(issue => issue.Index));
+        Assert.Equal(["0", "1", "2", "3", "4", "5"], issues.Select(issue => issue.Context["annotationIndex"]));
+        Assert.All(issues, issue => Assert.Equal(PdfIssueKind.AnnotationDefect, issue.Kind));
         Assert.Null(issues[0].ObjectId);
         Assert.Equal(new PdfObjectId(999, 0), issues[1].ObjectId);
         Assert.Contains("not an annotation dictionary", issues[1].Message, StringComparison.Ordinal);
@@ -427,15 +428,18 @@ public class PdfAnnotationTests
     {
         // Arrange: page 1 with a dictionary as /Annots, page 2 without /Annots
         using var document = AnnotationTestFile.CreateDocument(2);
-        document.Pages[0].Dictionary[PdfName.Annots] = new PdfDictionary();
+        document.Pages[0].Dictionary[PdfNames.Annots] = new PdfDictionary();
 
         // Act: read both pages
-        var first = document.Pages[0].GetAnnotations(out var firstIssues);
-        var second = document.Pages[1].GetAnnotations(out var secondIssues);
+        var (first, firstIssues) = document.Pages[0].ReadAnnotations();
+        var (second, secondIssues) = document.Pages[1].ReadAnnotations();
 
         // Assert: no annotations; an issue for the invalid array only
         Assert.Empty(first);
-        Assert.Equal(-1, Assert.Single(firstIssues).Index);
+        var arrayIssue = Assert.Single(firstIssues);
+        Assert.Equal(PdfIssueKind.AnnotationDefect, arrayIssue.Kind);
+        Assert.Equal(0, arrayIssue.PageIndex);
+        Assert.DoesNotContain("annotationIndex", arrayIssue.Context.Keys);
         Assert.Empty(second);
         Assert.Empty(secondIssues);
     }
@@ -449,15 +453,16 @@ public class PdfAnnotationTests
         // Arrange: /Annots as a reference cycle
         using var document = AnnotationTestFile.CreateDocument(1);
         var cycle = SelfReference(document);
-        document.Pages[0].Dictionary[PdfName.Annots] = cycle;
+        document.Pages[0].Dictionary[PdfNames.Annots] = cycle;
 
         // Act: read the annotations
-        var annotations = document.Pages[0].GetAnnotations(out var issues);
+        var (annotations, issues) = document.Pages[0].ReadAnnotations();
 
         // Assert: none, with one issue for the array
         Assert.Empty(annotations);
         var issue = Assert.Single(issues);
-        Assert.Equal(-1, issue.Index);
+        Assert.DoesNotContain("annotationIndex", issue.Context.Keys);
+        Assert.Equal(PdfErrorCodes.AnnotationDefect, issue.Code);
         Assert.Equal(cycle.Id, issue.ObjectId);
     }
 
@@ -486,8 +491,8 @@ public class PdfAnnotationTests
     {
         // Arrange: a document with a layer that is on and one that is off, and three notes: on, off, and without /OC
         using var document = AnnotationTestFile.CreateDocument(1);
-        var on = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("On") });
-        var off = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("Off") });
+        var on = document.AddObject(new PdfDictionary { [PdfNames.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("On") });
+        var off = document.AddObject(new PdfDictionary { [PdfNames.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("Off") });
         document.Catalog["OCProperties"] = new PdfDictionary
         {
             ["OCGs"] = new PdfArray([on, off]),

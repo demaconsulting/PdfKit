@@ -4,10 +4,10 @@
 
 The `Functions` subsystem is verified with integration tests in `Functions/FunctionsSubsystemTests.cs`. Each test writes
 the function objects of a small document with the independent `PdfTestFileBuilder` (through `ExtractionTestFile`), opens
-it with the Document subsystem, and loads and evaluates the functions through `PdfFunction.Load` and `LoadAll`, so the
-functions are read through references, compressed streams, and arrays as a color space or a shading holds them. The two
-units are real; nothing is mocked. The operators and each function type are verified in detail by the unit tests of the
-`PdfFunction` and `PostScriptFunction` units.
+it with the Document subsystem, and loads and evaluates the functions through `PdfFunction.Load`, `LoadAll`, and
+`TryLoad`, so the functions are read through references, compressed streams, and arrays as a color space or a shading
+holds them. The two units are real; nothing is mocked. The operators and each function type are verified in detail by
+the unit tests of the `PdfFunction` and `PostScriptFunction` units.
 
 ### Test Environment
 

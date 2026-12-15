@@ -57,7 +57,7 @@ public sealed record PdfGeometricRegionOptions
     ///     Gets a value indicating whether a geometric table at the end of a page is joined with a geometric table of
     ///     the same column structure at the start of the next analyzed page, so that both parts report the same
     ///     <see cref="PdfLayoutRegion.StructurePath"/>, page range, and row numbering. Default true; it applies only
-    ///     when the pages are analyzed together (<see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/>).
+    ///     when the pages are analyzed together (<see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/>).
     /// </summary>
     public bool JoinTablesAcrossPages { get; init; } = true;
 

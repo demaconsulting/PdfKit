@@ -108,7 +108,7 @@ public sealed class PdfOutlineItemBuilder
     ///     Gets or sets the color of the title; <see langword="null"/> for the viewer's default (black).
     /// </summary>
     /// <remarks>
-    ///     Written as <c>/C</c>, which the standard defines as an RGB color, so only <see cref="PdfColorSpace.DeviceRgb"/>
+    ///     Written as <c>/C</c>, which the standard defines as an RGB color, so only <see cref="PdfDeviceColorSpace.DeviceRgb"/>
     ///     colors are accepted.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown on set when the color is not an RGB color.</exception>
@@ -117,7 +117,7 @@ public sealed class PdfOutlineItemBuilder
         get;
         set
         {
-            if (value is { Space: not PdfColorSpace.DeviceRgb })
+            if (value is { Space: not PdfDeviceColorSpace.DeviceRgb })
             {
                 throw new ArgumentException("The color of an outline item must be an RGB color.", nameof(value));
             }

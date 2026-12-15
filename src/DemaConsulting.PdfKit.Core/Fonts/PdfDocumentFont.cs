@@ -53,7 +53,7 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <b>Tolerance.</b> Loading never throws for malformed font data: unusable entries are skipped, defaults
-///         apply, and each defect is described in <see cref="Warnings"/>. Each font stream is decoded within a size
+///         apply, and each defect is described in <see cref="Issues"/>. Each font stream is decoded within a size
 ///         limit (64 MiB for an embedded program, 16 MiB for a CMap, 1 MiB for a CIDToGIDMap), and a stream beyond it
 ///         is ignored with a warning, so a hostile font costs bounded memory and time. A decoded font is immutable
 ///         after loading and safe for concurrent use; members that read further objects
@@ -63,9 +63,9 @@ namespace DemaConsulting.PdfKit;
 public sealed partial class PdfDocumentFont
 {
     /// <summary>
-    ///     The largest number of warnings a font records; later defects are not described.
+    ///     The largest number of issues a font records; later defects are not described.
     /// </summary>
-    private const int MaxWarnings = 100;
+    private const int MaxIssues = 100;
 
     /// <summary>
     ///     The largest nesting of <c>usecmap</c> CMaps followed.
@@ -95,7 +95,7 @@ public sealed partial class PdfDocumentFont
     /// <summary>
     ///     The defects found while loading.
     /// </summary>
-    private readonly List<string> _warnings = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     The ToUnicode CMap, or null when the font has none that maps any code.
@@ -184,7 +184,13 @@ public sealed partial class PdfDocumentFont
     /// <summary>
     ///     Gets the defects found while loading the font, in the order found (at most 100).
     /// </summary>
-    public IReadOnlyList<string> Warnings => _warnings;
+    /// <remarks>
+    ///     Loading is tolerant and never throws for font data, so this list is how a caller learns that a font was
+    ///     damaged. Each issue is a <see cref="PdfIssueKind.FontDefect"/> warning with the code
+    ///     <see cref="PdfErrorCodes.FontDefect"/>; its message describes the defect without naming the font. The list is
+    ///     complete once the font is loaded and does not change afterwards.
+    /// </remarks>
+    public IReadOnlyList<PdfIssue> Issues => _issues;
 
     /// <summary>
     ///     Loads a font from its font dictionary.
@@ -194,7 +200,7 @@ public sealed partial class PdfDocumentFont
     ///     CIDFont, CIDToGIDMap, font descriptor, and the parts of the embedded font program that map codes to glyphs
     ///     and widths). Each font stream is decoded within a size limit: 64 MiB for an embedded font program, 16 MiB
     ///     for a CMap, and 1 MiB for a CIDToGIDMap. Malformed entries, and streams beyond their limit, never make the
-    ///     load fail: they are skipped and described in <see cref="Warnings"/>.
+    ///     load fail: they are skipped and described in <see cref="Issues"/>.
     /// </remarks>
     /// <param name="fontDictionary">The font dictionary; must not be null.</param>
     /// <param name="resolver">The document the dictionary belongs to, to follow references; must not be null.</param>
@@ -445,8 +451,8 @@ public sealed partial class PdfDocumentFont
     {
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Font"),
-            [PdfName.Subtype] = new PdfName("Type1"),
+            [PdfNames.Type] = new PdfName("Font"),
+            [PdfNames.Subtype] = new PdfName("Type1"),
             ["BaseFont"] = new PdfName("Helvetica"),
         };
         return Load(dictionary, NoReferences.Instance);
@@ -483,7 +489,7 @@ public sealed partial class PdfDocumentFont
     /// </summary>
     private void LoadKindAndName()
     {
-        var subtype = Dictionary.Get<PdfName>(PdfName.Subtype, _resolver)?.Value;
+        var subtype = Dictionary.Get<PdfName>(PdfNames.Subtype, _resolver)?.Value;
         IsComposite = subtype == "Type0" || (subtype is null && Dictionary.ContainsKey("DescendantFonts"));
         Kind = subtype switch
         {
@@ -683,9 +689,12 @@ public sealed partial class PdfDocumentFont
     /// <param name="message">The description of the defect.</param>
     private void AddWarning(string message)
     {
-        if (_warnings.Count < MaxWarnings)
+        if (_issues.Count < MaxIssues)
         {
-            _warnings.Add(message);
+            var issue = new PdfIssue(PdfIssueKind.FontDefect, PdfIssueSeverity.Warning, message);
+            _issues.Add(message.EndsWith(CMap.UnavailableTail, StringComparison.Ordinal)
+                ? issue with { Code = PdfErrorCodes.FontCMapUnavailable }
+                : issue);
         }
     }
 

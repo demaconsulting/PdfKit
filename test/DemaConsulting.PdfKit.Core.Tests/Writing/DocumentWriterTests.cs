@@ -50,16 +50,16 @@ public partial class DocumentWriterTests
     {
         // Arrange: a document with information and an orphan object
         var document = MinimalDocument();
-        document.Resolver.Add(5, new PdfDictionary { { PdfName.Title, PdfString.FromText("Kept") } });
-        document.Resolver.Add(9, new PdfDictionary { { PdfName.Title, PdfString.FromText("Orphan") } });
-        document.Trailer[PdfName.Info] = new PdfReference(5, 0);
+        document.Resolver.Add(5, new PdfDictionary { { PdfNames.Title, PdfString.FromText("Kept") } });
+        document.Resolver.Add(9, new PdfDictionary { { PdfNames.Title, PdfString.FromText("Orphan") } });
+        document.Trailer[PdfNames.Info] = new PdfReference(5, 0);
 
         // Act: save and read back
         var parsed = new ParsedPdf(Save(document.Input(), new PdfSaveOptions()));
 
         // Assert: catalog, page tree, and information only; the information reads back
         Assert.Equal([1, 2, 3], parsed.ObjectNumbers());
-        Assert.Equal("Kept", parsed.Trailer.Get<PdfDictionary>(PdfName.Info, parsed)!.Get<PdfString>(PdfName.Title)!.ToText());
+        Assert.Equal("Kept", parsed.Trailer.Get<PdfDictionary>(PdfNames.Info, parsed)!.Get<PdfString>(PdfNames.Title)!.ToText());
     }
 
     /// <summary>
@@ -71,9 +71,9 @@ public partial class DocumentWriterTests
     {
         // Arrange: a catalog at 1000000 referring to a page tree at 7 (generation 0) and a missing object at 8
         var resolver = new TestObjectResolver();
-        resolver.Add(1000000, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { PdfName.Pages, new PdfReference(7, 0) }, { "Missing", new PdfReference(8, 0) } });
+        resolver.Add(1000000, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { PdfNames.Pages, new PdfReference(7, 0) }, { "Missing", new PdfReference(8, 0) } });
         resolver.Add(7, EmptyPages());
-        var trailer = new PdfDictionary { { PdfName.Root, new PdfReference(1000000, 0) } };
+        var trailer = new PdfDictionary { { PdfNames.Root, new PdfReference(1000000, 0) } };
         var input = new FullSaveInput(resolver, trailer, new Version(1, 7), false);
 
         // Act: save and read back
@@ -85,9 +85,9 @@ public partial class DocumentWriterTests
         Assert.Equal([1, 2], parsed.ObjectNumbers());
         Assert.Equal(new PdfObjectId(1, 0), result.ObjectIds[new PdfObjectId(1000000, 0)]);
         Assert.Equal(new PdfObjectId(2, 0), result.ObjectIds[new PdfObjectId(7, 0)]);
-        Assert.Equal(new PdfReference(2, 0), parsed.Catalog[PdfName.Pages]);
+        Assert.Equal(new PdfReference(2, 0), parsed.Catalog[PdfNames.Pages]);
         Assert.Same(PdfNull.Instance, parsed.Catalog["Missing"]);
-        Assert.Equal(3L, ((PdfInteger)parsed.Trailer[PdfName.Size]).Value);
+        Assert.Equal(3L, ((PdfInteger)parsed.Trailer[PdfNames.Size]).Value);
     }
 
     /// <summary>
@@ -100,7 +100,7 @@ public partial class DocumentWriterTests
         // Arrange: a minimal document with a source identifier
         var document = MinimalDocument();
         var permanent = Enumerable.Repeat((byte)0x42, 16).ToArray();
-        document.Trailer[PdfName.ID] = new PdfArray { new PdfString(permanent), new PdfString(permanent) };
+        document.Trailer[PdfNames.ID] = new PdfArray { new PdfString(permanent), new PdfString(permanent) };
 
         // Act: save it
         using var memory = new MemoryStream();
@@ -111,8 +111,8 @@ public partial class DocumentWriterTests
         var section = Assert.Single(parsed.Table.Sections);
         Assert.False(section.IsStream);
         Assert.Equal(result.CrossReferenceOffset, section.Offset);
-        Assert.Equal([PdfName.Size, PdfName.Root, PdfName.ID], parsed.Trailer.Keys);
-        Assert.Equal(permanent, ((PdfString)((PdfArray)parsed.Trailer[PdfName.ID])[0]).Bytes.ToArray());
+        Assert.Equal([PdfNames.Size, PdfNames.Root, PdfNames.ID], parsed.Trailer.Keys);
+        Assert.Equal(permanent, ((PdfString)((PdfArray)parsed.Trailer[PdfNames.ID])[0]).Bytes.ToArray());
         Assert.Equal(parsed.Table.Entries[2].Offset, result.ObjectOffsets[new PdfObjectId(2, 0)]);
         Assert.Equal(memory.Length, result.Length);
         Assert.True(result.HasNewRevision);
@@ -136,8 +136,8 @@ public partial class DocumentWriterTests
         // Assert: a stream section as object 3, after the two body objects, and the catalog reads back
         Assert.True(Assert.Single(parsed.Table.Sections).IsStream);
         Assert.Equal(CrossReferenceEntry.InUse(result.CrossReferenceOffset, 0), parsed.Table.Entries[3]);
-        Assert.Equal(4L, ((PdfInteger)parsed.Trailer[PdfName.Size]).Value);
-        Assert.Equal(PdfName.Catalog, parsed.Catalog[PdfName.Type]);
+        Assert.Equal(4L, ((PdfInteger)parsed.Trailer[PdfNames.Size]).Value);
+        Assert.Equal(PdfNames.Catalog, parsed.Catalog[PdfNames.Type]);
     }
 
     /// <summary>
@@ -187,7 +187,7 @@ public partial class DocumentWriterTests
     {
         // Arrange: an encrypted document whose trailer refers to an encryption dictionary
         var document = MinimalDocument();
-        document.Trailer[PdfName.Encrypt] = document.Resolver.Add(20, new PdfDictionary { { PdfName.Filter, new PdfName("Standard") } });
+        document.Trailer[PdfNames.Encrypt] = document.Resolver.Add(20, new PdfDictionary { { PdfNames.Filter, new PdfName("Standard") } });
         var input = document.Input() with { IsEncrypted = true };
 
         // Act: save with the opt-in
@@ -198,7 +198,7 @@ public partial class DocumentWriterTests
         // Assert: refused without writing anything; the copy has no encryption and no encryption dictionary
         Assert.IsType<PdfUnsupportedFeatureException>(exception);
         Assert.Equal(0, refused.Length);
-        Assert.False(parsed.Trailer.ContainsKey(PdfName.Encrypt));
+        Assert.False(parsed.Trailer.ContainsKey(PdfNames.Encrypt));
         Assert.Equal([1, 2], parsed.ObjectNumbers());
     }
 
@@ -215,20 +215,20 @@ public partial class DocumentWriterTests
         // Arrange: a trailer holding the information directly, with a title and an author stored as an object
         var document = MinimalDocument();
         document.Resolver.Add(7, PdfString.FromText("Indirect Author"));
-        var info = new PdfDictionary { { PdfName.Title, PdfString.FromText("Direct") }, { PdfName.Author, new PdfReference(7, 0) } };
-        document.Trailer[PdfName.Info] = info;
+        var info = new PdfDictionary { { PdfNames.Title, PdfString.FromText("Direct") }, { PdfNames.Author, new PdfReference(7, 0) } };
+        document.Trailer[PdfNames.Info] = info;
 
         // Act: save and read back
         var parsed = new ParsedPdf(Save(document.Input(), new PdfSaveOptions { CrossReferenceFormat = format }));
 
         // Assert: /Info is a reference to a new object 2, right after the catalog as for a referenced /Info, with
         // both entries; the trailer in memory is unchanged
-        var reference = Assert.IsType<PdfReference>(parsed.Trailer[PdfName.Info]);
+        var reference = Assert.IsType<PdfReference>(parsed.Trailer[PdfNames.Info]);
         Assert.Equal(new PdfObjectId(2, 0), reference.Id);
         var written = Assert.IsType<PdfDictionary>(parsed.Resolve(reference));
-        Assert.Equal("Direct", written.Get<PdfString>(PdfName.Title)!.ToText());
-        Assert.Equal("Indirect Author", Assert.IsType<PdfString>(parsed.Resolve(written[PdfName.Author])).ToText());
-        Assert.Same(info, document.Trailer[PdfName.Info]);
+        Assert.Equal("Direct", written.Get<PdfString>(PdfNames.Title)!.ToText());
+        Assert.Equal("Indirect Author", Assert.IsType<PdfString>(parsed.Resolve(written[PdfNames.Author])).ToText());
+        Assert.Same(info, document.Trailer[PdfNames.Info]);
     }
 
     /// <summary>
@@ -249,8 +249,8 @@ public partial class DocumentWriterTests
         var stream = new PdfStream(
             new PdfDictionary
             {
-                { PdfName.Filter, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode } },
-                { PdfName.DecodeParms, new PdfArray { cryptParameters, PdfNull.Instance } },
+                { PdfNames.Filter, new PdfArray { new PdfName("Crypt"), PdfNames.FlateDecode } },
+                { PdfNames.DecodeParms, new PdfArray { cryptParameters, PdfNull.Instance } },
             },
             TestEncoders.ZlibCompress(content));
         document.Catalog["Content"] = document.Resolver.Add(4, stream);
@@ -261,8 +261,8 @@ public partial class DocumentWriterTests
         var written = Assert.IsType<PdfStream>(parsed.Resolve(parsed.Catalog["Content"]));
 
         // Assert: only Flate remains, the parameters are gone, and the data decodes
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfName.Filter]));
-        Assert.False(written.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfNames.Filter]));
+        Assert.False(written.Dictionary.ContainsKey(PdfNames.DecodeParms));
         Assert.Equal(content, written.GetDecodedData());
     }
 
@@ -284,12 +284,12 @@ public partial class DocumentWriterTests
         var flate = new PdfStream(
             new PdfDictionary
             {
-                { PdfName.Filter, document.Resolver.Add(5, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode }) },
-                { PdfName.DecodeParms, document.Resolver.Add(6, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance }) },
+                { PdfNames.Filter, document.Resolver.Add(5, new PdfArray { new PdfName("Crypt"), PdfNames.FlateDecode }) },
+                { PdfNames.DecodeParms, document.Resolver.Add(6, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance }) },
             },
             TestEncoders.ZlibCompress(content));
         var plain = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, document.Resolver.Add(8, new PdfName("Crypt")) } },
+            new PdfDictionary { { PdfNames.Filter, document.Resolver.Add(8, new PdfName("Crypt")) } },
             content);
         document.Catalog["Content"] = document.Resolver.Add(4, flate);
         document.Catalog["Plain"] = document.Resolver.Add(7, plain);
@@ -303,10 +303,10 @@ public partial class DocumentWriterTests
         var writtenPlain = Assert.IsType<PdfStream>(parsed.Resolve(parsed.Catalog["Plain"]));
 
         // Assert: the filters are inlined without the crypt filter, and the data decodes
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(writtenFlate.Dictionary[PdfName.Filter]));
-        Assert.False(writtenFlate.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(writtenFlate.Dictionary[PdfNames.Filter]));
+        Assert.False(writtenFlate.Dictionary.ContainsKey(PdfNames.DecodeParms));
         Assert.Equal(content, writtenFlate.GetDecodedData());
-        Assert.False(writtenPlain.Dictionary.ContainsKey(PdfName.Filter));
+        Assert.False(writtenPlain.Dictionary.ContainsKey(PdfNames.Filter));
         Assert.Equal(content, writtenPlain.GetDecodedData());
 
         // Assert: only the catalog, the page tree, and the two streams are written; no crypt filter is named
@@ -315,8 +315,8 @@ public partial class DocumentWriterTests
         Assert.DoesNotContain("/StdCF", text, StringComparison.Ordinal);
 
         // Assert: the document's objects are unchanged
-        Assert.IsType<PdfReference>(flate.Dictionary[PdfName.Filter]);
-        Assert.IsType<PdfReference>(plain.Dictionary[PdfName.Filter]);
+        Assert.IsType<PdfReference>(flate.Dictionary[PdfNames.Filter]);
+        Assert.IsType<PdfReference>(plain.Dictionary[PdfNames.Filter]);
     }
 
     /// <summary>
@@ -350,7 +350,7 @@ public partial class DocumentWriterTests
     {
         // Arrange: no catalog reference, a catalog reference to a missing object, a failing resolver, bad options
         var noRoot = new FullSaveInput(new TestObjectResolver(), [], new Version(1, 7), false);
-        var missingRoot = new FullSaveInput(new TestObjectResolver(), new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
+        var missingRoot = new FullSaveInput(new TestObjectResolver(), new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
         var failing = MinimalDocument().Input() with { Resolver = new FailingResolver() };
         var badOptions = new PdfSaveOptions { UseObjectStreams = true };
 
@@ -379,7 +379,7 @@ public partial class DocumentWriterTests
     /// </summary>
     /// <returns>The page tree root.</returns>
     private static PdfDictionary EmptyPages() =>
-        new() { { PdfName.Type, PdfName.Pages }, { PdfName.Kids, new PdfArray() }, { PdfName.Count, new PdfInteger(0) } };
+        new() { { PdfNames.Type, PdfNames.Pages }, { PdfNames.Kids, new PdfArray() }, { PdfNames.Count, new PdfInteger(0) } };
 
     /// <summary>
     ///     Creates a document with a catalog (object 1) and an empty page tree (object 2).
@@ -388,10 +388,10 @@ public partial class DocumentWriterTests
     private static TestDocument MinimalDocument()
     {
         var resolver = new TestObjectResolver();
-        var catalog = new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { PdfName.Pages, new PdfReference(2, 0) } };
+        var catalog = new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { PdfNames.Pages, new PdfReference(2, 0) } };
         resolver.Add(1, catalog);
         resolver.Add(2, EmptyPages());
-        return new TestDocument(resolver, catalog, new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) } });
+        return new TestDocument(resolver, catalog, new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) } });
     }
 
     /// <summary>

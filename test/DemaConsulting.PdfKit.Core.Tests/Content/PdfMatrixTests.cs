@@ -53,8 +53,8 @@ public class PdfMatrixTests
 
         // Assert: (3, 4) → (6, 8) → (16, 28); the general matrix gives (1 + 3 + 5, 2 + 4 + 6)
         Assert.Equal(new PdfMatrix(2, 0, 0, 2, 10, 20), product);
-        Assert.Equal((16.0, 28.0), point);
-        Assert.Equal((9.0, 12.0), general);
+        Assert.Equal(new PdfPoint(16.0, 28.0), point);
+        Assert.Equal(new PdfPoint(9.0, 12.0), general);
     }
 
     /// <summary>

@@ -4,7 +4,7 @@
 
 The `PostScriptFunction` unit is verified with unit tests in `Functions/PostScriptFunctionTests.cs`. Each test builds a
 type 4 function in memory from a `PdfStream` (a dictionary with the domain and range, and the program as the stream
-data) and loads it through `PdfFunction.Load` with the in-memory `TestObjectResolver`, so only the unit and its
+data) and loads it through `PdfFunction.TryLoad` with the in-memory `TestObjectResolver`, so only the unit and its
 documented dependency (the base `PdfFunction` with the object model) take part. Most tests are theories: a program, its
 inputs, and the expected outputs, each computed by hand from ISO 32000-2 §7.10.5 (for example `-2.5 round` is `-2` and
 `3 1 roll` of `1 2 3` is `3 1 2`). The domain and range of the test functions are wide (−1,000 to 1,000) unless a test

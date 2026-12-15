@@ -38,16 +38,16 @@ public class PdfTextExtractorTests
         Assert.Equal("Hi", text.ToString());
         Assert.Equal(2, text.Letters.Count);
         var first = text.Letters[0];
-        Assert.Equal(("H", 72, "TestFont", 10.0, 10.0), (first.Text, first.Code, first.FontName, first.FontSize, first.PointSize));
-        Assert.Equal((72.0, 700.0), first.Origin);
-        Assert.Equal((77.0, 700.0), first.EndPoint);
+        Assert.Equal(("H", 72, "TestFont", 10.0, 10.0), (first.Text, first.CharacterCode, first.FontName, first.FontSize, first.PointSize));
+        Assert.Equal(new PdfPoint(72.0, 700.0), first.Origin);
+        Assert.Equal(new PdfPoint(77.0, 700.0), first.EndPoint);
         Assert.Equal(new PdfRectangle(72, 698, 77, 708), first.Bounds);
         Assert.Equal(first.Bounds, first.Quad.GetBounds());
         Assert.Equal(new PdfDisplayRectangle(72, 84, 5, 10), first.DisplayBounds);
         Assert.Equal(0, first.Rotation);
         Assert.Equal((3, 0, 1), (first.Location.OperationIndex, first.IndexInOperation, text.Letters[1].IndexInOperation));
         Assert.Equal(PdfContentScopeKind.Page, first.Location.Scope.Kind);
-        Assert.Equal((77.0, 700.0), text.Letters[1].Origin);
+        Assert.Equal(new PdfPoint(77.0, 700.0), text.Letters[1].Origin);
         Assert.Equal("'H' [72 698 77 708]", first.ToString());
     }
 
@@ -164,7 +164,7 @@ public class PdfTextExtractorTests
         Assert.Equal("a\uFFFDb", defaults.Text);
         Assert.Equal("ab", dropped.Text);
         Assert.Null(defaults.Letters[1].Text);
-        Assert.Equal((7, 7), (defaults.Letters[1].Code, defaults.Letters[1].Cid));
+        Assert.Equal((7, 7), (defaults.Letters[1].CharacterCode, defaults.Letters[1].Cid));
         Assert.Equal("CidFont", defaults.Letters[1].FontName);
     }
 
@@ -293,7 +293,7 @@ public class PdfTextExtractorTests
 
     /// <summary>
     ///     Proves that an extractor run with an interpreter of the caller's gives the same result as
-    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>, and that the result is a snapshot.
+    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>, and that the result is a snapshot.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun()
@@ -305,7 +305,7 @@ public class PdfTextExtractorTests
         var before = extractor.GetResult();
 
         // Act: run the page and take the result
-        new PdfContentInterpreter(extractor).Run(page);
+        new PdfContentInterpreter(extractor).Run(page, cancellationToken: TestContext.Current.CancellationToken);
         var after = extractor.GetResult();
 
         // Assert: nothing before the run; the same text as Extract after it
@@ -373,7 +373,7 @@ public class PdfTextExtractorTests
         var extractor = new PdfTextExtractor(page);
 
         // Act: run the page
-        new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page);
+        new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
         var text = extractor.GetResult();
 
         // Assert: the three glyphs shown, marked truncated
@@ -395,8 +395,8 @@ public class PdfTextExtractorTests
 
         // Act: run the page into each with an interpreter whose operation limit the unknown operators would exceed
         var options = new PdfInterpreterOptions { MaxOperations = 500 };
-        new PdfContentInterpreter(limited, options).Run(page);
-        new PdfContentInterpreter(full, options).Run(page);
+        new PdfContentInterpreter(limited, options).Run(page, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(full, options).Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the limited extractor asked to stop, so the run ended before the operation limit (its result is
         // truncated by the text limit alone); the other ran into the operation limit
@@ -444,8 +444,9 @@ public class PdfTextExtractorTests
         // Act / Assert: null page and null unmapped-character text are refused
         Assert.Throws<ArgumentNullException>(() => new PdfTextExtractor(null!));
         Assert.Throws<ArgumentNullException>(() => PdfTextExtractor.Extract(null!, null, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { UnmappedCharacter = null! }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { MaxTextLength = -1 }));
+        Assert.Throws<ArgumentNullException>(() => new PdfTextExtractionOptions { UnmappedCharacter = null! });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractionOptions { MaxTextLength = -1 });
+        Assert.NotNull(new PdfTextExtractor(page, new PdfTextExtractionOptions { MaxTextLength = 0 }));
     }
 
     /// <summary>
@@ -465,20 +466,20 @@ public class PdfTextExtractorTests
         // Assert: the text is intact, the page is not truncated, and every issue names page 0
         Assert.Equal("Hi", text.Text);
         Assert.False(text.IsTruncated);
-        Assert.Equal(0, text.UnmappedGlyphCount);
+        Assert.Equal(0, text.Statistics.UnmappedGlyphCount);
         Assert.All(text.Issues, issue => Assert.Equal(0, issue.PageIndex));
 
         // Assert: the unknown operator is an operation defect at operation 4, with its original kind as context
         var unknown = Assert.Single(text.Issues, issue => issue.Context.GetValueOrDefault("source") == nameof(PdfContentIssueKind.UnknownOperator));
-        Assert.Equal((PdfExtractionIssueKind.ContentOperation, PdfExtractionIssueSeverity.Warning), (unknown.Kind, unknown.Severity));
+        Assert.Equal((PdfIssueKind.ContentOperation, PdfIssueSeverity.Warning), (unknown.Kind, unknown.Severity));
         Assert.Equal(4, unknown.Location!.Value.OperationIndex);
         Assert.Equal(PdfContentScopeKind.Page, unknown.Location.Value.Scope.Kind);
         Assert.Contains("foo", unknown.Message, StringComparison.Ordinal);
 
         // Assert: the operand mismatch is an operation defect at operation 5, and the stray parenthesis a syntax defect
         var mismatch = Assert.Single(text.Issues, issue => issue.Context.GetValueOrDefault("source") == nameof(PdfContentIssueKind.OperandMismatch));
-        Assert.Equal((PdfExtractionIssueKind.ContentOperation, 5), (mismatch.Kind, mismatch.Location!.Value.OperationIndex));
-        Assert.Contains(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentSyntax && issue.Severity == PdfExtractionIssueSeverity.Warning);
+        Assert.Equal((PdfIssueKind.ContentOperation, 5), (mismatch.Kind, mismatch.Location!.Value.OperationIndex));
+        Assert.Contains(text.Issues, issue => issue.Kind == PdfIssueKind.ContentSyntax && issue.Severity == PdfIssueSeverity.Warning);
     }
 
     /// <summary>
@@ -504,19 +505,19 @@ public class PdfTextExtractorTests
         var interpreter = new PdfContentInterpreter(device);
         var first = new PdfTextExtractor(page);
         device.Target = first;
-        interpreter.Run(page);
+        interpreter.Run(page, cancellationToken: TestContext.Current.CancellationToken);
         var second = new PdfTextExtractor(page);
         device.Target = second;
-        interpreter.Run(page);
+        interpreter.Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: one font issue per warning of the font, in order, each once, with the font's names
         var font = text.Letters[0].Font;
-        Assert.NotEmpty(font.Warnings);
-        var fontIssues = text.Issues.Where(issue => issue.Kind == PdfExtractionIssueKind.FontDefect).ToList();
-        Assert.Equal(font.Warnings.Select(warning => $"font F1 (ABCDEF+Broken): {warning}"), fontIssues.Select(issue => issue.Message));
+        Assert.NotEmpty(font.Issues);
+        var fontIssues = text.Issues.Where(issue => issue.Kind == PdfIssueKind.FontDefect).ToList();
+        Assert.Equal(font.Issues.Select(issue => $"font F1 (ABCDEF+Broken): {issue.Message}"), fontIssues.Select(issue => issue.Message));
         Assert.All(fontIssues, issue =>
         {
-            Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
+            Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
             Assert.Equal(new PdfName("F1"), issue.FontResourceName);
             Assert.Equal("ABCDEF+Broken", issue.FontName);
             Assert.Equal(0, issue.PageIndex);
@@ -548,7 +549,7 @@ public class PdfTextExtractorTests
         // Assert: truncated, explained by one error that names the limit, its value, the page, and the glyph's operation
         Assert.True(limited.IsTruncated);
         var issue = Assert.Single(limited.Issues);
-        Assert.Equal((PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "MaxTextLength"), (issue.Kind, issue.Severity, issue.LimitName));
+        Assert.Equal((PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "MaxTextLength"), (issue.Kind, issue.Severity, issue.LimitName));
         Assert.Equal(4L, issue.LimitValue);
         Assert.Equal(0, issue.PageIndex);
         Assert.Equal(2, issue.Location!.Value.OperationIndex);
@@ -572,14 +573,14 @@ public class PdfTextExtractorTests
         var byGlyphs = new PdfTextExtractor(page);
 
         // Act: run the page into each extractor
-        new PdfContentInterpreter(byOperations, new PdfInterpreterOptions { MaxOperations = 2 }).Run(page);
-        new PdfContentInterpreter(byGlyphs, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page);
+        new PdfContentInterpreter(byOperations, new PdfInterpreterOptions { MaxOperations = 2 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(byGlyphs, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: each is truncated, explained by one limit error naming the option and the configured value
         var operations = byOperations.GetResult();
         Assert.True(operations.IsTruncated);
         var operationsIssue = Assert.Single(operations.Issues);
-        Assert.Equal((PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "MaxOperations"), (operationsIssue.Kind, operationsIssue.Severity, operationsIssue.LimitName));
+        Assert.Equal((PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "MaxOperations"), (operationsIssue.Kind, operationsIssue.Severity, operationsIssue.LimitName));
         Assert.Equal(2L, operationsIssue.LimitValue);
         var glyphs = byGlyphs.GetResult();
         Assert.True(glyphs.IsTruncated);
@@ -602,13 +603,13 @@ public class PdfTextExtractorTests
         var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: three unmapped glyphs, flagged on their letters only; the plain text holds placeholders
-        Assert.Equal(3, text.UnmappedGlyphCount);
+        Assert.Equal(3, text.Statistics.UnmappedGlyphCount);
         Assert.Equal([true, false, false, false, true], text.Letters.Select(letter => letter.HasUnicode));
         Assert.Equal("a\uFFFD\uFFFD\uFFFDb", text.Text);
 
         // Assert: one summary for the font, with the count, the font's names, the first glyph's location, and the reason
         var issue = Assert.Single(text.Issues);
-        Assert.Equal((PdfExtractionIssueKind.UnmappedGlyphs, PdfExtractionIssueSeverity.Warning, 3), (issue.Kind, issue.Severity, issue.Count));
+        Assert.Equal((PdfIssueKind.UnmappedGlyphs, PdfIssueSeverity.Warning, 3), (issue.Kind, issue.Severity, issue.Count));
         Assert.Equal((new PdfName("F2"), "CidFont", 0), (issue.FontResourceName, issue.FontName, issue.PageIndex));
         Assert.Equal(4, issue.Location!.Value.OperationIndex);
         Assert.Equal("font F2 (CidFont): 3 glyphs had no Unicode mapping (CID font without ToUnicode)", issue.Message);
@@ -630,9 +631,9 @@ public class PdfTextExtractorTests
         var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: one unmapped glyph without CID; the reason names the CMap and the character collection
-        Assert.Equal(1, text.UnmappedGlyphCount);
+        Assert.Equal(1, text.Statistics.UnmappedGlyphCount);
         Assert.Null(text.Letters[0].Cid);
-        var issue = Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        var issue = Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
         Assert.Equal(1, issue.Count);
         Assert.Contains("1 glyph had no Unicode mapping", issue.Message, StringComparison.Ordinal);
         Assert.Contains("predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available; reference DemaConsulting.PdfKit.CJK", issue.Message, StringComparison.Ordinal);
@@ -655,13 +656,13 @@ public class PdfTextExtractorTests
 
         // Assert: applied, the plain text holds A, nothing is unmapped, and the letter still has no Unicode of its own
         Assert.Equal("A", applied.Text);
-        Assert.Equal(0, applied.UnmappedGlyphCount);
+        Assert.Equal(0, applied.Statistics.UnmappedGlyphCount);
         Assert.Empty(applied.Issues);
         Assert.False(applied.Letters[0].HasUnicode);
 
         // Assert: not applied, the plain text holds the placeholder and the glyph counts as unmapped
-        Assert.Equal(1, notApplied.UnmappedGlyphCount);
-        Assert.Single(notApplied.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        Assert.Equal(1, notApplied.Statistics.UnmappedGlyphCount);
+        Assert.Single(notApplied.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
     }
 
     /// <summary>
@@ -678,13 +679,13 @@ public class PdfTextExtractorTests
 
         // Act: extract with the limit of 3, and run into the extractor with no issue allowed and a stopping operation limit
         var limited = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxIssues = 3 }, TestContext.Current.CancellationToken);
-        new PdfContentInterpreter(none, new PdfInterpreterOptions { MaxOperations = 8 }).Run(page);
+        new PdfContentInterpreter(none, new PdfInterpreterOptions { MaxOperations = 8 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
         var stopped = none.GetResult();
 
         // Assert: three issues kept, then one that names the budget; the text is complete
         Assert.Equal(1_000, PdfTextExtractionOptions.Default.MaxIssues);
         Assert.Equal(
-            [.. Enumerable.Repeat(PdfExtractionIssueKind.ContentOperation, 3), PdfExtractionIssueKind.IssueLimitReached],
+            [.. Enumerable.Repeat(PdfIssueKind.ContentOperation, 3), PdfIssueKind.IssueLimitReached],
             limited.Issues.Select(issue => issue.Kind));
         var budget = limited.Issues[^1];
         Assert.Equal(("MaxIssues", 3L), (budget.LimitName, budget.LimitValue));
@@ -693,7 +694,7 @@ public class PdfTextExtractorTests
 
         // Assert: with no issues allowed, the limit that stopped the run is kept and the budget is named after it
         Assert.True(stopped.IsTruncated);
-        Assert.Equal([PdfExtractionIssueKind.LimitReached, PdfExtractionIssueKind.IssueLimitReached], stopped.Issues.Select(issue => issue.Kind));
+        Assert.Equal([PdfIssueKind.LimitReached, PdfIssueKind.IssueLimitReached], stopped.Issues.Select(issue => issue.Kind));
     }
 
     /// <summary>
@@ -756,10 +757,10 @@ public class PdfTextExtractorTests
     ///     context can be extended without a signature change, and that the enumeration values are explicit.
     /// </summary>
     [Fact]
-    public void PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible()
+    public void PdfIssue_Construct_OptionalContextDefaultsAndExtensible()
     {
         // Arrange / Act: an issue with required members only, and a copy with context
-        var issue = new PdfExtractionIssue(PdfExtractionIssueKind.Other, PdfExtractionIssueSeverity.Information, "message");
+        var issue = new PdfIssue(PdfIssueKind.Other, PdfIssueSeverity.Information, "message");
         var copy = issue with
         {
             PageIndex = 2,
@@ -779,10 +780,10 @@ public class PdfTextExtractorTests
         Assert.Equal(("Layer 1", 2, 5), (copy.Context["ocg"], copy.PageIndex, copy.Count));
 
         // Assert: values are explicit and never renumbered
-        Assert.Equal(0, (int)PdfExtractionIssueKind.Other);
-        Assert.Equal(7, (int)PdfExtractionIssueKind.LimitReached);
-        Assert.Equal(10, (int)PdfExtractionIssueKind.StructureDefect);
-        Assert.Equal([0, 1, 2], [(int)PdfExtractionIssueSeverity.Information, (int)PdfExtractionIssueSeverity.Warning, (int)PdfExtractionIssueSeverity.Error]);
+        Assert.Equal(0, (int)PdfIssueKind.Other);
+        Assert.Equal(7, (int)PdfIssueKind.LimitReached);
+        Assert.Equal(10, (int)PdfIssueKind.StructureDefect);
+        Assert.Equal([0, 1, 2], [(int)PdfIssueSeverity.Information, (int)PdfIssueSeverity.Warning, (int)PdfIssueSeverity.Error]);
     }
 
     /// <summary>

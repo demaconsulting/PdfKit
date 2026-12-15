@@ -105,7 +105,7 @@ public partial class PdfKitCoreTests
         highlight["M"] = PdfString.FromText(PdfDate.Format(new DateTimeOffset(2025, 3, 4, 5, 6, 7, TimeSpan.Zero)));
         var highlightReference = AnnotationTestFile.Add(built, built.Pages[0], highlight);
         var popup = AnnotationTestFile.Annotation("Popup", 300, 400, 450, 500);
-        popup[PdfName.Parent] = highlightReference;
+        popup[PdfNames.Parent] = highlightReference;
         highlight["Popup"] = AnnotationTestFile.Add(built, built.Pages[0], popup);
         var reply = AnnotationTestFile.Annotation("Text", 80, 520, 100, 540);
         reply["IRT"] = highlightReference;
@@ -115,12 +115,12 @@ public partial class PdfKitCoreTests
 
         // Act: save, reopen, and read the annotations and letters
         using var document = PdfDocument.Open(built.ToArray());
-        var annotations = document.Pages[0].GetAnnotations(out var issues);
+        var (annotations, issues) = document.Pages[0].ReadAnnotations();
         var reopenedLetters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: four annotations by type and the junk entry reported
         Assert.Equal(4, annotations.Count);
-        Assert.Equal(4, Assert.Single(issues).Index);
+        Assert.Equal("4", Assert.Single(issues).Context["annotationIndex"]);
         var readHighlight = Assert.IsType<PdfTextMarkupAnnotation>(annotations[0]);
         var readPopup = Assert.IsType<PdfPopupAnnotation>(annotations[1]);
         Assert.Equal(new PdfName("VendorMark"), annotations[3].Subtype);
@@ -134,7 +134,7 @@ public partial class PdfKitCoreTests
         });
         Assert.Equal(document.Pages[0].ToDisplay(Assert.Single(readHighlight.QuadPoints)), area);
         Assert.Equal(("Reviewer", "Look here"), (readHighlight.Title, readHighlight.Contents));
-        Assert.Equal(new DateTimeOffset(2025, 3, 4, 5, 6, 7, TimeSpan.Zero), readHighlight.Modified);
+        Assert.Equal(new DateTimeOffset(2025, 3, 4, 5, 6, 7, TimeSpan.Zero), readHighlight.ModificationDate);
         Assert.Same(readPopup, readHighlight.Popup);
         Assert.Same(readHighlight, readPopup.Parent);
         Assert.Same(readHighlight, annotations[2].InReplyTo);
@@ -209,18 +209,18 @@ public partial class PdfKitCoreTests
         var rightKid = built.AddObject(new PdfDictionary
         {
             ["Limits"] = new PdfArray([PdfString.FromText("g"), PdfString.FromText("z")]),
-            ["Names"] = new PdfArray([PdfString.FromText("table-2"), new PdfDictionary { [PdfName.D] = new PdfArray([third, new PdfName("FitR"), new PdfInteger(10), new PdfInteger(20), new PdfInteger(300), new PdfInteger(400)]) }]),
+            ["Names"] = new PdfArray([PdfString.FromText("table-2"), new PdfDictionary { [PdfNames.D] = new PdfArray([third, new PdfName("FitR"), new PdfInteger(10), new PdfInteger(20), new PdfInteger(300), new PdfInteger(400)]) }]),
         });
-        built.Catalog["Names"] = new PdfDictionary { ["Dests"] = built.AddObject(new PdfDictionary { [PdfName.Kids] = new PdfArray([leftKid, rightKid]) }) };
+        built.Catalog["Names"] = new PdfDictionary { ["Dests"] = built.AddObject(new PdfDictionary { [PdfNames.Kids] = new PdfArray([leftKid, rightKid]) }) };
 
         // Arrange: links of every kind on the first page
         var uri = AnnotationTestFile.Action("URI");
         uri["URI"] = PdfString.FromText("https://www.example.org/docs");
         var goTo = AnnotationTestFile.Action("GoTo");
-        goTo[PdfName.D] = new PdfArray([third, new PdfName("XYZ"), new PdfInteger(50), new PdfInteger(750), new PdfReal(2)]);
+        goTo[PdfNames.D] = new PdfArray([third, new PdfName("XYZ"), new PdfInteger(50), new PdfInteger(750), new PdfReal(2)]);
         var remote = AnnotationTestFile.Action("GoToR");
         remote["F"] = PdfString.FromText("manual.pdf");
-        remote[PdfName.D] = PdfString.FromText("intro");
+        remote[PdfNames.D] = PdfString.FromText("intro");
         var launch = AnnotationTestFile.Action("Launch");
         launch["F"] = PdfString.FromText("tool.exe");
         foreach (var link in new[]

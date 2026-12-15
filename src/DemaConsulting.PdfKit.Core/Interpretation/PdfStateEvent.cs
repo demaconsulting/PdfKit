@@ -14,8 +14,8 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="State"/> at every event.
 ///     </para>
 ///     <para>
-///         <b>The mirroring rule.</b> Push the device's state when a save has <see cref="Stored"/> set; pop it when a
-///         restore has <see cref="Applied"/> set; do nothing for the other events (a save that was not stored, and a
+///         <b>The mirroring rule.</b> Push the device's state when a save has <see cref="IsStored"/> set; pop it when a
+///         restore has <see cref="IsApplied"/> set; do nothing for the other events (a save that was not stored, and a
 ///         restore that popped nothing). Forms and Type 3 glyph procedures are not state events: they begin and end
 ///         with <see cref="PdfContentDevice.BeginContent"/> and <see cref="PdfContentDevice.EndContent"/>, and the
 ///         states their content leaves saved are restored with events of cause <see cref="PdfStateEventCause.FrameEnd"/>
@@ -43,13 +43,13 @@ public readonly record struct PdfStateEvent
     ///     <see cref="PdfInterpreterOptions.MaxStateDepth"/>, which the interpreter counts but does not store, and
     ///     always false for a restore.
     /// </summary>
-    public bool Stored { get; init; }
+    public bool IsStored { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether a restore popped a stored state: false for a <c>Q</c> ignored as unbalanced
     ///     and for a <c>Q</c> that only cancelled a save that was not stored, and always false for a save.
     /// </summary>
-    public bool Applied { get; init; }
+    public bool IsApplied { get; init; }
 
     /// <summary>
     ///     Gets what caused the event.

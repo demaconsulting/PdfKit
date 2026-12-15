@@ -21,6 +21,7 @@ namespace DemaConsulting.PdfKit;
 ///         are immutable and thread-safe.
 ///     </para>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
 public sealed class PdfSaveResult
 {
     /// <summary>

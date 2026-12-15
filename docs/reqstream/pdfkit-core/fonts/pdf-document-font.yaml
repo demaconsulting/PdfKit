@@ -164,9 +164,10 @@ sections:
               - id: PdfKitCore-PdfDocumentFont-Warnings
                 title: >-
                   The PdfDocumentFont unit shall load fonts with malformed or unreadable entries without failing, using
-                  defaults and describing each defect in its warnings, and shall refuse null arguments.
+                  defaults and describing each defect in its issues (shared issue values with a stable code), and shall
+                  refuse null arguments.
                 justification: |
-                  One damaged font must not stop a page from being read; the warnings let callers audit the result.
+                  One damaged font must not stop a page from being read; the issues let callers audit the result.
                 tests:
                   - PdfDocumentFont_Load_MalformedEntries_RecordedAsWarnings
                   - PdfDocumentFont_Load_NullArguments_Throw

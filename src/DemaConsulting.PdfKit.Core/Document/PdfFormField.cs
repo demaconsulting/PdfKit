@@ -108,9 +108,9 @@ public sealed class PdfFormField
     public PdfName? RawFieldType { get; }
 
     /// <summary>
-    ///     Gets the effective field flags (<c>/Ff</c>); <see cref="PdfFormFieldFlag.None"/> when there are none.
+    ///     Gets the effective field flags (<c>/Ff</c>); <see cref="PdfFormFieldFlags.None"/> when there are none.
     /// </summary>
-    public PdfFormFieldFlag Flags { get; }
+    public PdfFormFieldFlags Flags { get; }
 
     /// <summary>
     ///     Gets the parent field in the tree; null for a field of the form's <c>/Fields</c> array.
@@ -377,7 +377,7 @@ public sealed class PdfFormField
         /// <summary>
         ///     Gets the flags.
         /// </summary>
-        public PdfFormFieldFlag Flags { get; init; }
+        public PdfFormFieldFlags Flags { get; init; }
 
         /// <summary>
         ///     Gets the resolved value.

@@ -21,20 +21,22 @@ reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the
 `PdfAnnotation.Review.cs` (the replies and the review state), `PdfAnnotationReviewState.cs`,
 `PdfAppearance.cs`, `PdfAppearanceKind.cs`, `PdfLinkAnnotation.cs`, `PdfTextMarkupAnnotation.cs`,
 `PdfPopupAnnotation.cs`, `PdfTextAnnotation.cs`, `PdfFreeTextAnnotation.cs`, `PdfTextJustification.cs`,
-`PdfAnnotationFlag.cs`, and `PdfAnnotationIssue.cs`.
+and `PdfAnnotationFlags.cs`. The defects found while reading are `PdfIssue` values created by
+`IssueFactory.CreateAnnotationEntryDefect` (the entries of `/Annots` that cannot be read) and by the internal
+`PdfAnnotation.CreateDefect` (the defect of an appearance).
 
 #### Data Model
 
 - **PdfAnnotation** (public class, internal constructor): `Subtype` (`PdfName?`), `Dictionary`, `ObjectId`
   (`PdfObjectId?`, when the `/Annots` entry is a reference), `Index` (position in `/Annots`), `Rectangle`
-  (`PdfRectangle`, normalized), `DisplayRectangle` (`PdfDisplayRectangle`), `Contents`, `Name` (`/NM`), `ModifiedText`
-  (`/M` as written) and `Modified` (`DateTimeOffset?` from `PdfDate.TryParse`), `Flags` (`PdfAnnotationFlag`),
-  `IsMarkup`, `Title` (`/T`), `Subject` (`/Subj`), `PopupId`, `InReplyToId` (`/IRT`), `ReplyType` (`/RT`),
-  `CreationDateText` (`/CreationDate` as written) and `CreationDate` (`DateTimeOffset?` from `PdfDate.TryParse`), and
-  the linked `Popup` (`PdfPopupAnnotation?`), `InReplyTo` (`PdfAnnotation?`), and `Replies`
+  (`PdfRectangle`, normalized), `DisplayRectangle` (`PdfDisplayRectangle`), `Contents`, `Name` (`/NM`),
+  `RawModificationDate` (`/M` as written) and `ModificationDate` (`DateTimeOffset?` from `PdfDate.TryParse`), `Flags`
+  (`PdfAnnotationFlags`), `IsMarkup`, `Title` (`/T`), `Subject` (`/Subj`), `PopupId`, `InReplyToId` (`/IRT`),
+  `ReplyType` (`/RT`), `RawCreationDate` (`/CreationDate` as written) and `CreationDate` (`DateTimeOffset?` from
+  `PdfDate.TryParse`), and the linked `Popup` (`PdfPopupAnnotation?`), `InReplyTo` (`PdfAnnotation?`), and `Replies`
   (`IReadOnlyList<PdfAnnotation>`, the inverse of `InReplyTo`, in `/Annots` order), set once when the page is read, and
-  `GetReviewState()`. All values
-  are read when the instance is created; only `Dictionary` is live (the document's own mutable object).
+  `GetReviewState()`. All values are read when the instance is created; only `Dictionary` is live (the document's own
+  mutable object).
 - **PdfLinkAnnotation**: `Action` (`PdfAction?`), `Destination` (`PdfDestination?`), `QuadPoints`.
 - **PdfTextMarkupAnnotation**: `QuadPoints` (`IReadOnlyList<PdfQuadrilateral>`).
 - **PdfPopupAnnotation**: `ParentId`, `Parent` (linked), `IsOpen` (`/Open`).
@@ -44,13 +46,16 @@ reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the
 - **PdfFreeTextAnnotation**: `DefaultAppearance` (`/DA`), `RichText` (`/RC` as a string, or a stream decoded to at most
   4 MiB as UTF-8 or as UTF-16 with a byte order mark), `Intent` (`/IT`), and `Justification` (`PdfTextJustification`
   from `/Q`: `Left` by default and for an out-of-range value, `Center`, `Right`).
-- **PdfAnnotationReviewState** (public sealed class, internal constructor): `ReviewState`, `ReviewAuthor`,
-  `ReviewDate`, `Marked` (`bool?`), `MarkedAuthor`, `MarkedDate`, `Author` and `Date` (of the most recent change of
-  either model), `HasState`, and the constants `None`, `Accepted`, `Rejected`, `Cancelled`, and `Completed`. Immutable.
-- **PdfAnnotationFlag** (`[Flags]` enum): `None`, `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`,
+- **PdfAnnotationReviewState** (public sealed class, internal constructor): `ReviewState`, `ReviewAuthor`, `ReviewTime`,
+  `IsMarked` (`bool?`), `MarkedAuthor`, `MarkedTime`, `Author` and `ChangeTime` (of the most recent change of either
+  model), `HasState`, and the constants `None`, `Accepted`, `Rejected`, `Cancelled`, and `Completed`. Immutable.
+- **PdfAnnotationFlags** (`[Flags]` enum): `None`, `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`,
   `ReadOnly`, `Locked`, `ToggleNoView`, `LockedContents` (bits 1 to 10 of ISO 32000-2 Table 167); undefined bits are
   kept.
-- **PdfAnnotationIssue** (record): `Index` (position in `/Annots`, -1 for the array itself), `ObjectId`, `Message`.
+- **Annotation issues** are `PdfIssue` values (no type of their own): kind `AnnotationDefect`, code `annotation.defect`,
+  severity warning, `PageIndex` the page, `ObjectId` the entry when it is a reference, and the context entry
+  `annotationIndex` (the position in `/Annots`; absent for the array itself). An appearance defect is an
+  `AnnotationAppearance` issue with the annotation's `ObjectId` and `annotationIndex`, and no page index.
 - **PdfAppearance** (public sealed class, internal constructor): `Stream` and `StreamId` (the appearance form XObject),
   `Kind` and `IsFallback` (the kind the stream was taken from, and whether it stands in for a missing rollover or
   down), `State` (the state name, null for a single stream), `BBox`, `Matrix`, `Rectangle`, `FitMatrix` (the matrix `A`
@@ -65,10 +70,11 @@ increase in list order; `Popup`, `InReplyTo`, and `Parent` are never the annotat
 
 #### Key Methods
 
-**ReadPage(page, out issues)** (internal, called by `PdfPage.GetAnnotations`):
+**ReadPage(page)** (internal, called by `PdfPage.GetAnnotations` and `PdfPage.ReadAnnotations`; returns a
+`PdfReadResult` of the annotations and the issues):
 
 1. Resolve `/Annots` tolerantly. A value that cannot be loaded, or that is neither an array nor null, gives no
-   annotations and one issue at index -1; an absent value gives none and no issue.
+   annotations and one issue without an `annotationIndex`; an absent value gives none and no issue.
 2. For each entry, in order: resolve it (a reference keeps its identifier); require a dictionary; read `/Rect` with
    `PdfRectangle.TryRead`; map it with the page's `DisplayTransform` through `PdfQuadrilateral.TryCreate` and
    `PdfDisplayRectangle.TryCreate`. A failed step, or a `PdfException` while loading, skips the entry with an issue
@@ -86,11 +92,11 @@ increase in list order; `Popup`, `InReplyTo`, and `Parent` are never the annotat
 with a `State` is a candidate of its `StateModel`: `Review` or `Marked`; other models are ignored. Candidates are
 visited in `/Annots` order and the candidate replaces the current latest of its model unless both have a date and the
 candidate's is earlier; the date of a change is its `/M`, else its `/CreationDate`. So the later date wins, and a
-missing or equal date falls back to the later position. The result keeps the state as written (`Accepted`,
-`Rejected`, `Cancelled`, `Completed`, `None`, or any other text); `Marked` is true for `Marked`, false for `Unmarked`,
-and null for another text. `Author` and `Date` are those of the later of the two changes (the review change when only
-one has a date, or on a tie). An annotation without such replies gets the shared empty state (`HasState` false). The
-cost is the number of replies, so resolving every annotation of a page is linear.
+missing or equal date falls back to the later position. The result keeps the state as written (`Accepted`, `Rejected`,
+`Cancelled`, `Completed`, `None`, or any other text); `IsMarked` is true for `Marked`, false for `Unmarked`, and null
+for another text. `Author` and `ChangeTime` are those of the later of the two changes (the review change when only one
+has a date, or on a tie). An annotation without such replies gets the shared empty state (`HasState` false). The cost is
+the number of replies, so resolving every annotation of a page is linear.
 
 **ReadQuadPoints(source)** (private protected, used by links and text markup): reads groups of eight numbers, skipping
 a group with a non-number and a trailing partial group. Each group's four points are oriented: the first two give the
@@ -107,8 +113,9 @@ dictionary) and its owning document (the source's document, else its resolver wh
 without an entry, without a document, or in a document without optional content is visible. Only the annotation's own
 entry is considered: optional content inside its appearance stream is not evaluated.
 
-**GetAppearance(kind, out problem)** (public, `PdfAnnotation.Appearance.cs`; `GetAppearance(kind)` discards the
-problem):
+**ReadAppearance(kind)** (public, `PdfAnnotation.Appearance.cs`; returns a `PdfReadResult` of the appearance and the
+issue that tells why an existing appearance is unusable; `GetAppearance(kind)` discards the issue; both share a private
+`SelectAppearance(kind, out problem)`):
 
 1. Refuse a kind that is not defined. Resolve `/AP` tolerantly; no dictionary means no appearance and no problem.
 2. Select the stream of the requested kind (`/N`, `/R`, `/D`): an entry that is a stream is the appearance; an entry
@@ -145,7 +152,7 @@ text or an undefined rule throws.
 
 #### Error Handling
 
-Malformed data never throws: entries that cannot be used are skipped and reported as `PdfAnnotationIssue`, other
+Malformed data never throws: entries that cannot be used are skipped and reported as `AnnotationDefect` issues, other
 defects read as absent values. Tolerant resolution (`NameTreeReader.TryResolve`) turns `PdfException` into absence;
 `ObjectDisposedException` from the document propagates, so reading the annotations of a disposed document throws it.
 The snapshots are immutable after the page reader sets the relationships and are thread-safe; reading is not

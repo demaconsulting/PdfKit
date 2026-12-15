@@ -357,8 +357,8 @@ public class PostScriptFunctionTests
         withoutRange.Remove("Range");
 
         // Act / Assert
-        Assert.Null(PdfFunction.Load(resolver, dictionary));
-        Assert.Null(PdfFunction.Load(resolver, new PdfStream(withoutRange, PdfTestFileBuilder.Latin1("{ }"))));
+        Assert.False(PdfFunction.TryLoad(resolver, dictionary, out _, out _));
+        Assert.False(PdfFunction.TryLoad(resolver, new PdfStream(withoutRange, PdfTestFileBuilder.Latin1("{ }")), out _, out _));
         Assert.Null(Create("{ }", 33, 1, string.Join(' ', Enumerable.Repeat("0 1", 33)), "0 1"));
         Assert.Null(Create("{ }", 1, 33, "0 1", string.Join(' ', Enumerable.Repeat("0 1", 33))));
         Assert.NotNull(Create("{ }", 32, 32, string.Join(' ', Enumerable.Repeat("0 1", 32)), string.Join(' ', Enumerable.Repeat("0 1", 32))));
@@ -390,9 +390,13 @@ public class PostScriptFunctionTests
     /// <param name="range">The range, or null for −1,000 to 1,000 for each output.</param>
     /// <returns>The function; null when it cannot be loaded.</returns>
     private static PdfFunction? Create(string program, int inputs, int outputs, string? domain = null, string? range = null) =>
-        PdfFunction.Load(
+        PdfFunction.TryLoad(
             new TestObjectResolver(),
-            new PdfStream(Dictionary(inputs, outputs, domain, range), PdfTestFileBuilder.Latin1(program)));
+            new PdfStream(Dictionary(inputs, outputs, domain, range), PdfTestFileBuilder.Latin1(program)),
+            out var function,
+            out _)
+            ? function
+            : null;
 
     /// <summary>
     ///     Makes the dictionary of a type 4 function.

@@ -83,24 +83,21 @@ public sealed record PdfWordOptions
     public double DuplicateTolerance { get; init; } = 0.1;
 
     /// <summary>
-    ///     Gets the text written for a letter whose font maps it to no text. Default U+FFFD, the replacement
-    ///     character; may be empty, must not be null.
+    ///     Gets the text written for a letter whose font maps it to no text; set by the layout options from
+    ///     <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <see cref="PdfLayoutOptions.Text"/>.
     /// </summary>
-    public string UnmappedCharacter { get; init; } = "\uFFFD";
+    internal string UnmappedCharacter { get; init; } = "\uFFFD";
 
     /// <summary>
     ///     Gets a value indicating whether the replacement text of an <c>/ActualText</c> span is written once, at the
-    ///     span's first letter in content order, instead of the span's letters' own text. Default true.
+    ///     span's first letter in content order, instead of the span's letters' own text; set by the layout options
+    ///     from <see cref="PdfTextExtractionOptions.ApplyActualText"/> of <see cref="PdfLayoutOptions.Text"/>.
     /// </summary>
     /// <remarks>
-    ///     This is the switch of the layout's word text. It is also off when
-    ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> of <see cref="PdfLayoutOptions.Text"/> is false, so a
-    ///     caller who turns replacement text off for the extraction gets the letters' own text in the layout too. The
-    ///     replacement is part of the word text, so lines, blocks (<see cref="PdfLayoutBlock.Text"/>), and page and
+    ///     The replacement is part of the word text, so lines, blocks (<see cref="PdfLayoutBlock.Text"/>), and page and
     ///     document text hold it as well.
     /// </remarks>
-    public bool ApplyActualText { get; init; } = true;
-
+    internal bool ApplyActualText { get; init; } = true;
     /// <summary>
     ///     Checks that every value is usable.
     /// </summary>

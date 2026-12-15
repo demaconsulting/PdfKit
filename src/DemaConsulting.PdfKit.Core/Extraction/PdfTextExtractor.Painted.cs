@@ -4,7 +4,7 @@ namespace DemaConsulting.PdfKit;
 
 /// <content>
 ///     The paint-dependent hidden-text detection of the text extractor: the paint tracker the content events feed, and
-///     the post-pass that decides <see cref="PdfHiddenReason.Occluded"/> once the later content has run.
+///     the post-pass that decides <see cref="PdfHiddenReasons.Occluded"/> once the later content has run.
 /// </content>
 public sealed partial class PdfTextExtractor
 {
@@ -120,7 +120,7 @@ public sealed partial class PdfTextExtractor
     /// <remarks>
     ///     Each letter is looked up once against the paint recorded after it (a bounded number of probes, see
     ///     <see cref="PaintTracker"/>), so the cost is linear in the letters. The letters found get
-    ///     <see cref="PdfHiddenReason.Occluded"/>; when hidden text is excluded they are also taken out of the letters
+    ///     <see cref="PdfHiddenReasons.Occluded"/>; when hidden text is excluded they are also taken out of the letters
     ///     and the plain text, and a replacement text whose letters are all taken out goes with them.
     /// </remarks>
     /// <returns>The letters, text, and tallies after the late reason; null when no letter is occluded.</returns>
@@ -148,16 +148,16 @@ public sealed partial class PdfTextExtractor
 
         // Tally the late reason like ShowGlyph tallies the others: a letter once in total, once per reason
         var letters = _letters.ToArray();
-        var counts = new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts);
+        var counts = new Dictionary<PdfHiddenReasons, int>(_hiddenReasonCounts);
         var hidden = _hiddenCount;
         foreach (var index in occluded)
         {
             var letter = letters[index];
-            hidden += letter.HiddenReasons == PdfHiddenReason.None ? 1 : 0;
-            letters[index] = letter with { HiddenReasons = letter.HiddenReasons | PdfHiddenReason.Occluded };
+            hidden += letter.HiddenReasons == PdfHiddenReasons.None ? 1 : 0;
+            letters[index] = letter with { HiddenReasons = letter.HiddenReasons | PdfHiddenReasons.Occluded };
         }
 
-        counts[PdfHiddenReason.Occluded] = occluded.Count;
+        counts[PdfHiddenReasons.Occluded] = occluded.Count;
         if (_options.HiddenText != PdfHiddenTextHandling.Exclude)
         {
             return new LateResult(letters, _text.ToString(), hidden, counts);
@@ -227,5 +227,5 @@ public sealed partial class PdfTextExtractor
     /// <param name="Text">The plain text, before normalization.</param>
     /// <param name="HiddenCount">The number of hidden glyphs.</param>
     /// <param name="ReasonCounts">The number of hidden glyphs per single reason.</param>
-    private sealed record LateResult(PdfLetter[] Letters, string Text, int HiddenCount, Dictionary<PdfHiddenReason, int> ReasonCounts);
+    private sealed record LateResult(PdfLetter[] Letters, string Text, int HiddenCount, Dictionary<PdfHiddenReasons, int> ReasonCounts);
 }

@@ -945,7 +945,7 @@ internal sealed class ObjectParser
     /// </returns>
     private long? GetDeclaredLength(PdfDictionary dictionary)
     {
-        var value = dictionary.Get(PdfName.Length);
+        var value = dictionary.Get(PdfNames.Length);
         if (value is PdfReference && _resolver is not null)
         {
             try

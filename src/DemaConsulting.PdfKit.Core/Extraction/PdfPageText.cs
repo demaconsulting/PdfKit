@@ -32,7 +32,7 @@ public sealed class PdfPageText
         IReadOnlyList<PdfLetter> letters,
         string text,
         bool isTruncated = false,
-        IReadOnlyList<PdfExtractionIssue>? issues = null,
+        IReadOnlyList<PdfIssue>? issues = null,
         GlyphTallies tallies = default,
         IReadOnlyList<PdfAnnotationText>? annotationTexts = null,
         PdfMatrix? displayTransform = null)
@@ -41,10 +41,13 @@ public sealed class PdfPageText
         Text = text;
         IsTruncated = isTruncated;
         Issues = issues ?? [];
-        UnmappedGlyphCount = tallies.Unmapped;
-        PrivateUseCount = tallies.PrivateUse;
-        HiddenGlyphCount = tallies.Hidden;
-        HiddenGlyphReasonCounts = tallies.HiddenReasons ?? EmptyReasonCounts;
+        Statistics = new PdfTextStatistics
+        {
+            UnmappedGlyphCount = tallies.Unmapped,
+            PrivateUseCount = tallies.PrivateUse,
+            HiddenGlyphCount = tallies.Hidden,
+            HiddenGlyphReasonCounts = tallies.HiddenReasons ?? EmptyReasonCounts,
+        };
         AnnotationTexts = annotationTexts ?? [];
         DisplayTransform = displayTransform;
     }
@@ -59,7 +62,7 @@ public sealed class PdfPageText
     internal readonly record struct GlyphTallies(
         int Unmapped,
         int Hidden,
-        IReadOnlyDictionary<PdfHiddenReason, int>? HiddenReasons,
+        IReadOnlyDictionary<PdfHiddenReasons, int>? HiddenReasons,
         int PrivateUse = 0);
 
     /// <summary>
@@ -70,8 +73,8 @@ public sealed class PdfPageText
     /// <summary>
     ///     The reason counts of a page without hidden glyphs.
     /// </summary>
-    private static readonly IReadOnlyDictionary<PdfHiddenReason, int> EmptyReasonCounts =
-        new System.Collections.ObjectModel.ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>());
+    private static readonly IReadOnlyDictionary<PdfHiddenReasons, int> EmptyReasonCounts =
+        new System.Collections.ObjectModel.ReadOnlyDictionary<PdfHiddenReasons, int>(new Dictionary<PdfHiddenReasons, int>());
 
     /// <summary>
     ///     Gets the letters in content order.
@@ -99,7 +102,7 @@ public sealed class PdfPageText
     /// </summary>
     /// <remarks>
     ///     Whenever this is true, <see cref="Issues"/> holds at least one issue of kind
-    ///     <see cref="PdfExtractionIssueKind.LimitReached"/> that names the limit.
+    ///     <see cref="PdfIssueKind.LimitReached"/> that names the limit.
     /// </remarks>
     public bool IsTruncated { get; }
 
@@ -110,69 +113,26 @@ public sealed class PdfPageText
     /// </summary>
     /// <remarks>
     ///     Issues are in the order they were found, except that the summaries of unmapped glyphs (one per font, kind
-    ///     <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/>) and the hidden-text summary (kind
-    ///     <see cref="PdfExtractionIssueKind.HiddenText"/>, only when <see cref="PdfTextExtractionOptions.HiddenText"/>
+    ///     <see cref="PdfIssueKind.UnmappedGlyphs"/>) and the hidden-text summary (kind
+    ///     <see cref="PdfIssueKind.HiddenText"/>, only when <see cref="PdfTextExtractionOptions.HiddenText"/>
     ///     is not <see cref="PdfHiddenTextHandling.Include"/>) follow the others, as does the summary of skipped
-    ///     annotations (kind <see cref="PdfExtractionIssueKind.AnnotationAppearance"/>, only when
+    ///     annotations (kind <see cref="PdfIssueKind.AnnotationAppearance"/>, only when
     ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selects annotations and some were skipped). The
     ///     list is bounded by
     ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> (limit issues are always kept). Each issue has
-    ///     <see cref="PdfExtractionIssue.PageIndex"/> set. Consumers must tolerate kinds they do not know.
+    ///     <see cref="PdfIssue.PageIndex"/> set. Consumers must tolerate kinds they do not know.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
+    public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
-    ///     Gets the number of letters that have no Unicode text (<see cref="PdfLetter.HasUnicode"/> is false) and
-    ///     whose text no applied replacement text supplies.
+    ///     Gets the counts of the glyphs that the plain text does not carry as readable text: those without Unicode
+    ///     text, private use characters, and hidden glyphs (see <see cref="PdfTextStatistics"/>).
     /// </summary>
     /// <remarks>
-    ///     A glyph inside a marked-content sequence with <c>/ActualText</c> is not counted when
-    ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set, because the plain text then holds the
-    ///     replacement instead of an <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> placeholder. Only letters
-    ///     that were recorded are counted: after a limit truncated the page, glyphs that were not extracted are not.
-    ///     A nonzero count means the plain text holds placeholders for text that cannot be read from the file; the
-    ///     affected fonts are named by issues of kind <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/>.
+    ///     Only letters that were recorded are counted: after a limit truncated the page, glyphs that were not extracted
+    ///     are not.
     /// </remarks>
-    public int UnmappedGlyphCount { get; }
-
-    /// <summary>
-    ///     Gets the number of letters whose text is a private use character (<see cref="PdfLetter.IsPrivateUse"/>) and
-    ///     whose text no applied replacement text supplies.
-    /// </summary>
-    /// <remarks>
-    ///     Private use code points (U+E000 to U+F8FF and the supplementary planes) have no standard meaning: the
-    ///     plain text holds a character that a reader cannot interpret without the font, much as it holds
-    ///     <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> for an unmapped glyph. Symbol fonts commonly map
-    ///     bullets and icons to this range. The affected fonts are named by issues of kind
-    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/>. Like <see cref="UnmappedGlyphCount"/>, only
-    ///     recorded letters are counted, and a glyph inside a replacement-text span is not counted when
-    ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set. Normalization
-    ///     (<see cref="PdfTextExtractionOptions.UnicodeNormalization"/>) does not change the count.
-    /// </remarks>
-    public int PrivateUseCount { get; }
-
-    /// <summary>
-    ///     Gets the number of hidden glyphs the extraction saw on the page (see <see cref="PdfHiddenReason"/>), whether
-    ///     the letters were kept (<see cref="PdfHiddenTextHandling.Include"/> and <see cref="PdfHiddenTextHandling.Mark"/>)
-    ///     or dropped (<see cref="PdfHiddenTextHandling.Exclude"/>).
-    /// </summary>
-    /// <remarks>
-    ///     Glyphs that <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/> set to false dropped before
-    ///     anything was counted are not included, and neither are glyphs after a limit truncated the page. A glyph is
-    ///     counted once however many reasons apply. A zero count does not prove that all text is visible: the
-    ///     <see cref="PdfHiddenReason"/> remarks list what is not detected. Consumers that pass the text to a program
-    ///     that must not be misled by hidden text (a language model) should treat a page with a nonzero count as
-    ///     untrusted.
-    /// </remarks>
-    public int HiddenGlyphCount { get; }
-
-    /// <summary>
-    ///     Gets the number of hidden glyphs per reason: one entry for each single <see cref="PdfHiddenReason"/> flag
-    ///     that applied to at least one glyph (never <see cref="PdfHiddenReason.None"/>). A glyph with several reasons
-    ///     is counted once for each, so the counts can add up to more than <see cref="HiddenGlyphCount"/>. Empty when
-    ///     no glyph is hidden; never null.
-    /// </summary>
-    public IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts { get; }
+    public PdfTextStatistics Statistics { get; }
 
     /// <summary>
     ///     Gets the text of the annotations whose appearance streams were extracted
@@ -206,16 +166,6 @@ public sealed class PdfPageText
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
     public IReadOnlyList<PdfLetter> GetLettersIn(PdfQuadrilateral region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
         GetLettersIn([region], rule);
-
-    /// <summary>
-    ///     Gets the letters that lie in an axis-aligned region of the page, in content order.
-    /// </summary>
-    /// <param name="region">The region in page space (y upward), for example <see cref="PdfAnnotation.Rectangle"/>.</param>
-    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
-    /// <returns>The selected letters; empty when none.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
-    public IReadOnlyList<PdfLetter> GetLettersIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
-        GetLettersIn([PdfQuadrilateral.FromRectangle(region, PdfMatrix.Identity)], rule);
 
     /// <summary>
     ///     Gets the letters that lie in an axis-aligned region of the displayed page, in content order.
@@ -268,17 +218,6 @@ public sealed class PdfPageText
     /// <returns>The text; empty when no letter is in the region.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
     public string GetTextIn(PdfQuadrilateral region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
-        PdfRegionGeometry.JoinLetters(GetLettersIn(region, rule), "\uFFFD");
-
-    /// <summary>
-    ///     Gets the text of the letters that lie in an axis-aligned region of the page (see
-    ///     <see cref="GetTextIn(PdfQuadrilateral, PdfOverlapRule)"/>).
-    /// </summary>
-    /// <param name="region">The region in page space (y upward).</param>
-    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
-    /// <returns>The text; empty when no letter is in the region.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
-    public string GetTextIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
         PdfRegionGeometry.JoinLetters(GetLettersIn(region, rule), "\uFFFD");
 
     /// <summary>

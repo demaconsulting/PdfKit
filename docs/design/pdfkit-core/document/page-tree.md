@@ -78,7 +78,7 @@ propagates from the resolver when a node cannot be loaded. Everything else is to
 are not dictionaries, a `/Pages` node without `/Kids`, and nodes reached twice, which are skipped so that a cycle ends
 and no page appears twice. `/Count` is not used. `ArgumentNullException` is thrown for null arguments.
 
-The tolerant `Build` never throws for a damaged tree; it records the damage as `PdfExtractionIssue` values as described
+The tolerant `Build` never throws for a damaged tree; it records the damage as `PdfIssue` values as described
 above (`PageTreeCycle`, `SkippedPageTreeNode`, `LimitReached`, `PageAccessFailure`) and returns the pages it could
 read. `ArgumentNullException` is thrown for null arguments, including the issue list.
 
@@ -87,7 +87,7 @@ read. `ArgumentNullException` is thrown for null arguments, including the issue 
 - **PdfPage** — `PdfPage` and `PdfRectangle`.
 - **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — the tree nodes.
 - **PdfException** — `PdfFormatException`.
-- **PdfTextExtractor** — owns `PdfExtractionIssue` and its kinds, which the tolerant walk records.
+- **PdfTextExtractor** — owns `PdfIssue` and its kinds, which the tolerant walk records.
 
 #### Callers
 

@@ -55,7 +55,7 @@ public class WritingSubsystemTests
         AssertEquivalent(value, objects[1]);
         var stream = Assert.IsType<PdfStream>(objects[2]);
         Assert.Equal("data"u8.ToArray(), stream.EncodedData.ToArray());
-        Assert.Equal(4L, ((PdfInteger)stream.Dictionary[PdfName.Length]).Value);
+        Assert.Equal(4L, ((PdfInteger)stream.Dictionary[PdfNames.Length]).Value);
     }
 
     /// <summary>
@@ -65,8 +65,8 @@ public class WritingSubsystemTests
     public void WritingSubsystem_CrossReferenceStreams_ObjectStreamFile_ReadsBack()
     {
         // Arrange: a catalog and a page tree to pack, and a content stream to write directly
-        var catalog = new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { PdfName.Pages, new PdfReference(2, 0) } };
-        var pages = new PdfDictionary { { PdfName.Type, PdfName.Pages }, { PdfName.Kids, new PdfArray() }, { PdfName.Count, new PdfInteger(0) } };
+        var catalog = new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { PdfNames.Pages, new PdfReference(2, 0) } };
+        var pages = new PdfDictionary { { PdfNames.Type, PdfNames.Pages }, { PdfNames.Kids, new PdfArray() }, { PdfNames.Count, new PdfInteger(0) } };
 
         // Act: write the object stream (object 3) and a cross-reference stream (object 4)
         var file = BuildFile(
@@ -89,7 +89,7 @@ public class WritingSubsystemTests
         Assert.Equal(CrossReferenceEntry.Compressed(3, 1), table.Entries[2]);
         AssertEquivalent(catalog, reader.ReadObject(0, 1));
         AssertEquivalent(pages, reader.ReadObject(1, 2));
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
     }
 
     /// <summary>
@@ -109,7 +109,7 @@ public class WritingSubsystemTests
         var written = Assert.IsType<PdfStream>(ReadAll(file)[1]);
 
         // Assert: compressed in the file, original when decoded, and the in-memory stream unchanged
-        Assert.Equal(PdfName.FlateDecode, written.Dictionary[PdfName.Filter]);
+        Assert.Equal(PdfNames.FlateDecode, written.Dictionary[PdfNames.Filter]);
         Assert.True(written.EncodedData.Length < content.Length);
         Assert.Equal(content, written.GetDecodedData());
         Assert.Empty(stream.Dictionary);
@@ -150,7 +150,7 @@ public class WritingSubsystemTests
         // Arrange: a signature-like dictionary with a zero-filled contents string and a fixed-width byte range
         var contents = new PdfString(new byte[4], PdfStringFormat.Hexadecimal);
         var range = new PdfArray { new PdfInteger(0), new PdfInteger(1000000000) };
-        var signature = new PdfDictionary { { PdfName.Type, new PdfName("Sig") }, { "Contents", contents }, { "ByteRange", range } };
+        var signature = new PdfDictionary { { PdfNames.Type, new PdfName("Sig") }, { "Contents", contents }, { "ByteRange", range } };
         var settings = new SerializerSettings(false, null, [contents, range], null);
 
         // Act: write the file, then patch both placeholders in place with values of the same length
@@ -178,7 +178,7 @@ public class WritingSubsystemTests
     /// <param name="index">0 for the permanent part, 1 for the changing part.</param>
     /// <returns>The bytes of the part.</returns>
     private static byte[] Id(WrittenFile file, int index) =>
-        ((PdfString)((PdfArray)CrossReferenceReader.Read(file.Bytes).Trailer[PdfName.ID])[index]).Bytes.ToArray();
+        ((PdfString)((PdfArray)CrossReferenceReader.Read(file.Bytes).Trailer[PdfNames.ID])[index]).Bytes.ToArray();
 
     /// <summary>
     ///     Writes a complete single-revision file: header, body, cross-reference section, trailer, and end.
@@ -306,17 +306,17 @@ public class WritingSubsystemTests
         // Arrange: a one-page document with content and a title
         var content = "BT /F1 24 Tf 72 700 Td (Full save) Tj ET\n"u8.ToArray();
         var resolver = new TestObjectResolver();
-        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { PdfName.Pages, new PdfReference(2, 0) } });
-        resolver.Add(2, new PdfDictionary { { PdfName.Type, PdfName.Pages }, { PdfName.Kids, new PdfArray { new PdfReference(3, 0) } }, { PdfName.Count, new PdfInteger(1) } });
+        resolver.Add(1, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { PdfNames.Pages, new PdfReference(2, 0) } });
+        resolver.Add(2, new PdfDictionary { { PdfNames.Type, PdfNames.Pages }, { PdfNames.Kids, new PdfArray { new PdfReference(3, 0) } }, { PdfNames.Count, new PdfInteger(1) } });
         resolver.Add(3, new PdfDictionary
         {
-            { PdfName.Type, PdfName.Page }, { PdfName.Parent, new PdfReference(2, 0) },
-            { PdfName.MediaBox, new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(612), new PdfInteger(792) } },
-            { PdfName.Contents, new PdfReference(4, 0) },
+            { PdfNames.Type, PdfNames.Page }, { PdfNames.Parent, new PdfReference(2, 0) },
+            { PdfNames.MediaBox, new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(612), new PdfInteger(792) } },
+            { PdfNames.Contents, new PdfReference(4, 0) },
         });
         resolver.Add(4, new PdfStream([], content));
-        resolver.Add(5, new PdfDictionary { { PdfName.Title, PdfString.FromText("Writing") } });
-        var trailer = new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) }, { PdfName.Info, new PdfReference(5, 0) } };
+        resolver.Add(5, new PdfDictionary { { PdfNames.Title, PdfString.FromText("Writing") } });
+        var trailer = new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) }, { PdfNames.Info, new PdfReference(5, 0) } };
         var options = new PdfSaveOptions { CrossReferenceFormat = format, UseObjectStreams = objectStreams, CompressStreams = compress };
 
         // Act: save and read back through the Parsing subsystem
@@ -325,12 +325,12 @@ public class WritingSubsystemTests
         var parsed = new ParsedPdf(memory.ToArray());
 
         // Assert: the page tree, the page box, the decoded content, and the title
-        var pages = parsed.Catalog.Get<PdfDictionary>(PdfName.Pages, parsed)!;
-        var page = pages.Get<PdfArray>(PdfName.Kids)!.Get<PdfDictionary>(0, parsed)!;
-        Assert.Equal(1L, pages.Get<PdfInteger>(PdfName.Count)!.Value);
-        Assert.Equal(612L, page.Get<PdfArray>(PdfName.MediaBox)!.Get<PdfInteger>(2)!.Value);
-        Assert.Equal(content, page.Get<PdfStream>(PdfName.Contents, parsed)!.GetDecodedData(parsed));
-        Assert.Equal("Writing", parsed.Trailer.Get<PdfDictionary>(PdfName.Info, parsed)!.Get<PdfString>(PdfName.Title)!.ToText());
+        var pages = parsed.Catalog.Get<PdfDictionary>(PdfNames.Pages, parsed)!;
+        var page = pages.Get<PdfArray>(PdfNames.Kids)!.Get<PdfDictionary>(0, parsed)!;
+        Assert.Equal(1L, pages.Get<PdfInteger>(PdfNames.Count)!.Value);
+        Assert.Equal(612L, page.Get<PdfArray>(PdfNames.MediaBox)!.Get<PdfInteger>(2)!.Value);
+        Assert.Equal(content, page.Get<PdfStream>(PdfNames.Contents, parsed)!.GetDecodedData(parsed));
+        Assert.Equal("Writing", parsed.Trailer.Get<PdfDictionary>(PdfNames.Info, parsed)!.Get<PdfString>(PdfNames.Title)!.ToText());
         Assert.Equal(format == PdfCrossReferenceFormat.Stream, parsed.Table.Sections[0].IsStream);
     }
 
@@ -343,10 +343,10 @@ public class WritingSubsystemTests
     {
         // Arrange: a catalog at 500 with a page tree at 90000, an orphan at 3, and a reference to a missing object
         var resolver = new TestObjectResolver();
-        resolver.Add(500, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { PdfName.Pages, new PdfReference(90000, 0) }, { "Gone", new PdfReference(77, 0) } });
-        resolver.Add(90000, new PdfDictionary { { PdfName.Type, PdfName.Pages }, { PdfName.Kids, new PdfArray() }, { PdfName.Count, new PdfInteger(0) } });
+        resolver.Add(500, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { PdfNames.Pages, new PdfReference(90000, 0) }, { "Gone", new PdfReference(77, 0) } });
+        resolver.Add(90000, new PdfDictionary { { PdfNames.Type, PdfNames.Pages }, { PdfNames.Kids, new PdfArray() }, { PdfNames.Count, new PdfInteger(0) } });
         resolver.Add(3, new PdfDictionary { { "Orphan", PdfBoolean.True } });
-        var trailer = new PdfDictionary { { PdfName.Root, new PdfReference(500, 0) } };
+        var trailer = new PdfDictionary { { PdfNames.Root, new PdfReference(500, 0) } };
 
         // Act: save and read back
         using var memory = new MemoryStream();
@@ -371,10 +371,10 @@ public class WritingSubsystemTests
         var original = FixtureLoader.Load("classic-xref-single-page.pdf");
         var source = new ParsedPdf(original);
         var page = (PdfDictionary)source.GetObject(new PdfObjectId(3, 0));
-        page[PdfName.Rotate] = new PdfInteger(90);
+        page[PdfNames.Rotate] = new PdfInteger(90);
         var trailer = source.Trailer;
-        trailer[PdfName.Info] = new PdfReference(4, 0);
-        var info = new PdfDictionary { { PdfName.Title, PdfString.FromText("Updated") } };
+        trailer[PdfNames.Info] = new PdfReference(4, 0);
+        var info = new PdfDictionary { { PdfNames.Title, PdfString.FromText("Updated") } };
         var input = new IncrementalSaveInput(
             original,
             source.Table.Sections[^1].Offset,
@@ -394,8 +394,8 @@ public class WritingSubsystemTests
         Assert.Equal(original, memory.ToArray()[..original.Length]);
         Assert.Equal(2, updated.Table.Sections.Count);
         Assert.Equal(result.CrossReferenceOffset, updated.Table.Sections[1].Offset);
-        Assert.Equal(90L, ((PdfDictionary)updated.GetObject(new PdfObjectId(3, 0))).Get<PdfInteger>(PdfName.Rotate)!.Value);
-        Assert.Equal("Updated", updated.Trailer.Get<PdfDictionary>(PdfName.Info, updated)!.Get<PdfString>(PdfName.Title)!.ToText());
+        Assert.Equal(90L, ((PdfDictionary)updated.GetObject(new PdfObjectId(3, 0))).Get<PdfInteger>(PdfNames.Rotate)!.Value);
+        Assert.Equal("Updated", updated.Trailer.Get<PdfDictionary>(PdfNames.Info, updated)!.Get<PdfString>(PdfNames.Title)!.ToText());
     }
 
     /// <summary>
@@ -407,8 +407,8 @@ public class WritingSubsystemTests
     {
         // Arrange: an encrypted document state for each operation
         var resolver = new TestObjectResolver();
-        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog } });
-        var trailer = new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) }, { PdfName.Encrypt, new PdfReference(2, 0) } };
+        resolver.Add(1, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog } });
+        var trailer = new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) }, { PdfNames.Encrypt, new PdfReference(2, 0) } };
         var full = new FullSaveInput(resolver, trailer, new Version(1, 7), true);
         var incremental = new IncrementalSaveInput(FixtureLoader.Load("classic-xref-single-page.pdf"), 186, false, 0, trailer, 4, [new(new PdfObjectId(1, 0), PdfNull.Instance)], resolver);
 
@@ -423,7 +423,7 @@ public class WritingSubsystemTests
         Assert.IsType<PdfUnsupportedFeatureException>(fullError);
         Assert.IsType<PdfUnsupportedFeatureException>(incrementalError);
         Assert.Equal(0, refusedLength);
-        Assert.False(new ParsedPdf(memory.ToArray()).Trailer.ContainsKey(PdfName.Encrypt));
+        Assert.False(new ParsedPdf(memory.ToArray()).Trailer.ContainsKey(PdfNames.Encrypt));
     }
 
     /// <summary>
@@ -436,13 +436,13 @@ public class WritingSubsystemTests
         var content = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
         var resolver = new TestObjectResolver();
         var single = resolver.Add(3, new PdfStream(
-            new PdfDictionary { { PdfName.Filter, new PdfName("Crypt") }, { PdfName.DecodeParms, new PdfDictionary { { "Name", new PdfName("StdCF") } } } },
+            new PdfDictionary { { PdfNames.Filter, new PdfName("Crypt") }, { PdfNames.DecodeParms, new PdfDictionary { { "Name", new PdfName("StdCF") } } } },
             content));
         var chained = resolver.Add(4, new PdfStream(
-            new PdfDictionary { { PdfName.Filter, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode } } },
+            new PdfDictionary { { PdfNames.Filter, new PdfArray { new PdfName("Crypt"), PdfNames.FlateDecode } } },
             TestEncoders.ZlibCompress(content)));
-        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { "Streams", new PdfArray { single, chained } } });
-        var trailer = new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) }, { PdfName.Encrypt, new PdfReference(2, 0) } };
+        resolver.Add(1, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { "Streams", new PdfArray { single, chained } } });
+        var trailer = new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) }, { PdfNames.Encrypt, new PdfReference(2, 0) } };
         var input = new FullSaveInput(resolver, trailer, new Version(1, 7), true);
 
         // Act: write the decrypted copy and read the streams back
@@ -452,9 +452,9 @@ public class WritingSubsystemTests
         var streams = parsed.Catalog.Get<PdfArray>("Streams")!.Select(value => Assert.IsType<PdfStream>(parsed.Resolve(value))).ToList();
 
         // Assert: no crypt filter or its parameters remain, and both streams decode to the content
-        Assert.All(streams, stream => Assert.DoesNotContain(new PdfName("Crypt"), stream.Dictionary.Get(PdfName.Filter) as PdfArray ?? []));
-        Assert.All(streams, stream => Assert.NotEqual(new PdfName("Crypt"), stream.Dictionary.Get(PdfName.Filter)));
-        Assert.All(streams, stream => Assert.False(stream.Dictionary.ContainsKey(PdfName.DecodeParms)));
+        Assert.All(streams, stream => Assert.DoesNotContain(new PdfName("Crypt"), stream.Dictionary.Get(PdfNames.Filter) as PdfArray ?? []));
+        Assert.All(streams, stream => Assert.NotEqual(new PdfName("Crypt"), stream.Dictionary.Get(PdfNames.Filter)));
+        Assert.All(streams, stream => Assert.False(stream.Dictionary.ContainsKey(PdfNames.DecodeParms)));
         Assert.All(streams, stream => Assert.Equal(content, stream.GetDecodedData()));
     }
 
@@ -468,13 +468,13 @@ public class WritingSubsystemTests
         // Arrange: crypt-filtered streams, alone with parameters and before Flate with aligned parameters
         var content = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
         PdfStream Alone() => new(
-            new PdfDictionary { { PdfName.Filter, new PdfName("Crypt") }, { PdfName.DecodeParms, new PdfDictionary { { "Name", new PdfName("StdCF") } } } },
+            new PdfDictionary { { PdfNames.Filter, new PdfName("Crypt") }, { PdfNames.DecodeParms, new PdfDictionary { { "Name", new PdfName("StdCF") } } } },
             content);
         PdfStream Chained() => new(
             new PdfDictionary
             {
-                { PdfName.Filter, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode } },
-                { PdfName.DecodeParms, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance } },
+                { PdfNames.Filter, new PdfArray { new PdfName("Crypt"), PdfNames.FlateDecode } },
+                { PdfNames.DecodeParms, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance } },
             },
             TestEncoders.ZlibCompress(content));
 
@@ -482,15 +482,15 @@ public class WritingSubsystemTests
         var resolver = new TestObjectResolver();
         var single = resolver.Add(3, Alone());
         var chained = resolver.Add(4, Chained());
-        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { "Streams", new PdfArray { single, chained } } });
-        var full = new FullSaveInput(resolver, new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
+        resolver.Add(1, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { "Streams", new PdfArray { single, chained } } });
+        var full = new FullSaveInput(resolver, new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
 
         // Arrange: an incremental update of the classic fixture whose catalog gains both streams as new objects
         var original = FixtureLoader.Load("classic-xref-single-page.pdf");
         var catalog = new PdfDictionary
         {
-            { PdfName.Type, PdfName.Catalog },
-            { PdfName.Pages, new PdfReference(2, 0) },
+            { PdfNames.Type, PdfNames.Catalog },
+            { PdfNames.Pages, new PdfReference(2, 0) },
             { "Streams", new PdfArray { new PdfReference(4, 0), new PdfReference(5, 0) } },
         };
         var incremental = new IncrementalSaveInput(
@@ -498,7 +498,7 @@ public class WritingSubsystemTests
             186,
             false,
             0,
-            new PdfDictionary { { PdfName.Size, new PdfInteger(4) }, { PdfName.Root, new PdfReference(1, 0) } },
+            new PdfDictionary { { PdfNames.Size, new PdfInteger(4) }, { PdfNames.Root, new PdfReference(1, 0) } },
             4,
             [new(new PdfObjectId(1, 0), catalog), new(new PdfObjectId(4, 0), Alone()), new(new PdfObjectId(5, 0), Chained())],
             new ParsedPdf(original));
@@ -516,7 +516,7 @@ public class WritingSubsystemTests
             var parsed = new ParsedPdf(bytes);
             var streams = parsed.Catalog.Get<PdfArray>("Streams")!.Select(value => Assert.IsType<PdfStream>(parsed.Resolve(value))).ToList();
             Assert.Equal(2, streams.Count);
-            Assert.All(streams, stream => Assert.False(stream.Dictionary.ContainsKey(PdfName.DecodeParms)));
+            Assert.All(streams, stream => Assert.False(stream.Dictionary.ContainsKey(PdfNames.DecodeParms)));
             Assert.All(streams, stream => Assert.Equal(content, stream.GetDecodedData()));
         }
     }
@@ -536,15 +536,15 @@ public class WritingSubsystemTests
         {
             table.Add(first, new PdfName("Crypt"));
             table.Add(first + 1, new PdfDictionary { { "Name", new PdfName("StdCF") } });
-            table.Add(first + 2, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode });
+            table.Add(first + 2, new PdfArray { new PdfName("Crypt"), PdfNames.FlateDecode });
             table.Add(first + 3, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance });
         }
 
         PdfStream Alone(int first) => new(
-            new PdfDictionary { { PdfName.Filter, new PdfReference(first, 0) }, { PdfName.DecodeParms, new PdfReference(first + 1, 0) } },
+            new PdfDictionary { { PdfNames.Filter, new PdfReference(first, 0) }, { PdfNames.DecodeParms, new PdfReference(first + 1, 0) } },
             content);
         PdfStream Chained(int first) => new(
-            new PdfDictionary { { PdfName.Filter, new PdfReference(first + 2, 0) }, { PdfName.DecodeParms, new PdfReference(first + 3, 0) } },
+            new PdfDictionary { { PdfNames.Filter, new PdfReference(first + 2, 0) }, { PdfNames.DecodeParms, new PdfReference(first + 3, 0) } },
             TestEncoders.ZlibCompress(content));
 
         // Arrange: an unencrypted full save state holding both streams and their filter objects (5 to 8)
@@ -552,8 +552,8 @@ public class WritingSubsystemTests
         AddFilterObjects(resolver, 5);
         var single = resolver.Add(3, Alone(5));
         var chained = resolver.Add(4, Chained(5));
-        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { "Streams", new PdfArray { single, chained } } });
-        var full = new FullSaveInput(resolver, new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
+        resolver.Add(1, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { "Streams", new PdfArray { single, chained } } });
+        var full = new FullSaveInput(resolver, new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
 
         // Arrange: an incremental update of the classic fixture whose catalog gains both streams as new objects,
         // with their filter objects (6 to 9) resolvable but not among the changes
@@ -562,8 +562,8 @@ public class WritingSubsystemTests
         AddFilterObjects(overlay, 6);
         var catalog = new PdfDictionary
         {
-            { PdfName.Type, PdfName.Catalog },
-            { PdfName.Pages, new PdfReference(2, 0) },
+            { PdfNames.Type, PdfNames.Catalog },
+            { PdfNames.Pages, new PdfReference(2, 0) },
             { "Streams", new PdfArray { new PdfReference(4, 0), new PdfReference(5, 0) } },
         };
         var incremental = new IncrementalSaveInput(
@@ -571,7 +571,7 @@ public class WritingSubsystemTests
             186,
             false,
             0,
-            new PdfDictionary { { PdfName.Size, new PdfInteger(4) }, { PdfName.Root, new PdfReference(1, 0) } },
+            new PdfDictionary { { PdfNames.Size, new PdfInteger(4) }, { PdfNames.Root, new PdfReference(1, 0) } },
             4,
             [new(new PdfObjectId(1, 0), catalog), new(new PdfObjectId(4, 0), Alone(6)), new(new PdfObjectId(5, 0), Chained(6))],
             overlay);
@@ -591,7 +591,7 @@ public class WritingSubsystemTests
             var parsed = new ParsedPdf(bytes);
             var streams = parsed.Catalog.Get<PdfArray>("Streams")!.Select(value => Assert.IsType<PdfStream>(parsed.Resolve(value))).ToList();
             Assert.Equal(2, streams.Count);
-            Assert.All(streams, stream => Assert.False(stream.Dictionary.ContainsKey(PdfName.DecodeParms)));
+            Assert.All(streams, stream => Assert.False(stream.Dictionary.ContainsKey(PdfNames.DecodeParms)));
             Assert.All(streams, stream => Assert.Equal(content, stream.GetDecodedData()));
         }
 
@@ -608,11 +608,11 @@ public class WritingSubsystemTests
     {
         // Arrange: a document state whose trailer holds the information directly
         var resolver = new TestObjectResolver();
-        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog } });
+        resolver.Add(1, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog } });
         var trailer = new PdfDictionary
         {
-            { PdfName.Root, new PdfReference(1, 0) },
-            { PdfName.Info, new PdfDictionary { { PdfName.Title, PdfString.FromText("Direct") }, { PdfName.Author, PdfString.FromText("Me") } } },
+            { PdfNames.Root, new PdfReference(1, 0) },
+            { PdfNames.Info, new PdfDictionary { { PdfNames.Title, PdfString.FromText("Direct") }, { PdfNames.Author, PdfString.FromText("Me") } } },
         };
         var input = new FullSaveInput(resolver, trailer, new Version(1, 7), false);
 
@@ -622,10 +622,10 @@ public class WritingSubsystemTests
         var parsed = new ParsedPdf(memory.ToArray());
 
         // Assert: /Info is a reference to an object holding both entries
-        Assert.IsType<PdfReference>(parsed.Trailer[PdfName.Info]);
-        var info = parsed.Trailer.Get<PdfDictionary>(PdfName.Info, parsed)!;
-        Assert.Equal("Direct", info.Get<PdfString>(PdfName.Title)!.ToText());
-        Assert.Equal("Me", info.Get<PdfString>(PdfName.Author)!.ToText());
+        Assert.IsType<PdfReference>(parsed.Trailer[PdfNames.Info]);
+        var info = parsed.Trailer.Get<PdfDictionary>(PdfNames.Info, parsed)!;
+        Assert.Equal("Direct", info.Get<PdfString>(PdfNames.Title)!.ToText());
+        Assert.Equal("Me", info.Get<PdfString>(PdfNames.Author)!.ToText());
     }
 
     /// <summary>
@@ -636,8 +636,8 @@ public class WritingSubsystemTests
     {
         // Arrange: object streams with a classic table
         var resolver = new TestObjectResolver();
-        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog } });
-        var input = new FullSaveInput(resolver, new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
+        resolver.Add(1, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog } });
+        var input = new FullSaveInput(resolver, new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
 
         // Act: attempt the save
         using var memory = new MemoryStream();

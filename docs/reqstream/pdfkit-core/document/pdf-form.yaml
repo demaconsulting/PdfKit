@@ -5,7 +5,7 @@
 # - Define requirements for the PdfForm unit of the Document subsystem: the snapshot of a document's interactive form
 #   (AcroForm) with its field tree, inherited attributes, values, options, button states, and widgets, read within
 #   bounds and without failing on damage (PdfForm, PdfFormField, PdfFormWidget, PdfFormChoiceOption,
-#   PdfFormFieldType, and PdfFormFieldFlag)
+#   PdfFormFieldType, and PdfFormFieldFlags)
 
 sections:
   - title: PdfKitCore Requirements

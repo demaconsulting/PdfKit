@@ -31,10 +31,10 @@ it; otherwise N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - Form XObjects are created with their values and added when finished, refused after disposal; fonts, images, and
   graphics states are shared across pages and page list rebuilds, and refused after disposal.
-- Every `Open` overload reads the document; the stream is read from its position and left open; the file is
+- Every `Open` method reads the document; the stream is read from its position and left open; the file is
   released; an array and memory are shared without copying; invalid arguments and a missing file are reported.
 - The open options choose the document-level resource limits: the defaults are the library's limits, each limit's
-  documented range is validated (boundaries accepted, values beyond refused), and every overload that takes options
+  documented range is validated (boundaries accepted, values beyond refused), and every `Open` method
   applies them; a document that exceeds a limit is refused (an exceeded entry limit repairs the table) and opens under
   a higher limit or the default.
 - Header and catalog versions combine as specified; a catalog version that cannot be loaded is ignored; junk before
@@ -76,8 +76,8 @@ it; otherwise N/A - standard test environment.
   recording cap are summarized with a count.
 - `ValidatePages` reports dangling and non-stream `/Contents` entries with their page, is idempotent, caps its issues,
   and is discarded by edits; `Issues` omits the content check until it runs.
-- The `Open` overloads with options validate the pages for every source when asked and refuse null options; the call
-  shapes of the first release still compile and bind to the same overloads.
+- `Open` validates the pages for every source when asked and takes null options as the defaults; the call
+  shapes of the first release still compile and work.
 - The issue kinds added for document-level issues have their explicit numeric values.
 
 #### Test Scenarios
@@ -263,9 +263,14 @@ positions, and importing no pages returns an empty list. This scenario is tested
 source index or insertion position out of range, a disposed source, and a null document to append are refused, and
 the target stays empty. This scenario is tested by `PdfDocument_ImportPages_InvalidArguments_Throw`.
 
-**PageFeatureEditor_Import_NullOptions_Refused** (error path): the `ImportPages` and `AppendDocument` overloads that
-require options refuse null options before anything is copied. This scenario is tested by
-`PageFeatureEditor_Import_NullOptions_Refused`.
+**PdfOptions_Defaults_AreSharedInstancesWithDocumentedValuesAndValidateWhenSet**: the open, save, embedded file, import,
+structure read, and logical reading options each have one shared default instance with the documented values, and an
+import position, a structure limit, a coverage threshold, or a text length outside its range is refused when it is set.
+This scenario is tested by `PdfOptions_Defaults_AreSharedInstancesWithDocumentedValuesAndValidateWhenSet`.
+
+**PageFeatureEditor_Import_NullOptions_UsesDefaults** (boundary): `ImportPages` and `AppendDocument` take null options
+as the defaults and import the pages. This scenario is tested by
+`PageFeatureEditor_Import_NullOptions_UsesDefaults`.
 
 **PageFeatureEditor_RemovePage_Structure_PrunesEmptiedElementsAndKeepsOthersUsable**: removing a page through
 `PdfDocument.RemovePage` removes its structure content, and moving a page changes nothing in the structure. This
@@ -411,9 +416,9 @@ issues and an `IssueLimitReached` issue naming `PageContentIssues`. This scenari
 `ValidatePages` set makes the content issues available at once. This scenario is tested by
 `PdfDocument_Open_ValidatePagesOption_IssuesAvailable`.
 
-**PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException** (error path): default options leave the
-content check to the caller; every overload refuses null options. This scenario is tested by
-`PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException`.
+**PdfDocument_Open_DefaultOptionsOrNull_NoValidation** (boundary): default options and null options (which mean the
+defaults) leave the content check to the caller. This scenario is tested by
+`PdfDocument_Open_DefaultOptionsOrNull_NoValidation`.
 
 **PdfDocument_Open_BetaOneCallShapes_StillBind** (boundary): `Open(path)`, `Open(path, null)`, `Open(path, password:
 null)`, `Open(array, null)`, `Open(memory, null)`, `Open(stream)`, `Open(stream, null)`, `Open(stream, password: null)`,
@@ -457,8 +462,8 @@ tree and are empty. This scenario is tested by `PdfDocument_Issues_AfterPageEdit
 **PdfDocument_Issues_Disposed_ThrowsObjectDisposedException** (error path): `Issues` and `ValidatePages` throw after
 disposal. This scenario is tested by `PdfDocument_Issues_Disposed_ThrowsObjectDisposedException`.
 
-**PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues**: the five kinds added for document-level issues have the
-values 11 to 15. This scenario is tested by `PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues`.
+**PdfIssueKind_DocumentKinds_HaveExplicitValues**: the five kinds added for document-level issues have the
+values 11 to 15. This scenario is tested by `PdfIssueKind_DocumentKinds_HaveExplicitValues`.
 
 **PdfDocument_Save_TaggedPage_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
 tagged page with an identified paragraph, saved and opened again, has a parent tree whose key 0 holds one element, the
@@ -472,16 +477,18 @@ identified paragraphs, so that both trees have several nodes, keeps the same par
 references after a second and a third save, and the saved size does not change. This scenario is tested by
 `PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects`.
 
-**PdfOptionalContent_Document_NoProperties_IsNull** and
+**PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull** and
 **PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose** (boundary, error path): the optional content of a
-document is null without `/OCProperties` or when the entry is not a dictionary, is the same instance on every access,
+document is never null; without `/OCProperties`, or when the entry is not a dictionary, it is not present (`IsPresent`
+is false), has no groups and no issues, and shows everything; it is the same instance on every access,
 and throws `ObjectDisposedException` after disposal. These scenarios are tested by
-`PdfOptionalContent_Document_NoProperties_IsNull` and
+`PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull` and
 `PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose`, tests of the *PdfOptionalContent* unit.
 
-**PdfDocument_Form_Lazy_NullWithoutAcroForm**, **PdfForm_NoAcroForm_FormIsNull**,
+**PdfDocument_Form_Lazy_NotPresentWithoutAcroForm**, **PdfForm_NoAcroForm_FormIsNotPresent**,
 **PdfForm_Cached_SameInstanceOnSecondAccess**, and **PdfForm_DisposedDocument_ThrowsObjectDisposedException** (boundary,
-error path): the form of a document is null without `/AcroForm` or when the entry is not a dictionary, is read on first
+error path): the form of a document is never null; without `/AcroForm`, or when the entry is not a dictionary, it is not
+present (`IsPresent` is false) and has no fields and no issues; it is read on first
 access, is the same instance on every access (not following a later catalog edit), and throws `ObjectDisposedException`
 after disposal. These scenarios are tested by the tests of the same names, which belong to the *PdfDocument* and
 *PdfForm* units.
@@ -497,12 +504,16 @@ same names, which belong to the *PdfDocument* and *PdfEmbeddedFiles* units.
 object; the member throws `ObjectDisposedException` after disposal. This scenario is tested by
 `PdfDocument_Language_CatalogLang_TextOrNull`.
 
+**PdfDocument_Language_Set_WritesAndRemovesCatalogEntry**: setting the language writes the catalog's `/Lang` as a text
+string and reads back, null removes the entry, and a disposed document refuses the change. This scenario is tested by
+`PdfDocument_Language_Set_WritesAndRemovesCatalogEntry`.
+
 **PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches** and
 **PdfPageLabels_Default_NoLabels_DecimalPageNumbers** (boundary, error path): the page labels member is the same
-instance on every access, null for a document without a label tree, and throws `ObjectDisposedException` after disposal;
-the label of a page index outside the pages is refused, with and without labels, and without labels the labels are the
-decimal page numbers. These scenarios are tested by the tests of the same names, which belong to the *PdfPageLabels*
-unit.
+instance on every access, never null (not present, `IsPresent` false, with no ranges and no issues, for a document
+without a label tree), and throws `ObjectDisposedException` after disposal; the label of a page index outside the pages
+is refused, with and without labels, and without labels the labels are the decimal page numbers. These scenarios are
+tested by the tests of the same names, which belong to the *PdfPageLabels* unit.
 
 **PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached** and
 **PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance** (boundary, error path): the outline member is the

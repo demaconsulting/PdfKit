@@ -72,18 +72,18 @@ public class PdfUaCheckerTests
         // Arrange and act: a clean document, then variations
         using var clean = Build((document, _, _) =>
         {
-            document.StructureBuilder.Language = "en";
+            document.Language = "en";
             document.StructureBuilder.EnablePdfUa("Title");
         });
         using var noPreference = Build((document, _, _) =>
         {
-            document.StructureBuilder.Language = "en";
+            document.Language = "en";
             document.StructureBuilder.EnablePdfUa("Title");
             document.StructureBuilder.DisplayDocumentTitle = false;
         });
         using var infoTitleOnly = Build((document, _, _) =>
         {
-            document.StructureBuilder.Language = "en";
+            document.Language = "en";
             document.Info.Title = "Only in the information dictionary";
         });
 
@@ -110,7 +110,7 @@ public class PdfUaCheckerTests
         {
             using var document = Build((built, _, _) =>
             {
-                built.StructureBuilder.Language = "en";
+                built.Language = "en";
                 built.Info.Title = "Title";
                 built.SetXmpMetadata(xmp);
             });
@@ -135,12 +135,12 @@ public class PdfUaCheckerTests
         // Arrange: one page with a link that is not in the structure and no tab order, one with the link in the structure
         using var loose = Build((document, page, _) =>
         {
-            page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), "https://example.com/", "Example");
+            page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), new Uri("https://example.com/"), "Example");
             document.StructureBuilder.TabOrderFollowsStructure = false;
         });
         using var structured = Build((_, page, element) =>
         {
-            var link = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), "https://example.com/", "Example");
+            var link = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), new Uri("https://example.com/"), "Example");
             var holder = element.Builder.BeginElement(PdfStandardStructureType.Link);
             holder.AddAnnotation(page, link);
             holder.End();
@@ -249,7 +249,7 @@ public class PdfUaCheckerTests
         // Arrange: a structured link without a description, with Contents, and with an alternate description on the element
         static PdfDocument LinkDocument(string? contents, string? alternateDescription) => Build((_, page, element) =>
         {
-            var link = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), "https://example.com/", contents);
+            var link = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), new Uri("https://example.com/"), contents);
             var holder = element.Builder.BeginElement(PdfStandardStructureType.Link);
             holder.AlternateDescription = alternateDescription;
             holder.AddAnnotation(page, link);
@@ -406,7 +406,7 @@ public class PdfUaCheckerTests
         });
 
         using var bare = Table((_, _) => { });
-        using var scoped = Table((header, _) => header.SetTableScope(PdfStructureTableScope.Column));
+        using var scoped = Table((header, _) => header.TableScope = PdfStructureTableScope.Column);
         using var named = Table((_, data) => data.SetTableHeaders(["h1"]));
         using var unresolved = Table((_, data) => data.SetTableHeaders(["missing"]));
         using var partlyUnresolved = Table((_, data) => data.SetTableHeaders(["h1", "missing"]));

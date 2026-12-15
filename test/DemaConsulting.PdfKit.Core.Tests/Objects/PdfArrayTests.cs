@@ -16,7 +16,7 @@ public class PdfArrayTests
     {
         // Arrange: three distinct elements
         PdfObject first = new PdfInteger(1);
-        PdfObject second = PdfName.Type;
+        PdfObject second = PdfNames.Type;
         PdfObject third = PdfNull.Instance;
 
         // Act: append them with a collection initializer
@@ -141,7 +141,7 @@ public class PdfArrayTests
     public void PdfArray_Get_OtherTypeOrOutOfRange_ReturnsNull()
     {
         // Arrange: an array holding a name
-        var array = new PdfArray { PdfName.Type };
+        var array = new PdfArray { PdfNames.Type };
 
         // Act: read with the wrong type and with bad indexes
         var wrongType = array.Get<PdfDictionary>(0);

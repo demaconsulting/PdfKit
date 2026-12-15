@@ -51,7 +51,7 @@ internal static class RevisionChangeAnalyzer
     /// <summary>
     ///     The catalog keys document security data may add or change.
     /// </summary>
-    private static readonly HashSet<PdfName> SecurityCatalogKeys = [SignatureNames.Dss, PdfName.Version, SignatureNames.Extensions];
+    private static readonly HashSet<PdfName> SecurityCatalogKeys = [SignatureNames.Dss, SignatureNames.Version, SignatureNames.Extensions];
 
     /// <summary>
     ///     The field keys that filling a field changes.
@@ -156,11 +156,11 @@ internal static class RevisionChangeAnalyzer
     /// <returns><see langword="true"/> when pages were skipped or could not be read.</returns>
     private static bool HasPageTreeDamage(PdfDocument document) =>
         document.Issues.Any(issue =>
-            issue.Kind is PdfExtractionIssueKind.PageTreeCycle
-                or PdfExtractionIssueKind.SkippedPageTreeNode
-                or PdfExtractionIssueKind.PageAccessFailure
-                or PdfExtractionIssueKind.IssueLimitReached ||
-            (issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "PageTreeDepth"));
+            issue.Kind is PdfIssueKind.PageTreeCycle
+                or PdfIssueKind.SkippedPageTreeNode
+                or PdfIssueKind.PageAccessFailure
+                or PdfIssueKind.IssueLimitReached ||
+            (issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "PageTreeDepth"));
 
     /// <summary>
     ///     Counts the values visited while comparing and traversing one revision, so that a single hostile object
@@ -433,8 +433,8 @@ internal static class RevisionChangeAnalyzer
     /// <returns><see langword="true"/> for structural streams.</returns>
     private static bool IsStructural(PdfObject value) =>
         value is PdfStream stream &&
-        stream.Dictionary.Get(PdfName.Type) is PdfName type &&
-        (type == PdfName.XRef || type == PdfName.ObjStm);
+        stream.Dictionary.Get(SignatureNames.Type) is PdfName type &&
+        (type == SignatureNames.XRef || type == SignatureNames.ObjStm);
 
     /// <summary>
     ///     Compares two values structurally.
@@ -467,7 +467,7 @@ internal static class RevisionChangeAnalyzer
             (PdfBoolean a, PdfBoolean b) => a.Value == b.Value,
             (PdfNull, PdfNull) => true,
             (PdfStream a, PdfStream b) => a.EncodedData.Span.SequenceEqual(b.EncodedData.Span) &&
-                                          DictionaryEquals(a.Dictionary, b.Dictionary, depth, PdfName.Length, budget),
+                                          DictionaryEquals(a.Dictionary, b.Dictionary, depth, SignatureNames.Length, budget),
             (PdfArray a, PdfArray b) => a.Count == b.Count &&
                                         a.Zip(b).All(pair => DeepEquals(pair.First, pair.Second, depth + 1, budget)),
             (PdfDictionary a, PdfDictionary b) => DictionaryEquals(a, b, depth, null, budget),
@@ -645,14 +645,14 @@ internal static class RevisionChangeAnalyzer
                     _pages.Add(pageId);
                 }
 
-                if (page.Dictionary.Get(PdfName.Annots) is PdfReference annots)
+                if (page.Dictionary.Get(SignatureNames.Annots) is PdfReference annots)
                 {
                     _annotationArrays.Add(annots.Id);
                 }
             }
 
             // The catalog and the containers a signature appends to
-            _catalog = IdOf(after.Trailer.Get(PdfName.Root));
+            _catalog = IdOf(after.Trailer.Get(SignatureNames.Root));
             var catalog = after.Catalog;
             _form = IdOf(catalog.Get(SignatureNames.AcroForm));
             _fieldArray = IdOf(after.Resolve<PdfDictionary>(catalog.Get(SignatureNames.AcroForm))?.Get(SignatureNames.Fields));
@@ -770,7 +770,7 @@ internal static class RevisionChangeAnalyzer
             }
 
             // A signature value or document timestamp counts only when this revision's own update signs it
-            if (dictionary.Get(PdfName.Type) is PdfName type &&
+            if (dictionary.Get(SignatureNames.Type) is PdfName type &&
                 (type == SignatureNames.Sig || type == SignatureNames.DocTimeStamp))
             {
                 if (!isAdded || !SignsThisRevision(dictionary))
@@ -783,7 +783,7 @@ internal static class RevisionChangeAnalyzer
 
             // An annotation other than a signature widget
             if (IsAnnotation(dictionary) &&
-                dictionary.Get(PdfName.Subtype) is PdfName subtype && subtype != SignatureNames.Widget)
+                dictionary.Get(SignatureNames.Subtype) is PdfName subtype && subtype != SignatureNames.Widget)
             {
                 return PdfModificationLevel.Annotations;
             }
@@ -937,7 +937,7 @@ internal static class RevisionChangeAnalyzer
             var level = PdfModificationLevel.None;
             foreach (var key in ChangedKeys(value, old))
             {
-                level = Max(level, key == PdfName.Annots && value.Get(key) is PdfArray annotations
+                level = Max(level, key == SignatureNames.Annots && value.Get(key) is PdfArray annotations
                     ? ClassifyAppended(annotations, PreviousList(old.Get(key)))
                     : PdfModificationLevel.Other);
             }
@@ -978,7 +978,7 @@ internal static class RevisionChangeAnalyzer
             foreach (var id in oldIds.Except(newIds))
             {
                 level = Max(level, _before.GetObject(id!.Value) is PdfDictionary removed && IsAnnotation(removed) &&
-                                   removed.Get(PdfName.Subtype) is PdfName subtype && subtype != SignatureNames.Widget
+                                   removed.Get(SignatureNames.Subtype) is PdfName subtype && subtype != SignatureNames.Widget
                     ? PdfModificationLevel.Annotations
                     : PdfModificationLevel.Other);
             }
@@ -1196,7 +1196,7 @@ internal static class RevisionChangeAnalyzer
 
             // It is a signature (not a document timestamp) that signs this revision and declares a DocMDP level
             if (_after.GetObject(id) is not PdfDictionary signature ||
-                (signature.Get(PdfName.Type) is PdfName type && type != SignatureNames.Sig) ||
+                (signature.Get(SignatureNames.Type) is PdfName type && type != SignatureNames.Sig) ||
                 !SignsThisRevision(signature) ||
                 SignatureFieldReader.GetDeclaredCertificationLevel(_after, signature) is null)
             {
@@ -1247,7 +1247,7 @@ internal static class RevisionChangeAnalyzer
         /// <param name="field">The field.</param>
         /// <returns><see langword="true"/> for a document timestamp.</returns>
         private static bool IsDocumentTimestamp(SignatureFieldEntry field) =>
-            field.ValueDictionary?.Get(PdfName.Type) is PdfName type && type == SignatureNames.DocTimeStamp;
+            field.ValueDictionary?.Get(SignatureNames.Type) is PdfName type && type == SignatureNames.DocTimeStamp;
 
         /// <summary>
         ///     Determines whether a dictionary is an annotation.
@@ -1255,8 +1255,8 @@ internal static class RevisionChangeAnalyzer
         /// <param name="dictionary">The dictionary.</param>
         /// <returns><see langword="true"/> when typed as an annotation or holding a subtype and rectangle.</returns>
         private static bool IsAnnotation(PdfDictionary dictionary) =>
-            (dictionary.Get(PdfName.Type) is PdfName type && type == SignatureNames.Annot) ||
-            (dictionary.ContainsKey(PdfName.Subtype) && dictionary.ContainsKey(SignatureNames.Rect));
+            (dictionary.Get(SignatureNames.Type) is PdfName type && type == SignatureNames.Annot) ||
+            (dictionary.ContainsKey(SignatureNames.Subtype) && dictionary.ContainsKey(SignatureNames.Rect));
 
         /// <summary>
         ///     Gets the identity of a reference.

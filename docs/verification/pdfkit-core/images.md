@@ -44,6 +44,10 @@ N/A - standard test environment; every input is generated in memory by the test 
 - PNG key colors and transparent palette ranges become color key masks; RGBA and separate alpha become soft masks.
 - Adding an image adds its soft mask first, refers to it, and returns the image's reference.
 - Damaged PNG data is malformed and unsupported JPEG variants are unsupported, when the image is created.
+- An image created from a PNG or JPEG file and exported again has compressed data identical to the file's, with the same
+  `IHDR`, `PLTE`, and `tRNS` values.
+- An image created from JPEG 2000 data or a CCITT TIFF file and exported again has compressed data identical to the
+  file's.
 
 ### Test Scenarios
 
@@ -86,3 +90,16 @@ returns the reference to object 2. This scenario is tested by
 PNG, and a PNG whose image data is not a zlib stream throw `PdfFormatException`; an arithmetic-coded JPEG and a 12-bit
 JPEG throw `PdfUnsupportedFeatureException`. This scenario is tested by
 `ImagesSubsystem_InvalidInput_CorruptAndUnsupported_Rejected`.
+
+**ImagesSubsystem_ContainerMapping_PngAndJpeg_RoundTripThroughExport**: a PNG with a palette and a transparent index, a
+16-bit RGB PNG, and a JPEG are created, drawn on a page, saved, opened, and extracted again, and exported. The exported
+PNG files have the same `IHDR` and `PLTE` values and `tRNS` as the originals and an `IDAT` payload byte-identical to the
+originals'; the JPEG is the original file. This scenario is tested by
+`ImagesSubsystem_ContainerMapping_PngAndJpeg_RoundTripThroughExport`.
+
+**ImagesSubsystem_ContainerMapping_Jpeg2000TiffAndCmykJpeg_RoundTripThroughExport**: a JP2 file with an alpha channel, a
+raw codestream, a Group 4 TIFF (black is zero), a two-dimensional Group 3 TIFF with fill bits, a one-dimensional Group 3
+TIFF with two strips, and an Adobe YCCK JPEG are created, drawn, saved, opened, extracted, and exported. The JPEG 2000
+files and the JPEG are the original files; each TIFF has one strip identical to the original strip (the two strips
+joined) and the original compression, options, and photometric interpretation, and a resolution from the drawn size.
+This scenario is tested by `ImagesSubsystem_ContainerMapping_Jpeg2000TiffAndCmykJpeg_RoundTripThroughExport`.

@@ -4,7 +4,7 @@
 # PURPOSE:
 # - Define requirements for the PdfAnnotation unit of the Document subsystem: the typed, read-only annotations of a
 #   page (PdfAnnotation, PdfLinkAnnotation, PdfTextMarkupAnnotation, PdfPopupAnnotation, PdfTextAnnotation,
-#   PdfFreeTextAnnotation) with their flags (PdfAnnotationFlag), the review state resolved from state-change replies
+#   PdfFreeTextAnnotation) with their flags (PdfAnnotationFlags), the review state resolved from state-change replies
 #   (PdfAnnotationReviewState), and the defects found while reading them (PdfAnnotationIssue)
 
 sections:

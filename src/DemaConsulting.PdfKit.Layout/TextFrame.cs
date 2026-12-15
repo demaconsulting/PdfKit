@@ -129,7 +129,7 @@ internal readonly record struct TextFrame
     /// <param name="u">The coordinate along the baseline.</param>
     /// <param name="v">The coordinate across the baseline.</param>
     /// <returns>The display point.</returns>
-    public (double X, double Y) ToDisplay(double u, double v) => ((u * Cos) - (v * Sin), (u * Sin) + (v * Cos));
+    public PdfPoint ToDisplay(double u, double v) => ((u * Cos) - (v * Sin), (u * Sin) + (v * Cos));
 
     /// <summary>
     ///     Converts a frame box into the smallest display rectangle that holds it.

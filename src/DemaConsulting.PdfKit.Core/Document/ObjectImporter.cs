@@ -116,7 +116,7 @@ internal sealed class ObjectImporter
     /// <summary>
     ///     The keys never copied from any dictionary.
     /// </summary>
-    private static readonly HashSet<PdfName> ExcludedKeys = [PdfName.Parent, PdfName.StructParent, PdfName.StructParents];
+    private static readonly HashSet<PdfName> ExcludedKeys = [PdfNames.Parent, PdfNames.StructParent, PdfNames.StructParents];
 
     /// <summary>
     ///     The resolver of the source document.
@@ -310,7 +310,7 @@ internal sealed class ObjectImporter
         var signed = IsSignedSignatureField(node);
         foreach (var (key, value) in node)
         {
-            if (key == PdfName.Kids || ExcludedKeys.Contains(key) || (signed && DroppedSignatureKeys.Contains(key)))
+            if (key == PdfNames.Kids || ExcludedKeys.Contains(key) || (signed && DroppedSignatureKeys.Contains(key)))
             {
                 continue;
             }
@@ -393,7 +393,7 @@ internal sealed class ObjectImporter
     /// <returns><see langword="true"/> for a signature field with a value.</returns>
     private bool IsSignedSignatureField(PdfDictionary node)
     {
-        if (!node.ContainsKey(FieldType) && !node.ContainsKey(PdfName.Parent))
+        if (!node.ContainsKey(FieldType) && !node.ContainsKey(PdfNames.Parent))
         {
             return false;
         }
@@ -405,7 +405,7 @@ internal sealed class ObjectImporter
         {
             type ??= _source.Resolve(current.Get(FieldType)) as PdfName;
             hasValue |= _source.Resolve(current.Get(ValueKey)) is not (null or PdfNull);
-            current = _source.Resolve(current.Get(PdfName.Parent)) as PdfDictionary;
+            current = _source.Resolve(current.Get(PdfNames.Parent)) as PdfDictionary;
         }
 
         return type == Signature && hasValue;
@@ -422,12 +422,12 @@ internal sealed class ObjectImporter
         var copy = new PdfDictionary();
         foreach (var (key, value) in page.Dictionary)
         {
-            if (ExcludedKeys.Contains(key) || key == PdfName.B)
+            if (ExcludedKeys.Contains(key) || key == PdfNames.B)
             {
                 continue;
             }
 
-            copy[key] = key == PdfName.Annots ? CopyAnnotations(value) : Copy(value, 1);
+            copy[key] = key == PdfNames.Annots ? CopyAnnotations(value) : Copy(value, 1);
         }
 
         PageEditor.Materialize(copy, page.Ancestors, _source, value => Copy(value, 1));
@@ -533,8 +533,8 @@ internal sealed class ObjectImporter
         // Decide the written filter entries on the source values, before any reference is mapped
         var source = stream.Dictionary;
         var removed = FilterPipeline.TryRemoveCryptFilters(
-            source.Get(PdfName.Filter),
-            source.Get(PdfName.DecodeParms),
+            source.Get(PdfNames.Filter),
+            source.Get(PdfNames.DecodeParms),
             _source,
             out var filter,
             out var parameters);
@@ -543,17 +543,17 @@ internal sealed class ObjectImporter
         var copy = new PdfDictionary();
         foreach (var (key, value) in source)
         {
-            if (ExcludedKeys.Contains(key) || key == PdfName.Length)
+            if (ExcludedKeys.Contains(key) || key == PdfNames.Length)
             {
                 continue;
             }
 
             var kept = value;
-            if (removed && key == PdfName.Filter)
+            if (removed && key == PdfNames.Filter)
             {
                 kept = filter;
             }
-            else if (removed && key == PdfName.DecodeParms)
+            else if (removed && key == PdfNames.DecodeParms)
             {
                 kept = parameters;
             }
@@ -627,8 +627,8 @@ internal sealed class ObjectImporter
     /// <returns><see langword="true"/> for a dictionary of type <c>/Page</c> or <c>/Pages</c>.</returns>
     private bool IsPageTreeNode(PdfObject value) =>
         value is PdfDictionary dictionary &&
-        _source.Resolve(dictionary.Get(PdfName.Type)) is PdfName type &&
-        (type == PdfName.Page || type == PdfName.Pages);
+        _source.Resolve(dictionary.Get(PdfNames.Type)) is PdfName type &&
+        (type == PdfNames.Page || type == PdfNames.Pages);
 
     /// <summary>
     ///     Removes the link annotations of a copied page whose explicit destination leads to no page.
@@ -636,7 +636,7 @@ internal sealed class ObjectImporter
     /// <param name="page">The copied page.</param>
     private void RemoveBrokenLinks(PdfDictionary page)
     {
-        if (_target.Resolve(page.Get(PdfName.Annots)) is not PdfArray annotations)
+        if (_target.Resolve(page.Get(PdfNames.Annots)) is not PdfArray annotations)
         {
             return;
         }
@@ -657,19 +657,19 @@ internal sealed class ObjectImporter
     /// <returns><see langword="true"/> for a link to a page that was not imported.</returns>
     private bool IsBrokenLink(PdfDictionary annotation)
     {
-        if (_target.Resolve(annotation.Get(PdfName.Subtype)) is not PdfName subtype || subtype != Link)
+        if (_target.Resolve(annotation.Get(PdfNames.Subtype)) is not PdfName subtype || subtype != Link)
         {
             return false;
         }
 
         // The destination is either the link's own /Dest or the /D of a GoTo action
-        var destination = annotation.Get(PdfName.Dest);
+        var destination = annotation.Get(PdfNames.Dest);
         if (destination is null &&
-            _target.Resolve(annotation.Get(PdfName.A)) is PdfDictionary action &&
+            _target.Resolve(annotation.Get(PdfNames.A)) is PdfDictionary action &&
             _target.Resolve(action.Get(ActionType)) is PdfName actionType &&
             actionType == GoTo)
         {
-            destination = action.Get(PdfName.D);
+            destination = action.Get(PdfNames.D);
         }
 
         return _target.Resolve(destination) is PdfArray { Count: > 0 } explicitDestination &&

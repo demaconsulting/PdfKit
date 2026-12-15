@@ -6,7 +6,7 @@ namespace DemaConsulting.PdfKit.Layout;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Reported only when <see cref="PdfLayoutOptions.AnnotationAppearances"/> selects the annotation's kind (the
+///         Reported only when <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selects the annotation's kind (the
 ///         default selects none). The text comes from the annotation's normal appearance stream, whose letters carry
 ///         <see cref="PdfLetter.SourceAnnotation"/> and are grouped into <see cref="Words"/> by the same word and line
 ///         grouping as the body (<see cref="PdfLayoutOptions.Words"/> and <see cref="PdfLayoutOptions.Lines"/>), or,

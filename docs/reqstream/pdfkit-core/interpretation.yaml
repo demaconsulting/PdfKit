@@ -299,7 +299,8 @@ sections:
               path segments reported in a run, the issues reported in a run, the content decoded and parsed in a run,
               and the font data decoded in a run, do the work of an operand or resource once per run however often its
               operation runs, decode a font stream several fonts share once, refuse content that draws itself, stop a
-              run when its device asks, and report each limit reached.
+              run when its device asks, and report each limit reached, also across the interpreters of one render that
+              share a budget, with the exact consumption of each run.
             justification: |
               Hostile content can nest or fan out without end, and a fan-out of forms multiplies every execution of
               its leaf. The run limits bound how many times anything happens; the work done each time must then be
@@ -307,7 +308,8 @@ sections:
               dictionaries, resource names) is done once per run and shared, and what is kept for the whole run (the
               parsed content of every stream) is bounded across streams. Fonts are loaded once per interpreter, but
               many font dictionaries can share or repeat a compressed font stream, so font streams are shared and
-              their decoding is bounded across fonts too.
+              their decoding is bounded across fonts too. A renderer runs nested interpreters, so the same limits
+              must be shareable across the whole render, and the consumption must be reported exactly.
             children:
               - PdfKitCore-PdfContentInterpreter-Limits
               - PdfKitCore-PdfContentInterpreter-OperandWork
@@ -315,6 +317,8 @@ sections:
               - PdfKitCore-PdfContentInterpreter-FontLimits
               - PdfKitCore-PdfContentInterpreter-IssueLimit
               - PdfKitCore-PdfContentInterpreter-Recursion
+              - PdfKitCore-PdfContentInterpreter-SharedBudget
+              - PdfKitCore-PdfContentInterpreter-Statistics
               - PdfKitCore-PdfContentDevice-StopRequest
             tests:
               - InterpretationSubsystem_HostileContent_ReportedNeverThrows

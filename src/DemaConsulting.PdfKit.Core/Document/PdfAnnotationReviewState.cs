@@ -13,10 +13,10 @@ namespace DemaConsulting.PdfKit;
 ///         <c>Marked</c> and <c>Unmarked</c>. <see cref="PdfAnnotation.GetReviewState"/> returns this snapshot.
 ///     </para>
 ///     <para>
-///         The review state is the state of the latest <c>Review</c> reply and <see cref="Marked"/> that of the latest
+///         The review state is the state of the latest <c>Review</c> reply and <see cref="IsMarked"/> that of the latest
 ///         <c>Marked</c> reply; a model that has no reply is <see langword="null"/>. The state is kept as written, so a
 ///         producer's own state name is returned unchanged (compare with the constants of this class using ordinal comparison).
-///         <see cref="Author"/> and <see cref="Date"/> are those of the most recent change of either model: a dated
+///         <see cref="Author"/> and <see cref="ChangeTime"/> are those of the most recent change of either model: a dated
 ///         change beats an undated one, the later date wins, and the review wins a tie or when neither has a date.
 ///         See <see cref="PdfAnnotation.GetReviewState"/> for how the latest reply is chosen.
 ///     </para>
@@ -66,21 +66,21 @@ public sealed class PdfAnnotationReviewState
         HasState = review is not null || marked is not null;
         ReviewState = review?.State;
         ReviewAuthor = review?.Title;
-        ReviewDate = review is null ? null : PdfAnnotation.GetStateDate(review);
-        Marked = marked?.State switch
+        ReviewTime = review is null ? null : PdfAnnotation.GetStateDate(review);
+        IsMarked = marked?.State switch
         {
             "Marked" => true,
             "Unmarked" => false,
             _ => null,
         };
         MarkedAuthor = marked?.Title;
-        MarkedDate = marked is null ? null : PdfAnnotation.GetStateDate(marked);
+        MarkedTime = marked is null ? null : PdfAnnotation.GetStateDate(marked);
 
         // The most recent change of either model: a dated change beats an undated one, the later date wins, and
         // the review wins a tie or when neither has a date
-        var markedIsLater = marked is not null && (review is null || IsLaterThanReview(MarkedDate, ReviewDate));
+        var markedIsLater = marked is not null && (review is null || IsLaterThanReview(MarkedTime, ReviewTime));
         Author = markedIsLater ? MarkedAuthor : ReviewAuthor;
-        Date = markedIsLater ? MarkedDate : ReviewDate;
+        ChangeTime = markedIsLater ? MarkedTime : ReviewTime;
     }
 
     /// <summary>
@@ -98,25 +98,25 @@ public sealed class PdfAnnotationReviewState
     ///     Gets the date (the modification date, else the creation date) of the reply that gave
     ///     <see cref="ReviewState"/>, or <see langword="null"/> when it has none.
     /// </summary>
-    public DateTimeOffset? ReviewDate { get; }
+    public DateTimeOffset? ReviewTime { get; }
 
     /// <summary>
     ///     Gets whether the latest <c>Marked</c> reply marks the annotation (<see langword="true"/> for
     ///     <c>Marked</c>, <see langword="false"/> for <c>Unmarked</c>), or <see langword="null"/> when there is no
     ///     such reply or its state is neither.
     /// </summary>
-    public bool? Marked { get; }
+    public bool? IsMarked { get; }
 
     /// <summary>
-    ///     Gets the author (<c>/T</c>) of the reply that gave <see cref="Marked"/>, or <see langword="null"/>.
+    ///     Gets the author (<c>/T</c>) of the reply that gave <see cref="IsMarked"/>, or <see langword="null"/>.
     /// </summary>
     public string? MarkedAuthor { get; }
 
     /// <summary>
     ///     Gets the date (the modification date, else the creation date) of the reply that gave
-    ///     <see cref="Marked"/>, or <see langword="null"/> when it has none.
+    ///     <see cref="IsMarked"/>, or <see langword="null"/> when it has none.
     /// </summary>
-    public DateTimeOffset? MarkedDate { get; }
+    public DateTimeOffset? MarkedTime { get; }
 
     /// <summary>
     ///     Gets the author of the most recent state change of either model, or <see langword="null"/>.
@@ -126,7 +126,7 @@ public sealed class PdfAnnotationReviewState
     /// <summary>
     ///     Gets the date of the most recent state change of either model, or <see langword="null"/>.
     /// </summary>
-    public DateTimeOffset? Date { get; }
+    public DateTimeOffset? ChangeTime { get; }
 
     /// <summary>
     ///     Gets a value indicating whether any state-change reply was found.
@@ -138,7 +138,7 @@ public sealed class PdfAnnotationReviewState
     /// </summary>
     /// <returns>The review state and the marked state.</returns>
     public override string ToString() =>
-        $"Review: {ReviewState ?? "(none)"}, Marked: {(Marked is { } marked ? marked.ToString() : "(none)")}";
+        $"Review: {ReviewState ?? "(none)"}, Marked: {(IsMarked is { } marked ? marked.ToString() : "(none)")}";
 
     /// <summary>
     ///     Decides whether the marked change beats the review change: a dated change beats an undated one, and the

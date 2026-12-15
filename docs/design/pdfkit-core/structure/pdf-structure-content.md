@@ -18,7 +18,7 @@ Source files: `src/DemaConsulting.PdfKit.Core/Structure/PdfStructureContent.cs` 
 `PdfStructureContent` (public sealed class, created by `Link`): the tree, page, page index, extracted text, images,
 annotations, text rules, the tree's references to the page (in tree order), and the results `Artifacts`,
 `UnreferencedLetters`, `UnreferencedImages`, `UnreferencedAnnotations`, `EmptyReferences`, `Coverage`, and `Issues`
-(`IReadOnlyList<PdfExtractionIssue>`: the issues of the page's content). Internal
+(`IReadOnlyList<PdfIssue>`: the issues of the page's content). Internal
 maps: the `ContentGroup` of each marked-content key (`ContentOwnerKey`), of each form XObject's content without MCIDs
 (by object identifier), and owned by each owning reference; the owning reference of each key, of each form or image
 XObject, and of each annotation (and the annotation of each owning object reference); the elements with content on the
@@ -45,20 +45,17 @@ artifact + unreferenced; images (drawn) likewise.
 
 #### Key Methods
 
-**Link(tree, page, options)**: runs `Link(tree, page, options, CancellationToken.None)`. **Link(tree, page,
-cancellationToken)**: the same with null options. **Link(tree, page, options, cancellationToken)**: polls the token
-before it touches the page, checks that the page
-is a page of the tree's document (`FindPageIndex` of its
-dictionary, and the same document), polls the token, extracts the text with the options and the token (the text pass:
-`PdfTextExtractor.Extract(page, options.Text, cancellationToken)`) and the images with an own `PdfImageExtractor` run
-by a `PdfContentInterpreter` with the token (the image pass, so that the extractor's `Issues` can be read, and with the
+**Link(tree, page, options = null, cancellationToken = default)**: null options mean the defaults; polls the token
+before it touches the page, checks that the page is a page of the tree's document (`FindPageIndex` of its dictionary,
+and the same document), polls the token, extracts the text with the options and the token (the text pass:
+`PdfTextExtractor.Extract(page, options.Text, cancellationToken)`) and the images with an own `PdfImageExtractor` run by
+a `PdfContentInterpreter` with the token (the image pass, so that the extractor's `Issues` can be read, and with the
 optional content context of `options.Images` when it sets one, as `PdfImageExtractor.Extract` does), polls the token
 again, reads the annotations, and links; the constructor keeps the token while it runs and every loop that groups the
-content and matches the references polls it, so cancellation throws `OperationCanceledException` at any of these
-points and no partial link is returned.
-**Link(tree, page, text, images, annotations)**: links the caller's results with the default text rules; its `Issues`
-are those of the given text (no image pass ran). The internal **LinkExtracted(..., cancellationToken)** is the same
-with a token for the grouping and matching.
+content and matches the references polls it, so cancellation throws `OperationCanceledException` at any of these points
+and no partial link is returned. **LinkExtracted(tree, page, text, images, annotations, cancellationToken = default)**:
+links the caller's results with the default text rules; its `Issues` are those of the given text (no image pass ran). It
+has its own name because it does not extract; the token is polled in the grouping and matching.
 
 **CombineIssues(textIssues, imageIssues)** (internal static): the `Issues` of a link. The text pass and the image pass
 run the same content, so the text pass's issues already describe every content defect; the result is the text issues
@@ -122,7 +119,7 @@ are skipped.
   and the parent tree lookups.
 - **PdfTextExtractor**, **PdfImageExtractor** (Extraction subsystem) and **PdfContentDevice** (Interpretation
   subsystem) — the letters and images with their marked content, scopes, and locations, the extraction issues of both
-  passes (`PdfExtractionIssue`), and the cancellation token of the passes; **PdfContentInterpreter** runs the image
+  passes (`PdfIssue`), and the cancellation token of the passes; **PdfContentInterpreter** runs the image
   pass.
 - **PdfAnnotation**, **PdfPage**, **PdfDocument**, **NameTreeReader** (Document subsystem) and the **Objects
   subsystem**.

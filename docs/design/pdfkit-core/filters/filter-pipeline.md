@@ -25,7 +25,9 @@ three; each filter may produce up to the output limit, so a longer chain would m
 
 **DecodeBudget** (internal nested sealed class): `Limit`, `Used`, and `Remaining` bytes, with `Charge(bytes)` (at most
 up to the limit) and `Exhaust()`; shared by several decodes so that a caller (the content interpreter, for the streams
-of one run) bounds their output together. Not thread-safe.
+of one run) bounds their output together. Not thread-safe, but it may also charge a `BudgetCounter` (the internal
+counter of the `Foundation` folder that `PdfInterpreterBudget` is made of) that several budgets on several threads
+share: every charge is then also taken from that counter, and `Remaining` is what both have left.
 
 **KnownFilters**: `Dictionary<PdfName, FilterInfo>` — every accepted spelling of every known filter mapped to its
 full name and kind (`Flate`, `Lzw`, `AsciiHex`, `Ascii85`, `RunLength`, `Crypt`, or `Image`). The abbreviations of
@@ -143,6 +145,7 @@ otherwise; used by `TryRemoveCryptFilters`, for which a reference without a reso
   `IPdfObjectResolver`) — reading the filter entries.
 - **PdfStream** — `PdfStreamDecodeResult`, the result type.
 - **PdfException** — `PdfFormatException` and `PdfUnsupportedFeatureException`.
+- **PdfContentInterpreter** — owns `BudgetCounter`, the shared counter that a `DecodeBudget` may also charge.
 
 #### Callers
 

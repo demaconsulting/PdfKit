@@ -24,6 +24,7 @@ namespace DemaConsulting.PdfKit;
 ///         are immutable and thread-safe, except that <see cref="Trailer"/> is the document's mutable dictionary.
 ///     </para>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
 public sealed class PdfRevision
 {
     /// <summary>

@@ -55,9 +55,9 @@ dictionary, and copies the data. **CreateParsedInlineImage** (internal) is the p
 full name, and the value of `ColorSpace` and `Filter` has its abbreviated names expanded (the name itself, or each
 name directly inside an array, in a new array). Other values are shared. The parser uses it to compute data lengths.
 
-**Serialize(operations)** (static): writes each operation with one `ContentWriter` (`ContentWriter.Operation`) and
-returns the bytes. The result parses back to the same operations (operators, operand types and values, reals after
-rounding to ten decimal places, inline image parameters and data).
+**Serialize(operations)** (static; experimental, diagnostic `PDFKIT0001`): writes each operation with one
+`ContentWriter` (`ContentWriter.Operation`) and returns the bytes. The result parses back to the same operations
+(operators, operand types and values, reals after rounding to ten decimal places, inline image parameters and data).
 
 **ToString()**: the serialized text without the final line feed; for inline images the parameters and
 `ID (n bytes) EI` instead of the data; an operation whose operands cannot be written gives

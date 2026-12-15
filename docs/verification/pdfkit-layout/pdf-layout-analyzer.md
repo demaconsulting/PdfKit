@@ -130,10 +130,10 @@ private use letters and one inside a replacement text count 2 (one issue with co
 and 3 (one issue with count 3) when the text options do not apply it. This scenario is tested by
 `PdfLayoutAnalyzer_AnalyzeLetters_PrivateUseLetters_CountAndIssue`.
 
-**PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessEitherOptionIsOff**: a span with the replacement text "xy" around
+**PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessTextOptionIsOff**: a span with the replacement text "xy" around
 the glyphs "ab" gives the word, the block, and the document text "xy" by default and "ab" when `Text.ApplyActualText` is
-false and when `Words.ApplyActualText` is false. This scenario is tested by
-`PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessEitherOptionIsOff`.
+false. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessTextOptionIsOff`.
 
 **BlockContinuation_Link_ParagraphAcrossPageBreak_PartsLinked**: a paragraph that ends without punctuation on page 1 and
 its lowercase rest on page 2 are linked both ways (`NextPart`, `PreviousPart`, the two flags, the page indexes) when the
@@ -222,11 +222,13 @@ whose only issue is the limit issue. This scenario is tested by
 `PdfLayoutAnalyzer_AnalyzeLetters_MaxLetters_LimitIssue`.
 
 **PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder**: a document built from two pages with issues and
-unmapped counts and one document-level issue lists the document issue, then the first page's issue, then the second
-page's two, and sums the counts; without a document issue the list is the pages' issues. This scenario is tested by
+statistics and one document-level issue lists the document issue, then the first page's issue, then the second
+page's two, and sums the statistics (the unmapped, private use, and hidden counts, and the count per hidden reason, here
+7, 3, and 5 with 3 and 4 for two reasons) with the page statistics of a page without any being the empty statistics;
+without a document issue the list is the pages' issues. This scenario is tested by
 `PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder`.
 
-**PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws**: with a cancelled token every overload (document, page, and
+**PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws**: with a cancelled token every method (document, page, and
 letters, with and without options) throws `OperationCanceledException`, argument validation still comes first, and the
 document analyzes normally afterwards. This scenario is tested by `PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws`.
 
@@ -257,9 +259,9 @@ default is read and counted with the reason hidden optional content by default, 
 not counted when the layout's optional content context is an alternate configuration that turns the layer on. This
 scenario is tested by `PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext`.
 
-**PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate**: the text options' `Exclude` excludes by itself, a
-layout `Exclude` beats the text options' `Mark`, and an undefined handling throws `ArgumentOutOfRangeException` naming
-`HiddenText`. This scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate`.
+**PdfLayoutAnalyzer_Analyze_HiddenTextOptions_FollowTextOptionsAndValidate**: the text options' `Exclude` excludes the
+hidden text, `Mark` keeps it, and an undefined handling throws `ArgumentOutOfRangeException` from the text options. This
+scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextOptions_FollowTextOptionsAndValidate`.
 
 **PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded**: the extracted letters of a page with an
 invisible line give, by handling, the full text with the count and no issue (`Include`), the full text with a flagged
@@ -271,9 +273,9 @@ excluded" (`Exclude`). This scenario is tested by
 gives the message "page 1 contains 1 hidden character (invisible render mode: 1)" (no OCR wording, singular). This
 scenario is tested by `PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage`.
 
-**PdfLayoutAnalyzer_Options_Defaults_Documented**: the default `HiddenText` is `Include`, the default optional
-content context is null, and the default `AnnotationAppearances` is `None` (with the other documented defaults). This
-scenario is tested by `PdfLayoutAnalyzer_Options_Defaults_Documented`.
+**PdfLayoutAnalyzer_Options_Defaults_Documented**: the default `Text` is null (so the default `Text.HiddenText` is
+`Include`, the default optional content context is null, and the default `AnnotationAppearances` is `None`), with the
+other documented defaults. This scenario is tested by `PdfLayoutAnalyzer_Options_Defaults_Documented`.
 
 **PdfLayoutAnalyzer_AnnotationAppearances_DefaultNone_Unchanged**: a page with a filled text field, analyzed with the
 default options and with `None` given, equals the same page content without the annotation in its text, item kinds and
@@ -314,10 +316,10 @@ the one information issue of the skipped annotations on the page, on the geometr
 index and no item; with no kind selected the page has no issue. This scenario is tested by
 `PdfLayoutAnalyzer_AnnotationAppearances_IssuesMergedIntoPageIssues`.
 
-**PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride**: the text options' widgets select the widgets,
-a layout free text selection overrides them, the body is the heading either way, and an undefined flag throws
-`ArgumentOutOfRangeException` naming `AnnotationAppearances` for the analysis and for the analysis of letters. This
-scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride`.
+**PdfLayoutAnalyzer_AnnotationAppearances_TextOptionsValidationAndKinds**: the text options' widgets select the widgets,
+text options of another kind select the free text instead, the body is the heading either way, and an undefined flag
+throws `ArgumentOutOfRangeException` from the text options. This
+scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_TextOptionsValidationAndKinds`.
 
 **PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws**: a cancelled token stops an analysis that extracts
 annotations with `OperationCanceledException`, and the document analyzes normally afterwards. This scenario is tested by

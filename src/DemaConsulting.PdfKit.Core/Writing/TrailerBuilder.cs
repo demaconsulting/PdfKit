@@ -35,8 +35,8 @@ internal static class TrailerBuilder
     /// </summary>
     private static readonly PdfName[] StructuralKeys =
     [
-        PdfName.Prev, PdfName.XRefStm, PdfName.Size, PdfName.ID, PdfName.Type, PdfName.W, PdfName.Index,
-        PdfName.Length, PdfName.Filter, PdfName.DecodeParms, new("DL"),
+        PdfNames.Prev, PdfNames.XRefStm, PdfNames.Size, PdfNames.ID, PdfNames.Type, PdfNames.W, PdfNames.Index,
+        PdfNames.Length, PdfNames.Filter, PdfNames.DecodeParms, new("DL"),
     ];
 
     /// <summary>
@@ -67,15 +67,15 @@ internal static class TrailerBuilder
         // Only the entries a reader needs to find the document
         var trailer = new PdfDictionary
         {
-            { PdfName.Size, new PdfInteger(size) },
-            { PdfName.Root, root },
+            { PdfNames.Size, new PdfInteger(size) },
+            { PdfNames.Root, root },
         };
         if (info is not null)
         {
-            trailer.Add(PdfName.Info, info);
+            trailer.Add(PdfNames.Info, info);
         }
 
-        trailer.Add(PdfName.ID, BuildIdentifier(existingId, digest));
+        trailer.Add(PdfNames.ID, BuildIdentifier(existingId, digest));
         return trailer;
     }
 
@@ -109,8 +109,8 @@ internal static class TrailerBuilder
         // The new section's own entries come first, then the document entries carried from the newest trailer
         var trailer = new PdfDictionary
         {
-            { PdfName.Size, new PdfInteger(size) },
-            { PdfName.Prev, new PdfInteger(previousOffset) },
+            { PdfNames.Size, new PdfInteger(size) },
+            { PdfNames.Prev, new PdfInteger(previousOffset) },
         };
         foreach (var (key, value) in newest)
         {
@@ -120,7 +120,7 @@ internal static class TrailerBuilder
             }
         }
 
-        trailer.Add(PdfName.ID, BuildIdentifier(newest.Get(PdfName.ID) as PdfArray, digest));
+        trailer.Add(PdfNames.ID, BuildIdentifier(newest.Get(PdfNames.ID) as PdfArray, digest));
         return trailer;
     }
 

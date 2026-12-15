@@ -16,14 +16,49 @@ sections:
                 title: >-
                   The PdfImage unit shall create an image from JPEG data that reports the JPEG's width, height, and
                   8-bit depth and the color space of its component count (1 DeviceGray, 3 DeviceRGB, 4 DeviceCMYK),
-                  keeps the JPEG data unchanged for the DCTDecode filter, and, for four components with an Adobe
-                  marker, has the decode array [1 0 1 0 1 0 1 0].
+                  keeps the JPEG data unchanged for the DCTDecode filter, for four components with an Adobe
+                  marker has the decode array [1 0 1 0 1 0 1 0], and for three or four components with an Adobe marker
+                  states the marker's color transform as the ColorTransform decode parameter (1 for YCbCr or YCCK, 0
+                  for RGB or CMYK).
                 justification: |
                   The image dictionary must state what the JPEG holds (ISO 32000-2 §8.9.5), and Adobe CMYK JPEGs store
                   inverted values that the decode array maps back.
                 tests:
                   - PdfImage_FromJpeg_Rgb_EmbedsDataUnchanged
                   - PdfImage_FromJpeg_ComponentCounts_SelectColorSpaceAndDecode
+                  - PdfImage_FromJpeg_AdobeTransform_StatesColorTransform
+
+              - id: PdfKitCore-PdfImage-FromJpeg2000
+                title: >-
+                  The PdfImage unit shall create an image from JPEG 2000 data (a JP2 file or a raw codestream) that
+                  keeps the data unchanged for the JPXDecode filter, reports the width, height, depth of the first
+                  component, and the device color space of its color channels, leaves the color space and the bit depth
+                  out of the dictionary when the data states its own color space (a JP2 file with a color specification
+                  box) and the bit depth always, states the color space otherwise, and for an opacity channel declared
+                  by the channel definition box has /SMaskInData 1 (2 when the opacity is premultiplied).
+                justification: |
+                  JPEG 2000 data is decoded by readers (ISO 32000-2 §7.4.9), which take its color space from the data
+                  unless the dictionary overrides it (§8.9.5.1); stating an override that the data contradicts, as for
+                  sYCC, would show wrong colors, and the alpha channel is used as a soft mask only when /SMaskInData
+                  says so.
+                tests:
+                  - PdfImage_FromJpeg2000_ColorSpecification_OmitsColorSpaceAndDepth
+                  - PdfImage_FromJpeg2000_AlphaChannel_StatesSMaskInData
+                  - PdfImage_FromJpeg2000_StreamAndInvalidData_ReadOrThrow
+
+              - id: PdfKitCore-PdfImage-FromTiff
+                title: >-
+                  The PdfImage unit shall create an image from a single-page TIFF file with CCITT Group 3 or Group 4
+                  compression that is a bilevel DeviceGray image at 1 bit per component over the compressed strips
+                  unchanged for the CCITTFaxDecode filter, with the decode parameters K, Columns, Rows, BlackIs1,
+                  EncodedByteAlign, EndOfLine, and EndOfBlock false that the mapping table gives for the file's tags,
+                  in both byte orders.
+                justification: |
+                  CCITT data is the same bit stream in a TIFF file and a PDF stream, so the image is embedded without
+                  decoding a pixel; the decode parameters must state what the tags say or readers would decode wrongly.
+                tests:
+                  - PdfImage_FromTiff_Ccitt_StatesDecodeParameters
+                  - PdfImage_FromTiff_StreamAndInvalidData_ReadOrThrow
 
               - id: PdfKitCore-PdfImage-FromPng
                 title: >-

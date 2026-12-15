@@ -581,6 +581,6 @@ internal static class NameTreeReader
         /// </returns>
         /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
         public static KidsFrame? Of(PdfDictionary node, int depth, IPdfObjectResolver resolver) =>
-            depth < MaxDepth && TryResolve(node.Get(PdfName.Kids), resolver) is PdfArray kids ? new KidsFrame(kids, depth + 1) : null;
+            depth < MaxDepth && TryResolve(node.Get(PdfNames.Kids), resolver) is PdfArray kids ? new KidsFrame(kids, depth + 1) : null;
     }
 }

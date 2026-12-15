@@ -25,21 +25,23 @@ public class PdfDocumentSignerTests
         var token = TestContext.Current.CancellationToken;
         PdfSignatureOptions[] invalid =
         [
-            new() { SubFilter = (PdfSubFilter)9 },
-            new() { DigestAlgorithm = (PdfDigestAlgorithm)9 },
-            new() { PageIndex = -1 },
-            new() { ContentsSize = 10 },
             new() { FieldLock = new PdfFieldLock { Action = PdfFieldLockAction.Include } },
             new() { Appearance = new PdfSignatureAppearance { Rectangle = new PdfRectangle(0, 0, 0.5, 10) } },
             new() { Appearance = new PdfSignatureAppearance { Rectangle = new PdfRectangle(0, 0, 100, 50), FontSize = 100 } },
             new() { Appearance = new PdfSignatureAppearance() },
         ];
 
-        // Act / Assert: each is refused, without a signature
+        // Act / Assert: each object-level problem is refused when signing, without a signature, and each scalar value
+        // that is out of range is refused when it is set
         foreach (var options in invalid)
         {
             await Assert.ThrowsAsync<ArgumentException>(() => PdfDocumentSigner.SignAsync(pdf, signer, options, token));
         }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfSignatureOptions { SubFilter = (PdfSubFilter)9 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfSignatureOptions { DigestAlgorithm = (PdfDigestAlgorithm)9 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfSignatureOptions { PageIndex = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfSignatureOptions { ContentsSize = 10 });
 
         await Assert.ThrowsAsync<ArgumentNullException>(() => PdfDocumentSigner.SignAsync(pdf, null!, null, token));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => PdfDocumentSigner.SignAsync(pdf, signer, new PdfSignatureOptions { PageIndex = 3 }, token));
@@ -125,7 +127,7 @@ public class PdfDocumentSignerTests
             ? SigningTestDocuments.SetPermissions(certified, null)
             : SigningTestDocuments.Update(certified, document => document.Catalog["Perms"] = new PdfDictionary
             {
-                ["DocMDP"] = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("Sig") }),
+                ["DocMDP"] = document.AddObject(new PdfDictionary { [SignatureNames.Type] = new PdfName("Sig") }),
             });
         var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
 
@@ -265,7 +267,7 @@ public class PdfDocumentSignerTests
         // Assert: three revisions, the dictionary entries, and the result
         Assert.Equal(3, signed.Revisions.Count);
         Assert.Equal("Edited before signing", signed.Info.Title);
-        Assert.Equal(new PdfName("Sig"), signature[PdfName.Type]);
+        Assert.Equal(new PdfName("Sig"), signature[SignatureNames.Type]);
         Assert.Equal(new PdfName("Adobe.PPKLite"), signature["Filter"]);
         Assert.Equal(new PdfName("ETSI.CAdES.detached"), signature["SubFilter"]);
         Assert.Equal("Alice Approver", signature.Get<PdfString>("Name")!.ToText());
@@ -273,7 +275,10 @@ public class PdfDocumentSignerTests
         Assert.Equal("Signature1", result.FieldName);
         Assert.Equal(new DateTimeOffset(2026, 3, 3, 3, 3, 3, TimeSpan.Zero), result.SigningTime);
         Assert.Equal(output.Length, result.Length);
-        Assert.Equal(signature.Get<PdfArray>("ByteRange")!.Select(item => ((PdfInteger)item).Value), result.ByteRange);
+        Assert.Equal(signature.Get<PdfArray>("ByteRange")!.Select(item => ((PdfInteger)item).Value), result.ByteRange.ToValues());
+        Assert.Equal(2, result.ByteRange.Count);
+        Assert.Equal(0, result.ByteRange[0].Offset);
+        Assert.Equal(output.Length, result.ByteRange[1].Offset + result.ByteRange[1].Length);
         Assert.True(result.SignatureSize <= result.ContentsSize);
         Assert.Null(result.TimestampTime);
     }
@@ -344,8 +349,7 @@ public class PdfDocumentSignerTests
         Assert.Equal(authority.Time, result.SigningTime);
         Assert.Equal(authority.Time, result.TimestampTime);
         Assert.Equal("Stamp", result.FieldName);
-        await Assert.ThrowsAsync<ArgumentException>(() => PdfDocumentSigner.AddDocumentTimestampAsync(
-            pdf, authority, new PdfDocumentTimestampOptions { ContentsSize = 1 }, token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDocumentTimestampOptions { ContentsSize = 1 });
     }
 
     /// <summary>

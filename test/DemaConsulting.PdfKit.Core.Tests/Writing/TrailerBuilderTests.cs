@@ -28,11 +28,11 @@ public class TrailerBuilderTests
         var withoutInfo = TrailerBuilder.BuildFull(root, null, 6, null, Digest);
 
         // Assert: the entries and their order
-        Assert.Equal([PdfName.Size, PdfName.Root, PdfName.Info, PdfName.ID], trailer.Keys);
-        Assert.Equal(6L, ((PdfInteger)trailer[PdfName.Size]).Value);
-        Assert.Same(root, trailer[PdfName.Root]);
-        Assert.Same(info, trailer[PdfName.Info]);
-        Assert.Equal([PdfName.Size, PdfName.Root, PdfName.ID], withoutInfo.Keys);
+        Assert.Equal([PdfNames.Size, PdfNames.Root, PdfNames.Info, PdfNames.ID], trailer.Keys);
+        Assert.Equal(6L, ((PdfInteger)trailer[PdfNames.Size]).Value);
+        Assert.Same(root, trailer[PdfNames.Root]);
+        Assert.Same(info, trailer[PdfNames.Info]);
+        Assert.Equal([PdfNames.Size, PdfNames.Root, PdfNames.ID], withoutInfo.Keys);
     }
 
     /// <summary>
@@ -50,7 +50,7 @@ public class TrailerBuilderTests
         var fromInvalid = invalid.Select(id => TrailerBuilder.BuildFull(new PdfReference(1, 0), null, 2, id, Digest)).ToList();
 
         // Assert: both parts are the digest prefix, hexadecimal, for every case
-        foreach (var id in fromInvalid.Prepend(generated).Select(trailer => Assert.IsType<PdfArray>(trailer[PdfName.ID])))
+        foreach (var id in fromInvalid.Prepend(generated).Select(trailer => Assert.IsType<PdfArray>(trailer[PdfNames.ID])))
         {
             Assert.Equal(2, id.Count);
             Assert.All(id, part =>
@@ -74,7 +74,7 @@ public class TrailerBuilderTests
         PdfArray existing = [new PdfString(permanent), new PdfString(Enumerable.Repeat((byte)0xBB, 16).ToArray())];
 
         // Act: build the trailer
-        var id = Assert.IsType<PdfArray>(TrailerBuilder.BuildFull(new PdfReference(1, 0), null, 2, existing, Digest)[PdfName.ID]);
+        var id = Assert.IsType<PdfArray>(TrailerBuilder.BuildFull(new PdfReference(1, 0), null, 2, existing, Digest)[PdfNames.ID]);
 
         // Assert: first part kept (written as hexadecimal), second part from the digest
         Assert.Equal(permanent, ((PdfString)id[0]).Bytes.ToArray());
@@ -93,12 +93,12 @@ public class TrailerBuilderTests
         var permanent = Enumerable.Repeat((byte)0x11, 16).ToArray();
         var newest = new PdfDictionary
         {
-            { PdfName.Type, PdfName.XRef }, { PdfName.Size, new PdfInteger(10) }, { PdfName.Root, new PdfReference(1, 0) },
-            { PdfName.Info, new PdfReference(2, 0) }, { "Custom", new PdfInteger(7) }, { PdfName.Prev, new PdfInteger(5) },
-            { PdfName.XRefStm, new PdfInteger(6) }, { PdfName.W, new PdfArray() }, { PdfName.Index, new PdfArray() },
-            { PdfName.Length, new PdfInteger(3) }, { PdfName.Filter, PdfName.FlateDecode },
-            { PdfName.DecodeParms, new PdfDictionary() }, { "DL", new PdfInteger(9) },
-            { PdfName.ID, new PdfArray { new PdfString(permanent), new PdfString(new byte[16]) } },
+            { PdfNames.Type, PdfNames.XRef }, { PdfNames.Size, new PdfInteger(10) }, { PdfNames.Root, new PdfReference(1, 0) },
+            { PdfNames.Info, new PdfReference(2, 0) }, { "Custom", new PdfInteger(7) }, { PdfNames.Prev, new PdfInteger(5) },
+            { PdfNames.XRefStm, new PdfInteger(6) }, { PdfNames.W, new PdfArray() }, { PdfNames.Index, new PdfArray() },
+            { PdfNames.Length, new PdfInteger(3) }, { PdfNames.Filter, PdfNames.FlateDecode },
+            { PdfNames.DecodeParms, new PdfDictionary() }, { "DL", new PdfInteger(9) },
+            { PdfNames.ID, new PdfArray { new PdfString(permanent), new PdfString(new byte[16]) } },
         };
         var before = newest.Count;
 
@@ -106,10 +106,10 @@ public class TrailerBuilderTests
         var trailer = TrailerBuilder.BuildIncremental(newest, 12, 900, Digest);
 
         // Assert: the new section entries, the carried document entries, and the identifier
-        Assert.Equal([PdfName.Size, PdfName.Prev, PdfName.Root, PdfName.Info, new PdfName("Custom"), PdfName.ID], trailer.Keys);
-        Assert.Equal(12L, ((PdfInteger)trailer[PdfName.Size]).Value);
-        Assert.Equal(900L, ((PdfInteger)trailer[PdfName.Prev]).Value);
-        var id = Assert.IsType<PdfArray>(trailer[PdfName.ID]);
+        Assert.Equal([PdfNames.Size, PdfNames.Prev, PdfNames.Root, PdfNames.Info, new PdfName("Custom"), PdfNames.ID], trailer.Keys);
+        Assert.Equal(12L, ((PdfInteger)trailer[PdfNames.Size]).Value);
+        Assert.Equal(900L, ((PdfInteger)trailer[PdfNames.Prev]).Value);
+        var id = Assert.IsType<PdfArray>(trailer[PdfNames.ID]);
         Assert.Equal(permanent, ((PdfString)id[0]).Bytes.ToArray());
         Assert.Equal(Digest[..16], ((PdfString)id[1]).Bytes.ToArray());
         Assert.Equal(before, newest.Count);

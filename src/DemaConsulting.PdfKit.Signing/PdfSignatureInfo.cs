@@ -98,9 +98,10 @@ public sealed class PdfSignatureInfo
     public string? SignatureAlgorithmOid { get; internal init; }
 
     /// <summary>
-    ///     Gets the byte range values (empty when malformed).
+    ///     Gets the byte ranges of the file that the signature covers (the two ranges of <c>/ByteRange</c>: the bytes
+    ///     before and after the <c>/Contents</c> string); empty when the entry is malformed.
     /// </summary>
-    public IReadOnlyList<long> ByteRange { get; internal init; } = [];
+    public IReadOnlyList<PdfByteRange> ByteRange { get; internal init; } = [];
 
     /// <summary>
     ///     Gets a value indicating whether the byte range covers exactly one revision except the signature contents.

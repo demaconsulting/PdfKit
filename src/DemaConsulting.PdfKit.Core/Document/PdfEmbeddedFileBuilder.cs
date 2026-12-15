@@ -130,7 +130,7 @@ public sealed class PdfEmbeddedFileBuilder
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="fileName"/> is null.</exception>
     /// <exception cref="ArgumentException">
     ///     Thrown when <paramref name="fileName"/> is invalid or already used, the media type is not of the form
-    ///     <c>type/subtype</c>, a description is longer than 65536 characters, an undefined relationship is given, the
+    ///     <c>type/subtype</c>, a description is longer than 65536 characters, the
     ///     associated page is not a page of the document, or an associated page is given without a relationship.
     /// </exception>
     /// <exception cref="InvalidOperationException">
@@ -142,7 +142,7 @@ public sealed class PdfEmbeddedFileBuilder
     public PdfReference Add(string fileName, ReadOnlyMemory<byte> data, PdfEmbeddedFileOptions? options = null)
     {
         RequireName(fileName);
-        options ??= new PdfEmbeddedFileOptions();
+        options ??= PdfEmbeddedFileOptions.Default;
         var associations = RequireOptions(options);
         if (Contains(fileName))
         {
@@ -237,14 +237,14 @@ public sealed class PdfEmbeddedFileBuilder
     /// <param name="modified">The modification date.</param>
     private static void CompleteStream(PdfDictionary dictionary, DateTimeOffset modified)
     {
-        if (!dictionary.ContainsKey(PdfName.Subtype))
+        if (!dictionary.ContainsKey(PdfNames.Subtype))
         {
-            dictionary[PdfName.Subtype] = new PdfName("application/octet-stream");
+            dictionary[PdfNames.Subtype] = new PdfName("application/octet-stream");
         }
 
-        if (dictionary.Get("Params") is PdfDictionary parameters && !parameters.ContainsKey(PdfName.ModDate))
+        if (dictionary.Get("Params") is PdfDictionary parameters && !parameters.ContainsKey(PdfNames.ModDate))
         {
-            parameters[PdfName.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
+            parameters[PdfNames.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
         }
     }
 
@@ -279,11 +279,6 @@ public sealed class PdfEmbeddedFileBuilder
         if (options.Description is { Length: > PdfEmbeddedFiles.MaxDescriptionLength })
         {
             throw new ArgumentException($"The description must not be longer than {PdfEmbeddedFiles.MaxDescriptionLength} characters.", nameof(options));
-        }
-
-        if (options.Relationship is { } relationship && !Enum.IsDefined(relationship))
-        {
-            throw new ArgumentException("The relationship is not defined.", nameof(options));
         }
 
         if (options.AssociatedPage is not null)
@@ -344,15 +339,15 @@ public sealed class PdfEmbeddedFileBuilder
     /// <returns>The stream, compressed with Flate.</returns>
     private static PdfStream CreateStream(ReadOnlySpan<byte> data, PdfEmbeddedFileOptions options)
     {
-        var parameters = new PdfDictionary { [PdfName.Size] = new PdfInteger(data.Length) };
-        if (options.Created is { } created)
+        var parameters = new PdfDictionary { [PdfNames.Size] = new PdfInteger(data.Length) };
+        if (options.CreationDate is { } created)
         {
-            parameters[PdfName.CreationDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(created)));
+            parameters[PdfNames.CreationDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(created)));
         }
 
-        if (options.Modified is { } modified)
+        if (options.ModificationDate is { } modified)
         {
-            parameters[PdfName.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
+            parameters[PdfNames.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
         }
 
         if (TryComputeCheckSum(data) is { } checkSum)
@@ -362,15 +357,15 @@ public sealed class PdfEmbeddedFileBuilder
 
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = EmbeddedFileType,
+            [PdfNames.Type] = EmbeddedFileType,
             ["Params"] = parameters,
         };
         if (options.MediaType is { } mediaType)
         {
-            dictionary[PdfName.Subtype] = new PdfName(mediaType);
+            dictionary[PdfNames.Subtype] = new PdfName(mediaType);
         }
 
-        return PdfStream.Create(data, [PdfName.FlateDecode], dictionary);
+        return PdfStream.Create(data, [PdfNames.FlateDecode], dictionary);
     }
 
     /// <summary>
@@ -384,7 +379,7 @@ public sealed class PdfEmbeddedFileBuilder
     {
         var specification = new PdfDictionary
         {
-            [PdfName.Type] = FilespecType,
+            [PdfNames.Type] = FilespecType,
             ["F"] = new PdfString(Encoding.ASCII.GetBytes(AsciiName(fileName))),
             ["UF"] = PdfString.FromText(fileName),
             ["EF"] = new PdfDictionary { ["F"] = stream, ["UF"] = stream },

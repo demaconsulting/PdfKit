@@ -26,7 +26,7 @@ public class PdfContentParserTests
         var content = Bytes("1 -2.5 (lit) <48> /Name [1 (a) /b] <</K 1>> true false null X");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: one operation whose operands have the expected types and values, and no issues
         var operation = Assert.Single(operations);
@@ -128,7 +128,7 @@ public class PdfContentParserTests
     public void PdfContentParser_Parse_FilteredStream_DecodedAndParsed()
     {
         // Arrange: a Flate-encoded content stream
-        var stream = PdfStream.Create("0 0 10 10 re f"u8, [PdfName.FlateDecode]);
+        var stream = PdfStream.Create("0 0 10 10 re f"u8, [PdfNames.FlateDecode]);
 
         // Act: parse it
         var operations = PdfContentParser.Parse(stream, null);
@@ -145,7 +145,7 @@ public class PdfContentParserTests
     public void PdfContentParser_Parse_StreamBeyondExplicitLimit_ThrowsPdfFormatException()
     {
         // Arrange: a Flate-encoded content stream of 100,000 spaces
-        var stream = PdfStream.Create(new byte[100_000].Select(_ => (byte)' ').ToArray(), [PdfName.FlateDecode]);
+        var stream = PdfStream.Create(new byte[100_000].Select(_ => (byte)' ').ToArray(), [PdfNames.FlateDecode]);
 
         // Act: parse it with a limit below its size, and with one above it
         var exception = Assert.Throws<PdfFormatException>(() => PdfContentParser.Parse(stream, null, 1_000));
@@ -169,7 +169,7 @@ public class PdfContentParserTests
         var content = Bytes("q BI /W 2 /H 1 /CS /RGB /BPC 8 /F [/AHx] ID 000000FFFFFF>\nEI Q");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: q, the image with abbreviated parameters and its ASCII data, and Q
         Assert.Equal(3, operations.Count);
@@ -244,7 +244,7 @@ public class PdfContentParserTests
         var content = Bytes($"BI /W 1 /H 1 /F /Fl ID {data}\r\nEI\n1 0 0 rg");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: the whole binary data, then rg
         Assert.Equal(data, Latin1(operations[0].InlineImageData));
@@ -342,7 +342,7 @@ public class PdfContentParserTests
         var content = Bytes("q BI /W 1 /H 1 /F /Fl ID \u0001\u0002 EIx \u0003");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: the image holds the rest, and the issue names it
         Assert.Equal(2, operations.Count);
@@ -366,8 +366,8 @@ public class PdfContentParserTests
         var skipped = Bytes("BI 5 /W 1 /H << 1 >> /BPC 8 ID \u0001\nEI");
 
         // Act: parse both
-        var first = PdfContentParser.Parse(interrupted, out var firstIssues);
-        var second = PdfContentParser.Parse(skipped, out var secondIssues);
+        var (first, firstIssues) = PdfContentParser.ParseWithIssues(interrupted);
+        var (second, secondIssues) = PdfContentParser.ParseWithIssues(skipped);
 
         // Assert: the interrupted images are dropped and Q is read; the other image keeps its valid parameters
         Assert.Equal(["Q"], ContentOperationText.Describe(first));
@@ -409,7 +409,7 @@ public class PdfContentParserTests
         var content = Bytes($"1 {stray} 2 m");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: both operands reach the operator, and the delimiter is reported at its offset
         Assert.Equal(["m int:1 int:2"], ContentOperationText.Describe(operations));
@@ -431,8 +431,8 @@ public class PdfContentParserTests
         var hugeNumber = Bytes(new string('9', 400) + ".5 2 w");
 
         // Act: parse both
-        var hexOperations = PdfContentParser.Parse(badHex, out var hexIssues);
-        var numberOperations = PdfContentParser.Parse(hugeNumber, out var numberIssues);
+        var (hexOperations, hexIssues) = PdfContentParser.ParseWithIssues(badHex);
+        var (numberOperations, numberIssues) = PdfContentParser.ParseWithIssues(hugeNumber);
 
         // Assert: the bad character is reported and the content after it read; the number is skipped whole
         Assert.Equal("w int:1", ContentOperationText.Describe(hexOperations[^1]));
@@ -455,7 +455,7 @@ public class PdfContentParserTests
         var content = Bytes($"q 1 {unterminated}");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: only q; the string is reported, then the dropped operand
         Assert.Equal(["q"], ContentOperationText.Describe(operations));
@@ -474,7 +474,7 @@ public class PdfContentParserTests
         var content = Bytes("[(a) 1 Tj << 1 2 >> BDC [3");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: the contents became operands; every defect is reported
         Assert.Equal(["Tj lit:61 int:1", "BDC int:1 int:2"], ContentOperationText.Describe(operations));
@@ -500,8 +500,8 @@ public class PdfContentParserTests
         var deepest = Bytes(new string('[', 64) + new string(']', 64) + " x");
 
         // Act: parse both
-        var tooDeepOperations = PdfContentParser.Parse(tooDeep, out var tooDeepIssues);
-        var deepestOperations = PdfContentParser.Parse(deepest, out var deepestIssues);
+        var (tooDeepOperations, tooDeepIssues) = PdfContentParser.ParseWithIssues(tooDeep);
+        var (deepestOperations, deepestIssues) = PdfContentParser.ParseWithIssues(deepest);
 
         // Assert: the outermost level is dropped with its closing bracket; 64 levels are accepted
         Assert.Single(Assert.Single(tooDeepOperations).Operands);
@@ -522,7 +522,7 @@ public class PdfContentParserTests
         var content = Bytes($"1 2 {tooLong} 3 {longest}");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: only the 64-byte operator with its own operand
         Assert.Equal([$"{longest} int:3"], ContentOperationText.Describe(operations));
@@ -543,7 +543,7 @@ public class PdfContentParserTests
         var content = Bytes($"q {run} Q");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: the operators around the run, and one issue naming the true length
         Assert.Equal(["q", "Q"], ContentOperationText.Describe(operations));
@@ -562,7 +562,7 @@ public class PdfContentParserTests
         var content = Bytes("q " + string.Join(' ', Enumerable.Range(0, 4100)) + " op");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: the newest 4,096 operands, and one issue naming the operation
         var operation = operations[1];
@@ -584,7 +584,7 @@ public class PdfContentParserTests
         var content = Bytes("q 1 2");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: only q, and the issue describes the dropped operands
         Assert.Equal(["q"], ContentOperationText.Describe(operations));
@@ -605,7 +605,7 @@ public class PdfContentParserTests
         var content = Bytes(new string(']', 1500) + " q");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: the operation, and the first 1,000 issues
         Assert.Single(operations);
@@ -638,7 +638,7 @@ public class PdfContentParserTests
     public void PdfContentIssue_ContextProperties_NullFromParserAndSettableOnCopies()
     {
         // Arrange: parse content with a stray parenthesis
-        PdfContentParser.Parse(Bytes("1 w ) 2 w"), out var issues);
+        var issues = PdfContentParser.ParseWithIssues(Bytes("1 w ) 2 w")).Issues;
         var parsed = Assert.Single(issues);
 
         // Act: copy the issue with interpretation context

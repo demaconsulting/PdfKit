@@ -29,15 +29,15 @@ public class LayoutTextQualityTests
 
         // Assert: three private use letters, one issue for the font, and the characters stay in the text
         var page = Assert.Single(layout.Pages);
-        Assert.Equal((3, 3), (page.PrivateUseCount, layout.PrivateUseCount));
-        var issue = Assert.Single(page.Issues, candidate => candidate.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
-        Assert.Equal((3, PdfExtractionIssueSeverity.Information), (issue.Count, issue.Severity));
+        Assert.Equal((3, 3), (page.Statistics.PrivateUseCount, layout.Statistics.PrivateUseCount));
+        var issue = Assert.Single(page.Issues, candidate => candidate.Kind == PdfIssueKind.PrivateUseCharacters);
+        Assert.Equal((3, PdfIssueSeverity.Information), (issue.Count, issue.Severity));
         Assert.Contains("\uF0B7", page.GetText(), StringComparison.Ordinal);
-        Assert.Equal(0, page.UnmappedGlyphCount);
+        Assert.Equal(0, page.Statistics.UnmappedGlyphCount);
 
         // Assert: the clean page reports nothing
-        Assert.Equal((0, 0), (clean.Pages[0].PrivateUseCount, clean.PrivateUseCount));
-        Assert.DoesNotContain(clean.Pages[0].Issues, candidate => candidate.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
+        Assert.Equal((0, 0), (clean.Pages[0].Statistics.PrivateUseCount, clean.Statistics.PrivateUseCount));
+        Assert.DoesNotContain(clean.Pages[0].Issues, candidate => candidate.Kind == PdfIssueKind.PrivateUseCharacters);
     }
 
     /// <summary>
@@ -62,28 +62,26 @@ public class LayoutTextQualityTests
             TestContext.Current.CancellationToken);
 
         // Assert: the covered letter counts only when the replacement is not applied, and each count has one issue
-        Assert.Equal(2, applied.PrivateUseCount);
-        Assert.Equal(3, notApplied.PrivateUseCount);
-        Assert.Equal(2, Assert.Single(applied.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters).Count);
-        Assert.Equal(3, Assert.Single(notApplied.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters).Count);
+        Assert.Equal(2, applied.Statistics.PrivateUseCount);
+        Assert.Equal(3, notApplied.Statistics.PrivateUseCount);
+        Assert.Equal(2, Assert.Single(applied.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters).Count);
+        Assert.Equal(3, Assert.Single(notApplied.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters).Count);
     }
 
     /// <summary>
     ///     Proves that the replacement text of an <c>/ActualText</c> span is in the word, line, and block text by default,
-    ///     and that it is left out when either the text options or the word options turn it off.
+    ///     and that it is left out when the text options turn it off.
     /// </summary>
     [Fact]
-    public void PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessEitherOptionIsOff()
+    public void PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessTextOptionIsOff()
     {
         // Arrange: a span whose replacement text is "xy" around the glyphs "ab"
         using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td /Span <</ActualText (xy)>> BDC (ab) Tj EMC ET");
 
-        // Act: analyze with the defaults, with the extraction option off, and with the word option off
+        // Act: analyze with the defaults and with the extraction option off
         var byDefault = PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken);
         var textOff = PdfLayoutAnalyzer.Analyze(
             document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { ApplyActualText = false } }, TestContext.Current.CancellationToken);
-        var wordsOff = PdfLayoutAnalyzer.Analyze(
-            document, new PdfLayoutOptions { Words = new PdfWordOptions { ApplyActualText = false } }, TestContext.Current.CancellationToken);
 
         // Assert: the replacement is in the word, the block, and the page text only by default
         var block = Assert.Single(byDefault.Pages[0].Blocks);
@@ -91,6 +89,5 @@ public class LayoutTextQualityTests
         Assert.Equal("xy", block.Text);
         Assert.Equal("xy", byDefault.GetText());
         Assert.Equal("ab", Assert.Single(textOff.Pages[0].Blocks).Text);
-        Assert.Equal("ab", Assert.Single(wordsOff.Pages[0].Blocks).Text);
     }
 }

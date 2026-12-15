@@ -135,7 +135,7 @@ internal static class RegionAssembly
     /// <param name="condition">The condition.</param>
     /// <returns>The table, or null.</returns>
     private static PdfLayoutTable? Table(PdfLayoutRegion? region, Func<PdfLayoutRegion, bool> condition) =>
-        region is PdfLayoutTable { Source: PdfLayoutRegionSource.Geometric } table && condition(table) ? table : null;
+        region is PdfLayoutTable { Source: PdfLayoutSource.Geometry } table && condition(table) ? table : null;
 
     /// <summary>
     ///     Decides whether two table parts have the same columns: the same number, and at least two columns whose

@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 ///     decoded through its filters (an unreadable stream gives an empty <see cref="Lookup"/>). A palette holds
 ///     <c>(HighValue + 1) × Base.ComponentCount</c> bytes when it is complete; PdfKit does not pad or truncate it.
 /// </remarks>
-public sealed class PdfIndexedColorSpace : PdfColorSpaceInfo
+public sealed class PdfIndexedColorSpace : PdfColorSpace
 {
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfIndexedColorSpace"/> class.
@@ -20,7 +20,7 @@ public sealed class PdfIndexedColorSpace : PdfColorSpaceInfo
     /// <param name="baseSpace">The base color space.</param>
     /// <param name="highValue">The highest index.</param>
     /// <param name="lookup">The palette bytes.</param>
-    internal PdfIndexedColorSpace(PdfObject definition, PdfColorSpaceInfo baseSpace, int highValue, ReadOnlyMemory<byte> lookup)
+    internal PdfIndexedColorSpace(PdfObject definition, PdfColorSpace baseSpace, int highValue, ReadOnlyMemory<byte> lookup)
         : base(PdfColorSpaceFamily.Indexed, 1, definition)
     {
         Base = baseSpace;
@@ -31,7 +31,7 @@ public sealed class PdfIndexedColorSpace : PdfColorSpaceInfo
     /// <summary>
     ///     Gets the base color space the palette entries are colors of.
     /// </summary>
-    public PdfColorSpaceInfo Base { get; }
+    public PdfColorSpace Base { get; }
 
     /// <summary>
     ///     Gets the highest index, from 0 to 255; the palette has <c>HighValue + 1</c> entries.
@@ -85,7 +85,7 @@ public sealed class PdfIndexedColorSpace : PdfColorSpaceInfo
     /// <param name="space">The base space.</param>
     /// <param name="component">The component, from 0.</param>
     /// <returns>The value of a byte of 0 and of a byte of 255.</returns>
-    private static (double Minimum, double Maximum) ComponentRange(PdfColorSpaceInfo space, int component) => space switch
+    private static (double Minimum, double Maximum) ComponentRange(PdfColorSpace space, int component) => space switch
     {
         PdfCalibratedColorSpace { Family: PdfColorSpaceFamily.Lab } when component == 0 => (0.0, 100.0),
         PdfCalibratedColorSpace { Family: PdfColorSpaceFamily.Lab, Range: { Count: >= 4 } labRange } =>

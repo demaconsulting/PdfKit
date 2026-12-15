@@ -15,7 +15,7 @@ public class PdfStreamTests
     public void PdfStream_Constructor_DictionaryAndData_Retained()
     {
         // Arrange: a dictionary naming a filter and some encoded bytes
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfName("FlateDecode") } };
         byte[] data = [0x78, 0x9C, 0x03, 0x00];
 
         // Act: create the stream
@@ -47,14 +47,14 @@ public class PdfStreamTests
     public void PdfStream_Constructor_WrongLengthEntry_DataLengthIsAuthoritative()
     {
         // Arrange: a dictionary whose length entry disagrees with the data
-        var dictionary = new PdfDictionary { { PdfName.Length, new PdfInteger(99) } };
+        var dictionary = new PdfDictionary { { PdfNames.Length, new PdfInteger(99) } };
 
         // Act: create the stream with three bytes
         var stream = new PdfStream(dictionary, new byte[] { 1, 2, 3 });
 
         // Assert: the data is kept as given and the dictionary is untouched
         Assert.Equal(3, stream.EncodedData.Length);
-        Assert.Equal(99, stream.Dictionary.Get<PdfInteger>(PdfName.Length)?.Value);
+        Assert.Equal(99, stream.Dictionary.Get<PdfInteger>(PdfNames.Length)?.Value);
     }
 
     /// <summary>
@@ -67,10 +67,10 @@ public class PdfStreamTests
         var stream = new PdfStream([], ReadOnlyMemory<byte>.Empty);
 
         // Act: add an entry to the dictionary
-        stream.Dictionary.Add(PdfName.Type, PdfName.XRef);
+        stream.Dictionary.Add(PdfNames.Type, PdfNames.XRef);
 
         // Assert: the stream sees the entry
-        Assert.Same(PdfName.XRef, stream.Dictionary.Get(PdfName.Type));
+        Assert.Same(PdfNames.XRef, stream.Dictionary.Get(PdfNames.Type));
     }
 
     /// <summary>
@@ -92,7 +92,7 @@ public class PdfStreamTests
         // Arrange: a stream of compressed content
         var content = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
         var encoded = TestEncoders.ZlibCompress(content);
-        var stream = new PdfStream(new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } }, encoded);
+        var stream = new PdfStream(new PdfDictionary { { PdfNames.Filter, new PdfName("FlateDecode") } }, encoded);
 
         // Act: decode it
         var result = stream.Decode();
@@ -128,7 +128,7 @@ public class PdfStreamTests
     {
         // Arrange: a stream without filters and one with only a Crypt filter, each larger than a 4-byte limit
         var plain = new PdfStream([], new byte[] { 1, 2, 3, 4, 5 });
-        var crypt = new PdfStream(new PdfDictionary { { PdfName.Filter, new PdfName("Crypt") } }, new byte[] { 1, 2, 3, 4, 5 });
+        var crypt = new PdfStream(new PdfDictionary { { PdfNames.Filter, new PdfName("Crypt") } }, new byte[] { 1, 2, 3, 4, 5 });
 
         // Act and assert: both are refused at the limit, and accepted when they fit
         Assert.Throws<PdfFormatException>(() => plain.DecodeToArray(null, 4));
@@ -148,8 +148,8 @@ public class PdfStreamTests
         var stream = new PdfStream(
             new PdfDictionary
             {
-                { PdfName.Filter, new PdfArray([new PdfName("ASCIIHexDecode"), new PdfName("DCTDecode")]) },
-                { PdfName.DecodeParms, new PdfArray([PdfNull.Instance, parms]) },
+                { PdfNames.Filter, new PdfArray([new PdfName("ASCIIHexDecode"), new PdfName("DCTDecode")]) },
+                { PdfNames.DecodeParms, new PdfArray([PdfNull.Instance, parms]) },
             },
             "FFD8FFD9>"u8.ToArray());
 
@@ -175,7 +175,7 @@ public class PdfStreamTests
             7,
             new PdfDictionary { { "Predictor", new PdfInteger(2) }, { "Columns", new PdfInteger(3) } });
         var stream = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, new PdfName("AHx") }, { PdfName.DecodeParms, parms } },
+            new PdfDictionary { { PdfNames.Filter, new PdfName("AHx") }, { PdfNames.DecodeParms, parms } },
             "010101>"u8.ToArray());
 
         // Act: decode it with the resolver
@@ -187,6 +187,29 @@ public class PdfStreamTests
     }
 
     /// <summary>
+    ///     Proves that a decoded size beyond the limit is reported with the dedicated decoded-size code on every path
+    ///     (a filter that expands past it, and unfiltered data larger than it), so that a caller tells it from another
+    ///     failure by code (GitHub issue 45, item 2a).
+    /// </summary>
+    [Fact]
+    public void PdfStream_GetDecodedData_BeyondLimit_ThrowsLimitDecodedSize()
+    {
+        // Arrange: a Flate stream that expands to 10,000 bytes, and unfiltered data of 100 bytes
+        var flate = new PdfStream(
+            new PdfDictionary { { PdfNames.Filter, new PdfName("FlateDecode") } },
+            TestEncoders.ZlibCompress(new byte[10_000]));
+        var plain = new PdfStream(new PdfDictionary(), new byte[100]);
+
+        // Act
+        var expanded = Assert.Throws<PdfFormatException>(() => flate.GetDecodedData(null, 1_000));
+        var unfiltered = Assert.Throws<PdfFormatException>(() => plain.GetDecodedData(null, 10));
+
+        // Assert: one code for both, in the limit family because a budget was spent
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, expanded.Code);
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, unfiltered.Code);
+    }
+
+    /// <summary>
     ///     Proves that the fully decoded data of a compressed stream is returned as a new array.
     /// </summary>
     [Fact]
@@ -195,7 +218,7 @@ public class PdfStreamTests
         // Arrange: a stream of compressed content
         var content = "q 1 0 0 1 0 0 cm Q"u8.ToArray();
         var stream = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } },
+            new PdfDictionary { { PdfNames.Filter, new PdfName("FlateDecode") } },
             TestEncoders.ZlibCompress(content));
 
         // Act: get the decoded data twice
@@ -217,10 +240,10 @@ public class PdfStreamTests
     {
         // Arrange: a Flate stream that inflates to 4 MiB, one beyond 64 MiB, and an unfiltered stream of five bytes
         var bomb = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } },
+            new PdfDictionary { { PdfNames.Filter, new PdfName("FlateDecode") } },
             TestEncoders.ZlibCompress(new byte[4 * 1024 * 1024]));
         var beyondDefault = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } },
+            new PdfDictionary { { PdfNames.Filter, new PdfName("FlateDecode") } },
             TestEncoders.ZlibCompress(new byte[(64 * 1024 * 1024) + 1]));
         var plain = new PdfStream([], new byte[] { 1, 2, 3, 4, 5 });
 
@@ -246,7 +269,7 @@ public class PdfStreamTests
     {
         // Arrange: a stream compressed with the JPEG 2000 image filter
         var stream = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, new PdfName("JPXDecode") } },
+            new PdfDictionary { { PdfNames.Filter, new PdfName("JPXDecode") } },
             new byte[] { 0, 0, 0, 12 });
 
         // Act: request the fully decoded data
@@ -267,10 +290,10 @@ public class PdfStreamTests
         var content = "q 1 0 0 1 0 0 cm 0 0 m 100 100 l S Q\n"u8.ToArray();
 
         // Act: create a Flate-encoded stream
-        var stream = PdfStream.Create(content, [PdfName.FlateDecode]);
+        var stream = PdfStream.Create(content, [PdfNames.FlateDecode]);
 
         // Assert: /Filter is the single name, the data is encoded, and it decodes back
-        Assert.Equal(PdfName.FlateDecode, stream.Dictionary.Get(PdfName.Filter));
+        Assert.Equal(PdfNames.FlateDecode, stream.Dictionary.Get(PdfNames.Filter));
         Assert.NotEqual(content, stream.EncodedData.ToArray());
         Assert.Equal(content, stream.GetDecodedData());
     }
@@ -285,11 +308,11 @@ public class PdfStreamTests
         byte[] content = [0, 1, 2, 250, 251, 252];
 
         // Act: create a stream encoded with ASCII hexadecimal over Flate
-        var stream = PdfStream.Create(content, [PdfName.ASCIIHexDecode, PdfName.FlateDecode]);
+        var stream = PdfStream.Create(content, [PdfNames.ASCIIHexDecode, PdfNames.FlateDecode]);
 
         // Assert: the filter array keeps the order and the data decodes back
-        var filters = Assert.IsType<PdfArray>(stream.Dictionary.Get(PdfName.Filter));
-        Assert.Equal([PdfName.ASCIIHexDecode, PdfName.FlateDecode], filters.ToList());
+        var filters = Assert.IsType<PdfArray>(stream.Dictionary.Get(PdfNames.Filter));
+        Assert.Equal([PdfNames.ASCIIHexDecode, PdfNames.FlateDecode], filters.ToList());
         Assert.Equal(content, stream.GetDecodedData());
     }
 
@@ -303,9 +326,9 @@ public class PdfStreamTests
         // Arrange: a dictionary with a type and stale filter entries, and a data buffer
         var dictionary = new PdfDictionary
         {
-            { PdfName.Type, new PdfName("XObject") },
-            { PdfName.Filter, PdfName.FlateDecode },
-            { PdfName.DecodeParms, new PdfDictionary() },
+            { PdfNames.Type, new PdfName("XObject") },
+            { PdfNames.Filter, PdfNames.FlateDecode },
+            { PdfNames.DecodeParms, new PdfDictionary() },
         };
         byte[] content = [1, 2, 3];
 
@@ -315,9 +338,9 @@ public class PdfStreamTests
 
         // Assert: the same dictionary, no filter entries, the other entry kept, and the original bytes
         Assert.Same(dictionary, stream.Dictionary);
-        Assert.False(dictionary.ContainsKey(PdfName.Filter));
-        Assert.False(dictionary.ContainsKey(PdfName.DecodeParms));
-        Assert.True(dictionary.ContainsKey(PdfName.Type));
+        Assert.False(dictionary.ContainsKey(PdfNames.Filter));
+        Assert.False(dictionary.ContainsKey(PdfNames.DecodeParms));
+        Assert.True(dictionary.ContainsKey(PdfNames.Type));
         Assert.Equal(new byte[] { 1, 2, 3 }, stream.EncodedData.ToArray());
     }
 
@@ -328,11 +351,11 @@ public class PdfStreamTests
     public void PdfStream_Create_UnsupportedFilter_ThrowsAndLeavesDictionary()
     {
         // Arrange: a dictionary with an existing filter entry
-        var dictionary = new PdfDictionary { { PdfName.Filter, PdfName.FlateDecode } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, PdfNames.FlateDecode } };
 
         // Act / Assert: LZW encoding is not supported, and the dictionary keeps its entry
         Assert.Throws<PdfUnsupportedFeatureException>(
             () => PdfStream.Create([1, 2, 3], [new PdfName("LZWDecode")], dictionary));
-        Assert.Equal(PdfName.FlateDecode, dictionary.Get(PdfName.Filter));
+        Assert.Equal(PdfNames.FlateDecode, dictionary.Get(PdfNames.Filter));
     }
 }

@@ -54,7 +54,7 @@ public partial class PdfKitCoreTests
         using var plain = OptionalContentTestFile.Open(string.Empty, ocProperties: null);
 
         // Act: read the optional content
-        var optionalContent = layered.OptionalContent!;
+        var optionalContent = layered.OptionalContent;
         var annotation = Assert.Single(layered.Pages[0].GetAnnotations());
 
         // Assert: the groups, their usage, and their default state
@@ -70,7 +70,8 @@ public partial class PdfKitCoreTests
 
         // Assert: the annotation keeps its entry, a file without layers has none
         Assert.Equal(new PdfReference(11, 0), annotation.OptionalContent);
-        Assert.Null(plain.OptionalContent);
+        Assert.False(plain.OptionalContent.IsPresent);
+        Assert.Empty(plain.OptionalContent.Groups);
     }
 
     /// <summary>
@@ -83,7 +84,7 @@ public partial class PdfKitCoreTests
     {
         // Arrange: the layered file and the contexts
         using var document = OptionalContentTestFile.Open(string.Empty, LayeredProperties, LayeredGroups);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         var print = PdfOptionalContentContext.ForPrint;
         var allOn = new PdfOptionalContentContext { Configuration = optionalContent.AlternateConfigurations[0] };
         bool Visible(string oc, PdfOptionalContentContext? context = null) => optionalContent.IsVisible(ContentTestWorld.Parse(oc), context);
@@ -106,7 +107,7 @@ public partial class PdfKitCoreTests
         Assert.False(Visible("<< /Type /OCMD /VE [/And 10 0 R [/Not 11 0 R]] >>", print));
         Assert.Empty(optionalContent.Issues);
         Assert.True(Visible("<< /Type /OCMD /VE [/Xor 10 0 R 11 0 R] >>"));
-        Assert.Equal(PdfExtractionIssueKind.OptionalContent, Assert.Single(optionalContent.Issues).Kind);
+        Assert.Equal(PdfIssueKind.OptionalContent, Assert.Single(optionalContent.Issues).Kind);
     }
 
     /// <summary>
@@ -217,19 +218,19 @@ public partial class PdfKitCoreTests
         // Assert: by default everything is extracted and counted per reason (13 invisible glyphs of the scan, 'scanned
         // words' with its space; 6 in the off layer, 'layer ' with its space; 7 clipped), with no issue
         Assert.Equal("scanned wordsVisible layer clipped", included.Text);
-        Assert.Equal(13 + 6 + 7, included.HiddenGlyphCount);
-        Assert.Equal(13, included.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
-        Assert.Equal(6, included.HiddenGlyphReasonCounts[PdfHiddenReason.OptionalContentHidden]);
-        Assert.Equal(7, included.HiddenGlyphReasonCounts[PdfHiddenReason.ClippedOut]);
+        Assert.Equal(13 + 6 + 7, included.Statistics.HiddenGlyphCount);
+        Assert.Equal(13, included.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
+        Assert.Equal(6, included.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.OptionalContentHidden]);
+        Assert.Equal(7, included.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.ClippedOut]);
         Assert.Empty(included.Issues);
 
         // Assert: marking keeps the text and says the page has a text layer; excluding keeps only what is visible
         Assert.Equal(included.Text, marked.Text);
         var issue = Assert.Single(marked.Issues);
-        Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
+        Assert.Equal(PdfIssueKind.HiddenText, issue.Kind);
         Assert.Equal(26, issue.Count);
         Assert.Equal("Visible ", excluded.Text);
-        Assert.Equal(26, excluded.HiddenGlyphCount);
+        Assert.Equal(26, excluded.Statistics.HiddenGlyphCount);
 
         // Assert: the scanned image itself is visible
         Assert.False(image.IsHidden);
@@ -259,10 +260,10 @@ public partial class PdfKitCoreTests
         // Assert: by default everything is extracted and counted per reason, with no issue
         Assert.Equal(["Heading", "white words", "covered", "tiny", "Band"], HiddenTextWords.Where(word => included.Text.Contains(word, StringComparison.Ordinal)));
         Assert.Equal(33, included.Text.Length);
-        Assert.Equal(11, included.HiddenGlyphReasonCounts[PdfHiddenReason.SameColorAsBackground]);
-        Assert.Equal(7, included.HiddenGlyphReasonCounts[PdfHiddenReason.Occluded]);
-        Assert.Equal(4, included.HiddenGlyphReasonCounts[PdfHiddenReason.BelowMinimumSize]);
-        Assert.Equal(22, included.HiddenGlyphCount);
+        Assert.Equal(11, included.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.SameColorAsBackground]);
+        Assert.Equal(7, included.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.Occluded]);
+        Assert.Equal(4, included.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.BelowMinimumSize]);
+        Assert.Equal(22, included.Statistics.HiddenGlyphCount);
         Assert.Empty(included.Issues);
 
         // Assert: marking names the reasons; excluding keeps the visible text, the band text included
@@ -271,6 +272,6 @@ public partial class PdfKitCoreTests
             Assert.Single(marked.Issues).Message);
         Assert.Equal(["Heading", "Band"], HiddenTextWords.Where(word => excluded.Text.Contains(word, StringComparison.Ordinal)));
         Assert.Equal(11, excluded.Text.Length);
-        Assert.Equal(22, excluded.HiddenGlyphCount);
+        Assert.Equal(22, excluded.Statistics.HiddenGlyphCount);
     }
 }

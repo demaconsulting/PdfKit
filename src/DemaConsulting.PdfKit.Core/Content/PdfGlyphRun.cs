@@ -115,7 +115,7 @@ public sealed class PdfGlyphRun
     /// <summary>
     ///     The offsets of the glyphs, or <see langword="null"/> for none.
     /// </summary>
-    private readonly PdfGlyphOffset[]? _offsets;
+    private readonly PdfPoint[]? _offsets;
 
     /// <summary>
     ///     The text each glyph carries for the ToUnicode map: the cluster text on the first glyph of each cluster,
@@ -164,7 +164,7 @@ public sealed class PdfGlyphRun
         string? text = null,
         IReadOnlyList<int>? clusters = null,
         IReadOnlyList<double>? advances = null,
-        IReadOnlyList<PdfGlyphOffset>? offsets = null)
+        IReadOnlyList<PdfPoint>? offsets = null)
     {
         // Copy and check the glyph IDs: a two-byte code holds glyph IDs up to 65535
         ArgumentNullException.ThrowIfNull(glyphIds);
@@ -227,7 +227,7 @@ public sealed class PdfGlyphRun
     /// <summary>
     ///     Gets the offset of each glyph in glyph space units, or <see langword="null"/> when no glyph is displaced.
     /// </summary>
-    public IReadOnlyList<PdfGlyphOffset>? Offsets { get; }
+    public IReadOnlyList<PdfPoint>? Offsets { get; }
 
     /// <summary>
     ///     Gets the number of glyphs.

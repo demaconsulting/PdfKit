@@ -123,7 +123,7 @@ sections:
                   repeated saves must neither grow the file nor duplicate or orphan bookmarks.
                 tests:
                   - PdfOutlineBuilder_Complete_ExistingOutline_AppendsInFullAndIncrementalSaves
-                  - PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline
+                  - PdfOutlineBuilder_Replace_ReplacesOrRemovesOutline
                   - PdfOutlineBuilder_Complete_NoItems_WritesNothing
                   - PdfOutlineBuilder_Complete_ReadAndSaveAgain_ReusesObjectsAndShowsChanges
                   - PdfOutlineBuilder_Complete_AppendedAndSavedRepeatedly_EveryItemWrittenOnce

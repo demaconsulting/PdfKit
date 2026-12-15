@@ -154,7 +154,7 @@ internal static class CrossReferenceWriter
         // The dictionary: the trailer entries plus the cross-reference stream entries
         var dictionary = new PdfDictionary
         {
-            { PdfName.Type, PdfName.XRef },
+            { PdfNames.Type, PdfNames.XRef },
         };
         foreach (var (key, value) in trailer)
         {
@@ -168,11 +168,11 @@ internal static class CrossReferenceWriter
             index.Add(new PdfInteger(run.Count));
         }
 
-        dictionary[PdfName.Index] = index;
-        dictionary[PdfName.W] = new PdfArray(widths.Select(width => (PdfObject)new PdfInteger(width)));
+        dictionary[PdfNames.Index] = index;
+        dictionary[PdfNames.W] = new PdfArray(widths.Select(width => (PdfObject)new PdfInteger(width)));
 
         // Encode as asked; the serializer derives /Length
-        var stream = PdfStream.Create(data, compress ? [PdfName.FlateDecode] : null, dictionary);
+        var stream = PdfStream.Create(data, compress ? [PdfNames.FlateDecode] : null, dictionary);
         serializer.WriteIndirectObject(new PdfObjectId(streamNumber, 0), stream);
         return offset;
     }

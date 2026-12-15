@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using DemaConsulting.PdfKit.Interpretation;
 using DemaConsulting.PdfKit.Objects;
@@ -38,7 +39,7 @@ namespace DemaConsulting.PdfKit;
 ///         caller that must stay responsive passes: the token is polled before the run, at the start of every content
 ///         stream, every 64 units of work, and before fonts are loaded, and a cancelled run ends its open content runs
 ///         (<c>EndContent</c> for each, innermost first, as a stop requested by the device does) and then throws
-///         <see cref="OperationCanceledException"/> (see <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>).
+///         <see cref="OperationCanceledException"/> (see <see cref="Run(PdfPage, PdfMatrix?, CancellationToken)"/>).
 ///     </para>
 ///     <para>
 ///         <b>Reuse.</b> Decoded fonts are cached by the interpreter (or by the <see cref="PdfInterpreterCache"/> it
@@ -278,55 +279,31 @@ public sealed partial class PdfContentInterpreter
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfContentInterpreter"/> class.
     /// </summary>
-    /// <param name="device">The device that receives the events; must not be null.</param>
-    /// <param name="options">The options, or null for <see cref="PdfInterpreterOptions.Default"/>.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit of <paramref name="options"/> is negative.</exception>
-    public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)
-        : this(device, options, new PdfInterpreterCache())
-    {
-    }
-
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PdfContentInterpreter"/> class that shares its decoded fonts
-    ///     with other interpreters through a <see cref="PdfInterpreterCache"/>.
-    /// </summary>
     /// <remarks>
     ///     <para>
-    ///         For content that needs fresh runs while a run is in progress: a device that interprets a pattern cell,
+    ///         Pass a <see cref="PdfInterpreterCache"/> to share the decoded fonts with other interpreters. This is
+    ///         for content that needs fresh runs while a run is in progress: a device that interprets a pattern cell,
     ///         a soft-mask group, an annotation appearance, or a nested form from inside one of its callbacks creates
     ///         a second interpreter with the same cache, so the fonts the outer run loaded are not decoded again (a
     ///         nested run of a new interpreter without the cache loads every font afresh). The interpreters keep
-    ///         their own options, budgets, and per-run state; only the decoded fonts and the font streams they read
-    ///         are shared, and a font a nested run loads is found by the outer run afterwards.
+    ///         their own options and per-run state; only the decoded fonts and the font streams they read are
+    ///         shared, and a font a nested run loads is found by the outer run afterwards.
     ///     </para>
     ///     <para>
     ///         The cache is not thread-safe: interpreters that share it must not run at the same time on different
-    ///         threads, and one cache serves the documents of one thread at a time. Use one cache per thread. The
-    ///         third argument has no default, so <c>new PdfContentInterpreter(device)</c> and
-    ///         <c>new PdfContentInterpreter(device, null)</c> keep selecting the constructor with a private cache.
+    ///         threads, and one cache serves the documents of one thread at a time. Use one cache per thread.
     ///     </para>
     /// </remarks>
     /// <param name="device">The device that receives the events; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfInterpreterOptions.Default"/>.</param>
-    /// <param name="cache">The cache of decoded fonts to share; must not be null.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> or <paramref name="cache"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit of <paramref name="options"/> is negative.</exception>
-    public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options, PdfInterpreterCache cache)
+    /// <param name="cache">The cache of decoded fonts to share, or null for a cache of this interpreter alone.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> is null.</exception>
+    public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null, PdfInterpreterCache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        ArgumentNullException.ThrowIfNull(cache);
-        options ??= PdfInterpreterOptions.Default;
-        if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0 ||
-            options.MaxGlyphs < 0 || options.MaxImages < 0 || options.MaxShadings < 0 || options.MaxPathSegments < 0 ||
-            options.MaxIssues < 0 || options.MaxContentBytes < 0 || options.MaxContentValues < 0 || options.MaxFontBytes < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The limits of the interpreter options must not be negative.");
-        }
-
         _device = device;
-        _options = options;
-        _cache = cache;
+        _options = options ?? PdfInterpreterOptions.Default;
+        _cache = cache ?? new PdfInterpreterCache();
     }
 
     /// <summary>
@@ -335,40 +312,48 @@ public sealed partial class PdfContentInterpreter
     public PdfInterpreterOptions Options => _options;
 
     /// <summary>
-    ///     Runs the content of a page in its default user space.
+    ///     Gets what the current or latest run consumed of each counted limit: exact counts of the work done.
     /// </summary>
     /// <remarks>
-    ///     The page's operations are <see cref="PdfPage.GetContentOperations()"/> (all content streams joined), so the
-    ///     operation index of every event at the page level is an index into that list. The page's effective resources
-    ///     are used. Page space is the page's default user space (y up, crop box and rotation not applied). The page's
-    ///     content counts against <see cref="PdfInterpreterOptions.MaxContentBytes"/> and
-    ///     <see cref="PdfInterpreterOptions.MaxContentValues"/>; content beyond them is reported and runs as empty
-    ///     content. A <c>/Contents</c> entry that is a dangling reference or not a stream is skipped and reported as
-    ///     one <see cref="PdfContentIssueKind.UnreadableContent"/> issue (operation index -1) per entry, before the
-    ///     issues of the content itself.
+    ///     <para>
+    ///         The statistics are those of the latest run; every run starts them at zero, like the limits, so a
+    ///         caller that runs the interpreter several times adds up the value after each run (or shares a
+    ///         <see cref="PdfInterpreterBudget"/>, which totals every run of every interpreter). They are final when
+    ///         the run returns or throws, and are zero before the first run. A device may read them from its callbacks
+    ///         during a run, which gives what the run has consumed so far.
+    ///     </para>
+    ///     <para>
+    ///         The counts are those described by <see cref="PdfRunStatistics"/>: the event that would exceed a limit is
+    ///         not counted, a font that an earlier run already loaded into a shared cache costs nothing again, and a
+    ///         font stream refused by the font limit is charged only what its decode produced before it stopped.
+    ///     </para>
     /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void Run(PdfPage page) => Run(page, PdfMatrix.Identity, CancellationToken.None);
+    public PdfRunStatistics Statistics =>
+        new(
+            _contentBytes.Used,
+            _contentValues,
+            _fontBytes.Used,
+            _operationCount,
+            _glyphCount,
+            _imageCount,
+            _shadingCount,
+            _pathSegmentCount);
 
     /// <summary>
-    ///     Runs the content of a page with an initial transformation, which maps the page's default user space to the
-    ///     space the events are reported in.
-    /// </summary>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="initialTransform">The initial CTM, for example a scaling to device pixels.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void Run(PdfPage page, PdfMatrix initialTransform) => Run(page, initialTransform, CancellationToken.None);
-
-    /// <summary>
-    ///     Runs the content of a page with an initial transformation, which maps the page's default user space to the
-    ///     space the events are reported in, honoring a cancellation token.
+    ///     Runs the content of a page with an optional initial transformation, which maps the page's default user
+    ///     space to the space the events are reported in, honoring a cancellation token.
     /// </summary>
     /// <remarks>
+    ///     <para>
+    ///         The page's operations are <see cref="PdfPage.ReadContentOperations(long?)"/> (all content streams
+    ///         joined), so the operation index of every event at the page level is an index into that list. The
+    ///         page's effective resources are used. Page space is the page's default user space (y up, crop box and
+    ///         rotation not applied). The page's content counts against
+    ///         <see cref="PdfInterpreterOptions.MaxContentBytes"/> and <see cref="PdfInterpreterOptions.MaxContentValues"/>;
+    ///         content beyond them is reported and runs as empty content. A <c>/Contents</c> entry that is a dangling
+    ///         reference or not a stream is skipped and reported as one <see cref="PdfContentIssueKind.UnreadableContent"/>
+    ///         issue (operation index -1) per entry, before the issues of the content itself.
+    ///     </para>
     ///     <para>
     ///         Hostile or huge content can keep a run busy for a long time within the interpreter limits, so a caller
     ///         that must stay responsive (a service with a deadline, a user interface) passes a token. The token is
@@ -387,18 +372,21 @@ public sealed partial class PdfContentInterpreter
     ///         for each scope with the state restored, so a device that pairs <c>BeginContent</c> and
     ///         <c>EndContent</c> sees them balanced. A device that raises an exception from one of these events replaces
     ///         the cancellation. A token that is already cancelled when the run starts throws before any event,
-    ///         including <c>BeginContent</c>, is delivered. The interpreter is reusable afterwards. Other behavior is as in
-    ///         <see cref="Run(PdfPage, PdfMatrix)"/>.
+    ///         including <c>BeginContent</c>, is delivered. The interpreter is reusable afterwards.
     ///     </para>
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
-    /// <param name="initialTransform">The initial CTM, for example a scaling to device pixels.</param>
+    /// <param name="initialTransform">The initial CTM, for example a scaling to device pixels; null for <see cref="PdfMatrix.Identity"/>.</param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public void Run(PdfPage page, PdfMatrix initialTransform, CancellationToken cancellationToken)
+    [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
+        Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters among its public overloads",
+        Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
+    public void Run(PdfPage page, PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
         BeginRun(cancellationToken);
@@ -415,17 +403,18 @@ public sealed partial class PdfContentInterpreter
                 IsTransparencyGroup = groupInfo.IsGroup,
                 IsIsolated = groupInfo.IsIsolated,
                 IsKnockout = groupInfo.IsKnockout,
-                GroupColorSpace = groupInfo.ColorSpace,
+                RawGroupColorSpace = groupInfo.ColorSpace,
             };
             ParsedContent content;
-            var problems = new List<PdfExtractionIssue>();
+            var problems = new List<PdfIssue>();
             try
             {
                 content = ParseCharged(page.GetContentData(_contentBytes, problems));
             }
             catch (PdfException ex)
             {
-                content = new ParsedContent([], [new PdfContentIssue(PdfContentIssueKind.UnreadableContent, $"The page content cannot be read and is skipped: {ex.Message}{DescribeSpentBudget()}", -1, -1)]);
+                var failure = DescribeFailure("The page content cannot be read and is skipped", ex);
+                content = new ParsedContent([], [ApplyFailure(new PdfContentIssue(PdfContentIssueKind.UnreadableContent, failure.Message, -1, -1), failure, null)]);
             }
 
             // Each /Contents entry that is a dangling reference or not a stream is reported before the parser's issues
@@ -437,7 +426,7 @@ public sealed partial class PdfContentInterpreter
                 content = content with { Issues = [.. skipped, .. content.Issues] };
             }
 
-            RunRoot(scope, content, page.Resources, page.Resolver, initialTransform, page.CropBox, group);
+            RunRoot(scope, content, page.Resources, page.Resolver, initialTransform ?? PdfMatrix.Identity, page.CropBox, group);
         }
         finally
         {
@@ -446,48 +435,34 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Runs a list of operations with the given resources.
+    ///     Runs a list of operations with the given resources, honoring a cancellation token.
     /// </summary>
     /// <remarks>
     ///     For content the caller holds as operations: an edited page before it is stored, a content stream read by
     ///     other means, or synthetic content. Operation indexes in the events are indexes into
-    ///     <paramref name="operations"/>.
+    ///     <paramref name="operations"/>. The cancellation behavior is that of
+    ///     <see cref="Run(PdfPage, PdfMatrix?, CancellationToken)"/>.
     /// </remarks>
     /// <param name="operations">The operations; must not be null and must not hold null.</param>
     /// <param name="resources">The resource dictionary the operations name resources in, or null for none.</param>
     /// <param name="resolver">The document the resources belong to; must not be null.</param>
-    /// <param name="initialTransform">The initial CTM.</param>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="operations"/> holds null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver, PdfMatrix initialTransform) =>
-        Run(operations, resources, resolver, initialTransform, CancellationToken.None);
-
-    /// <summary>
-    ///     Runs a list of operations with the given resources, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     The cancellation behavior is that of <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>; everything
-    ///     else is as in
-    ///     <see cref="Run(IReadOnlyList{PdfContentOperation}, PdfDictionary, IPdfObjectResolver, PdfMatrix)"/>.
-    /// </remarks>
-    /// <param name="operations">The operations; must not be null and must not hold null.</param>
-    /// <param name="resources">The resource dictionary the operations name resources in, or null for none.</param>
-    /// <param name="resolver">The document the resources belong to; must not be null.</param>
-    /// <param name="initialTransform">The initial CTM.</param>
+    /// <param name="initialTransform">The initial CTM; null for <see cref="PdfMatrix.Identity"/>.</param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="operations"/> holds null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
+        Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters among its public overloads",
+        Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
     public void Run(
         IReadOnlyList<PdfContentOperation> operations,
         PdfDictionary? resources,
         IPdfObjectResolver resolver,
-        PdfMatrix initialTransform,
-        CancellationToken cancellationToken)
+        PdfMatrix? initialTransform = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -501,7 +476,7 @@ public sealed partial class PdfContentInterpreter
         {
             SelectOptionalContent(resolver);
             var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null, resources, resolver);
-            RunRoot(scope, new ParsedContent(operations, []), resources, resolver, initialTransform, null, null);
+            RunRoot(scope, new ParsedContent(operations, []), resources, resolver, initialTransform ?? PdfMatrix.Identity, null, null);
         }
         finally
         {
@@ -510,38 +485,23 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Runs the content of a form XObject on its own, as if it were drawn by <c>Do</c> with the given CTM.
-    /// </summary>
-    /// <remarks>
-    ///     The form's <c>/Matrix</c> is applied after <paramref name="initialTransform"/>, its <c>/BBox</c> is reported
-    ///     as a clip, and its <c>/Resources</c> are used (none when it has none).
-    /// </remarks>
-    /// <param name="form">The form XObject stream; must not be null.</param>
-    /// <param name="resolver">The document the form belongs to; must not be null.</param>
-    /// <param name="initialTransform">The CTM the form is drawn with.</param>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform) =>
-        RunForm(form, resolver, initialTransform, CancellationToken.None);
-
-    /// <summary>
     ///     Runs the content of a form XObject on its own, as if it were drawn by <c>Do</c> with the given CTM,
     ///     honoring a cancellation token.
     /// </summary>
     /// <remarks>
-    ///     The cancellation behavior is that of <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>; everything
-    ///     else is as in <see cref="RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)"/>.
+    ///     The form's <c>/Matrix</c> is applied after <paramref name="initialTransform"/>, its <c>/BBox</c> is reported
+    ///     as a clip, and its <c>/Resources</c> are used (none when it has none). The cancellation behavior is that of
+    ///     <see cref="Run(PdfPage, PdfMatrix?, CancellationToken)"/>.
     /// </remarks>
     /// <param name="form">The form XObject stream; must not be null.</param>
     /// <param name="resolver">The document the form belongs to; must not be null.</param>
-    /// <param name="initialTransform">The CTM the form is drawn with.</param>
+    /// <param name="initialTransform">The CTM the form is drawn with; null for <see cref="PdfMatrix.Identity"/>.</param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform, CancellationToken cancellationToken)
+    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(form);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -560,7 +520,7 @@ public sealed partial class PdfContentInterpreter
                 IsTransparencyGroup = setup.Transparency.IsGroup,
                 IsIsolated = setup.Transparency.IsIsolated,
                 IsKnockout = setup.Transparency.IsKnockout,
-                GroupColorSpace = setup.Transparency.ColorSpace,
+                RawGroupColorSpace = setup.Transparency.ColorSpace,
                 IsOptionalContentHidden = formHidden,
             };
             if (SkipsHiddenContent(formHidden))
@@ -568,7 +528,7 @@ public sealed partial class PdfContentInterpreter
                 return;
             }
 
-            _state = PdfGraphicsState.Initial with { Transform = initialTransform };
+            _state = PdfGraphicsState.Initial with { Transform = initialTransform ?? PdfMatrix.Identity };
             _frame = new ExecutionFrame(scope, [], null, resolver, 0, null);
 
             // The cell of an uncolored tiling pattern (/PaintType 2) takes the color of the pattern's use
@@ -614,9 +574,9 @@ public sealed partial class PdfContentInterpreter
         _resources.Clear();
         _forms.Clear();
         _hiddenByOptionalContent.Clear();
-        _contentBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxContentBytes);
+        _contentBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxContentBytes, _options.SharedBudget?.ContentBytes);
         _contentValues = 0;
-        _fontBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes);
+        _fontBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes, _options.SharedBudget?.FontBytes);
 
         // Fonts loaded without a stream the limit of an earlier run refused load again with this run's limit
         _cache.RemoveLimitedFonts();
@@ -806,7 +766,7 @@ public sealed partial class PdfContentInterpreter
                 State = _state,
                 MarkedContent = frame.MarkedContent,
             };
-            _device.Operation(in operationEvent);
+            _device.BeforeOperation(in operationEvent);
         }
 
         var executed = TryExecute(frame, operation, info);
@@ -824,7 +784,7 @@ public sealed partial class PdfContentInterpreter
                 State = _state,
                 MarkedContent = frame.MarkedContent,
             };
-            _device.OperationExecuted(in executedEvent);
+            _device.AfterOperation(in executedEvent);
         }
     }
 
@@ -907,7 +867,7 @@ public sealed partial class PdfContentInterpreter
     private bool TryCountWork(long amount)
     {
         PollCancellation(amount);
-        return TryCount(ref _operationCount, amount, _options.MaxOperations, nameof(PdfInterpreterOptions.MaxOperations), "operations (counting the elements of TJ arrays, dash arrays, and inline image parameters) were executed");
+        return TryCount(ref _operationCount, amount, _options.MaxOperations, _options.SharedBudget?.Operations, nameof(PdfInterpreterOptions.MaxOperations), "operations (counting the elements of TJ arrays, dash arrays, and inline image parameters) were executed");
     }
 
     /// <summary>
@@ -932,7 +892,7 @@ public sealed partial class PdfContentInterpreter
     private bool TryCountGlyph()
     {
         PollCancellation(1);
-        return TryCount(ref _glyphCount, 1, _options.MaxGlyphs, nameof(PdfInterpreterOptions.MaxGlyphs), "glyphs were shown");
+        return TryCount(ref _glyphCount, 1, _options.MaxGlyphs, _options.SharedBudget?.Glyphs, nameof(PdfInterpreterOptions.MaxGlyphs), "glyphs were shown");
     }
 
     /// <summary>
@@ -940,13 +900,13 @@ public sealed partial class PdfContentInterpreter
     ///     exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the image may be painted; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountImage() => TryCount(ref _imageCount, 1, _options.MaxImages, nameof(PdfInterpreterOptions.MaxImages), "images were painted");
+    private bool TryCountImage() => TryCount(ref _imageCount, 1, _options.MaxImages, _options.SharedBudget?.Images, nameof(PdfInterpreterOptions.MaxImages), "images were painted");
 
     /// <summary>
     ///     Counts one painted shading against the shading limit, stopping the run when the limit is exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the shading may be painted; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountShading() => TryCount(ref _shadingCount, 1, _options.MaxShadings, nameof(PdfInterpreterOptions.MaxShadings), "shadings were painted");
+    private bool TryCountShading() => TryCount(ref _shadingCount, 1, _options.MaxShadings, _options.SharedBudget?.Shadings, nameof(PdfInterpreterOptions.MaxShadings), "shadings were painted");
 
     /// <summary>
     ///     Counts the segments of a path about to be reported (painted or clipped) against the path segment limit,
@@ -955,7 +915,7 @@ public sealed partial class PdfContentInterpreter
     /// <param name="path">The path.</param>
     /// <returns><see langword="true"/> when the path may be reported; <see langword="false"/> when the run stops.</returns>
     private bool TryCountPathSegments(PdfPath path) =>
-        TryCount(ref _pathSegmentCount, path.Segments.Count, _options.MaxPathSegments, nameof(PdfInterpreterOptions.MaxPathSegments), "path segments were reported");
+        TryCount(ref _pathSegmentCount, path.Segments.Count, _options.MaxPathSegments, _options.SharedBudget?.PathSegments, nameof(PdfInterpreterOptions.MaxPathSegments), "path segments were reported");
 
     /// <summary>
     ///     Counts work against a run limit, stopping the run, with one issue naming the limit, when the limit is
@@ -964,10 +924,11 @@ public sealed partial class PdfContentInterpreter
     /// <param name="counter">The counter of the limit.</param>
     /// <param name="amount">The amount of work to count.</param>
     /// <param name="limit">The limit.</param>
+    /// <param name="shared">The counter of the same limit in the shared budget, or null.</param>
     /// <param name="limitName">The name of the <see cref="PdfInterpreterOptions"/> property that sets the limit.</param>
     /// <param name="what">What is counted, as the end of the sentence "More than <i>limit</i> …".</param>
     /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
-    private bool TryCount(ref long counter, long amount, long limit, string limitName, string what)
+    private bool TryCount(ref long counter, long amount, long limit, BudgetCounter? shared, string limitName, string what)
     {
         // Once stopped, nothing more is done or reported; a device that asks to stop ends the run without an issue
         if (_stopped)
@@ -981,19 +942,24 @@ public sealed partial class PdfContentInterpreter
             return false;
         }
 
-        counter += amount;
-        if (counter <= limit)
+        // The run limit is checked first, so work it refuses is not taken from the shared budget; work that is refused
+        // is not counted, so the counters are what was done
+        var withinRunLimit = counter + amount <= limit;
+        if (withinRunLimit && (shared is null || shared.TryTake(amount)))
         {
+            counter += amount;
             return true;
         }
 
         // The stop is reported even past the issue limit, so the caller always learns that the run is incomplete
         _stopped = true;
+        var reported = withinRunLimit ? shared!.Total : limit;
+        var scope = withinRunLimit ? " in the shared budget" : string.Empty;
         DeliverIssue(
-            CreateIssue(PdfContentIssueKind.OperationLimitReached, $"More than {limit} {what}; the run stops here.") with
+            CreateIssue(PdfContentIssueKind.OperationLimitReached, $"More than {reported} {what}{scope}; the run stops here.") with
             {
                 LimitName = limitName,
-                LimitValue = limit,
+                LimitValue = reported,
             },
             always: true);
         return false;
@@ -1102,6 +1068,16 @@ public sealed partial class PdfContentInterpreter
     /// <param name="code">The code, one of the constants of <see cref="PdfErrorCodes"/>.</param>
     private void Report(PdfContentIssueKind kind, string message, string code) =>
         DeliverIssue(CreateIssue(kind, message) with { Code = code });
+
+    /// <summary>
+    ///     Reports an issue at the operation being executed that is about an exhausted option limit.
+    /// </summary>
+    /// <param name="kind">The kind of defect.</param>
+    /// <param name="message">The description and how it was handled.</param>
+    /// <param name="limitName">The name of the option that holds the limit.</param>
+    /// <param name="limitValue">The configured value of the limit.</param>
+    private void ReportLimit(PdfContentIssueKind kind, string message, string limitName, long limitValue) =>
+        DeliverIssue(CreateIssue(kind, message) with { LimitName = limitName, LimitValue = limitValue });
 
     /// <summary>
     ///     Reports an issue about a named resource at the operation being executed.
@@ -1268,9 +1244,10 @@ public sealed partial class PdfContentInterpreter
     ///     Gets the operations of a form XObject or glyph procedure, parsing the stream once per run.
     /// </summary>
     /// <param name="stream">The content stream.</param>
+    /// <param name="category">The resource category of the stream (<c>XObject</c> for a form), or null.</param>
     /// <param name="content">The operations and parser issues.</param>
     /// <returns><see langword="true"/> when the stream could be decoded and parsed; false after reporting why not.</returns>
-    private bool TryGetContent(PdfStream stream, out ParsedContent content)
+    private bool TryGetContent(PdfStream stream, string? category, out ParsedContent content)
     {
         if (_parsedStreams.TryGetValue(stream, out content!))
         {
@@ -1279,7 +1256,7 @@ public sealed partial class PdfContentInterpreter
                 return true;
             }
 
-            Report(PdfContentIssueKind.UnreadableContent, content.Failure);
+            DeliverIssue(ApplyFailure(CreateIssue(PdfContentIssueKind.UnreadableContent, content.Failure.Message), content.Failure, category));
             return false;
         }
 
@@ -1293,9 +1270,9 @@ public sealed partial class PdfContentInterpreter
         }
         catch (PdfException ex)
         {
-            var failure = $"The content stream cannot be read and is skipped: {ex.Message}{DescribeSpentBudget()}";
+            var failure = DescribeFailure("The content stream cannot be read and is skipped", ex);
             _parsedStreams[stream] = new ParsedContent([], []) { Failure = failure };
-            Report(PdfContentIssueKind.UnreadableContent, failure);
+            DeliverIssue(ApplyFailure(CreateIssue(PdfContentIssueKind.UnreadableContent, failure.Message), failure, category));
             content = new ParsedContent([], []);
             return false;
         }
@@ -1312,26 +1289,64 @@ public sealed partial class PdfContentInterpreter
     /// </exception>
     private ParsedContent ParseCharged(ReadOnlyMemory<byte> data)
     {
-        var remaining = _options.MaxContentValues - _contentValues;
+        var shared = _options.SharedBudget?.ContentValues;
+        var remaining = shared is null
+            ? _options.MaxContentValues - _contentValues
+            : Math.Min(_options.MaxContentValues - _contentValues, shared.Remaining);
         var parser = new PdfContentParser(data, remaining);
+        ParsedContent content;
         try
         {
-            var operations = parser.ReadAll();
-            _contentValues += parser.ValuesUsed;
-            return new ParsedContent(operations, parser.Issues);
+            content = new ParsedContent(parser.ReadAll(), parser.Issues);
         }
         catch (PdfFormatException) when (parser.IsValueLimitExceeded)
         {
             // The content needs more than the run has left: what is left is spent, so later streams do not parse
             // up to the limit again
-            _contentValues = _options.MaxContentValues;
-            throw new PdfFormatException(
-                $"Its operations need more than the {remaining} parsed value units left of the run's limit of {_options.MaxContentValues} (MaxContentValues).")
-            {
-                Code = PdfErrorCodes.LimitExceeded,
-            };
+            ChargeContentValues(remaining);
+            throw CreateContentValuesException(remaining);
         }
+
+        // Another thread sharing the budget may have taken what the content needed since the limit was read
+        if (!ChargeContentValues(parser.ValuesUsed))
+        {
+            throw CreateContentValuesException(remaining);
+        }
+
+        return content;
     }
+
+    /// <summary>
+    ///     Charges parsed value units to the run and to the shared budget.
+    /// </summary>
+    /// <param name="units">The units.</param>
+    /// <returns><see langword="true"/> when all the units were charged; <see langword="false"/> when the shared budget had less left.</returns>
+    private bool ChargeContentValues(long units)
+    {
+        var granted = _options.SharedBudget?.ContentValues.TakeUpTo(units) ?? units;
+        _contentValues += granted;
+        return granted == units;
+    }
+
+    /// <summary>
+    ///     Creates the exception of content whose operations need more parsed value units than are left.
+    /// </summary>
+    /// <param name="remaining">The units that were left.</param>
+    /// <returns>The exception.</returns>
+    private PdfFormatException CreateContentValuesException(long remaining) =>
+        new(
+            IsContentValuesSharedSpent
+                ? $"Its operations need more than the {remaining} parsed value units left of the shared budget's {_options.SharedBudget!.ContentValues.Total} (MaxContentValues)."
+                : $"Its operations need more than the {remaining} parsed value units left of the run's limit of {_options.MaxContentValues} (MaxContentValues).")
+        {
+            Code = PdfErrorCodes.LimitExceeded,
+        };
+
+    /// <summary>
+    ///     Gets a value indicating whether the parsed value units of the shared budget, not the run's own limit, are spent.
+    /// </summary>
+    private bool IsContentValuesSharedSpent =>
+        _contentValues < _options.MaxContentValues && _options.SharedBudget?.ContentValues.Remaining == 0;
 
     /// <summary>
     ///     The operations of a content stream with the issues found parsing them.
@@ -1348,7 +1363,60 @@ public sealed partial class PdfContentInterpreter
         /// <summary>
         ///     Gets the reason the stream cannot be read, or null when it was read.
         /// </summary>
-        public string? Failure { get; init; }
+        public ContentFailure? Failure { get; init; }
+    }
+
+    /// <summary>
+    ///     Why content cannot be read: the message, and the code and limit when a limit was spent.
+    /// </summary>
+    /// <param name="Message">The description.</param>
+    /// <param name="Code">The code of the failure when it is finer than <see cref="PdfErrorCodes.ContentUnreadable"/>, or null.</param>
+    /// <param name="LimitName">The name of the option whose limit was spent, or null.</param>
+    /// <param name="LimitValue">The configured value of the limit, or null.</param>
+    private sealed record ContentFailure(string Message, string? Code, string? LimitName, long? LimitValue);
+
+    /// <summary>
+    ///     Describes why content cannot be read, naming the limit when the cause is a spent budget.
+    /// </summary>
+    /// <param name="prefix">The start of the message.</param>
+    /// <param name="exception">The exception that stopped decoding or parsing.</param>
+    /// <returns>The failure; a decoded-size overflow has <see cref="PdfErrorCodes.LimitDecodedSize"/> and the limit
+    /// <c>MaxContentBytes</c>, and a spent parsed-value budget <see cref="PdfErrorCodes.LimitExceeded"/> and <c>MaxContentValues</c>.</returns>
+    private ContentFailure DescribeFailure(string prefix, PdfException exception)
+    {
+        var message = $"{prefix}: {exception.Message}{DescribeSpentBudget()}";
+        if (exception.Code == PdfErrorCodes.LimitDecodedSize)
+        {
+            var bytesLimit = _contentBytes.IsSharedSpent ? _options.SharedBudget!.ContentBytes.Total : _options.MaxContentBytes;
+            return new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentBytes), bytesLimit);
+        }
+
+        if (exception.Code != PdfErrorCodes.LimitExceeded)
+        {
+            return new ContentFailure(message, null, null, null);
+        }
+
+        if (_contentValues >= _options.MaxContentValues)
+        {
+            return new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentValues), _options.MaxContentValues);
+        }
+
+        return IsContentValuesSharedSpent
+            ? new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentValues), _options.SharedBudget!.ContentValues.Total)
+            : new ContentFailure(message, null, null, null);
+    }
+
+    /// <summary>
+    ///     Sets the code, limit, and resource category of a failure on an issue about content that cannot be read.
+    /// </summary>
+    /// <param name="issue">The issue.</param>
+    /// <param name="failure">The failure.</param>
+    /// <param name="category">The resource category of the stream, or null.</param>
+    /// <returns>The issue with the failure's code and limit.</returns>
+    private static PdfContentIssue ApplyFailure(PdfContentIssue issue, ContentFailure failure, string? category)
+    {
+        var result = issue with { LimitName = failure.LimitName, LimitValue = failure.LimitValue, ResourceCategory = category };
+        return failure.Code is { } code ? result with { Code = code } : result;
     }
 
     /// <summary>
@@ -1359,11 +1427,18 @@ public sealed partial class PdfContentInterpreter
     {
         if (_contentBytes.Remaining == 0)
         {
-            return $" The run's limit of {_options.MaxContentBytes} decoded content bytes (MaxContentBytes) is spent.";
+            return _contentBytes.IsSharedSpent
+                ? $" The shared budget's {_options.SharedBudget!.ContentBytes.Total} decoded content bytes (MaxContentBytes) are spent."
+                : $" The run's limit of {_options.MaxContentBytes} decoded content bytes (MaxContentBytes) is spent.";
         }
 
-        return _contentValues >= _options.MaxContentValues
-            ? $" The run's limit of {_options.MaxContentValues} parsed content value units (MaxContentValues) is spent."
+        if (_contentValues >= _options.MaxContentValues)
+        {
+            return $" The run's limit of {_options.MaxContentValues} parsed content value units (MaxContentValues) is spent.";
+        }
+
+        return IsContentValuesSharedSpent
+            ? $" The shared budget's {_options.SharedBudget!.ContentValues.Total} parsed content value units (MaxContentValues) are spent."
             : string.Empty;
     }
 

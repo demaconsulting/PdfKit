@@ -21,6 +21,7 @@ System tests reside in the `DemaConsulting.PdfKit.Layout.Tests` project and are 
 - `PdfKitLayoutTests.Figures.cs`: images as figures in the reading order
 - `PdfKitLayoutTests.Structure.cs`: the tagged-structure path, its fallback to geometry, and caller-extracted letters
 - `PdfKitLayoutTests.Diagnostics.cs`: the issues and the unmapped glyph count of pages and documents, and cancellation
+- `PdfKitLayoutTests.PublicSurface.cs`: the public types are all in the one layout namespace
 
 The shared builders of the synthetic pages (`LayoutTestDocuments`, `TestStructureBuilder`, `TestGlyphs`, and
 `TestPageLayout`) reside in `TestSupport/`, with `RawPdfFile` (hand-written one-page documents whose content, fonts,
@@ -345,6 +346,11 @@ A token that is already cancelled stops the analysis of a three-page document an
 `OperationCanceledException`; a token cancelled while the analysis reads its page list (a list that cancels a source at
 its second read) stops it too; afterwards the same document analyzes normally to three pages with no issues. This
 scenario is tested by `PdfKitLayout_Cancellation_Analyze_Honored`.
+
+### Public Namespace: Every Public Type Is in the Layout Namespace
+
+A scan of the exported types of the assembly finds no public type outside `DemaConsulting.PdfKit.Layout`. This scenario
+is tested by `PdfKitLayout_PublicNamespaces_AllPublicTypes_InTheLayoutNamespace`.
 
 ### Platform Support
 

@@ -35,7 +35,8 @@ public partial class PdfKitCoreTests
         Assert.True(romanFound);
         Assert.Equal(1, romanIndex);
         Assert.Equal(["1", "2"], plain.Pages.Select(page => page.Label).ToArray());
-        Assert.Null(plain.PageLabels);
+        Assert.False(plain.PageLabels.IsPresent);
+        Assert.Empty(plain.PageLabels);
     }
 
     /// <summary>

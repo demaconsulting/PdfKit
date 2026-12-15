@@ -1,12 +1,12 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     Options for opening a document with the <c>Open</c> overloads that take them.
+///     Options for opening a document with <see cref="PdfDocument.Open(string, string?, PdfOpenOptions?)"/> and its siblings.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         <see cref="ValidatePages"/> and <see cref="ShareMemoryStreamBuffer"/> only add work that the plain
-///         <c>Open</c> overloads leave to the caller: they never change which files open or how objects are read, so a
+///         <c>Open</c> methods leave to the caller (the default options): they never change which files open or how objects are read, so a
 ///         document opened with them is the same document, and a caller can still call
 ///         <see cref="PdfDocument.ValidatePages"/> later instead of setting <see cref="ValidatePages"/>.
 ///     </para>
@@ -31,7 +31,7 @@ namespace DemaConsulting.PdfKit;
 ///         and the other readers (forms, optional content, structure, and so on) have their own fixed limits.
 ///     </para>
 ///     <para>
-///         The type is an immutable record; later versions add members with defaults that keep the earlier behavior.
+///         An immutable record; use <see langword="with"/> to change a copy. <see cref="Default"/> holds the library limits and no extra work.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -52,6 +52,11 @@ namespace DemaConsulting.PdfKit;
 /// </example>
 public sealed record PdfOpenOptions
 {
+    /// <summary>
+    ///     Gets the default options: the library limits, no page validation, and a copy of every stream.
+    /// </summary>
+    public static PdfOpenOptions Default { get; } = new();
+
     /// <summary>
     ///     The largest value of <see cref="MaxParsedValues"/>: 1 Gi (1,073,741,824) units.
     /// </summary>
@@ -118,10 +123,10 @@ public sealed record PdfOpenOptions
     ///     copying it. The default is <see langword="false"/>.
     /// </summary>
     /// <remarks>
-    ///     Only the <c>Open</c> overload that takes a <see cref="Stream"/> uses this option; the other overloads
+    ///     Only <c>Open</c> with a <see cref="Stream"/> uses this option; the other <c>Open</c> methods
     ///     already read their data without a further copy. With <see langword="true"/> the caller must not modify
     ///     the stream's buffer for as long as the document is in use (see
-    ///     <see cref="PdfDocument.Open(Stream, string?, PdfOpenOptions)"/>).
+    ///     <see cref="PdfDocument.Open(Stream, string?, PdfOpenOptions?)"/>).
     /// </remarks>
     public bool ShareMemoryStreamBuffer { get; init; }
 

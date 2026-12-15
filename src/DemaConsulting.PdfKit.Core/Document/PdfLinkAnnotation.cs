@@ -16,8 +16,8 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <strong>Finding where a link goes.</strong> The target is in one of two places. Links written by most
-///         producers, and the ones <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, string, string?, IReadOnlyList{PdfQuadrilateral}?)"/>
-///         and <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, PdfPage, double?, double?, string?, IReadOnlyList{PdfQuadrilateral}?)"/>
+///         producers, and the ones <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, Uri, string?, IReadOnlyList{PdfQuadrilateral}?)"/>
+///         and <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, PdfDestinationTarget, string?, IReadOnlyList{PdfQuadrilateral}?)"/>
 ///         write, have an <see cref="Action"/>: a <see cref="PdfUriAction"/> for a web address
 ///         (<see cref="PdfUriAction.Uri"/>) or a <see cref="PdfGoToAction"/> for a place in this document, whose
 ///         <see cref="PdfGoToAction.Destination"/> holds the page (<see cref="PdfDestination.PageIndex"/>) and the
@@ -67,8 +67,8 @@ public sealed class PdfLinkAnnotation : PdfAnnotation
     internal PdfLinkAnnotation(AnnotationSource source)
         : base(source)
     {
-        Action = PdfAction.Read(source.Dictionary.Get(PdfName.A), source.Resolver, source.Document);
-        Destination = PdfDestination.Read(source.Dictionary.Get(PdfName.Dest), source.Resolver, source.Document);
+        Action = PdfAction.Read(source.Dictionary.Get(PdfNames.A), source.Resolver, source.Document);
+        Destination = PdfDestination.Read(source.Dictionary.Get(PdfNames.Dest), source.Resolver, source.Document);
         QuadPoints = ReadQuadPoints(source);
     }
 
@@ -98,7 +98,7 @@ public sealed class PdfLinkAnnotation : PdfAnnotation
     ///     selected by <paramref name="rule"/> (see <see cref="PdfOverlapRule"/>). Letters drawn by annotation
     ///     appearances (<see cref="PdfLetter.SourceAnnotation"/>) are left out.
     /// </remarks>
-    /// <param name="text">The text of the link's page (<see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>); must not be null.</param>
+    /// <param name="text">The text of the link's page (<see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>); must not be null.</param>
     /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
     /// <returns>The letters under the link; empty when none.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>

@@ -7,7 +7,7 @@ namespace DemaConsulting.PdfKit;
 public sealed partial class PdfDocument
 {
     /// <summary>
-    ///     The form snapshot, read on first access; null when the document has none.
+    ///     The form snapshot, read on first access; not present when the document has none.
     /// </summary>
     private PdfForm? _form;
 
@@ -17,8 +17,9 @@ public sealed partial class PdfDocument
     private bool _formRead;
 
     /// <summary>
-    ///     Gets the interactive form (AcroForm) of the document, or null when the catalog has no <c>/AcroForm</c>
-    ///     dictionary.
+    ///     Gets the interactive form (AcroForm) of the document. It is never null: when the catalog has no
+    ///     <c>/AcroForm</c> dictionary the form is not present (<see cref="PdfForm.IsPresent"/> is false) and has no
+    ///     fields.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -32,7 +33,7 @@ public sealed partial class PdfDocument
     ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public PdfForm? Form
+    public PdfForm Form
     {
         get
         {
@@ -46,13 +47,13 @@ public sealed partial class PdfDocument
                 catch (PdfException)
                 {
                     // A catalog that cannot be loaded has no usable form
-                    _form = null;
+                    _form = PdfForm.CreateAbsent(this);
                 }
 
                 _formRead = true;
             }
 
-            return _form;
+            return _form!;
         }
     }
 }

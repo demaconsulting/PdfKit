@@ -1,8 +1,8 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     The event of one operation, passed to <see cref="PdfContentDevice.Operation"/> before the operation is
-///     executed and to <see cref="PdfContentDevice.OperationExecuted"/> after it.
+///     The event of one operation, passed to <see cref="PdfContentDevice.BeforeOperation"/> before the operation is
+///     executed and to <see cref="PdfContentDevice.AfterOperation"/> after it.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -12,10 +12,10 @@ namespace DemaConsulting.PdfKit;
 ///         <c>ri</c>, compatibility sections). An immutable value.
 ///     </para>
 ///     <para>
-///         <strong>Before and after.</strong> In <see cref="PdfContentDevice.Operation"/>, <see cref="State"/> and
+///         <strong>Before and after.</strong> In <see cref="PdfContentDevice.BeforeOperation"/>, <see cref="State"/> and
 ///         <see cref="MarkedContent"/> are those <em>before</em> the operation: a color operator has not yet set its
 ///         color. A device that needs the state an operation produced overrides
-///         <see cref="PdfContentDevice.OperationExecuted"/>, which receives the same operation with the state
+///         <see cref="PdfContentDevice.AfterOperation"/>, which receives the same operation with the state
 ///         <em>after</em> it and <see cref="IsExecuted"/> telling whether it ran.
 ///     </para>
 /// </remarks>
@@ -33,8 +33,8 @@ public readonly record struct PdfOperationEvent
 
     /// <summary>
     ///     Gets a value indicating whether the operation was executed: always <see langword="false"/> in
-    ///     <see cref="PdfContentDevice.Operation"/> (nothing has run yet); in
-    ///     <see cref="PdfContentDevice.OperationExecuted"/> <see langword="true"/> when the interpreter ran the
+    ///     <see cref="PdfContentDevice.BeforeOperation"/> (nothing has run yet); in
+    ///     <see cref="PdfContentDevice.AfterOperation"/> <see langword="true"/> when the interpreter ran the
     ///     operation, and <see langword="false"/> when it skipped it with an issue (an unknown operator, operands that do
     ///     not match the signature, or a name operand that is too long), in which case <see cref="State"/> is unchanged.
     /// </summary>
@@ -50,14 +50,14 @@ public readonly record struct PdfOperationEvent
     public PdfContentLocation Location { get; init; }
 
     /// <summary>
-    ///     Gets the graphics state before the operation is executed (<see cref="PdfContentDevice.Operation"/>), or after
-    ///     it (<see cref="PdfContentDevice.OperationExecuted"/>).
+    ///     Gets the graphics state before the operation is executed (<see cref="PdfContentDevice.BeforeOperation"/>), or after
+    ///     it (<see cref="PdfContentDevice.AfterOperation"/>).
     /// </summary>
     public required PdfGraphicsState State { get; init; }
 
     /// <summary>
-    ///     Gets the innermost open marked-content sequence before the operation (<see cref="PdfContentDevice.Operation"/>),
-    ///     or after it (<see cref="PdfContentDevice.OperationExecuted"/>), or null.
+    ///     Gets the innermost open marked-content sequence before the operation (<see cref="PdfContentDevice.BeforeOperation"/>),
+    ///     or after it (<see cref="PdfContentDevice.AfterOperation"/>), or null.
     /// </summary>
     public PdfMarkedContent? MarkedContent { get; init; }
 }

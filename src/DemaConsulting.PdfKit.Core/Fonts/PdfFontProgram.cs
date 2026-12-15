@@ -113,7 +113,7 @@ public sealed class PdfFontProgram
             return null;
         }
 
-        var kind = fontFile3.Dictionary.Get<PdfName>(PdfName.Subtype, resolver)?.Value switch
+        var kind = fontFile3.Dictionary.Get<PdfName>(PdfNames.Subtype, resolver)?.Value switch
         {
             "Type1C" => PdfFontProgramKind.Type1C,
             "CIDFontType0C" => PdfFontProgramKind.CidFontType0C,

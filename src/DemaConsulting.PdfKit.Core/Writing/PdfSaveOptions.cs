@@ -52,23 +52,71 @@ public enum PdfCrossReferenceFormat
 ///     </para>
 ///     <para>
 ///         <see cref="TrackedObjects"/> lets a caller find where specific values were written, for example the
-///         placeholders of a digital signature, through <see cref="PdfSaveResult.GetPositions"/>. Instances are
-///         immutable once initialized and safe to share between threads, provided the tracked collection is not
-///         modified.
+///         placeholders of a digital signature, through <see cref="PdfSaveResult.GetPositions"/>. An immutable record,
+///         safe to share between threads, provided the tracked collection is not modified; use <see langword="with"/>
+///         to change a copy. Each property is validated when it is set (an undefined enumeration value, or a null or
+///         null-holding <see cref="TrackedObjects"/>, throws from the <c>init</c> accessor); the combinations of
+///         properties are checked when the options are used.
 ///     </para>
 /// </remarks>
-public sealed class PdfSaveOptions
+public sealed record PdfSaveOptions
 {
+    /// <summary>
+    ///     The value of <see cref="Mode"/>.
+    /// </summary>
+    private PdfSaveMode _mode = PdfSaveMode.Full;
+
+    /// <summary>
+    ///     The value of <see cref="CrossReferenceFormat"/>.
+    /// </summary>
+    private PdfCrossReferenceFormat _crossReferenceFormat = PdfCrossReferenceFormat.Table;
+
+    /// <summary>
+    ///     The value of <see cref="TrackedObjects"/>.
+    /// </summary>
+    private IReadOnlyCollection<PdfObject> _trackedObjects = [];
+
+    /// <summary>
+    ///     Gets the default options: a full save with a classic cross-reference table and compressed streams.
+    /// </summary>
+    public static PdfSaveOptions Default { get; } = new();
+
     /// <summary>
     ///     Gets the save mode; <see cref="PdfSaveMode.Full"/> by default.
     /// </summary>
-    public PdfSaveMode Mode { get; init; } = PdfSaveMode.Full;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a value that is not defined.</exception>
+    public PdfSaveMode Mode
+    {
+        get => _mode;
+        init
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The save mode is not a defined value.");
+            }
+
+            _mode = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the kind of cross-reference section of a full save; <see cref="PdfCrossReferenceFormat.Table"/>
     ///     by default.
     /// </summary>
-    public PdfCrossReferenceFormat CrossReferenceFormat { get; init; } = PdfCrossReferenceFormat.Table;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a value that is not defined.</exception>
+    public PdfCrossReferenceFormat CrossReferenceFormat
+    {
+        get => _crossReferenceFormat;
+        init
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The cross-reference format is not a defined value.");
+            }
+
+            _crossReferenceFormat = value;
+        }
+    }
 
     /// <summary>
     ///     Gets a value indicating whether a full save packs objects other than streams into compressed object
@@ -96,13 +144,29 @@ public sealed class PdfSaveOptions
 
     /// <summary>
     ///     Gets the values whose written positions are reported by <see cref="PdfSaveResult.GetPositions"/>,
-    ///     compared by reference identity; empty by default. Must not be null.
+    ///     compared by reference identity; empty by default.
     /// </summary>
     /// <remarks>
     ///     Shared singleton values (such as <see cref="PdfNull.Instance"/> or the predefined names) match every
     ///     place they occur, so track distinct instances, for example a new <see cref="PdfString"/> placeholder.
     /// </remarks>
-    public IReadOnlyCollection<PdfObject> TrackedObjects { get; init; } = [];
+    /// <exception cref="ArgumentNullException">Thrown when set to null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the collection holds null.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
+    public IReadOnlyCollection<PdfObject> TrackedObjects
+    {
+        get => _trackedObjects;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (value.Any(item => item is null))
+            {
+                throw new ArgumentException("The tracked objects must be a collection without null values.", nameof(value));
+            }
+
+            _trackedObjects = value;
+        }
+    }
 
     /// <summary>
     ///     Checks that the options form a valid combination.
@@ -112,23 +176,11 @@ public sealed class PdfSaveOptions
     ///     file.
     /// </remarks>
     /// <exception cref="ArgumentException">
-    ///     Thrown when an enumeration value is undefined, <see cref="TrackedObjects"/> is null or holds null,
-    ///     object streams are requested with a classic table, or an option that applies to full saves only is
-    ///     changed from its default for an incremental save.
+    ///     Thrown when object streams are requested with a classic table, or an option that applies to full saves
+    ///     only is changed from its default for an incremental save.
     /// </exception>
     internal void Validate()
     {
-        // Enumeration values must be defined, and the tracked collection usable
-        if (!Enum.IsDefined(Mode) || !Enum.IsDefined(CrossReferenceFormat))
-        {
-            throw new ArgumentException("The save options contain an undefined mode or cross-reference format.");
-        }
-
-        if (TrackedObjects is null || TrackedObjects.Any(item => item is null))
-        {
-            throw new ArgumentException("The tracked objects must be a collection without null values.");
-        }
-
         // Object streams can only be located through a cross-reference stream
         if (UseObjectStreams && CrossReferenceFormat != PdfCrossReferenceFormat.Stream)
         {

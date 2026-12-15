@@ -13,7 +13,7 @@ namespace DemaConsulting.PdfKit.Layout;
 public enum PdfLayoutRegionDetection
 {
     /// <summary>
-    ///     Only the tables and lists of the tagged structure are reported (the beta.1 behavior). Geometric pages have
+    ///     Only the tables and lists of the tagged structure are reported. Geometric pages have
     ///     no regions and their items are exactly what they were without region detection.
     /// </summary>
     Tagged = 0,

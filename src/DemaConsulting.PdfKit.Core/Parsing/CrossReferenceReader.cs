@@ -228,7 +228,7 @@ internal static class CrossReferenceReader
         var end = lexer.Position;
 
         // Merge the hybrid stream: it supplies the objects the classic table omits or marks free
-        var hybridOffset = GetOffset(trailer, PdfName.XRefStm, offsetBase);
+        var hybridOffset = GetOffset(trailer, PdfNames.XRefStm, offsetBase);
         if (hybridOffset is { } hybrid)
         {
             if (hybrid < 0 || hybrid >= data.Length)
@@ -250,7 +250,7 @@ internal static class CrossReferenceReader
             offset,
             isStream: false,
             hybridOffset,
-            GetOffset(trailer, PdfName.Prev, offsetBase),
+            GetOffset(trailer, PdfNames.Prev, offsetBase),
             FindRevisionEnd(data, end, offset - offsetBase),
             trailer,
             entries);
@@ -341,7 +341,7 @@ internal static class CrossReferenceReader
             var number = start + i;
             if (number > int.MaxValue || i >= remainingRows)
             {
-                throw new PdfFormatException("The cross-reference section has too many entries.", offsetToken.Offset) { Code = PdfErrorCodes.LimitExceeded };
+                throw new PdfFormatException("The cross-reference section has too many entries.", offsetToken.Offset) { Code = PdfErrorCodes.FormatXrefInvalid };
             }
 
             // An in-use entry at offset 0 cannot hold an object, so it is read as free
@@ -405,7 +405,7 @@ internal static class CrossReferenceReader
         }
 
         var dictionary = stream.Dictionary;
-        if (dictionary.Get(PdfName.Type) is PdfName type && type != PdfName.XRef)
+        if (dictionary.Get(PdfNames.Type) is PdfName type && type != PdfNames.XRef)
         {
             throw new PdfFormatException($"Expected a cross-reference stream, found {type}.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
@@ -414,7 +414,7 @@ internal static class CrossReferenceReader
             offset,
             isStream: true,
             hybridStreamOffset: null,
-            GetOffset(dictionary, PdfName.Prev, offsetBase),
+            GetOffset(dictionary, PdfNames.Prev, offsetBase),
             FindRevisionEnd(data, parsed.EndOffset, offset - offsetBase),
             dictionary,
             DecodeStreamEntries(stream, offset, offsetBase, maxEntries));
@@ -453,7 +453,7 @@ internal static class CrossReferenceReader
         var total = ranges.Sum(range => range.Count);
         if (total > maxEntries)
         {
-            throw new PdfFormatException("The cross-reference stream declares too many entries.", offset) { Code = PdfErrorCodes.LimitExceeded };
+            throw new PdfFormatException("The cross-reference stream declares too many entries.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         if (total * entryWidth > data.Length)
@@ -557,7 +557,7 @@ internal static class CrossReferenceReader
     /// </exception>
     private static int[] ReadWidths(PdfDictionary dictionary, long offset)
     {
-        if (dictionary.Get(PdfName.W) is not PdfArray { Count: 3 } array ||
+        if (dictionary.Get(PdfNames.W) is not PdfArray { Count: 3 } array ||
             !array.All(item => item is PdfInteger { Value: >= 0 and <= 8 }))
         {
             throw new PdfFormatException("The cross-reference stream /W entry is invalid.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
@@ -585,10 +585,10 @@ internal static class CrossReferenceReader
     private static List<(long Start, long Count)> ReadRanges(PdfDictionary dictionary, long offset)
     {
         // Without /Index, a single range covers object numbers 0 to /Size - 1
-        var index = dictionary.Get(PdfName.Index);
+        var index = dictionary.Get(PdfNames.Index);
         if (index is null)
         {
-            return dictionary.Get(PdfName.Size) is PdfInteger { Value: >= 0 and <= int.MaxValue } size
+            return dictionary.Get(PdfNames.Size) is PdfInteger { Value: >= 0 and <= int.MaxValue } size
                 ? [(0, size.Value)]
                 : throw new PdfFormatException("The cross-reference stream /Size entry is invalid.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }

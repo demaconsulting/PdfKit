@@ -46,7 +46,7 @@ internal static class PdfRegionGeometry
     /// </summary>
     /// <param name="region">The region.</param>
     /// <returns>The convex polygon, or an empty array when the region has no area.</returns>
-    internal static (double X, double Y)[] Prepare(PdfQuadrilateral region)
+    internal static PdfPoint[] Prepare(PdfQuadrilateral region)
     {
         var corners = Corners(region);
         var area = SignedArea(corners);
@@ -80,7 +80,7 @@ internal static class PdfRegionGeometry
     /// <param name="region">The prepared region (<see cref="Prepare"/>).</param>
     /// <param name="rule">The rule.</param>
     /// <returns><see langword="true"/> when the rule selects the glyph box.</returns>
-    internal static bool Matches(PdfQuadrilateral target, (double X, double Y)[] region, PdfOverlapRule rule)
+    internal static bool Matches(PdfQuadrilateral target, PdfPoint[] region, PdfOverlapRule rule)
     {
         if (region.Length == 0)
         {
@@ -112,7 +112,7 @@ internal static class PdfRegionGeometry
     /// <param name="regions">The prepared regions.</param>
     /// <param name="rule">The rule.</param>
     /// <returns><see langword="true"/> when the rule selects the letter for some region.</returns>
-    internal static bool MatchesAny(PdfLetter letter, IReadOnlyList<(double X, double Y)[]> regions, PdfOverlapRule rule) =>
+    internal static bool MatchesAny(PdfLetter letter, IReadOnlyList<PdfPoint[]> regions, PdfOverlapRule rule) =>
         regions.Any(region => Matches(letter.Quad, region, rule));
 
     /// <summary>
@@ -121,10 +121,10 @@ internal static class PdfRegionGeometry
     /// <param name="regions">The regions; must not be null.</param>
     /// <returns>The prepared regions.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="regions"/> is null.</exception>
-    internal static List<(double X, double Y)[]> PrepareAll(IReadOnlyList<PdfQuadrilateral> regions)
+    internal static List<PdfPoint[]> PrepareAll(IReadOnlyList<PdfQuadrilateral> regions)
     {
         ArgumentNullException.ThrowIfNull(regions);
-        var prepared = new List<(double X, double Y)[]>(regions.Count);
+        var prepared = new List<PdfPoint[]>(regions.Count);
         foreach (var region in regions)
         {
             prepared.Add(Prepare(region));
@@ -228,7 +228,7 @@ internal static class PdfRegionGeometry
     /// </summary>
     /// <param name="quadrilateral">The quadrilateral.</param>
     /// <returns>The four corners.</returns>
-    private static (double X, double Y)[] Corners(PdfQuadrilateral quadrilateral) =>
+    private static PdfPoint[] Corners(PdfQuadrilateral quadrilateral) =>
         [quadrilateral.BottomLeft, quadrilateral.BottomRight, quadrilateral.TopRight, quadrilateral.TopLeft];
 
     /// <summary>
@@ -236,7 +236,7 @@ internal static class PdfRegionGeometry
     /// </summary>
     /// <param name="polygon">The polygon.</param>
     /// <returns>The signed area; 0 for fewer than three points.</returns>
-    private static double SignedArea(IReadOnlyList<(double X, double Y)> polygon)
+    private static double SignedArea(IReadOnlyList<PdfPoint> polygon)
     {
         var sum = 0.0;
         for (var index = 0; index < polygon.Count; index++)
@@ -254,7 +254,7 @@ internal static class PdfRegionGeometry
     /// </summary>
     /// <param name="corners">The corners in order.</param>
     /// <returns><see langword="true"/> when no two turns go opposite ways.</returns>
-    private static bool IsConvex((double X, double Y)[] corners)
+    private static bool IsConvex(PdfPoint[] corners)
     {
         var positive = false;
         var negative = false;
@@ -277,7 +277,7 @@ internal static class PdfRegionGeometry
     /// <param name="polygon">The polygon.</param>
     /// <param name="point">The point.</param>
     /// <returns><see langword="true"/> when the point is on the left of (or on) every edge.</returns>
-    private static bool Contains((double X, double Y)[] polygon, (double X, double Y) point)
+    private static bool Contains(PdfPoint[] polygon, PdfPoint point)
     {
         for (var index = 0; index < polygon.Length; index++)
         {
@@ -300,7 +300,7 @@ internal static class PdfRegionGeometry
     /// <param name="subject">The polygon to clip.</param>
     /// <param name="clip">The convex clip polygon.</param>
     /// <returns>The part of the subject inside the clip polygon; empty when none.</returns>
-    private static List<(double X, double Y)> Clip(IEnumerable<(double X, double Y)> subject, (double X, double Y)[] clip)
+    private static List<PdfPoint> Clip(IEnumerable<PdfPoint> subject, PdfPoint[] clip)
     {
         var output = subject.ToList();
         for (var index = 0; index < clip.Length && output.Count > 0; index++)
@@ -342,7 +342,7 @@ internal static class PdfRegionGeometry
     /// <param name="b">The end of the line.</param>
     /// <param name="point">The point.</param>
     /// <returns>Positive on the left, negative on the right, 0 on the line.</returns>
-    private static double Side((double X, double Y) a, (double X, double Y) b, (double X, double Y) point) =>
+    private static double Side(PdfPoint a, PdfPoint b, PdfPoint point) =>
         ((b.X - a.X) * (point.Y - a.Y)) - ((b.Y - a.Y) * (point.X - a.X));
 
     /// <summary>
@@ -353,7 +353,7 @@ internal static class PdfRegionGeometry
     /// <param name="fromSide">The side value of the start.</param>
     /// <param name="toSide">The side value of the end.</param>
     /// <returns>The crossing point.</returns>
-    private static (double X, double Y) Intersect((double X, double Y) from, (double X, double Y) to, double fromSide, double toSide)
+    private static PdfPoint Intersect(PdfPoint from, PdfPoint to, double fromSide, double toSide)
     {
         var t = fromSide / (fromSide - toSide);
         return (from.X + (t * (to.X - from.X)), from.Y + (t * (to.Y - from.Y)));

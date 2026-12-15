@@ -67,8 +67,8 @@ public partial class PdfEmbeddedFontTests
         closed.Dispose();
         using var workspace = ScratchDirectory.Create("pdfkit-test-");
 
-        // Act / Assert: null input, an unreadable stream, an empty path, and face indexes out of range
-        Assert.Throws<ArgumentNullException>(() => PdfEmbeddedFont.Load((byte[])null!));
+        // Act / Assert: null input (a null array is an empty span, which is malformed data), an unreadable stream, an empty path, and face indexes out of range
+        Assert.Throws<PdfFormatException>(() => PdfEmbeddedFont.Load((byte[])null!));
         Assert.Throws<ArgumentNullException>(() => PdfEmbeddedFont.Load((Stream)null!));
         Assert.Throws<ArgumentNullException>(() => PdfEmbeddedFont.Load((string)null!));
         Assert.Throws<ArgumentException>(() => PdfEmbeddedFont.Load(string.Empty));

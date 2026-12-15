@@ -236,7 +236,7 @@ sections:
                   - PdfContentInterpreter_Cache_NestedRun_SharesFontInstance
                   - PdfContentInterpreter_Cache_SeparateInstancesWithoutCache_LoadSeparately
                   - PdfContentInterpreter_Cache_NestedRun_DoesNotResetOuterFontBudget
-                  - PdfContentInterpreter_Cache_NullArgument_Throws
+                  - PdfContentInterpreter_Cache_NullArgument_PrivateCacheAndNullDeviceThrows
                   - PdfContentInterpreter_Cache_ExistingConstructorShapes_StillBind
                   - PdfContentInterpreter_Run_SameInstanceFromDevice_ThrowsInvalidOperationNamingCache
 
@@ -372,7 +372,7 @@ sections:
 
               - id: PdfKitCore-PdfContentInterpreter-OperationExecuted
                 title: >-
-                  The PdfContentInterpreter unit shall, for a device that overrides OperationExecuted, report every
+                  The PdfContentInterpreter unit shall, for a device that overrides AfterOperation, report every
                   operation again after it ran, with the resulting graphics state and whether it was executed or
                   skipped, after the nested content run of Do, and not for an operation that ends in an exception.
                 justification: |
@@ -380,7 +380,7 @@ sections:
                   what an operator produced (a color space set by cs) needs the state after it without re-deriving it
                   from the operands, and a device that does not need it must not pay for it.
                 tests:
-                  - PdfContentInterpreter_Run_OperationExecuted_ReportsResultingStateAfterTheOperation
+                  - PdfContentInterpreter_Run_AfterOperation_ReportsResultingStateAfterTheOperation
                   - PdfContentDevice_DefaultMethods_DoNothing
 
               - id: PdfKitCore-PdfContentInterpreter-OperandRules
@@ -530,6 +530,7 @@ sections:
                   Programming errors must surface immediately; a device's failure is the caller's to handle.
                 tests:
                   - PdfContentInterpreter_Arguments_Invalid_Throw
+                  - PdfInterpreterOptions_Limits_NegativeRefusedWhenSetZeroAccepted
                   - PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable
 
               - id: PdfKitCore-PdfContentInterpreter-IssueContext
@@ -617,3 +618,39 @@ sections:
                   - PdfContentInterpreter_ClipTracking_EmptyClip_EverythingOutside
                   - PdfContentInterpreter_ClipTracking_FormBoundingBox_ClipsFormAndIsRestored
                   - PdfContentInterpreter_ClipTracking_TextClip_UnionOfGlyphBoxes
+
+              - id: PdfKitCore-PdfContentInterpreter-SharedBudget
+                title: >-
+                  The PdfContentInterpreter unit shall charge the content bytes, parsed content values, font bytes,
+                  operations, glyphs, images, shadings, and path segments of every run of an interpreter whose options
+                  name a PdfInterpreterBudget to that budget as well as to its own run limits, atomically so that
+                  interpreters on several threads never consume more than the budget's totals, take work that a run
+                  limit refuses from the budget not at all, and when the budget is spent behave as for a spent run
+                  limit (the same issue kinds, exception and issue codes, and limit name), with the total of the budget
+                  as the limit value.
+                justification: |
+                  A renderer runs nested interpreters (pattern cells, soft-mask groups, Type 3 glyph procedures) and
+                  must bound the whole render; per-run limits alone let nesting multiply them, and counting the work
+                  again outside the interpreter decodes and parses everything twice.
+                tests:
+                  - PdfInterpreterBudget_Create_FromOptionsOrExplicitTotals_StartsUnspent
+                  - PdfInterpreterBudget_NestedRuns_StopAtSharedTotal
+                  - PdfInterpreterBudget_PerRunLimit_StillAppliesAndTakesNothingWhenRefused
+                  - PdfInterpreterBudget_GlyphsPathSegmentsAndImages_StopAtSharedTotals
+                  - PdfInterpreterBudget_ContentBytesAndValues_SkipFormsThatDoNotFit
+                  - PdfInterpreterBudget_FontBytes_RefusedFontIsChargedOnlyWhatWasDecoded
+                  - PdfInterpreterBudget_ConcurrentRuns_NeverExceedTotals
+
+              - id: PdfKitCore-PdfContentInterpreter-Statistics
+                title: >-
+                  The PdfContentInterpreter unit shall report, in Statistics, the exact amount its latest run charged
+                  to each counted limit (content bytes, parsed content values, font bytes, operations, glyphs, images,
+                  shadings, and path segments), final when the run returns, restarted at zero by each run, counting
+                  work that was done and not work a limit refused, and charging a font once, to the run that loads it
+                  into the cache.
+                justification: |
+                  A caller that bounds a render across several interpreters needs the true consumption of each run
+                  instead of an estimate made by decoding and parsing the content a second time.
+                tests:
+                  - PdfRunStatistics_KnownDocument_EqualsTheWorkDone
+                  - PdfInterpreterBudget_FontBytes_ChargedOnceAcrossRunsAndInterpreters

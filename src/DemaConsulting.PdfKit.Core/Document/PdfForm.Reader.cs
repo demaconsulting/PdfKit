@@ -290,8 +290,8 @@ public sealed partial class PdfForm
         // The type decides how the value reads
         var rawType = Resolve(attributes.Type) as PdfName;
         var flags = Resolve(attributes.Flags) is PdfInteger { Value: >= int.MinValue and <= uint.MaxValue } flagValue
-            ? (PdfFormFieldFlag)unchecked((uint)flagValue.Value)
-            : PdfFormFieldFlag.None;
+            ? (PdfFormFieldFlags)unchecked((uint)flagValue.Value)
+            : PdfFormFieldFlags.None;
         var type = Classify(rawType?.Value, flags);
         var value = Resolve(attributes.Value);
         var options = type is PdfFormFieldType.ComboBox or PdfFormFieldType.ListBox or PdfFormFieldType.CheckBox or PdfFormFieldType.RadioButton
@@ -407,13 +407,13 @@ public sealed partial class PdfForm
     /// <param name="type">The type name, or null.</param>
     /// <param name="flags">The flags.</param>
     /// <returns>The kind of field.</returns>
-    private static PdfFormFieldType Classify(string? type, PdfFormFieldFlag flags) => type switch
+    private static PdfFormFieldType Classify(string? type, PdfFormFieldFlags flags) => type switch
     {
-        "Btn" when flags.HasFlag(PdfFormFieldFlag.PushButton) => PdfFormFieldType.PushButton,
-        "Btn" when flags.HasFlag(PdfFormFieldFlag.Radio) => PdfFormFieldType.RadioButton,
+        "Btn" when flags.HasFlag(PdfFormFieldFlags.PushButton) => PdfFormFieldType.PushButton,
+        "Btn" when flags.HasFlag(PdfFormFieldFlags.Radio) => PdfFormFieldType.RadioButton,
         "Btn" => PdfFormFieldType.CheckBox,
         "Tx" => PdfFormFieldType.Text,
-        "Ch" when flags.HasFlag(PdfFormFieldFlag.Combo) => PdfFormFieldType.ComboBox,
+        "Ch" when flags.HasFlag(PdfFormFieldFlags.Combo) => PdfFormFieldType.ComboBox,
         "Ch" => PdfFormFieldType.ListBox,
         "Sig" => PdfFormFieldType.Signature,
         _ => PdfFormFieldType.Unknown,

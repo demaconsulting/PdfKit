@@ -25,6 +25,7 @@ System tests reside in the `DemaConsulting.PdfKit.Signing.Tests` project and are
 - `PdfKitSigningTests.Verification.cs`: tampering, later changes, trust, encrypted and pyHanko-signed documents, and
   hostile signatures
 - `PdfKitSigningTests.Timestamps.cs`: signature timestamps and document timestamps
+- `PdfKitSigningTests.PublicSurface.cs`: the public types are all in the one signing namespace
 
 The shared test support (`TestCertificates`, `TestTimestampAuthority`, `AsyncTestSigner`, `SigningTestDocuments`, and
 `Fixtures`) resides in `TestSupport/`. Unit tests of each unit reside in `{UnitName}Tests.cs` of the same project.
@@ -195,6 +196,11 @@ wrong imprint is refused when signing, and a document timestamp over changed byt
 tested by `PdfKitSigning_Sign_SignatureTimestamp_EmbedsValidToken`,
 `PdfKitSigning_AddDocumentTimestamp_ValidDocTimeStamp`, and
 `PdfKitSigning_Verify_TimestampWrongImprint_ReportsInvalidTimestamp`.
+
+### Public Namespace: Every Public Type Is in the Signing Namespace
+
+A scan of the exported types of the assembly finds no public type outside `DemaConsulting.PdfKit.Signing`. This scenario
+is tested by `PdfKitSigning_PublicNamespaces_AllPublicTypes_InTheSigningNamespace`.
 
 ### Platform Support
 

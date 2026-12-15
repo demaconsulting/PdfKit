@@ -1,0 +1,109 @@
+---
+# ImageFileExporter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ImageFileExporter unit of the Extraction subsystem: making a complete JPEG, JPEG 2000,
+#   PNG, or TIFF file from an embedded image whose compressed data needs no decoding, and refusing everything else
+#   with a stable reason code
+# - PdfKit embeds images; it does not decode pixels: the compressed data of the stream is written into the file
+#   unchanged
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Extraction Subsystem Requirements
+        sections:
+          - title: ImageFileExporter Unit Requirements
+            requirements:
+              - id: PdfKitCore-ImageFileExporter-Png
+                title: >-
+                  The ImageFileExporter unit shall export a FlateDecode image with a /Predictor of 10 to 15 as a PNG
+                  file whose IDAT data is the stream data unchanged, for DeviceGray at 1, 2, 4, 8, and 16 bits,
+                  DeviceRGB at 8 and 16 bits, an Indexed space over an 8-bit DeviceGray or DeviceRGB base at 1, 2, 4,
+                  and 8 bits (the palette as PLTE, a gray palette written as RGB, extended with black to 2^depth
+                  entries), and an ICCBased space with one or three components (the decoded profile compressed again
+                  as iCCP), when /Colors, /BitsPerComponent, and /Columns match the image and /Decode is the default.
+                justification: |
+                  Such a stream already holds the IDAT payload of a PNG, so the export is byte-faithful, needs no
+                  pixel decoder, and has no size ceiling.
+                tests:
+                  - ImageFileExporter_TryExportFile_PredictedFlate_PngWithUnchangedImageData
+                  - ImageFileExporter_TryExportFile_LargeStream_SplitIntoImageDataChunks
+                  - ImageFileExporter_TryExportFile_IndexedPalette_PlteExtendedAndGrayBasePadded
+                  - ImageFileExporter_TryExportFile_IccBased_ProfileChunk
+                  - ImageFileExporter_TryExportFile_InlineImage_Exported
+
+              - id: PdfKitCore-ImageFileExporter-Transparency
+                title: >-
+                  The ImageFileExporter unit shall export a color key mask of a PNG-exportable image as a tRNS chunk
+                  (a gray or RGB key with equal minimum and maximum per component, or the index range of an indexed
+                  image), and refuse with export.mask a key range of several values.
+                justification: |
+                  A color key is the only transparency a PNG can express without examining pixels.
+                tests:
+                  - ImageFileExporter_TryExportFile_ColorKeyMask_TransparencyChunk
+                  - ImageFileExporter_TryExportFile_NeedsDecodeOrLosesInformation_ReasonCode
+
+              - id: PdfKitCore-ImageFileExporter-Jpeg
+                title: >-
+                  The ImageFileExporter unit shall export a DCTDecode image as the stream bytes (a JPEG file), when its
+                  color space is a device or ICC-based space with the JPEG's component count, its /Decode array is the
+                  default or the inversion of a four-component JPEG that has an Adobe APP14 marker, and a
+                  /ColorTransform parameter agrees with what the JPEG data implies.
+                justification: |
+                  The file carries the same Adobe marker as the stream, so every viewer applies the same inversion;
+                  any other decode array or color transform would change the picture in the file.
+                tests:
+                  - ImageFileExporter_TryExportFile_Jpeg_StreamUnchanged
+                  - ImageFileExporter_TryExportFile_JpegDecodeArray_OnlyAdobeInversionAccepted
+                  - ImageFileExporter_TryExportFile_JpegMismatches_Refused
+
+              - id: PdfKitCore-ImageFileExporter-Jpeg2000
+                title: >-
+                  The ImageFileExporter unit shall export a JPXDecode image as the stream bytes, as a .jp2 file when
+                  the data starts with the JP2 signature box and as a .j2k codestream when it starts with the SOC and
+                  SIZ markers, keeping the alpha channel of the data (/SMaskInData), and refuse any other data.
+                justification: |
+                  JPEG 2000 data is already a complete file; the caller decides whether the format is useful.
+                tests:
+                  - ImageFileExporter_TryExportFile_Jpeg2000_StreamUnchanged
+
+              - id: PdfKitCore-ImageFileExporter-Tiff
+                title: >-
+                  The ImageFileExporter unit shall export a CCITTFaxDecode image as a baseline TIFF file with one strip
+                  holding the stream unchanged, with the compression, T4Options, and photometric interpretation of the
+                  mapping table, the width from /Columns (equal to /Width), the length from /Height or /Rows, and the
+                  resolution from the displayed size of the image when it is drawn (72 pixels per inch otherwise), and
+                  refuse an unknown length, a size mismatch, Group 4 data with byte-aligned rows, Group 3 data without
+                  end-of-line codes, and a color space other than DeviceGray.
+                justification: |
+                  A single strip is a plain wrapper of the stream; the refused variants cannot be described by a TIFF
+                  or would be misread.
+                tests:
+                  - ImageFileExporter_TryExportFile_Ccitt_TiffWithUnchangedStrip
+                  - ImageFileExporter_TryExportFile_CcittDefaults_LengthFromRowsAndDefaultResolution
+                  - ImageFileExporter_TryExportFile_CcittThatTiffCannotDescribe_ReasonCode
+
+              - id: PdfKitCore-ImageFileExporter-FilterChain
+                title: >-
+                  The ImageFileExporter unit shall remove ASCIIHexDecode and ASCII85Decode filters that precede the one
+                  image or Flate filter before exporting, and refuse any other filter chain with export.filter-chain.
+                justification: |
+                  Removing an ASCII encoding is not pixel processing, so such images are exported like plain ones.
+                tests:
+                  - ImageFileExporter_TryExportFile_AsciiFilters_RemovedBeforeExport
+                  - ImageFileExporter_TryExportFile_NeedsDecodeOrLosesInformation_ReasonCode
+
+              - id: PdfKitCore-ImageFileExporter-Refusals
+                title: >-
+                  The ImageFileExporter unit shall refuse with a stable export.* code, and never throw for malformed
+                  data, an image that needs decoding (unfiltered data, Flate without a PNG predictor, LZW, run length,
+                  and JBIG2), a stencil mask, a soft mask or /SMaskInData (except for JPEG 2000), an explicit mask or a
+                  color key mask the file cannot carry, a non-default /Decode array, an unsupported color space or bit
+                  depth, mismatching decode parameters, and malformed data.
+                justification: |
+                  The caller falls back to a decoder when no file can be made, and chooses by code, never by message.
+                tests:
+                  - ImageFileExporter_TryExportFile_NeedsDecodeOrLosesInformation_ReasonCode
+                  - ImageFileExporter_TryExportFile_IccBasedMismatches_Refused
+                  - ImageFileExporter_TryExportFile_NotZlibData_InvalidData

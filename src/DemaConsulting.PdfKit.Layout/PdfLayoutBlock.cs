@@ -47,7 +47,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
 
         // Hidden letters: all letters are counted, the explicit spaces do not decide whether the block is visible
         HiddenLetterCount = Glyphs.Count(glyph => glyph.IsHidden);
-        HiddenReasons = Glyphs.Aggregate(PdfHiddenReason.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
+        HiddenReasons = Glyphs.Aggregate(PdfHiddenReasons.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
         var measured = Glyphs.Where(glyph => !glyph.IsWhitespace).ToList();
         IsEntirelyHidden = HiddenLetterCount > 0 && (measured.Count == 0 || measured.All(glyph => glyph.IsHidden));
 
@@ -81,9 +81,9 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
 
     /// <summary>
     ///     Gets the union of the reasons the block's letters are hidden (see <see cref="PdfLetter.HiddenReasons"/>);
-    ///     <see cref="PdfHiddenReason.None"/> when every letter is visible.
+    ///     <see cref="PdfHiddenReasons.None"/> when every letter is visible.
     /// </summary>
-    public PdfHiddenReason HiddenReasons { get; }
+    public PdfHiddenReasons HiddenReasons { get; }
 
     /// <summary>
     ///     Gets a value indicating whether the block has at least one letter that a reader cannot see.
@@ -95,7 +95,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///     ignored): a reader sees nothing of it.
     /// </summary>
     /// <remarks>
-    ///     With <see cref="PdfLayoutOptions.HiddenText"/> set to <see cref="PdfHiddenTextHandling.Mark"/>, hidden and
+    ///     With <see cref="PdfTextExtractionOptions.HiddenText"/> set to <see cref="PdfHiddenTextHandling.Mark"/>, hidden and
     ///     visible words on one baseline can still share a block; compare <see cref="IsHidden"/> and this value, or
     ///     look at <see cref="PdfLayoutWord.IsHidden"/> of the block's words.
     /// </remarks>
@@ -131,7 +131,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///     <para>
     ///         The two parts of a broken paragraph are two blocks (the text of a block is the text of one column or page
     ///         part). Layout links them, in reading order, when
-    ///         <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/> or the other analysis methods find
+    ///         <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/> or the other analysis methods find
     ///         them: <see cref="PreviousPart"/> and <see cref="NextPart"/> reach the partner (its page is
     ///         <see cref="PdfLayoutItem.PageIndex"/>), and <see cref="ContinuesFromPrevious"/> and
     ///         <see cref="ContinuesOnNext"/> say whether there is one. A paragraph that is broken twice is three
@@ -260,7 +260,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///         Then, as <see cref="PdfBlockTextOptions.ExpandLigatures"/> and
     ///         <see cref="PdfBlockTextOptions.UnicodeNormalization"/> say (both off by default), the ligature characters
     ///         are expanded and the whole text is normalized. The text of an <c>/ActualText</c> span is in the lines as
-    ///         <see cref="PdfWordOptions.ApplyActualText"/> (and <see cref="PdfTextExtractionOptions.ApplyActualText"/>)
+    ///         <see cref="PdfTextExtractionOptions.ApplyActualText"/>
     ///         decide, before this method sees it.
     ///     </para>
     /// </remarks>

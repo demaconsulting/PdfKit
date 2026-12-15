@@ -57,7 +57,7 @@ namespace DemaConsulting.PdfKit;
 ///
 ///     using var document = PdfDocument.Create();
 ///     var structure = document.StructureBuilder;
-///     structure.Language = "en-US";
+///     document.Language = "en-US";
 ///     structure.EnablePdfUa("Inventory report");   // title in the information and the XMP metadata, PDF/UA-1 identification
 ///
 ///     // PDF/UA needs embedded fonts (the standard fonts are not embedded)
@@ -96,7 +96,7 @@ namespace DemaConsulting.PdfKit;
 ///     }
 ///
 ///     var area = new PdfRectangle(linkX, 746, linkX + font.MeasureWidth(linkText, 11), 760);
-///     link.AddAnnotation(page1, page1.AddLinkAnnotation(area, "https://example.com/prices", contents: "Price list"));
+///     link.AddAnnotation(page1, page1.AddLinkAnnotation(area, new Uri("https://example.com/prices"), contents: "Price list"));
 ///     link.End();
 ///     paragraph.End();
 ///
@@ -114,7 +114,7 @@ namespace DemaConsulting.PdfKit;
 ///             var cell = structure.BeginElement(isHeader ? PdfStandardStructureType.TH : PdfStandardStructureType.TD, row);
 ///             if (isHeader)
 ///             {
-///                 cell.SetTableScope(PdfStructureTableScope.Column);
+///                 cell.TableScope = PdfStructureTableScope.Column;
 ///             }
 ///
 ///             using (content.Tag(cell))
@@ -370,27 +370,6 @@ public sealed partial class PdfStructureBuilder
     public IReadOnlyList<PdfUaIssue> UntaggedContentIssues => _untagged;
 
     /// <summary>
-    ///     Gets or sets the natural language of the document (the catalog's <c>/Lang</c>), for example <c>en-US</c>;
-    ///     <see langword="null"/> removes it.
-    /// </summary>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public string? Language
-    {
-        get => _document.Resolve(_document.Catalog.Get("Lang")) is PdfString text ? text.ToText() : null;
-        set
-        {
-            if (value is null)
-            {
-                _document.Catalog.Remove("Lang");
-            }
-            else
-            {
-                _document.Catalog["Lang"] = PdfString.FromText(value);
-            }
-        }
-    }
-
-    /// <summary>
     ///     Gets or sets a value indicating whether saving asks readers to show the document title instead of the file
     ///     name (<c>/ViewerPreferences</c> <c>/DisplayDocTitle true</c>); the default is <see langword="true"/>.
     /// </summary>
@@ -622,7 +601,7 @@ public sealed partial class PdfStructureBuilder
 
             if (_document.GetObject(reference.Id) is PdfStream stream)
             {
-                stream.Dictionary[PdfName.StructParents] = new PdfInteger(owner.Key);
+                stream.Dictionary[PdfNames.StructParents] = new PdfInteger(owner.Key);
             }
         }
     }
@@ -759,7 +738,7 @@ public sealed partial class PdfStructureBuilder
                 var entry = bookkeeper.GetOrAdd(form, form);
                 var mcid = entry.Elements.Count;
                 entry.Elements.Add(element.Reference);
-                var reference = new PdfDictionary { [PdfName.Type] = new PdfName("MCR"), ["MCID"] = new PdfInteger(mcid) };
+                var reference = new PdfDictionary { [PdfNames.Type] = new PdfName("MCR"), ["MCID"] = new PdfInteger(mcid) };
                 entry.PendingReferences.Add(reference);
                 element.AddKid(reference);
                 return mcid;
@@ -848,13 +827,13 @@ public sealed partial class PdfStructureBuilder
         if (old is not null)
         {
             _ids.Remove(old);
-            element.Dictionary.Remove(PdfName.ID);
+            element.Dictionary.Remove(PdfNames.ID);
         }
 
         if (value is not null)
         {
             _ids[value] = element;
-            element.Dictionary[PdfName.ID] = PdfString.FromText(value);
+            element.Dictionary[PdfNames.ID] = PdfString.FromText(value);
         }
     }
 
@@ -906,7 +885,7 @@ public sealed partial class PdfStructureBuilder
             throw new ArgumentException("The annotation is not in the page's /Annots array.", nameof(annotation));
         }
 
-        if (dictionary.ContainsKey(PdfName.StructParent))
+        if (dictionary.ContainsKey(PdfNames.StructParent))
         {
             throw new InvalidOperationException("The annotation already belongs to the structure tree.");
         }
@@ -916,10 +895,10 @@ public sealed partial class PdfStructureBuilder
             throw new InvalidOperationException($"The {element.Type} element has ended and cannot get more kids.");
         }
 
-        dictionary[PdfName.StructParent] = new PdfInteger(bookkeeper.AddAnnotation(element.Reference));
+        dictionary[PdfNames.StructParent] = new PdfInteger(bookkeeper.AddAnnotation(element.Reference));
         element.AddKid(new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("OBJR"),
+            [PdfNames.Type] = new PdfName("OBJR"),
             [PageKey] = new PdfReference(pageId),
             ["Obj"] = annotation,
         });
@@ -949,11 +928,11 @@ public sealed partial class PdfStructureBuilder
         EnsureRoot();
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("StructElem"),
+            [PdfNames.Type] = new PdfName("StructElem"),
             ["S"] = typeName,
         };
         var reference = _add(dictionary);
-        dictionary[PdfName.P] = parent is null ? _rootReference! : parent.Reference;
+        dictionary[PdfNames.P] = parent is null ? _rootReference! : parent.Reference;
         var element = new PdfStructureElementBuilder(this, parent, typeName, role, dictionary, reference);
         if (parent is null)
         {
@@ -1012,13 +991,13 @@ public sealed partial class PdfStructureBuilder
         if (entry is null)
         {
             // A page that has structure from earlier cannot be numbered further without reading its content
-            if (page.Dictionary.ContainsKey(PdfName.StructParents))
+            if (page.Dictionary.ContainsKey(PdfNames.StructParents))
             {
                 throw new InvalidOperationException("The page already has structure (/StructParents) that this builder did not write; more tagged content cannot be added to it.");
             }
 
             entry = bookkeeper.GetOrAdd(page.Dictionary, page);
-            page.Dictionary[PdfName.StructParents] = new PdfInteger(entry.Key);
+            page.Dictionary[PdfNames.StructParents] = new PdfInteger(entry.Key);
         }
 
         var mcid = entry.Elements.Count;
@@ -1035,7 +1014,7 @@ public sealed partial class PdfStructureBuilder
         {
             element.AddKid(new PdfDictionary
             {
-                [PdfName.Type] = new PdfName("MCR"),
+                [PdfNames.Type] = new PdfName("MCR"),
                 [PageKey] = new PdfReference(pageId),
                 ["MCID"] = new PdfInteger(mcid),
             });
@@ -1085,7 +1064,7 @@ public sealed partial class PdfStructureBuilder
         else
         {
             _rootKids = [];
-            _root = new PdfDictionary { [PdfName.Type] = new PdfName("StructTreeRoot"), [KidsKey] = _rootKids };
+            _root = new PdfDictionary { [PdfNames.Type] = new PdfName("StructTreeRoot"), [KidsKey] = _rootKids };
             _rootReference = _add(_root);
             catalog[StructTreeRootKey] = _rootReference;
         }

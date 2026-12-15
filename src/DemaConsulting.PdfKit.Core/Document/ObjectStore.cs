@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The store is the document's engine. <see cref="Open(ReadOnlyMemory{byte}, string?)"/> reads the cross-reference data with
+///         The store is the document's engine. <see cref="PdfDocument.Open(ReadOnlyMemory{byte}, string?, PdfOpenOptions?)"/> reads the cross-reference data with
 ///         <see cref="CrossReferenceReader"/>, or rebuilds it with <see cref="CrossReferenceRepair"/> when it is
 ///         missing or damaged or does not lead to a catalog dictionary; it then authenticates the password with
 ///         <see cref="StandardSecurityHandler"/> when the trailer names an encryption dictionary.
@@ -676,7 +676,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
         ReadOnlyMemory<byte> data,
         CrossReferenceTable table)
     {
-        if (!table.Trailer.ContainsKey(PdfName.Encrypt) || !HasWrongOffset(data, table))
+        if (!table.Trailer.ContainsKey(PdfNames.Encrypt) || !HasWrongOffset(data, table))
         {
             return (null, false);
         }
@@ -692,10 +692,10 @@ internal sealed class ObjectStore : IPdfObjectResolver
             return (null, false);
         }
 
-        return scan.Trailer.Get(PdfName.Root) is PdfReference scanRoot &&
-               table.Trailer.Get(PdfName.Root) is PdfReference root &&
+        return scan.Trailer.Get(PdfNames.Root) is PdfReference scanRoot &&
+               table.Trailer.Get(PdfNames.Root) is PdfReference root &&
                scanRoot.Id == root.Id
-            ? (scan, !CrossReferenceRepair.SameEncrypt(table.Trailer.Get(PdfName.Encrypt), scan.Trailer.Get(PdfName.Encrypt)))
+            ? (scan, !CrossReferenceRepair.SameEncrypt(table.Trailer.Get(PdfNames.Encrypt), scan.Trailer.Get(PdfNames.Encrypt)))
             : (null, false);
     }
 
@@ -802,7 +802,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the catalog cannot be decoded or decrypted.</exception>
     private bool TryFindCatalog()
     {
-        if (Resolve(Trailer.Get(PdfName.Root)) is not PdfDictionary catalog)
+        if (Resolve(Trailer.Get(PdfNames.Root)) is not PdfDictionary catalog)
         {
             return false;
         }
@@ -1324,7 +1324,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
                     $"Object stream {id} is not decoded: the document has reached the library's resource limit of " +
                     $"{Limit} bytes of object stream decoding.")
                 {
-                    Code = PdfErrorCodes.LimitExceeded,
+                    Code = PdfErrorCodes.LimitDecodedSize,
                 };
             }
         }

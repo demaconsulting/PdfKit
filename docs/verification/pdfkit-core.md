@@ -104,6 +104,12 @@ are:
   structure is what the reader returns. Incremental updates are applied to a saved tagged document and compared with
   its original bytes. Expected values are the elements, types, attributes, identifiers, text, artifacts, and keys
   written. The tests reside in `PdfKitCoreTests.StructureWriting.cs`; no hand-written files are needed.
+- **Architecture**: the source files of the library (read as text, with no compiler) and the compiled assembly
+  (read by reflection). The layering test compares the dependencies between the source folders with the layers and the
+  accepted upward dependencies and cycles listed in the test; a checker test runs the same scan on a few generated
+  source files with a known back edge and a known cycle; the namespace and experimental tests read the public types and
+  the attributes of the assembly. The tests reside in `PdfKitCoreTests.Architecture.cs`, with the scan in the
+  `FolderDependencyGraph` test helper.
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
 
@@ -658,6 +664,32 @@ alpha.
 Creates images from 2 × 2 Gray8, Rgb24, opaque Rgba32, and translucent Rgba32 buffers, and from a Gray8 buffer with
 a translucent separate alpha buffer and an Rgb24 buffer with an opaque one, and asserts 8 bits per component,
 DeviceGray or DeviceRGB, and alpha for the translucent buffers only.
+
+### JPEG 2000 Images: JP2 Files and Codestreams
+
+**Test**: `PdfKitCore_Jpeg2000Images_Jp2AndCodestream_ReportHeaderAndAlpha`
+
+Creates images from a gray JP2 file, an RGB JP2 file with a declared alpha channel read from a stream, and a 10-bit CMYK
+codestream, and asserts their sizes, depths, DeviceGray, DeviceRGB, and DeviceCMYK color spaces, and alpha for the
+second only; a two-component codestream throws `PdfUnsupportedFeatureException` with `image.jpeg2000-unsupported`.
+
+### TIFF Images: CCITT Group 3 and Group 4
+
+**Test**: `PdfKitCore_TiffImages_CcittGroup3And4_EmbedStripsWithDecodeParameters`
+
+Creates images from a big-endian Group 4 TIFF file and a Group 3 file with fill bits, draws them, saves and reopens the
+document, and asserts bilevel DeviceGray images over the unchanged strips with the `CCITTFaxDecode` filter and the
+decode parameters of the tags (`/K -1` and `/Columns`; `/EncodedByteAlign true`); a PackBits TIFF throws
+`PdfUnsupportedFeatureException` with `image.tiff-unsupported`.
+
+### Export Images: Files With Unchanged Data
+
+**Test**: `PdfKitCore_ExportImages_EmbeddedImages_FilesWithUnchangedData`
+
+Builds a document with a PNG, a JPEG, a JPEG 2000 file, a CCITT TIFF file, and a pixel image, saves and reopens it, and
+exports every image: the first four become `.png`, `.jpg`, `.jp2`, and `.tif` files whose compressed data (the `IDAT`
+payload, the JPEG and JP2 file, and the TIFF strip) is identical to the original's, and the pixel image is refused with
+`export.needs-decode`.
 
 ### Invalid Images: Corrupt or Unsupported Data
 
@@ -1394,3 +1426,48 @@ Builds a document with a tagged figure without a description, a table cell direc
 text, with no language, title, or PDF/UA identification. Saves, reopens, and runs the checker. Asserts it reports
 untagged content, a missing alternate description, the table structure problem, the missing language, title, and
 identification, and does not report the document as not tagged.
+
+### Internal Layering: Source Folders Depend on Lower Layers Only
+
+**Test**: `PdfKitCore_Architecture_SourceFolders_DependOnLowerLayersOnly`
+
+Reads the source files of the library, finds which source folder names a type of which other folder, and compares the
+result with the layers (the foundation first, then the readers and writers, then the document, content, and
+interpretation folders, then the extraction and structure folders). Asserts that every folder has a layer, that the only
+dependencies on a higher layer are the five accepted ones, that none of them has become unused, and that the only
+folders that depend on each other are the two accepted groups.
+
+### Internal Layering: The Check Finds a Back Edge and a Cycle
+
+**Test**: `PdfKitCore_Architecture_Checker_ReportsBackEdgeAndCycle`
+
+Writes a few source files with a known dependency on a higher layer and a known cycle between two folders of one layer,
+with the names of other types only in comments, strings, and a nested type. Asserts that the scan reports the back edge
+and the cycle, and no dependency for the other names, so that the layering test cannot pass by finding nothing.
+
+### Flat Public Namespaces: Folder Namespaces Hold Only Internal Types
+
+**Test**: `PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes`
+
+Lists the public types of the assembly. Asserts that each is in the root namespace or in the object model namespace
+(and that the object model namespace has some), so the namespaces of the source folders hold only internal types.
+
+### Experimental Low-Level Access: The Seams Carry the Diagnostic
+
+**Test**: `PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId`
+
+Reads the attributes of the byte range, revision, and save result types, of the catalog, trailer, `GetObject`,
+`SetObject`, and `AddObject` members of the document, of `PdfSaveOptions.TrackedObjects`, and of
+`PdfContentOperation.Serialize`. Asserts that each carries the experimental attribute with the diagnostic `PDFKIT0001`.
+
+### Optional Features: Absent Models Are Never Null
+
+**Tests**: `PdfDocument_OptionalFeatures_Absent_NeverNullWithIsPresentFalse`, `PdfForm_NoAcroForm_FormIsNotPresent`,
+and `PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull` (unit tests of the document, form, and optional
+content units that verify this system requirement)
+
+Reads the form, page labels, and optional content of a created document and of documents whose catalogs have no entry
+or an entry of the wrong type, and of documents that have a form and page labels. Asserts that none is null, that
+`IsPresent` is false for the absent ones and true for the present ones, that the absent ones have no fields, ranges,
+groups, or issues, that an absent optional content shows everything, and that the encryption and XMP information of a
+document stay null when absent.

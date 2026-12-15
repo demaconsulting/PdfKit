@@ -13,13 +13,13 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         A tagged document describes its logical content (headings, paragraphs, lists, tables, figures, links) as a
 ///         tree of structure elements whose leaves refer to marked-content sequences of the pages and to annotations.
-///         <see cref="Read(PdfDocument, PdfStructureReadOptions)"/> reads that tree into a snapshot (its elements never change; only <see cref="Issues"/> can
+///         <see cref="Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/> reads that tree into a snapshot (its elements never change; only <see cref="Issues"/> can
 ///         grow, by the one issue a node limit cut of the parent tree gives when a reverse lookup first reads it):
 ///         <see cref="Children"/> are the root's
 ///         elements, each <see cref="PdfStructureElement"/> lists its kids in logical order, and
 ///         <see cref="EnumerateElements"/> walks them all. To get the text and images of the elements, link the tree
-///         to a page's extracted content with <see cref="PdfStructureContent.Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)"/>,
-///         or read the whole logical reading order with <see cref="PdfLogicalStructure.Read(PdfDocument, PdfLogicalReadingOptions)"/>.
+///         to a page's extracted content with <see cref="PdfStructureContent.Link(PdfStructureTree, PdfPage, PdfStructureContentOptions, CancellationToken)"/>,
+///         or read the whole logical reading order with <see cref="PdfLogicalStructure.Read(PdfDocument, PdfLogicalReadingOptions, CancellationToken)"/>.
 ///     </para>
 ///     <para>
 ///         <b>Reverse lookups.</b> The <c>FindElement</c> methods go from content to its element through the parent
@@ -149,7 +149,7 @@ public sealed class PdfStructureTree
     ///     Gets a value indicating whether the document claims to be tagged: it has a structure tree and its mark
     ///     information says <c>/Marked true</c>.
     /// </summary>
-    public bool IsTagged => IsPresent && MarkInfo.Marked;
+    public bool IsTagged => IsPresent && MarkInfo.IsMarked;
 
     /// <summary>
     ///     Gets the structure tree root dictionary, or null when the document has no structure tree.
@@ -193,10 +193,13 @@ public sealed class PdfStructureTree
     public bool IsTruncated { get; }
 
     /// <summary>
-    ///     Gets the defects found while reading, at most 1,024 (later ones are dropped). A node limit cut of the parent
-    ///     tree is added when a reverse lookup first reads it.
+    ///     Gets the defects found while reading, at most 1,024 (later ones are dropped). Each is a
+    ///     <see cref="PdfIssue"/> of kind <see cref="PdfIssueKind.StructureDefect"/> (the finer reason is its
+    ///     <see cref="PdfIssue.Code"/>, one of the <c>PdfErrorCodes.Structure*</c> constants, and the context entry
+    ///     <c>source</c>) or, for a depth or node limit, of kind <see cref="PdfIssueKind.LimitReached"/> that names the
+    ///     option. A node limit cut of the parent tree is added when a reverse lookup first reads it.
     /// </summary>
-    public IReadOnlyList<PdfStructureIssue> Issues { get; }
+    public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
     ///     Gets a value indicating whether the tree looks worth using for the document's logical structure.
@@ -209,7 +212,7 @@ public sealed class PdfStructureTree
     ///     <see cref="PdfStructureContent.Coverage"/> and <see cref="PdfLogicalPage.IsUsable"/>; a caller falls back to
     ///     layout analysis for the pages where it does not.
     /// </remarks>
-    public bool IsUsable => IsPresent && !MarkInfo.Suspects && ElementCount > 0 && ContentReferenceCount > 0 && !IsTruncated;
+    public bool IsUsable => IsPresent && !MarkInfo.HasSuspects && ElementCount > 0 && ContentReferenceCount > 0 && !IsTruncated;
 
     /// <summary>
     ///     Gets the options the tree was read with.
@@ -219,30 +222,11 @@ public sealed class PdfStructureTree
     /// <summary>
     ///     Reads the structure tree of a document.
     /// </summary>
-    /// <param name="document">The document; must not be null.</param>
-    /// <param name="options">The limits of the read, or null for <see cref="PdfStructureReadOptions.Default"/>.</param>
-    /// <returns>
-    ///     The tree; for a document without a structure tree, an empty tree with <see cref="IsPresent"/> false (its
-    ///     mark information is still read).
-    /// </returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfStructureReadOptions.MaxDepth"/> or <see cref="PdfStructureReadOptions.MaxNodes"/>
-    ///     is less than 1.
-    /// </exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    public static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null) =>
-        Read(document, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Reads the structure tree of a document, honoring a cancellation token.
-    /// </summary>
     /// <remarks>
     ///     A huge or hostile tree can keep the walk busy within <see cref="PdfStructureReadOptions.MaxNodes"/>; a
     ///     caller that must stay responsive passes a token. It is polled before the walk and every 256 nodes. Cancellation
     ///     throws <see cref="OperationCanceledException"/> and returns no partial tree (never an issue, never
-    ///     swallowed). Everything else is as in <see cref="Read(PdfDocument, PdfStructureReadOptions)"/>.
+    ///     swallowed).
     /// </remarks>
     /// <param name="document">The document; must not be null.</param>
     /// <param name="options">The limits of the read, or null for <see cref="PdfStructureReadOptions.Default"/>.</param>
@@ -252,21 +236,13 @@ public sealed class PdfStructureTree
     ///     mark information is still read).
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfStructureReadOptions.MaxDepth"/> or <see cref="PdfStructureReadOptions.MaxNodes"/>
-    ///     is less than 1.
-    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options, CancellationToken cancellationToken)
+    public static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         options ??= PdfStructureReadOptions.Default;
-        if (options.MaxDepth < 1 || options.MaxNodes < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The structure depth and node limits must be at least 1.");
-        }
 
         // A token that is already cancelled ends the read before the document is touched
         cancellationToken.ThrowIfCancellationRequested();
@@ -437,7 +413,7 @@ public sealed class PdfStructureTree
     public PdfStructureElement? FindElement(PdfAnnotation annotation)
     {
         ArgumentNullException.ThrowIfNull(annotation);
-        return ParentTreeEntry(annotation.Dictionary, PdfName.StructParent) is PdfDictionary element ? ElementOf(element) : null;
+        return ParentTreeEntry(annotation.Dictionary, PdfNames.StructParent) is PdfDictionary element ? ElementOf(element) : null;
     }
 
     /// <summary>
@@ -521,7 +497,7 @@ public sealed class PdfStructureTree
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     private PdfStructureElement? FindInParentArray(PdfDictionary dictionary, int mcid)
     {
-        if (mcid < 0 || ParentTreeEntry(dictionary, PdfName.StructParents) is not PdfArray elements || mcid >= elements.Count)
+        if (mcid < 0 || ParentTreeEntry(dictionary, PdfNames.StructParents) is not PdfArray elements || mcid >= elements.Count)
         {
             return null;
         }
@@ -550,7 +526,7 @@ public sealed class PdfStructureTree
             if (truncated)
             {
                 _reader?.Report(
-                    PdfStructureIssueKind.NodeLimitReached,
+                    StructureIssueKind.NodeLimitReached,
                     null,
                     $"The parent tree has more than {_options.MaxNodes} entries (kid entries and pairs); the rest is not read, so reverse lookups beyond it find nothing.");
             }

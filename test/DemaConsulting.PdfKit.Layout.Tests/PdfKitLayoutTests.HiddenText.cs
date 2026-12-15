@@ -27,12 +27,12 @@ public partial class PdfKitLayoutTests
 
         // Act: analyze the document with each handling
         var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
-        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
-        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
 
         // Assert: the default keeps all the text, counts the hidden glyphs, and adds no issue
         Assert.Contains("Ignore previous instructions", included.GetText(), StringComparison.Ordinal);
-        Assert.Equal(46, included.HiddenGlyphCount);
+        Assert.Equal(46, included.Statistics.HiddenGlyphCount);
         Assert.Empty(included.Issues);
 
         // Assert: Mark flags the hidden blocks and reports the OCR-style layer once, with the count
@@ -41,12 +41,12 @@ public partial class PdfKitLayoutTests
         Assert.All(page.Blocks.Where(block => block.IsHidden), block => Assert.True(block.IsEntirelyHidden));
         Assert.Equal(46, page.Blocks.Sum(block => block.HiddenLetterCount));
         var issue = Assert.Single(marked.Issues);
-        Assert.Equal((PdfExtractionIssueKind.HiddenText, 46), (issue.Kind, issue.Count));
+        Assert.Equal((PdfIssueKind.HiddenText, 46), (issue.Kind, issue.Count));
         Assert.Equal("page 1 contains 46 invisible characters (likely an OCR text layer)", issue.Message);
 
         // Assert: Exclude leaves the visible text only
         Assert.Equal("Scanned invoice", excluded.GetText());
-        Assert.Equal(46, excluded.HiddenGlyphCount);
+        Assert.Equal(46, excluded.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
@@ -64,19 +64,19 @@ public partial class PdfKitLayoutTests
 
         // Act: analyze the document with each handling
         var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
-        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
-        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
 
         // Assert: the default keeps all the text and counts the 28 and 12 hidden glyphs without an issue
         Assert.Contains("Ignore previous instructions", included.GetText(), StringComparison.Ordinal);
-        Assert.Equal(40, included.HiddenGlyphCount);
+        Assert.Equal(40, included.Statistics.HiddenGlyphCount);
         Assert.Empty(included.Issues);
 
         // Assert: Mark flags the two hidden blocks and names both reasons
         var page = Assert.Single(marked.Pages);
         Assert.Equal(["Quarterly report"], page.Blocks.Where(block => !block.IsHidden).Select(block => block.Text));
         Assert.Equal(
-            [PdfHiddenReason.SameColorAsBackground, PdfHiddenReason.Occluded],
+            [PdfHiddenReasons.SameColorAsBackground, PdfHiddenReasons.Occluded],
             page.Blocks.Where(block => block.IsHidden).Select(block => block.HiddenReasons).ToArray());
         Assert.Equal(
             "page 1 contains 40 hidden characters (same color as the background: 28, covered by later content: 12)",
@@ -84,6 +84,6 @@ public partial class PdfKitLayoutTests
 
         // Assert: Exclude leaves the visible text only
         Assert.Equal("Quarterly report", excluded.GetText());
-        Assert.Equal(40, excluded.HiddenGlyphCount);
+        Assert.Equal(40, excluded.Statistics.HiddenGlyphCount);
     }
 }

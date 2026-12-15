@@ -341,7 +341,7 @@ internal sealed class PaintTracker
     /// <param name="e">The event.</param>
     internal void SaveState(in PdfStateEvent e)
     {
-        if (e.Stored)
+        if (e.IsStored)
         {
             _saved.Push(_clipInexact);
         }
@@ -353,7 +353,7 @@ internal sealed class PaintTracker
     /// <param name="e">The event.</param>
     internal void RestoreState(in PdfStateEvent e)
     {
-        if (e.Applied && _saved.Count > 0)
+        if (e.IsApplied && _saved.Count > 0)
         {
             _clipInexact = _saved.Pop();
         }
@@ -378,17 +378,17 @@ internal sealed class PaintTracker
     internal void PaintPath(in PdfPathEvent e)
     {
         var state = e.State;
-        if ((!e.Fill && !e.Stroke) || e.IsOptionalContentHidden || state.IsClipEmpty || Overflowed || !TryGetBounds(e.Path, out var bounds))
+        if ((!e.IsFilled && !e.IsStroked) || e.IsOptionalContentHidden || state.IsClipEmpty || Overflowed || !TryGetBounds(e.Path, out var bounds))
         {
             return;
         }
 
-        if (e.Fill)
+        if (e.IsFilled)
         {
             RecordFill(e, bounds);
         }
 
-        if (e.Stroke)
+        if (e.IsStroked)
         {
             // A stroke reaches half the line width, more at a sharp miter, from the path
             var scale = Math.Max(double.Hypot(state.Transform.A, state.Transform.B), double.Hypot(state.Transform.C, state.Transform.D));
@@ -748,14 +748,14 @@ internal sealed class PaintTracker
     /// <param name="state">The graphics state.</param>
     /// <returns><see langword="true"/> for the Normal and Compatible names.</returns>
     internal static bool IsNormalBlend(PdfGraphicsState state) =>
-        state.BlendMode is PdfName { Value: "Normal" or "Compatible" };
+        state.RawBlendMode is PdfName { Value: "Normal" or "Compatible" };
 
     /// <summary>
     ///     Determines whether a state has a soft mask.
     /// </summary>
     /// <param name="state">The graphics state.</param>
     /// <returns><see langword="true"/> when a soft mask is set.</returns>
-    internal static bool HasSoftMask(PdfGraphicsState state) => state.SoftMaskInfo is not null || state.SoftMask is not null;
+    internal static bool HasSoftMask(PdfGraphicsState state) => state.SoftMask is not null || state.RawSoftMask is not null;
 
     /// <summary>
     ///     Determines whether an image dictionary has no soft mask, explicit mask, or alpha in its data.
@@ -784,7 +784,7 @@ internal sealed class PaintTracker
     /// <param name="c">The third corner.</param>
     /// <param name="d">The fourth corner.</param>
     /// <returns><see langword="true"/> when consecutive corners share an x or a y coordinate alternately.</returns>
-    private static bool IsRectangle((double X, double Y) a, (double X, double Y) b, (double X, double Y) c, (double X, double Y) d) =>
+    private static bool IsRectangle(PdfPoint a, PdfPoint b, PdfPoint c, PdfPoint d) =>
         (Same(a.X, b.X) && Same(b.Y, c.Y) && Same(c.X, d.X) && Same(d.Y, a.Y)) ||
         (Same(a.Y, b.Y) && Same(b.X, c.X) && Same(c.Y, d.Y) && Same(d.X, a.X));
 

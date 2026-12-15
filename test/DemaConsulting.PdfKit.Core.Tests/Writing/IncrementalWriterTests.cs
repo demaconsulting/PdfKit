@@ -27,7 +27,7 @@ public class IncrementalWriterTests
         var original = FixtureLoader.Load("classic-xref-single-page.pdf");
         var source = new ParsedPdf(original);
         var page = (PdfDictionary)source.GetObject(new PdfObjectId(3, 0));
-        page[PdfName.Rotate] = new PdfInteger(90);
+        page[PdfNames.Rotate] = new PdfInteger(90);
         page["Extra"] = new PdfReference(4, 0);
         var input = Input(source, (3, page), (4, new PdfString("new"u8.ToArray())));
 
@@ -41,11 +41,11 @@ public class IncrementalWriterTests
         Assert.False(updated.Table.Sections[1].IsStream);
         Assert.Equal(source.Table.Sections[0].Offset, updated.Table.Sections[1].PreviousOffset);
         Assert.Equal(result.CrossReferenceOffset, updated.Table.Sections[1].Offset);
-        Assert.Equal(90L, ((PdfDictionary)updated.GetObject(new PdfObjectId(3, 0))).Get<PdfInteger>(PdfName.Rotate)!.Value);
+        Assert.Equal(90L, ((PdfDictionary)updated.GetObject(new PdfObjectId(3, 0))).Get<PdfInteger>(PdfNames.Rotate)!.Value);
         Assert.Equal("new", ((PdfString)updated.GetObject(new PdfObjectId(4, 0))).ToText());
         Assert.Equal(updated.Table.Entries[4].Offset, result.ObjectOffsets[new PdfObjectId(4, 0)]);
-        Assert.Equal(5L, ((PdfInteger)updated.Trailer[PdfName.Size]).Value);
-        Assert.Equal(new PdfReference(1, 0), updated.Trailer[PdfName.Root]);
+        Assert.Equal(5L, ((PdfInteger)updated.Trailer[PdfNames.Size]).Value);
+        Assert.Equal(new PdfReference(1, 0), updated.Trailer[PdfNames.Root]);
         Assert.Equal(original.Length, result.StartOffset);
         Assert.Equal(bytes.Length, result.Length);
     }
@@ -73,7 +73,7 @@ public class IncrementalWriterTests
         Assert.True(section.IsStream);
         Assert.Equal(source.Table.Sections[0].Offset, section.PreviousOffset);
         Assert.Equal(CrossReferenceEntry.InUse(result.CrossReferenceOffset, 0), updated.Table.Entries[5]);
-        Assert.Equal(6L, ((PdfInteger)updated.Trailer[PdfName.Size]).Value);
+        Assert.Equal(6L, ((PdfInteger)updated.Trailer[PdfNames.Size]).Value);
         Assert.Equal("en", updated.Catalog.Get<PdfString>("Lang")!.ToText());
         Assert.Equal(original, bytes[..original.Length]);
     }
@@ -89,7 +89,7 @@ public class IncrementalWriterTests
         var original = FixtureLoader.Load("hybrid-xref.pdf");
         var source = new ParsedPdf(original);
         var pages = (PdfDictionary)source.GetObject(new PdfObjectId(2, 0));
-        pages[PdfName.Rotate] = new PdfInteger(180);
+        pages[PdfNames.Rotate] = new PdfInteger(180);
         var input = Input(source, (2, pages));
 
         // Act: write the update
@@ -98,9 +98,9 @@ public class IncrementalWriterTests
 
         // Assert: a classic newest section, no /XRefStm in it, and the page from the object stream still reads
         Assert.False(updated.Table.Sections[^1].IsStream);
-        Assert.False(updated.Trailer.ContainsKey(PdfName.XRefStm));
-        Assert.Equal(180L, ((PdfDictionary)updated.GetObject(new PdfObjectId(2, 0))).Get<PdfInteger>(PdfName.Rotate)!.Value);
-        Assert.Equal(PdfName.Page, ((PdfDictionary)updated.GetObject(new PdfObjectId(3, 0)))[PdfName.Type]);
+        Assert.False(updated.Trailer.ContainsKey(PdfNames.XRefStm));
+        Assert.Equal(180L, ((PdfDictionary)updated.GetObject(new PdfObjectId(2, 0))).Get<PdfInteger>(PdfNames.Rotate)!.Value);
+        Assert.Equal(PdfNames.Page, ((PdfDictionary)updated.GetObject(new PdfObjectId(3, 0)))[PdfNames.Type]);
     }
 
     /// <summary>
@@ -114,7 +114,7 @@ public class IncrementalWriterTests
         byte[] original = [.. junk, .. FixtureLoader.Load("classic-xref-single-page.pdf")];
         var source = new ParsedPdf(original);
         var page = (PdfDictionary)source.GetObject(new PdfObjectId(3, 0));
-        page[PdfName.Rotate] = new PdfInteger(270);
+        page[PdfNames.Rotate] = new PdfInteger(270);
         var input = Input(source, (3, page)) with { OffsetBase = junk.Length };
 
         // Act: write the update
@@ -125,7 +125,7 @@ public class IncrementalWriterTests
         Assert.Equal(2, updated.Table.Sections.Count);
         Assert.Equal(result.CrossReferenceOffset, updated.Table.Sections[1].Offset);
         Assert.Equal(result.ObjectOffsets[new PdfObjectId(3, 0)], updated.Table.Entries[3].Offset);
-        Assert.Equal(270L, ((PdfDictionary)updated.GetObject(new PdfObjectId(3, 0))).Get<PdfInteger>(PdfName.Rotate)!.Value);
+        Assert.Equal(270L, ((PdfDictionary)updated.GetObject(new PdfObjectId(3, 0))).Get<PdfInteger>(PdfNames.Rotate)!.Value);
         var startxref = Encoding.ASCII.GetString(bytes).Split("startxref\n")[^1].Split('\n')[0];
         Assert.Equal((result.CrossReferenceOffset - junk.Length).ToString(System.Globalization.CultureInfo.InvariantCulture), startxref);
     }
@@ -193,7 +193,7 @@ public class IncrementalWriterTests
         Assert.Contains("\n1000000 1\n", text, StringComparison.Ordinal);
         Assert.Equal(new PdfObjectId(1000000, 0), result.ObjectIds[new PdfObjectId(1000000, 0)]);
         Assert.Equal(7L, ((PdfInteger)updated.GetObject(new PdfObjectId(1000000, 0))).Value);
-        Assert.Equal(1000001L, ((PdfInteger)updated.Trailer[PdfName.Size]).Value);
+        Assert.Equal(1000001L, ((PdfInteger)updated.Trailer[PdfNames.Size]).Value);
     }
 
     /// <summary>
@@ -230,13 +230,13 @@ public class IncrementalWriterTests
         var original = FixtureLoader.Load("classic-xref-single-page.pdf");
         var source = new ParsedPdf(original);
         var page = (PdfDictionary)source.GetObject(new PdfObjectId(3, 0));
-        page[PdfName.Contents] = new PdfReference(4, 0);
+        page[PdfNames.Contents] = new PdfReference(4, 0);
         var content = "0 0 m 10 10 l S"u8.ToArray();
         var stream = new PdfStream(
             new PdfDictionary
             {
-                { PdfName.Filter, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode } },
-                { PdfName.DecodeParms, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance } },
+                { PdfNames.Filter, new PdfArray { new PdfName("Crypt"), PdfNames.FlateDecode } },
+                { PdfNames.DecodeParms, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance } },
             },
             TestEncoders.ZlibCompress(content));
         var input = Input(source, (3, page), (4, stream));
@@ -248,8 +248,8 @@ public class IncrementalWriterTests
 
         // Assert: the appended bytes name no crypt filter, only Flate remains, and the data decodes
         Assert.DoesNotContain("/Crypt", Encoding.Latin1.GetString(bytes[original.Length..]), StringComparison.Ordinal);
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfName.Filter]));
-        Assert.False(written.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfNames.Filter]));
+        Assert.False(written.Dictionary.ContainsKey(PdfNames.DecodeParms));
         Assert.Equal(content, written.GetDecodedData());
         Assert.Equal(original, bytes[..original.Length]);
     }
@@ -267,14 +267,14 @@ public class IncrementalWriterTests
         var original = FixtureLoader.Load("classic-xref-single-page.pdf");
         var source = new ParsedPdf(original);
         var page = (PdfDictionary)source.GetObject(new PdfObjectId(3, 0));
-        page[PdfName.Contents] = new PdfReference(4, 0);
+        page[PdfNames.Contents] = new PdfReference(4, 0);
         var content = "0 0 m 10 10 l S"u8.ToArray();
         var resolver = new TestObjectResolver();
         var stream = new PdfStream(
             new PdfDictionary
             {
-                { PdfName.Filter, resolver.Add(5, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode }) },
-                { PdfName.DecodeParms, resolver.Add(6, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance }) },
+                { PdfNames.Filter, resolver.Add(5, new PdfArray { new PdfName("Crypt"), PdfNames.FlateDecode }) },
+                { PdfNames.DecodeParms, resolver.Add(6, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance }) },
             },
             TestEncoders.ZlibCompress(content));
         var input = Input(source, (3, page), (4, stream)) with { Resolver = resolver };
@@ -287,8 +287,8 @@ public class IncrementalWriterTests
         // Assert: the appended bytes name no crypt filter, the filter is inlined, and the data decodes
         Assert.DoesNotContain("/Crypt", appended, StringComparison.Ordinal);
         Assert.DoesNotContain("/StdCF", appended, StringComparison.Ordinal);
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfName.Filter]));
-        Assert.False(written.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfNames.Filter]));
+        Assert.False(written.Dictionary.ContainsKey(PdfNames.DecodeParms));
         Assert.Equal(content, written.GetDecodedData());
 
         // Assert: only the two changes are written, and the original is unchanged
@@ -305,7 +305,7 @@ public class IncrementalWriterTests
     {
         // Arrange: an encrypted trailer, a duplicate change, and an offset base beyond the previous section
         var source = new ParsedPdf(FixtureLoader.Load("classic-xref-single-page.pdf"));
-        var encryptedTrailer = new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) }, { PdfName.Encrypt, new PdfReference(9, 0) } };
+        var encryptedTrailer = new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) }, { PdfNames.Encrypt, new PdfReference(9, 0) } };
         var encrypted = Input(source, (1, PdfNull.Instance)) with { Trailer = encryptedTrailer };
         var duplicate = Input(source, (1, PdfNull.Instance), (1, PdfBoolean.True));
         var badBase = Input(source, (1, PdfNull.Instance)) with { OffsetBase = 100000 };
@@ -390,7 +390,7 @@ public class IncrementalWriterTests
     private static IncrementalSaveInput Input(ParsedPdf source, params (int Number, PdfObject Value)[] changes)
     {
         var newest = source.Table.Sections[^1];
-        var size = (int)((PdfInteger)source.Trailer[PdfName.Size]).Value;
+        var size = (int)((PdfInteger)source.Trailer[PdfNames.Size]).Value;
         return new IncrementalSaveInput(
             source.Bytes,
             newest.Offset,

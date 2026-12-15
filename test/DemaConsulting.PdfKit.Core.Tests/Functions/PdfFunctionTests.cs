@@ -233,11 +233,12 @@ public class PdfFunctionTests
 
         // Act
         var cubic = Load(document, 10);
-        var invalid = PdfFunction.Load(document, new PdfReference(new PdfObjectId(11, 0)));
+        var isInvalidLoaded = PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(11, 0)), out _, out var failure);
 
-        // Assert: linear in the middle; order 2 is not loaded
+        // Assert: linear in the middle; order 2 is damage, not loaded
         Assert.Equal(0.5, Evaluate(cubic, 0.5)[0], Precision);
-        Assert.Null(invalid);
+        Assert.False(isInvalidLoaded);
+        Assert.Equal(PdfFunctionFailure.Malformed, failure);
     }
 
     /// <summary>
@@ -263,7 +264,7 @@ public class PdfFunctionTests
         // Act / Assert: none is loaded
         for (var number = 10; number <= 18; number++)
         {
-            Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(number, 0))));
+            Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(number, 0)), out _, out _));
         }
     }
 
@@ -343,7 +344,7 @@ public class PdfFunctionTests
         // Act / Assert: the malformed ones are not loaded
         foreach (var number in new[] { 10, 11, 12, 13, 14, 15, 21, 22 })
         {
-            Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(number, 0))));
+            Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(number, 0)), out _, out _));
         }
 
         // The absent ones take their defaults
@@ -376,7 +377,7 @@ public class PdfFunctionTests
         // Act / Assert: the dangling ones are not loaded
         foreach (var number in new[] { 10, 11, 12, 13, 14, 15, 16, 21, 22 })
         {
-            Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(number, 0))));
+            Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(number, 0)), out _, out _));
         }
 
         // The null objects are absent entries, so the defaults apply (and the output is not clipped)
@@ -408,7 +409,7 @@ public class PdfFunctionTests
         // Act / Assert: none is loaded
         for (var number = 20; number <= 28; number++)
         {
-            Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(number, 0))));
+            Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(number, 0)), out _, out _));
         }
     }
 
@@ -435,11 +436,11 @@ public class PdfFunctionTests
         });
 
         // Act / Assert: the cycles and the deep chain are not loaded, the chain at the limit is
-        Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(10, 0))));
-        Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(11, 0))));
+        Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(10, 0)), out _, out _));
+        Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(11, 0)), out _, out _));
         Assert.NotNull(PdfFunction.Load(document, new PdfReference(new PdfObjectId(115, 0))));
-        Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(116, 0))));
-        Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(117, 0))));
+        Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(116, 0)), out _, out _));
+        Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(117, 0)), out _, out _));
     }
 
     /// <summary>
@@ -462,7 +463,7 @@ public class PdfFunctionTests
         });
 
         // Act / Assert: more than 1,024 pieces are not accepted
-        Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(10, 0))));
+        Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(10, 0)), out _, out _));
     }
 
     /// <summary>
@@ -492,14 +493,14 @@ public class PdfFunctionTests
         // Act / Assert: only the stream-borne type 2 function and the stream-borne type 4 function load
         for (var number = 10; number <= 19; number++)
         {
-            Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(number, 0))));
+            Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(number, 0)), out _, out _));
         }
 
         Assert.NotNull(PdfFunction.Load(document, new PdfReference(new PdfObjectId(20, 0))));
         Assert.NotNull(PdfFunction.Load(document, new PdfReference(new PdfObjectId(21, 0))));
-        Assert.Null(PdfFunction.Load(document, null));
-        Assert.Null(PdfFunction.Load(document, PdfNull.Instance));
-        Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(99, 0))));
+        Assert.False(PdfFunction.TryLoad(document, null, out _, out _));
+        Assert.False(PdfFunction.TryLoad(document, PdfNull.Instance, out _, out _));
+        Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(99, 0)), out _, out _));
         Assert.Throws<ArgumentNullException>(() => PdfFunction.Load(null!, PdfNull.Instance));
         Assert.Throws<ArgumentNullException>(() => PdfFunction.LoadAll(null!, PdfNull.Instance));
     }
@@ -526,15 +527,15 @@ public class PdfFunctionTests
         var single = PdfFunction.LoadAll(document, new PdfReference(new PdfObjectId(11, 0)));
 
         // Act: evaluate every function of the array at one input
-        var outputs = array!.Select(function => Evaluate(function, 1.0)[0]).ToArray();
+        var outputs = array.Select(function => Evaluate(function, 1.0)[0]).ToArray();
 
         // Assert: the order is kept, and the damaged entries are null
         Assert.Equal([1.0, 0.5, 0.0], outputs);
-        Assert.Single(single!);
-        Assert.Null(PdfFunction.LoadAll(document, new PdfReference(new PdfObjectId(14, 0))));
-        Assert.Null(PdfFunction.LoadAll(document, new PdfReference(new PdfObjectId(15, 0))));
-        Assert.Null(PdfFunction.LoadAll(document, new PdfReference(new PdfObjectId(16, 0))));
-        Assert.Null(PdfFunction.LoadAll(document, null));
+        Assert.Single(single);
+        Assert.False(PdfFunction.TryLoadAll(document, new PdfReference(new PdfObjectId(14, 0)), out _, out _));
+        Assert.False(PdfFunction.TryLoadAll(document, new PdfReference(new PdfObjectId(15, 0)), out _, out _));
+        Assert.False(PdfFunction.TryLoadAll(document, new PdfReference(new PdfObjectId(16, 0)), out _, out _));
+        Assert.False(PdfFunction.TryLoadAll(document, null, out _, out _));
     }
 
     /// <summary>
@@ -826,7 +827,48 @@ public class PdfFunctionTests
 
         // Assert: every task saw the same ramp (the sum of 0 to 1 in 1,001 steps)
         Assert.All(results, sum => Assert.Equal(500.5, sum, 3));
-        Assert.Equal("function type 0 (in: 1, out: 1)", function.ToString());
+    }
+
+    /// <summary>
+    ///     Proves the failure contract of loading: <c>Load</c> and <c>LoadAll</c> throw a <see cref="PdfException"/>
+    ///     with the code of the reason <c>TryLoad</c> reports (malformed, unsupported, or a spent limit), and never
+    ///     return null, while <c>TryLoad</c> and <c>TryLoadAll</c> never throw for damage.
+    /// </summary>
+    [Fact]
+    public void PdfFunction_Load_Damage_ThrowsPdfExceptionWithCodeOfTheFailure()
+    {
+        // Arrange: a missing /Domain (malformed), an unknown function type (unsupported), a PostScript program with
+        // too many nested blocks (a limit), an empty array, and an array with an unsupported function
+        var deep = string.Concat(Enumerable.Repeat("{ ", 20)) + string.Concat(Enumerable.Repeat("} ", 20));
+        using var document = Open(builder => builder
+            .Object(10, "<< /FunctionType 2 /C0 [0] /C1 [1] /N 1 >>")
+            .Object(11, "<< /FunctionType 9 /Domain [0 1] >>")
+            .Stream(12, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1(deep))
+            .Object(13, "[]")
+            .Object(14, "[11 0 R]"));
+        PdfReference Reference(int number) => new(new PdfObjectId(number, 0));
+
+        // Act
+        var malformed = Assert.Throws<PdfFormatException>(() => PdfFunction.Load(document, Reference(10)));
+        var unsupported = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfFunction.Load(document, Reference(11)));
+        var limit = Assert.Throws<PdfFormatException>(() => PdfFunction.Load(document, Reference(12)));
+        var missing = Assert.Throws<PdfFormatException>(() => PdfFunction.Load(document, null));
+        var emptyArray = Assert.Throws<PdfFormatException>(() => PdfFunction.LoadAll(document, Reference(13)));
+        var arrayWithUnsupported = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfFunction.LoadAll(document, Reference(14)));
+
+        // Assert: the codes, and no exception from the Try forms
+        Assert.Equal(PdfErrorCodes.FormatMalformed, malformed.Code);
+        Assert.Equal(PdfErrorCodes.FeatureUnsupported, unsupported.Code);
+        Assert.Equal(PdfErrorCodes.LimitExceeded, limit.Code);
+        Assert.Equal(PdfErrorCodes.FormatMalformed, missing.Code);
+        Assert.Equal(PdfErrorCodes.FormatMalformed, emptyArray.Code);
+        Assert.Equal(PdfErrorCodes.FeatureUnsupported, arrayWithUnsupported.Code);
+        Assert.False(PdfFunction.TryLoad(document, Reference(11), out var function, out var failure));
+        Assert.Null(function);
+        Assert.Equal(PdfFunctionFailure.Unsupported, failure);
+        Assert.False(PdfFunction.TryLoadAll(document, Reference(13), out var functions, out var arrayFailure));
+        Assert.Null(functions);
+        Assert.Equal(PdfFunctionFailure.Malformed, arrayFailure);
     }
 
     /// <summary>

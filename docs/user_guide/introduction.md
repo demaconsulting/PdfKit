@@ -218,20 +218,20 @@ accessibility problems); the number of signatures and how many are intact; and t
 custom entries. A line for a feature appears only when the file has the feature, and metadata that cannot be read never
 fails the command.
 
-`pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude]
-[--annotations <kinds>] [--show-issues]`
+`pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude] [--annotations <kinds>] [--show-issues]`
 prints the text of the pages. Each page starts with a line `--- Page N ---`, so a script can split the output. By
 default the text is in reading order: the tag tree is followed when the file has a usable one, and the page geometry is
 analyzed otherwise (the Layout library); running headers, footers, and page numbers are left out. With
 `--include-decorations` they are kept in their reading position (a header before the body, a footer or page number after
 it). Decorations are found by comparing the analyzed pages, so `--pages` limits what can be compared. With `--raw` the
 text is in content order, as the content stream draws it. With `--show-issues` the problems the extraction found are
-written to stderr as warnings, one line each (`page N: [Severity] Kind: Message`, and `document: ...` for problems of
-the whole file), followed by `page N: K glyphs had no Unicode mapping` when glyphs have no text, for example a CID font
-without a ToUnicode map, whose text shows as replacement characters. The warnings leave the text on stdout and the exit
-code unchanged, `--silent` suppresses them, and `--log` records them; their format is for people, not for scripts (see
-*Diagnostics and Unmapped Text* and *Diagnostics* under *Layout Analysis*). The output is UTF-8 text without a byte
-order mark; the tool sets the console encoding itself, so non-ASCII text also shows correctly on a Windows console.
+written to stderr as warnings, one line each (`page N: [Severity] Kind: Message (code)`, and `document: ...` for
+problems of the whole file), followed by `page N: K glyphs had no Unicode mapping` when glyphs have no text, for example
+a CID font without a ToUnicode map, whose text shows as replacement characters. The warnings leave the text on stdout
+and the exit code unchanged, `--silent` suppresses them, and `--log` records them; their format is for people, not for
+scripts (see *Diagnostics and Unmapped Text* and *Diagnostics* under *Layout Analysis*). The output is UTF-8 text
+without a byte order mark; the tool sets the console encoding itself, so non-ASCII text also shows correctly on a
+Windows console.
 
 `--hidden` chooses what happens to text a reader cannot see (the invisible text layer of a scan, text of zero opacity
 or size, clipped away or outside the crop box, or in a layer that is off): `include` (the default) prints it as earlier
@@ -297,8 +297,8 @@ is not evaluated. The exit code is 0 only when the file has at least one signatu
 signature is intact, and, with `--trust`, trusted.
 
 `pdfkit check-ua <file>` runs the PDF/UA checks of the library and prints one line per issue, with the page where there
-is one. The exit code is 0 when there are no issues and 1 otherwise; a clean result shows that the tested rules hold and
-is not a complete conformance certificate.
+is one and the stable code of the issue (for example `pdfua.missing-title`). The exit code is 0 when there are no issues
+and 1 otherwise; a clean result shows that the tested rules hold and is not a complete conformance certificate.
 
 ## Qualifying the Tool
 
@@ -354,15 +354,15 @@ var bytes = File.ReadAllBytes("report.pdf");
 using var fromBytes = PdfDocument.Open(bytes);
 ```
 
-Every overload takes an optional password for an encrypted document (see *Encrypted Documents*). The stream overload
-`Open(Stream, string?, PdfOpenOptions)` with `ShareMemoryStreamBuffer` set is an opt-in that avoids copying a large file
-out of a `MemoryStream`. With the option set, and a `MemoryStream` whose buffer is visible (`TryGetBuffer` succeeds: a
-stream created with `new MemoryStream()` or with `publiclyVisible: true`), the document reads the stream's own buffer
-from its current position to its end in place, and leaves the stream's position unchanged. The ownership rule is the one
-for `byte[]` and `ReadOnlyMemory<byte>`: do not write to the stream, change its length, or otherwise modify its buffer
-while the document is in use. You may close the stream. Any other stream (and any `MemoryStream` with a hidden buffer)
-is copied as before, so the existing overloads keep their contract that the stream may be reused as soon as `Open`
-returns. The document reports its versions and its state:
+Every `Open` takes an optional password for an encrypted document (see *Encrypted Documents*). The stream method
+`Open(Stream, string?, PdfOpenOptions?)` with `ShareMemoryStreamBuffer` set is an opt-in that avoids copying a large
+file out of a `MemoryStream`. With the option set, and a `MemoryStream` whose buffer is visible (`TryGetBuffer`
+succeeds: a stream created with `new MemoryStream()` or with `publiclyVisible: true`), the document reads the stream's
+own buffer from its current position to its end in place, and leaves the stream's position unchanged. The ownership rule
+is the one for `byte[]` and `ReadOnlyMemory<byte>`: do not write to the stream, change its length, or otherwise modify
+its buffer while the document is in use. You may close the stream. Any other stream (and any `MemoryStream` with a
+hidden buffer) is copied as before, so `Open` keeps its contract that the stream may be reused as soon as it returns.
+The document reports its versions and its state:
 
 ```csharp
 using var document = PdfDocument.Open("report.pdf");
@@ -377,13 +377,13 @@ Console.WriteLine(document.IsRepaired);    // False
 use to raise the version. Objects are loaded when they are first needed and then cached; the page list and the
 document information are built on first access.
 
-Every `Open` overload also exists with a third argument, a `PdfOpenOptions` (`Open(path, password, options)`, and the
-same for a `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`). The options are `ValidatePages`, which checks the
-pages right after opening so that `Issues` is complete at once (see *Document Issues and Damaged Files*), and
-`ShareMemoryStreamBuffer`, described above, which only the `Stream` overload uses. Both default to `false`. There is no
-overload that takes the options without a password: pass `null` for none. The overloads of the first release keep
-their meaning, so `Open(x, null)` and `Open(stream, password: null)` stay unambiguous. Options must not be `null`. The
-options also choose the document's resource limits, described next.
+Every `Open` takes a third, optional argument, a `PdfOpenOptions` (`Open(path, password, options)`, and the same for a
+`byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`); `null` means `PdfOpenOptions.Default`. The options are
+`ValidatePages`, which checks the pages right after opening so that `Issues` is complete at once (see *Document Issues
+and Damaged Files*), and `ShareMemoryStreamBuffer`, described above, which only the `Stream` method uses. Both default
+to `false`. The password stays a parameter of its own: pass `null` for none, or name the argument
+(`Open(path, options: options)`). A `byte[]` is converted to `ReadOnlyMemory<byte>`, so there is no separate array
+method. The options also choose the document's resource limits, described next.
 
 ### Choosing the Resource Limits of a Document
 
@@ -466,7 +466,8 @@ if (document.TryGetPageIndex("iv", out var index))
 // ...
 ```
 
-`PageLabels` is the snapshot (null when the catalog has no `/PageLabels` number tree): a read-only list of
+`PageLabels` is the snapshot (never null: `IsPresent` is `false` when the catalog has no `/PageLabels` number tree, and
+the list is then empty): a read-only list of
 `PdfPageLabelRange` records in order of start page, each with the `StartPageIndex`, the `Style`
 (`PdfPageLabelStyle`: `DecimalArabic`, `UpperRoman`, `LowerRoman`, `UpperLetters`, `LowerLetters`, or `None`), the
 `Prefix`, and the `FirstNumber`. The number of a page is the range's first number plus the page's distance from the
@@ -584,7 +585,7 @@ Titles are written as PDF text strings (PDFDocEncoding when every character fits
 children gets the `/Count` that tells a viewer how many items to show, positive for an open item and negative for a
 closed one. By default the items are appended after the last top-level item of the outline a document already has, which
 makes the builder safe for a file you open and modify, also in an incremental update (`PdfSaveMode.Incremental`), which
-keeps the original bytes and any signature; set `OutlineBuilder.ReplaceExisting` to `true`, before the first save, to
+keeps the original bytes and any signature; call `OutlineBuilder.Replace()`, before the first save, to
 replace the existing outline instead (a replacement without items removes it). The builder refuses nesting deeper than
 64 levels and more than 100,000 items, the limits the reader applies, and a destination whose page belongs to another
 document.
@@ -595,8 +596,8 @@ A named destination gives a place in the document a name, so that an outline ite
 without holding the page. `PdfDocument.NamedDestinationBuilder.Add(name, destination)` registers a name for a page with
 a view (`PdfDestinationTarget`, as for the outline); `Set` registers it and replaces a name that is already registered,
 and `Contains`, `Count`, and `Names` tell what is registered. `PdfDestinationTarget.Named(name)` leads an outline item
-to a name, and `page.AddNamedDestinationLink(rectangle, name, contents, quadPoints)` adds a link annotation to it (a
-link method of its own, because `AddLinkAnnotation(rectangle, string, …)` takes a URI). A name does not have to be
+to a name, and `page.AddLinkAnnotation(rectangle, PdfDestinationTarget.Named(name), contents, quadPoints)` adds a link
+annotation to it. A name does not have to be
 registered before it is used:
 
 ```csharp
@@ -608,7 +609,7 @@ var chapter = document.AddPage(PdfPageSize.A4);
 
 document.NamedDestinationBuilder.Add("chapter-1", PdfDestinationTarget.Position(chapter, left: 72, top: 760));
 document.OutlineBuilder.Add("Chapter 1", PdfDestinationTarget.Named("chapter-1"));
-contents.AddNamedDestinationLink(new PdfRectangle(72, 700, 160, 714), "chapter-1", "Chapter 1");
+contents.AddLinkAnnotation(new PdfRectangle(72, 700, 160, 714), PdfDestinationTarget.Named("chapter-1"), "Chapter 1");
 
 document.Save("linked.pdf");
 
@@ -655,15 +656,14 @@ are never negative, whichever corners the file wrote.
 `GetContentData()` decodes the page's content streams and joins them in order, with a line feed between consecutive
 streams. The result is the page description in the PDF content syntax; `GetContentOperations()` parses it into
 operations (see *Content Operations*), and `PdfTextExtractor` extracts its text (see *Extracting Text*). The joined
-content is limited to 64 MiB by default (it was 512 MiB in 0.1.0-beta.2), the same as the default
-`MaxContentBytes` of the content interpreter, so a page that names a decompression bomb many times is reported as a
-`PdfFormatException` instead of exhausting memory. The limit is enforced while decoding, so a bomb is refused without
-being inflated. To choose another limit, pass it: `GetContentData(maxBytes)`, `GetContentOperations(maxBytes)`, and
-`GetContentOperations(maxBytes, out issues)` throw `PdfFormatException` when the joined content (separators included)
-would be larger, and `ArgumentOutOfRangeException` for a negative limit. When you read files you do not trust, pass a
-limit that fits your use, for example `page.GetContentData(8 * 1024 * 1024)`.
-`GetContentStreams()` returns the streams themselves, and `Resources` is the effective resource dictionary, with the
-fonts, images, and other named resources the content uses:
+content is limited to 64 MiB by default (it was 512 MiB in 0.1.0-beta.2), the same as the default `MaxContentBytes` of
+the content interpreter, so a page that names a decompression bomb many times is reported as a `PdfFormatException`
+instead of exhausting memory. The limit is enforced while decoding, so a bomb is refused without being inflated. To
+choose another limit, pass it: `GetContentData(maxBytes)` and `ReadContentOperations(maxBytes)` throw
+`PdfFormatException` (code `limit.decoded-size`) when the joined content (separators included) would be larger, and
+`ArgumentOutOfRangeException` for a negative limit. When you read files you do not trust, pass a limit that fits your
+use, for example `page.GetContentData(8 * 1024 * 1024)`. `GetContentStreams()` returns the streams themselves, and
+`Resources` is the effective resource dictionary, with the fonts, images, and other named resources the content uses:
 
 ```csharp
 using System.Text;
@@ -741,7 +741,11 @@ Everything else in the file is available through the object model. `Catalog` is 
 hierarchy and `Trailer` the trailer dictionary of the newest revision. A dictionary value may be stored directly or
 as an indirect reference, so pass the document to the typed accessor `Get<T>`: it follows references and returns
 `null` when the entry is missing or has another type. `Resolve` and `Resolve<T>` follow a reference you already have,
-and `GetObject` loads an indirect object by its number and generation:
+and `GetObject` loads an indirect object by its number and generation. These members (`Catalog`, `Trailer`,
+`GetObject`, `AddObject`, `SetObject`, and the low-level types `PdfRevision`, `PdfSaveResult`, and `PdfByteRange`) are
+the low-level access of the library and are experimental (compiler diagnostic `PDFKIT0001`): they may change before
+1.0. Using one is an error until the project accepts that, with `<NoWarn>$(NoWarn);PDFKIT0001</NoWarn>` in the project
+file or `#pragma warning disable PDFKIT0001` around the use:
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -791,7 +795,7 @@ A `PdfStream` holds its dictionary and its encoded data. `EncodedData` is the da
 encrypted document); `GetDecodedData(document)` applies every filter and returns a new array. The output of each filter
 is limited to 64 MiB by default (it was 512 MiB in 0.1.0-beta.2), and a larger stream is refused with a
 `PdfFormatException` while it is being decoded, without being inflated; `GetDecodedData(document, maxBytes)` takes
-the limit as an argument (for untrusted files, pass what your use needs). `FlateDecode` (with PNG
+the limit as an optional argument (for untrusted files, pass what your use needs). `FlateDecode` (with PNG
 and TIFF predictors), `LZWDecode`, `ASCIIHexDecode`, `ASCII85Decode`, and `RunLengthDecode` are supported,
 abbreviated names included. Pass the document as the resolver, because `/Filter` and `/DecodeParms` may be indirect
 references.
@@ -917,7 +921,7 @@ next object has a stream of its own, so the stream does not swallow the next obj
 ### Document Issues and Damaged Files
 
 Reading tolerates damage where the intent is clear, so a document that opens and reads is not necessarily intact.
-`PdfDocument.Issues` lists what was tolerated as `PdfExtractionIssue` values, the same type that text and image
+`PdfDocument.Issues` lists what was tolerated as `PdfIssue` values, the same type that text and image
 extraction use, so that a clean document can be told from one that lost pages, content, or objects:
 
 ```csharp
@@ -928,7 +932,7 @@ foreach (var issue in document.Issues)
 }
 ```
 
-The kinds, all in `PdfExtractionIssueKind` (which is not exhaustive: handle kinds you do not know):
+The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do not know):
 
 - `PageTreeCycle`: a page tree node is reached a second time (a cycle, or a node listed twice) and is skipped. Typed
   members: `ObjectId`; context `parent`.
@@ -949,11 +953,11 @@ The kinds, all in `PdfExtractionIssueKind` (which is not exhaustive: handle kind
 - `IssueLimitReached`: the issues of a kind were capped (100 for the page tree, 1000 for page content). Typed members:
   `LimitName` `PageTreeIssues` or `PageContentIssues`.
 
-The page tree issues are found when the page list is built, which `Issues` does first. The content check costs a walk
-of every page's `/Contents` entries (no content is decoded) and so runs on request: call `ValidatePages()`, which
-returns all the issues, or open with `PdfOpenOptions.ValidatePages`. Calling it again returns the same issues; replacing
-an object (`SetObject`) or editing the pages discards the result. `PdfPage.GetContentStreams(out issues)` gives the same
-information for one page, and `PdfContentInterpreter.Run(page)` reports each skipped `/Contents` entry as an
+The page tree issues are found when the page list is built, which `Issues` does first. The content check costs a walk of
+every page's `/Contents` entries (no content is decoded) and so runs on request: call `ValidatePages()`, which returns
+all the issues, or open with `PdfOpenOptions.ValidatePages`. Calling it again returns the same issues; replacing an
+object (`SetObject`) or editing the pages discards the result. `PdfPage.ReadContentStreams()` gives the same information
+for one page (its `Issues`), and `PdfContentInterpreter.Run(page)` reports each skipped `/Contents` entry as an
 `UnreadableContent` issue. The `RepairNotes` of the object store stay internal; the `ReplacedObject` issues carry their
 facts in typed form.
 
@@ -1121,7 +1125,7 @@ if (text.IsTruncated)
 Extraction tolerates damaged content, but it does not hide what it tolerated or could not read. A text that looks
 complete can still be wrong: a font without a `ToUnicode` map shows replacement characters, a limit stops a page early,
 a damaged stream is skipped. `PdfPageText.Issues` lists what the extraction found on the page, in the order found, and
-`UnmappedGlyphCount` counts the glyphs whose text is unknown:
+`Statistics.UnmappedGlyphCount` counts the glyphs whose text is unknown:
 
 ```csharp
 var text = PdfTextExtractor.Extract(page);
@@ -1130,35 +1134,36 @@ foreach (var issue in text.Issues)
     Console.WriteLine($"[{issue.Severity}] {issue.Kind}: {issue.Message}");
 }
 
-if (text.UnmappedGlyphCount > 0)
+if (text.Statistics.UnmappedGlyphCount > 0)
 {
-    Console.WriteLine($"{text.UnmappedGlyphCount} glyphs have no Unicode text; the page may need text recognition.");
+    Console.WriteLine($"{text.Statistics.UnmappedGlyphCount} glyphs have no Unicode text; the page may need text recognition.");
 }
 // [Warning] ContentOperation: The operator foo is not defined by ISO 32000-2; it is passed through.
 // [Warning] UnmappedGlyphs: font F2 (CidFont): 3 glyphs had no Unicode mapping (CID font without ToUnicode)
 ```
 
-A `PdfExtractionIssue` has a `Kind`, a `Severity`, and an English `Message` that is meant for people. Read the other
-members instead of parsing the message: `PageIndex` (zero-based; null for an issue of the document), `Location` (the
-scope and operation index in the content, as for `PdfLetter.Location`), `FontResourceName` and `FontName` (for font
-issues), `ObjectId` (the indirect object concerned), `LimitName` and `LimitValue` (which limit, and its configured
-value), `Count`, and `Context` (a dictionary of further facts; the `source` entry holds the name of the original
-`PdfContentIssueKind` or `PdfStructureIssueKind`). Only the three required members are always set. The kinds and
-severities are **not exhaustive**: later versions add members, so handle values you do not know (for example in a
-`default` branch) and never assume the list is complete.
+A `PdfIssue` has a `Kind`, a `Severity`, a stable `Code`, and an English `Message` that is meant for people (see
+*Diagnostics*). Read the other members instead of parsing the message: `PageIndex` (zero-based; null for an issue of the
+document), `Location` (the scope and operation index in the content, as for `PdfLetter.Location`), `FontResourceName`
+and `FontName` (for font issues), `ObjectId` (the indirect object concerned), `LimitName` and `LimitValue` (which limit,
+and its configured value), `Count`, and `Context` (a dictionary of further facts; the `source` entry holds the name of
+the original `PdfContentIssueKind` or of a structure defect). Only `Kind`, `Severity`, `Message`, and `Code` are always
+set. The kinds and severities are **not exhaustive**: later versions add members, so handle values you do not know (for
+example in a `default` branch) and never assume the list is complete.
 
-| `PdfExtractionIssueKind` | Meaning |
+| `PdfIssueKind` | Meaning |
 | --- | --- |
 | `ContentSyntax` | A lexical defect the parser recovered from (stray delimiters, unterminated strings) |
 | `ContentOperation` | An operation the interpreter could not apply (unknown operator, operands that do not fit) |
 | `MissingResource` | A named resource the content uses is not defined |
-| `FontDefect` | A warning of a font (`PdfDocumentFont.Warnings`), one issue per warning, once per font and page |
+| `FontDefect` | A defect of a font (`PdfDocumentFont.Issues`), one issue per defect, once per font and page |
 | `UnreadableStream` | A page, form, or glyph-procedure stream could not be decoded, or a font stream was refused |
 | `RecursiveContent` | A form or Type 3 glyph that draws itself, or nests deeper than the limit |
 | `LimitReached` | A limit cut work short; `LimitName` and `LimitValue` say which |
 | `IssueLimitReached` | `MaxIssues` was spent; later issues are not reported |
 | `UnmappedGlyphs` | Glyphs of one font have no Unicode text; `Count` says how many |
-| `StructureDefect` | A defect of the tagged structure (see *Linking Structure to Content*) |
+| `StructureDefect` | A defect of the tagged structure tree (see *Linking Structure to Content*); `Code` says which |
+| `AnnotationDefect` | A damaged `/Annots` array or entry, reported by `PdfPage.ReadAnnotations()` |
 | `FormDefect` | A defect of the interactive form, reported in `PdfForm.Issues` (see *Reading Forms*) |
 | `EmbeddedFileDefect` | A defect of the embedded files, reported in `PdfEmbeddedFiles.Issues` |
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
@@ -1167,13 +1172,13 @@ severities are **not exhaustive**: later versions add members, so handle values 
 | `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
-`PdfExtractionIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong
+`PdfIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong
 or missing), or `Error` (content is known to be lost or the result is incomplete, such as an unreadable stream or a
 limit). Whenever `IsTruncated` is true, at least one `LimitReached` issue explains it, naming the limit
 (`MaxTextLength`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, and so on):
 
 ```csharp
-var cut = text.Issues.FirstOrDefault(issue => issue.Kind == PdfExtractionIssueKind.LimitReached);
+var cut = text.Issues.FirstOrDefault(issue => issue.Kind == PdfIssueKind.LimitReached);
 if (text.IsTruncated && cut is not null)
 {
     Console.WriteLine($"Truncated by {cut.LimitName} = {cut.LimitValue}; raise the limit to read the rest.");
@@ -1186,14 +1191,14 @@ set. A negative value throws `ArgumentOutOfRangeException`.
 
 **Unmapped text.** A glyph whose text the font does not give has `PdfLetter.Text` equal to `null`, and
 `PdfLetter.HasUnicode` is `false`; the plain text shows `UnmappedCharacter` in its place. This differs from a glyph that
-maps to no text at all, whose `Text` is the empty string and which is not unmapped. `UnmappedGlyphCount` counts the
-recorded letters that are not `HasUnicode`, except the letters whose text an applied `/ActualText` supplies (see
-*Replacement Text*). For each font that has unmapped glyphs, one `UnmappedGlyphs` issue names the font and the reason,
-which `PdfDocumentFont.GetUnmappedReason()` also gives for any font: for example a CID font without a `ToUnicode` map, a
-font whose encoding and glyph names give no text for the codes, or a `ToUnicode` map without an entry for them. A CJK
-font that names a predefined CMap (such as `UniJIS-UCS2-H`), or belongs to an Adobe CJK character collection, without a
-`ToUnicode` map is unmapped too unless the CJK package is referenced (see *CJK Text*); the reason then names the CMap
-and says `reference DemaConsulting.PdfKit.CJK`.
+maps to no text at all, whose `Text` is the empty string and which is not unmapped. `Statistics.UnmappedGlyphCount`
+counts the recorded letters that are not `HasUnicode`, except the letters whose text an applied `/ActualText` supplies
+(see *Replacement Text*). For each font that has unmapped glyphs, one `UnmappedGlyphs` issue names the font and the
+reason, which `PdfDocumentFont.GetUnmappedReason()` also gives for any font: for example a CID font without a
+`ToUnicode` map, a font whose encoding and glyph names give no text for the codes, or a `ToUnicode` map without an entry
+for them. A CJK font that names a predefined CMap (such as `UniJIS-UCS2-H`), or belongs to an Adobe CJK character
+collection, without a `ToUnicode` map is unmapped too unless the CJK package is referenced (see *CJK Text*); the reason
+then names the CMap and says `reference DemaConsulting.PdfKit.CJK`.
 
 **Images and structure.** `PdfImageExtractor.Issues` lists the issues of an image pass run with your own interpreter
 (`Extract` discards them); fonts are not reported there, because the image pass decodes no text. Image data is never
@@ -1220,9 +1225,9 @@ var options = new PdfTextExtractionOptions
 };
 var text = PdfTextExtractor.Extract(page, options);
 Console.WriteLine(text.Text);
-if (text.PrivateUseCount > 0)
+if (text.Statistics.PrivateUseCount > 0)
 {
-    Console.WriteLine($"{text.PrivateUseCount} letters are private use characters (symbol fonts, icons).");
+    Console.WriteLine($"{text.Statistics.PrivateUseCount} letters are private use characters (symbol fonts, icons).");
 }
 ```
 
@@ -1237,12 +1242,12 @@ length limit counts the text as extracted, and an undefined `UnicodeNormalizatio
 `PdfTextNormalizer` (`Normalize`, `ExpandLigatures`, and `ContainsPrivateUse`) does the same on any string.
 
 A private use character is a code point of U+E000 to U+F8FF or of the supplementary private use planes.
-`PdfLetter.IsPrivateUse` tells for a letter, `PdfPageText.PrivateUseCount` counts the letters of a page (a letter inside
-an applied `/ActualText` replacement is not counted, as for unmapped glyphs), and one `PrivateUseCharacters` issue of
-severity information per font names the font and the number of its glyphs. The text itself is not changed: PdfKit cannot
-know what the character stands for. The layout analysis reports the same count as `PdfLayoutPage.PrivateUseCount` and
-`PdfLayoutDocument.PrivateUseCount`, and the layout's text is cleaned when you read it (see *Block Text and
-Hyphenation*).
+`PdfLetter.IsPrivateUse` tells for a letter, `PdfPageText.Statistics.PrivateUseCount` counts the letters of a page (a
+letter inside an applied `/ActualText` replacement is not counted, as for unmapped glyphs), and one
+`PrivateUseCharacters` issue of severity information per font names the font and the number of its glyphs. The text
+itself is not changed: PdfKit cannot know what the character stands for. The layout analysis reports the same count as
+`PdfLayoutPage.Statistics.PrivateUseCount` and `PdfLayoutDocument.Statistics.PrivateUseCount`, and the layout's text is
+cleaned when you read it (see *Block Text and Hyphenation*).
 
 ### CJK Text
 
@@ -1409,9 +1414,10 @@ to page space with the inverse of `PdfPage.DisplayTransform` (`PdfMatrix.TryInve
 ### Cancellation
 
 Extraction of a hostile or very large page can take long even within its limits. The extraction and reading methods
-have overloads that take a `CancellationToken` as the last argument: `PdfTextExtractor.Extract`,
+take a `CancellationToken` as an optional last argument: `PdfTextExtractor.Extract` and `ExtractAnnotationAppearances`,
 `PdfImageExtractor.Extract`, `PdfContentInterpreter.Run` and `RunForm`, `PdfStructureTree.Read`,
-`PdfStructureContent.Link`, and `PdfLogicalStructure.Read` and `ReadPage`. The methods without a token are unchanged.
+`PdfStructureContent.Link` and `LinkExtracted`, and `PdfLogicalStructure.Read` and `ReadPage`. Leave it out for no
+cancellation.
 
 ```csharp
 using var source = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -1450,22 +1456,22 @@ reports, for every letter and image, why a reader cannot see it, counts those gl
 
 > **Security: hidden text and prompt injection.** A PDF can carry text that a reader never sees but a text extractor
 > returns: invisible render mode (the text layer of a scanned page, which can also hold any words an attacker chooses),
-> text clipped away or placed outside the crop box, text in an optional content layer that is off by default, text
-> with zero opacity or zero size, text of the same color as its background (white on white), text covered by a later
-> opaque rectangle or image, text under a soft mask, and text smaller than a point. If the extracted text is passed to
-> a language model, such text is an injection vector. PdfKit's defaults keep all text included. Consumers that feed
-> models should use `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check
-> `HiddenGlyphCount`, and treat any page with hidden glyphs as untrusted. The first six reasons are exact; the last
-> four are documented heuristics (see *Heuristic Reasons* below) that prefer a miss to a false alarm. Do not treat an
-> empty hidden-glyph count as proof that all text is visible: low-contrast text, text over a picture or a gradient, and
-> text hidden by shapes that are not axis-aligned opaque rectangles are not detected.
+> text clipped away or placed outside the crop box, text in an optional content layer that is off by default, text with
+> zero opacity or zero size, text of the same color as its background (white on white), text covered by a later opaque
+> rectangle or image, text under a soft mask, and text smaller than a point. If the extracted text is passed to a
+> language model, such text is an injection vector. PdfKit's defaults keep all text included. Consumers that feed models
+> should use `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check
+> `Statistics.HiddenGlyphCount`, and treat any page with hidden glyphs as untrusted. The first six reasons are exact;
+> the last four are documented heuristics (see *Heuristic Reasons* below) that prefer a miss to a false alarm. Do not
+> treat an empty hidden-glyph count as proof that all text is visible: low-contrast text, text over a picture or a
+> gradient, and text hidden by shapes that are not axis-aligned opaque rectangles are not detected.
 
 ### Visibility Flags and Hidden Text Handling
 
-Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReason` set of flags, and `IsHidden` (any reason).
-`PdfLetter` also has `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent` as shortcuts:
+Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReasons` set of flags, and `IsHidden` (any
+reason). `PdfLetter` also has `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden` as shortcuts:
 
-| `PdfHiddenReason` | The glyph or image is hidden because |
+| `PdfHiddenReasons` | The glyph or image is hidden because |
 | --- | --- |
 | `InvisibleRenderMode` | Text rendering mode 3 (invisible) or 7 (clip only), as the text layer of a scan |
 | `Transparent` | Every painted channel has zero alpha |
@@ -1486,23 +1492,23 @@ the page is read) and adds the issue. The page counts them whatever the handling
 
 ```csharp
 var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude });
-if (text.HiddenGlyphCount > 0)
+if (text.Statistics.HiddenGlyphCount > 0)
 {
     // For example: "page 3 contains 412 invisible characters (likely an OCR text layer); they were excluded"
-    var issue = text.Issues.First(issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+    var issue = text.Issues.First(issue => issue.Kind == PdfIssueKind.HiddenText);
     Console.WriteLine(issue.Message);
-    foreach (var (reason, count) in text.HiddenGlyphReasonCounts)
+    foreach (var (reason, count) in text.Statistics.HiddenGlyphReasonCounts)
     {
         Console.WriteLine($"  {reason}: {count}");
     }
 }
 ```
 
-`HiddenGlyphReasonCounts` counts each single reason (a glyph with two reasons counts once for each). Letters dropped
-by `IncludeInvisibleText = false` are removed before counting, so they are not counted. With the default `Include` no
-`HiddenText` issue is added, so the issues of beta.1 do not change. The message says "(likely an OCR text layer)" when
-the invisible render mode accounts for at least half of the glyphs of the page; this is a heuristic, not a proof.
-`PdfLogicalPage` has the same two counts for the structure reading.
+`Statistics.HiddenGlyphReasonCounts` counts each single reason (a glyph with two reasons counts once for each). Letters
+dropped by `IncludeInvisibleText = false` are removed before counting, so they are not counted. With the default
+`Include` no `HiddenText` issue is added. The message says "(likely an OCR text layer)" when the invisible render mode
+accounts for at least half of the glyphs of the page; this is a heuristic, not a proof. `PdfLogicalPage.Statistics` has
+the same counts for the structure reading.
 
 Clipping is judged by the axis-aligned bounds of the clip path (curve control points included, so a visible glyph is
 never reported as clipped out because of a curve); text partly inside the clip is visible. Glyph boxes are the
@@ -1514,8 +1520,8 @@ interpreter's font-metric estimates, and a box that only touches the clip or the
 The four reasons added after `0.1.0-beta.2` are heuristics from the content alone: PdfKit does not render the page,
 decode images, or evaluate soft masks, so each rule is conservative and documented here with its thresholds. They are
 computed for every letter and add to the hidden counts and to what `Mark` and `Exclude` do, in the text extraction
-and in the layout (`PdfLayoutOptions.HiddenText`); the default `Include` keeps every letter. They also change
-`HiddenGlyphCount` and `IsHidden` for text that has them, even with the default.
+and in the layout (`PdfLayoutOptions.Text.HiddenText`); the default `Include` keeps every letter. They also change
+`Statistics.HiddenGlyphCount` and `IsHidden` for text that has them, even with the default.
 
 - **`SameColorAsBackground`** (text). The glyph's box is looked up in the paint recorded before it. If nothing was
   painted over the box, the background is the white page; if the newest paint over any part of the box is an opaque
@@ -1567,7 +1573,7 @@ foreach (var image in images.Where(image => image.IsDrawn && image.VisibleFracti
 ```
 
 ```csharp
-foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReason.SameColorAsBackground) != 0))
+foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReasons.SameColorAsBackground) != 0))
 {
     Console.WriteLine($"'{letter.Text}' has the color of its background (visible fraction {letter.VisibleFraction:F2})");
 }
@@ -1576,10 +1582,11 @@ foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfH
 ### Optional Content
 
 Optional content groups (layers) can be switched on and off by the viewer. `PdfDocument.OptionalContent` is a snapshot
-of the catalog's `/OCProperties`, or `null` when the document has none:
+of the catalog's `/OCProperties`; it is never null, and `IsPresent` is `false` (no groups, everything visible) when the
+document has none:
 
 ```csharp
-if (document.OptionalContent is { } content)
+if (document.OptionalContent is { IsPresent: true } content)
 {
     foreach (var group in content.Groups)
     {
@@ -1615,7 +1622,7 @@ Pass a context to extraction with `PdfTextExtractionOptions.OptionalContent` and
 `PdfImageExtractionOptions.OptionalContent`; without one, the default configuration decides:
 
 ```csharp
-var all = new PdfOptionalContentContext { Configuration = document.OptionalContent!.AlternateConfigurations[0] };
+var all = new PdfOptionalContentContext { Configuration = document.OptionalContent.AlternateConfigurations[0] };
 var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { OptionalContent = all });
 ```
 
@@ -1673,13 +1680,13 @@ its bounds in display space. `Location` names the operation that draws it, and `
 content around it.
 
 The image parameters are read from the image dictionary, references resolved: `Width`, `Height`, `BitsPerComponent`,
-`ColorSpace` and `ColorSpaceName`, `Filters` and `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, and `Interpolate`.
-`Source` tells an image XObject (with its `ResourceName`, `ObjectId`, and `Stream`) from an inline image, whose
-`Dictionary` has the abbreviated keys and names of inline images expanded (`/W` becomes `/Width`, `/RGB` becomes
-`/DeviceRGB`, and so on). Every abbreviation of the PDF standard is expanded, also inside arrays: the keys `BPC`, `CS`,
-`D`, `DP`, `F`, `H`, `IM`, `I`, `W`, and `L`, the color spaces `G`, `RGB`, `CMYK`, and `I`, and the filters `AHx`,
-`A85`, `LZW`, `Fl`, `RL`, `CCF`, and `DCT`; the `PdfImageEvent.Dictionary` of a custom device (see *Interpreting Content
-with a Custom Device*) has the same expanded form.
+`RawColorSpace` and `ColorSpaceName`, `Filters` and `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, and
+`IsInterpolated`. `Source` tells an image XObject (with its `ResourceName`, `ObjectId`, and `Stream`) from an inline
+image, whose `Dictionary` has the abbreviated keys and names of inline images expanded (`/W` becomes `/Width`, `/RGB`
+becomes `/DeviceRGB`, and so on). Every abbreviation of the PDF standard is expanded, also inside arrays: the keys
+`BPC`, `CS`, `D`, `DP`, `F`, `H`, `IM`, `I`, `W`, and `L`, the color spaces `G`, `RGB`, `CMYK`, and `I`, and the filters
+`AHx`, `A85`, `LZW`, `Fl`, `RL`, `CCF`, and `DCT`; the `PdfImageEvent.Dictionary` of a custom device (see *Interpreting
+Content with a Custom Device*) has the same expanded form.
 
 `Resources` is the resource dictionary of the content stream the image came from: the page's resources for an image the
 page draws, a form's own resources (else those of the content that draws it) for an image drawn by a form, and the
@@ -1710,8 +1717,8 @@ placement.
 ### Color Spaces and Masks as Typed Values
 
 A decoder needs more than the raw `ColorSpace` array and the raw `SoftMask` and `Mask` objects, so each image also has
-typed members that describe what PDF object semantics define (the raw members stay). `ColorSpaceInfo` is a
-`PdfColorSpaceInfo` with the `Family` and `ComponentCount` of the color space, and a subclass for each family that has
+typed members that describe what PDF object semantics define (the raw members stay). `ColorSpace` is a
+`PdfColorSpace` with the `Family` and `ComponentCount` of the color space, and a subclass for each family that has
 parameters. Names the resources define (an inline image's `/CS0`, or a base space written as a name) are resolved
 through `Resources`, and the abbreviations of inline images are already expanded. It is `null` when the image has no
 color space.
@@ -1722,7 +1729,7 @@ using DemaConsulting.PdfKit;
 using var document = PdfDocument.Open("report.pdf");
 foreach (var image in PdfImageExtractor.Extract(document.Pages[0]))
 {
-    switch (image.ColorSpaceInfo)
+    switch (image.ColorSpace)
     {
         case PdfIndexedColorSpace indexed:
             // The palette is HighValue + 1 entries of Base.ComponentCount bytes each
@@ -1751,13 +1758,13 @@ decoded stream. An `ICCBased` space has `N`, the optional `Alternate` and `Range
 decodes the profile stream when you call it (limited to 64 MiB). `Separation` and `DeviceN` spaces are a
 `PdfSeparationColorSpace` (check `Family`): the `Colorants`, the `Alternate` space, and the `TintTransform`, the
 function object (a dictionary, or a stream for a sampled or PostScript function) exactly as stored, and
-`TintTransformFunction`, the same function as a `PdfFunction` you can evaluate (see *PDF Functions*; `null` when the
+`TintTransform`, the same function as a `PdfFunction` you can evaluate (see *PDF Functions*; `null` when the
 function is not supported or is damaged). `CalGray`, `CalRGB`, and `Lab` spaces are a `PdfCalibratedColorSpace` with
 `WhitePoint`, `BlackPoint`, and, where the family has them, `Gamma`, `Matrix`, and `Range`, with the defaults of the
 standard where the entry is absent.
 
 A color space that is damaged (a missing required entry), contains itself, or nests more than 8 levels deep is reported
-with the family `Unknown` and its `Definition` as found; reading it never throws. `ColorSpaceInfo` is read when you
+with the family `Unknown` and its `Definition` as found; reading it never throws. `ColorSpace` is read when you
 first use it and needs the document to be open.
 
 `SoftMaskImage` is the `/SMask` as a `PdfPageImage` of its own, with its `Width`, `Height`, `BitsPerComponent`,
@@ -1779,7 +1786,7 @@ image `e.GetImage()` returns. The bytes are decoded afresh on each call.
 
 A device that renders from interpreter events (see *Interpreting Content*) gets the same typed information at paint time
 from the event: `e.GetImage()` on the `PdfImageEvent` returns the `PdfPageImage` of the image the event paints, so
-`e.GetImage().ColorSpaceInfo`, `.SoftMaskImage` (with its `.Matte`), `.StencilMaskImage`, and `.ColorKeyMask` need no
+`e.GetImage().ColorSpace`, `.SoftMaskImage` (with its `.Matte`), `.StencilMaskImage`, and `.ColorKeyMask` need no
 matching of the event to the page-level list by `ObjectId` or `ResourceName`. The image is read when you call
 `GetImage()` (an event that is never asked costs nothing), once for each image dictionary: every event of an image
 returns the same instance, so the color space is read once however often the image is painted. The returned image is
@@ -1791,7 +1798,7 @@ of the painted image. Malformed entries are ignored as in the page-level list, w
 public override void PaintImage(in PdfImageEvent e)
 {
     var info = e.GetImage();
-    if (info.ColorSpaceInfo is { Family: PdfColorSpaceFamily.Indexed } && info.SoftMaskImage is not null)
+    if (info.ColorSpace is { Family: PdfColorSpaceFamily.Indexed } && info.SoftMaskImage is not null)
     {
         // draw the image from info.EncodedData with its palette and soft mask at e.Placement
     }
@@ -1800,7 +1807,7 @@ public override void PaintImage(in PdfImageEvent e)
 
 ### Converting Samples to the Alternate Space
 
-`PdfColorSpaceInfo.TryToAlternate(components, alternate)` maps the components of one sample to the components of its
+`PdfColorSpace.TryToAlternate(components, alternate)` maps the components of one sample to the components of its
 alternate space in one call, so a decoder does not repeat the tint transform and palette logic. It works on component
 values only: no pixels are read and no colors are managed. `AlternateComponentCount` tells how large the `alternate`
 span must be (`null` for a space that has no alternate).
@@ -1820,7 +1827,7 @@ that does not hold the entry; an index that is NaN; or a span that is too short.
 color.
 
 ```csharp
-if (image.ColorSpaceInfo is { AlternateComponentCount: { } count } space)
+if (image.ColorSpace is { AlternateComponentCount: { } count } space)
 {
     Span<double> alternate = stackalloc double[count];
     if (space.TryToAlternate([0.75], alternate))
@@ -1844,7 +1851,7 @@ using DemaConsulting.PdfKit.Objects;
 using var document = PdfDocument.Open("report.pdf");
 
 // A tint transform of a color space
-if (image.ColorSpaceInfo is PdfSeparationColorSpace { TintTransformFunction: { } tint })
+if (image.ColorSpace is PdfSeparationColorSpace { TintTransform: { } tint })
 {
     Span<double> alternate = stackalloc double[tint.OutputCount];
     if (tint.Evaluate([0.75], alternate))                 // 75 % tint -> alternate-space components
@@ -1854,14 +1861,16 @@ if (image.ColorSpaceInfo is PdfSeparationColorSpace { TintTransformFunction: { }
 }
 
 // Any function object: a shading's /Function entry may be one function or an array of one-output functions
-IReadOnlyList<PdfFunction>? functions = PdfFunction.LoadAll(document, shading.Get("Function"));
+IReadOnlyList<PdfFunction> functions = PdfFunction.LoadAll(document, shading.Get("Function"));
 ```
 
-- **`PdfFunction.Load(resolver, object)`** loads a function dictionary or stream (direct or by reference) and returns
-  `null` for anything that is not a function or is damaged; it never throws for damage. Pass the `PdfDocument` as the
-  resolver. **`LoadAll`** also accepts an array of functions, as a shading holds them (`/Function [f1 f2 f3]`: evaluate
-  each at the same input and take one output from each, in order); at most 32; one function that cannot be loaded makes
-  the whole entry `null`.
+- **`PdfFunction.Load(resolver, object)`** loads a function dictionary or stream (direct or by reference). It never
+  returns `null`: for anything that is not a function, or is damaged, unsupported, or beyond a limit, it throws a
+  `PdfException` (`format.malformed`, `feature.unsupported`, or `limit.exceeded`, by the reason `TryLoad` reports). Pass
+  the `PdfDocument` as the resolver. **`LoadAll`** also accepts an array of functions, as a shading holds them
+  (`/Function [f1 f2 f3]`: evaluate each at the same input and take one output from each, in order); at most 32; one
+  function that cannot be loaded makes the whole entry throw. Use `TryLoad` and `TryLoadAll`, which never throw for
+  damage, when a damaged function is an ordinary result.
 - Types **0** (sampled), **2** (exponential interpolation), **3** (stitching), and **4** (PostScript calculator) are
   supported; `FunctionType` tells which. A sampled function is evaluated by multilinear interpolation, which is exact
   for `/Order 1`; for `/Order 3` (cubic splines) it is also linear, so results between the samples can differ slightly
@@ -1873,7 +1882,7 @@ IReadOnlyList<PdfFunction>? functions = PdfFunction.LoadAll(document, shading.Ge
   leaves a boolean, a sample table shorter than it declares, or a result that is NaN or infinite. Check the result
   before using a color.
 - A loaded function is immutable, safe for concurrent use, and stays usable after the document is disposed.
-- **Why a function failed.** `Load` and `Evaluate` keep their `null` and `false`. To learn the reason, call
+- **Why a function failed.** `Evaluate` returns `false`. To learn the reason without an exception, call
   **`PdfFunction.TryLoad(resolver, object, out function, out failure)`** (and **`TryLoadAll`** for an array) or
   **`function.TryEvaluate(input, output, out failure)`**, which does what `Evaluate` does and also reports a
   `PdfFunctionFailure`: `Unsupported` (a function type, a sample width, a program operator, or a stream filter PdfKit
@@ -1960,13 +1969,14 @@ Content shown by a form XObject has a `Location` whose `Scope` is the form: `Sco
 the form's own operations. `Location.GetPath()` returns the operation indexes from the page down to the operation, one
 per level. `PdfContentParser.Parse(stream, document)` parses the operations of a form, or of any other content stream.
 
-The parser never throws for malformed content: it records each problem as a `PdfContentIssue` (`Kind`, `Message`, the
-byte `Offset`, and the `OperationIndex` it relates to), skips what it cannot read, and continues. The parse methods
+The parser never throws for malformed content: it records each problem as a `PdfContentIssue` (`Kind`, `Code`,
+`Severity`, `Message`, the byte `Offset`, and the `OperationIndex` it relates to), skips what it cannot read, and
+continues. The parse methods
 throw `PdfFormatException` only when the content exceeds the parsing limits (the number of values, or the stack of
 the calling thread):
 
 ```csharp
-var operations = PdfContentParser.Parse("BT /F1 12 Tf (Hi) Tj ] ET 1 2"u8.ToArray(), out var issues);
+var (operations, issues) = PdfContentParser.ParseWithIssues("BT /F1 12 Tf (Hi) Tj ] ET 1 2"u8.ToArray());
 Console.WriteLine(string.Join(" | ", operations)); // BT | /F1 12 Tf | (Hi) Tj | ET
 foreach (var issue in issues)
 {
@@ -1977,8 +1987,10 @@ foreach (var issue in issues)
 // OperandsWithoutOperator at 26
 ```
 
-`page.GetContentOperations(out var issues)` returns the issues of a page. `new PdfContentParser(content)` with
-`ReadOperations()` reads the operations one at a time, without building the list.
+`page.ReadContentOperations()` returns the operations of a page together with the issues the same way
+(`var (operations, issues) = page.ReadContentOperations();`; the result is a `PdfReadResult` with `Value` and `Issues`).
+`new PdfContentParser(content)` with `ReadOperations()` reads the operations one at a time, without building the list,
+and its `Issues` property lists the defects found so far.
 
 ## Interpreting Content with a Custom Device
 
@@ -2050,11 +2062,11 @@ with the transformation, colors, line style, text state, font, and transparency 
   the properties (named properties resolved), and the MCID.
 - `Operation` (`PdfOperationEvent`): every operation before it is executed, including operators PdfKit does not know
   (`IsKnown` is `false`), unless `ReportOperations` is turned off. Its `State` is the state *before* the operation: at
-  `cs` it still shows the previous color. `OperationExecuted` (`PdfOperationEvent`): the same operation after it
+  `cs` it still shows the previous color. `AfterOperation` (`PdfOperationEvent`): the same operation after it
   ran, with the state it produced; `IsExecuted` is `false` for an operation the interpreter skipped (an unknown
   operator, operands that do not match), whose state is unchanged. A `Do` is reported after the form's whole content
   run, so its state is again the invoking content's. An operation that ends in an exception is not reported. A device
-  that does not override `OperationExecuted` pays one flag test per operation.
+  that does not override `AfterOperation` pays one flag test per operation.
 - `ReportIssue`: a problem in the content.
 
 `Run(page)` reports positions in page space. `Run(page, transform)` starts from another transformation: passing
@@ -2081,24 +2093,24 @@ indexed spaces; used with a Separation, DeviceN, ICC-based, or Pattern space the
 one `OperatorOutOfContext` issue per run tells you so.
 
 A soft mask is evaluated in the coordinate system that was current when `gs` set it, which later `cm` operators change.
-`State.SoftMaskInfo` (a `PdfSoftMask`) keeps that matrix: `Transform` is the CTM at the `gs` operator, next to the mask
-dictionary (`Dictionary`, the same instance `State.SoftMask` holds), its `Subtype` (`Alpha`, `Luminosity`, or
+`State.SoftMask` (a `PdfSoftMask`) keeps that matrix: `Transform` is the CTM at the `gs` operator, next to the mask
+dictionary (`Dictionary`, the same instance `State.RawSoftMask` holds), its `Subtype` (`Alpha`, `Luminosity`, or
 `Unknown`), the `/G` form XObject as `Group` (resolved; a mask without a usable group is reported as a
 `MissingResource` issue), the `Backdrop` color (`/BC`, `null` when absent or malformed), and the `TransferFunction`
 (`/TR` as written, `/Identity` included). To evaluate a mask, run its group with
 `interpreter.RunForm(mask.Group, document, mask.Transform)` and use the result as the mask of what is painted while
-`SoftMaskInfo` is set. `State.SoftMask` still holds the raw dictionary, unchanged since 0.1.0-beta.1; prefer
-`SoftMaskInfo`, and set both if you copy a state with `with`.
+`SoftMask` is set. `State.RawSoftMask` holds the raw dictionary next to the typed `State.SoftMask`; set both if you
+copy a state with `with`.
 
 A form whose `/Group` has the subtype `/Transparency` is composited as a whole with the fill alpha, blend mode, and
 soft mask in effect when it is drawn, so its content starts with them reset (ISO 32000-2 §11.6.6): `FillAlpha` and
-`StrokeAlpha` are 1, `BlendMode` is `/Normal`, and `SoftMask` and `SoftMaskInfo` are `null`; they are restored when the
+`StrokeAlpha` are 1, `BlendMode` is `/Normal`, and `SoftMask` and `SoftMask` are `null`; they are restored when the
 form ends. The reset applies to the content of group forms only (not to other forms or Type 3 glyph procedures, and not
 to the other state, including `AlphaIsShape` and `TextKnockout`, which §11.6.6 does not reset). The values before the
 reset are `InvokingState` of the `BeginContent` and `EndContent` events, set for every form and Type 3 glyph the
 content draws (`null` for the content a run starts with), so a renderer can composite the group with
-`InvokingState.FillAlpha`, `BlendMode`, and `SoftMaskInfo`, while the content inside starts from `State`. The `Scope`
-tells whether it is a group: `IsTransparencyGroup`, `IsIsolated` (`/I`), `IsKnockout` (`/K`), and `GroupColorSpace`
+`InvokingState.FillAlpha`, `BlendMode`, and `SoftMask`, while the content inside starts from `State`. The `Scope`
+tells whether it is a group: `IsTransparencyGroup`, `IsIsolated` (`/I`), `IsKnockout` (`/K`), and `RawGroupColorSpace`
 (`/CS`); the page scope reports the page's `/Group` the same way. In 0.1.0-beta.1 the content of a group form received
 the invoking values unchanged; set `new PdfInterpreterOptions { ResetGroupTransparency = false }` to get that behavior
 (the scope properties and `InvokingState` are still set).
@@ -2114,11 +2126,11 @@ canvas state). Deriving that stack from the `q` and `Q` operations goes wrong: t
 has no `q` in the same content (a form's `Q` never restores the state of the content that draws it), and restores the
 states a content stream left saved when the stream ends. `SaveState` and `RestoreState` report what the interpreter
 actually did, with a `PdfStateEvent`: `State` (the state in effect after the event; for a restore the state that was
-restored), `Depth` (the number of saved states after the event), `Stored` (a save pushed its state: `false` beyond
-`MaxStateDepth`), `Applied` (a restore popped a stored state: `false` for an ignored or only canceling `Q`), and
+restored), `Depth` (the number of saved states after the event), `IsStored` (a save pushed its state: `false` beyond
+`MaxStateDepth`), `IsApplied` (a restore popped a stored state: `false` for an ignored or only canceling `Q`), and
 `Cause` (`PdfStateEventCause.Operator` for `q` and `Q`, `FrameEnd` for the restores of the states a content stream left
 saved, innermost first, before its `EndContent`). The events are raised also when `ReportOperations` is off. To mirror
-the stack, push your state when a save is `Stored` and pop it when a restore is `Applied`:
+the stack, push your state when a save is `IsStored` and pop it when a restore is `IsApplied`:
 
 ```csharp
 sealed class ClipMirror : PdfContentDevice
@@ -2128,7 +2140,7 @@ sealed class ClipMirror : PdfContentDevice
 
     public override void SaveState(in PdfStateEvent e)
     {
-        if (e.Stored)
+        if (e.IsStored)
         {
             _saved.Push(_clip);
         }
@@ -2136,7 +2148,7 @@ sealed class ClipMirror : PdfContentDevice
 
     public override void RestoreState(in PdfStateEvent e)
     {
-        if (e.Applied)
+        if (e.IsApplied)
         {
             _clip = _saved.Pop();
         }
@@ -2168,7 +2180,7 @@ sealed class Renderer(PdfDocument document, PdfInterpreterCache cache) : PdfCont
 {
     public override void PaintPath(in PdfPathEvent e)
     {
-        if (e.State.SoftMaskInfo is { Group: { } group } mask)
+        if (e.State.SoftMask is { Group: { } group } mask)
         {
             var maskDevice = new MaskDevice();
             new PdfContentInterpreter(maskDevice, null, cache).RunForm(group, document, mask.Transform);
@@ -2232,7 +2244,7 @@ is done once per run and shared, a dash array of more than 1,024 elements or a n
 makes the operation be skipped with an issue, and a stream's filter chain may name at most 16 filters. A device that has
 what it needs can end a run early by calling the protected `RequestStop` method. `SkipInvisibleText` leaves out glyphs
 in rendering mode 3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and
-`ReportOperations` (`true` by default) raises the `Operation` and `OperationExecuted` events. `Run` throws only for null
+`ReportOperations` (`true` by default) raises the `Operation` and `AfterOperation` events. `Run` throws only for null
 arguments, a disposed document, and exceptions thrown by the device; a content stream that cannot be loaded or decoded
 is skipped and reported as `UnreadableContent`, a font that cannot be read as a `FontError`, and hostile content and
 fonts stay within the limits above.
@@ -2248,6 +2260,48 @@ var extractor = new PdfTextExtractor(page);
 new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxOperations = 100_000, MaxGlyphs = 50_000 }).Run(page);
 var text = extractor.GetResult();
 ```
+
+### Render-wide Budgets
+
+The limits above bound one run. A renderer that runs nested interpreters (the cells of tiling patterns, soft-mask
+groups, Type 3 glyph procedures) from a device callback would multiply them: every nested run gets a full set. To bound
+the whole render, create one `PdfInterpreterBudget` and give it to every interpreter of the render through
+`PdfInterpreterOptions.SharedBudget`:
+
+```csharp
+var cache = new PdfInterpreterCache();
+var budget = new PdfInterpreterBudget(new PdfInterpreterOptions { MaxOperations = 100_000_000 });
+var options = new PdfInterpreterOptions { SharedBudget = budget };
+
+new PdfContentInterpreter(device, options, cache).Run(page);   // and every nested interpreter the device starts
+Console.WriteLine($"{budget.Consumed.Operations} of {budget.Limits.Operations} operations, {budget.Remaining.Glyphs} glyphs left");
+```
+
+The budget takes its totals from the limits of the options it is created from (every counted limit: content bytes,
+parsed content values, font bytes, operations, glyphs, images, shadings, and path segments), or from explicit totals
+(`new PdfInterpreterBudget(maxOperations: 1_000_000)`; a total that is not given is unlimited). Each interpreter
+charges the budget for everything it charges its own run limits for, and the effective limit of a run is the smaller of
+the run's limit and what is left of the budget, so the per-run limits still apply. A spent budget behaves as a spent
+run limit: the same `OperationLimitReached`, `UnreadableContent`, and `FontError` issues with the same codes
+(`limit.exceeded`, `limit.decoded-size`) and `LimitName` (`MaxOperations`, `MaxContentBytes`, and so on), and a
+`LimitValue` that is the total of the budget. A run that a limit stops is charged only for the work it did.
+
+A font is charged once, to the run that loads it into the `PdfInterpreterCache`, with the exact bytes its streams
+decoded to; a font that is already in the cache costs nothing again, so interpreters that share a budget should share
+the cache. A font stream that does not fit what is left of the budget is skipped, and is charged only what its decode
+produced before it stopped (a failed Flate, LZW, or run-length decode is charged what was left, since it fails only when
+its output does not fit).
+
+A budget is thread-safe: interpreters on different threads may share one (each interpreter, and each cache, still
+belongs to one thread at a time). Every counter is reserved with a compare-and-swap loop, so the budget never lets the
+interpreters consume more than its totals, however their runs interleave; `Consumed` and `Remaining` are consistent for
+each counter, but not across counters while runs are in progress. A budget is not reset: use a new one for the next
+render.
+
+`PdfContentInterpreter.Statistics` reports the same eight counts for the latest run of one interpreter as a
+`PdfRunStatistics`, so a renderer that does its own accounting does not have to decode and parse the content a second
+time to count it. The statistics are final when `Run` returns or throws, are zero before the first run, and start from
+zero again with the next run of the same interpreter (add the values up, or share a budget, to total several runs).
 
 ## Decoded Fonts
 
@@ -2272,9 +2326,9 @@ foreach (var (name, value) in fonts)
                           $"width {font.GetWidth(code.Code)}");
     }
 
-    foreach (var warning in font.Warnings)
+    foreach (var issue in font.Issues)
     {
-        Console.WriteLine($"  {warning}");
+        Console.WriteLine($"  [{issue.Code}] {issue.Message}");
     }
 }
 ```
@@ -2303,13 +2357,13 @@ glyph (glyph 0), where the code's own Unicode value is no substitute: code `0xE0
 U+00E0. A TrueType font without `/Widths` takes its widths from the advances of its embedded program's glyphs; other
 fonts take their widths only from the font dictionary (or the standard font metrics).
 
-Loading never throws for a damaged font: what cannot be read is skipped and described in `Warnings`. An embedded
-program that decodes to more than 64 MiB, a character map to more than 16 MiB, or a CIDToGIDMap to more than 1 MiB is
-not read (`PdfFontProgram.GetData` throws `PdfFormatException` beyond 64 MiB). Character maps
-other than Identity-H, Identity-V, and the ones embedded in the file (the predefined CJK character maps) come from the
-CJK package when it is referenced (see *CJK Text*); without it, codes in such fonts are read as two bytes, and their
-text comes only from the ToUnicode map. A decoded font
-reads text only; it cannot be used to show new text (use `PdfStandardFont` or `PdfEmbeddedFont`).
+Loading never throws for a damaged font: what cannot be read is skipped and described in `Issues` (`PdfIssue` values of
+kind `FontDefect`, code `font.defect`). An embedded program that decodes to more than 64 MiB, a character map to more
+than 16 MiB, or a CIDToGIDMap to more than 1 MiB is not read (`PdfFontProgram.GetData` throws `PdfFormatException`
+beyond 64 MiB). Character maps other than Identity-H, Identity-V, and the ones embedded in the file (the predefined CJK
+character maps) come from the CJK package when it is referenced (see *CJK Text*); without it, codes in such fonts are
+read as two bytes, and their text comes only from the ToUnicode map. A decoded font reads text only; it cannot be used
+to show new text (use `PdfStandardFont` or `PdfEmbeddedFont`).
 
 ## XMP Metadata
 
@@ -2361,7 +2415,7 @@ if (document.GetXmpInfo() is { } info)
 {
     Console.WriteLine(info.Title);                      // Quarterly Report
     Console.WriteLine(string.Join(", ", info.Creators)); // Ada Lovelace, Grace Hopper
-    Console.WriteLine(info.CreateDate);                 // 3/5/2024 10:20:30 AM +02:00
+    Console.WriteLine(info.CreationDate);                 // 3/5/2024 10:20:30 AM +02:00
     Console.WriteLine(info.PdfA?.ToString() ?? "not PDF/A"); // PDF/A-2b
     Console.WriteLine(info.PdfUaPart);                  // 1
     foreach (var issue in info.Issues)
@@ -2373,7 +2427,7 @@ if (document.GetXmpInfo() is { } info)
 
 `GetXmpInfo` returns `null` only when the document has no metadata stream. The `PdfXmpInfo` has the Dublin Core
 `Title`, `Description`, `Rights`, `Creators`, `Subjects`, `Languages`, and `Date`; the XMP Basic `CreatorTool`,
-`CreateDate`, and `ModifyDate`; the PDF schema `Producer` and `Keywords`; and the identification `PdfA`
+`CreationDate`, and `ModificationDate`; the PDF schema `Producer` and `Keywords`; and the identification `PdfA`
 (`PdfAIdentification` with `Part`, `Conformance`, `Revision`, and `Amendment`, and a `ToString` such as `PDF/A-2b`),
 `PdfUaPart`, and `PdfUaRevision`. A property the metadata does not have is `null` (a list is empty). The values are what
 the metadata claims; PdfKit does not check that the file conforms to PDF/A or PDF/UA.
@@ -2433,12 +2487,12 @@ foreach (var page in document.Pages)
 ```
 
 Every annotation has its `Subtype`, `Dictionary`, `ObjectId`, `Index` in `/Annots`, `Rectangle` (page space) and
-`DisplayRectangle` (display space, as for letters and images), `Contents`, `Name`, `Modified` (the parsed `/M` date,
-with the text in `ModifiedText`), `Flags` (`PdfAnnotationFlag`, for example `Hidden` or `Print`), and, for markup
-annotations (`IsMarkup`), `Title` (the author), `Subject`, `CreationDate` (the parsed `/CreationDate`, with the text in
-`CreationDateText`), the linked `Popup`, the `InReplyTo` annotation with its `ReplyType`, and the `Replies` that refer
-to the annotation. `QuadPoints` of links and text markup are the exact areas, one `PdfQuadrilateral` each, oriented so
-that `BottomLeft` to `BottomRight` follows the text; map them with `page.ToDisplay(quad)`.
+`DisplayRectangle` (display space, as for letters and images), `Contents`, `Name`, `ModificationDate` (the parsed `/M`
+date, with the text in `RawModificationDate`), `Flags` (`PdfAnnotationFlags`, for example `Hidden` or `Print`), and, for
+markup annotations (`IsMarkup`), `Title` (the author), `Subject`, `CreationDate` (the parsed `/CreationDate`, with the
+text in `RawCreationDate`), the linked `Popup`, the `InReplyTo` annotation with its `ReplyType`, and the `Replies` that
+refer to the annotation. `QuadPoints` of links and text markup are the exact areas, one `PdfQuadrilateral` each,
+oriented so that `BottomLeft` to `BottomRight` follows the text; map them with `page.ToDisplay(quad)`.
 
 A link has an `Action` (`/A`) or a `Destination` (`/Dest`). The actions are `PdfUriAction` (`Uri`), `PdfGoToAction`
 (`Destination`), `PdfRemoteGoToAction` and `PdfLaunchAction` (`FileName`, `FileSpecification`, and `NewWindow`; the
@@ -2449,8 +2503,10 @@ its `Kind` (`XYZ`, `Fit`, `FitH`, `FitV`, `FitR`, `FitB`, `FitBH`, `FitBV`, or `
 dictionary and `/Names` name tree; a name that is not found gives an unresolved destination with its `Name`.
 
 Reading never throws for malformed annotations: an `/Annots` entry that is not a dictionary or has no valid `/Rect` is
-skipped, and `GetAnnotations(out var issues)` reports each skipped entry as a `PdfAnnotationIssue` with its `Index` and
-a `Message`. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
+skipped, and `ReadAnnotations()` returns each skipped entry as a `PdfIssue` of kind `AnnotationDefect` (code
+`annotation.defect`) with the page index, the `ObjectId` of an indirect entry, and the entry's position in the context
+key `annotationIndex`: `var (annotations, issues) = page.ReadAnnotations();`. `GetAnnotations()` returns the annotations
+alone. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
 create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
 
 ### Review Comments and Their State
@@ -2473,7 +2529,7 @@ foreach (var page in document.Pages)
     {
         var state = comment.GetReviewState();
         Console.WriteLine($"{comment.Title}: {comment.Contents}");
-        Console.WriteLine($"  {state.ReviewState ?? "no decision"} by {state.ReviewAuthor} on {state.ReviewDate:d}, marked: {state.Marked}");
+        Console.WriteLine($"  {state.ReviewState ?? "no decision"} by {state.ReviewAuthor} on {state.ReviewTime:d}, marked: {state.IsMarked}");
     }
 }
 
@@ -2491,7 +2547,8 @@ once, so resolving every comment of a large page is cheap.
 ### Appearance Streams
 
 An annotation is drawn by its appearance stream, a form XObject that its `/AP` dictionary names. `GetAppearance` selects
-the stream a viewer shows and tells where it goes on the page:
+the stream a viewer shows and tells where it goes on the page (`ReadAppearance` also returns why a damaged appearance is
+unusable, as an issue):
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -2499,13 +2556,13 @@ using DemaConsulting.PdfKit;
 using var document = PdfDocument.Open("application.pdf");
 foreach (var annotation in document.Pages[0].GetAnnotations())
 {
-    var appearance = annotation.GetAppearance(PdfAppearanceKind.Normal, out var problem);
+    var (appearance, issues) = annotation.ReadAppearance(PdfAppearanceKind.Normal);
     if (appearance is null)
     {
-        // problem is null for an annotation that simply has no appearance, a reason for one that is damaged
-        if (problem is not null)
+        // No issue for an annotation that simply has no appearance, one (with a reason) for one that is damaged
+        foreach (var issue in issues)
         {
-            Console.WriteLine($"{annotation.Subtype}: {problem}");
+            Console.WriteLine($"{annotation.Subtype}: {issue.Message}");
         }
 
         continue;
@@ -2539,8 +2596,9 @@ anchors an annotation and are not applied.
 
 ## Reading Forms
 
-A form (AcroForm) lets a person fill in a document. `PdfDocument.Form` is a snapshot of the catalog's `/AcroForm`, or
-`null` when the document has no form. The fields form a tree; `Fields` lists every node depth first, `RootFields` the
+A form (AcroForm) lets a person fill in a document. `PdfDocument.Form` is a snapshot of the catalog's `/AcroForm`; it is
+never null, and for a document without a form `IsPresent` is `false` and the form has no fields. The fields form a
+tree; `Fields` lists every node depth first, `RootFields` the
 top-level ones, and `TerminalFields` the fields that hold values. Each field has its `FullName` (the partial names
 joined with periods), its `FieldType`, and its `Value` as text:
 
@@ -2571,7 +2629,7 @@ if (document.Form is { } form)
 
 **Inherited attributes.** The type (`/FT`), flags (`/Ff`), value, default value, default appearance, quadding, options,
 and maximum length are inherited down the tree, and the properties give the effective values: a field in a group of text
-fields is a `Text` field. `DefaultAppearance` and `Quadding` fall back to the form's. `Flags` is a `PdfFormFieldFlag`
+fields is a `Text` field. `DefaultAppearance` and `Quadding` fall back to the form's. `Flags` is a `PdfFormFieldFlags`
 (`ReadOnly`, `Required`, `Multiline`, `Password`, `Combo`, `Edit`, `MultiSelect`, and the others of the standard).
 
 **Text.** `Value` is the text of a text field, decoded from a string, a UTF-16 string, or a rich text stream.
@@ -2580,7 +2638,7 @@ stored.
 
 **Choices.** A list box or combo box has `Options`, pairs of an `ExportValue` and a `DisplayValue` (a plain string is
 both). `SelectedValues` holds the selected export values, one for a combo box and several for a list that allows
-multiple selection (`PdfFormFieldFlag.MultiSelect`), and `SelectedDisplayValues` the texts a person sees; a value that
+multiple selection (`PdfFormFieldFlags.MultiSelect`), and `SelectedDisplayValues` the texts a person sees; a value that
 the options do not list (an edited combo box) is kept as it is. `Value` is the first selected export value.
 
 **Check boxes and radio buttons.** A button's value is the name of a state, which means little by itself, so PdfKit
@@ -2591,7 +2649,7 @@ group is one field whose widgets are the buttons. Push buttons and signature fie
 for an unsigned signature field).
 
 **Widgets.** `field.Widgets` are the annotations that show a field. A widget has its `PageIndex`, `Rectangle` in page
-space, `DisplayRectangle` in display space (as for letters), `Flags` (`PdfAnnotationFlag`), the captions of its
+space, `DisplayRectangle` in display space (as for letters), `Flags` (`PdfAnnotationFlags`), the captions of its
 appearance characteristics (`NormalCaption`, `RolloverCaption`, `AlternateCaption`), and `GetAnnotation()`, which gives
 the `PdfAnnotation` of the page. The page comes from the widget's `/P` entry or, when it has none, from the page that
 lists the widget.
@@ -2640,9 +2698,9 @@ catalog's associated files, then the pages' associated files.
 **Names and properties.** `Name` is the Unicode name (`/UF`) when there is one, else the name (`/F`), else the key the
 file has in the name tree (`TreeName`), decoded as a text string. `Description`, `MediaType` (the stream's `/Subtype`,
 so `application/pdf`), `Relationship` (`Source`, `Data`, `Alternative`, `Supplement`, `EncryptedPayload`, `FormData`,
-`Schema`, `Unspecified`, or another name), `Size` (what the document states in `/Params`; `EncodedSize` is the length
-of the stored bytes), `Created`, `Modified`, and `CheckSum` (lowercase hexadecimal) are read when present. A value that
-is present but not valid, such as a date that cannot be parsed, reads as `null` and is reported in `Issues`.
+`Schema`, `Unspecified`, or another name), `Size` (what the document states in `/Params`; `EncodedSize` is the length of
+the stored bytes), `CreationDate`, `ModificationDate`, and `CheckSum` (lowercase hexadecimal) are read when present. A
+value that is present but not valid, such as a date that cannot be parsed, reads as `null` and is reported in `Issues`.
 `CollectionItem` has the values of the file's columns in a portfolio, as text. `Find(name)` finds the first file whose
 `Name` or `TreeName` equals a name (ordinal). `FileSpecification` and `Stream` give the underlying objects.
 
@@ -2695,7 +2753,7 @@ list is a snapshot, read when first requested.
 sources a document was compiled from, or the data behind a table. The file name is also the key of the attachment in the
 document's name tree, so it must be unique among the attachments, and the method returns the reference of the file
 specification. `PdfEmbeddedFileOptions` gives the optional details; the ones that PDF/A-3 asks of an embedded file are
-the `MediaType`, the `Modified` date, and the `Relationship`:
+the `MediaType`, the `ModificationDate` date, and the `Relationship`:
 
 ```csharp
 using System.Text;
@@ -2709,8 +2767,8 @@ document.EmbeddedFileBuilder.Add("guide.md", markdown, new PdfEmbeddedFileOption
 {
     MediaType = "text/markdown",
     Description = "Markdown source of this document",
-    Created = DateTimeOffset.UtcNow,
-    Modified = DateTimeOffset.UtcNow,
+    CreationDate = DateTimeOffset.UtcNow,
+    ModificationDate = DateTimeOffset.UtcNow,
     Relationship = PdfAssociatedFileRelationship.Source,
 });
 document.EmbeddedFileBuilder.Add("notes.txt", Encoding.UTF8.GetBytes("Notes"));
@@ -2769,7 +2827,7 @@ using (content.Tag(paragraph))
 content.Finish();
 paragraph.End();
 
-document.StructureBuilder.Language = "en-US";            // level A needs a language and tags
+document.Language = "en-US";            // level A needs a language and tags
 document.Info.Author = "Jane Doe";
 document.StructureBuilder.EnablePdfUa("Archived report"); // PDF/UA-1 identification and title
 document.EnablePdfA(PdfAConformance.A3a);                 // PDF/A-3a identification and entries
@@ -2805,15 +2863,16 @@ what PDF/A-3 forbids (encryption, JavaScript, LZW streams, external content, and
 PDF/A-3), and let the checker find what you missed. An encrypted document cannot be saved as it is
 (`PdfSaveOptions.RemoveEncryption` writes a decrypted copy).
 
-`PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind` and `Message`). It reports a missing or wrong
-identification, a missing or invalid output intent and profile, schemas without an extension schema description,
-information that differs from the XMP metadata, fonts that are not embedded or (levels A and U) have no Unicode mapping,
-level A documents that are not tagged or have no language, encryption, a header version after 1.7, a missing file
-identifier, LZW and crypt filters, external content, forbidden actions, forbidden catalog entries and annotation types,
-and embedded files that are not associated files. It is a checker, not a validator: an empty result does not mean that
-the document conforms (color spaces, glyph widths, annotation appearances, and many other requirements are not checked),
-so use a validator such as veraPDF for conformance. Check the saved file, because saving writes entries such as the file
-identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and PDF/UA-1 profiles of veraPDF 1.30.4.
+`PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind`, `Code`, `Severity`, and `Message`). It reports a
+missing or wrong identification, a missing or invalid output intent and profile, schemas without an extension schema
+description, information that differs from the XMP metadata, fonts that are not embedded or (levels A and U) have no
+Unicode mapping, level A documents that are not tagged or have no language, encryption, a header version after 1.7, a
+missing file identifier, LZW and crypt filters, external content, forbidden actions, forbidden catalog entries and
+annotation types, and embedded files that are not associated files. It is a checker, not a validator: an empty result
+does not mean that the document conforms (color spaces, glyph widths, annotation appearances, and many other
+requirements are not checked), so use a validator such as veraPDF for conformance. Check the saved file, because saving
+writes entries such as the file identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and
+PDF/UA-1 profiles of veraPDF 1.30.4.
 
 ## Reading Tagged Structure
 
@@ -2847,7 +2906,9 @@ foreach (var element in logical.EnumerateElements())
 ```
 
 Reading never throws for malformed or hostile structure: damaged parts are skipped and reported in
-`PdfStructureTree.Issues`, each a `PdfStructureIssue` with its `Kind`, `ObjectId`, and `Message`. Cycles are cut,
+`PdfStructureTree.Issues`, each a `PdfIssue` of kind `StructureDefect` (or `LimitReached` for a depth or node limit)
+with its `ObjectId`, `Message`, and a `Code` that names the defect (`structure.cyclic-element`, `structure.invalid-kid`,
+and so on; the `source` context entry holds the reader's own name for it). Cycles are cut,
 elements listed under several parents are read once, nesting deeper than 256 levels and trees of more than 1,048,576
 nodes (kids, attribute objects, class names, and table header identifiers) are cut (`IsTruncated`; see
 `PdfStructureReadOptions`), role-map chains stop after 32 mappings, and content referenced many times is held once, so
@@ -2858,7 +2919,7 @@ to `Issues` then.
 
 ### Structure Elements, Roles, and Attributes
 
-`PdfStructureTree` gives the mark information (`MarkInfo`: `Marked`, `Suspects`, `UserProperties`), whether the
+`PdfStructureTree` gives the mark information (`MarkInfo`: `IsMarked`, `HasSuspects`, `HasUserProperties`), whether the
 document has a tree (`IsPresent`) and claims to be tagged (`IsTagged`), the root's elements (`Children`, or all of
 them depth first with `EnumerateElements`), the role map, the PDF 2.0 namespaces, and the counts of elements and
 content references.
@@ -3159,8 +3220,8 @@ Console.WriteLine(layout.GetText(clean));
 **Replacement text.** The `/ActualText` replacement of a marked-content span is part of the layout's text by default:
 the words hold it once, at the span's first letter, so lines, blocks, and the page and document text do too. It is
 applied only when both `PdfLayoutOptions.Words.ApplyActualText` and `PdfLayoutOptions.Text.ApplyActualText` are true
-(both are by default); turn either off to get the letters' own text. `PdfLayoutPage.PrivateUseCount` and
-`PdfLayoutDocument.PrivateUseCount` count the letters whose text is a private use character, with one
+(both are by default); turn either off to get the letters' own text. `PdfLayoutPage.Statistics.PrivateUseCount` and
+`PdfLayoutDocument.Statistics.PrivateUseCount` count the letters whose text is a private use character, with one
 `PrivateUseCharacters` issue per font in `Issues`.
 
 ### Paragraphs Cut by Column and Page Breaks
@@ -3217,8 +3278,9 @@ var layoutPage = PdfLayoutAnalyzer.AnalyzeLetters(page, text.Letters, images);
 ### Hidden Text
 
 By default the layout reads every letter, hidden or not, as 0.1.0-beta.1 did, so a page that holds invisible text (see
-*Hidden Text and Optional Content* for the security note) lays it out like the visible text.
-`PdfLayoutOptions.HiddenText` (`PdfHiddenTextHandling`) changes that on both analysis paths and for `AnalyzeLetters`:
+*Hidden Text and Optional Content* for the security note) lays it out like the visible text. `HiddenText` of the text
+options of the layout (`PdfLayoutOptions.Text`, a `PdfTextExtractionOptions`; `PdfHiddenTextHandling`) changes that on
+both analysis paths and for `AnalyzeLetters`:
 
 - `Include` (the default): nothing changes, and no issue is added. The flags and counts below are filled.
 - `Mark`: the hidden letters stay, but a word never mixes hidden and visible letters, and the page gets a `HiddenText`
@@ -3226,11 +3288,11 @@ By default the layout reads every letter, hidden or not, as 0.1.0-beta.1 did, so
 - `Exclude`: the hidden letters are left out of the layout, still counted, and the issue says they were excluded.
 
 ```csharp
-var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark });
-foreach (var page in layout.Pages.Where(page => page.HiddenGlyphCount > 0))
+var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } });
+foreach (var page in layout.Pages.Where(page => page.Statistics.HiddenGlyphCount > 0))
 {
-    Console.WriteLine($"Page {page.PageIndex + 1}: {page.HiddenGlyphCount} hidden glyphs");
-    foreach (var (reason, count) in page.HiddenGlyphReasonCounts)
+    Console.WriteLine($"Page {page.PageIndex + 1}: {page.Statistics.HiddenGlyphCount} hidden glyphs");
+    foreach (var (reason, count) in page.Statistics.HiddenGlyphReasonCounts)
     {
         Console.WriteLine($"  {reason}: {count}");
     }
@@ -3242,16 +3304,17 @@ foreach (var page in layout.Pages.Where(page => page.HiddenGlyphCount > 0))
 }
 ```
 
-`PdfLayoutPage.HiddenGlyphCount` and `HiddenGlyphReasonCounts` count the hidden glyphs of the page (kept or excluded;
-for `AnalyzeLetters` from the letters you give), and `PdfLayoutDocument.HiddenGlyphCount` is the sum. A `PdfLayoutBlock`
-has `HiddenLetterCount`, `HiddenReasons`, `IsHidden` (some letter is hidden), and `IsEntirelyHidden` (hidden letters and
-no visible letter, explicit spaces ignored); a `PdfLayoutWord` has `IsHidden` and `HiddenReasons`. Hidden and visible
-words on one baseline can still share a line and a block, so check `IsHidden` of the words, not only of the block, when
-you need exact text. A value other than `Include` overrides `HiddenText` of `PdfLayoutOptions.Text` and of the content
-options of `PdfLayoutOptions.Reading`, and `PdfLayoutOptions.OptionalContent` (a `PdfOptionalContentContext`) is applied
-to the text and image extraction unless the extraction options set one. Images are not removed by `HiddenText`: they
-carry `PdfPageImage.IsHidden`, so filter them yourself. The detection has the limits stated under *Hidden Text and
-Optional Content*; an empty count is not proof that all text is visible.
+`PdfLayoutPage.Statistics.HiddenGlyphCount` and `Statistics.HiddenGlyphReasonCounts` count the hidden glyphs of the page
+(kept or excluded; for `AnalyzeLetters` from the letters you give), and `PdfLayoutDocument.Statistics.HiddenGlyphCount`
+is the sum. A `PdfLayoutBlock` has `HiddenLetterCount`, `HiddenReasons`, `IsHidden` (some letter is hidden), and
+`IsEntirelyHidden` (hidden letters and no visible letter, explicit spaces ignored); a `PdfLayoutWord` has `IsHidden` and
+`HiddenReasons`. Hidden and visible words on one baseline can still share a line and a block, so check `IsHidden` of the
+words, not only of the block, when you need exact text. `PdfLayoutOptions.Text` is the only source of the handling and
+of the optional content context (`PdfTextExtractionOptions.OptionalContent`, a `PdfOptionalContentContext`), which is
+applied to the text and image extraction; the content options of `PdfLayoutOptions.Reading` use `Text` when they set
+none of their own. Images are not removed by `HiddenText`: they carry `PdfPageImage.IsHidden`, so filter them yourself.
+The detection has the limits stated under *Hidden Text and Optional Content*; an empty count is not proof that all text
+is visible.
 
 ### Scanned Pages
 
@@ -3262,7 +3325,7 @@ paths and for `AnalyzeLetters`:
 
 - `OcrLayer`: at least half of the letters seen are invisible (rendering mode 3), the text layer that text recognition
   puts under the image of a scan. This is the rule behind the "likely an OCR text layer" wording of the `HiddenText`
-  issue, which is still reported as before; the kind does not depend on `PdfLayoutOptions.HiddenText`. The letters seen
+  issue, which is still reported as before; the kind does not depend on the hidden text handling. The letters seen
   are those of the layout plus the hidden letters it left out.
 - `Text`: the page has letters and they are not mostly invisible.
 - `ImageOnly`: no letters and a drawn, visible image that covers at least half of the page (clipped to the page; the
@@ -3285,12 +3348,12 @@ mode is recognized.
 
 The text of a filled-in form field, a free text note, or a stamp is drawn by the annotation's appearance stream, not by
 the page content, so the layout of the page content alone does not contain it. By default the layout analysis does not
-read annotations and the result is exactly what it was. Set `PdfLayoutOptions.AnnotationAppearances` (the flags enum
-`PdfAnnotationAppearanceKinds` of the extraction: `Widgets`, `FreeText`, `Stamps`, `Others`, `All`) to have it report
-them:
+read annotations and the result is exactly what it was. Set `AnnotationAppearances` of the text options of the layout
+(`PdfLayoutOptions.Text`; the flags enum `PdfAnnotationAppearanceKinds` of the extraction: `Widgets`, `FreeText`,
+`Stamps`, `Others`, `All`) to have it report them:
 
 ```csharp
-var options = new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets };
+var options = new PdfLayoutOptions { Text = new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets } };
 var layout = PdfLayoutAnalyzer.Analyze(document, options);
 foreach (var page in layout.Pages)
 {
@@ -3317,11 +3380,10 @@ paths. To read the items with the body, merge them by `DisplayRectangle` and `Pd
 of the annotation pass (skipped annotations, limits, a damaged appearance) are added to `PdfLayoutPage.Issues`, and a
 limit that cut it short sets `IsTruncated`.
 
-The option overrides `PdfTextExtractionOptions.AnnotationAppearances` of `PdfLayoutOptions.Text` when it selects any
-kind (otherwise the kinds of `Text` apply), and the hidden text handling, the optional content context, and the other
-text options apply to the annotations too. `AnalyzeLetters` takes the letters that have a `SourceAnnotation` out of the
-body whatever the options say and reports them as items (it extracts nothing, so it has no form value items). An
-undefined flag throws `ArgumentOutOfRangeException` naming the option. What the annotation text can and cannot do is
+The hidden text handling, the optional content context, and the other text options of `Text` apply to the annotations
+too. `AnalyzeLetters` takes the letters that have a `SourceAnnotation` out of the body whatever the options say and
+reports them as items (it extracts nothing, so it has no form value items). An undefined flag throws
+`ArgumentOutOfRangeException` when it is set on the text options. What the annotation text can and cannot do is
 described under *Annotation Text* in *Extracting Text*.
 
 ### Scripts and Monospace Text
@@ -3482,7 +3544,7 @@ var layout = PdfLayoutAnalyzer.Analyze(document, options);
 foreach (var region in layout.Pages.SelectMany(page => page.Regions))
 {
     // Source says where the region comes from; Confidence says how sure the detection is (1 for tagged regions)
-    if (region.Source == PdfLayoutRegionSource.Geometric && region.Confidence >= 0.6)
+    if (region.Source == PdfLayoutSource.Geometry && region.Confidence >= 0.6)
     {
         Console.WriteLine($"{region.Kind} on page {region.FirstPageIndex}, confidence {region.Confidence:0.00}");
     }
@@ -3613,7 +3675,9 @@ foreach (var annotation in document.Pages[0].GetAnnotations())
 `PdfLayoutOptions` holds the options of the analysis; every value has a documented default, so `null` or
 `PdfLayoutOptions.Default` works for most documents. Change a value with an object initializer or a `with` expression.
 Distances are ratios of the font size, so the same values work at any scale. Invalid values throw
-`ArgumentOutOfRangeException` naming the option.
+`ArgumentOutOfRangeException` naming the option. The hidden text handling (`HiddenText`), the optional content context
+(`OptionalContent`), and the annotation kinds (`AnnotationAppearances`) are properties of `Text`, a
+`PdfTextExtractionOptions`; they are not repeated on `PdfLayoutOptions`.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
@@ -3622,11 +3686,9 @@ Distances are ratios of the font size, so the same values work at any scale. Inv
 | `Text`, `Reading` | null | PdfKitCore text extraction and logical reading options |
 | `IncludeImages`, `HonorArtifacts` | true, true | Figures from images; artifacts as decorations |
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page |
-| `HiddenText`, `OptionalContent` | `Include`, null | Keep, mark, or exclude hidden text; the layers that are on |
 | `StructuredRegions` | true | Report tagged tables and lists in `PdfLayoutPage.Regions` |
 | `RegionDetection` | `Tagged` | Also detect tables and lists on untagged pages (`TaggedThenGeometric`, `Geometric`) |
 | `GeometricRegions` | defaults | Thresholds of that detection (`PdfGeometricRegionOptions`) |
-| `AnnotationAppearances` | `None` | The kinds of annotation whose text is reported apart from the body |
 | `Words`, `Lines`, `Blocks` | defaults | Word gaps, line gutters, paragraph spacing, columns |
 | `Figures`, `ReadingOrder`, `HeadersFooters` | defaults | Figure limits, reading-order tolerance, repetition |
 
@@ -3639,15 +3701,15 @@ same result.
 ### Diagnostics
 
 Each `PdfLayoutPage` and the `PdfLayoutDocument` report what the analysis found wrong, tolerated, or left out, with the
-same `PdfExtractionIssue` type as the extraction (see *Diagnostics and Unmapped Text* under *Extracting Text*):
+same `PdfIssue` type as the extraction (see *Diagnostics and Unmapped Text* under *Extracting Text*):
 
 ```csharp
 var layout = PdfLayoutAnalyzer.Analyze(document);
 foreach (var page in layout.Pages)
 {
-    if (page.UnmappedGlyphCount > 0)
+    if (page.Statistics.UnmappedGlyphCount > 0)
     {
-        Console.WriteLine($"Page {page.PageIndex + 1}: {page.UnmappedGlyphCount} glyphs have no Unicode text.");
+        Console.WriteLine($"Page {page.PageIndex + 1}: {page.Statistics.UnmappedGlyphCount} glyphs have no Unicode text.");
     }
 
     foreach (var issue in page.Issues)
@@ -3667,20 +3729,21 @@ foreach (var issue in layout.Issues.Where(issue => issue.PageIndex is null))
 extraction limits), then, for a page laid out from the tags, the defects of the structure tree whose element has content
 on the page, and the layout's own limits: a `LimitReached` issue with `LimitName` `MaxLetters` when the page had more
 letters than `MaxLettersPerPage`, and one of severity `Information` with `MaxGraphItems` when the reading order is
-approximate. Whenever `IsTruncated` is true, at least one `LimitReached` issue explains it. `UnmappedGlyphCount` counts
-the letters without Unicode text that no applied replacement text supplies, so it is not limited by `MaxLettersPerPage`.
+approximate. Whenever `IsTruncated` is true, at least one `LimitReached` issue explains it.
+`Statistics.UnmappedGlyphCount` counts the letters without Unicode text that no applied replacement text supplies, so it
+is not limited by `MaxLettersPerPage`.
 
 `PdfLayoutDocument.Issues` lists the issues of the document first (`PageIndex` is null: the defects of the structure
 tree that no analyzed page is laid out from, each listed once and never repeated on pages), then the issues of each page
-in ascending page index order (even when you requested the pages in another order); its `UnmappedGlyphCount` is the sum
-over the pages. For letters you extracted yourself, `AnalyzeLetters` cannot see the content or the fonts of the page: it
-counts the unmapped letters and reports one issue per font, and the letter limit, and nothing else. The kinds and
-severities are not exhaustive; handle unknown values.
+in ascending page index order (even when you requested the pages in another order); its `Statistics.UnmappedGlyphCount`
+is the sum over the pages. For letters you extracted yourself, `AnalyzeLetters` cannot see the content or the fonts of
+the page: it counts the unmapped letters and reports one issue per font, and the letter limit, and nothing else. The
+kinds and severities are not exhaustive; handle unknown values.
 
 ### Analysis Cancellation
 
-`Analyze`, `AnalyzePage`, and `AnalyzeLetters` have overloads that take a `CancellationToken` as the last argument,
-after the options (pass `null` for the default options):
+`Analyze`, `AnalyzePage`, and `AnalyzeLetters` take a `CancellationToken` as an optional last argument, after the
+options (pass `null` for the default options, or name the argument):
 
 ```csharp
 using var source = new CancellationTokenSource();
@@ -4169,8 +4232,8 @@ the application loads the font files it is licensed to embed.
 
 ### Loading Fonts
 
-`PdfEmbeddedFont.Load` reads a `.ttf`, `.otf`, `.ttc`, or `.otc` font from a path, a `Stream` (read to its end and
-left open), a `byte[]`, or a `ReadOnlySpan<byte>`; the data is copied, so the caller's buffer can be reused. For a
+`PdfEmbeddedFont.Load` reads a `.ttf`, `.otf`, `.ttc`, or `.otc` font from a path, a `Stream` (read to its end and left
+open), or a `ReadOnlySpan<byte>` (a `byte[]` converts); the data is copied, so the caller's buffer can be reused. For a
 collection, `GetFaceCount` tells how many faces it holds and the `faceIndex` argument selects one:
 
 ```csharp
@@ -4242,9 +4305,9 @@ page.BeginContent()
 - **Missing characters.** A character the font lacks is drawn as `.notdef` (glyph 0, often an empty box), or rejected
   when `UnmappableCharacters` is `Throw`. A substituted character stays extractable through the `/ActualText` of the
   span around its text (a lone surrogate appears there as U+FFFD).
-- **Word spacing.** `SetWordSpacing` (`Tw`) applies only to one-byte codes, so it has no effect on embedded fonts;
-  space words with `ShowText(params PdfTextItem[])` adjustments or `SetCharacterSpacing` instead. Adjustments add no
-  text to a replacement-text span, so keep the space character in a text item when an adjustment widens a word gap.
+- **Word spacing.** `SetWordSpacing` (`Tw`) applies only to one-byte codes, so it has no effect on embedded fonts; space
+  words with `ShowText(params ReadOnlySpan<PdfTextItem>)` adjustments or `SetCharacterSpacing` instead. Adjustments add
+  no text to a replacement-text span, so keep the space character in a text item when an adjustment widens a word gap.
 - **No shaping.** Text is mapped one character to one glyph, with no ligatures, contextual forms, mark positioning,
   or reordering. Latin, Greek, Cyrillic, and similar scripts draw correctly this way; Arabic, Hebrew, Indic and other
   complex scripts, and typographic ligatures, need a shaping engine and *Glyph Runs*.
@@ -4297,7 +4360,7 @@ it never substitutes or moves glyphs itself. The font in effect must be a `PdfEm
 - **Advances.** Without advances, each glyph advances by its width in the font. With them, the next glyph starts at
   the sum of the previous advances, and the text position after the run is the sum of all advances, so text shown next
   follows the run.
-- **Offsets.** A `PdfGlyphOffset(X, Y)` moves one glyph without moving the glyphs after it: positive `X` to the
+- **Offsets.** A `PdfPoint(X, Y)` moves one glyph without moving the glyphs after it: positive `X` to the
   right and positive `Y` up, for example to place a mark over its base letter.
 - **Clusters.** `clusters[i]` is the index in `text` (in UTF-16 code units, as most engines report with UTF-16 input)
   where the characters of glyph `i`'s cluster start. One character may become one glyph, several characters one glyph
@@ -4315,7 +4378,7 @@ var run = new PdfGlyphRun(
     text: text,
     clusters: shaped.Select(glyph => glyph.Cluster).ToArray(),
     advances: shaped.Select(glyph => glyph.XAdvance * scale).ToArray(),
-    offsets: shaped.Select(glyph => new PdfGlyphOffset(glyph.XOffset * scale, glyph.YOffset * scale)).ToArray());
+    offsets: shaped.Select(glyph => new PdfPoint(glyph.XOffset * scale, glyph.YOffset * scale)).ToArray());
 
 page.BeginContent()
     .BeginText()
@@ -4338,7 +4401,7 @@ var run = new PdfGlyphRun(
     "office A\u030A",
     clusters: [0, 1, 2, 4, 5, 6, 7, 7],                  // "fi" is one cluster; A and the ring are another
     offsets: [default, default, default, default, default, default, default,
-        new PdfGlyphOffset(-316, 180)]);                  // the ring (advance 0) moved back over the A and up
+        new PdfPoint(-316, 180)]);                  // the ring (advance 0) moved back over the A and up
 ```
 
 The run is written as its glyph IDs with `TJ` adjustments wherever a glyph's position differs from where the
@@ -4397,16 +4460,38 @@ only what the font declares: the application remains responsible for licensing e
 ## Images
 
 PdfKit embeds images; it does not decode pixels — decode with an imaging library (for example CanvasNet) and pass raw
-pixels. JPEG data and most PNG data are embedded in a form PDF readers decode themselves; any other picture, and every
-PNG that would need its pixels decoded, is decoded by your imaging library and passed to PdfKit as a raw pixel buffer.
+pixels. JPEG data, JPEG 2000 data, CCITT-compressed TIFF files, and most PNG data are embedded in a form PDF readers
+decode themselves; any other picture, and every PNG that would need its pixels decoded, is decoded by your imaging
+library and passed to PdfKit as a raw pixel buffer.
 
-`PdfImage` creates an image once from JPEG data, PNG data, or a raw pixel buffer; `DrawImage` then draws it. All
+`PdfImage` creates an image once from JPEG, JPEG 2000, PNG, or TIFF data, or a raw pixel buffer; `DrawImage` then draws
+it. All
 checking happens when the image is created, so a bad image is reported there and never when the document is saved. An
 image is immutable and thread-safe, and can be drawn any number of times, on any page of any document: each document
 stores it once.
 
 - `PdfImage.FromJpeg` embeds the JPEG data unchanged, so there is no loss of quality; readers decode it themselves.
-  Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. EXIF orientation is not applied.
+  Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. An Adobe CMYK JPEG gets the inverting `/Decode`
+  array, and a JPEG with an Adobe marker states its color transform as `/ColorTransform`. EXIF orientation is not
+  applied.
+- `PdfImage.FromJpeg2000` embeds a `.jp2` file or a raw `.j2k` codestream unchanged with the `JPXDecode` filter (PDF
+  1.5). Only headers are read: the size, the depth of the first component, the color channels (gray, RGB or sYCC, or
+  CMYK; a palette makes its columns the channels), and the alpha channel. `/BitsPerComponent` is left out because the
+  data carries its own depth, and `/ColorSpace` is left out when the JP2 file has a color specification box, because
+  readers then use the file's own color space (ISO 32000-2 §8.9.5.1: the entry is optional for `JPXDecode` and overrides
+  the data's when present); for a JP2 file without one and for a raw codestream, which has none, it is `DeviceGray`,
+  `DeviceRGB`, or `DeviceCMYK` by the number of color channels (a raw codestream of four components is CMYK, never RGB
+  with alpha). An opacity channel that the channel definition box declares becomes `/SMaskInData 1` (2 for premultiplied
+  opacity), and `HasAlpha` is true. More than one alpha channel, other channel counts, and a raw codestream of two or
+  more than four components throw `PdfUnsupportedFeatureException` with `image.jpeg2000-unsupported`.
+- `PdfImage.FromTiff` embeds a single-page TIFF with CCITT Group 3 or Group 4 compression as a bilevel `CCITTFaxDecode`
+  image over its compressed strips, unchanged, with the decode parameters its tags give (see *Container Mapping*), in
+  either byte order. Every strip of a TIFF is coded independently, so the strips of a Group 4 file cannot simply be
+  joined (the first row of the second strip is coded against a white line, not against the row above it): a single strip
+  is always accepted, and several strips only for one-dimensional Group 3 data whose strips each start with an
+  end-of-line code, which are joined in order. Other compressions, several pages, BigTIFF, anything but one bit per
+  pixel, a fill order other than 1, the uncompressed mode, and multi-strip files that cannot be joined throw
+  `PdfUnsupportedFeatureException` with `image.tiff-unsupported` and a message that points to `PdfImage.FromPixels`.
 - `PdfImage.FromPng` embeds the compressed image data of a PNG unchanged, with the PNG predictor parameters that let
   readers decode it. See *Accepted PNG Subset* below for exactly which PNGs are accepted.
 - `PdfImage.FromPng` throws `PdfUnsupportedFeatureException` for a PNG that would need its pixels decoded: one with an
@@ -4419,8 +4504,9 @@ stores it once.
   buffer with a separate alpha buffer of one byte per pixel, for imaging libraries that keep alpha apart. PdfKit only
   arranges and compresses the bytes.
 
-`FromJpeg` and `FromPng` take a `byte[]`, a `ReadOnlySpan<byte>`, or a `Stream` (read from its current position to its
-end and left open). Alpha in which every pixel is opaque never produces a soft mask.
+`FromJpeg`, `FromJpeg2000`, `FromTiff`, and `FromPng` take a `ReadOnlySpan<byte>` (a `byte[]` converts) or a `Stream`
+(read from its current position to its end and left open). Alpha in which every pixel is opaque never produces a soft
+mask.
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -4530,7 +4616,8 @@ rejected as malformed. PdfKit checks the PNG chunks and the zlib header of the i
 damage inside the compressed data is not detected when the image is created; readers show such an image damaged.
 
 `FlateDecode` with predictors (every PNG and pixel image) needs PDF 1.2, color key masks PDF 1.3, soft masks PDF 1.4,
-and 16-bit samples (from 16-bit PNG images) PDF 1.5. The document version is not raised automatically: a created
+and 16-bit samples (from 16-bit PNG images) and JPEG 2000 (`FromJpeg2000`) PDF 1.5; CCITT data (`FromTiff`) needs only
+PDF 1.0. The document version is not raised automatically: a created
 document is version 1.7, which covers all of them, but for an opened older document, raise the version yourself:
 
 ```csharp
@@ -4543,6 +4630,89 @@ if (document.Version < needed)
     document.Version = needed;
 }
 ```
+
+### Exporting Embedded Images to Files
+
+`PdfPageImage.TryExportFile` (an image listed by `PdfImageExtractor`) writes an embedded image as a standard image file
+**without decoding any pixel**: the image's compressed data goes into the file unchanged, and only the container
+(headers, dictionaries, and chunks) is written. It succeeds only when the stream needs no decoding; otherwise it returns
+`false` with a reason code, so you can fall back to an imaging library such as CanvasNet.
+
+```csharp
+foreach (var image in PdfImageExtractor.Extract(page))
+{
+    if (image.TryExportFile(out var file, out var reason))
+    {
+        File.WriteAllBytes($"image{file.Extension}", file.Data.ToArray());   // file.MediaType: image/png, ...
+    }
+    else
+    {
+        // reason is a PdfErrorCodes.Export* constant, for example "export.soft-mask":
+        // decode the image with your imaging library instead
+    }
+}
+```
+
+The container mapping (the same one the import factories use; see *Container Mapping* below):
+
+- **`DCTDecode`** becomes a `.jpg` file (`image/jpeg`) with the stream unchanged. The `/Decode` array must be the
+  default, or `[1 0 1 0 1 0 1 0]` for a four-component JPEG with an Adobe APP14 marker (the file carries the same
+  marker, so viewers invert it too). The color space must be a device space or ICC-based with the JPEG's component count
+  (the ICC profile is not added to the file), and a `/ColorTransform` parameter must agree with the JPEG data.
+- **`JPXDecode`** becomes a `.jp2` file (`image/jp2`) when the stream starts with the JP2 signature box, otherwise a
+  `.j2k` codestream (`image/x-jp2-codestream`), with the stream unchanged. Always; an alpha channel of the data
+  (`/SMaskInData`) stays in the file.
+- **`FlateDecode` with `/Predictor` 10 to 15** becomes a `.png` file (`image/png`) of `IHDR`, `iCCP`, `PLTE`, `tRNS`,
+  the stream as `IDAT`, and `IEND`. `/Colors`, `/BitsPerComponent`, and `/Columns` must match the image, `/Decode` must
+  be the default, there is no `/SMask`, `/SMaskInData`, or stencil mask, and Flate is alone or after ASCII hex or ASCII
+  85 filters. Supported are DeviceGray at 1, 2, 4, 8, or 16 bits; DeviceRGB at 8 or 16 bits; `Indexed` over an 8-bit
+  DeviceGray or DeviceRGB base at 1, 2, 4, or 8 bits (the palette becomes `PLTE`, a gray palette written as RGB and
+  extended with black to 2^depth entries); and `ICCBased` with one or three components (the profile is decoded and
+  compressed again as `iCCP`).
+- **A color key `/Mask` on the above** adds `tRNS`: a gray or RGB key with equal minimum and maximum for each
+  component, or an index range for an indexed image.
+- **`CCITTFaxDecode`** becomes a `.tif` file (`image/tiff`), a baseline little-endian TIFF with one strip holding the
+  stream unchanged. `/K` below 0 is Compression 4; otherwise Compression 3 with `T4Options` bit 0 for `/K` above 0 and
+  bit 2 for `/EncodedByteAlign`. The photometric interpretation is 0 (white is zero) when `/BlackIs1` equals the
+  inversion of `/Decode` (`[1 0]`) and 1 otherwise. The width is `/Columns` (which must equal `/Width`), the length is
+  `/Height` or `/Rows`, and the resolution is the displayed size of an image that is drawn (72 pixels per inch
+  otherwise). Group 4 with byte-aligned rows and Group 3 without end-of-line codes cannot be described by a TIFF and are
+  refused.
+
+Everything else needs a decoder and returns `false`: Flate without a predictor, LZW, run length, JBIG2, CMYK (as PNG),
+Lab, Separation, DeviceN, soft masks, and non-default `/Decode` arrays. The reason is a stable code of `PdfErrorCodes`:
+`export.image-mask`, `export.soft-mask`, `export.mask`, `export.decode-array`, `export.unsupported-color-space`,
+`export.unsupported-bit-depth`, `export.filter-chain`, `export.needs-decode`, `export.parameter-mismatch`,
+`export.unknown-size`, `export.unsupported-ccitt`, and `export.invalid-data` (see the error-code catalog).
+`TryExportFile` never throws for malformed data. The compressed data is not inflated, so damage inside it is not
+detected; viewers show such an image damaged.
+
+The exported PNG has the producer's exact compressed data, with no decoder size limit, and is much faster than decoding
+and encoding the picture again. How often real files take this path depends on their producers, because some write Flate
+without predictors or split PNG alpha into soft masks.
+
+### Container Mapping
+
+The export above and the import factories describe the same correspondence between image files and PDF image
+dictionaries, from one mapping:
+
+- **JPEG**: `/Filter /DCTDecode`, `/ColorSpace` from the component count, `/Decode [1 0 1 0 1 0 1 0]` for an Adobe
+  CMYK JPEG, and `/DecodeParms << /ColorTransform t >>` from the Adobe marker.
+- **PNG** (gray, RGB, palette; no alpha, no interlacing): `/Filter /FlateDecode`,
+  `/DecodeParms << /Predictor 15 /Colors c /BitsPerComponent d /Columns w >>`, `DeviceGray`, `DeviceRGB`, or
+  `[/Indexed /DeviceRGB n <palette>]`; `tRNS` as `/Mask`.
+- **CCITT-compressed TIFF**: `/Filter /CCITTFaxDecode`, 1 bit, `DeviceGray`, and
+  `/DecodeParms << /K k /Columns w /Rows h /BlackIs1 b /EncodedByteAlign a /EndOfLine e /EndOfBlock false >>`.
+  Compression 4 is `/K -1`; Compression 3 is `/K 0`, or `/K 4` when `T4Options` bit 0 says two-dimensional coding, with
+  `/EndOfLine true` and `/EncodedByteAlign true` when bit 2 says fill bits; photometric interpretation 1 is
+  `/BlackIs1 true` (the flags are written only when true).
+- **JPEG 2000** (`.jp2` or `.j2k`): `/Filter /JPXDecode`, no `/BitsPerComponent`, `/ColorSpace` only when the data
+  states none, and `/SMaskInData 1` or `2` for a declared alpha channel.
+
+Round trips verify the table: exporting an image made with `PdfImage.FromPng`, `FromJpeg`, `FromJpeg2000`, or `FromTiff`
+gives a file whose compressed data is identical to the original's (a PNG with an equivalent `IHDR`, `PLTE`, and `tRNS`;
+a TIFF with one strip that holds the original strip, or the joined strips of a one-dimensional Group 3 file, and the
+tags the original had).
 
 ## Form XObjects and Transparency
 
@@ -4600,9 +4770,9 @@ modes in `PdfBlendMode` (`Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `L
 document.
 
 A form created with a `PdfTransparencyGroup` is composited as one unit: its contents are blended with each other first,
-and the result is then blended with the page, so an opacity set around the form applies to the whole drawing rather
-than to each overlapping shape. `Isolated` composites it against a transparent backdrop instead of the page,
-`Knockout` makes each of its elements replace the ones drawn before it, and `ColorSpace` sets the blending color space:
+and the result is then blended with the page, so an opacity set around the form applies to the whole drawing rather than
+to each overlapping shape. `IsIsolated` composites it against a transparent backdrop instead of the page, `IsKnockout`
+makes each of its elements replace the ones drawn before it, and `ColorSpace` sets the blending color space:
 
 ```csharp
 // An isolated group: the two circles are blended with each other, then the result with the page
@@ -4679,7 +4849,7 @@ using DemaConsulting.PdfKit;
 
 using var document = PdfDocument.Create();
 var structure = document.StructureBuilder;
-structure.Language = "en-US";
+document.Language = "en-US";
 var page = document.AddPage(PdfPageSize.A4);
 var content = page.BeginContent();
 
@@ -4739,19 +4909,19 @@ tree that saving writes). Attributes are set with `SetAttribute(owner, key, valu
 // A table whose header cells have identifiers and scopes, and a cell that spans two columns
 var header = row.BeginChild(PdfStandardStructureType.TH);
 header.Id = "h-name";
-header.SetTableScope(PdfStructureTableScope.Column);
+header.TableScope = PdfStructureTableScope.Column;
 
 var cell = row.BeginChild(PdfStandardStructureType.TD);
 cell.SetCellSpan(rowSpan: 1, colSpan: 2);
 cell.SetTableHeaders(["h-name"]);
 
-list.SetListNumbering(PdfStructureListNumbering.Decimal);
-figure.SetBoundingBox(new PdfRectangle(72, 600, 172, 680));
-figure.SetPlacement(PdfStructurePlacement.Block);
+list.ListNumbering = PdfStructureListNumbering.Decimal;
+figure.BoundingBox = new PdfRectangle(72, 600, 172, 680);
+figure.Placement = PdfStructurePlacement.Block;
 ```
 
-`SetBoundingBox` and `SetPlacement` write layout attributes, `SetTableScope`, `SetCellSpan`, `SetTableHeaders`, and
-`SetTableSummary` write table attributes, and `SetListNumbering` writes a list attribute (all `/A` entries with their
+`BoundingBox` and `Placement` write layout attributes, `TableScope`, `SetCellSpan`, `SetTableHeaders`, and
+`TableSummary` write table attributes, and `ListNumbering` writes a list attribute (all `/A` entries with their
 owner, `Layout`, `Table`, and `List`). Attributes you share between elements are defined once as a *class* with
 `structure.DefineClass("Wide", new PdfName("Table"), attributes)` and used with `element.AddClass("Wide")`; a class that
 is not defined is refused.
@@ -4807,15 +4977,16 @@ otherwise saving or painting it throws `InvalidOperationException`. Painting suc
 
 ### Links and Annotations
 
-`page.AddLinkAnnotation(rectangle, uri, contents, quadPoints)` adds a link annotation that opens a URI, and
-`page.AddLinkAnnotation(rectangle, targetPage, left, top, contents, quadPoints)` one that goes to a page of the
-document; both return the reference of the new annotation, which is appended to the page's `/Annots`. Give links a
-`contents` description (PDF/UA requires one) and, over wrapped text, the `quadPoints` of its lines. To make the
-annotation part of the structure, add it to the `Link` element that holds the link text:
+`page.AddLinkAnnotation(rectangle, uri, contents, quadPoints)` adds a link annotation that opens a `Uri`, and
+`page.AddLinkAnnotation(rectangle, destination, contents, quadPoints)` one that goes to a `PdfDestinationTarget` (a page
+with a view, such as `PdfDestinationTarget.Fit(page)`, or a name, `PdfDestinationTarget.Named(name)`); both return the
+reference of the new annotation, which is appended to the page's `/Annots`. Give links a `contents` description (PDF/UA
+requires one) and, over wrapped text, the `quadPoints` of its lines. To make the annotation part of the structure, add
+it to the `Link` element that holds the link text:
 
 ```csharp
 using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
-var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 560, 140, 574), "https://example.com/", "Example site");
+var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 560, 140, 574), new Uri("https://example.com/"), "Example site");
 using (content.Tag(link)) { Text(content, 72, 562, "Example"); }
 link.AddAnnotation(page, annotation);
 ```
@@ -4823,17 +4994,16 @@ link.AddAnnotation(page, annotation);
 `AddAnnotation` gives the element an object reference kid (`/OBJR`) and the annotation a `/StructParent` key that leads
 back to the element through the parent tree; any annotation of a page works, not only links.
 
-`page.AddNamedDestinationLink(rectangle, destinationName, contents, quadPoints)` adds a link to a named destination
-(see *Named Destinations and Links to Them*) and is tagged the same way: it returns the annotation reference for
-`link.AddAnnotation(page, annotation)`. It has its own name because `AddLinkAnnotation(rectangle, string, …)` takes the
-URI.
+A link to a named destination (see *Named Destinations and Links to Them*) is tagged the same way:
+`page.AddLinkAnnotation(rectangle, PdfDestinationTarget.Named(name), contents)` returns the annotation reference for
+`link.AddAnnotation(page, annotation)`.
 
 ### What Saving Writes
 
 Everything above is added to the document as you go; saving completes the bookkeeping, every time the document is saved
 and reusing its objects: the parent tree (a balanced number tree) and `/ParentTreeNextKey`, `/StructParents` on the
 pages and tagged forms, the ID tree, the role map and class map, `/MarkInfo` with `/Marked true`, the catalog's `/Lang`
-(set with `structure.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (switch it off with
+(set with `document.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (switch it off with
 `structure.DisplayDocumentTitle = false`), and `/Tabs /S` on the pages that have tagged content or annotations (switch
 it off with `structure.TabOrderFollowsStructure = false`). The PDF version is not raised: tagged PDF needs PDF 1.4, and
 a created document is 1.7. Pages imported from another document do not bring their structure.
@@ -4899,7 +5069,7 @@ profile of veraPDF (checked with veraPDF 1.30) provided that your application ta
   every link annotation a `contents` description.
 - **Structure the content properly.** Start with `H1` and do not skip levels in a descending sequence, do not mix `H`
   with `H1` to `H6`, give lists `LI` items with `Lbl` and `LBody`, give every row of a table the same number of columns
-  (counting spans), and give header cells a scope or identifier (`SetTableScope`, `Id`).
+  (counting spans), and give header cells a scope or identifier (`TableScope`, `Id`).
 - **Add the link to the structure.** A link annotation goes into a `Link` element with `AddAnnotation`.
 - **Use PDF 1.7 structure.** PDF/UA-2 (ISO 14289-2), which needs PDF 2.0 and structure namespaces, is not supported.
 
@@ -4942,9 +5112,9 @@ document.Save("report-tagged.pdf");
 
 ## Merging Documents
 
-`AppendDocument` copies every page of another document to the end of this one, and `ImportPages` copies chosen pages,
-at the end or at a given position. Each page is copied with everything it uses (content, resources, fonts, images, and
-annotations), renumbered into this document:
+`AppendDocument` copies every page of another document to the end of this one, and `ImportPages` copies chosen pages, at
+the end or at the position of `PdfImportOptions.InsertIndex`. Each page is copied with everything it uses (content,
+resources, fonts, images, and annotations), renumbered into this document:
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -4954,7 +5124,7 @@ using (var cover = PdfDocument.Open("cover.pdf"))
 using (var report = PdfDocument.Open("report.pdf"))
 {
     merged.AppendDocument(report);           // every page of the report
-    merged.ImportPages(cover, [0], 0);       // the first page of the cover, inserted first
+    merged.ImportPages(cover, [0], new PdfImportOptions { InsertIndex = 0 });   // the first page of the cover, inserted first
     merged.ImportPages(report, [0]);         // the report's first page again, at the end
 }
 
@@ -5502,9 +5672,9 @@ makes `AreAllIntact` false), document-level `Issues`, and `AreAllIntact`. Each `
   `ChangedFields`, and the `Level` of the change), and `Modifications`, the highest level of change after the
   signature: `None`, `DocumentSecurity`, `Signatures`, `FormFilling`, `Annotations`, or `Other`.
 - The verdict: `CertificationLevel` and `FieldLock` of the signature, `AreChangesPermitted`, `Issues`
-  (`PdfSignatureIssue`: `Kind` and `Message`), and `IsIntact`, which is true when the byte range, digest, and signature
-  are valid, the signature is bound to the revision it signed, a PAdES signer certificate is bound, a timestamp, when
-  present, is valid, and later changes are permitted.
+  (`PdfSignatureIssue`: `Kind`, `Code`, `Severity`, and `Message`), and `IsIntact`, which is true when the byte range,
+  digest, and signature are valid, the signature is bound to the revision it signed, a PAdES signer certificate is
+  bound, a timestamp, when present, is valid, and later changes are permitted.
 
 A signature is bound to the revision it signed when its signature dictionary was written in or before that revision and
 never rewritten afterwards, the byte range leaves out that dictionary's own `/Contents`, and the field already held the
@@ -5578,6 +5748,70 @@ certify with `FormFillingAndAnnotations`. Long-term validation (embedding revoca
 PAdES B-LT and B-LTA) is not supported yet, nor are revocation checks beyond what the chain policy asks for, or signing
 encrypted documents.
 
+## The Issue Model
+
+PdfKit reports a problem it can carry on after as a value, not as an exception: a damaged page tree, a content stream
+with a syntax error, a font that cannot be read, a document that does not conform to PDF/A, a signature that does not
+verify. Every such value implements one interface, `IPdfIssue`, so that a program can log, count, filter, and map the
+problems of every family without a case for each:
+
+| Member | Meaning |
+| --- | --- |
+| `string Code` | The stable, machine-readable reason, one of the constants of `PdfErrorCodes` (see *Error Codes*). |
+| `PdfIssueSeverity Severity` | `Information` (nothing lost), `Warning` (tolerated, content may be wrong), or `Error`. |
+| `string Message` | English text for people; it changes between versions, so never parse it. |
+| `int? PageIndex` | The zero-based page the issue belongs to; null for the document or a family without pages. |
+| `PdfObjectId? ObjectId` | The indirect object the issue is about; null when there is none. |
+
+Each family has its own type, because each has its own detail, and its own `Kind` enumeration, the coarse category a
+program switches on. Every kind maps to exactly one code (a test enforces it), and `Code` is the finer, stable
+identifier; kinds and severities are not exhaustive, so handle values you do not know.
+
+| Type | Kind enumeration | Reported by |
+| --- | --- | --- |
+| `PdfIssue` | `PdfIssueKind` | Readers, extractors, and layout results |
+| `PdfContentIssue` | `PdfContentIssueKind` | `PdfContentParser` and `PdfContentInterpreter` |
+| `PdfUaIssue` | `PdfUaIssueKind` | `PdfUaChecker.Check` and the structure builder |
+| `PdfAIssue` | `PdfAIssueKind` | `PdfAChecker.Check` |
+| `PdfSignatureIssue` | `PdfSignatureIssueKind` | `PdfSignatureVerifier` (Signing library) |
+
+`PdfIssue` is the issue of `PdfDocument.Issues`, `PdfPageText.Issues`, the form, outline, embedded files, optional
+content, structure tree, annotation, and font readers, and the layout results; it adds the `Location` in the content,
+the font, the limit (`LimitName`, `LimitValue`), `Count`, and `Context`. `PdfContentIssue` adds the byte `Offset`, the
+`OperationIndex`, and the resource.
+
+```csharp
+IEnumerable<IPdfIssue> all = document.Issues
+    .Concat<IPdfIssue>(PdfUaChecker.Check(document))
+    .Concat(PdfAChecker.Check(document));
+foreach (var issue in all.Where(issue => issue.Severity >= PdfIssueSeverity.Warning))
+{
+    Console.WriteLine($"{issue.Code} (page {issue.PageIndex + 1}): {issue.Message}");
+}
+```
+
+**Where the issues are.** There are no `out issues` parameters and no string warnings. A reader that always has issues
+exposes them as `Issues`: `PdfDocument.Issues` (a snapshot that is built on the first call and kept until an edit
+discards it), `PdfPageText.Issues`, `PdfStructureTree.Issues`, `PdfDocumentFont.Issues`, and so on. A method that
+returns a value and the issues found while reading it is named `Read...` or `ParseWithIssues` and returns a
+`PdfReadResult<TValue, TIssue>`, a record with `Value` and `Issues` that deconstructs:
+`var (annotations, issues) = page.ReadAnnotations();`. The matching `Get...` method returns the value alone.
+
+| Value alone | Value and issues |
+| --- | --- |
+| `page.GetAnnotations()` | `page.ReadAnnotations()` (kind `AnnotationDefect`) |
+| `page.GetContentStreams()` | `page.ReadContentStreams()` (kind `InvalidPageContents`) |
+| `page.GetContentOperations()` | `page.ReadContentOperations()` (`PdfContentIssue`) |
+| `annotation.GetAppearance()` | `annotation.ReadAppearance()` (kind `AnnotationAppearance`) |
+| `PdfContentParser.Parse(content)` | `PdfContentParser.ParseWithIssues(content)` (`PdfContentIssue`) |
+
+**Throw, `Try`, or null.** Mistakes of the caller throw the standard exceptions (`ArgumentNullException`,
+`ArgumentOutOfRangeException`, `InvalidOperationException`, `ObjectDisposedException`). Bad or hostile PDF data throws a
+`PdfException` with a `Code`; the tolerant readers above never throw for damage and record an issue instead. A method
+named `Load` throws a `PdfException` for bad data and never returns null (`PdfFunction.Load`, `PdfEmbeddedFont.Load`);
+`TryLoad` returns `false` with an `out` result and never throws for data errors (`PdfFunction.TryLoad`);
+`PdfDocumentFont.Load` is the one tolerant exception: it never throws and the defects are in its `Issues`.
+
 ## Handling Errors
 
 All PDF errors derive from `PdfException`:
@@ -5605,12 +5839,12 @@ call writes nothing, so the content can still be completed.
 
 Reading existing content is tolerant: the content parser, the interpreter, the extractors, the decoded fonts, and the
 annotation readers do not throw for malformed content, fonts, or annotations. They read what they can and report the
-rest as `PdfContentIssue` values, font `Warnings`, or `PdfAnnotationIssue` values (see *Content Operations*,
-*Interpreting Content with a Custom Device*, *Decoded Fonts*, and *Annotations and Links*); a content stream the
-interpreter cannot load or decode is skipped and reported as `UnreadableContent`. `GetContentOperations` throws
-`PdfFormatException` like `GetContentData` when the page's content streams cannot be decoded, and the parser throws it
-when parsing exceeds its limits. `GetXmpMetadataDocument` throws `PdfFormatException` for metadata that is not
-well-formed XML.
+rest as issues: `PdfContentIssue`, `PdfIssue`, and the other types that implement `IPdfIssue` (see *The Issue Model*,
+*Content Operations*, *Interpreting Content with a Custom Device*, *Decoded Fonts*, and *Annotations and Links*); a
+content stream the interpreter cannot load or decode is skipped and reported as `UnreadableContent`.
+`GetContentOperations` throws `PdfFormatException` like `GetContentData` when the page's content streams cannot be
+decoded, and the parser throws it when parsing exceeds its limits. `GetXmpMetadataDocument` throws `PdfFormatException`
+for metadata that is not well-formed XML.
 
 Saving throws `InvalidOperationException` when an incremental update is not possible (a created or repaired document, or
 an update that would need an object number past `int.MaxValue`) or when an object cannot be written: a cycle of direct
@@ -5634,9 +5868,10 @@ on 64-bit platforms), even ordinary nesting is refused, so read documents on thr
 ### Error Codes
 
 Messages are English text for people and change between versions. To act on a failure in a program, use its code: every
-`PdfException` has a `Code`, and every `PdfContentIssue` and `PdfExtractionIssue` has a `Code`, always one of the
-constants of `PdfErrorCodes` (for example `PdfErrorCodes.EncryptionPasswordRequired`, the text
-`"encryption.password-required"`). The kinds of issues stay as they are; the code adds the finer reason.
+`PdfException` has a `Code`, and every issue (`IPdfIssue`: `PdfContentIssue`, `PdfIssue`, `PdfUaIssue`, `PdfAIssue`, and
+`PdfSignatureIssue`) has a `Code`, always one of the constants of `PdfErrorCodes` (for example
+`PdfErrorCodes.EncryptionPasswordRequired`, the text `"encryption.password-required"`). The kinds of issues stay as they
+are; the code adds the finer reason.
 
 ```csharp
 try
@@ -5658,6 +5893,15 @@ catch (PdfException ex) when (ex.Code.StartsWith("format.", StringComparison.Ord
 }
 ```
 
+**`limit.*` means a budget was exhausted.** Every code of the `limit` family says that a configured budget or a resource
+limit was spent by real work (`limit.exceeded` for a count or size of parsed values, operations, glyphs, font data, and
+the like; `limit.decoded-size` for the decoded size of a stream; `limit.nesting-depth`; `limit.issues-exceeded`). An
+input whose own shape is unreasonable and that costs nothing to refuse, such as a predictor row size, is malformed data
+and has a `format.*` code (`format.predictor-row-size`). A renderer can therefore skip a damaged object on a `format.*`
+code and fail the whole job on a `limit.*` code, without reading any message. An issue that reports a spent limit also
+names the option in `LimitName` (for example `MaxContentBytes`), and the unreadable content of a form XObject has
+`ResourceCategory` `XObject`.
+
 A code is a lowercase, dot-separated token: a family and a reason in kebab case. The text of a constant never changes
 and is never reused for another meaning. Later versions add codes, and a place that reports a coarse code today (such as
 `format.malformed`) may report a finer one later, so match the codes you know exactly, and treat the family (the text
@@ -5675,11 +5919,13 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `format.xref-invalid` | `PdfFormatException` | The cross-reference data or file structure is invalid. |
 | `format.object-stream-invalid` | `PdfFormatException` | An object stream is malformed. |
 | `format.stream-invalid` | `PdfFormatException` | The data or dictionary of a stream is malformed for its filter. |
-| `format.image-invalid` | `PdfFormatException` | JPEG or PNG data is malformed. |
+| `format.image-invalid` | `PdfFormatException` | JPEG, JPEG 2000, PNG, or TIFF data is malformed. |
 | `format.page-tree-invalid` | `PdfFormatException` | The page tree is malformed in a way that stops the operation. |
-| `format.conflicting-trailers` | `PdfExtractionIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
-| `format.replaced-object` | `PdfExtractionIssue` | A repaired file defines an object more than once. |
-| `limit.exceeded` | exceptions and issues | A limit on size or count was exceeded; issues name it in `LimitName`. |
+| `format.conflicting-trailers` | `PdfIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
+| `format.replaced-object` | `PdfIssue` | A repaired file defines an object more than once. |
+| `format.predictor-row-size` | `PdfFormatException` | A predictor row size beyond the maximum; not a budget. |
+| `limit.exceeded` | exceptions, issues | A budget was spent; issues name it in `LimitName`. |
+| `limit.decoded-size` | exceptions, issues | The decoded size limit or decoding budget was spent. |
 | `limit.nesting-depth` | exceptions and issues | Nesting deeper than the limit or the stack allows. |
 | `limit.issues-exceeded` | issues | More issues than the limit allows; later ones are not reported. |
 | `encryption.password-required` | `PdfPasswordException` | The document is encrypted and no password was given. |
@@ -5695,48 +5941,121 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `image.png-alpha` | `PdfUnsupportedFeatureException` | A PNG with an alpha channel; use `PdfImage.FromPixels`. |
 | `image.png-interlaced` | `PdfUnsupportedFeatureException` | An Adam7-interlaced PNG; use `PdfImage.FromPixels`. |
 | `image.png-palette-transparency` | `PdfUnsupportedFeatureException` | Palette PNG alpha that is partial or split. |
+| `image.tiff-unsupported` | `PdfUnsupportedFeatureException` | A TIFF other than single-page CCITT fax data. |
+| `image.jpeg2000-unsupported` | `PdfUnsupportedFeatureException` | JPEG 2000 channels PdfKit cannot describe. |
+| `export.image-mask` | `TryExportFile` reason | The image is a stencil mask. |
+| `export.soft-mask` | `TryExportFile` reason | The image has a soft mask a file would lose. |
+| `export.mask` | `TryExportFile` reason | A mask the file cannot carry. |
+| `export.decode-array` | `TryExportFile` reason | A `/Decode` array other than the default. |
+| `export.unsupported-color-space` | `TryExportFile` reason | A color space the file cannot hold. |
+| `export.unsupported-bit-depth` | `TryExportFile` reason | A bit depth the file cannot hold. |
+| `export.filter-chain` | `TryExportFile` reason | Other filters besides the image filter. |
+| `export.needs-decode` | `TryExportFile` reason | The data needs decoding, not just a container. |
+| `export.parameter-mismatch` | `TryExportFile` reason | Decode parameters that disagree with the image. |
+| `export.unknown-size` | `TryExportFile` reason | The row count of a CCITT image is unknown. |
+| `export.unsupported-ccitt` | `TryExportFile` reason | CCITT data a TIFF cannot describe. |
+| `export.invalid-data` | `TryExportFile` reason | Malformed parameters or data. |
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
-| `font.invalid` | `PdfContentIssue`, `PdfExtractionIssue` | A font of the content cannot be used, or only in part. |
-| `font.defect` | `PdfContentIssue`, `PdfExtractionIssue` | One of the `Warnings` of a decoded font. |
+| `font.invalid` | `PdfContentIssue`, `PdfIssue` | A font of the content cannot be used, or only in part. |
+| `font.defect` | `PdfContentIssue`, `PdfIssue` | A defect of a decoded font (one of its `Issues`). |
 | `font.license-restricted` | `PdfFontLicenseException` | The font's license does not permit embedding it. |
 | `font.license-bitmap-only` | `PdfFontLicenseException` | The font's license permits only bitmap embedding. |
 | `signing.failed` | `PdfSigningException` | A signature or document timestamp could not be created. |
-| `resource.missing` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is not defined. |
-| `resource.invalid` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource has the wrong type for its use. |
-| `resource.unreadable` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is defined but cannot be read. |
-| `content.syntax-error` | `PdfContentIssue`, `PdfExtractionIssue` | Bytes that do not form a token or operand. |
-| `content.unexpected-token` | `PdfContentIssue`, `PdfExtractionIssue` | A valid token out of place. |
-| `content.operands-without-operator` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that no operator follows. |
-| `content.too-many-operands` | `PdfContentIssue`, `PdfExtractionIssue` | More operands than the parser keeps. |
-| `content.operator-too-long` | `PdfContentIssue`, `PdfExtractionIssue` | An operator longer than the parser allows. |
-| `content.inline-image-end-not-found` | `PdfContentIssue`, `PdfExtractionIssue` | An inline image without an end. |
-| `content.unknown-operator` | `PdfContentIssue`, `PdfExtractionIssue` | An operator ISO 32000-2 does not define. |
-| `content.operand-mismatch` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that do not match the signature. |
-| `content.operator-out-of-context` | `PdfContentIssue`, `PdfExtractionIssue` | An operator where it is not allowed. |
-| `content.color-operator-space` | `PdfContentIssue`, `PdfExtractionIssue` | `sc`/`SC` in a space defined for `scn`. |
-| `content.no-current-point` | `PdfContentIssue`, `PdfExtractionIssue` | A path segment without a current point. |
-| `content.unbalanced-restore` | `PdfContentIssue`, `PdfExtractionIssue` | A `Q` without a `q`. |
-| `content.unbalanced-marked-content` | `PdfContentIssue`, `PdfExtractionIssue` | Marked content not balanced. |
-| `content.recursive-form` | `PdfContentIssue`, `PdfExtractionIssue` | A form or Type 3 glyph that draws itself. |
-| `content.unreadable` | `PdfContentIssue`, `PdfExtractionIssue` | A content stream that cannot be loaded or decoded. |
-| `text.no-font` | `PdfContentIssue`, `PdfExtractionIssue` | Text shown before a font is selected. |
-| `text.unmapped-glyphs` | `PdfExtractionIssue` | Glyphs without Unicode text. |
-| `text.hidden` | `PdfExtractionIssue` | Hidden text on a page. |
-| `text.private-use` | `PdfExtractionIssue` | Glyphs that map to private use characters. |
-| `issue.other` | `PdfExtractionIssue` | A problem no other code describes, and kinds this version does not know. |
-| `page.invalid-contents` | `PdfExtractionIssue` | A page `/Contents` entry that is not a readable stream. |
-| `page.access-failure` | `PdfExtractionIssue` | The pages cannot be accessed as they should be. |
-| `page-tree.cycle` | `PdfExtractionIssue` | A page tree node reached a second time. |
-| `page-tree.skipped-node` | `PdfExtractionIssue` | Page tree kids that are not readable dictionaries. |
-| `structure.defect` | `PdfExtractionIssue` | A defect of the logical structure tree. |
-| `optional-content.defect` | `PdfExtractionIssue` | A defect of the optional content. |
-| `form.defect` | `PdfExtractionIssue` | A defect of the interactive form. |
-| `annotation.appearance` | `PdfExtractionIssue` | A summary or defect of annotation appearance extraction. |
-| `embedded-file.defect` | `PdfExtractionIssue` | A defect of the embedded files. |
-| `metadata.defect` | `PdfExtractionIssue` | A defect of document-level metadata. |
-| `image.defect` | `PdfExtractionIssue` | A defect of an image's description. |
+| `resource.missing` | `PdfContentIssue`, `PdfIssue` | A named resource is not defined. |
+| `resource.invalid` | `PdfContentIssue`, `PdfIssue` | A named resource has the wrong type for its use. |
+| `resource.unreadable` | `PdfContentIssue`, `PdfIssue` | A named resource is defined but cannot be read. |
+| `content.syntax-error` | `PdfContentIssue`, `PdfIssue` | Bytes that do not form a token or operand. |
+| `content.unexpected-token` | `PdfContentIssue`, `PdfIssue` | A valid token out of place. |
+| `content.operands-without-operator` | `PdfContentIssue`, `PdfIssue` | Operands that no operator follows. |
+| `content.too-many-operands` | `PdfContentIssue`, `PdfIssue` | More operands than the parser keeps. |
+| `content.operator-too-long` | `PdfContentIssue`, `PdfIssue` | An operator longer than the parser allows. |
+| `content.inline-image-end-not-found` | `PdfContentIssue`, `PdfIssue` | An inline image without an end. |
+| `content.unknown-operator` | `PdfContentIssue`, `PdfIssue` | An operator ISO 32000-2 does not define. |
+| `content.operand-mismatch` | `PdfContentIssue`, `PdfIssue` | Operands that do not match the signature. |
+| `content.operator-out-of-context` | `PdfContentIssue`, `PdfIssue` | An operator where it is not allowed. |
+| `content.color-operator-space` | `PdfContentIssue`, `PdfIssue` | `sc`/`SC` in a space defined for `scn`. |
+| `content.no-current-point` | `PdfContentIssue`, `PdfIssue` | A path segment without a current point. |
+| `content.unbalanced-restore` | `PdfContentIssue`, `PdfIssue` | A `Q` without a `q`. |
+| `content.unbalanced-marked-content` | `PdfContentIssue`, `PdfIssue` | Marked content not balanced. |
+| `content.recursive-form` | `PdfContentIssue`, `PdfIssue` | A form or Type 3 glyph that draws itself. |
+| `content.unreadable` | `PdfContentIssue`, `PdfIssue` | A content stream that cannot be loaded or decoded. |
+| `text.no-font` | `PdfContentIssue`, `PdfIssue` | Text shown before a font is selected. |
+| `text.unmapped-glyphs` | `PdfIssue` | Glyphs without Unicode text. |
+| `text.hidden` | `PdfIssue` | Hidden text on a page. |
+| `text.private-use` | `PdfIssue` | Glyphs that map to private use characters. |
+| `issue.other` | `PdfIssue` | A problem no other code describes, and kinds this version does not know. |
+| `page.invalid-contents` | `PdfIssue` | A page `/Contents` entry that is not a readable stream. |
+| `page.access-failure` | `PdfIssue` | The pages cannot be accessed as they should be. |
+| `page-tree.cycle` | `PdfIssue` | A page tree node reached a second time. |
+| `page-tree.skipped-node` | `PdfIssue` | Page tree kids that are not readable dictionaries. |
+| `structure.defect` | `PdfIssue` | A defect of the logical structure tree. |
+| `optional-content.defect` | `PdfIssue` | A defect of the optional content. |
+| `form.defect` | `PdfIssue` | A defect of the interactive form. |
+| `annotation.appearance` | `PdfIssue` | A summary or defect of annotation appearance extraction. |
+| `embedded-file.defect` | `PdfIssue` | A defect of the embedded files. |
+| `metadata.defect` | `PdfIssue` | A defect of document-level metadata. |
+| `image.defect` | `PdfIssue` | A defect of an image's description. |
+| `annotation.defect` | `PdfIssue` | A damaged `/Annots` array or entry. |
+| `font.cmap-unavailable` | `PdfIssue` | A predefined CMap that no provider has. |
+| `structure.cyclic-element` | `PdfIssue` | An element that is its own ancestor; cut. |
+| `structure.shared-element` | `PdfIssue` | An element under several parents; read once. |
+| `structure.invalid-kid` | `PdfIssue` | A kid that is not an element or a reference. |
+| `structure.missing-type` | `PdfIssue` | An element without a type; read as NonStruct. |
+| `structure.role-map-cycle` | `PdfIssue` | A role map that cycles or is too long. |
+| `structure.missing-page` | `PdfIssue` | A `/Pg` that is not a page of the document. |
+| `structure.invalid-attribute` | `PdfIssue` | A malformed attribute; skipped. |
+| `structure.unresolved-object` | `PdfIssue` | An object that cannot be loaded. |
+| `pdfua.not-tagged` | `PdfUaIssue` | The document has no structure tree or is not marked as tagged. |
+| `pdfua.untagged-content` | `PdfUaIssue` | Text or images of a page are neither tagged nor marked as artifacts. |
+| `pdfua.missing-alternate-description` | `PdfUaIssue` | A figure or formula element has no alternate description. |
+| `pdfua.missing-language` | `PdfUaIssue` | The catalog has no `/Lang` entry. |
+| `pdfua.missing-title` | `PdfUaIssue` | The document has no title. |
+| `pdfua.display-title-not-set` | `PdfUaIssue` | The viewer preferences do not ask readers to display the title. |
+| `pdfua.missing-identification` | `PdfUaIssue` | The XMP metadata does not identify the document as PDF/UA. |
+| `pdfua.table-structure` | `PdfUaIssue` | A table cell or row is not nested as a table requires. |
+| `pdfua.unreferenced-annotation` | `PdfUaIssue` | An annotation is not referenced by the structure tree. |
+| `pdfua.tab-order-not-structure` | `PdfUaIssue` | A page whose tab order is not structure. |
+| `pdfua.unreliable-structure` | `PdfUaIssue` | The structure tree is incomplete or unreliable. |
+| `pdfua.list-structure` | `PdfUaIssue` | A list or list item holds elements it may not hold. |
+| `pdfua.heading-structure` | `PdfUaIssue` | The headings skip a level or mix plain and numbered headings. |
+| `pdfua.font-not-embedded` | `PdfUaIssue` | The text of a page uses a font whose font program is not embedded. |
+| `pdfua.notdef-glyph` | `PdfUaIssue` | The text of a page shows the `.notdef` glyph of a font. |
+| `pdfua.missing-annotation-description` | `PdfUaIssue` | A visible annotation has no description. |
+| `pdfa.missing-identification` | `PdfAIssue` | The XMP metadata does not identify the document as PDF/A. |
+| `pdfa.identification-mismatch` | `PdfAIssue` | The PDF/A identification disagrees with the requested conformance. |
+| `pdfa.not-tagged` | `PdfAIssue` | The document is not tagged, which the conformance level requires. |
+| `pdfa.missing-language` | `PdfAIssue` | The catalog has no `/Lang` entry, which the conformance level requires. |
+| `pdfa.missing-output-intent` | `PdfAIssue` | The document has no output intent. |
+| `pdfa.invalid-output-intent` | `PdfAIssue` | An output intent is not valid. |
+| `pdfa.missing-extension-schema` | `PdfAIssue` | A property the XMP metadata uses has no extension schema. |
+| `pdfa.information-mismatch` | `PdfAIssue` | The information dictionary and the XMP metadata disagree. |
+| `pdfa.missing-file-identifier` | `PdfAIssue` | The trailer has no file identifier. |
+| `pdfa.version-not-supported` | `PdfAIssue` | The PDF version is not supported by the conformance level. |
+| `pdfa.encrypted` | `PdfAIssue` | The document is encrypted, which PDF/A forbids. |
+| `pdfa.font-not-embedded` | `PdfAIssue` | A font program is not embedded. |
+| `pdfa.missing-unicode-mapping` | `PdfAIssue` | A font has no mapping to Unicode. |
+| `pdfa.forbidden-filter` | `PdfAIssue` | A stream uses a filter that PDF/A forbids. |
+| `pdfa.forbidden-action` | `PdfAIssue` | The document uses an action that PDF/A forbids. |
+| `pdfa.external-content` | `PdfAIssue` | The document refers to external content. |
+| `pdfa.forbidden-feature` | `PdfAIssue` | The document uses a feature that PDF/A forbids. |
+| `pdfa.embedded-file-not-associated` | `PdfAIssue` | An embedded file is not associated with the document. |
+| `signature.malformed` | `PdfSignatureIssue` | The signature dictionary is malformed. |
+| `signature.invalid-byte-range` | `PdfSignatureIssue` | The byte range of a signature is invalid. |
+| `signature.contents-mismatch` | `PdfSignatureIssue` | The signature contents do not match the signed range. |
+| `signature.malformed-cms` | `PdfSignatureIssue` | The CMS structure of a signature is malformed. |
+| `signature.unsupported` | `PdfSignatureIssue` | The signature uses something this version cannot verify. |
+| `signature.weak-algorithm` | `PdfSignatureIssue` | The signature uses a weak algorithm. |
+| `signature.digest-mismatch` | `PdfSignatureIssue` | The digest of the signed data does not match the signature. |
+| `signature.invalid` | `PdfSignatureIssue` | The signature value does not verify. |
+| `signature.certificate-not-bound` | `PdfSignatureIssue` | The signing certificate is not bound to the signature. |
+| `signature.invalid-timestamp` | `PdfSignatureIssue` | The time-stamp of a signature is not valid. |
+| `signature.untrusted-certificate` | `PdfSignatureIssue` | The certificate chain of a signature is not trusted. |
+| `signature.disallowed-changes` | `PdfSignatureIssue` | A change the certification level forbids. |
+| `signature.change-analysis-incomplete` | `PdfSignatureIssue` | Later changes could not be fully analyzed. |
+| `signature.not-covered` | `PdfSignatureIssue` | A signature does not cover the revision it should. |
+| `signature.invalid-certification` | `PdfSignatureIssue` | A certification signature is not valid. |
 
 ## Disposal and Thread Safety
 
@@ -5783,15 +6102,13 @@ them without network access.
 new.
 
 - `static PdfDocument Create()`: creates an empty document, version 1.7, without pages.
-- `static PdfDocument Open(string path, string? password = null)`: opens a file.
-- `static PdfDocument Open(Stream stream, string? password = null)`: opens a readable stream from its current
-  position; the stream is not closed.
-- `static PdfDocument Open(Stream stream, string? password, PdfOpenOptions options)`: as above, but with
-  `PdfOpenOptions.ShareMemoryStreamBuffer` reads a `MemoryStream` with a visible buffer in place without copying it
-  (the caller must not modify the buffer while the document is in use; the stream's position is unchanged); any other
-  stream is copied.
-- `static PdfDocument Open(byte[] data, string? password = null)` and
-  `static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null)`: open file data without copying it.
+- `static PdfDocument Open(string path, string? password = null, PdfOpenOptions? options = null)`: opens a file.
+- `static PdfDocument Open(Stream stream, string? password = null, PdfOpenOptions? options = null)`: opens a readable
+  stream from its current position; the stream is not closed. With `PdfOpenOptions.ShareMemoryStreamBuffer` a
+  `MemoryStream` with a visible buffer is read in place without copying it (the caller must not modify the buffer while
+  the document is in use; the stream's position is unchanged); any other stream is copied.
+- `static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null, PdfOpenOptions? options = null)`: opens
+  file data without copying it (a `byte[]` converts).
 - `Version HeaderVersion`: the version in the `%PDF-` header; for a created document, the version a save writes.
 - `Version Version { get; set; }`: the effective version, the later of the header and catalog versions; settable to
   1.0 to 1.7 or 2.0.
@@ -5810,10 +6127,10 @@ new.
 - `PdfObject Resolve(PdfObject? value)` and `T? Resolve<T>(PdfObject? value)`: follow references to a direct object.
 - `PdfReference AddObject(PdfObject value)`: adds a new indirect object and returns a reference to it.
 - `void SetObject(PdfObjectId id, PdfObject value)`: defines or replaces an indirect object.
-- `IReadOnlyList<PdfExtractionIssue> Issues` and `IReadOnlyList<PdfExtractionIssue> ValidatePages()`: the damage the
+- `IReadOnlyList<PdfIssue> Issues` and `IReadOnlyList<PdfIssue> ValidatePages()`: the damage the
   document tolerated, and the same list after checking every page's `/Contents` (see *Document Issues and Damaged
-  Files*); `static PdfDocument Open(path | data | memory | stream, string? password, PdfOpenOptions options)` opens
-  with `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`) and
+  Files*); `PdfOpenOptions.Default` and the options passed to `Open` act with
+  `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`) and
   the resource limits `long MaxParsedValues`, `long MaxObjectStreamCacheBytes`, `long MaxDecodedObjectStreamBytes`,
   `long MaxObjectStreamBytes`, and `int MaxCrossReferenceEntries` (defaults and ranges in *Choosing the Resource Limits
   of a Document*; each throws `ArgumentOutOfRangeException` when set outside its range).
@@ -5821,14 +6138,11 @@ new.
   page at the end or at a position.
 - `void RemovePage(int index)`: removes a page.
 - `void MovePage(int fromIndex, int toIndex)`: moves a page so that it ends up at `toIndex`.
-- `IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes)`,
-  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex)`,
-  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, PdfImportOptions options)`, and
-  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex, PdfImportOptions? options)`:
-  copy pages of another document to the end or to a position, with the features the options choose (the defaults
-  without options).
-- `IReadOnlyList<PdfPage> AppendDocument(PdfDocument source)` and `AppendDocument(PdfDocument source,
-  PdfImportOptions options)`: copy every page of another document to the end.
+- `IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, PdfImportOptions? options
+  = null)`: copies pages of another document to the end, or to `PdfImportOptions.InsertIndex`, with the features the
+  options choose (the defaults for `null`).
+- `IReadOnlyList<PdfPage> AppendDocument(PdfDocument source, PdfImportOptions? options = null)`: copies every page of
+  another document to the end.
 - `PdfFormXObject CreateFormXObject(PdfRectangle boundingBox, PdfMatrix? matrix = null, PdfTransparencyGroup? group =
   null)`: creates a form XObject of this document; it is added when its content is finished.
 - `PdfSaveResult Save(Stream output, PdfSaveOptions? options = null)` and
@@ -5841,9 +6155,9 @@ new.
 - `PdfXmpInfo? GetXmpInfo()`: the typed view of the XMP metadata; `null` when there is none; never throws for metadata
   it cannot read (see *Typed XMP Properties*).
 - `string? Language`: the catalog's `/Lang` text, or `null`.
-- `PdfPageLabels? PageLabels`, `string GetPageLabel(int pageIndex)`, and `bool TryGetPageIndex(string label, out int
-  pageIndex)`: the page label snapshot (`null` without labels), the label of a page (the decimal page number without
-  labels), and the first page that has a label (see *Page Labels*).
+- `PdfPageLabels PageLabels`, `string GetPageLabel(int pageIndex)`, and `bool TryGetPageIndex(string label, out int
+  pageIndex)`: the page label snapshot (never `null`; `IsPresent` is false without labels), the label of a page (the
+  decimal page number without labels), and the first page that has a label (see *Page Labels*).
 - `PdfOutline Outline`: the outline (bookmarks) snapshot, never `null` (see *Reading the Outline*).
 - `void Dispose()`: releases the file data and the cached objects.
 
@@ -5862,13 +6176,14 @@ new.
 - `PdfDictionary Resources`: the effective resource dictionary; once a content builder registers a resource, the
   page's own direct dictionary (an inherited or shared indirect one is copied first, so other pages are unchanged).
 - `IReadOnlyList<PdfStream> GetContentStreams()`: the content streams in order.
-- `IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfExtractionIssue> issues)`: the same, with an
+- `PdfReadResult<IReadOnlyList<PdfStream>, PdfIssue> ReadContentStreams()`: the same, with an
   `InvalidPageContents` issue for each `/Contents` entry that is skipped (dangling, not a stream, or not loadable).
-- `byte[] GetContentData()` and `byte[] GetContentData(long maxBytes)`: the decoded content streams, joined; the limit
-  on the joined size is 64 MiB unless given (`PdfFormatException` beyond it).
-- `List<PdfContentOperation> GetContentOperations()` and
-  `GetContentOperations(out IReadOnlyList<PdfContentIssue> issues)`: the content parsed into an editable list, with
-  `GetContentOperations(long maxBytes)` and `GetContentOperations(long maxBytes, out issues)` to set the size limit.
+- `byte[] GetContentData(long? maxBytes = null)`: the decoded content streams, joined; the limit on the joined size
+  is 64 MiB unless given (`PdfFormatException` beyond it).
+- `List<PdfContentOperation> GetContentOperations(long? maxBytes = null)`: the content parsed into an editable list,
+  with the size limit given or 64 MiB.
+- `PdfReadResult<List<PdfContentOperation>, PdfContentIssue> ReadContentOperations(long? maxBytes = null)`: the same,
+  with the issues the parser found.
 - `PdfContentBuilder BeginContent(PdfContentPlacement placement = PdfContentPlacement.Append)`: begins building
   content that `Finish` appends after the existing content (isolated in `q` and `Q`) or uses to replace it.
 - `void SetContent(ReadOnlySpan<byte> content)`: replaces the content with raw content-stream bytes.
@@ -5879,18 +6194,16 @@ new.
 - `double UserUnit` and `PdfMatrix GetDisplayTransform(bool applyUserUnit)`: the page's `/UserUnit` (1.0 when missing
   or invalid; not inherited), and the display transformation, scaled by it when `applyUserUnit` is `true`; the physical
   size of the displayed page is `DisplayWidth * UserUnit / 72` inches wide.
-- `(double X, double Y) ToDisplay(double x, double y)`, `PdfDisplayRectangle ToDisplay(PdfRectangle rectangle)`, and
-  `PdfDisplayRectangle ToDisplay(PdfQuadrilateral quadrilateral)`: map page-space positions to display space.
+- `PdfPoint ToDisplay(double x, double y)` and `PdfDisplayRectangle ToDisplay(PdfQuadrilateral
+  quadrilateral)` (a `PdfRectangle` converts): map page-space positions to display space.
 - `IReadOnlyList<PdfAnnotation> GetAnnotations()` and
-  `GetAnnotations(out IReadOnlyList<PdfAnnotationIssue> issues)`: the annotations of the page.
-- `PdfReference AddLinkAnnotation(PdfRectangle rectangle, string uri, string? contents = null,
+  `PdfReadResult<IReadOnlyList<PdfAnnotation>, PdfIssue> ReadAnnotations()`: the annotations of the page, the second
+  with a `PdfIssue` (kind `AnnotationDefect`) for each skipped entry.
+- `PdfReference AddLinkAnnotation(PdfRectangle rectangle, Uri uri, string? contents = null,
   IReadOnlyList<PdfQuadrilateral>? quadPoints = null)` and `PdfReference AddLinkAnnotation(PdfRectangle rectangle,
-  PdfPage target, double? left = null, double? top = null, string? contents = null,
-  IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: add a link annotation that opens a URI or goes to a page of the
-  document, and return its reference (see *Writing Tagged PDF*).
-- `PdfReference AddNamedDestinationLink(PdfRectangle rectangle, string destinationName, string? contents = null,
-  IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: adds a link annotation that goes to a named destination, and
-  returns its reference (see *Named Destinations and Links to Them*).
+  PdfDestinationTarget destination, string? contents = null, IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: add a
+  link annotation that opens a URI or goes to a destination (a page with a view, or a named destination, see *Named
+  Destinations and Links to Them*), and return its reference (see *Writing Tagged PDF*).
 
 `public enum PdfContentPlacement`: `Append` or `Replace`.
 
@@ -5946,7 +6259,8 @@ Instances are immutable.
 
 ### PdfSaveOptions and PdfSaveResult
 
-`public sealed class PdfSaveOptions`: the choices that control a save; set with object initializers.
+`public sealed record PdfSaveOptions`: the choices that control a save; set with object initializers
+(`PdfSaveOptions.Default` is the default, and an undefined value or a null tracked collection throws when it is set).
 
 - `PdfSaveMode Mode`: `Full` (default) or `Incremental`.
 - `PdfCrossReferenceFormat CrossReferenceFormat`: `Table` (default) or `Stream`; full saves only.
@@ -5987,9 +6301,9 @@ from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`. Every drawing meth
 - Text: `BeginText()`, `EndText()`, `SetFont(PdfFont font, double size)`, `SetCharacterSpacing`, `SetWordSpacing`,
   `SetHorizontalScaling(percent)`, `SetTextLeading`, `SetTextRenderingMode(PdfTextRenderingMode)`, `SetTextRise`,
   `MoveText(tx, ty)`, `MoveTextAndSetLeading(tx, ty)`, `SetTextMatrix(PdfMatrix)`, `NextLine()`,
-  `ShowText(string text, bool kerning = false)`, `ShowText(params PdfTextItem[] items)`, `NextLineShowText(string)`,
-  `NextLineShowText(double wordSpacing, double characterSpacing, string text)`, and `ShowGlyphs(PdfGlyphRun run)`
-  (embedded fonts only).
+  `ShowText(string text, bool kerning = false)`, `ShowText(params ReadOnlySpan<PdfTextItem> items)`,
+  `NextLineShowText(string)`, `NextLineShowText(double wordSpacing, double characterSpacing, string text)`, and
+  `ShowGlyphs(PdfGlyphRun run)` (embedded fonts only).
 - Images and forms: `DrawImage(PdfImage)`, `DrawImage(PdfImage, x, y, width, height)`, `DrawForm(PdfFormXObject)`,
   and `DrawForm(PdfFormXObject, x, y)`.
 - Marked content: `BeginMarkedContent(PdfName tag)`, `BeginMarkedContent(PdfName tag, PdfDictionary properties)`,
@@ -6011,17 +6325,17 @@ The enumerations: `PdfLineCap` (`Butt`, `Round`, `ProjectingSquare`), `PdfLineJo
 
 - `static PdfColor FromGray(double gray)`, `FromRgb(double r, double g, double b)`, `FromRgbBytes(byte r, byte g,
   byte b)`, and `FromCmyk(double c, double m, double y, double k)`: components from 0 to 1 (0 to 255 for bytes).
-- `static PdfColor Black` and `White`; `PdfColorSpace Space` (`DeviceGray`, `DeviceRgb`, or `DeviceCmyk`) and
+- `static PdfColor Black` and `White`; `PdfDeviceColorSpace Space` (`DeviceGray`, `DeviceRgb`, or `DeviceCmyk`) and
   `IReadOnlyList<double> Components`.
 
 `public readonly record struct PdfMatrix`: a transformation matrix `[a b c d e f]`.
 
 - `PdfMatrix(double a, double b, double c, double d, double e, double f)` and `double A` to `F`.
 - `static PdfMatrix Identity`, `Translation(tx, ty)`, `Scaling(sx, sy)`, and `Rotation(degrees)`.
-- `PdfMatrix Multiply(PdfMatrix other)`: this matrix, then the other; `(double X, double Y) Transform(x, y)`.
+- `PdfMatrix Multiply(PdfMatrix other)`: this matrix, then the other; `PdfPoint Transform(x, y)`.
 
-`public readonly record struct PdfTextItem`: a text or an adjustment of `ShowText(params PdfTextItem[])`, converted
-from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjustment`.
+`public readonly record struct PdfTextItem`: a text or an adjustment of `ShowText(params ReadOnlySpan<PdfTextItem>)`,
+converted from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjustment`.
 
 ### PdfFont and PdfStandardFont
 
@@ -6053,7 +6367,7 @@ from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjust
 `public sealed class PdfEmbeddedFont : PdfFont`: a TrueType or OpenType font embedded in the documents that use it.
 
 - `static PdfEmbeddedFont Load(string path, int faceIndex = 0)`, `Load(Stream stream, int faceIndex = 0)`,
-  `Load(byte[] data, int faceIndex = 0)`, and `Load(ReadOnlySpan<byte> data, int faceIndex = 0)`: load and check a
+  and `Load(ReadOnlySpan<byte> data, int faceIndex = 0)` (a `byte[]` converts): load and check a
   font, or a face of a collection; throw `PdfFormatException`, `PdfUnsupportedFeatureException`, or
   `PdfFontLicenseException`.
 - `static int GetFaceCount(ReadOnlySpan<byte> data)`: 1 for a single font, the number of faces for a collection.
@@ -6064,28 +6378,30 @@ from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjust
 - `double GetGlyphKerning(int leftGlyphId, int rightGlyphId, double fontSize)`: the kerning adjustment of a pair of
   glyphs in points (negative tightens), the value `GetKerning` gives for the characters that map to them.
 
-### PdfGlyphRun and PdfGlyphOffset
+### PdfGlyphRun and PdfPoint
 
 `public sealed class PdfGlyphRun`: a shaped run of glyphs for `PdfContentBuilder.ShowGlyphs`, checked when created and
 immutable.
 
 - `PdfGlyphRun(IReadOnlyList<int> glyphIds, string? text = null, IReadOnlyList<int>? clusters = null,
-  IReadOnlyList<double>? advances = null, IReadOnlyList<PdfGlyphOffset>? offsets = null)`: glyph IDs from 0 to 65535,
+  IReadOnlyList<double>? advances = null, IReadOnlyList<PdfPoint>? offsets = null)`: glyph IDs from 0 to 65535,
   and per glyph a cluster start (a UTF-16 index in `text`), an advance, and an offset in 1/1000 of the font size;
   invalid combinations throw argument exceptions.
 - `IReadOnlyList<int> GlyphIds`, `string? Text`, `IReadOnlyList<int>? Clusters`, `IReadOnlyList<double>? Advances`,
-  `IReadOnlyList<PdfGlyphOffset>? Offsets`, `int Count`, and `const int MaxClusterTextLength` (256).
+  `IReadOnlyList<PdfPoint>? Offsets`, `int Count`, and `const int MaxClusterTextLength` (256).
 
-`public readonly record struct PdfGlyphOffset(double X, double Y)`: the displacement of one glyph, right and up, in
-1/1000 of the font size.
+`public readonly record struct PdfPoint(double X, double Y)`: a point or displacement: a position on a page, a corner of
+a `PdfQuadrilateral`, the origin or advance of a glyph, or (as in `PdfGlyphRun.Offsets`) the displacement of one glyph,
+right and up, in 1/1000 of the font size. It converts implicitly to and from the tuple `(double X, double Y)` and
+deconstructs (`var (x, y) = point;`).
 
 ### PdfImage
 
 `public sealed class PdfImage`: an image that content can draw.
 
-- `static PdfImage FromJpeg(byte[] data)`, `FromJpeg(ReadOnlySpan<byte> data)`, and `FromJpeg(Stream stream)`: a JPEG,
+- `static PdfImage FromJpeg(ReadOnlySpan<byte> data)` and `FromJpeg(Stream stream)` (a `byte[]` converts): a JPEG,
   embedded unchanged.
-- `static PdfImage FromPng(byte[] data)`, `FromPng(ReadOnlySpan<byte> data)`, and `FromPng(Stream stream)`: a gray, RGB,
+- `static PdfImage FromPng(ReadOnlySpan<byte> data)` and `FromPng(Stream stream)` (a `byte[]` converts): a gray, RGB,
   or palette PNG that is not interlaced, its image data embedded without decoding (see *Accepted PNG Subset*); a PNG
   that would need its pixels decoded throws `PdfUnsupportedFeatureException` with the code `image.png-alpha`,
   `image.png-interlaced`, or `image.png-palette-transparency`.
@@ -6113,7 +6429,7 @@ immutable.
 
 `public sealed record PdfTransparencyGroup`: the transparency group of a form, set with object initializers.
 
-- `PdfColorSpace? ColorSpace`, `bool Isolated`, and `bool Knockout`.
+- `PdfDeviceColorSpace? ColorSpace`, `bool Isolated`, and `bool Knockout`.
 
 ### PdfContentOperation, PdfContentParser, and PdfContentIssue
 
@@ -6129,13 +6445,15 @@ immutable.
 
 `public sealed class PdfContentParser`: a tolerant parser of content.
 
-- `static List<PdfContentOperation> Parse(ReadOnlyMemory<byte> content)`, `Parse(ReadOnlyMemory<byte> content, out
-  IReadOnlyList<PdfContentIssue> issues)`, and `Parse(PdfStream stream, IPdfObjectResolver? resolver)`.
+- `static List<PdfContentOperation> Parse(ReadOnlyMemory<byte> content)`, `Parse(PdfStream stream, IPdfObjectResolver?
+  resolver)`, and `static PdfReadResult<List<PdfContentOperation>, PdfContentIssue> ParseWithIssues(ReadOnlyMemory<byte>
+  content)`.
 - `PdfContentParser(ReadOnlyMemory<byte> content)`, `IEnumerable<PdfContentOperation> ReadOperations()` (once), and
   `IReadOnlyList<PdfContentIssue> Issues`.
 
-`public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, int Offset, int OperationIndex)`: a
-problem found in content, with `string Code` (the stable code of the reason, finer than the kind where it is known; see
+`public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, int Offset, int OperationIndex) :
+IPdfIssue`: a problem found in content, with `PdfIssueSeverity Severity`, `int? PageIndex`, `PdfObjectId? ObjectId`
+(from `Location`), and `string Code` (the stable code of the reason, finer than the kind where it is known; see
 *Error Codes*), `string? ResourceCategory` and `PdfName? ResourceName` on the issues about a named resource,
 `PdfContentLocation? Location` when the interpreter found it, `PdfDocumentFont? Font` and
 `PdfName? FontResourceName` on the summary of a font's defects, and `string? LimitName` and `long? LimitValue` on the
@@ -6149,25 +6467,39 @@ issues that name a limit. `PdfContentIssueKind`:
 
 `public sealed class PdfContentInterpreter`: runs content into a device.
 
-- `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)`,
-  `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options, PdfInterpreterCache cache)` (shares
-  the decoded fonts with other interpreters; the cache is required), and `PdfInterpreterOptions Options`.
-- `void Run(PdfPage page)` and `Run(PdfPage page, PdfMatrix initialTransform)`: run a page; `Run(PdfPage page,
-  PdfMatrix initialTransform, CancellationToken cancellationToken)` honors a token.
+- `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null, PdfInterpreterCache? cache =
+  null)` (a cache shares the decoded fonts with other interpreters; `null` gives the interpreter its own) and
+  `PdfInterpreterOptions Options`.
+- `void Run(PdfPage page, PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)`: runs a
+  page; a `null` transformation is the identity.
 - `void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver,
-  PdfMatrix initialTransform)`: run a list of operations (with a trailing `CancellationToken` overload).
-- `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform)`: run a form XObject (with a
-  trailing `CancellationToken` overload).
+  PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)`: runs a list of operations.
+- `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix? initialTransform = null, CancellationToken
+  cancellationToken = default)`: runs a form XObject.
+
+`PdfRunStatistics Statistics`: what the latest run charged to each counted limit (see *Render-wide Budgets*).
 
 `public sealed class PdfInterpreterCache`: the decoded fonts that interpreters share; a parameterless constructor and
 nothing else. Not thread-safe: one cache per thread.
 
+`public sealed class PdfInterpreterBudget`: the limits of a whole render, shared by interpreters through
+`PdfInterpreterOptions.SharedBudget`. Thread-safe. `PdfInterpreterBudget(PdfInterpreterOptions limits)` takes the
+limits of the options as totals; `PdfInterpreterBudget(long maxContentBytes = long.MaxValue, long maxContentValues =
+long.MaxValue, long maxFontBytes = long.MaxValue, long maxOperations = long.MaxValue, long maxGlyphs = long.MaxValue,
+long maxImages = long.MaxValue, long maxShadings = long.MaxValue, long maxPathSegments = long.MaxValue)` takes explicit
+totals. `PdfRunStatistics Limits`, `Consumed`, and `Remaining`.
+
+`public readonly record struct PdfRunStatistics(long ContentBytes, long ContentValues, long FontBytes, long Operations,
+long Glyphs, long Images, long Shadings, long PathSegments)`: exact counts of the work charged to the limit of the same
+name.
+
 `public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
-(`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
-(4), `long MaxOperations` (50,000,000), `long MaxGlyphs` (1,000,000), `long MaxImages` (100,000), `long MaxShadings`
+(`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth` (4),
+`long MaxOperations` (50,000,000), `long MaxGlyphs` (1,000,000), `long MaxImages` (100,000), `long MaxShadings`
 (100,000), `long MaxPathSegments` (10,000,000), `int MaxIssues` (10,000), `long MaxContentBytes` (67,108,864),
-`long MaxContentValues` (8,388,608), `long MaxFontBytes` (268,435,456), and `bool ResetGroupTransparency` (`true`: the
-content of a transparency group form starts with alpha 1, blend mode Normal, and no soft mask).
+`long MaxContentValues` (8,388,608), `long MaxFontBytes` (268,435,456), `PdfInterpreterBudget? SharedBudget` (`null`),
+and `bool ResetGroupTransparency` (`true`: the content of a transparency group form starts with alpha 1, blend mode
+Normal, and no soft mask).
 
 ### PdfContentDevice and Its Events
 
@@ -6181,12 +6513,12 @@ glyph; every open content run still ends, no issue is reported, and the next run
 - `ShowGlyph(in PdfGlyphEvent e)`: `Font`, `Bytes`, `Code`, `CodeLength`, `Unicode`, `Cid`, `GlyphId`, `GlyphName`,
   `FontSize`, `Width`, `TextRenderingMatrix`, `Origin`, `Advance`, `Quad`, `Bounds`, `RenderingMode`, `IsInvisible`,
   `IsVertical`, `IsType3`, and `IndexInOperation`.
-- `PaintPath(in PdfPathEvent e)`: `Path`, `Fill`, `FillRule`, `Stroke`, and `Close`.
+- `PaintPath(in PdfPathEvent e)`: `Path`, `IsFilled`, `FillRule`, `IsStroked`, and `IsClosed`.
 - `Clip(in PdfClipEvent e)`: `Path`, `FillRule`, `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, or `Text`), and
   `Glyphs` (`IReadOnlyList<PdfGlyphEvent>?`: the glyphs of a text clip, `null` for other kinds).
 - `PaintImage(in PdfImageEvent e)`: `Stream` (XObject) or `Operation` (inline), `Dictionary`, `ResourceName`,
   `ObjectId`, `EncodedData`, `Placement`, `Quad`, `Bounds` (the axis-aligned rectangle of `Quad` in page space), and
-  `IsImageMask`; `PdfPageImage GetImage()` (the typed model of the image, read on demand: `ColorSpaceInfo`,
+  `IsImageMask`; `PdfPageImage GetImage()` (the typed model of the image, read on demand: `ColorSpace`,
   `SoftMaskImage` with its `Matte`, `StencilMaskImage`, `ColorKeyMask`, and the other parameters of the page-level
   list, shared by every event of the same image dictionary; `IsDrawn` is `false`, so read where it is painted from the
   event) and `double GetVisibleFraction(PdfRectangle cropBox)` (`PdfPageImage.VisibleFraction` for this event's
@@ -6195,9 +6527,9 @@ glyph; every open content run still ends, no issue is reported, and the next run
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
   `PropertiesName`, and `Mcid`.
 - `Operation(in PdfOperationEvent e)`: `Operation`, `IsKnown`, and the state before the operation.
-- `OperationExecuted(in PdfOperationEvent e)`: the same event after the operation ran, with the state after it and
+- `AfterOperation(in PdfOperationEvent e)`: the same event after the operation ran, with the state after it and
   `IsExecuted`.
-- `SaveState` and `RestoreState(in PdfStateEvent e)`: `State`, `Depth`, `Stored`, `Applied`, and `Cause`
+- `SaveState` and `RestoreState(in PdfStateEvent e)`: `State`, `Depth`, `IsStored`, `IsApplied`, and `Cause`
   (`PdfStateEventCause`: `Operator` or `FrameEnd`).
 - `ReportIssue(PdfContentIssue issue)`: a problem in the content.
 
@@ -6207,7 +6539,7 @@ Every event also has `PdfContentLocation Location`, `PdfGraphicsState State`, an
 `int[] GetPath()` gives the operation indexes from the root content. `public sealed class PdfContentScope`: `Kind`
 (`PdfContentScopeKind`: `Page`, `Form`, `Type3Glyph`, or `Operations`), `Parent`, `InvokingOperationIndex`, `Depth`,
 `ResourceName`, `ObjectId`, `Stream`, `Page`, `Font`, `IsTransparencyGroup`, `IsIsolated`, `IsKnockout`,
-`GroupColorSpace` (the group's flags and color space), `Resources` (the effective resource dictionary of the content,
+`RawGroupColorSpace` (the group's flags and color space), `Resources` (the effective resource dictionary of the content,
 `PdfDictionary?`), `Resolver` (the `IPdfObjectResolver` of its document), `PdfObject? GetResource(string category,
 PdfName name)` (a named resource with its reference resolved, or `null` when it is missing or unreadable; never throws
 for damaged objects and reports no issue), and `GetPath()`. `public sealed class PdfMarkedContent`: an open
@@ -6220,7 +6552,7 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
 `LineCap`, `LineJoin`, `MiterLimit`, `Dash` (`PdfDashPattern`: `Lengths`, `Phase`, `IsSolid`), `RenderingIntent`,
 `Flatness`, `FillColor`, `StrokeColor`, `CharacterSpacing`, `WordSpacing`, `HorizontalScaling`, `Leading`, `Font`,
 `FontSize`, `FontResourceName`, `TextRenderingMode`, `IsTextInvisible`, `TextRise`, `StrokeAlpha`, `FillAlpha`,
-`BlendMode`, `SoftMask` (the raw soft-mask dictionary), `SoftMaskInfo` (`PdfSoftMask?`: the soft mask with its
+`BlendMode`, `SoftMask` (the raw soft-mask dictionary), `SoftMask` (`PdfSoftMask?`: the soft mask with its
 `Transform` at `gs` time, `Dictionary`, `Subtype` (`PdfSoftMaskSubtype`: `Unknown`, `Alpha`, `Luminosity`), `Group`,
 `Backdrop`, and `TransferFunction`), `AlphaIsShape`, `TextKnockout`, `StrokeAdjustment`, `StrokeOverprint`,
 `FillOverprint`, `OverprintMode`, and `LastExtGState`.
@@ -6243,7 +6575,8 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 - `PdfDocumentFontKind Kind`, `bool IsComposite`, `string BaseFontName`, `PdfStandardFontName? StandardFont`,
   `PdfDictionary Dictionary`, `PdfFontDescriptor? Descriptor`, `PdfMatrix FontMatrix`, `PdfMatrix? ProgramFontMatrix`,
   `bool IsVertical`, `bool IsSymbolic`, `PdfFontProgram? Program`, `PdfFontProgramKind? DetectedProgramKind` (the format
-  the program's data has, which can differ from `Program.Kind`, the declared one), and `IReadOnlyList<string> Warnings`.
+  the program's data has, which can differ from `Program.Kind`, the declared one), and `IReadOnlyList<PdfIssue> Issues`
+(the defects found while loading; see *The Issue Model*).
 - `int ReadCode(ReadOnlySpan<byte> bytes, out int length)` and
   `IReadOnlyList<PdfCharacterCode> ReadCodes(ReadOnlySpan<byte> bytes)`: split string bytes into codes
   (`PdfCharacterCode(int Code, int Length)`).
@@ -6263,9 +6596,8 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 
 `public sealed class PdfTextExtractor : PdfContentDevice`: extracts the text of a page.
 
-- `static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null)`,
-  and `Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)`: the overload with
-  a token throws `OperationCanceledException` when it is cancelled (see *Cancellation*).
+- `static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null, CancellationToken
+  cancellationToken = default)`: throws `OperationCanceledException` when the token is cancelled (see *Cancellation*).
 - `PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)` and `PdfPageText GetResult()`: for a run
   with your own interpreter.
 
@@ -6278,28 +6610,27 @@ and `NFKC`).
 `public static class PdfTextNormalizer`: `string Normalize(string text, bool expandLigatures, PdfUnicodeNormalization
 normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivateUse(string text)`.
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
-`PdfHiddenReason` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
+`PdfHiddenReasons` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
 `OptionalContentHidden`, `ZeroSize`, `SameColorAsBackground`, `Occluded`, `SoftMasked`, and `BelowMinimumSize`.
 `PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
 `Stamps`, `Others`, and `All`.
 
 `public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
 `bool IsTruncated`, true when a limit cut the text short (a `LimitReached` issue explains it),
-`IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int PrivateUseCount`, `int HiddenGlyphCount`,
-`IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
+`IReadOnlyList<PdfIssue> Issues`, `PdfTextStatistics Statistics`, and
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
-`PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`;
+`PdfHiddenReasons HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden`;
 `PdfLetter` and `PdfPageImage` also have `double VisibleFraction`.
-`PdfExtractionIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
+`PdfIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
 `AnnotationAppearance`.
 
 `public sealed class PdfAnnotationText`: `Annotation`, `AnnotationIndex`, `FieldName`, `Field`, `Text`, `Source`
 (`PdfAnnotationTextSource`: `Appearance` or `FormValue`), `Rectangle`, and `DisplayRectangle`.
 
 `PdfTextExtractor` also has
-`static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null)` and the
-overload with a `CancellationToken`, which extract only the annotations selected by the options (see *Annotation Text*).
+`static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null, CancellationToken cancellationToken = default)`,
+which extracts only the annotations selected by the options (see *Annotation Text*).
 
 `public enum PdfOverlapRule` (`Center`, `HalfArea`, `Any`, `Contained`) decides when a letter is in a region (see *Text
 Under a Region*). `PdfPageText` has `IReadOnlyList<PdfLetter> GetLettersIn(region, PdfOverlapRule rule = Center)` and
@@ -6309,14 +6640,18 @@ PdfOverlapRule rule = Center)` for a quadrilateral, a rectangle, and a list; `Pd
 PdfMatrix inverse)`. `PdfTextMarkupAnnotation` has `GetMarkedLetters(PdfPageText, rule)` and `GetMarkedText`, and
 `PdfLinkAnnotation` has `GetLinkLetters(PdfPageText, rule)` and `GetLinkText`.
 
-`public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string
-Message)`: a problem found while extracting, with `string Code` (the stable code of the reason; for an issue made from a
-content issue, that issue's code; see *Error Codes*) and optional `int? PageIndex`, `PdfContentLocation? Location`,
+`public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, string Message) : IPdfIssue`: a problem
+found while reading or extracting, with `string Code` (the stable code of the reason; for an issue made from a content
+issue, that issue's code; see *Error Codes*) and optional `int? PageIndex`, `PdfContentLocation? Location`,
 `PdfName? FontResourceName`, `string? FontName`, `PdfObjectId? ObjectId`, `string? LimitName`, `long? LimitValue`,
-`int? Count`, and `IReadOnlyDictionary<string, string> Context` (empty by default). `public enum
-PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOperation`, `MissingResource`, `FontDefect`,
-`UnreadableStream`, `RecursiveContent`, `LimitReached`, `IssueLimitReached`, `UnmappedGlyphs`, and `StructureDefect`.
-`public enum PdfExtractionIssueSeverity` (not exhaustive): `Information`, `Warning`, and `Error`.
+`int? Count`, and `IReadOnlyDictionary<string, string> Context` (empty by default). `public enum PdfIssueKind` (not
+exhaustive): `Other`, `ContentSyntax`, `ContentOperation`, `MissingResource`, `FontDefect`, `UnreadableStream`,
+`RecursiveContent`, `LimitReached`, `IssueLimitReached`, `UnmappedGlyphs`, `StructureDefect`, and the document, form,
+annotation, embedded file, metadata, image, and trailer kinds listed under *The Issue Model*.
+`public interface IPdfIssue`: `string Code`, `PdfIssueSeverity Severity`, `string Message`, `int? PageIndex`, and
+`PdfObjectId? ObjectId`.
+`public sealed record PdfReadResult<TValue, TIssue>(TValue Value, IReadOnlyList<TIssue> Issues)`.
+`public enum PdfIssueSeverity` (not exhaustive): `Information`, `Warning`, and `Error`.
 
 `public sealed record PdfLetter`: one glyph; `Text` (`null` when the font gives none), `bool HasUnicode`, `Code`, `Cid`,
 `GlyphId`, `GlyphName`, `Font`, `FontName`,
@@ -6329,38 +6664,37 @@ PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOper
 
 `public sealed class PdfImageExtractor : PdfContentDevice`: lists the images of a page.
 
-- `static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null)`, with the
-  overload `Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)`.
+- `static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null,
+  CancellationToken cancellationToken = default)`.
 - `PdfImageExtractor(PdfPage page, PdfImageExtractionOptions? options = null)`,
-  `IReadOnlyList<PdfPageImage> GetResult()`, and `IReadOnlyList<PdfExtractionIssue> Issues`: the defects and limits of
+  `IReadOnlyList<PdfPageImage> GetResult()`, and `IReadOnlyList<PdfIssue> Issues`: the defects and limits of
   a run with your own interpreter.
 
 `public sealed record PdfImageExtractionOptions`: `static Default` and `bool IncludeUndrawnImages` (`false`).
 
 `public sealed class PdfPageImage`: one image; `Source` (`PdfPageImageSource`: `XObject` or `Inline`), `ResourceName`,
 `ObjectId`, `Stream`, `Dictionary`, `Resources` (the resources of the content stream the image came from, or `null`),
-`Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `ColorSpaceName`, `Filters`,
-`DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `DecodeArray` (`IReadOnlyList<double>?`, the usable
-`/Decode` numbers as stored), `ComponentCount` (`int?`), `Intent` (`PdfName?`), `EncodedData`, `IsDrawn`,
+`Width`, `Height`, `BitsPerComponent`, `RawColorSpace`, `ColorSpace` (the typed model below), `ColorSpaceName`,
+`Filters`, `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `IsInterpolated`, `DecodeArray` (`IReadOnlyList<double>?`,
+the usable `/Decode` numbers as stored), `ComponentCount` (`int?`), `Intent` (`PdfName?`), `EncodedData`, `IsDrawn`,
 `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, `Mcid`, and
 `PdfStreamDecodeResult Decode()`.
 
-`public class PdfColorSpaceInfo` (returned by `PdfPageImage.ColorSpaceInfo`; the constructor is internal): `Family`
+`public class PdfColorSpace` (returned by `PdfPageImage.ColorSpace`; the constructor is internal): `Family`
 (`PdfColorSpaceFamily`: `Unknown`, `DeviceGray`, `DeviceRgb`, `DeviceCmyk`, `CalGray`, `CalRgb`, `Lab`, `IccBased`,
 `Indexed`, `Separation`, `DeviceN`, and `Pattern`), `ComponentCount` (`int?`), and `Definition` (`PdfObject`). Its
-sealed subclasses are `PdfIndexedColorSpace` (`PdfColorSpaceInfo Base`, `int HighValue`, `ReadOnlyMemory<byte> Lookup`),
-`PdfIccBasedColorSpace` (`int N`, `PdfStream Profile`, `PdfColorSpaceInfo? Alternate`, `IReadOnlyList<double>? Range`,
+sealed subclasses are `PdfIndexedColorSpace` (`PdfColorSpace Base`, `int HighValue`, `ReadOnlyMemory<byte> Lookup`),
+`PdfIccBasedColorSpace` (`int N`, `PdfStream Profile`, `PdfColorSpace? Alternate`, `IReadOnlyList<double>? Range`,
 and `byte[] GetProfileBytes()`), `PdfSeparationColorSpace` (for separation and DeviceN:
-`IReadOnlyList<PdfName> Colorants`, `PdfColorSpaceInfo Alternate`, and `PdfObject TintTransform`, the function object as
-stored, and `PdfFunction? TintTransformFunction`, the same function as a typed model, loaded on first use), and
+`IReadOnlyList<PdfName> Colorants`, `PdfColorSpace Alternate`, and `PdfObject RawTintTransform`, the function object as
+stored, and `PdfFunction? TintTransform`, the same function as a typed model, loaded on first use), and
 `PdfCalibratedColorSpace` (for CalGray, CalRGB, and Lab: `IReadOnlyList<double> WhitePoint` and
 `BlackPoint`, and `IReadOnlyList<double>? Gamma`, `Matrix`, and `Range`, null where the family has none).
-`PdfColorSpaceInfo` also has `int? AlternateComponentCount` and
+`PdfColorSpace` also has `int? AlternateComponentCount` and
 `bool TryToAlternate(ReadOnlySpan<double> components, Span<double> alternate)`. The members of
-`PdfPageImage` that complete the typed model are `PdfColorSpaceInfo? ColorSpaceInfo`, `PdfPageImage? SoftMaskImage`,
+`PdfPageImage` that complete the typed model are `PdfColorSpace? ColorSpace`, `PdfPageImage? SoftMaskImage`,
 `PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`, and the
-decoder inputs `int SMaskInData`, `PdfStream? JBIG2Globals`, `byte[]? GetJbig2GlobalsBytes()`, and
-`byte[]? GetJbig2GlobalsBytes(long maxBytes)`.
+decoder inputs `int SMaskInData`, `PdfStream? JBIG2Globals`, and `byte[]? GetJbig2GlobalsBytes(long? maxBytes = null)`.
 
 `public abstract class PdfFunction` (the constructor is internal; the sampled, exponential, stitching, and PostScript
 calculator functions are internal subclasses): `int FunctionType` (0, 2, 3, or 4), `IReadOnlyList<double> Domain`,
@@ -6368,8 +6702,8 @@ calculator functions are internal subclasses): `int FunctionType` (0, 2, 3, or 4
 `IReadOnlyList<double> Breakpoints`,
 `bool Evaluate(ReadOnlySpan<double> input, Span<double> output)`,
 `bool TryEvaluate(ReadOnlySpan<double> input, Span<double> output, out PdfFunctionFailure failure)`,
-`static PdfFunction? Load(IPdfObjectResolver resolver, PdfObject? function)`,
-`static IReadOnlyList<PdfFunction>? LoadAll(IPdfObjectResolver resolver, PdfObject? functions)`,
+`static PdfFunction Load(IPdfObjectResolver resolver, PdfObject? function)` (throws `PdfException` for a function that
+cannot be loaded), `static IReadOnlyList<PdfFunction> LoadAll(IPdfObjectResolver resolver, PdfObject? functions)`,
 `static bool TryLoad(IPdfObjectResolver resolver, PdfObject? source, out PdfFunction? function, out PdfFunctionFailure
 failure)`, and `static bool TryLoadAll(IPdfObjectResolver resolver, PdfObject? source, out IReadOnlyList<PdfFunction>?
 functions, out PdfFunctionFailure failure)` (see *PDF Functions*). `public enum PdfFunctionFailure`: `None`,
@@ -6388,12 +6722,13 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 ### PdfAnnotation and Its Subtypes
 
 `public class PdfAnnotation`: an annotation of a page, read-only; `Subtype`, `Dictionary`, `ObjectId`, `Index`,
-`Rectangle`, `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags` (`PdfAnnotationFlag`:
-`Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`, `ReadOnly`, `Locked`, `ToggleNoView`, and
-`LockedContents`), `IsMarkup`, `Title`, `Subject`, `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`,
-`OptionalContent`, and `IsOptionalContentVisible`, and the appearance helper
+`Rectangle`, `DisplayRectangle`, `Contents`, `Name`, `RawModificationDate`, `ModificationDate`, `Flags`
+(`PdfAnnotationFlags`: `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`, `ReadOnly`, `Locked`,
+`ToggleNoView`, and `LockedContents`), `IsMarkup`, `Title`, `Subject`, `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`,
+`ReplyType`, `OptionalContent`, and `IsOptionalContentVisible`, and the appearance helper
 `PdfAppearance? GetAppearance(PdfAppearanceKind kind = PdfAppearanceKind.Normal)` and
-`GetAppearance(PdfAppearanceKind kind, out string? problem)` (see *Appearance Streams*).
+`PdfReadResult<PdfAppearance?, PdfIssue> ReadAppearance(PdfAppearanceKind kind = PdfAppearanceKind.Normal)` (see
+*Appearance Streams*).
 
 `public sealed class PdfAppearance`: `Stream`, `StreamId`, `Kind`, `IsFallback`, `State`, `BBox`, `Matrix`, `Rectangle`,
 `FitMatrix`, `FormToPageMatrix`, and `TransformedBox`. `public enum PdfAppearanceKind`: `Normal`, `Rollover`, and
@@ -6405,22 +6740,22 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 - `public sealed class PdfTextAnnotation : PdfAnnotation`: `IsOpen`, `Icon`, `State`, and `StateModel`.
 - `public sealed class PdfFreeTextAnnotation : PdfAnnotation`: `DefaultAppearance`, `RichText`, `Intent`, and
   `Justification` (`PdfTextJustification`: `Left`, `Center`, `Right`).
-- `PdfAnnotation` also has `CreationDate` and `CreationDateText`, `Replies`, and `GetReviewState()`, which returns the
-  `PdfAnnotationReviewState` (`ReviewState`, `ReviewAuthor`, `ReviewDate`, `Marked`, `MarkedAuthor`, `MarkedDate`,
-  `Author`, `Date`, and `HasState`).
+- `PdfAnnotation` also has `CreationDate` and `RawCreationDate`, `Replies`, and `GetReviewState()`, which returns the
+  `PdfAnnotationReviewState` (`ReviewState`, `ReviewAuthor`, `ReviewTime`, `IsMarked`, `MarkedAuthor`, `MarkedTime`,
+  `Author`, `ChangeTime`, and `HasState`).
 
-`public sealed record PdfAnnotationIssue(int Index, PdfObjectId? ObjectId, string Message)`: a skipped `/Annots` entry.
+A skipped `/Annots` entry is a `PdfIssue` of kind `AnnotationDefect` (see *The Issue Model*).
 
 ### PdfForm, PdfFormField, and PdfFormWidget
 
-`PdfDocument.Form` is the `PdfForm?` of the document (null without `/AcroForm`).
+`PdfDocument.Form` is the `PdfForm` of the document (never null; `IsPresent` is false without `/AcroForm`).
 
 `public sealed class PdfForm`: `Dictionary`, `Fields`, `RootFields`, `TerminalFields`, `NeedAppearances`,
 `DefaultAppearance`, `Quadding`, `DefaultResources`, `SignatureFlags`, `FilledFieldCount`, `SignedFieldCount`,
 `IsTruncated`, `Issues`, `PdfFormField? FindField(string fullName)`, and `PdfFormWidget? FindWidget(PdfObjectId)`.
 
 `public sealed class PdfFormField`: `FullName`, `PartialName`, `FieldType` (`PdfFormFieldType`: `Unknown`, `PushButton`,
-`CheckBox`, `RadioButton`, `Text`, `ComboBox`, `ListBox`, `Signature`), `RawFieldType`, `Flags` (`PdfFormFieldFlag`),
+`CheckBox`, `RadioButton`, `Text`, `ComboBox`, `ListBox`, `Signature`), `RawFieldType`, `Flags` (`PdfFormFieldFlags`),
 `Parent`, `Children`, `IsTerminal`, `ObjectId`, `Dictionary`, `RawValue`, `Value`, `SelectedValues`,
 `SelectedDisplayValues`, `Options` (`PdfFormChoiceOption(ExportValue, DisplayValue)`), `HasValue`, `IsChecked`,
 `ExportValue`, `RawDefaultValue`, `DefaultValue`, `AlternateName`, `MappingName`, `MaxLength`, `DefaultAppearance`,
@@ -6437,10 +6772,10 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfEmbeddedFiles : IReadOnlyList<PdfEmbeddedFile>`: `Count`, the indexer, `Portfolio`
 (`PdfPortfolio?`), `IsTruncated`, `Issues`, and `PdfEmbeddedFile? Find(string name)`.
 
-`public sealed class PdfEmbeddedFile`: `Source` (`PdfEmbeddedFileSource`, flags `None`, `NameTree`, `Annotation`,
+`public sealed class PdfEmbeddedFile`: `Source` (`PdfEmbeddedFileSources`, flags `None`, `NameTree`, `Annotation`,
 `Associated`), `Name`, `TreeName`, `PageIndex`, `Annotation`, `ObjectId`, `FileSpecification`, `Stream`, `Description`,
-`MediaType`, `Relationship`, `Size`, `EncodedSize`, `Created`, `Modified`, `CheckSum`, `CollectionItem`,
-`byte[] GetBytes()`, `byte[] GetBytes(long maxBytes)`, `Stream OpenRead()`, `bool? VerifyCheckSum()`, and `ToString()`.
+`MediaType`, `Relationship`, `Size`, `EncodedSize`, `CreationDate`, `ModificationDate`, `CheckSum`, `CollectionItem`,
+`byte[] GetBytes(long? maxBytes = null)`, `Stream OpenRead()`, `bool? VerifyCheckSum()`, and `ToString()`.
 
 `public sealed class PdfPortfolio`: `Dictionary`, `InitialDocument`, `View`, `Schema`
 (`IReadOnlyList<PdfPortfolioField>`), and `SortKeys`. `public sealed record PdfPortfolioField(string Key, string? Name,
@@ -6464,9 +6799,10 @@ pageIndex)`, `bool TryGetPageIndex(string label, out int pageIndex)`, `IsTruncat
 
 `public sealed class PdfXmpInfo`: `IsWellFormed`, `IsTruncated`, `Issues`, `Title`, `Description`, `Rights`,
 `IReadOnlyList<string> Creators`, `Subjects`, and `Languages`, `DateTimeOffset? Date`, `CreatorTool`,
-`DateTimeOffset? CreateDate` and `ModifyDate`, `Producer`, `Keywords`, `PdfAIdentification? PdfA`, `int? PdfUaPart`, and
-`int? PdfUaRevision`. `public sealed record PdfAIdentification(int Part, string? Conformance, int? Revision, string?
-Amendment)` with a `ToString` such as `PDF/A-2b`.
+`DateTimeOffset? CreationDate` and `ModificationDate`, `Producer`, `Keywords`, `PdfAIdentification? PdfA`,
+`int? PdfUaPart`, and `int? PdfUaRevision`.
+`public sealed record PdfAIdentification(int Part, string? Conformance, int? Revision, string? Amendment)` with a
+`ToString` such as `PDF/A-2b`.
 
 ### PdfAction and PdfDestination
 
@@ -6484,8 +6820,8 @@ Amendment)` with a `ToString` such as `PDF/A-2b`.
 
 `public sealed class PdfStructureTree`: the structure tree of a tagged document, read once.
 
-- `static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null)`, with the overload
-  `Read(PdfDocument document, PdfStructureReadOptions? options, CancellationToken cancellationToken)`.
+- `static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null, CancellationToken
+  cancellationToken = default)`.
 - `Document`, `MarkInfo`, `IsPresent`, `IsTagged`, `Dictionary`, `Children`, `RoleMap`, `Namespaces`,
   `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`, `Issues`, and `IsUsable`.
 - `IEnumerable<PdfStructureElement> EnumerateElements()`, `PdfName? GetStandardType(PdfName type,
@@ -6493,13 +6829,14 @@ Amendment)` with a `ToString` such as `PDF/A-2b`.
   `FindById(ReadOnlySpan<byte> id)`, `FindById(string id)`, and `FindElement` of a page and MCID, a form stream and
   MCID, a `PdfAnnotation`, a `PdfLetter`, or a `PdfPageImage` (through the parent tree).
 
-`public readonly record struct PdfMarkInfo(bool IsPresent, bool Marked, bool Suspects, bool UserProperties)`.
+`public readonly record struct PdfMarkInfo(bool IsPresent, bool IsMarked, bool HasSuspects, bool HasUserProperties)`.
 
 `public sealed record PdfStructureReadOptions`: `static Default`, `int MaxDepth` (256), and `int MaxNodes` (1,048,576).
 
-`public sealed record PdfStructureIssue(PdfStructureIssueKind Kind, PdfObjectId? ObjectId, string Message)`;
-`PdfStructureIssueKind`: `CyclicElement`, `SharedElement`, `DepthExceeded`, `NodeLimitReached`, `InvalidKid`,
-`MissingType`, `RoleMapCycle`, `MissingPage`, `InvalidAttribute`, and `UnresolvedObject`.
+The defects of the tree are `PdfIssue` values (see *The Issue Model*), with the codes `structure.cyclic-element`,
+`structure.shared-element`, `structure.invalid-kid`, `structure.missing-type`, `structure.role-map-cycle`,
+`structure.missing-page`, `structure.invalid-attribute`, and `structure.unresolved-object`; a depth or node limit is a
+`LimitReached` issue that names `MaxDepth` or `MaxNodes`.
 
 `public abstract class PdfStructureNode`: `Parent`, `IndexInParent`, and `Page`.
 
@@ -6519,12 +6856,12 @@ Amendment)` with a `ToString` such as `PDF/A-2b`.
 
 `public sealed class PdfStructureContent`: a structure tree linked to one page's content.
 
-- `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null)`
-  (with the overload `Link(tree, page, options, CancellationToken)`)
-  and `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfPageText text,
-  IReadOnlyList<PdfPageImage> images, IReadOnlyList<PdfAnnotation> annotations)`.
+- `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null,
+  CancellationToken cancellationToken = default)` and `static PdfStructureContent LinkExtracted(PdfStructureTree tree,
+  PdfPage page, PdfPageText text, IReadOnlyList<PdfPageImage> images, IReadOnlyList<PdfAnnotation> annotations,
+  CancellationToken cancellationToken = default)` (the second links content you extracted yourself).
 - `Tree`, `Page`, `Text`, `Images`, `Annotations`, `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`,
-  `UnreferencedAnnotations`, `EmptyReferences`, `Coverage`, and `IReadOnlyList<PdfExtractionIssue> Issues` (the
+  `UnreferencedAnnotations`, `EmptyReferences`, `Coverage`, and `IReadOnlyList<PdfIssue> Issues` (the
   extraction issues of the page, not the tree's).
 - `GetLetters` and `GetImages` of a `PdfMarkedContentReference`, a `PdfObjectReference`, or a `PdfStructureElement`;
   `GetAnnotation(PdfObjectReference)`; `GetAnnotations(PdfStructureElement)`; `string GetText(PdfStructureElement
@@ -6545,9 +6882,9 @@ Amendment)` with a `ToString` such as `PDF/A-2b`.
 
 `public sealed class PdfLogicalStructure`: the logical reading order.
 
-- `static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null)` and
-  `static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null)`, each with an
-  overload that takes a `CancellationToken` after the options.
+- `static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null, CancellationToken
+  cancellationToken = default)` and `static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options
+  = null, CancellationToken cancellationToken = default)`.
 - `Tree`, `Elements`, `Pages`, `Coverage`, `IsTagged`, `IsUsable`, `IsTruncated`, and
   `IEnumerable<PdfLogicalElement> EnumerateElements()`.
 
@@ -6559,7 +6896,7 @@ Amendment)` with a `ToString` such as `PDF/A-2b`.
 `Annotation`), `Element`, `Letters`, `Text`, `Image`, `Annotation`, `PageIndex`, and `Source`.
 
 `public sealed class PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`, `Issues` (the page's
-extraction issues), `UnmappedGlyphCount`, `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`, and
+extraction issues), `PdfTextStatistics Statistics`, `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`, and
 `UnreferencedAnnotations`.
 
 `public sealed record PdfLogicalReadingOptions`: `static Default`, `Structure`, `Content`, `int MaxTextLength`
@@ -6575,7 +6912,7 @@ extraction issues), `UnmappedGlyphCount`, `Artifacts`, `UnreferencedLetters`, `U
   of the structure tree root.
 - `void DefineClass(string className, PdfName owner, IEnumerable<KeyValuePair<PdfName, PdfObject>> attributes)`:
   defines a class of attributes (the class map).
-- `string? Language { get; set; }`: the catalog `/Lang`. `bool DisplayDocumentTitle { get; set; }` (default `true`) and
+- `bool DisplayDocumentTitle { get; set; }` (default `true`) and
   `bool TabOrderFollowsStructure { get; set; }` (default `true`): written when the document is saved.
 - `PdfUntaggedContentHandling UntaggedContent { get; set; }` (`Allow`, `Report`, `Throw`) and
   `IReadOnlyList<PdfUaIssue> UntaggedContentIssues`.
@@ -6591,9 +6928,9 @@ extraction issues), `UnmappedGlyphCount`, `Artifacts`, `UnreferencedLetters`, `U
 - `BeginChild(PdfStandardStructureType type)` and `BeginChild(string customType, PdfStandardStructureType mapsTo)`;
   `End()` and `Dispose()`.
 - `AddClass(string className)`; `SetAttribute(PdfName owner, PdfName key, PdfObject value)`; and the typed helpers
-  `SetBoundingBox(PdfRectangle)`, `SetPlacement(PdfStructurePlacement)`, `SetTableScope(PdfStructureTableScope)`,
-  `SetCellSpan(int rowSpan, int colSpan)`, `SetTableHeaders(IEnumerable<string>)`, `SetTableSummary(string)`, and
-  `SetListNumbering(PdfStructureListNumbering)`.
+  `SetCellSpan(int rowSpan, int colSpan)` and `SetTableHeaders(IEnumerable<string>)`; the single-valued typed attributes
+  are properties (`null` removes the attribute): `PdfRectangle? BoundingBox`, `PdfStructurePlacement? Placement`,
+  `PdfStructureTableScope? TableScope`, `string? TableSummary`, and `PdfStructureListNumbering? ListNumbering`.
 - `AddAnnotation(PdfPage page, PdfReference annotation)` and `AddAnnotation(PdfPage page, PdfAnnotation annotation)`:
   adds the annotation as an object reference kid.
 
@@ -6609,10 +6946,10 @@ The enumerations: `PdfStandardStructureType` (the PDF 1.7 types), `PdfStructureP
 `public static class PdfUaChecker`: `static IReadOnlyList<PdfUaIssue> Check(PdfDocument document)` looks for common
 structural problems; a checker, not a validator.
 
-`public sealed record PdfUaIssue(PdfUaIssueKind Kind, string Message, int? PageIndex = null)`. `PdfUaIssueKind` is
-`NotTagged`, `UntaggedContent`, `MissingAlternateDescription`, `MissingLanguage`, `MissingTitle`, `DisplayTitleNotSet`,
-`MissingPdfUaIdentification`, `TableStructure`, `UnreferencedAnnotation`, `TabOrderNotStructure`,
-`UnreliableStructure`, `ListStructure`, `HeadingStructure`, `FontNotEmbedded`, `NotdefGlyph`, or
+`public sealed record PdfUaIssue(PdfUaIssueKind Kind, string Message, int? PageIndex = null) : IPdfIssue`, with `Code`
+and `Severity`. `PdfUaIssueKind` is `NotTagged`, `UntaggedContent`, `MissingAlternateDescription`, `MissingLanguage`,
+`MissingTitle`, `DisplayTitleNotSet`, `MissingPdfUaIdentification`, `TableStructure`, `UnreferencedAnnotation`,
+`TabOrderNotStructure`, `UnreliableStructure`, `ListStructure`, `HeadingStructure`, `FontNotEmbedded`, `NotdefGlyph`, or
 `MissingAnnotationDescription`.
 
 ### PdfAConformance, PdfDocument.EnablePdfA, PdfIccProfiles, PdfAChecker, and PdfAIssue
@@ -6629,7 +6966,8 @@ or null.
 `public static class PdfAChecker`: `static IReadOnlyList<PdfAIssue> Check(PdfDocument document)`; a checker, not a
 validator.
 
-`public sealed record PdfAIssue(PdfAIssueKind Kind, string Message)`. `PdfAIssueKind` is `MissingIdentification`,
+`public sealed record PdfAIssue(PdfAIssueKind Kind, string Message) : IPdfIssue`, with `Code` and `Severity`.
+`PdfAIssueKind` is `MissingIdentification`,
 `IdentificationMismatch`, `NotTagged`, `MissingLanguage`, `MissingOutputIntent`, `InvalidOutputIntent`,
 `MissingExtensionSchema`, `InformationMismatch`, `MissingFileIdentifier`, `VersionNotSupported`, `Encrypted`,
 `FontNotEmbedded`, `MissingUnicodeMapping`, `ForbiddenFilter`, `ForbiddenAction`, `ExternalContent`, `ForbiddenFeature`,
@@ -6641,43 +6979,40 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public static class PdfLayoutAnalyzer`: layout analysis.
 
-- `static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null)`, with the overload
-  `Analyze(PdfDocument document, PdfLayoutOptions? options, CancellationToken cancellationToken)`.
-- `static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null)`, with the
-  overload `AnalyzePage(document, pageIndex, PdfLayoutOptions? options, CancellationToken)`.
+- `static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null, CancellationToken
+  cancellationToken = default)`.
+- `static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null,
+  CancellationToken cancellationToken = default)`.
 - `static PdfLayoutPage AnalyzeLetters(PdfPage page, IReadOnlyList<PdfLetter> letters,
-  IReadOnlyList<PdfPageImage>? images = null, PdfLayoutOptions? options = null)`, with the overload
-  `AnalyzeLetters(page, letters, images, options, CancellationToken)`.
+  IReadOnlyList<PdfPageImage>? images = null, PdfLayoutOptions? options = null, CancellationToken cancellationToken =
+  default)`.
 - Throws `ArgumentNullException` for null arguments or step options, `ArgumentOutOfRangeException` for option values
   out of range and invalid or repeated page indexes, PdfKitCore's `ObjectDisposedException` and `PdfFormatException`,
   and `OperationCanceledException` when the token is cancelled.
 
 `public sealed record PdfLayoutOptions`: `static Default`, `PdfLayoutMode Mode` (`Automatic`), `PageIndexes` (null),
 `PdfTextExtractionOptions? Text`, `PdfLogicalReadingOptions? Reading`, `bool IncludeImages` (`true`),
-`bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000), `PdfHiddenTextHandling HiddenText` (`Include`),
-`PdfOptionalContentContext? OptionalContent` (null), `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
+`bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000),
 `bool StructuredRegions` (`true`), `PdfLayoutRegionDetection RegionDetection` (`Tagged`),
 `PdfGeometricRegionOptions GeometricRegions` (`Default`), `Words`, `Lines`, `Blocks`, `Figures`,
 `ReadingOrder`, and `HeadersFooters`.
 
 `public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
 `public enum PdfLayoutRegionDetection`: `Tagged` (0), `TaggedThenGeometric` (1), and `Geometric` (2).
-`public enum PdfLayoutRegionSource`: `Tagged` (0) and `Geometric` (1).
 `public enum PdfLayoutContentKind`: `Empty` (0), `Text` (1), `ImageOnly` (2), and `OcrLayer` (3).
 
 ### PdfLayoutDocument and PdfLayoutPage
 
 `public sealed class PdfLayoutDocument`: `Pages`, `IsTagged`, `UsedStructure`, `double BodyFontSize`, `IsTruncated`,
-`IReadOnlyList<PdfExtractionIssue> Issues` (document-level issues first, then the pages'), `int UnmappedGlyphCount`,
-`int PrivateUseCount`,
-`int HiddenGlyphCount`, and `string GetText(PdfBlockTextOptions? options = null)`.
+`IReadOnlyList<PdfIssue> Issues` (document-level issues first, then the pages'), `PdfTextStatistics Statistics` (the
+sums over the pages), and `string GetText(PdfBlockTextOptions? options = null)`.
 
-`public sealed class PdfLayoutPage`: `PageIndex`, `Source`, `double Width` and `Height` (display size), `Items`,
+`public sealed class PdfLayoutPage`: `PageIndex`, `Source`, `double DisplayWidth` and `DisplayHeight` (display size),
+`Items`,
 `Blocks`, `Figures`, `Decorations`, `IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts` (empty unless annotation
 text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
-`IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`,
-`int PrivateUseCount`, `PdfLayoutContentKind ContentKind`, `bool IsLikelyScanned`, `int HiddenGlyphCount`,
-`IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
+`IsReadingOrderApproximate`, `IReadOnlyList<PdfIssue> Issues`, `PdfTextStatistics Statistics`,
+`PdfLayoutContentKind ContentKind`, `bool IsLikelyScanned`,
 `IReadOnlyList<PdfLayoutRegion> Regions` (tagged tables and lists, and geometric ones when asked for; outermost only),
 `PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)`,
 `IReadOnlyList<PdfLayoutWord> GetWordsIn(region, PdfOverlapRule rule = Center)` and `string GetTextIn(region, rule)`
@@ -6689,7 +7024,7 @@ PdfLayoutPage, PdfOverlapRule rule = Center)` and `GetLinkWords`/`GetLinkText(th
 rule)`.
 
 `public abstract class PdfLayoutRegion` (`Kind` of `PdfLayoutRegionKind` `Table` or `List`,
-`PdfLayoutRegionSource Source`, `double Confidence`, `PdfLogicalElement? StructureElement` (null for a geometric region,
+`PdfLayoutSource Source`, `double Confidence`, `PdfLogicalElement? StructureElement` (null for a geometric region,
 row, cell, or item), `PdfObjectId? StructureElementId`, `string StructurePath`, `DisplayBounds`, `FirstItemIndex`,
 `FirstPageIndex`, `LastPageIndex`, `ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`,
 `CaptionBlocks`, `CaptionText`, `CaptionSource`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`,
@@ -6711,7 +7046,7 @@ Items* under *Layout Analysis*).
 
 `public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line
 feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`, `double? LineSpacing`,
-`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReason HiddenReasons`, `bool IsHidden`,
+`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReasons HiddenReasons`, `bool IsHidden`,
 `bool IsEntirelyHidden`, `PdfLayoutBlock? PreviousPart`, `PdfLayoutBlock? NextPart`, `bool ContinuesFromPrevious`, and
 `bool ContinuesOnNext`.
 
@@ -6728,7 +7063,7 @@ feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`
 
 `public sealed class PdfLayoutWord`: `Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
 `IsBold`, `IsItalic`, `bool IsMonospace`, `PdfBaselineShift BaselineShift` (read-only for callers), `ContentIndex`,
-`bool IsHidden`, and `PdfHiddenReason HiddenReasons`.
+`bool IsHidden`, and `PdfHiddenReasons HiddenReasons`.
 
 `public enum PdfBaselineShift`: `None`, `Superscript`, and `Subscript`.
 
@@ -6783,12 +7118,14 @@ Namespace `DemaConsulting.PdfKit.Signing`, package `DemaConsulting.PdfKit.Signin
   IPdfTimestampClient client, PdfDocumentTimestampOptions? options = null, CancellationToken cancellationToken = default)`
   and the overload that takes and returns bytes.
 
-`public sealed class PdfSignatureOptions`: `FieldName`, `PageIndex` (0), `Appearance` (null: invisible), `SubFilter`
-(`CadesDetached`), `DigestAlgorithm` (`Sha256`), `SignerName`, `Reason`, `Location`, `ContactInfo`, `SigningTime`
-(now), `Certification` (null), `FieldLock` (null), `TimestampClient` (null), `ContentsSize` (null: estimated), and
+`public sealed record PdfSignatureOptions` (with `PdfSignatureOptions.Default`; a scalar out of range throws when it is
+set): `FieldName`, `PageIndex` (0), `Appearance` (null: invisible), `SubFilter` (`CadesDetached`), `DigestAlgorithm`
+(`Sha256`), `SignerName`, `Reason`, `Location`, `ContactInfo`, `SigningTime` (now), `Certification` (null), `FieldLock`
+(null), `TimestampClient` (null), `ContentsSize` (null: estimated), and
 `AllowNewSignatureFieldsUnderFormFillCertification` (`false`).
 
-`public sealed class PdfDocumentTimestampOptions`: `FieldName`, `DigestAlgorithm` (`Sha256`), and `ContentsSize`.
+`public sealed record PdfDocumentTimestampOptions` (with `Default`): `FieldName`, `DigestAlgorithm` (`Sha256`), and
+`ContentsSize`.
 
 `public sealed class PdfSigningResult`: `FieldName`, `ByteRange`, `ContentsSize` (bytes reserved), `SignatureSize`
 (bytes used), `Length` (of the signed file), `SigningTime`, and `TimestampTime`.
@@ -6836,10 +7173,10 @@ HttpClient httpClient)`, `ServiceUri`, `PolicyOid`, `EstimatedTokenSize` (8,192)
 `public static class PdfSignatureVerifier`: `static PdfSignatureVerification Verify(ReadOnlyMemory<byte> pdf,
 PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificationOptions? options = null)`.
 
-`public sealed class PdfVerificationOptions`: `Password`, `X509ChainPolicy? ChainPolicy` and `TimestampChainPolicy`
-(null: no chain validation), `AnalyzeChanges` (`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`),
-`MaxSignatureContentsSize` (1 MiB), `MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10,000), and `MaxSignatures`
-(1,000).
+`public sealed record PdfVerificationOptions` (with `Default`; a limit below its minimum throws when it is set):
+`Password`, `X509ChainPolicy? ChainPolicy` and `TimestampChainPolicy` (null: no chain validation), `AnalyzeChanges`
+(`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`), `MaxSignatureContentsSize` (1 MiB),
+`MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10,000), and `MaxSignatures` (1,000).
 
 `public sealed class PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `IsComplete`, `Issues`,
 and `AreAllIntact`.
@@ -6864,7 +7201,8 @@ and `AreAllIntact`.
 `public enum PdfModificationLevel`: `None`, `DocumentSecurity`, `Signatures`, `FormFilling`, `Annotations`, and
 `Other`, in increasing order.
 
-`public sealed record PdfSignatureIssue(PdfSignatureIssueKind Kind, string Message)`. `public enum
+`public sealed record PdfSignatureIssue(PdfSignatureIssueKind Kind, string Message) : IPdfIssue`, with `Code` and
+`Severity`. `public enum
 PdfSignatureIssueKind`: `MalformedSignature`, `InvalidByteRange`, `ContentsMismatch`, `MalformedCms`, `Unsupported`,
 `WeakAlgorithm`, `DigestMismatch`, `InvalidSignature`, `SigningCertificateNotBound`, `InvalidTimestamp`,
 `UntrustedCertificate`, `DisallowedChanges`, `ChangeAnalysisIncomplete`, `SignatureNotCovered`, and
@@ -6880,8 +7218,8 @@ The `DemaConsulting.PdfKit.Objects` namespace holds the PDF object types:
 - `PdfString`: `Bytes`, `Format` (literal or hexadecimal), and `ToText()`, which decodes a text string;
   `PdfString(ReadOnlyMemory<byte> bytes, PdfStringFormat format)` and `static PdfString FromText(string text)` create
   one.
-- `PdfName`: `Value` (the name without its slash), `Bytes`, `PdfName(string value)`, and common names such as
-  `PdfName.Type`.
+- `PdfName`: `Value` (the name without its slash), `Bytes`, `PdfName(string value)`, and `PdfName.Of(string value)`,
+  which creates any name and shares the common ones (`Type`, `Kids`, `Contents`, ...).
 - `PdfArray`: a list of objects, with `Get<T>(int index, IPdfObjectResolver? resolver)`.
 - `PdfDictionary`: a map from names to objects in insertion order, with `Get(key)` for the stored value and
   `Get<T>(key, IPdfObjectResolver? resolver)` for a typed value that follows references. Keys may be given as
@@ -6923,6 +7261,379 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
   that fails, a reserved space that is too small, or a field that is already signed.
 - `static class PdfErrorCodes`: the `const string` codes, grouped by family (`format.*`, `limit.*`, `encryption.*`,
   `feature.*`, `font.*`, `resource.*`, `content.*`, `text.*`, …).
+
+# Migrating from 0.1.0-beta.6
+
+The releases after 0.1.0-beta.6 make the API consistent (see the API design standard of the repository). The library is
+before 1.0, so the changes break source compatibility, and removed members have no `[Obsolete]` stub: the compiler
+errors are the guide. Each section lists what a change replaces; later changes append their own sections.
+
+## Diagnostics and Failure Model
+
+One issue model (see *The Issue Model*) and one failure model replace the many carriers of the earlier releases.
+
+| Old API | New API |
+| --- | --- |
+| `PdfExtractionIssue` | `PdfIssue` |
+| `PdfExtractionIssueKind` | `PdfIssueKind` |
+| `PdfExtractionIssueSeverity` | `PdfIssueSeverity` |
+| `PdfStructureIssue`, `PdfStructureIssueKind` | `PdfIssue` (kind `StructureDefect`) |
+| `PdfAnnotationIssue` | `PdfIssue` (kind `AnnotationDefect`) |
+| `page.GetAnnotations(out var issues)` | `page.ReadAnnotations()` |
+| `page.GetContentStreams(out var issues)` | `page.ReadContentStreams()` |
+| `page.GetContentOperations(out var issues)` | `page.ReadContentOperations()` |
+| `page.GetContentOperations(max, out var issues)` | `page.ReadContentOperations(max)` |
+| `PdfContentParser.Parse(content, out var issues)` | `PdfContentParser.ParseWithIssues(content)` |
+| `document.ValidatePages()` of `PdfExtractionIssue` | The same call, returning `IReadOnlyList<PdfIssue>` |
+| `annotation.GetAppearance(kind, out var problem)` | `annotation.ReadAppearance(kind)` |
+| `font.Warnings` (strings) | `font.Issues` (`PdfIssue` values) |
+| `PdfFunction.Load` returning `null` | `PdfFunction.TryLoad`, or catch `PdfException` |
+| `PdfFunction.LoadAll` returning `null` | `PdfFunction.TryLoadAll`, or catch `PdfException` |
+
+Notes:
+
+- `PdfExtractionIssue*` to `PdfIssue*` is a search and replace: the members are the same, plus the kind
+  `AnnotationDefect`. `PdfIssue` is the shared issue of every reader, not only of extraction.
+- A structure defect has the kind `StructureDefect` (`LimitReached` for the depth and node limits, which name `MaxDepth`
+  or `MaxNodes`). The old kind is the context entry `source`, and the code says which defect it is
+  (`structure.cyclic-element`, `structure.invalid-kid`, and so on). `PdfStructureTree.Issues` is an
+  `IReadOnlyList<PdfIssue>`.
+- An annotation issue has the code `annotation.defect`. `Index` is the context entry `annotationIndex` (absent for the
+  `/Annots` array itself, which had -1), and `PageIndex` names the page.
+- The `Read...` methods return a `PdfReadResult` that deconstructs:
+  `var (annotations, issues) = page.ReadAnnotations();`. The `Get...` methods are unchanged and return the value alone.
+  `ReadContentOperations` takes an optional `long? maxBytes` (null for 64 MiB).
+- `ReadAppearance` reports the old `problem` string as the `Message` of an `AnnotationAppearance` issue, which has the
+  annotation in `ObjectId` and the context entry `annotationIndex`, and no page index.
+- Each `font.Issues` entry is a `FontDefect` warning with the code `font.defect`; its `Message` is the old string.
+- `PdfFunction.Load` and `LoadAll` never return `null` now: they throw a `PdfException` with `format.malformed`,
+  `feature.unsupported`, or `limit.exceeded`, by the reason that `TryLoad` reports. `if (PdfFunction.Load(...) is null)`
+  becomes `if (!PdfFunction.TryLoad(..., out var function, out var failure))`.
+- `PdfDocument.Issues` keeps its call sites and returns the same snapshot until an edit discards it.
+- An undefined `PdfEmbeddedFileOptions.Relationship` now throws `ArgumentOutOfRangeException` when the property is set,
+  instead of an `ArgumentException` from `PdfEmbeddedFileBuilder.Add`; an undefined `PdfImportOptions.StructureWrapper`
+  is refused the same way. A visibility expression or an interpreter depth limit that is exceeded reports its bound
+  in the issue's `LimitName` and `LimitValue`.
+
+## Stable Codes
+
+| Old behavior | New behavior |
+| --- | --- |
+| Decoded size overflow: `limit.exceeded` | `limit.decoded-size` |
+| Unreadable content over its size limit: `content.unreadable` | `limit.decoded-size`, with `LimitName` |
+| Predictor row size: `limit.exceeded` | `format.predictor-row-size` |
+| Too many xref entries: `limit.exceeded` | `format.xref-invalid` |
+| Too many filters: `limit.exceeded` | `format.stream-invalid` |
+| Structure issues: `structure.defect` | One code per defect, such as `structure.invalid-kid` |
+| No code on UA, PDF/A, signature issues | `pdfua.*`, `pdfa.*`, `signature.*` codes and a severity |
+| Missing predefined CMap: `font.defect` | `font.cmap-unavailable` |
+
+Notes:
+
+- `limit.*` now only means that a budget was exhausted (see *Error Codes*). A decoded size beyond its limit has the code
+  `limit.decoded-size` as an exception and as an issue, for a filter that expands past the limit, unfiltered data larger
+  than the limit, a page content larger than the limit, an object stream, the decoding budget, and a PNG larger than the
+  supported size. A bound on the shape of one input (the predictor row size, the entries of a cross-reference section,
+  the filters of a stream) is malformed data with a `format.*` code.
+- The unreadable-content issue of a spent decoded-size limit now has `LimitName` `MaxContentBytes`, its `LimitValue`,
+  and `ResourceCategory` `XObject` for a form. Content that is unreadable for another reason keeps `content.unreadable`,
+  and a spent `MaxContentValues` budget is `limit.exceeded` with that `LimitName`. Remove any match on the message text.
+- `PdfUaIssue`, `PdfAIssue`, and `PdfSignatureIssue` implement `IPdfIssue` with a `Code` and a `Severity` (additive).
+- A font whose predefined CMap no provider has: reference the CJK package or call `PdfKitCjk.Register()`.
+- `PdfCertificateSigner.SignHashAsync` throws a `PdfSigningException` (code `signing.failed`) instead of a
+  `CryptographicException` for a private key the platform cannot use; the platform exception is the `InnerException`.
+
+## Tool Output
+
+| Old output | New output |
+| --- | --- |
+| `text --show-issues`: `page N: [Severity] Kind: Message` | The same with ` (code)` appended |
+| `check-ua`: `{Kind} (page N): {Message}` | The same with ` (code)` appended |
+| `verify`: `Issue: {Message}` | The same with ` (code)` appended |
+
+The output is for people; a program reads the code through the library.
+
+## Options
+
+All options are `sealed record` types with `init`-only properties, a shared `Default`, and `null` meaning `Default` at
+the API boundary. A property is validated when it is set: a value outside its documented range throws
+`ArgumentOutOfRangeException` (or `ArgumentNullException`) from the `init` accessor, so a bad value is reported where it
+is written. Combinations of properties that depend on each other are checked when the options are used.
+
+- `PdfSaveOptions`, `PdfImportOptions`, `PdfEmbeddedFileOptions`, `PdfSignatureOptions`, `PdfDocumentTimestampOptions`,
+  `PdfVerificationOptions` as classes → `sealed record` types (use `with`; reference types such as a signer or a chain
+  policy are compared by reference); each has a `Default`
+- `new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFormDepth = -1 })` throws from the constructor →
+  `new PdfInterpreterOptions { MaxFormDepth = -1 }` throws `ArgumentOutOfRangeException` when it is built
+- `new PdfTextExtractor(page, options)` or `PdfTextExtractor.Extract` throws for invalid text options → the options
+  throw when the invalid value is set (`UnmappedCharacter = null` is an `ArgumentNullException`)
+- `PdfStructureTree.Read`, `PdfLogicalStructure.Read` throw for invalid options → `PdfStructureReadOptions`,
+  `PdfLogicalReadingOptions` throw when the value is set
+- `PdfSignatureOptions`, `PdfDocumentTimestampOptions`, `PdfVerificationOptions` throw `ArgumentException` when used →
+  `ArgumentOutOfRangeException` when the scalar is set (the appearance and the field lock are still checked when
+  signing)
+- `PdfSaveOptions` with an undefined mode or format, or null tracked objects, throws `ArgumentException` when saving →
+  throws when the value is set
+- `new PdfLayoutOptions { HiddenText = x }` →
+  `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = x } }`
+- `new PdfLayoutOptions { OptionalContent = x }` →
+  `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { OptionalContent = x } }`
+- `new PdfLayoutOptions { AnnotationAppearances = x }` →
+  `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { AnnotationAppearances = x } }`
+- `new PdfWordOptions { ApplyActualText = x }`, `{ UnmappedCharacter = x }` → `PdfLayoutOptions.Text` with
+  `ApplyActualText` or `UnmappedCharacter`
+
+The layout no longer has a precedence rule between its own settings and those of `Text`: `PdfLayoutOptions.Text` is the
+one place for the text rules of the layout. The step options of the layout (`PdfWordOptions`, `PdfLineOptions`,
+`PdfBlockOptions`, and so on) are still checked when the options are used, because their ratios depend on each other.
+
+## Builders
+
+The builders keep one of three lifecycles: the content builder (`PdfContentBuilder`) stores its result only on an
+explicit `Finish()`; the document-feature builders (`OutlineBuilder`, `NamedDestinationBuilder`, `EmbeddedFileBuilder`,
+`StructureBuilder`) are completed implicitly, and again when something is added, before a save or before the matching
+read model is read; and the scoped builders (`PdfStructureElementBuilder`, `PdfMarkedContentScope`) are disposed to end.
+
+- `document.OutlineBuilder.ReplaceExisting = true;` → `document.OutlineBuilder.Replace();` before the first save
+  (`ReplacesExisting` reads it)
+- `element.SetTableSummary("x")`, `SetListNumbering(x)`, `SetPlacement(x)`, `SetTableScope(x)`, `SetBoundingBox(x)` →
+  `element.TableSummary = "x"`, `ListNumbering = x`, `Placement = x`, `TableScope = x`, `BoundingBox = x` (read back;
+  `null` removes the attribute; `SetTableSummary(null)` threw, the property accepts it)
+- `document.StructureBuilder.Language = "en"` → `document.Language = "en"` (the document language is settable)
+
+## Interpreter Budgets and Statistics
+
+New in this release; nothing is removed. A renderer that counted what its nested interpreters consumed itself, by
+decoding and parsing the content and fonts a second time, can use the exact figures of the library instead.
+
+- Hand each nested interpreter `PdfInterpreterOptions` reduced by the amount consumed so far → Give every interpreter
+  `new PdfInterpreterOptions { SharedBudget = budget }` with one `new PdfInterpreterBudget(limits)`
+- Re-decode content and font streams and re-derive the parsed value units to count them →
+  `PdfContentInterpreter.Statistics` after the run, or `budget.Consumed`
+- Count a font once per render yourself → A font is charged once to the budget when it is loaded into the shared
+  `PdfInterpreterCache`
+
+The counts of the per-run limits are now those of the work done: the operation, glyph, image, shading, and path segment
+that would exceed a limit is not counted (it was before, which only the issue text could show).
+
+## Overloads, Cancellation, and Call Shapes
+
+A method that had an overload only to take a `CancellationToken` or a default now has one signature with a trailing
+optional parameter, so the call text of most programs is unchanged (a program that compiled before recompiles; code that
+binds a method group, a delegate, or reflection to a specific overload must be updated).
+
+- `Run(page)`, `Run(page, matrix)`, `Run(page, matrix, token)` of `PdfContentInterpreter` →
+  `Run(page, matrix = null, token = default)`; a `null` matrix is the identity
+- `Run(operations, resources, resolver, matrix[, token])`, `RunForm(form, resolver, matrix[, token])` → the same with
+  `PdfMatrix? matrix = null` and a trailing optional token
+- `new PdfContentInterpreter(device, options, cache)` → one constructor, `cache` optional (`null` gives the interpreter
+  its own)
+- `PdfTextExtractor.Extract(page[, options][, token])`, `ExtractAnnotationAppearances` → one method with optional
+  `options` and token
+- `PdfImageExtractor.Extract`, `PdfStructureTree.Read`, `PdfStructureContent.Link`, `PdfLogicalStructure.Read` and
+  `ReadPage`, `PdfLayoutAnalyzer.Analyze`, `AnalyzePage`, `AnalyzeLetters` → one method each with optional `options` and
+  token
+- `PdfStructureContent.Link(tree, page, text, images, annotations)` →
+  `PdfStructureContent.LinkExtracted(tree, page, text, images, annotations[, token])`
+- `PdfDocument.Open(byte[] data, ...)` → `Open(ReadOnlyMemory<byte> data, ...)` (the array converts; a `null` array is
+  empty data and throws `PdfFormatException`, not `ArgumentNullException`)
+- `PdfDocument.Open(x, password, options)` with options required → `Open(x, password = null, options = null)`; `null`
+  options are `PdfOpenOptions.Default`
+- `document.ImportPages(source, indexes, insertIndex[, options])` →
+  `ImportPages(source, indexes, new PdfImportOptions { InsertIndex = insertIndex })`
+- `ImportPages(source, indexes, options)`, `AppendDocument(source, options)` with options required → `null` options are
+  `PdfImportOptions.Default`; `AppendDocument` ignores `InsertIndex`
+- `page.AddLinkAnnotation(rect, "https://...", ...)` → `page.AddLinkAnnotation(rect, new Uri("https://..."), ...)`
+  (`new Uri(text, UriKind.RelativeOrAbsolute)` for a variable)
+- `page.AddLinkAnnotation(rect, targetPage, left, top, ...)` →
+  `page.AddLinkAnnotation(rect, PdfDestinationTarget.Position(targetPage, left, top), ...)`, or
+  `PdfDestinationTarget.Fit(targetPage)`
+- `page.AddNamedDestinationLink(rect, name, ...)` →
+  `page.AddLinkAnnotation(rect, PdfDestinationTarget.Named(name), ...)`
+- `page.GetContentData()`, `GetContentData(maxBytes)` → `GetContentData(long? maxBytes = null)`
+- `stream.GetDecodedData(resolver)`, `GetDecodedData(resolver, maxBytes)` →
+  `GetDecodedData(resolver = null, long? maxBytes = null)`
+- `embeddedFile.GetBytes()`, `GetBytes(maxBytes)`; `pageImage.GetJbig2GlobalsBytes()`, `GetJbig2GlobalsBytes(maxBytes)`
+  → one method with `long? maxBytes = null`
+- `page.GetContentOperations()`, `GetContentOperations(maxBytes)` → `GetContentOperations(long? maxBytes = null)`
+- `PdfEmbeddedFont.Load(byte[])`, `PdfImage.FromJpeg(byte[])`, `PdfImage.FromPng(byte[])` → the `ReadOnlySpan<byte>`
+  method (the array converts; a `null` array is empty data and throws `PdfFormatException`)
+- `GetLettersIn(PdfRectangle)`, `GetTextIn(PdfRectangle)` of `PdfPageText`, `PdfLetter.IsIn(PdfRectangle)`,
+  `PdfLayoutPage.GetWordsIn(PdfRectangle)` and `GetTextIn(PdfRectangle)`, `PdfPage.ToDisplay(PdfRectangle)` → the
+  `PdfQuadrilateral` method; a `PdfRectangle` converts implicitly (`PdfQuadrilateral.FromRectangle` gives the same
+  value)
+- `Func<...> f = PdfDocument.Open;` (a method group over a specific overload) → a lambda that calls `Open` with the
+  arguments you mean
+
+The analyzer rules RS0026 and RS0027 are enforced for the libraries. The sets that cannot satisfy them because their
+members differ in the type of their first parameter (`PdfDocument.Open`, `PdfPage.AddLinkAnnotation`,
+`PdfContentInterpreter.Run`) carry a justified suppression on each member.
+
+## Vocabulary
+
+One word for one idea: the names follow the verb, boolean, date, and raw/parsed rules of the API design standard. The
+members keep their meaning; only the name changes (the compiler errors are the guide).
+
+- Flags enumerations are plural: `PdfAnnotationFlag` → `PdfAnnotationFlags`, `PdfFormFieldFlag` →
+  `PdfFormFieldFlags`, `PdfHiddenReason` → `PdfHiddenReasons`, `PdfEmbeddedFileSource` → `PdfEmbeddedFileSources`
+  (their members are unchanged)
+- Color spaces: the device color space enumeration `PdfColorSpace` → `PdfDeviceColorSpace` (`PdfColor.Space`,
+  `PdfTransparencyGroup.ColorSpace`), and the typed color space class `PdfColorSpaceInfo` → `PdfColorSpace` (with the
+  subclasses `PdfIndexedColorSpace` and so on). Rename in this order so that no name changes its meaning twice. Code
+  that named the device enumeration `PdfColorSpace` now names `PdfDeviceColorSpace`; code that named
+  `PdfColorSpaceInfo` now names `PdfColorSpace`
+- Raw object and parsed model: the raw COS object has the `Raw` prefix and the parsed model has the plain name.
+  `PdfPageImage.ColorSpace` (the object) → `RawColorSpace` and `PdfPageImage.ColorSpaceInfo` → `ColorSpace`;
+  `PdfColorState.ColorSpace` → `RawColorSpace`; `PdfContentScope.GroupColorSpace` → `RawGroupColorSpace`;
+  `PdfGraphicsState.SoftMask` (the dictionary) → `RawSoftMask` and `SoftMaskInfo` → `SoftMask`;
+  `PdfGraphicsState.BlendMode` (the object) → `RawBlendMode`; `PdfSeparationColorSpace.TintTransform` (the object) →
+  `RawTintTransform` and `TintTransformFunction` → `TintTransform`. Code that read `image.ColorSpace` as the object must
+  now read `image.RawColorSpace`; code that read `image.ColorSpaceInfo` now reads `image.ColorSpace`, and the same holds
+  for `SoftMask`: the old name now has the other meaning, so search for every use
+- Dates: `PdfAnnotation.Modified` → `ModificationDate`, `CreationDateText` → `RawCreationDate`, `ModifiedText` →
+  `RawModificationDate`; `PdfEmbeddedFile` and `PdfEmbeddedFileOptions` `Created` → `CreationDate` and `Modified` →
+  `ModificationDate`; `PdfXmpInfo.CreateDate` → `CreationDate` and `ModifyDate` → `ModificationDate` (`Date` stays: it
+  is `dc:date`); the review state `PdfAnnotationReviewState.Date` → `ChangeTime`, `ReviewDate` → `ReviewTime`, and
+  `MarkedDate` → `MarkedTime` (they are the times of state changes, not the creation or modification of an object)
+- Booleans: `PdfMarkInfo.Marked`, `Suspects`, `UserProperties` → `IsMarked`, `HasSuspects`, `HasUserProperties`;
+  `PdfAnnotationReviewState.Marked` → `IsMarked`; `PdfTransparencyGroup.Isolated` and `Knockout` → `IsIsolated` and
+  `IsKnockout`; `PdfPathEvent.Close`, `Fill`, `Stroke` → `IsClosed`, `IsFilled`, `IsStroked`; `PdfStateEvent.Applied`
+  and `Stored` → `IsApplied` and `IsStored`; `PdfPageImage.Interpolate` → `IsInterpolated`;
+  `PdfLetter.IsInHiddenOptionalContent` and `PdfPageImage.IsInHiddenOptionalContent` → `IsOptionalContentHidden` (the
+  name the events and scopes already used)
+- The character code is not the diagnostic code: `PdfLetter.Code`, `PdfGlyphEvent.Code`, and `PdfCharacterCode.Code`
+  (the integer) → `CharacterCode`; `Code` is only the string of a diagnostic
+- Device callbacks: override `BeforeOperation` instead of `Operation`, and `AfterOperation` instead of
+  `OperationExecuted` (`PdfOperationEvent.Operation`, the operation itself, is unchanged)
+- `PdfLayoutPage.Width` and `Height` → `DisplayWidth` and `DisplayHeight`, like `PdfPage`
+- `PdfLayoutRegionSource` (`Tagged`, `Geometric`) → `PdfLayoutSource` (`Structure`, `Geometry`), the one source
+  enumeration of the layout
+- `PdfStructureElement.Elements` (a lazy property) → `EnumerateElements()`
+- `page.GetContentOperations()`, `ReadContentOperations()`, and `PdfContentParser.Parse...` return
+  `IReadOnlyList<PdfContentOperation>`, not `List<PdfContentOperation>`: call `.ToList()` before inserting or removing
+  operations, then store the list with `SetContent`
+- `ShowText(params PdfTextItem[])` → `ShowText(params ReadOnlySpan<PdfTextItem>)`: the call text is unchanged, and the
+  string and number items still convert implicitly
+
+## Points
+
+A point is a `PdfPoint(X, Y)`, never an unnamed tuple.
+
+- `(double X, double Y)` as the type of `PdfMatrix.Transform`, `PdfPage.ToDisplay(x, y)`, `PdfLetter.Origin` and
+  `EndPoint`, `PdfGlyphEvent.Origin` and `Advance`, `PdfPathSegment.Point1` to `Point4` and `GetPoint`, and the corners
+  of `PdfQuadrilateral` → `PdfPoint`. `var (x, y) = letter.Origin;` and `letter.Origin.X` compile as before, and the
+  point converts implicitly to and from the tuple, so code that names the tuple type or passes a tuple keeps compiling;
+  `Assert.Equal((1.0, 2.0), point)` style comparisons need `new PdfPoint(1.0, 2.0)`
+- `PdfGlyphOffset(X, Y)` → `PdfPoint(X, Y)` (`PdfGlyphRun.Offsets` and the constructor take points)
+- New: `PdfRectangle.FromSize(x, y, width, height)` builds a rectangle from a corner and a size, the shape that
+  `PdfContentBuilder.Rectangle` and `PdfDisplayRectangle` already take
+
+## Optional Features Are Never Null
+
+The read model of an optional document feature is never `null`; it says whether the feature is there. This is a silent
+change: a test for `null` no longer finds a missing feature, and no compiler error says so.
+
+- `document.Form is null` → `!document.Form.IsPresent`
+- `document.PageLabels is null` → `!document.PageLabels.IsPresent`
+- `document.OptionalContent is null` → `!document.OptionalContent.IsPresent`
+- Code that dereferenced after a `null` check keeps working. Code that relied on `null` (for example
+  `document.Form?.Fields.Count ?? 0` or `if (document.Form is { } form)`) now always takes the non-null branch: the form
+  is empty, with no fields, no widgets, and no issues. A document without optional content shows everything
+  (`IsVisible` returns `true`), and without page labels every page is labeled with its decimal number
+- `Encryption` and `GetXmpInfo()` stay nullable: they are single values, not read models
+
+## Predefined Names
+
+The predefined `PdfName` properties are internal, because a partial list of names is a convenience and not a contract.
+Each removed property is a name that equals its own property name, so every one has the same replacement: the name
+compares by value, so `new PdfName("Kids")` or `PdfName.Of("Kids")` equals the name that was predefined; `Of` shares
+the instance of the common names and creates every other name without caching it.
+
+| Old | New |
+| :-- | :-- |
+| `PdfName.A` | `PdfName.Of("A")` |
+| `PdfName.Annots` | `PdfName.Of("Annots")` |
+| `PdfName.ASCII85Decode` | `PdfName.Of("ASCII85Decode")` |
+| `PdfName.ASCIIHexDecode` | `PdfName.Of("ASCIIHexDecode")` |
+| `PdfName.Author` | `PdfName.Of("Author")` |
+| `PdfName.B` | `PdfName.Of("B")` |
+| `PdfName.Catalog` | `PdfName.Of("Catalog")` |
+| `PdfName.Contents` | `PdfName.Of("Contents")` |
+| `PdfName.Count` | `PdfName.Of("Count")` |
+| `PdfName.CreationDate` | `PdfName.Of("CreationDate")` |
+| `PdfName.Creator` | `PdfName.Of("Creator")` |
+| `PdfName.CropBox` | `PdfName.Of("CropBox")` |
+| `PdfName.D` | `PdfName.Of("D")` |
+| `PdfName.DecodeParms` | `PdfName.Of("DecodeParms")` |
+| `PdfName.Dest` | `PdfName.Of("Dest")` |
+| `PdfName.Encrypt` | `PdfName.Of("Encrypt")` |
+| `PdfName.Extends` | `PdfName.Of("Extends")` |
+| `PdfName.Filter` | `PdfName.Of("Filter")` |
+| `PdfName.First` | `PdfName.Of("First")` |
+| `PdfName.FlateDecode` | `PdfName.Of("FlateDecode")` |
+| `PdfName.ID` | `PdfName.Of("ID")` |
+| `PdfName.Index` | `PdfName.Of("Index")` |
+| `PdfName.Info` | `PdfName.Of("Info")` |
+| `PdfName.Keywords` | `PdfName.Of("Keywords")` |
+| `PdfName.Kids` | `PdfName.Of("Kids")` |
+| `PdfName.Length` | `PdfName.Of("Length")` |
+| `PdfName.MediaBox` | `PdfName.Of("MediaBox")` |
+| `PdfName.Metadata` | `PdfName.Of("Metadata")` |
+| `PdfName.ModDate` | `PdfName.Of("ModDate")` |
+| `PdfName.N` | `PdfName.Of("N")` |
+| `PdfName.ObjStm` | `PdfName.Of("ObjStm")` |
+| `PdfName.P` | `PdfName.Of("P")` |
+| `PdfName.Page` | `PdfName.Of("Page")` |
+| `PdfName.Pages` | `PdfName.Of("Pages")` |
+| `PdfName.Parent` | `PdfName.Of("Parent")` |
+| `PdfName.Prev` | `PdfName.Of("Prev")` |
+| `PdfName.Producer` | `PdfName.Of("Producer")` |
+| `PdfName.Resources` | `PdfName.Of("Resources")` |
+| `PdfName.Root` | `PdfName.Of("Root")` |
+| `PdfName.Rotate` | `PdfName.Of("Rotate")` |
+| `PdfName.Size` | `PdfName.Of("Size")` |
+| `PdfName.StructParent` | `PdfName.Of("StructParent")` |
+| `PdfName.StructParents` | `PdfName.Of("StructParents")` |
+| `PdfName.Subject` | `PdfName.Of("Subject")` |
+| `PdfName.Subtype` | `PdfName.Of("Subtype")` |
+| `PdfName.Title` | `PdfName.Of("Title")` |
+| `PdfName.Type` | `PdfName.Of("Type")` |
+| `PdfName.Version` | `PdfName.Of("Version")` |
+| `PdfName.W` | `PdfName.Of("W")` |
+| `PdfName.XRef` | `PdfName.Of("XRef")` |
+| `PdfName.XRefStm` | `PdfName.Of("XRefStm")` |
+
+## Statistics of Glyphs
+
+- `text.HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `UnmappedGlyphCount`, and `PrivateUseCount` of `PdfPageText`,
+  `PdfLogicalPage`, `PdfLayoutPage`, and `PdfLayoutDocument` → `text.Statistics.HiddenGlyphCount` and so on:
+  `Statistics` is a `PdfTextStatistics` with the same four members. For a layout document the statistics are the sums
+  over its pages (the hidden glyphs per reason included, which the document did not have before)
+
+## Signatures
+
+- `PdfSignatureInfo.ByteRange` and `PdfSigningResult.ByteRange` (`IReadOnlyList<long>`, four values `[0, a, b, c]`) →
+  `IReadOnlyList<PdfByteRange>` of the two ranges `(0, a)` and `(b, c)`: `info.ByteRange[1]` (a) is
+  `info.ByteRange[0].Length`, and `info.ByteRange[2]` (b) is `info.ByteRange[1].Offset`. The list is empty when the
+  entry is malformed, as before
+
+## Experimental Low-Level Access
+
+The low-level members that signing and other tools that work on the file itself need are marked experimental, so that
+the compiler tells a caller that they may change before 1.0 (the diagnostic is `PDFKIT0001`). They are
+`PdfDocument.Catalog`, `Trailer`, `GetObject`, `AddObject`, and `SetObject`; `PdfSaveOptions.TrackedObjects`;
+`PdfContentOperation.Serialize`; and the types `PdfRevision`, `PdfSaveResult`, and `PdfByteRange`.
+
+- A call that compiled before is now an error `PDFKIT0001`. Add `<NoWarn>$(NoWarn);PDFKIT0001</NoWarn>` to the project
+  file, or `#pragma warning disable PDFKIT0001` around the use, to say that the call depends on an API that is not
+  stable yet. No other member is experimental
+
+## Internal Structure
+
+Nothing changes for callers: the Core source folders form layers (a Foundation folder holds the geometry, the colors,
+and the issue model that the other folders share), a test fixes which folder may depend on which, and the public
+namespaces stay `DemaConsulting.PdfKit` and `DemaConsulting.PdfKit.Objects` (the other libraries use their own single
+namespace). No public type is in a folder namespace.
 
 # Command-Line Tool
 

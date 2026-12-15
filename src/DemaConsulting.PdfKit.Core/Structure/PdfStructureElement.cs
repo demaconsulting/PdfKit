@@ -32,7 +32,7 @@ namespace DemaConsulting.PdfKit;
 ///         attributes with their default values.
 ///     </para>
 ///     <para>
-///         Created by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/>; immutable afterwards. <see cref="GetAttribute"/> loads
+///         Created by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/>; immutable afterwards. <see cref="GetAttribute"/> loads
 ///         objects from the document, so the same thread-safety rules as for <see cref="PdfDocument"/> apply.
 ///     </para>
 /// </remarks>
@@ -105,8 +105,8 @@ public sealed class PdfStructureElement : PdfStructureNode
 
     /// <summary>
     ///     Gets the structure type as written (<c>/S</c>), such as <c>/H1</c> or a producer's own <c>/Heading1</c>;
-    ///     <c>/NonStruct</c> when the element has no valid type (reported as
-    ///     <see cref="PdfStructureIssueKind.MissingType"/>).
+    ///     <c>/NonStruct</c> when the element has no valid type (reported with the code
+    ///     <see cref="PdfErrorCodes.StructureMissingType"/>).
     /// </summary>
     public PdfName Type { get; }
 
@@ -138,9 +138,13 @@ public sealed class PdfStructureElement : PdfStructureNode
     public IReadOnlyList<PdfStructureNode> Kids { get; }
 
     /// <summary>
-    ///     Gets the child elements in logical order (the kids that are elements).
+    ///     Enumerates the child elements in logical order (the kids that are elements).
     /// </summary>
-    public IEnumerable<PdfStructureElement> Elements => _kids.OfType<PdfStructureElement>();
+    /// <remarks>
+    ///     The sequence is lazy: it is evaluated as it is enumerated, and each call starts a new enumeration.
+    /// </remarks>
+    /// <returns>The child elements.</returns>
+    public IEnumerable<PdfStructureElement> EnumerateElements() => _kids.OfType<PdfStructureElement>();
 
     /// <summary>
     ///     Gets the element identifier (<c>/ID</c>, a byte string), which the tree's ID tree maps back to the element

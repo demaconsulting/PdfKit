@@ -103,10 +103,10 @@ internal static class TextCommand
             {
                 var text = PdfTextExtractor.Extract(document.Pages[index], textOptions);
                 WritePage(context, index, text.Text);
-                WriteHiddenWarning(context, hidden, index, text.HiddenGlyphCount, text.HiddenGlyphReasonCounts);
+                WriteHiddenWarning(context, hidden, index, text.Statistics.HiddenGlyphCount, text.Statistics.HiddenGlyphReasonCounts);
                 if (showIssues)
                 {
-                    WriteIssues(context, $"page {index + 1}", text.Issues, text.UnmappedGlyphCount);
+                    WriteIssues(context, $"page {index + 1}", text.Issues, text.Statistics.UnmappedGlyphCount);
                 }
             }
 
@@ -114,7 +114,7 @@ internal static class TextCommand
         }
 
         var includeDecorations = reader.HasFlag("--include-decorations");
-        var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = indexes, HiddenText = hidden, AnnotationAppearances = annotations });
+        var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = hidden, AnnotationAppearances = annotations }, PageIndexes = indexes });
 
         // The issues of the document itself (no page) come first, once: the damage of the document (page tree) and,
         // in reading order, the problems of its structure
@@ -128,10 +128,10 @@ internal static class TextCommand
         {
             var body = includeDecorations ? GetTextWithDecorations(page, mark) : GetText(page, mark);
             WritePage(context, page.PageIndex, AppendAnnotations(body, page.AnnotationTexts));
-            WriteHiddenWarning(context, hidden, page.PageIndex, page.HiddenGlyphCount, page.HiddenGlyphReasonCounts);
+            WriteHiddenWarning(context, hidden, page.PageIndex, page.Statistics.HiddenGlyphCount, page.Statistics.HiddenGlyphReasonCounts);
             if (showIssues)
             {
-                WriteIssues(context, $"page {page.PageIndex + 1}", page.Issues, page.UnmappedGlyphCount);
+                WriteIssues(context, $"page {page.PageIndex + 1}", page.Issues, page.Statistics.UnmappedGlyphCount);
             }
         }
     }
@@ -142,9 +142,9 @@ internal static class TextCommand
     /// <param name="document">The document, whose own issues (a damaged page tree) come first.</param>
     /// <param name="analysisIssues">The issues of a layout analysis, of which those without a page are added.</param>
     /// <returns>The document's issues followed by the analysis' issues that name no page and are not yet listed.</returns>
-    private static List<PdfExtractionIssue> DocumentIssues(PdfDocument document, IReadOnlyList<PdfExtractionIssue> analysisIssues)
+    private static List<PdfIssue> DocumentIssues(PdfDocument document, IReadOnlyList<PdfIssue> analysisIssues)
     {
-        var issues = new List<PdfExtractionIssue>(document.Issues);
+        var issues = new List<PdfIssue>(document.Issues);
         issues.AddRange(analysisIssues.Where(issue => issue.PageIndex is null && !issues.Exists(known => known.Kind == issue.Kind && known.Message == issue.Message)));
         return issues;
     }
@@ -260,7 +260,7 @@ internal static class TextCommand
         PdfHiddenTextHandling hidden,
         int pageIndex,
         int count,
-        IReadOnlyDictionary<PdfHiddenReason, int> reasons)
+        IReadOnlyDictionary<PdfHiddenReasons, int> reasons)
     {
         if (hidden == PdfHiddenTextHandling.Include || count == 0)
         {
@@ -277,18 +277,18 @@ internal static class TextCommand
     /// </summary>
     /// <param name="reason">The reason.</param>
     /// <returns>The description.</returns>
-    private static string DescribeReason(PdfHiddenReason reason) => reason switch
+    private static string DescribeReason(PdfHiddenReasons reason) => reason switch
     {
-        PdfHiddenReason.InvisibleRenderMode => "invisible render mode",
-        PdfHiddenReason.Transparent => "transparent",
-        PdfHiddenReason.ClippedOut => "clipped out",
-        PdfHiddenReason.OutsideCropBox => "outside the crop box",
-        PdfHiddenReason.OptionalContentHidden => "hidden layer",
-        PdfHiddenReason.ZeroSize => "zero size",
-        PdfHiddenReason.SameColorAsBackground => "same color as the background",
-        PdfHiddenReason.Occluded => "covered by later content",
-        PdfHiddenReason.SoftMasked => "soft masked",
-        PdfHiddenReason.BelowMinimumSize => "below the minimum size",
+        PdfHiddenReasons.InvisibleRenderMode => "invisible render mode",
+        PdfHiddenReasons.Transparent => "transparent",
+        PdfHiddenReasons.ClippedOut => "clipped out",
+        PdfHiddenReasons.OutsideCropBox => "outside the crop box",
+        PdfHiddenReasons.OptionalContentHidden => "hidden layer",
+        PdfHiddenReasons.ZeroSize => "zero size",
+        PdfHiddenReasons.SameColorAsBackground => "same color as the background",
+        PdfHiddenReasons.Occluded => "covered by later content",
+        PdfHiddenReasons.SoftMasked => "soft masked",
+        PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
         _ => reason.ToString(),
     };
 
@@ -383,11 +383,11 @@ internal static class TextCommand
     /// <param name="scope">The scope each line starts with: <c>page N</c> or <c>document</c>.</param>
     /// <param name="issues">The issues.</param>
     /// <param name="unmappedGlyphCount">The number of glyphs without Unicode text; 0 for none.</param>
-    private static void WriteIssues(Context context, string scope, IReadOnlyList<PdfExtractionIssue> issues, int unmappedGlyphCount)
+    private static void WriteIssues(Context context, string scope, IReadOnlyList<PdfIssue> issues, int unmappedGlyphCount)
     {
         foreach (var issue in issues)
         {
-            context.WriteWarning($"{scope}: [{issue.Severity}] {issue.Kind}: {issue.Message}");
+            context.WriteWarning($"{scope}: [{issue.Severity}] {issue.Kind}: {issue.Message} ({issue.Code})");
         }
 
         if (unmappedGlyphCount > 0)

@@ -16,8 +16,9 @@ The subsystem lives in the `Structure/` source folder. Its public types are in t
 - **PdfStructureTree** — the public entry point (`PdfStructureTree.Read`): the mark information (`PdfMarkInfo`), the
   bounded walk of the tree (the internal `StructureTreeReader`), the role map, namespaces, and parent tree key, the
   enumeration of elements, the ID tree and parent tree lookups, the usability verdict, the read's options
-  (`PdfStructureReadOptions`) and issues (`PdfStructureIssue`, `PdfStructureIssueKind`), and the classification of
-  extracted content by its marked content (the internal `ContentOwnerKey`).
+  (`PdfStructureReadOptions`) and issues (shared `PdfIssue` values created by the internal `StructureIssueMapper` from
+  the reader's `StructureIssueKind`), and the classification of extracted content by its marked content (the internal
+  `ContentOwnerKey`).
 - **PdfStructureElement** — the nodes of the tree: the element (`PdfStructureElement`) with its kids, types,
   properties, inherited values, and attributes, and its content kids (`PdfStructureNode`,
   `PdfMarkedContentReference`, `PdfObjectReference`).
@@ -46,7 +47,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Contract*: `Read(PdfDocument, PdfStructureReadOptions?)` returns the tree; `Read(PdfDocument,
   PdfStructureReadOptions?, CancellationToken)` honors a cancellation token.
   Properties: `Document`, `MarkInfo`
-  (`PdfMarkInfo`: `IsPresent`, `Marked`, `Suspects`, `UserProperties`), `IsPresent`, `IsTagged`, `Dictionary`,
+  (`PdfMarkInfo`: `IsPresent`, `IsMarked`, `HasSuspects`, `HasUserProperties`), `IsPresent`, `IsTagged`, `Dictionary`,
   `Children`, `RoleMap`, `Namespaces`, `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`,
   `Issues`, and `IsUsable`. Methods: `EnumerateElements()`, `GetStandardType(PdfName, PdfStructureNamespace?)`,
   `GetClassAttributes(PdfName)`, `FindById(ReadOnlySpan<byte>)`, `FindById(string)`, and `FindElement` for a page and
@@ -63,8 +64,8 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Type*: Public sealed classes deriving from the public abstract `PdfStructureNode` (`Parent`, `IndexInParent`,
   `Page`).
 - *Role*: Data, produced by `PdfStructureTree.Read`.
-- *Contract*: `PdfStructureElement` has `Dictionary`, `ObjectId`, `Type`, `StandardType`, `HeadingLevel`,
-  `Namespace`, `Depth`, `Kids`, `Elements`, `Id`, `Title`, `Language`, `EffectiveLanguage`, `AlternateDescription`,
+- *Contract*: `PdfStructureElement` has `Dictionary`, `ObjectId`, `Type`, `StandardType`, `HeadingLevel`, `Namespace`,
+  `Depth`, `Kids`, `EnumerateElements()`, `Id`, `Title`, `Language`, `EffectiveLanguage`, `AlternateDescription`,
   `ActualText`, `Expansion`, `Classes`, `Attributes`, `GetAttribute(owner, key)`, and the typed attributes `RowSpan`,
   `ColSpan`, `TableHeaders`, `TableScope`, `TableSummary`, `ListNumbering`, `Placement`, and `BoundingBox`.
   `PdfMarkedContentReference` has `Mcid`, `Dictionary`, `Stream`, `StreamId`, `StreamOwner`, and `IsInPageContent`;
@@ -89,7 +90,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
   `Images`, `Annotations`, `Artifacts` (`PdfArtifact`: `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached`,
   `Letters`, `Images`, `Text`), `UnreferencedLetters`, `UnreferencedImages`, `UnreferencedAnnotations`,
   `EmptyReferences`, `Coverage` (`PdfStructureCoverage`: the counts and `TextCoverage`), and `Issues` (the page's
-  `PdfExtractionIssue` values: the text pass's issues plus the image pass's issues the text pass did not report;
+  `PdfIssue` values: the text pass's issues plus the image pass's issues the text pass did not report;
   structure-tree issues are not included, see `PdfStructureTree.Issues`). Methods: `GetLetters` and
   `GetImages` of a marked-content reference, an object reference, or an element; `GetAnnotation` of an object
   reference; `GetAnnotations` and `GetText` of an element (with an overload telling truncation); and `FindElement` of a
@@ -103,10 +104,11 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 
 - *Type*: Public sealed class.
 - *Role*: Provider, consumed by applications.
-- *Contract*: `Read(PdfDocument, PdfLogicalReadingOptions?)` and `ReadPage(PdfPage, PdfLogicalReadingOptions?)`, each
-  with an overload that takes the options and a trailing `CancellationToken`.
+- *Contract*: `Read(PdfDocument, PdfLogicalReadingOptions? = null, CancellationToken = default)` and
+  `ReadPage(PdfPage, PdfLogicalReadingOptions? = null, CancellationToken = default)`.
   Properties: `Tree`, `Elements`, `Pages` (`PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`,
-  `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, and on
+  `Issues`, `Statistics` (a `PdfTextStatistics`: the unmapped, private use, and hidden glyph counts and the count per
+  reason), and on
   request `Artifacts` and the unreferenced letters, images, and annotations), `Coverage`, `IsTagged`, `IsUsable`, and
   `IsTruncated`; `EnumerateElements()`. `PdfLogicalElement` has `Element`, `Type`, `StandardType`, `HeadingLevel`,
   `Depth`, `Parent`, `Children`, `Content`, `PageIndexes`, `AlternateDescription`, `ActualText`, `Language`, and
@@ -123,7 +125,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - `PdfDocument` (`Catalog`, `Pages`, `Resolve`, the internal `FindPageIndex`), `PdfPage`, `PdfAnnotation`,
   `PdfRectangle`, `NameTreeReader` (the ID tree and tolerant resolution), and `NumberTreeReader` (the parent tree)
   from the *Document* subsystem.
-- `PdfLetter`, `PdfPageText`, `PdfPageImage`, `PdfExtractionIssue`, `PdfTextExtractor`, and `PdfImageExtractor`
+- `PdfLetter`, `PdfPageText`, `PdfPageImage`, `PdfIssue`, `PdfTextExtractor`, and `PdfImageExtractor`
   (*Extraction* subsystem), and `PdfMarkedContent`, `PdfContentScope`, `PdfContentLocation`, and
   `PdfContentInterpreter` (*Interpretation* subsystem), to extract a page and classify its content by its marked
   content.
@@ -186,10 +188,10 @@ lost in the linking: `PdfStructureContent.Issues` holds the text pass's extracti
 the text pass did not report (the two passes run the same content, so most issues would only repeat, but the text pass
 can stop early at its text limit while the image pass runs on, so a later defect is found by the image pass alone; a
 limit is the same issue by its name, any other by its kind, message, location, font, and object), and
-`PdfLogicalPage.Issues` and `PdfLogicalPage.UnmappedGlyphCount` expose them per page. Defects of the structure tree
-itself are the document's, in `PdfStructureTree.Issues`, and are not repeated per page.
+`PdfLogicalPage.Issues` and `PdfLogicalPage.Statistics` (`UnmappedGlyphCount`) expose them per page. Defects of the
+structure tree itself are the document's, in `PdfStructureTree.Issues`, and are not repeated per page.
 
-**Cancellation.** The `Read`, `ReadPage`, and `Link` overloads with a `CancellationToken` pass it down: the tree reader
+**Cancellation.** The `Read`, `ReadPage`, and `Link` methods pass their `CancellationToken` down: the tree reader
 polls it before the walk and every 256 nodes charged while it walks; `Link` polls it and passes it to the text and image
 passes (see *PdfContentInterpreter* for their poll sites); the logical reading polls it between pages. A cancelled call
 throws `OperationCanceledException`, with no partial result and no issue.

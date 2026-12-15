@@ -60,7 +60,7 @@ internal static class CheckUaCommand
         foreach (var issue in issues)
         {
             var page = issue.PageIndex is { } index ? $" (page {index + 1})" : string.Empty;
-            context.WriteLine($"{issue.Kind}{page}: {issue.Message}");
+            context.WriteLine($"{issue.Kind}{page}: {issue.Message} ({issue.Code})");
         }
 
         if (issues.Count == 0)

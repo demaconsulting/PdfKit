@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 ///         A form lets a person fill in a document: text fields, check boxes, radio buttons, lists, and signature
 ///         fields. A program that extracts what was filled in, or that prepares a form's text for search, reads the
 ///         fields' values here instead of interpreting the page: <see cref="PdfDocument.Form"/> returns the snapshot of
-///         a document, or null when the document has no form. The fields form a tree (<see cref="PdfFormField"/>) whose
+///         a document, which is not present (<see cref="IsPresent"/> is false) when the document has no form. The fields form a tree (<see cref="PdfFormField"/>) whose
 ///         terminal fields are shown on pages by widgets (<see cref="PdfFormWidget"/>); the type, flags, value, and
 ///         other attributes are inherited down the tree, and the properties return the effective values.
 ///     </para>
@@ -34,8 +34,10 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="ObjectDisposedException"/> when the document has been disposed.
 ///     </para>
 ///     <para>
-///         The snapshot is read once, when first requested, and does not follow later edits of the catalog. It is
-///         thread-safe; <see cref="Issues"/> may grow when a widget's page is looked up. <see cref="Dictionary"/> and the
+///         <b>Thread safety: snapshot-safe, not immutable.</b> The snapshot is read once, when first requested, and does not
+///         follow later edits of the catalog. Every member may be used from several threads, but <see cref="Issues"/> may
+///         grow when a widget's page is looked up, so the issues of a snapshot are final only when no lookup is
+///         running. <see cref="Dictionary"/> and the
 ///         dictionaries of fields and widgets are the document's own mutable dictionaries. Instances are created only by
 ///         the library. The signing library reads signature fields with its own reader, which needs the raw
 ///         signature dictionaries and the field lock rules; this type exposes <see cref="PdfFormField.Dictionary"/> and
@@ -102,7 +104,7 @@ public sealed partial class PdfForm
     /// <summary>
     ///     The issues found, guarded by <see cref="_issueLock"/>.
     /// </summary>
-    private readonly List<PdfExtractionIssue> _issues = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     The messages of the issues found, so that a defect met again is reported once.
@@ -149,11 +151,22 @@ public sealed partial class PdfForm
     /// </summary>
     /// <param name="dictionary">The <c>/AcroForm</c> dictionary.</param>
     /// <param name="document">The document the form belongs to.</param>
+    /// <param name="isPresent">Whether the dictionary is the document's own <c>/AcroForm</c> dictionary.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private PdfForm(PdfDictionary dictionary, PdfDocument document)
+    private PdfForm(PdfDictionary dictionary, PdfDocument document, bool isPresent = true)
     {
         _document = document;
         Dictionary = dictionary;
+        IsPresent = isPresent;
+
+        // A document without a form has an empty one: nothing is read, so there is no defect to report
+        if (!isPresent)
+        {
+            Fields = [];
+            RootFields = [];
+            TerminalFields = [];
+            return;
+        }
 
         // The form's own entries; the fields inherit the default appearance and quadding from them
         NeedAppearances = ReadEntry(dictionary, "NeedAppearances", document) is PdfBoolean { Value: true };
@@ -173,6 +186,16 @@ public sealed partial class PdfForm
             field.FieldType is not (PdfFormFieldType.PushButton or PdfFormFieldType.Signature) && field.HasValue);
         SignedFieldCount = TerminalFields.Count(field => field.IsSigned);
     }
+
+    /// <summary>
+    ///     Gets whether the document has an interactive form: the catalog has an <c>/AcroForm</c> dictionary.
+    /// </summary>
+    /// <remarks>
+    ///     A document without a form has a form that is not present: it has no fields, no widgets, and no issues,
+    ///     <see cref="Dictionary"/> is an empty dictionary that is not stored in the document, and the settings have
+    ///     their defaults. <see cref="PdfDocument.Form"/> is never null.
+    /// </remarks>
+    public bool IsPresent { get; }
 
     /// <summary>
     ///     Gets the <c>/AcroForm</c> dictionary as stored in the document.
@@ -238,14 +261,14 @@ public sealed partial class PdfForm
     /// <summary>
     ///     Gets whether a limit cut the reading short, so that <see cref="Fields"/> is incomplete or a value or name was
     ///     cut. Whenever it is set, <see cref="Issues"/> has an issue of kind
-    ///     <see cref="PdfExtractionIssueKind.LimitReached"/> that says which limit.
+    ///     <see cref="PdfIssueKind.LimitReached"/> that says which limit.
     /// </summary>
     public bool IsTruncated { get; private set; }
 
     /// <summary>
     ///     Gets the defects found while reading the form, in the order found: those of kind
-    ///     <see cref="PdfExtractionIssueKind.FormDefect"/>, and <see cref="PdfExtractionIssueKind.LimitReached"/> for a
-    ///     limit with <see cref="PdfExtractionIssue.LimitName"/> <c>FormFieldDepth</c>, <c>FormFields</c>,
+    ///     <see cref="PdfIssueKind.FormDefect"/>, and <see cref="PdfIssueKind.LimitReached"/> for a
+    ///     limit with <see cref="PdfIssue.LimitName"/> <c>FormFieldDepth</c>, <c>FormFields</c>,
     ///     <c>FormEntries</c>, <c>FormWidgets</c>, <c>FormOptions</c>, <c>FormValueLength</c>, <c>FormNameLength</c>,
     ///     <c>FormFullNameLength</c>, or
     ///     <c>FormAnnotationScan</c>; empty when there are none.
@@ -254,7 +277,7 @@ public sealed partial class PdfForm
     ///     A snapshot is returned on each call. Each distinct message is reported once. At most 100 defects are kept,
     ///     followed by one issue that says so; issues that report a limit are always kept.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues
+    public IReadOnlyList<PdfIssue> Issues
     {
         get
         {
@@ -341,12 +364,19 @@ public sealed partial class PdfForm
     /// </summary>
     /// <param name="catalog">The catalog.</param>
     /// <param name="document">The document the catalog belongs to.</param>
-    /// <returns>The form, or null when the catalog has no <c>/AcroForm</c> dictionary.</returns>
+    /// <returns>The form; a form that is not present (see <see cref="IsPresent"/>) when the catalog has no <c>/AcroForm</c> dictionary.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    internal static PdfForm? Read(PdfDictionary catalog, PdfDocument document) =>
+    internal static PdfForm Read(PdfDictionary catalog, PdfDocument document) =>
         ReadEntry(catalog, "AcroForm", document) is PdfDictionary dictionary
             ? new PdfForm(dictionary, document)
-            : null;
+            : CreateAbsent(document);
+
+    /// <summary>
+    ///     Creates the form of a document that has none.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>A form that is not present.</returns>
+    internal static PdfForm CreateAbsent(PdfDocument document) => new(new PdfDictionary(), document, isPresent: false);
 
     /// <summary>
     ///     Reads an entry of a dictionary, resolved.
@@ -442,7 +472,7 @@ public sealed partial class PdfForm
         var budget = MaxAnnotationScanEntries;
         foreach (var page in pages)
         {
-            if (NameTreeReader.TryResolve(page.Dictionary.Get(PdfName.Annots), _document) is not PdfArray annotations)
+            if (NameTreeReader.TryResolve(page.Dictionary.Get(PdfNames.Annots), _document) is not PdfArray annotations)
             {
                 continue;
             }
@@ -469,7 +499,7 @@ public sealed partial class PdfForm
     ///     Records a defect of the form.
     /// </summary>
     /// <param name="message">The description; a message already recorded is not recorded again.</param>
-    private void AddIssue(string message) => Record(ExtractionIssueMapper.CreateFormDefect(message));
+    private void AddIssue(string message) => Record(IssueFactory.CreateFormDefect(message));
 
     /// <summary>
     ///     Records that a limit cut the reading short.
@@ -480,7 +510,7 @@ public sealed partial class PdfForm
     private void AddLimitIssue(string message, string limitName, long limitValue)
     {
         IsTruncated = true;
-        Record(ExtractionIssueMapper.CreateLimitReached(message, limitName, limitValue, null, null));
+        Record(IssueFactory.CreateLimitReached(message, limitName, limitValue, null, null));
     }
 
     /// <summary>
@@ -491,11 +521,11 @@ public sealed partial class PdfForm
     ///     distinct limit messages), so that a truncated form always says why, however many defects came first.
     /// </remarks>
     /// <param name="issue">The issue.</param>
-    private void Record(PdfExtractionIssue issue)
+    private void Record(PdfIssue issue)
     {
         lock (_issueLock)
         {
-            var isLimit = issue.Kind == PdfExtractionIssueKind.LimitReached;
+            var isLimit = issue.Kind == PdfIssueKind.LimitReached;
             if ((_issuesFull && !isLimit) || !_issueMessages.Add(issue.Message))
             {
                 return;
@@ -504,7 +534,7 @@ public sealed partial class PdfForm
             if (_issues.Count >= MaxIssues && !isLimit)
             {
                 _issuesFull = true;
-                _issues.Add(ExtractionIssueMapper.CreateFormDefect($"More than {MaxIssues} form issues were found; later ones are not recorded."));
+                _issues.Add(IssueFactory.CreateFormDefect($"More than {MaxIssues} form issues were found; later ones are not recorded."));
                 return;
             }
 

@@ -25,7 +25,7 @@ public partial class PdfKitLayoutTests
         var content = built.AddPage(PdfPageSize.A4).BeginContent();
         using (var table = structure.BeginElement(PdfStandardStructureType.Table))
         {
-            table.SetTableSummary("Sales by region");
+            table.TableSummary = "Sales by region";
             using (var caption = table.BeginChild(PdfStandardStructureType.Caption))
             using (content.Tag(caption))
             {
@@ -38,7 +38,7 @@ public partial class PdfKitLayoutTests
                 Cell(content, row, PdfStandardStructureType.TH, 72, 740, "Region", cell =>
                 {
                     cell.Id = "h-region";
-                    cell.SetTableScope(PdfStructureTableScope.Column);
+                    cell.TableScope = PdfStructureTableScope.Column;
                 });
                 Cell(content, row, PdfStandardStructureType.TH, 200, 740, "Q1", cell => cell.Id = "h-q1");
             }
@@ -187,7 +187,7 @@ public partial class PdfKitLayoutTests
         var content = built.AddPage(PdfPageSize.A4).BeginContent();
         using (var list = structure.BeginElement(PdfStandardStructureType.L))
         {
-            list.SetListNumbering(PdfStructureListNumbering.Decimal);
+            list.ListNumbering = PdfStructureListNumbering.Decimal;
             using (var item = list.BeginChild(PdfStandardStructureType.LI))
             {
                 Part(content, item, PdfStandardStructureType.Lbl, 72, 700, "1.");
@@ -200,7 +200,7 @@ public partial class PdfKitLayoutTests
                 using var body = item.BeginChild(PdfStandardStructureType.LBody);
                 Part(content, body, PdfStandardStructureType.P, 100, 680, "Second");
                 using var nested = body.BeginChild(PdfStandardStructureType.L);
-                nested.SetListNumbering(PdfStructureListNumbering.Disc);
+                nested.ListNumbering = PdfStructureListNumbering.Disc;
                 foreach (var (y, text) in new[] { (660.0, "Sub a"), (640.0, "Sub b") })
                 {
                     using var subItem = nested.BeginChild(PdfStandardStructureType.LI);

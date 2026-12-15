@@ -109,7 +109,7 @@ public sealed partial class PdfXmpInfo
         /// <summary>
         ///     Gets the log of the information being filled.
         /// </summary>
-        private ExtractionIssueLog Log => _info._log;
+        private IssueLog Log => _info._log;
 
         /// <summary>
         ///     Reads every supported property into the information.
@@ -124,8 +124,8 @@ public sealed partial class PdfXmpInfo
             _info.Languages = ReadTexts(DublinCore, "dc", "language");
             _info.Date = ReadDate(DublinCore, "dc", "date");
             _info.CreatorTool = ReadText(XmpBasic, "xmp", "CreatorTool");
-            _info.CreateDate = ReadDate(XmpBasic, "xmp", "CreateDate");
-            _info.ModifyDate = ReadDate(XmpBasic, "xmp", "ModifyDate");
+            _info.CreationDate = ReadDate(XmpBasic, "xmp", "CreateDate");
+            _info.ModificationDate = ReadDate(XmpBasic, "xmp", "ModifyDate");
             _info.Producer = ReadText(PdfSchema, "pdf", "Producer");
             _info.Keywords = ReadText(PdfSchema, "pdf", "Keywords");
             _info.PdfA = ReadPdfA();

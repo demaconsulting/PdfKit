@@ -42,7 +42,7 @@ internal sealed class TestStructureBuilder
     public TestStructureBuilder(PdfDocument document)
     {
         _document = document;
-        Root = new PdfDictionary { [PdfName.Type] = new PdfName("StructTreeRoot"), ["K"] = _rootKids };
+        Root = new PdfDictionary { [new PdfName("Type")] = new PdfName("StructTreeRoot"), ["K"] = _rootKids };
         RootReference = document.AddObject(Root);
     }
 
@@ -67,9 +67,9 @@ internal sealed class TestStructureBuilder
     public PdfReference Element(PdfReference? parent, string type, PdfPage? page = null, PdfDictionary? entries = null)
     {
         var element = entries ?? [];
-        element[PdfName.Type] = new PdfName("StructElem");
+        element[new PdfName("Type")] = new PdfName("StructElem");
         element["S"] = new PdfName(type);
-        element[PdfName.P] = parent ?? RootReference;
+        element[new PdfName("P")] = parent ?? RootReference;
         element["K"] = new PdfArray();
         if (page is not null)
         {
@@ -106,7 +106,7 @@ internal sealed class TestStructureBuilder
     {
         KidsOf(element).Add(new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("MCR"),
+            [new PdfName("Type")] = new PdfName("MCR"),
             ["MCID"] = new PdfInteger(mcid),
             ["Pg"] = new PdfReference(page.ObjectId!.Value),
         });

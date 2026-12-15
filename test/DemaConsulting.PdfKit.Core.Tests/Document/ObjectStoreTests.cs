@@ -51,12 +51,12 @@ public class ObjectStoreTests
         var value = store.GetObject(new PdfObjectId(3, 0));
 
         // Assert: the catalog, the object, one section, no repair, no encryption
-        Assert.Equal(PdfName.Catalog, store.Catalog[PdfName.Type]);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
         Assert.Equal("three", Assert.IsType<PdfString>(value).ToText());
         Assert.Single(store.Sections);
         Assert.False(store.IsRepaired);
         Assert.False(store.IsEncrypted);
-        Assert.Equal(new PdfReference(1, 0), store.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), store.Trailer[PdfNames.Root]);
     }
 
     /// <summary>
@@ -179,7 +179,7 @@ public class ObjectStoreTests
         var text = store.GetObject(new PdfObjectId(4, 0));
 
         // Assert: both objects
-        Assert.Equal(new PdfName("Example"), Assert.IsType<PdfDictionary>(dictionary)[PdfName.Type]);
+        Assert.Equal(new PdfName("Example"), Assert.IsType<PdfDictionary>(dictionary)[PdfNames.Type]);
         Assert.Equal("compressed", Assert.IsType<PdfString>(text).ToText());
     }
 
@@ -266,7 +266,7 @@ public class ObjectStoreTests
         Assert.True(store.IsRepaired);
         Assert.False(store.IsEncrypted);
         Assert.True(store.HasConflictingEncrypt);
-        Assert.False(store.Trailer.ContainsKey(PdfName.Encrypt));
+        Assert.False(store.Trailer.ContainsKey(PdfNames.Encrypt));
     }
 
     /// <summary>
@@ -288,7 +288,7 @@ public class ObjectStoreTests
         // Assert: repaired, encrypted with the scan's dictionary, and the disagreement recorded
         Assert.True(store.IsRepaired);
         Assert.True(store.IsEncrypted);
-        Assert.Equal(6, Assert.IsType<PdfReference>(store.Trailer.Get(PdfName.Encrypt)).Id.Number);
+        Assert.Equal(6, Assert.IsType<PdfReference>(store.Trailer.Get(PdfNames.Encrypt)).Id.Number);
         Assert.True(store.HasConflictingEncrypt);
     }
 
@@ -310,7 +310,7 @@ public class ObjectStoreTests
         // Assert: plain, the recovered object intact, and the disagreement recorded
         Assert.False(store.IsEncrypted);
         Assert.True(store.HasConflictingEncrypt);
-        Assert.Equal(new PdfName("Page"), Assert.IsType<PdfDictionary>(page).Get(PdfName.Type));
+        Assert.Equal(new PdfName("Page"), Assert.IsType<PdfDictionary>(page).Get(PdfNames.Type));
     }
 
     /// <summary>
@@ -333,7 +333,7 @@ public class ObjectStoreTests
 
         // Assert: still encrypted with the table's dictionary, and the disagreement recorded
         Assert.True(store.IsEncrypted);
-        Assert.Equal(5, Assert.IsType<PdfReference>(store.Trailer.Get(PdfName.Encrypt)).Id.Number);
+        Assert.Equal(5, Assert.IsType<PdfReference>(store.Trailer.Get(PdfNames.Encrypt)).Id.Number);
         Assert.True(store.HasConflictingEncrypt);
     }
 
@@ -856,7 +856,7 @@ public class ObjectStoreTests
         // Assert: repaired, without sections, and the objects are found
         Assert.True(store.IsRepaired);
         Assert.Empty(store.Sections);
-        Assert.Equal(PdfName.Catalog, store.Catalog[PdfName.Type]);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
         Assert.Equal("three", Assert.IsType<PdfString>(value).ToText());
     }
 
@@ -878,7 +878,7 @@ public class ObjectStoreTests
 
         // Assert: the catalog found by the scan
         Assert.True(store.IsRepaired);
-        Assert.Equal(PdfName.Catalog, store.Catalog[PdfName.Type]);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
     }
 
     /// <summary>
@@ -892,12 +892,12 @@ public class ObjectStoreTests
 
         // Act: open the store and follow the catalog to the first page
         var store = ObjectStore.Open(data, null);
-        var pages = Assert.IsType<PdfDictionary>(store.Resolve(store.Catalog[PdfName.Pages]));
-        var page = store.Resolve(Assert.IsType<PdfArray>(store.Resolve(pages[PdfName.Kids]))[0]);
+        var pages = Assert.IsType<PdfDictionary>(store.Resolve(store.Catalog[PdfNames.Pages]));
+        var page = store.Resolve(Assert.IsType<PdfArray>(store.Resolve(pages[PdfNames.Kids]))[0]);
 
         // Assert: the compressed page
         Assert.True(store.IsRepaired);
-        Assert.Equal(PdfName.Page, Assert.IsType<PdfDictionary>(page)[PdfName.Type]);
+        Assert.Equal(PdfNames.Page, Assert.IsType<PdfDictionary>(page)[PdfNames.Type]);
     }
 
     /// <summary>
@@ -937,7 +937,7 @@ public class ObjectStoreTests
         // Assert: plain text everywhere, and the encryption dictionary as written
         Assert.True(store.IsEncrypted);
         Assert.Equal("0 0 m 10 10 l S", Encoding.ASCII.GetString(stream.GetDecodedData(store)));
-        Assert.Equal("Secret Title", Assert.IsType<PdfString>(dictionary[PdfName.Title]).ToText());
+        Assert.Equal("Secret Title", Assert.IsType<PdfString>(dictionary[PdfNames.Title]).ToText());
         Assert.Equal(
             ((PdfString)encryptor.EncryptDictionary["O"]).Bytes.ToArray(),
             Assert.IsType<PdfString>(encrypt["O"]).Bytes.ToArray());
@@ -987,7 +987,7 @@ public class ObjectStoreTests
         // Act: list the loaded objects before and after an edit
         var loaded = store.LoadedObjects;
         var cleanBefore = loaded.All(item => !ChangeTracker.IsModified(item.Value));
-        dictionary[PdfName.Author] = new PdfString("Editor"u8.ToArray(), PdfStringFormat.Literal);
+        dictionary[PdfNames.Author] = new PdfString("Editor"u8.ToArray(), PdfStringFormat.Literal);
 
         // Assert: the dictionary is reported as loaded, clean after loading, and modified after the edit
         Assert.Contains(loaded, item => item.Key == new PdfObjectId(5, 0) && ReferenceEquals(item.Value, dictionary));

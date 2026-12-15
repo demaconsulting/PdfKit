@@ -4,23 +4,18 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     Turns the defects the content interpreter reports into <see cref="PdfExtractionIssue"/> values, and builds the
+///     Turns the defects the content interpreter reports into <see cref="PdfIssue"/> values, and builds the
 ///     issues the extractors create themselves (font defects, unmapped glyphs, limits), so that the text extractor and
 ///     the image extractor describe the same defect in the same way.
 /// </summary>
 /// <remarks>
 ///     Keeping the mapping in one place makes the grouping of <see cref="PdfContentIssueKind"/> into
-///     <see cref="PdfExtractionIssueKind"/> reviewable as one table (see the design of the text extractor) and
+///     <see cref="PdfIssueKind"/> reviewable as one table (see the design of the text extractor) and
 ///     guarantees that the image pass of a page does not describe a defect differently from the text pass. All
 ///     members are stateless and thread-safe.
 /// </remarks>
 internal static class ExtractionIssueMapper
 {
-    /// <summary>
-    ///     The context key that names the original kind of a content or structure issue.
-    /// </summary>
-    internal const string SourceKey = "source";
-
     /// <summary>
     ///     Maps an issue reported by the content interpreter.
     /// </summary>
@@ -28,12 +23,12 @@ internal static class ExtractionIssueMapper
     ///     The "font has defects" summary the interpreter reports once per font load (an issue that carries
     ///     <see cref="PdfContentIssue.Font"/>) names only the first warning and is not reported again by the
     ///     interpreter on later pages, so extractors report every warning of the font themselves (see
-    ///     <see cref="FromFontWarning"/>) and this method returns null for the summary.
+    ///     <see cref="FromFontIssue"/>) and this method returns null for the summary.
     /// </remarks>
     /// <param name="issue">The interpreter's issue.</param>
     /// <param name="pageIndex">The zero-based index of the page that was run.</param>
     /// <returns>The extraction issue, or null for the interpreter's font summary.</returns>
-    internal static PdfExtractionIssue? FromContent(PdfContentIssue issue, int pageIndex)
+    internal static PdfIssue? FromContent(PdfContentIssue issue, int pageIndex)
     {
         // The font summary is replaced by one issue per font warning
         if (issue.Font is not null)
@@ -46,22 +41,22 @@ internal static class ExtractionIssueMapper
         {
             PdfContentIssueKind.SyntaxError or PdfContentIssueKind.UnexpectedToken or PdfContentIssueKind.OperandsWithoutOperator
                 or PdfContentIssueKind.TooManyOperands or PdfContentIssueKind.OperatorTooLong or PdfContentIssueKind.InlineImageEndNotFound =>
-                (PdfExtractionIssueKind.ContentSyntax, PdfExtractionIssueSeverity.Warning),
+                (PdfIssueKind.ContentSyntax, PdfIssueSeverity.Warning),
             PdfContentIssueKind.UnknownOperator or PdfContentIssueKind.OperandMismatch or PdfContentIssueKind.OperatorOutOfContext
                 or PdfContentIssueKind.UnbalancedRestore or PdfContentIssueKind.StateDepthExceeded or PdfContentIssueKind.UnbalancedMarkedContent =>
-                (PdfExtractionIssueKind.ContentOperation, PdfExtractionIssueSeverity.Warning),
-            PdfContentIssueKind.MissingResource => (PdfExtractionIssueKind.MissingResource, PdfExtractionIssueSeverity.Warning),
-            PdfContentIssueKind.FontError when issue.LimitName is not null => (PdfExtractionIssueKind.UnreadableStream, PdfExtractionIssueSeverity.Warning),
-            PdfContentIssueKind.FontError => (PdfExtractionIssueKind.FontDefect, PdfExtractionIssueSeverity.Warning),
+                (PdfIssueKind.ContentOperation, PdfIssueSeverity.Warning),
+            PdfContentIssueKind.MissingResource => (PdfIssueKind.MissingResource, PdfIssueSeverity.Warning),
+            PdfContentIssueKind.FontError when issue.LimitName is not null => (PdfIssueKind.UnreadableStream, PdfIssueSeverity.Warning),
+            PdfContentIssueKind.FontError => (PdfIssueKind.FontDefect, PdfIssueSeverity.Warning),
             PdfContentIssueKind.RecursiveForm or PdfContentIssueKind.RecursionDepthExceeded =>
-                (PdfExtractionIssueKind.RecursiveContent, PdfExtractionIssueSeverity.Warning),
-            PdfContentIssueKind.OperationLimitReached => (PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error),
-            PdfContentIssueKind.UnreadableContent => (PdfExtractionIssueKind.UnreadableStream, PdfExtractionIssueSeverity.Error),
-            PdfContentIssueKind.IssueLimitReached => (PdfExtractionIssueKind.IssueLimitReached, PdfExtractionIssueSeverity.Warning),
-            _ => (PdfExtractionIssueKind.Other, PdfExtractionIssueSeverity.Warning),
+                (PdfIssueKind.RecursiveContent, PdfIssueSeverity.Warning),
+            PdfContentIssueKind.OperationLimitReached => (PdfIssueKind.LimitReached, PdfIssueSeverity.Error),
+            PdfContentIssueKind.UnreadableContent => (PdfIssueKind.UnreadableStream, PdfIssueSeverity.Error),
+            PdfContentIssueKind.IssueLimitReached => (PdfIssueKind.IssueLimitReached, PdfIssueSeverity.Warning),
+            _ => (PdfIssueKind.Other, PdfIssueSeverity.Warning),
         };
 
-        return new PdfExtractionIssue(kind, severity, issue.Message)
+        return new PdfIssue(kind, severity, issue.Message)
         {
             Code = issue.Code,
             PageIndex = pageIndex,
@@ -71,8 +66,8 @@ internal static class ExtractionIssueMapper
             LimitName = issue.LimitName,
             LimitValue = issue.LimitValue,
             Context = issue.ResourceCategory is not null && issue.ResourceName is not null
-                ? CreateContext((SourceKey, issue.Kind.ToString()), ("resourceCategory", issue.ResourceCategory), ("resourceName", issue.ResourceName.Value))
-                : CreateContext(SourceKey, issue.Kind.ToString()),
+                ? IssueFactory.CreateContext((IssueFactory.SourceKey, issue.Kind.ToString()), ("resourceCategory", issue.ResourceCategory), ("resourceName", issue.ResourceName.Value))
+                : IssueFactory.CreateContext(IssueFactory.SourceKey, issue.Kind.ToString()),
         };
     }
 
@@ -81,18 +76,19 @@ internal static class ExtractionIssueMapper
     /// </summary>
     /// <param name="font">The font.</param>
     /// <param name="resourceName">The font's resource name, or null when unknown.</param>
-    /// <param name="warning">The warning, one of <see cref="PdfDocumentFont.Warnings"/>.</param>
+    /// <param name="issue">The font's issue, one of <see cref="PdfDocumentFont.Issues"/>.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
     /// <param name="location">Where the font was first selected or used on the page, or null.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.FontDefect"/> warning.</returns>
-    internal static PdfExtractionIssue FromFontWarning(
+    /// <returns>A <see cref="PdfIssueKind.FontDefect"/> warning.</returns>
+    internal static PdfIssue FromFontIssue(
         PdfDocumentFont font,
         PdfName? resourceName,
-        string warning,
+        PdfIssue issue,
         int pageIndex,
         PdfContentLocation? location) =>
-        new(PdfExtractionIssueKind.FontDefect, PdfExtractionIssueSeverity.Warning, $"{DescribeFont(font, resourceName)}: {warning}")
+        new(issue.Kind, issue.Severity, $"{DescribeFont(font, resourceName)}: {issue.Message}")
         {
+            Code = issue.Code,
             PageIndex = pageIndex,
             Location = location,
             FontResourceName = resourceName,
@@ -107,8 +103,8 @@ internal static class ExtractionIssueMapper
     /// <param name="count">The number of unmapped glyphs; at least 1.</param>
     /// <param name="pageIndex">The zero-based index of the page, or null for a document-level summary.</param>
     /// <param name="location">Where the first unmapped glyph was shown, or null.</param>
-    /// <returns>An <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/> warning with <see cref="PdfExtractionIssue.Count"/>.</returns>
-    internal static PdfExtractionIssue CreateUnmappedGlyphs(
+    /// <returns>An <see cref="PdfIssueKind.UnmappedGlyphs"/> warning with <see cref="PdfIssue.Count"/>.</returns>
+    internal static PdfIssue CreateUnmappedGlyphs(
         PdfDocumentFont font,
         PdfName? resourceName,
         int count,
@@ -116,9 +112,9 @@ internal static class ExtractionIssueMapper
         PdfContentLocation? location)
     {
         var glyphs = count == 1 ? "1 glyph had" : $"{count} glyphs had";
-        return new PdfExtractionIssue(
-            PdfExtractionIssueKind.UnmappedGlyphs,
-            PdfExtractionIssueSeverity.Warning,
+        return new PdfIssue(
+            PdfIssueKind.UnmappedGlyphs,
+            PdfIssueSeverity.Warning,
             $"{DescribeFont(font, resourceName)}: {glyphs} no Unicode mapping ({font.GetUnmappedReason()})")
         {
             PageIndex = pageIndex,
@@ -137,8 +133,8 @@ internal static class ExtractionIssueMapper
     /// <param name="count">The number of such glyphs; at least 1.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
     /// <param name="location">Where the first such glyph was shown, or null.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/> information issue with <see cref="PdfExtractionIssue.Count"/>.</returns>
-    internal static PdfExtractionIssue CreatePrivateUse(
+    /// <returns>A <see cref="PdfIssueKind.PrivateUseCharacters"/> information issue with <see cref="PdfIssue.Count"/>.</returns>
+    internal static PdfIssue CreatePrivateUse(
         PdfDocumentFont font,
         PdfName? resourceName,
         int count,
@@ -146,9 +142,9 @@ internal static class ExtractionIssueMapper
         PdfContentLocation? location)
     {
         var glyphs = count == 1 ? "1 glyph maps" : $"{count} glyphs map";
-        return new PdfExtractionIssue(
-            PdfExtractionIssueKind.PrivateUseCharacters,
-            PdfExtractionIssueSeverity.Information,
+        return new PdfIssue(
+            PdfIssueKind.PrivateUseCharacters,
+            PdfIssueSeverity.Information,
             $"{DescribeFont(font, resourceName)}: {glyphs} to private use characters, which have no standard meaning")
         {
             PageIndex = pageIndex,
@@ -160,54 +156,12 @@ internal static class ExtractionIssueMapper
     }
 
     /// <summary>
-    ///     Creates the issue that names a limit that was reached.
-    /// </summary>
-    /// <param name="message">The description.</param>
-    /// <param name="limitName">The name of the option that configures the limit.</param>
-    /// <param name="limitValue">The configured value.</param>
-    /// <param name="pageIndex">The zero-based index of the page, or null for a document-level issue.</param>
-    /// <param name="location">Where the limit was reached, or null.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.LimitReached"/> error.</returns>
-    internal static PdfExtractionIssue CreateLimitReached(string message, string limitName, long limitValue, int? pageIndex, PdfContentLocation? location) =>
-        new(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, message)
-        {
-            PageIndex = pageIndex,
-            Location = location,
-            LimitName = limitName,
-            LimitValue = limitValue,
-        };
-
-    /// <summary>
-    ///     Creates the issue for a defect of the interactive form.
-    /// </summary>
-    /// <param name="message">The description.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.FormDefect"/> warning.</returns>
-    internal static PdfExtractionIssue CreateFormDefect(string message) =>
-        new(PdfExtractionIssueKind.FormDefect, PdfExtractionIssueSeverity.Warning, message);
-
-    /// <summary>
-    ///     Creates the issue for a defect of the embedded files.
-    /// </summary>
-    /// <param name="message">The description.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.EmbeddedFileDefect"/> warning.</returns>
-    internal static PdfExtractionIssue CreateEmbeddedFileDefect(string message) =>
-        new(PdfExtractionIssueKind.EmbeddedFileDefect, PdfExtractionIssueSeverity.Warning, message);
-
-    /// <summary>
-    ///     Creates the issue for a defect of document-level metadata (page labels, the language, or XMP).
-    /// </summary>
-    /// <param name="message">The description.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.MetadataDefect"/> warning.</returns>
-    internal static PdfExtractionIssue CreateMetadataDefect(string message) =>
-        new(PdfExtractionIssueKind.MetadataDefect, PdfExtractionIssueSeverity.Warning, message);
-
-    /// <summary>
     ///     Creates the issue for a defect of an image's description.
     /// </summary>
     /// <param name="message">The description.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.ImageDefect"/> warning.</returns>
-    internal static PdfExtractionIssue CreateImageDefect(string message) =>
-        new(PdfExtractionIssueKind.ImageDefect, PdfExtractionIssueSeverity.Warning, message);
+    /// <returns>A <see cref="PdfIssueKind.ImageDefect"/> warning.</returns>
+    internal static PdfIssue CreateImageDefect(string message) =>
+        new(PdfIssueKind.ImageDefect, PdfIssueSeverity.Warning, message);
 
     /// <summary>
     ///     Creates the issue that summarizes the annotations of a page that were skipped when their appearance text was
@@ -218,10 +172,10 @@ internal static class ExtractionIssueMapper
     /// <param name="optionalContentOff">The number of annotations skipped because their optional content is off.</param>
     /// <param name="noAppearance">The number of annotations skipped for want of a usable appearance (or form value).</param>
     /// <returns>
-    ///     An <see cref="PdfExtractionIssueKind.AnnotationAppearance"/> information issue with
-    ///     <see cref="PdfExtractionIssue.Count"/>, which is at least 1 when the arguments are not all zero.
+    ///     An <see cref="PdfIssueKind.AnnotationAppearance"/> information issue with
+    ///     <see cref="PdfIssue.Count"/>, which is at least 1 when the arguments are not all zero.
     /// </returns>
-    internal static PdfExtractionIssue CreateAnnotationSkips(int pageIndex, int hidden, int optionalContentOff, int noAppearance)
+    internal static PdfIssue CreateAnnotationSkips(int pageIndex, int hidden, int optionalContentOff, int noAppearance)
     {
         // One part per reason that applied
         var parts = new List<string>();
@@ -242,14 +196,14 @@ internal static class ExtractionIssueMapper
         }
 
         var total = hidden + optionalContentOff + noAppearance;
-        return new PdfExtractionIssue(
-            PdfExtractionIssueKind.AnnotationAppearance,
-            PdfExtractionIssueSeverity.Information,
+        return new PdfIssue(
+            PdfIssueKind.AnnotationAppearance,
+            PdfIssueSeverity.Information,
             $"page {pageIndex + 1}: {total.ToString(invariant)} annotation{(total == 1 ? string.Empty : "s")} skipped for text extraction ({string.Join(", ", parts)})")
         {
             PageIndex = pageIndex,
             Count = total,
-            Context = CreateContext(
+            Context = IssueFactory.CreateContext(
                 ("hidden", hidden.ToString(invariant)),
                 ("optionalContentOff", optionalContentOff.ToString(invariant)),
                 ("noAppearance", noAppearance.ToString(invariant))),
@@ -257,33 +211,15 @@ internal static class ExtractionIssueMapper
     }
 
     /// <summary>
-    ///     Creates the issue for an annotation whose appearance cannot be used or run.
-    /// </summary>
-    /// <param name="pageIndex">The zero-based index of the page.</param>
-    /// <param name="annotation">The annotation.</param>
-    /// <param name="problem">What is wrong with its appearance.</param>
-    /// <returns>An <see cref="PdfExtractionIssueKind.AnnotationAppearance"/> warning that names the annotation.</returns>
-    internal static PdfExtractionIssue CreateAnnotationDefect(int pageIndex, PdfAnnotation annotation, string problem) =>
-        new(
-            PdfExtractionIssueKind.AnnotationAppearance,
-            PdfExtractionIssueSeverity.Warning,
-            $"{annotation.Subtype?.Value ?? "untyped"} annotation {annotation.Index.ToString(System.Globalization.CultureInfo.InvariantCulture)}: {problem}")
-        {
-            PageIndex = pageIndex,
-            ObjectId = annotation.ObjectId,
-            Context = CreateContext("annotationIndex", annotation.Index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-        };
-
-    /// <summary>
     ///     Creates the issue that says the budget of issues was spent.
     /// </summary>
     /// <param name="limit">The configured budget.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
-    /// <returns>An <see cref="PdfExtractionIssueKind.IssueLimitReached"/> warning.</returns>
-    internal static PdfExtractionIssue CreateIssueLimitReached(int limit, int pageIndex) =>
+    /// <returns>An <see cref="PdfIssueKind.IssueLimitReached"/> warning.</returns>
+    internal static PdfIssue CreateIssueLimitReached(int limit, int pageIndex) =>
         new(
-            PdfExtractionIssueKind.IssueLimitReached,
-            PdfExtractionIssueSeverity.Warning,
+            PdfIssueKind.IssueLimitReached,
+            PdfIssueSeverity.Warning,
             $"More than {limit} issues were found; later issues are not reported.")
         {
             PageIndex = pageIndex,
@@ -304,16 +240,16 @@ internal static class ExtractionIssueMapper
     /// <param name="reasons">The number of hidden glyphs per single reason.</param>
     /// <param name="glyphsSeen">The number of glyphs the extraction classified, hidden or not.</param>
     /// <param name="excluded">Whether the hidden letters were left out of the result.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.HiddenText"/> warning with <see cref="PdfExtractionIssue.Count"/>.</returns>
-    internal static PdfExtractionIssue CreateHiddenText(
+    /// <returns>A <see cref="PdfIssueKind.HiddenText"/> warning with <see cref="PdfIssue.Count"/>.</returns>
+    internal static PdfIssue CreateHiddenText(
         int pageIndex,
         int count,
-        IReadOnlyDictionary<PdfHiddenReason, int> reasons,
+        IReadOnlyDictionary<PdfHiddenReasons, int> reasons,
         int glyphsSeen,
         bool excluded)
     {
         // The characters of a scanned page's text layer are invisible by rendering mode
-        var invisible = reasons.GetValueOrDefault(PdfHiddenReason.InvisibleRenderMode);
+        var invisible = reasons.GetValueOrDefault(PdfHiddenReasons.InvisibleRenderMode);
         var isTextLayer = invisible > 0 && invisible * 2 >= glyphsSeen;
         var characters = $"{count.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(isTextLayer ? "invisible" : "hidden")} character{(count == 1 ? string.Empty : "s")}";
         string message;
@@ -339,7 +275,7 @@ internal static class ExtractionIssueMapper
             context[reason.ToString()] = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        return new PdfExtractionIssue(PdfExtractionIssueKind.HiddenText, PdfExtractionIssueSeverity.Warning, message)
+        return new PdfIssue(PdfIssueKind.HiddenText, PdfIssueSeverity.Warning, message)
         {
             PageIndex = pageIndex,
             Count = count,
@@ -352,37 +288,20 @@ internal static class ExtractionIssueMapper
     /// </summary>
     /// <param name="reason">A single reason.</param>
     /// <returns>The description.</returns>
-    private static string DescribeReason(PdfHiddenReason reason) => reason switch
+    private static string DescribeReason(PdfHiddenReasons reason) => reason switch
     {
-        PdfHiddenReason.InvisibleRenderMode => "invisible render mode",
-        PdfHiddenReason.Transparent => "transparent",
-        PdfHiddenReason.ClippedOut => "clipped out",
-        PdfHiddenReason.OutsideCropBox => "outside the crop box",
-        PdfHiddenReason.OptionalContentHidden => "in hidden optional content",
-        PdfHiddenReason.ZeroSize => "zero size",
-        PdfHiddenReason.SameColorAsBackground => "same color as the background",
-        PdfHiddenReason.Occluded => "covered by later content",
-        PdfHiddenReason.SoftMasked => "soft masked",
-        PdfHiddenReason.BelowMinimumSize => "below the minimum size",
+        PdfHiddenReasons.InvisibleRenderMode => "invisible render mode",
+        PdfHiddenReasons.Transparent => "transparent",
+        PdfHiddenReasons.ClippedOut => "clipped out",
+        PdfHiddenReasons.OutsideCropBox => "outside the crop box",
+        PdfHiddenReasons.OptionalContentHidden => "in hidden optional content",
+        PdfHiddenReasons.ZeroSize => "zero size",
+        PdfHiddenReasons.SameColorAsBackground => "same color as the background",
+        PdfHiddenReasons.Occluded => "covered by later content",
+        PdfHiddenReasons.SoftMasked => "soft masked",
+        PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
         _ => reason.ToString(),
     };
-
-    /// <summary>
-    ///     Creates a context with one entry.
-    /// </summary>
-    /// <param name="key">The key.</param>
-    /// <param name="value">The value.</param>
-    /// <returns>A read-only dictionary holding the entry.</returns>
-    internal static IReadOnlyDictionary<string, string> CreateContext(string key, string value) =>
-        new ReadOnlyDictionary<string, string>(new Dictionary<string, string> { [key] = value });
-
-    /// <summary>
-    ///     Creates the context of an issue from several name and value pairs.
-    /// </summary>
-    /// <param name="entries">The pairs; names must be distinct.</param>
-    /// <returns>A read-only dictionary holding the pairs.</returns>
-    internal static IReadOnlyDictionary<string, string> CreateContext(params (string Key, string Value)[] entries) =>
-        new ReadOnlyDictionary<string, string>(entries.ToDictionary(entry => entry.Key, entry => entry.Value));
 
     /// <summary>
     ///     Describes a font for the start of a message: <c>font F2 (ABCDEF+Arial)</c>.
@@ -399,7 +318,7 @@ internal static class ExtractionIssueMapper
     }
 
     /// <summary>
-    ///     Gets the base font name of a font for <see cref="PdfExtractionIssue.FontName"/>.
+    ///     Gets the base font name of a font for <see cref="PdfIssue.FontName"/>.
     /// </summary>
     /// <param name="font">The font.</param>
     /// <returns>The base font name with its subset tag, or null when the font has none.</returns>

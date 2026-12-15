@@ -109,12 +109,12 @@ public sealed partial class PdfContentBuilder
         var properties = new PdfDictionary();
         if (type is { } artifactType)
         {
-            properties[PdfName.Type] = new PdfName(artifactType.ToString());
+            properties[PdfNames.Type] = new PdfName(artifactType.ToString());
         }
 
         if (subtype is { } artifactSubtype)
         {
-            properties[PdfName.Subtype] = new PdfName(artifactSubtype.ToString());
+            properties[PdfNames.Subtype] = new PdfName(artifactSubtype.ToString());
         }
 
         if (boundingBox is { } box)

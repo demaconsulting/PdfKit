@@ -27,8 +27,13 @@ public sealed partial class PdfDocumentFont
         Guard("widths", LoadSimpleWidths);
 
         // An unreadable encoding still leaves the built-in default, so every simple font decodes its codes
-        _simpleEncoding ??= SimpleFontEncoding.Create(
-            null, NoReferences.Instance, GetDefaultBaseEncoding(), IsZapfDingbats, _toUnicode is null, _warnings);
+        if (_simpleEncoding is null)
+        {
+            var warnings = new List<string>();
+            _simpleEncoding = SimpleFontEncoding.Create(
+                null, NoReferences.Instance, GetDefaultBaseEncoding(), IsZapfDingbats, _toUnicode is null, warnings);
+            AddWarnings(warnings);
+        }
     }
 
     /// <summary>

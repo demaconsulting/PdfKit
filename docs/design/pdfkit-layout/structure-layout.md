@@ -37,7 +37,7 @@ The region result types are public immutable classes: `PdfLayoutRegion` (abstrac
 `Scope`, `Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), and `PdfLayoutList`
 (`ListNumbering`, `ListItems`, `ItemCount`) of `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`,
 `BodyBlocks`, `BodyText`, `Regions`, `DisplayBounds`). Every region also reports `Source`
-(`PdfLayoutRegionSource.Tagged` here, confidence 1.0) and `Confidence`; the `StructureElement` of regions, rows, cells,
+(`PdfLayoutSource.Structure` here, confidence 1.0) and `Confidence`; the `StructureElement` of regions, rows, cells,
 and list items is nullable because the GeometricRegions unit (see *GeometricRegions*) builds the same types for regions
 detected by geometry, which have no element. Regions are a collection next to the items, not item kinds: the items,
 `Blocks`, and `GetText` of a page are unchanged, which is the compatibility decision (an additional `Kind` among the

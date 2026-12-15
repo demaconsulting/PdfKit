@@ -8,7 +8,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="Extract(PdfPage, PdfImageExtractionOptions)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the list. A
+///         <see cref="Extract(PdfPage, PdfImageExtractionOptions, CancellationToken)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the list. A
 ///         caller that needs other events in the same pass can instead create the extractor, run the page with its own
 ///         interpreter (with the identity initial transformation, so that page space is the page's default user
 ///         space), and call <see cref="GetResult"/>.
@@ -103,7 +103,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <summary>
     ///     The problems found while listing, in order.
     /// </summary>
-    private readonly List<PdfExtractionIssue> _issues = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfImageExtractor"/> class for a page.
@@ -129,24 +129,10 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <remarks>
     ///     Runs the page's content with a new <see cref="PdfContentInterpreter"/> (default interpreter options) into a
     ///     new extractor. Malformed content never makes listing fail; what can be read is listed. Reads the page's
-    ///     content and resources from its document.
-    /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="options">The options, or null for <see cref="PdfImageExtractionOptions.Default"/>.</param>
-    /// <returns>The images: the drawn ones in content order, then the undrawn ones when asked for.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null) =>
-        Extract(page, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Lists the images of a page, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     The token is polled as described for
-    ///     <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/>. Cancellation throws
+    ///     content and resources from its document. The token is polled as described for
+    ///     <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix?, CancellationToken)"/>. Cancellation throws
     ///     <see cref="OperationCanceledException"/> and returns no partial list (it is never reported as an issue and
-    ///     never swallowed). Everything else is as in <see cref="Extract(PdfPage, PdfImageExtractionOptions)"/>.
+    ///     never swallowed).
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfImageExtractionOptions.Default"/>.</param>
@@ -155,7 +141,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)
+    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null, CancellationToken cancellationToken = default)
     {
         var extractor = new PdfImageExtractor(page, options);
         var interpreterOptions = options?.OptionalContent is { } context ? new PdfInterpreterOptions { OptionalContent = context } : null;
@@ -166,17 +152,17 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <summary>
     ///     Gets the problems found while listing the images, in the order found: the defects of the content the
     ///     interpreter reported (including limits such as <see cref="PdfInterpreterOptions.MaxImages"/>, as issues
-    ///     of kind <see cref="PdfExtractionIssueKind.LimitReached"/>).
+    ///     of kind <see cref="PdfIssueKind.LimitReached"/>).
     /// </summary>
     /// <remarks>
     ///     Meant to be read after the run. Fonts are not reported here (the image pass does not decode text); the
     ///     number of issues from the content is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxIssues"/>.
     ///     Image data is never decoded, so an undecodable image is not an issue of this list; an image dictionary whose
     ///     <c>/Decode</c> array cannot be used (it is not an array of numbers, or has the wrong number of values for the
-    ///     color space) gives one <see cref="PdfExtractionIssueKind.ImageDefect"/> warning, with the page and the image
+    ///     color space) gives one <see cref="PdfIssueKind.ImageDefect"/> warning, with the page and the image
     ///     object, and the image is listed with <see cref="PdfPageImage.DecodeArray"/> null.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues => _issues;
+    public IReadOnlyList<PdfIssue> Issues => _issues;
 
     /// <summary>
     ///     Records the defects the interpreter reports.
@@ -245,7 +231,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
 
             case PdfContentScopeKind.Form:
                 // A form uses its own resources, else those of the content that draws it
-                var own = scope.Stream is { } stream ? Resolve(stream.Dictionary.Get(PdfName.Resources)) as PdfDictionary : null;
+                var own = scope.Stream is { } stream ? Resolve(stream.Dictionary.Get(PdfNames.Resources)) as PdfDictionary : null;
                 if (own is not null && _knownFormResources.Add(own))
                 {
                     _formResources.Add(own);
@@ -335,7 +321,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     }
 
     /// <summary>
-    ///     Adds <see cref="PdfHiddenReason.Occluded"/> to the drawn images that a later opaque paint covers entirely.
+    ///     Adds <see cref="PdfHiddenReasons.Occluded"/> to the drawn images that a later opaque paint covers entirely.
     /// </summary>
     private void MarkOccludedImages()
     {
@@ -348,11 +334,11 @@ public sealed class PdfImageExtractor : PdfContentDevice
         {
             var image = _images[index];
             if (image.Bounds is { } bounds &&
-                (image.HiddenReasons & PdfHiddenReason.Occluded) == 0 &&
+                (image.HiddenReasons & PdfHiddenReasons.Occluded) == 0 &&
                 _imagePaintCount[index] < _paint.Count &&
                 _paint.IsCoveredAfter(PaintBox.From(bounds), _imagePaintCount[index]))
             {
-                image.HiddenReasons |= PdfHiddenReason.Occluded;
+                image.HiddenReasons |= PdfHiddenReasons.Occluded;
             }
         }
     }
@@ -401,7 +387,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             // Only image streams that were never drawn, each once
             var objectId = (entry as PdfReference)?.Id;
             if (Resolve(entry) is not PdfStream stream ||
-                Resolve(stream.Dictionary.Get(PdfName.Subtype)) is not PdfName { Value: "Image" } ||
+                Resolve(stream.Dictionary.Get(PdfNames.Subtype)) is not PdfName { Value: "Image" } ||
                 _drawnStreams.Contains(stream) ||
                 (objectId is { } id && _drawnIds.Contains(id)) ||
                 !listed.Add(stream))

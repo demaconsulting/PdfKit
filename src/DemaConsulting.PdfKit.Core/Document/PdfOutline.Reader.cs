@@ -58,7 +58,7 @@ public sealed partial class PdfOutline
 
         var reader = new ItemReader(outline._log, document);
         reader.Visit(root);
-        outline._items = reader.ReadList(root.Get(PdfName.First), 0);
+        outline._items = reader.ReadList(root.Get(PdfNames.First), 0);
         outline.TotalCount = reader.Count;
         return outline;
     }
@@ -68,7 +68,7 @@ public sealed partial class PdfOutline
     /// </summary>
     /// <param name="log">The log that receives the defects and limits.</param>
     /// <param name="document">The document that resolves references, destinations, and actions.</param>
-    private sealed class ItemReader(ExtractionIssueLog log, PdfDocument document)
+    private sealed class ItemReader(IssueLog log, PdfDocument document)
     {
         /// <summary>
         ///     The dictionaries met, by identity (the document caches its objects), so that an item is read once.
@@ -145,7 +145,7 @@ public sealed partial class PdfOutline
         {
             // The children first, so the items are numbered in document order, an item before its children
             IReadOnlyList<PdfOutlineItem> children = [];
-            if (dictionary.Get(PdfName.First) is { } first)
+            if (dictionary.Get(PdfNames.First) is { } first)
             {
                 if (level + 1 < MaxDepth)
                 {
@@ -160,8 +160,8 @@ public sealed partial class PdfOutline
                 }
             }
 
-            var action = PdfAction.Read(dictionary.Get(PdfName.A), document, document);
-            var destination = PdfDestination.Read(dictionary.Get(PdfName.Dest), document, document) ?? (action as PdfGoToAction)?.Destination;
+            var action = PdfAction.Read(dictionary.Get(PdfNames.A), document, document);
+            var destination = PdfDestination.Read(dictionary.Get(PdfNames.Dest), document, document) ?? (action as PdfGoToAction)?.Destination;
             var values = new PdfOutlineItem.Values(
                 ReadTitle(dictionary),
                 destination,

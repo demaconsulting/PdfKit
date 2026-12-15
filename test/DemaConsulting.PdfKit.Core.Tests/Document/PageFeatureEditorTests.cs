@@ -540,18 +540,23 @@ public class PageFeatureEditorTests
     }
 
     /// <summary>
-    ///     Proves that a null options argument is refused by the overloads that require options.
+    ///     Proves that a null options argument means the default options for both import methods.
     /// </summary>
     [Fact]
-    public void PageFeatureEditor_Import_NullOptions_Refused()
+    public void PageFeatureEditor_Import_NullOptions_UsesDefaults()
     {
         // Arrange
         using var source = BuildOutlinedDocument(1);
         using var target = PdfDocument.Create();
 
-        // Act and assert
-        Assert.Throws<ArgumentNullException>(() => target.ImportPages(source, [0], (PdfImportOptions)null!));
-        Assert.Throws<ArgumentNullException>(() => target.AppendDocument(source, null!));
+        // Act
+        var imported = target.ImportPages(source, [0], null);
+        var appended = target.AppendDocument(source, null);
+
+        // Assert: both added their pages with the defaults (a null options value is not an error)
+        Assert.Single(imported);
+        Assert.Single(appended);
+        Assert.Equal(2, target.PageCount);
     }
 
     /// <summary>
@@ -882,7 +887,7 @@ public class PageFeatureEditorTests
 
             if (index == 0 && withLink)
             {
-                var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 600, 172, 620), "https://example.com");
+                var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 600, 172, 620), new Uri("https://example.com"));
                 using var link = builder.BeginElement(PdfStandardStructureType.Link, root);
                 link.AddAnnotation(page, annotation);
             }

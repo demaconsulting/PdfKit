@@ -55,17 +55,6 @@ public sealed partial class PdfLayoutPage
         GetWordsIn([region], rule);
 
     /// <summary>
-    ///     Gets the words of the page that lie in an axis-aligned region of the page, in reading order (see
-    ///     <see cref="GetWordsIn(IReadOnlyList{PdfQuadrilateral}, PdfOverlapRule)"/>).
-    /// </summary>
-    /// <param name="region">The region in page space (y upward), for example <see cref="PdfAnnotation.Rectangle"/>.</param>
-    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
-    /// <returns>The selected words; empty when none.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
-    public IReadOnlyList<PdfLayoutWord> GetWordsIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
-        GetWordsIn([PdfQuadrilateral.FromRectangle(region, PdfMatrix.Identity)], rule);
-
-    /// <summary>
     ///     Gets the words of the page that lie in a region of the displayed page, in reading order (see
     ///     <see cref="GetWordsIn(IReadOnlyList{PdfQuadrilateral}, PdfOverlapRule)"/>).
     /// </summary>
@@ -125,17 +114,6 @@ public sealed partial class PdfLayoutPage
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
     public string GetTextIn(PdfQuadrilateral region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
         GetTextIn([region], rule);
-
-    /// <summary>
-    ///     Gets the text of the words of the page that lie in an axis-aligned region of the page (see
-    ///     <see cref="GetTextIn(IReadOnlyList{PdfQuadrilateral}, PdfOverlapRule)"/>).
-    /// </summary>
-    /// <param name="region">The region in page space (y upward).</param>
-    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
-    /// <returns>The text; empty when no word is selected.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
-    public string GetTextIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
-        GetTextIn([PdfQuadrilateral.FromRectangle(region, PdfMatrix.Identity)], rule);
 
     /// <summary>
     ///     Gets the text of the words of the page that lie in a region of the displayed page (see

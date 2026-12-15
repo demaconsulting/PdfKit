@@ -148,7 +148,8 @@ public class DecodeOutputTests
         var error = Assert.Throws<PdfFormatException>(() => output.Write((byte)0));
 
         // Assert: the limit is reported, and the result has every byte in order
-        Assert.Equal(PdfErrorCodes.LimitExceeded, error.Code);
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, error.Code);
+        Assert.Equal("limit.decoded-size", error.Code);
         Assert.Equal(limit, output.Count);
         var result = output.ToArray();
         Assert.Equal(limit, result.Length);

@@ -26,12 +26,12 @@ internal sealed class PathBuilder
     /// <summary>
     ///     The current point in user space, or null when there is none.
     /// </summary>
-    private (double X, double Y)? _currentPoint;
+    private PdfPoint? _currentPoint;
 
     /// <summary>
     ///     The start of the current subpath in user space, or null when there is none.
     /// </summary>
-    private (double X, double Y)? _subpathStart;
+    private PdfPoint? _subpathStart;
 
     /// <summary>
     ///     Gets a value indicating whether the path has a current point, which lines and curves need.
@@ -92,7 +92,7 @@ internal sealed class PathBuilder
     /// <param name="end">The end point in user space.</param>
     /// <param name="transform">The current transformation matrix.</param>
     /// <returns><see langword="true"/> when the curve was added; false when there is no current point or a point is out of range.</returns>
-    public bool CurveTo((double X, double Y)? control1, (double X, double Y) control2, (double X, double Y) end, PdfMatrix transform)
+    public bool CurveTo(PdfPoint? control1, PdfPoint control2, PdfPoint end, PdfMatrix transform)
     {
         if (_currentPoint is not { } current)
         {
@@ -193,7 +193,7 @@ internal sealed class PathBuilder
     /// <param name="y">The y coordinate.</param>
     /// <param name="point">The transformed point.</param>
     /// <returns><see langword="true"/> when both coordinates are finite.</returns>
-    internal static bool TryTransform(PdfMatrix transform, double x, double y, out (double X, double Y) point)
+    internal static bool TryTransform(PdfMatrix transform, double x, double y, out PdfPoint point)
     {
         point = transform.Transform(x, y);
         return double.IsFinite(point.X) && double.IsFinite(point.Y);

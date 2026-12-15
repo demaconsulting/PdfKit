@@ -117,7 +117,7 @@ public sealed partial class PdfEmbeddedFiles
                 duplicates++;
             }
 
-            AddFileSpecification(value, PdfEmbeddedFileSource.NameTree, text, null, null, $"name tree entry '{Shorten(text)}'");
+            AddFileSpecification(value, PdfEmbeddedFileSources.NameTree, text, null, null, $"name tree entry '{Shorten(text)}'");
         }
 
         if (duplicates > 0)
@@ -217,7 +217,7 @@ public sealed partial class PdfEmbeddedFiles
         var where = $"file attachment annotation on page {(page.Index + 1).ToString(CultureInfo.InvariantCulture)}";
         foreach (var hit in hits)
         {
-            AddFileSpecification(hit.Get("FS"), PdfEmbeddedFileSource.Annotation, null, page.Index, byDictionary.GetValueOrDefault(hit), where);
+            AddFileSpecification(hit.Get("FS"), PdfEmbeddedFileSources.Annotation, null, page.Index, byDictionary.GetValueOrDefault(hit), where);
         }
 
         return complete;
@@ -240,7 +240,7 @@ public sealed partial class PdfEmbeddedFiles
         var count = Math.Min(entries.Count, MaxAssociatedEntries);
         for (var index = 0; index < count; index++)
         {
-            AddFileSpecification(entries[index], PdfEmbeddedFileSource.Associated, null, pageIndex, null, $"{where}, entry {(index + 1).ToString(CultureInfo.InvariantCulture)}");
+            AddFileSpecification(entries[index], PdfEmbeddedFileSources.Associated, null, pageIndex, null, $"{where}, entry {(index + 1).ToString(CultureInfo.InvariantCulture)}");
         }
 
         if (entries.Count > MaxAssociatedEntries)
@@ -262,7 +262,7 @@ public sealed partial class PdfEmbeddedFiles
     /// <param name="annotation">The file attachment annotation, or null.</param>
     /// <param name="where">Where the specification is, for messages.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private void AddFileSpecification(PdfObject? raw, PdfEmbeddedFileSource source, string? treeName, int? pageIndex, PdfAnnotation? annotation, string where)
+    private void AddFileSpecification(PdfObject? raw, PdfEmbeddedFileSources source, string? treeName, int? pageIndex, PdfAnnotation? annotation, string where)
     {
         var resolved = NameTreeReader.TryResolve(raw, Resolver);
         if (resolved is PdfString)
@@ -320,8 +320,8 @@ public sealed partial class PdfEmbeddedFiles
             MediaType = PdfForm.ReadEntry(stream.Dictionary, "Subtype", Resolver) is PdfName subtype ? subtype.Value : null,
             Relationship = PdfForm.ReadEntry(specification, "AFRelationship", Resolver) is PdfName relationship ? relationship.Value : null,
             Size = ReadSize(parameters, label),
-            Created = ReadDate(parameters, "CreationDate", label),
-            Modified = ReadDate(parameters, "ModDate", label),
+            CreationDate = ReadDate(parameters, "CreationDate", label),
+            ModificationDate = ReadDate(parameters, "ModDate", label),
             CollectionItem = ReadCollectionItem(specification),
         };
         _byStream.Add(stream, file);

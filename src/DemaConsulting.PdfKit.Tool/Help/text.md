@@ -67,12 +67,12 @@ The output is UTF-8 text without a byte order mark: the tool sets the console en
 shows correctly on a Windows console, and a redirected file is UTF-8.
 
 **Issues.** A file can be damaged or odd in ways the extraction tolerates: malformed content, a font with defects,
-glyphs that have no Unicode text (for example a CID font without a ToUnicode map, whose text then shows as
-replacement characters), or a limit that cut the text short. With `--show-issues` each such problem is written to
-**stderr** as a warning line `page N: [Severity] Kind: Message` (problems of the whole document start with
-`document:`), and `page N: K glyphs had no Unicode mapping` summarizes the glyphs without text. The text on stdout and
-the exit code do not change, `--silent` suppresses the warnings, and `--log` records them. The format is for people,
-not for scripts.
+glyphs that have no Unicode text (for example a CID font without a ToUnicode map, whose text then shows as replacement
+characters), or a limit that cut the text short. With `--show-issues` each such problem is written to **stderr** as a
+warning line `page N: [Severity] Kind: Message (code)` (the stable code of the issue, such as `font.defect`; problems of
+the whole document start with `document:`), and `page N: K glyphs had no Unicode mapping` summarizes the glyphs without
+text. The text on stdout and the exit code do not change, `--silent` suppresses the warnings, and `--log` records them.
+The format is for people, not for scripts.
 
 **Hidden text.** A PDF can hold text that a reader never sees but that a text extractor returns: the invisible text
 layer of a scanned page (also a hiding place for words an attacker chooses), text drawn with zero opacity or zero

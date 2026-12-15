@@ -236,10 +236,10 @@ public partial class PdfKitSigningTests
         var signed = await PdfDocumentSigner.SignAsync(
             SigningTestDocuments.SimpleDocument(pages: 2), TestCertificates.Signer(), options, TestContext.Current.CancellationToken);
         using var document = PdfDocument.Open(signed);
-        var widget = document.Pages[1].Dictionary.Get<PdfArray>(PdfName.Annots, document)!
+        var widget = document.Pages[1].Dictionary.Get<PdfArray>(SignatureNames.Annots, document)!
             .Select(item => document.Resolve<PdfDictionary>(item)!)
             .Single();
-        var appearance = document.Resolve<PdfStream>(widget.Get<PdfDictionary>("AP", document)![PdfName.N])!;
+        var appearance = document.Resolve<PdfStream>(widget.Get<PdfDictionary>("AP", document)![SignatureNames.N])!;
         var content = Encoding.Latin1.GetString(appearance.GetDecodedData(document));
 
         // Assert: the widget rectangle and the manifestation text
@@ -365,8 +365,9 @@ public partial class PdfKitSigningTests
     /// <returns>The decoded CMS.</returns>
     internal static SignedCms DecodeCms(byte[] signed, PdfSignatureInfo signature)
     {
-        var start = (int)signature.ByteRange[1] + 1;
-        var end = (int)signature.ByteRange[2] - 1;
+        var values = signature.ByteRange.ToValues();
+        var start = (int)values[1] + 1;
+        var end = (int)values[2] - 1;
         var bytes = Convert.FromHexString(Encoding.ASCII.GetString(signed, start, end - start));
         System.Formats.Asn1.AsnDecoder.ReadEncodedValue(
             bytes, System.Formats.Asn1.AsnEncodingRules.BER, out _, out _, out var consumed);

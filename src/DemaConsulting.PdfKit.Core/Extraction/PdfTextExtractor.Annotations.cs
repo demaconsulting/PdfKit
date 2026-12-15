@@ -46,7 +46,7 @@ public sealed partial class PdfTextExtractor
     private int _skippedNoAppearance;
 
     /// <summary>
-    ///     Extracts the text of the selected annotations of a page, and only that: the page's own content is not run.
+    ///     Extracts the text of the selected annotations of a page, and only that.
     /// </summary>
     /// <remarks>
     ///     For a caller that extracts the page's content itself (a layout analyzer that wants annotation text as
@@ -54,32 +54,9 @@ public sealed partial class PdfTextExtractor
     ///     the annotations (tagged with <see cref="PdfLetter.SourceAnnotation"/>), their entries in
     ///     <see cref="PdfPageText.AnnotationTexts"/>, and the issues of the annotation pass; with
     ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> at <see cref="PdfAnnotationAppearanceKinds.None"/>
-    ///     (also when <paramref name="options"/> is null) it is empty. Everything else is as in
-    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>.
-    /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/> (which selects no annotation).</param>
-    /// <returns>The letters, text, and issues of the annotations of the page.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
-    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> is negative, or <see cref="PdfTextExtractionOptions.HiddenText"/>
-    ///     or <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> is not a defined value.
-    /// </exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    public static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null) =>
-        ExtractAnnotationAppearances(page, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Extracts the text of the selected annotations of a page, and only that, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     The cancellation behavior is that of <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>:
-    ///     <see cref="OperationCanceledException"/> and no partial result. Everything else is as in
-    ///     <see cref="ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>.
+    ///     (also when <paramref name="options"/> is null) it is empty. The cancellation behavior is that of
+    ///     <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>:
+    ///     <see cref="OperationCanceledException"/> and no partial result.
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/>.</param>
@@ -96,7 +73,7 @@ public sealed partial class PdfTextExtractor
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)
+    public static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null, CancellationToken cancellationToken = default)
     {
         var extractor = new PdfTextExtractor(page, options);
         extractor.AddAnnotationAppearances(new PdfContentInterpreter(extractor, CreateInterpreterOptions(options)), cancellationToken);
@@ -120,7 +97,7 @@ public sealed partial class PdfTextExtractor
     ///     <para>
     ///         The annotations are taken from <see cref="PdfPage.GetAnnotations()"/> in order. Popups are never read.
     ///         An annotation is skipped, and counted in one summary issue, when its flags include
-    ///         <see cref="PdfAnnotationFlag.Hidden"/> or <see cref="PdfAnnotationFlag.NoView"/>, when its optional
+    ///         <see cref="PdfAnnotationFlags.Hidden"/> or <see cref="PdfAnnotationFlags.NoView"/>, when its optional
     ///         content is off in <see cref="PdfTextExtractionOptions.OptionalContent"/>, or when it has no usable
     ///         appearance (a widget whose field has a text or choice value is reported as
     ///         <see cref="PdfAnnotationTextSource.FormValue"/> instead, and so is a widget whose appearance the form
@@ -166,7 +143,7 @@ public sealed partial class PdfTextExtractor
             if (++examined > MaxAnnotations)
             {
                 AddIssue(
-                    ExtractionIssueMapper.CreateLimitReached(
+                    IssueFactory.CreateLimitReached(
                         $"The page has more than {MaxAnnotations} annotations to extract; the rest are not extracted.",
                         nameof(MaxAnnotations),
                         MaxAnnotations,
@@ -225,7 +202,7 @@ public sealed partial class PdfTextExtractor
     private void ExtractAnnotation(PdfAnnotation annotation, PdfContentInterpreter interpreter, CancellationToken cancellationToken)
     {
         // A viewer shows neither a hidden annotation, nor one that is not for viewing, nor one in a layer that is off
-        if ((annotation.Flags & (PdfAnnotationFlag.Hidden | PdfAnnotationFlag.NoView)) != 0)
+        if ((annotation.Flags & (PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView)) != 0)
         {
             _skippedHidden++;
             return;
@@ -242,10 +219,10 @@ public sealed partial class PdfTextExtractor
         var field = annotation.Subtype?.Value == "Widget" ? form?.FindWidgetByDictionary(annotation.Dictionary)?.Field : null;
 
         // The normal appearance; a defect of one that exists is reported, "has none" is only counted
-        var appearance = annotation.GetAppearance(PdfAppearanceKind.Normal, out var problem);
-        if (problem is not null)
+        var (appearance, appearanceIssues) = annotation.ReadAppearance(PdfAppearanceKind.Normal);
+        foreach (var issue in appearanceIssues)
         {
-            AddIssue(ExtractionIssueMapper.CreateAnnotationDefect(_page.Index, annotation, problem), always: false);
+            AddIssue(issue with { PageIndex = _page.Index }, always: false);
         }
 
         // The field's value stands in for an appearance that is missing, or that the form says is stale
@@ -303,7 +280,7 @@ public sealed partial class PdfTextExtractor
         }
         catch (PdfException exception)
         {
-            AddIssue(ExtractionIssueMapper.CreateAnnotationDefect(_page.Index, annotation, $"The appearance cannot be run ({exception.Message})."), always: false);
+            AddIssue(annotation.CreateDefect(_page.Index, $"The appearance cannot be run ({exception.Message})."), always: false);
         }
         finally
         {
@@ -365,7 +342,7 @@ public sealed partial class PdfTextExtractor
     /// </returns>
     private static string? GetFormValueText(PdfFormField field)
     {
-        if ((field.Flags & PdfFormFieldFlag.Password) != 0)
+        if ((field.Flags & PdfFormFieldFlags.Password) != 0)
         {
             return null;
         }
@@ -388,7 +365,7 @@ public sealed partial class PdfTextExtractor
     ///     The issue itself while the page's own content runs; during an appearance, a copy with the annotation's
     ///     identifier (when the issue has none of its own) and its index in the context.
     /// </returns>
-    private PdfExtractionIssue TagWithAnnotation(PdfExtractionIssue issue)
+    private PdfIssue TagWithAnnotation(PdfIssue issue)
     {
         if (_currentAnnotation is not { } annotation)
         {

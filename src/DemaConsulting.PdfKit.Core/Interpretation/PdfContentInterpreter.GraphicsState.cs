@@ -88,7 +88,7 @@ public sealed partial class PdfContentInterpreter
             if (!_stateDepthReported)
             {
                 _stateDepthReported = true;
-                Report(PdfContentIssueKind.StateDepthExceeded, $"Graphics states are saved deeper than {_options.MaxStateDepth}; deeper saves are not stored.");
+                ReportLimit(PdfContentIssueKind.StateDepthExceeded, $"Graphics states are saved deeper than {_options.MaxStateDepth}; deeper saves are not stored.", nameof(PdfInterpreterOptions.MaxStateDepth), _options.MaxStateDepth);
             }
 
             RaiseStateEvent(_state, restore: false, stored: false, applied: false, PdfStateEventCause.Operator);
@@ -138,8 +138,8 @@ public sealed partial class PdfContentInterpreter
         {
             State = state,
             Depth = _savedStates.Count,
-            Stored = stored,
-            Applied = applied,
+            IsStored = stored,
+            IsApplied = applied,
             Cause = cause,
             Location = CurrentLocation,
             MarkedContent = frame.MarkedContent,
@@ -509,7 +509,7 @@ public sealed partial class PdfContentInterpreter
     private static PdfColorState DeviceColor(string space, Operands operands)
     {
         var name = new PdfName(space);
-        return new PdfColorState { ColorSpaceName = name, ColorSpace = name, Components = Array.AsReadOnly(operands.ToArray()) };
+        return new PdfColorState { ColorSpaceName = name, RawColorSpace = name, Components = Array.AsReadOnly(operands.ToArray()) };
     }
 
     /// <summary>
@@ -521,7 +521,7 @@ public sealed partial class PdfContentInterpreter
     private PdfColorState CreateColorSpace(PdfName name)
     {
         var space = DirectColorSpaces.Contains(name.Value) ? name : LookupResource("ColorSpace", name, out _);
-        return new PdfColorState { ColorSpaceName = name, ColorSpace = space, Components = Array.AsReadOnly(GetInitialColor(space)) };
+        return new PdfColorState { ColorSpaceName = name, RawColorSpace = space, Components = Array.AsReadOnly(GetInitialColor(space)) };
     }
 
     /// <summary>
@@ -601,7 +601,7 @@ public sealed partial class PdfContentInterpreter
         }
 
         // An unknown space (not defined by the resources) or a pattern space gives no count: take what is there
-        var count = GetComponentCount((char.IsUpper(@operator[0]) ? _state.StrokeColor : _state.FillColor).ColorSpace);
+        var count = GetComponentCount((char.IsUpper(@operator[0]) ? _state.StrokeColor : _state.FillColor).RawColorSpace);
         return count > 0 ? count : OperatorTable.UnknownComponentCount;
     }
 
@@ -618,7 +618,7 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
-        var family = GetColorSpaceFamily(current.ColorSpace, out _);
+        var family = GetColorSpaceFamily(current.RawColorSpace, out _);
         if (family is "Separation" or "DeviceN" or "ICCBased" or "Pattern")
         {
             _simpleColorOperatorReported = true;
@@ -762,9 +762,9 @@ public sealed partial class PdfContentInterpreter
             Flatness = Flatness ?? state.Flatness,
             StrokeAlpha = StrokeAlpha ?? state.StrokeAlpha,
             FillAlpha = FillAlpha ?? state.FillAlpha,
-            BlendMode = BlendMode ?? state.BlendMode,
-            SoftMask = SetsSoftMask ? SoftMask : state.SoftMask,
-            SoftMaskInfo = SetsSoftMask ? CreateSoftMask(state.Transform) : state.SoftMaskInfo,
+            RawBlendMode = BlendMode ?? state.RawBlendMode,
+            RawSoftMask = SetsSoftMask ? SoftMask : state.RawSoftMask,
+            SoftMask = SetsSoftMask ? CreateSoftMask(state.Transform) : state.SoftMask,
             AlphaIsShape = AlphaIsShape ?? state.AlphaIsShape,
             TextKnockout = TextKnockout ?? state.TextKnockout,
             StrokeAdjustment = StrokeAdjustment ?? state.StrokeAdjustment,

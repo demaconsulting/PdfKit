@@ -2,7 +2,7 @@ namespace DemaConsulting.PdfKit;
 
 /// <summary>
 ///     The options of linking a structure tree to a page's content with
-///     <see cref="PdfStructureContent.Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)"/>: the options of
+///     <see cref="PdfStructureContent.Link(PdfStructureTree, PdfPage, PdfStructureContentOptions, CancellationToken)"/>: the options of
 ///     the extractions it runs.
 /// </summary>
 /// <remarks>

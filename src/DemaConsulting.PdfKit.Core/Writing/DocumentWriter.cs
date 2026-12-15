@@ -164,12 +164,12 @@ internal static class DocumentWriter
     private static SavePlan Plan(FullSaveInput input, HashSet<PdfObject> tracked)
     {
         // The catalog must be an indirect object; the information dictionary is optional and may be direct
-        if (input.Trailer.Get(PdfName.Root) is not PdfReference root)
+        if (input.Trailer.Get(PdfNames.Root) is not PdfReference root)
         {
             throw new PdfFormatException("The document has no catalog reference in its trailer.");
         }
 
-        var infoEntry = input.Trailer.Get(PdfName.Info);
+        var infoEntry = input.Trailer.Get(PdfNames.Info);
 
         // Breadth-first walk from the catalog and the information dictionary; a queued item is an in-memory
         // identity, or the direct information dictionary, which has none
@@ -357,15 +357,15 @@ internal static class DocumentWriter
         {
             // Substitute the written filter entries for the stored ones when crypt filters were removed
             PdfObject? written = value;
-            if (key == PdfName.Length)
+            if (key == PdfNames.Length)
             {
                 written = null;
             }
-            else if (removed && key == PdfName.Filter)
+            else if (removed && key == PdfNames.Filter)
             {
                 written = filter;
             }
-            else if (removed && key == PdfName.DecodeParms)
+            else if (removed && key == PdfNames.DecodeParms)
             {
                 written = parameters;
             }
@@ -399,7 +399,7 @@ internal static class DocumentWriter
     /// <returns>The identifier array, or <see langword="null"/> when there is none.</returns>
     /// <exception cref="PdfFormatException">Thrown when a referenced identifier cannot be read.</exception>
     private static PdfArray? ReadExistingId(FullSaveInput input) =>
-        input.Trailer.Get<PdfArray>(PdfName.ID, input.Resolver);
+        input.Trailer.Get<PdfArray>(PdfNames.ID, input.Resolver);
 
     /// <summary>
     ///     The objects a full save writes and the identities it writes them with.

@@ -22,7 +22,7 @@ package PdfKitCore_PdfContentInterpreter {
     private import PdfKitCore_PdfOptionalContent::*;
 
     part def PdfContentInterpreter {
-        doc /* The public interpreter of pages, form XObjects, and operation lists: executes every operator family of ISO 32000-2 against the graphics state, text matrices, current path, and marked-content stack, applies fixed operand rules to malformed content, decodes fonts once per cache (a font stream several fonts share once, within a run-wide font limit of the interpreter that loads it; the cache is the interpreter's own or shared with the interpreters a device starts from its callbacks), reports every save and restore of the graphics state as the interpreter performed it, runs form XObjects and Type 3 glyph procedures in scopes of their own within depth, cycle, and run limits (operations, glyphs, images, shadings, and path segments) and run-wide limits on the content decoded and parsed, does the work of an operand or resource once per run and shares it, stops when its device asks, and reports located events and issues to a device, the issues bounded in number and the parser's issues of a stream reported once per run, the limit and font issues carrying the limit name and value and the font and its resource name; and overloads that honor a cancellation token, polled before the run, at each content stream, every 64 work units, and before a font loads, by throwing; with its options and operator table; evaluates the optional content of marked content (BDC /OC), forms, and images against the document its resolver is, flags and optionally skips hidden content, and tracks the bounds of the clip in the graphics state. */
+        doc /* The public interpreter of pages, form XObjects, and operation lists: executes every operator family of ISO 32000-2 against the graphics state, text matrices, current path, and marked-content stack, applies fixed operand rules to malformed content, decodes fonts once per cache (a font stream several fonts share once, within a run-wide font limit of the interpreter that loads it; the cache is the interpreter's own or shared with the interpreters a device starts from its callbacks), reports every save and restore of the graphics state as the interpreter performed it, runs form XObjects and Type 3 glyph procedures in scopes of their own within depth, cycle, and run limits (operations, glyphs, images, shadings, and path segments) and run-wide limits on the content decoded and parsed that interpreters sharing a thread-safe render-wide budget also draw on, reports the exact work of its latest run as statistics, does the work of an operand or resource once per run and shares it, stops when its device asks, and reports located events and issues to a device, the issues bounded in number and the parser's issues of a stream reported once per run, the limit and font issues carrying the limit name and value and the font and its resource name; and overloads that honor a cancellation token, polled before the run, at each content stream, every 64 work units, and before a font loads, by throwing; with its options and operator table; evaluates the optional content of marked content (BDC /OC), forms, and images against the document its resolver is, flags and optionally skips hidden content, and tracks the bounds of the clip in the graphics state. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -35,11 +35,15 @@ package PdfKitCore_PdfContentInterpreter {
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.OptionalContent.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterOptions.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterCache.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterBudget.cs",
+                "src/DemaConsulting.PdfKit.Core/Foundation/BudgetCounter.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfRunStatistics.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/OperatorTable.cs"
             );
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterTests.cs",
-                "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterOptionalContentTests.cs"
+                "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterOptionalContentTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfInterpreterBudgetTests.cs"
             );
             designFiles = ("docs/design/pdfkit-core/interpretation/pdf-content-interpreter.md");
             verificationFiles = ("docs/verification/pdfkit-core/interpretation/pdf-content-interpreter.md");

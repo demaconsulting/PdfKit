@@ -8,7 +8,7 @@ namespace DemaConsulting.PdfKit.Parsing;
 /// </summary>
 /// <remarks>
 ///     Recorded by <see cref="CrossReferenceRepair"/> next to the human-readable repair note so that the document can
-///     report a replaced object as a <see cref="PdfExtractionIssue"/> with its identity and offsets, without parsing
+///     report a replaced object as a <see cref="PdfIssue"/> with its identity and offsets, without parsing
 ///     the note text. The later definition replaces the earlier one.
 /// </remarks>
 /// <param name="Id">The identity of the replacing (later) definition.</param>

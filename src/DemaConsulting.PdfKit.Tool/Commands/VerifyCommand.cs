@@ -95,7 +95,7 @@ internal static class VerifyCommand
         context.WriteLine($"Verification complete: {(verification.IsComplete ? "yes" : "no")}");
         foreach (var issue in verification.Issues)
         {
-            context.WriteLine($"Issue: {issue.Message}");
+            context.WriteLine($"Issue: {issue.Message} ({issue.Code})");
         }
 
         ReportVerdict(context, verification, policy != null);
@@ -239,7 +239,7 @@ internal static class VerifyCommand
 
         foreach (var issue in signature.Issues)
         {
-            context.WriteLine($"  Issue: {issue.Message}");
+            context.WriteLine($"  Issue: {issue.Message} ({issue.Code})");
         }
     }
 

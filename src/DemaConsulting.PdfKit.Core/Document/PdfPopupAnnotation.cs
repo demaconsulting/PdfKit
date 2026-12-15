@@ -31,7 +31,7 @@ public sealed class PdfPopupAnnotation : PdfAnnotation
     internal PdfPopupAnnotation(AnnotationSource source)
         : base(source)
     {
-        ParentId = (source.Dictionary.Get(PdfName.Parent) as PdfReference)?.Id;
+        ParentId = (source.Dictionary.Get(PdfNames.Parent) as PdfReference)?.Id;
         IsOpen = (source.Resolve(OpenKey) as PdfBoolean)?.Value ?? false;
     }
 

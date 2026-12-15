@@ -69,7 +69,7 @@ internal static class IncrementalWriter
         var changes = Validate(input);
 
         // An update of an encrypted file would have to encrypt the new objects, which PdfKit cannot do
-        if (input.Trailer.ContainsKey(PdfName.Encrypt))
+        if (input.Trailer.ContainsKey(PdfNames.Encrypt))
         {
             throw new PdfUnsupportedFeatureException("Incremental updates of encrypted documents are not supported.") { Code = PdfErrorCodes.EncryptionUnsupportedWrite };
         }
@@ -195,7 +195,7 @@ internal static class IncrementalWriter
     /// <returns>The combined SHA-256 digest.</returns>
     private static byte[] CombineDigest(byte[] updateDigest, PdfDictionary trailer)
     {
-        var permanent = trailer.Get(PdfName.ID) is PdfArray { Count: > 0 } id && id[0] is PdfString text
+        var permanent = trailer.Get(PdfNames.ID) is PdfArray { Count: > 0 } id && id[0] is PdfString text
             ? text.Bytes.ToArray()
             : [];
         return SHA256.HashData([.. updateDigest, .. permanent]);

@@ -6,19 +6,21 @@
 
 The `PdfPage` unit represents one page of a document: its dictionary, its effective geometry, its resources, and its
 content, and lets applications set the geometry, replace or append content, load the content as an editable list of
-content operations and store the edited list, and build content with a content builder.
-It also contains `PdfRectangle`, the
-normalized rectangle used for the media box and crop box, `PdfQuadrilateral`, a page-space rectangle after a
-transformation that keeps its corners in their own order (the outline of a rotated glyph or placed image),
-`PdfDisplayRectangle`, a rectangle in the page's top-left-origin display space, and `PdfPageSize`, the common paper
-sizes. The page also gives its display transformation, which maps page space to the space of the page as a viewer shows
-it, lists its annotations (read by the *PdfAnnotation* unit), and adds link annotations that open a URI or go to a
-page of the document, which a tagged document attaches to the structure of its link text. The content
-concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
+content operations and store the edited list, and build content with a content builder. It also contains `PdfPoint`, the
+two-coordinate value that the page's geometry types and the glyph geometry share, `PdfRectangle`, the normalized
+rectangle used for the media box and crop box, `PdfQuadrilateral`, a page-space rectangle after a transformation that
+keeps its corners in their own order (the outline of a rotated glyph or placed image), `PdfDisplayRectangle`, a
+rectangle in the page's top-left-origin display space, and `PdfPageSize`, the common paper sizes. The page also gives
+its display transformation, which maps page space to the space of the page as a viewer shows it, lists its annotations
+(read by the *PdfAnnotation* unit), and adds link annotations that open a URI or go to a page of the document, which a
+tagged document attaches to the structure of its link text. The content concatenation logic was extracted from the
+CanvasNet content-stream reader (same owner, MIT).
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfPage.Links.cs`,
-`Document/PdfRectangle.cs`, `Document/PdfQuadrilateral.cs`, `Document/PdfDisplayRectangle.cs`,
-`Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`.
+`Foundation/PdfPoint.cs`, `Foundation/PdfRectangle.cs`, `Foundation/PdfQuadrilateral.cs`,
+`Foundation/PdfDisplayRectangle.cs`,
+`Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`. The geometry types are in the `Foundation` folder
+because every layer uses them; they are part of this unit.
 
 #### Data Model
 
@@ -50,9 +52,21 @@ thread-safe and needs no cleanup.
 
 `PdfRectangle` is a readonly record struct with `Left`, `Bottom`, `Right`, and `Top`, normalized on construction so
 that `Left` ≤ `Right` and `Bottom` ≤ `Top`, and the derived `Width` and `Height`. It has value equality.
+`PdfRectangle.FromSize(x, y, width, height)` creates the rectangle of a corner and a size: the corner is (`x`, `y`) and
+a negative size extends the rectangle the other way, so the result equals the rectangle of the two opposite corners
+(`x`, `y`) and (`x + width`, `y + height`); a value that is not finite throws `ArgumentOutOfRangeException` that names
+the parameter.
+
+`PdfPoint` is a public readonly record struct of two `double` values, `X` and `Y`, in the space of the member that
+returns it (page space in points, display space, or glyph space units for the offsets of a glyph run). It has value
+equality, deconstructs as a positional record, and converts implicitly from and to the tuple `(double X, double Y)`
+(`FromTuple` and `ToTuple` are the named forms), so code that builds or names the tuple keeps working. `ToString`
+returns `(X, Y)` with the invariant culture. Nothing is checked: the members that accept a point say what they
+require. The default value is the origin.
 
 `PdfQuadrilateral` is a readonly record struct with the corners `BottomLeft`, `BottomRight`, `TopRight`, and `TopLeft`
-(`(double X, double Y)`), named after the rectangle they come from, before the transformation. It has value equality.
+(`PdfPoint`; the constructor accepts tuples through the implicit conversion), named after the rectangle they come from,
+before the transformation. It has value equality.
 Invariant: every coordinate is finite.
 
 `PdfDisplayRectangle` is a readonly record struct with `X` and `Y` (the top-left corner in display space, y growing
@@ -66,39 +80,37 @@ stream gives one entry, an array gives each element that resolves to a stream, a
 new read-only list. Without a problem list the skipping is silent and an entry that cannot be loaded throws, exactly as
 before.
 
-**GetContentStreams(out issues)**: the same list, with a list of `InvalidPageContents` issues for the entries it
-skips and tolerating entries that cannot be loaded. For `/Contents` itself and each array element: a stream is kept; a
-resolved null is a *missing object* issue when the entry was a reference (a dangling reference), and a blank page
-(no issue) when `/Contents` is absent or a direct null; any other value is a *not a stream* issue; a `PdfException`
-from resolving is a *cannot be loaded* issue. Each issue has the page's index (`PageIndex`), the reference's identity
-(`ObjectId`) when the entry is a reference, the position of the entry in the array (context key `entry`, 0 for a
-single value), and a message that names them. `PdfDocument.ValidatePages` and the interpreter use the same reader.
+**ReadContentStreams()**: the same list, returned as a `PdfReadResult` with a list of `InvalidPageContents` issues for
+the entries it skips and tolerating entries that cannot be loaded. For `/Contents` itself and each array element: a
+stream is kept; a resolved null is a *missing object* issue when the entry was a reference (a dangling reference), and a
+blank page (no issue) when `/Contents` is absent or a direct null; any other value is a *not a stream* issue; a
+`PdfException` from resolving is a *cannot be loaded* issue. Each issue has the page's index (`PageIndex`), the
+reference's identity (`ObjectId`) when the entry is a reference, the position of the entry in the array (context key
+`entry`, 0 for a single value), and a message that names them. `PdfDocument.ValidatePages` and the interpreter use the
+same reader.
 
 **GetContentData(budget, problems)** (internal): the budgeted decode used by the interpreter; with a problem list it
 records the dangling and non-stream entries the same way (an entry that cannot be loaded still throws, which the
 interpreter reports as unreadable page content).
 
-**GetContentData()**: calls `GetContentData(maxBytes)` with `MaxContentBytes`, 64 MiB
+**GetContentData(maxBytes = null)** (public): the limit is `MaxContentBytes` when null, 64 MiB
 (`PdfStream.DefaultMaxDecodedBytes`, the one constant that is also the default of
 `PdfInterpreterOptions.MaxContentBytes`, and the default limit of `PdfStream.GetDecodedData()` and
-`PdfContentParser.Parse(stream, resolver)`; it was 512 MiB in 0.1.0-beta.2).
-
-**GetContentData(maxBytes)** (public): decodes the content streams one at a time and joins the parts with a line
-feed between consecutive parts (ISO 32000-2 §7.8.2 allows the division at any token boundary, so a separator keeps
+`PdfContentParser.Parse(stream, resolver)`). It decodes the content streams one at a time and joins the parts with a
+line feed between consecutive parts (ISO 32000-2 §7.8.2 allows the division at any token boundary, so a separator keeps
 tokens apart). A `maxBytes` that is negative or larger than `Array.MaxLength` is refused with
 `ArgumentOutOfRangeException`. Each part is decoded with `PdfStream.DecodeCompletely(resolver, room)`, where the room is
-the limit less
-the parts and separators already kept, so no filter produces more than the page can still accept; an unfiltered part,
-which no filter limits, is checked against the room as well. As soon as the room is negative or a part does not fit,
-`PdfFormatException` ("The page content is larger than the limit of *n* bytes") is thrown, no partial content is
-returned, and later parts are not decoded; the interpreter, which charges a shared budget instead, skips the stream and
-reports an `UnreadableContent` issue naming `MaxContentBytes`. A page that names one decompression bomb many times
-therefore holds at most the limit in decoded parts, plus the joined array of the same size, instead of one copy per
-reference. Returns a new array; empty for a blank page. The internal **GetContentData(budget)** decodes the parts
+the limit less the parts and separators already kept, so no filter produces more than the page can still accept; an
+unfiltered part, which no filter limits, is checked against the room as well. As soon as the room is negative or a part
+does not fit, `PdfFormatException` ("The page content is larger than the limit of *n* bytes") is thrown, no partial
+content is returned, and later parts are not decoded; the interpreter, which charges a shared budget instead, skips the
+stream and reports an `UnreadableContent` issue naming `MaxContentBytes`. A page that names one decompression bomb many
+times therefore holds at most the limit in decoded parts, plus the joined array of the same size, instead of one copy
+per reference. Returns a new array; empty for a blank page. The internal **GetContentData(budget)** decodes the parts
 the same way with `PdfStream.DecodeCompletely(resolver, budget)`, charging every filter's output to a
 `FilterPipeline.DecodeBudget` (the content interpreter's run budget) and limiting the joined size to the budget's limit;
-content held in one stream is returned as decoded, without the copy that joining needs. (The two overloads are told
-apart by type: `long` against `DecodeBudget`, which only the assembly sees.)
+content held in one stream is returned as decoded, without the copy that joining needs. (The two methods are told apart
+by type: `long?` against `DecodeBudget`, which only the assembly sees.)
 
 Peak memory while reading content is about two to three times the limit: the parts kept (up to the limit), the joined
 array (up to the limit), and the growing output buffer of the filter decoding the current part, which may be
@@ -114,12 +126,14 @@ box (the media box when they do not overlap), as `PageTree` does when reading.
 **Rotation (set)**: refuses values that are not multiples of 90 (`ArgumentOutOfRangeException`), normalizes into 0 to
 270, and writes `/Rotate` as an integer.
 
-**GetContentOperations()**, **GetContentOperations(out issues)**, **GetContentOperations(maxBytes)**, and
-**GetContentOperations(maxBytes, out issues)**: `PdfContentParser.Parse(GetContentData(maxBytes), out issues)`, with
-`MaxContentBytes` (64 MiB) for the forms without a limit. Parsing the joined content (rather than each stream) makes an
-operation split over two streams one operation and gives every operation one index in the page's content as a whole,
-which is the index later layers (interpretation, extraction) report for an operation. Malformed content does not throw;
-the issues carry offsets into the joined content. Every call parses afresh and returns a new list the caller owns.
+**ReadContentOperations(maxBytes = null)**:
+`PdfContentParser.Parse(GetContentData(maxBytes))` (for the read form, `ParseWithIssues`, which returns the operations
+and the issues as a `PdfReadResult`), with `MaxContentBytes` (64 MiB) for the forms without a limit. A joined content
+beyond the limit throws `PdfFormatException` with the code `limit.decoded-size`. Parsing the joined content (rather than
+each stream) makes an operation split over two streams one operation and gives every operation one index in the page's
+content as a whole, which is the index later layers (interpretation, extraction) report for an operation. Malformed
+content does not throw; the issues carry offsets into the joined content. Every call parses afresh and returns a new
+list the caller owns.
 
 **SetContent(bytes)**: requires the tracker (`InvalidOperationException` otherwise), adds `PdfStream.Create(bytes)`
 as a new object (unfiltered; a save compresses it), and sets `/Contents` to its reference.
@@ -206,36 +220,33 @@ page is the display size × `UserUnit` × 1/72 inch. `GetDisplayTransform(true)`
 the scaling `(UserUnit, UserUnit)`, so every display coordinate is scaled; `GetDisplayTransform(false)` is
 `DisplayTransform`. A page without `/UserUnit` has the same matrix both ways.
 
-**ToDisplay(x, y)**: the point mapped by `DisplayTransform`. **ToDisplay(rectangle)** and **ToDisplay(quadrilateral)**:
-the corners mapped by `DisplayTransform` and the smallest `PdfDisplayRectangle` that contains them (the exact image of
-a rectangle, because the transformation only swaps and mirrors axes); `ArgumentOutOfRangeException` when a mapped value
-is not finite.
+**ToDisplay(x, y)**: the point mapped by `DisplayTransform`, as a `PdfPoint`. **ToDisplay(quadrilateral)** (a
+`PdfRectangle` converts implicitly): the corners mapped by `DisplayTransform` and the smallest `PdfDisplayRectangle`
+that contains them (the exact image of a rectangle, because the transformation only swaps and mirrors axes);
+`ArgumentOutOfRangeException` when a mapped value is not finite.
 
 **Label**: without an owning `Document`, the decimal one-based page number (`Index + 1`); otherwise
 `Document.GetPageLabel(Index)` at each read (nothing is cached on the page). An `ArgumentOutOfRangeException` from the
 document, which means the page has left the document, gives the decimal page number; `ObjectDisposedException` and
 `PdfFormatException` propagate.
 
-**GetAnnotations()** and **GetAnnotations(out issues)**: delegate to `PdfAnnotation.ReadPage(this, out issues)` (see
+**GetAnnotations()** and **ReadAnnotations()**: delegate to `PdfAnnotation.ReadPage(this)` (see
 *PdfAnnotation*), which reads `/Annots` through the page's resolver, places each rectangle with `DisplayTransform`, and
 resolves link destinations through `Document`; each call reads afresh.
 
-**AddLinkAnnotation(rectangle, uri, contents, quadPoints)**: refuses a null URI (`ArgumentNullException`) and a URI
-that is empty or has a character outside the printable ASCII range (`ArgumentException`), builds the action
-`<< /S /URI /URI (...) >>` with the URI as ASCII bytes, and passes it to `AddLink` as the annotation's `/A`.
+**AddLinkAnnotation(rectangle, uri, contents, quadPoints)**: refuses a null `Uri` (`ArgumentNullException`) and one
+whose `OriginalString` is empty or has a character outside the printable ASCII range (`ArgumentException`), builds the
+action `<< /S /URI /URI (...) >>` with the string as ASCII bytes, and passes it to `AddLink` as the annotation's `/A`.
 
-**AddLinkAnnotation(rectangle, target, left, top, contents, quadPoints)**: refuses a null target
-(`ArgumentNullException`), a `left` or `top` that is not finite (`ArgumentOutOfRangeException`), and a target that is
-not a page of the same document or has no object identifier (`ArgumentException`). The action is
-`<< /S /GoTo /D [target /Fit] >>` when both coordinates are null, else `<< /S /GoTo /D [target /XYZ left top null] >>`
-where a missing coordinate is null (keep the current value) and the zoom is null. It is passed to `AddLink`.
-
-**AddNamedDestinationLink(rectangle, destinationName, contents, quadPoints)**: refuses a null name
-(`ArgumentNullException`) and a name that is empty or longer than 4,096 characters (`ArgumentException`), builds the
-action `<< /S /GoTo /D (name) >>` with the name as a text string (`PdfDestinationTarget.EncodeName`, which is how
-`PdfDestination` decodes it), and passes it to `AddLink`. It does not check that the name is registered, so a link may
-be added before its destination. It has its own name because `AddLinkAnnotation(PdfRectangle, string, …)` takes a
-string, the URI, and a second string overload would be ambiguous for callers.
+**AddLinkAnnotation(rectangle, destination, contents, quadPoints)**: refuses a null `PdfDestinationTarget`
+(`ArgumentNullException`) and an explicit destination whose page is not a page of the same document or has no object
+identifier (`ArgumentException`, from `PdfDestinationTarget.ToObject`). The action is `<< /S /GoTo /D … >>` with the
+destination written by `ToObject`: the explicit array of a page destination (`PdfDestinationTarget.Fit`, `Position`,
+and the other factories, whose coordinates are checked to be finite when the destination is created), or the name as a
+text string (`PdfDestinationTarget.Named`, which checks the name and encodes it with `EncodeName`, how `PdfDestination`
+decodes it). A name is not checked against the registered names, so a link may be added before its destination. It is
+passed to `AddLink`. The two methods differ in the type of their first parameter, so a call never matches both; they
+carry a justified suppression of the analyzer rules RS0026 and RS0027.
 
 **AddLink(rectangle, actionKey, action, contents, quadPoints)** (private): the single implementation of both. It
 requires the tracker (`InvalidOperationException` for a page without a document) and builds the annotation dictionary
@@ -284,10 +295,11 @@ axis-aligned `PdfRectangle` of the four corners.
   `ObjectDisposedException` from them after the document is disposed (the tracker is closed), and from a builder's
   registration or `Finish`; `ArgumentOutOfRangeException` from `BeginContent` for an undefined placement.
 - `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` from `AddLinkAnnotation` for a null
-  URI or target, an empty or non-ASCII URI, a target of another document, and a coordinate that is not finite, all
-  before anything is added; `InvalidOperationException` for a page without a tracker; `ObjectDisposedException` after
-  the document is disposed (the tracker is closed). `AddNamedDestinationLink` throws `ArgumentNullException` and
-  `ArgumentException` for a null, empty, or too long name, before anything is added.
+  URI or destination, an empty or non-ASCII URI, and a destination page of another document, all before anything is
+  added (a coordinate that is not finite and a bad name are refused when the `PdfDestinationTarget` is created);
+  `InvalidOperationException` for a page without a tracker; `ObjectDisposedException` after the document is disposed
+  (the tracker is closed). `PdfDestinationTarget.Named` throws `ArgumentNullException` and `ArgumentException` for a
+  null, empty, or too long name, before anything is added.
 
 A page from before a structural edit of its document is out of date (its index and inherited values describe the old
 tree); the document's page list is rebuilt after every such edit. The dictionaries the page returns are the
@@ -307,10 +319,11 @@ document's own mutable objects. Not thread-safe.
 - **PdfMatrix** (Content subsystem) — the transformation of `PdfQuadrilateral.FromRectangle` and the display
   transformation.
 - **PdfException** — `PdfFormatException`.
-- **PdfAnnotation** — reads the page's annotations (`GetAnnotations`); `PdfAnnotationIssue` reports skipped entries.
+- **PdfAnnotation** — reads the page's annotations (`GetAnnotations`, `ReadAnnotations`); skipped entries are reported
+  as `AnnotationDefect` issues.
 - **PdfDocument** — the owning document (`Document`) passed to the annotation reader and compared with a link
   target's document.
-- **PdfTextExtractor** (Extraction subsystem) — owns `PdfExtractionIssue`, its kinds and severities, and the issue
+- **PdfTextExtractor** (Extraction subsystem) — owns `PdfIssue`, its kinds and severities, and the issue
   context helper used for the invalid-contents issues.
 
 #### Callers

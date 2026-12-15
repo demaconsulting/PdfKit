@@ -7,7 +7,7 @@ namespace DemaConsulting.PdfKit;
 public enum PdfContentScopeKind
 {
     /// <summary>
-    ///     The content of a page: all its content streams joined, as <see cref="PdfPage.GetContentOperations()"/>
+    ///     The content of a page: all its content streams joined, as <see cref="PdfPage.GetContentOperations(long?)"/>
     ///     returns them.
     /// </summary>
     Page,

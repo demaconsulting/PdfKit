@@ -82,8 +82,8 @@ public class StructureSubsystemTests
 
         // Assert: the text limit is reported once; the operator before the text is reported once, although both passes
         // met it; the operator after the text limit is only the image pass's
-        var operators = content.Issues.Where(issue => issue.Kind == PdfExtractionIssueKind.ContentOperation).Select(issue => issue.Message).ToArray();
-        Assert.Single(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
+        var operators = content.Issues.Where(issue => issue.Kind == PdfIssueKind.ContentOperation).Select(issue => issue.Message).ToArray();
+        Assert.Single(content.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
         Assert.Single(operators, message => message.Contains("bar", StringComparison.Ordinal));
         Assert.Single(operators, message => message.Contains("foo", StringComparison.Ordinal));
         Assert.Equal(2, operators.Length);
@@ -105,8 +105,8 @@ public class StructureSubsystemTests
         var logical = PdfLogicalStructure.Read(unmappedDocument, null, TestContext.Current.CancellationToken);
 
         // Assert: the unmapped glyphs are counted and reported once for the font
-        Assert.Equal(2, logical.Pages[0].UnmappedGlyphCount);
-        Assert.Equal(2, Assert.Single(logical.Pages[0].Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs).Count);
+        Assert.Equal(2, logical.Pages[0].Statistics.UnmappedGlyphCount);
+        Assert.Equal(2, Assert.Single(logical.Pages[0].Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs).Count);
     }
 
     /// <summary>
@@ -126,9 +126,9 @@ public class StructureSubsystemTests
         var structure = PdfLogicalStructure.Read(document, null, TestContext.Current.CancellationToken);
 
         // Assert: the hidden glyphs of page 1 with their reason, and none on page 2
-        Assert.Equal(2, structure.Pages[0].HiddenGlyphCount);
-        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
-        Assert.Equal(0, structure.Pages[1].HiddenGlyphCount);
+        Assert.Equal(2, structure.Pages[0].Statistics.HiddenGlyphCount);
+        Assert.Equal(2, structure.Pages[0].Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
+        Assert.Equal(0, structure.Pages[1].Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
@@ -160,7 +160,7 @@ public class StructureSubsystemTests
         var logical = PdfLogicalStructure.Read(document, null, token);
 
         // Assert: the content and the logical page report the page's issues, and the text is read
-        Assert.Contains(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
+        Assert.Contains(content.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation);
         Assert.Equal(content.Issues.Select(issue => issue.Message), logical.Pages[0].Issues.Select(issue => issue.Message));
         Assert.Equal("Hello", logical.Elements[0].GetText());
     }
@@ -256,10 +256,10 @@ public class StructureSubsystemTests
 
         // Act: link the page
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
-        var elements = tree.Children[0].Elements.ToList();
+        var elements = tree.Children[0].EnumerateElements().ToList();
 
         // Assert: the tree, each element's content, the artifact, and the untagged page number
-        Assert.True(tree.MarkInfo.Marked);
+        Assert.True(tree.MarkInfo.IsMarked);
         Assert.Equal(["H1", "P", "Figure"], elements.Select(element => element.Type.Value));
         Assert.Equal("Intro", content.GetText(elements[0]));
         Assert.Equal("Body", content.GetText(elements[1]));
@@ -297,14 +297,14 @@ public class StructureSubsystemTests
             .Finish();
         var annotation = built.AddObject(new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Annot"),
-            [PdfName.Subtype] = new PdfName("Link"),
+            [PdfNames.Type] = new PdfName("Annot"),
+            [PdfNames.Subtype] = new PdfName("Link"),
             ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(695), new PdfInteger(110), new PdfInteger(712)]),
-            [PdfName.StructParent] = new PdfInteger(2),
+            [PdfNames.StructParent] = new PdfInteger(2),
         });
         page.Dictionary["Annots"] = new PdfArray([annotation]);
-        page.Dictionary[PdfName.StructParents] = new PdfInteger(0);
-        ((PdfStream)built.Resolve(form.Reference)).Dictionary[PdfName.StructParents] = new PdfInteger(1);
+        page.Dictionary[PdfNames.StructParents] = new PdfInteger(0);
+        ((PdfStream)built.Resolve(form.Reference)).Dictionary[PdfNames.StructParents] = new PdfInteger(1);
         var structure = new TestStructureBuilder(built);
         var root = structure.Element(null, "Document", page);
         var link = structure.Element(root, "Link");
@@ -318,7 +318,7 @@ public class StructureSubsystemTests
 
         // Act: link the page and look the content up both ways
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
-        var (linkElement, noteElement) = (tree.Children[0].Elements.First(), tree.Children[0].Elements.Last());
+        var (linkElement, noteElement) = (tree.Children[0].EnumerateElements().First(), tree.Children[0].EnumerateElements().Last());
         var letters = content.Text.Letters;
 
         // Assert: forward
@@ -476,14 +476,14 @@ public class StructureSubsystemTests
         var budgeted = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 50 }, TestContext.Current.CancellationToken);
 
         // Assert: every defect reported, the depth cut at 256 levels, the tree truncated
-        var kinds = tree.Issues.Select(issue => issue.Kind).ToHashSet();
+        var kinds = tree.Issues.Select(issue => issue.Context["source"]).ToHashSet();
         Assert.Superset(
-            new HashSet<PdfStructureIssueKind>
+            new HashSet<string>
             {
-                PdfStructureIssueKind.CyclicElement,
-                PdfStructureIssueKind.SharedElement,
-                PdfStructureIssueKind.RoleMapCycle,
-                PdfStructureIssueKind.DepthExceeded,
+                "CyclicElement",
+                "SharedElement",
+                "RoleMapCycle",
+                "DepthExceeded",
             },
             kinds);
         Assert.Equal(3 + 256, tree.ElementCount);
@@ -492,7 +492,7 @@ public class StructureSubsystemTests
 
         // Assert: the budget stops the read early and is reported; no parent tree means no reverse lookup
         Assert.True(budgeted.ElementCount < 50);
-        Assert.Contains(budgeted.Issues, issue => issue.Kind == PdfStructureIssueKind.NodeLimitReached);
+        Assert.Contains(budgeted.Issues, issue => issue.Context["source"] == "NodeLimitReached");
         Assert.Null(tree.FindElement(document.Pages[0], 0));
 
         // Act: a P listing MCID 0 100,000 times, linked to a page showing "Shared" in MCID 0

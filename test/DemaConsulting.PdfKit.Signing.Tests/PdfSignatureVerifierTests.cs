@@ -52,7 +52,7 @@ public class PdfSignatureVerifierTests
 
         // Assert: one intact signature; invalid options, a null stream, garbage, and a wrong password are refused
         Assert.True(Assert.Single(verification.Signatures).IsIntact);
-        Assert.Throws<ArgumentException>(() => PdfSignatureVerifier.Verify(signed, new PdfVerificationOptions { MaxSignatureContentsSize = 10 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfVerificationOptions { MaxSignatureContentsSize = 10 });
         Assert.Throws<ArgumentNullException>(() => PdfSignatureVerifier.Verify((Stream)null!));
         Assert.Throws<PdfFormatException>(() => PdfSignatureVerifier.Verify("not a pdf"u8.ToArray()));
         Assert.Throws<PdfPasswordException>(() => PdfSignatureVerifier.Verify(
@@ -93,8 +93,8 @@ public class PdfSignatureVerifierTests
         var signed = await PdfDocumentSigner.SignAsync(SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), null, token);
         signed = await PdfDocumentSigner.SignAsync(signed, TestCertificates.Signer(TestCertificates.EcP256), null, token);
         var signatures = PdfSignatureVerifier.Verify(signed).Signatures;
-        var first = signatures[0].ByteRange;
-        var second = signatures[1].ByteRange;
+        var first = signatures[0].ByteRange.ToValues();
+        var second = signatures[1].ByteRange.ToValues();
         var written = Encoding.ASCII.GetBytes($"[0 {second[1]} {second[2]} {second[3]}");
         var offset = signed.AsSpan().LastIndexOf(written);
         Encoding.ASCII.GetBytes($"[0 {first[1]} {first[2]} {first[3]}".PadRight(44) + "]").CopyTo(signed, offset);
@@ -290,7 +290,7 @@ public class PdfSignatureVerifierTests
         // Arrange: a document timestamp whose token is replaced in place by a SHA-1 token over the same covered bytes
         var stamped = await PdfDocumentSigner.AddDocumentTimestampAsync(
             SigningTestDocuments.SimpleDocument(), new TestTimestampAuthority(), null, TestContext.Current.CancellationToken);
-        var range = Assert.Single(PdfSignatureVerifier.Verify(stamped).Signatures).ByteRange;
+        var range = Assert.Single(PdfSignatureVerifier.Verify(stamped).Signatures).ByteRange.ToValues();
         var imprint = SHA1.HashData(SignatureByteRange.GetSignedBytes(stamped, range));
         var sha1Token = TestTimestampAuthority.CreateToken(imprint, "1.3.14.3.2.26", null, DateTimeOffset.UtcNow);
         var hex = Convert.ToHexString(sha1Token).PadRight((int)(range[2] - range[1] - 2), '0');

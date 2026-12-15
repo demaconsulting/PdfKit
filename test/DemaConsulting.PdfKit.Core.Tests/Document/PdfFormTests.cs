@@ -7,7 +7,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 
 /// <summary>
 ///     Unit tests for the PdfForm unit: <see cref="PdfForm"/>, <see cref="PdfFormField"/>, <see cref="PdfFormWidget"/>,
-///     <see cref="PdfFormChoiceOption"/>, <see cref="PdfFormFieldType"/>, <see cref="PdfFormFieldFlag"/>, and the form
+///     <see cref="PdfFormChoiceOption"/>, <see cref="PdfFormFieldType"/>, <see cref="PdfFormFieldFlags"/>, and the form
 ///     member of <see cref="PdfDocument"/>.
 /// </summary>
 /// <remarks>
@@ -30,15 +30,20 @@ public class PdfFormTests
     ///     Proves that a document without <c>/AcroForm</c>, or with one that is not a dictionary, has no form.
     /// </summary>
     [Fact]
-    public void PdfForm_NoAcroForm_FormIsNull()
+    public void PdfForm_NoAcroForm_FormIsNotPresent()
     {
         // Arrange: a catalog without the entry and one whose entry is an integer
         using var without = FormTestFile.Open(null, []);
         using var wrongType = FormTestFile.Open("5", []);
 
-        // Act / Assert: neither has a form
-        Assert.Null(without.Form);
-        Assert.Null(wrongType.Form);
+        // Act / Assert: neither has a form, and the form is not null: it is not present and has no fields
+        Assert.False(without.Form.IsPresent);
+        Assert.False(wrongType.Form.IsPresent);
+        Assert.Empty(without.Form.Fields);
+        Assert.Empty(without.Form.TerminalFields);
+        Assert.Empty(wrongType.Form.Issues);
+        Assert.Null(without.Form.FindField("x"));
+        Assert.False(without.Form.NeedAppearances);
     }
 
     /// <summary>
@@ -51,7 +56,7 @@ public class PdfFormTests
         using var document = FormTestFile.Open("<< /Fields [] >>", []);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: nothing is listed and nothing is wrong
         Assert.Empty(form.Fields);
@@ -80,7 +85,7 @@ public class PdfFormTests
             ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: tree order, qualified names, and the tree links
         Assert.Equal(["person", "person.name", "person.address", "person.address.city"], form.Fields.Select(field => field.FullName).ToArray());
@@ -116,7 +121,7 @@ public class PdfFormTests
             ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: the nameless node reports its parent's name; b is below it; the nameless kid is a widget of the group
         Assert.Equal(["a", "a", "a.b"], form.Fields.Select(field => field.FullName).ToArray());
@@ -141,7 +146,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var types = document.Form!.Fields.Select(field => field.FieldType).ToArray();
+        var types = document.Form.Fields.Select(field => field.FieldType).ToArray();
 
         // Assert: text, a check box (a button without flags), a list box (a choice without the combo flag), signature
         Assert.Equal([PdfFormFieldType.Text, PdfFormFieldType.CheckBox, PdfFormFieldType.ListBox, PdfFormFieldType.Signature], types);
@@ -165,7 +170,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var types = document.Form!.Fields.Select(field => field.FieldType).ToArray();
+        var types = document.Form.Fields.Select(field => field.FieldType).ToArray();
 
         // Assert: the classification
         Assert.Equal([PdfFormFieldType.PushButton, PdfFormFieldType.RadioButton, PdfFormFieldType.PushButton, PdfFormFieldType.CheckBox], types);
@@ -185,7 +190,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var types = document.Form!.Fields.Select(field => field.FieldType).ToArray();
+        var types = document.Form.Fields.Select(field => field.FieldType).ToArray();
 
         // Assert: the classification
         Assert.Equal([PdfFormFieldType.ComboBox, PdfFormFieldType.ListBox], types);
@@ -206,7 +211,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var fields = document.Form!.Fields;
+        var fields = document.Form.Fields;
 
         // Assert: unknown, with the raw type kept when there is one
         Assert.Equal(PdfFormFieldType.Unknown, fields[0].FieldType);
@@ -226,7 +231,7 @@ public class PdfFormTests
     public void PdfForm_Flags_Decoded_AllDefinedBits()
     {
         // Arrange: a field with every defined flag, one with a negative value, one with an out-of-range value
-        var all = Enum.GetValues<PdfFormFieldFlag>().Aggregate(PdfFormFieldFlag.None, (combined, flag) => combined | flag);
+        var all = Enum.GetValues<PdfFormFieldFlags>().Aggregate(PdfFormFieldFlags.None, (combined, flag) => combined | flag);
         using var document = FormTestFile.OpenRoots(
         [
             $"<< /T (all) /FT /Tx /Ff {((uint)all).ToString(CultureInfo.InvariantCulture)} >>",
@@ -237,17 +242,17 @@ public class PdfFormTests
         ]);
 
         // Act: read the flags
-        var fields = document.Form!.Fields;
+        var fields = document.Form.Fields;
 
         // Assert: the defined bits are at the positions of the standard
-        Assert.Equal(1u << 12, (uint)PdfFormFieldFlag.Multiline);
-        Assert.Equal(1u << 15, (uint)PdfFormFieldFlag.Radio);
-        Assert.Equal(1u << 26, (uint)PdfFormFieldFlag.CommitOnSelChange);
+        Assert.Equal(1u << 12, (uint)PdfFormFieldFlags.Multiline);
+        Assert.Equal(1u << 15, (uint)PdfFormFieldFlags.Radio);
+        Assert.Equal(1u << 26, (uint)PdfFormFieldFlags.CommitOnSelChange);
         Assert.Equal(all, fields[0].Flags);
-        Assert.Equal((PdfFormFieldFlag)uint.MaxValue, fields[1].Flags);
-        Assert.Equal((PdfFormFieldFlag)0x80000000u, fields[2].Flags);
-        Assert.Equal(PdfFormFieldFlag.None, fields[3].Flags);
-        Assert.Equal(PdfFormFieldFlag.ReadOnly | PdfFormFieldFlag.Required | PdfFormFieldFlag.Multiline | PdfFormFieldFlag.Password, fields[4].Flags);
+        Assert.Equal((PdfFormFieldFlags)uint.MaxValue, fields[1].Flags);
+        Assert.Equal((PdfFormFieldFlags)0x80000000u, fields[2].Flags);
+        Assert.Equal(PdfFormFieldFlags.None, fields[3].Flags);
+        Assert.Equal(PdfFormFieldFlags.ReadOnly | PdfFormFieldFlags.Required | PdfFormFieldFlags.Multiline | PdfFormFieldFlags.Password, fields[4].Flags);
     }
 
     /// <summary>
@@ -264,12 +269,12 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var fields = document.Form!.Fields;
+        var fields = document.Form.Fields;
 
         // Assert: one bit, two names
-        Assert.Equal(PdfFormFieldFlag.RichText, PdfFormFieldFlag.RadiosInUnison);
-        Assert.True(fields[0].Flags.HasFlag(PdfFormFieldFlag.RichText));
-        Assert.True(fields[1].Flags.HasFlag(PdfFormFieldFlag.RadiosInUnison));
+        Assert.Equal(PdfFormFieldFlags.RichText, PdfFormFieldFlags.RadiosInUnison);
+        Assert.True(fields[0].Flags.HasFlag(PdfFormFieldFlags.RichText));
+        Assert.True(fields[1].Flags.HasFlag(PdfFormFieldFlags.RadiosInUnison));
         Assert.Equal(PdfFormFieldType.RadioButton, fields[1].FieldType);
     }
 
@@ -292,13 +297,13 @@ public class PdfFormTests
             ]);
 
         // Act: read the kid fields
-        var form = document.Form!;
+        var form = document.Form;
         var kid = form.FindField("parent.kid")!;
         var item = form.FindField("list.item")!;
 
         // Assert: everything comes from the parent
         Assert.Equal(PdfFormFieldType.Text, kid.FieldType);
-        Assert.Equal(PdfFormFieldFlag.Multiline, kid.Flags);
+        Assert.Equal(PdfFormFieldFlags.Multiline, kid.Flags);
         Assert.Equal("inherited", kid.Value);
         Assert.Equal("default", kid.DefaultValue);
         Assert.Equal("/Helv 10 Tf 0 g", kid.DefaultAppearance);
@@ -327,11 +332,11 @@ public class PdfFormTests
             ]);
 
         // Act: read the kid
-        var kid = document.Form!.FindField("p.c")!;
+        var kid = document.Form.FindField("p.c")!;
 
         // Assert: its own entries win; the default appearance it does not have is the parent's
         Assert.Equal(PdfFormFieldType.ListBox, kid.FieldType);
-        Assert.Equal(PdfFormFieldFlag.None, kid.Flags);
+        Assert.Equal(PdfFormFieldFlags.None, kid.Flags);
         Assert.Equal(["own"], kid.SelectedValues);
         Assert.Equal(2, kid.Quadding);
         Assert.Equal("parent da", kid.DefaultAppearance);
@@ -354,7 +359,7 @@ public class PdfFormTests
             ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: the form's values reach the field that has none
         Assert.Equal(("/Form 9 Tf", 2), (form.DefaultAppearance, form.Quadding));
@@ -380,7 +385,7 @@ public class PdfFormTests
             more: builder => builder.Stream(30, string.Empty, Encoding.ASCII.GetBytes("<body>Rich</body>")));
 
         // Act: read the values
-        var fields = document.Form!.Fields;
+        var fields = document.Form.Fields;
 
         // Assert: decoded text; an empty string is a value that does not count as filled
         Assert.Equal(["Hello", "Hi!", "<body>Rich</body>", string.Empty], fields.Select(field => field.Value).ToArray());
@@ -402,7 +407,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var fields = document.Form!.Fields;
+        var fields = document.Form.Fields;
 
         // Assert: the text, and the first element of the array
         Assert.Equal("start", fields[0].DefaultValue);
@@ -426,7 +431,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var fields = document.Form!.Fields;
+        var fields = document.Form.Fields;
 
         // Assert: the values
         Assert.Equal(("Enter your name", "name_export", 40), (fields[0].AlternateName, fields[0].MappingName, fields[0].MaxLength));
@@ -447,11 +452,11 @@ public class PdfFormTests
         ]);
 
         // Act: read the field
-        var field = document.Form!.Fields[0];
+        var field = document.Form.Fields[0];
 
         // Assert: export values in order, their display texts, and the options
         Assert.Equal(PdfFormFieldType.ListBox, field.FieldType);
-        Assert.True(field.Flags.HasFlag(PdfFormFieldFlag.MultiSelect));
+        Assert.True(field.Flags.HasFlag(PdfFormFieldFlags.MultiSelect));
         Assert.Equal(["r", "Blue", "Purple"], field.SelectedValues);
         Assert.Equal(["Red", "Blue", "Purple"], field.SelectedDisplayValues);
         Assert.Equal(
@@ -476,7 +481,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
         var field = form.Fields[0];
 
         // Assert: the export value and its display text; the integer entry is reported and skipped
@@ -485,7 +490,7 @@ public class PdfFormTests
         Assert.Equal(["Green"], field.SelectedDisplayValues);
         Assert.Equal(2, field.Options.Count);
         var issue = Assert.Single(form.Issues);
-        Assert.Equal(PdfExtractionIssueKind.FormDefect, issue.Kind);
+        Assert.Equal(PdfIssueKind.FormDefect, issue.Kind);
         Assert.Contains("/Opt", issue.Message, StringComparison.Ordinal);
     }
 
@@ -502,7 +507,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the field
-        var field = document.Form!.Fields[0];
+        var field = document.Form.Fields[0];
 
         // Assert: the typed value is both the export value and the display text
         Assert.Equal(["typed"], field.SelectedValues);
@@ -524,7 +529,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var fields = document.Form!.Fields;
+        var fields = document.Form.Fields;
         var agree = fields[0];
         var custom = fields[1];
 
@@ -551,7 +556,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the field
-        var field = document.Form!.Fields[0];
+        var field = document.Form.Fields[0];
 
         // Assert: off; the widget still knows its on-state
         Assert.False(field.IsChecked);
@@ -580,7 +585,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var fields = document.Form!.Fields;
+        var fields = document.Form.Fields;
 
         // Assert: only the fields whose value is Yes are on, with Yes as the export value
         Assert.Equal([true, false, false, true], fields.Select(field => field.IsChecked).ToArray());
@@ -606,7 +611,7 @@ public class PdfFormTests
             ]);
 
         // Act: read the group
-        var field = document.Form!.Fields[0];
+        var field = document.Form.Fields[0];
 
         // Assert: the group is on with the export value Large, which the second widget has
         Assert.Equal(PdfFormFieldType.RadioButton, field.FieldType);
@@ -638,7 +643,7 @@ public class PdfFormTests
             ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
         var valued = form.FindField("a")!;
         var viaWidget = form.FindField("b")!;
 
@@ -668,14 +673,14 @@ public class PdfFormTests
             ["", "10 0 R"]);
 
         // Act: read the widget
-        var field = document.Form!.Fields[0];
+        var field = document.Form.Fields[0];
         var widget = Assert.Single(field.Widgets);
 
         // Assert: page, rectangles (page space y-up, display space y-down), flags, and captions
         Assert.Equal(1, widget.PageIndex);
         Assert.Equal(new PdfRectangle(100, 700, 200, 720), widget.Rectangle);
         Assert.Equal(new PdfDisplayRectangle(100, 72, 100, 20), widget.DisplayRectangle);
-        Assert.Equal(PdfAnnotationFlag.Print, widget.Flags);
+        Assert.Equal(PdfAnnotationFlags.Print, widget.Flags);
         Assert.Equal(("Go", "Over", "Down"), (widget.NormalCaption, widget.RolloverCaption, widget.AlternateCaption));
         Assert.Same(field, widget.Field);
         Assert.Equal(PdfFormFieldType.PushButton, field.FieldType);
@@ -700,7 +705,7 @@ public class PdfFormTests
             ["", "10 0 R"]);
 
         // Act: read the widgets
-        var widgets = document.Form!.Fields.Select(field => Assert.Single(field.Widgets)).ToArray();
+        var widgets = document.Form.Fields.Select(field => Assert.Single(field.Widgets)).ToArray();
 
         // Assert: the scan finds the listed one only
         Assert.Equal([1, null, null], widgets.Select(widget => widget.PageIndex).ToArray());
@@ -723,7 +728,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var fields = document.Form!.Fields;
+        var fields = document.Form.Fields;
 
         // Assert: the widget is the field's own dictionary and object
         var widget = Assert.Single(fields[0].Widgets);
@@ -749,7 +754,7 @@ public class PdfFormTests
             ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: found by qualified name, the first of two equal names wins, an unknown name is null
         Assert.Same(form.Fields[1], form.FindField("person.name"));
@@ -779,7 +784,7 @@ public class PdfFormTests
             ["10 0 R 11 0 R"]);
 
         // Act: read the annotation of the widget
-        var widget = Assert.Single(document.Form!.Fields[0].Widgets);
+        var widget = Assert.Single(document.Form.Fields[0].Widgets);
         var annotation = widget.GetAnnotation();
 
         // Assert: the page's second annotation
@@ -803,8 +808,8 @@ public class PdfFormTests
         using var bare = FormTestFile.Open("<< /Fields [] >>", []);
 
         // Act: read the forms
-        var form = full.Form!;
-        var plain = bare.Form!;
+        var form = full.Form;
+        var plain = bare.Form;
 
         // Assert: the entries
         Assert.True(form.NeedAppearances);
@@ -847,7 +852,7 @@ public class PdfFormTests
             ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: the text, the on check box, the combo box, and the leaf that inherits the group's value are filled
         // one signature is signed
@@ -876,12 +881,12 @@ public class PdfFormTests
             ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: each field once, and a defect that names the repeated entry
         Assert.Equal(["a", "a.b"], form.Fields.Select(field => field.FullName).ToArray());
         var issue = Assert.Single(form.Issues);
-        Assert.Equal(PdfExtractionIssueKind.FormDefect, issue.Kind);
+        Assert.Equal(PdfIssueKind.FormDefect, issue.Kind);
         Assert.Contains("already listed", issue.Message, StringComparison.Ordinal);
         Assert.False(form.IsTruncated);
     }
@@ -903,14 +908,14 @@ public class PdfFormTests
             ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: c belongs to a only; the repeats are reported
         Assert.Equal(["a", "a.c", "b"], form.Fields.Select(field => field.FullName).ToArray());
         Assert.Null(form.Fields[0].Parent);
         Assert.Same(form.Fields[0], form.Fields[1].Parent);
         Assert.Equal(2, form.Issues.Count);
-        Assert.All(form.Issues, issue => Assert.Equal(PdfExtractionIssueKind.FormDefect, issue.Kind));
+        Assert.All(form.Issues, issue => Assert.Equal(PdfIssueKind.FormDefect, issue.Kind));
     }
 
     /// <summary>
@@ -929,13 +934,13 @@ public class PdfFormTests
         using var document = FormTestFile.Open("<< /Fields [10 0 R] >>", objects);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: 64 levels were read and the limit is reported
         Assert.Equal(PdfForm.MaxDepth, form.Fields.Count);
         Assert.True(form.IsTruncated);
         var issue = Assert.Single(form.Issues);
-        Assert.Equal(PdfExtractionIssueKind.LimitReached, issue.Kind);
+        Assert.Equal(PdfIssueKind.LimitReached, issue.Kind);
         Assert.Equal(("FormFieldDepth", 64L), (issue.LimitName, issue.LimitValue));
     }
 
@@ -950,7 +955,7 @@ public class PdfFormTests
         using var document = FormTestFile.OpenRoots(objects);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: the limit of fields were read, and the limit is reported
         Assert.Equal(PdfForm.MaxFields, form.Fields.Count);
@@ -971,7 +976,7 @@ public class PdfFormTests
         using var document = FormTestFile.OpenRoots([$"<< /T (junk) /Kids [{kids}] >>"]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: the one field, the entries limit reported, and the issue list bounded
         Assert.Single(form.Fields);
@@ -997,7 +1002,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: the cut value and options, and both limits reported
         Assert.Equal(PdfForm.MaxValueLength, form.Fields[0].Value!.Length);
@@ -1023,7 +1028,7 @@ public class PdfFormTests
         ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: both are cut to the limit and the limit is reported once
         Assert.Equal(PdfForm.MaxValueLength, form.Fields[0].Value!.Length);
@@ -1055,7 +1060,7 @@ public class PdfFormTests
             ]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: the partial name is cut, the full name is cut, and each limit is reported by name
         Assert.Equal(PdfForm.MaxPartialNameLength, form.Fields[0].PartialName!.Length);
@@ -1077,7 +1082,7 @@ public class PdfFormTests
         using var document = FormTestFile.OpenRoots([$"<< /T (many) /FT /Tx /Kids [{widgets}] >>"]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: the limit of widgets were read, and the limit is reported
         Assert.Equal(PdfForm.MaxWidgetsPerField, Assert.Single(form.Fields).Widgets.Count);
@@ -1098,7 +1103,7 @@ public class PdfFormTests
         using var document = FormTestFile.OpenRoots(
             [$"<< /T (late) /FT /Tx {WidgetEntries} >>"],
             pageAnnotations: $"{junk} 10 0 R");
-        var widget = Assert.Single(document.Form!.Fields[0].Widgets);
+        var widget = Assert.Single(document.Form.Fields[0].Widgets);
 
         // Act: ask for the page of the widget, which starts the search
         var pageIndex = widget.PageIndex;
@@ -1124,19 +1129,19 @@ public class PdfFormTests
             ["<< /T (ok) /FT /Tx /V 5 /Opt 3 /Kids 7 /MaxLen -4 /Ff (x) >>"]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
         var field = Assert.Single(form.Fields);
 
         // Assert: the damaged attributes are absent
         Assert.Null(field.Value);
         Assert.False(field.HasValue);
         Assert.Null(field.MaxLength);
-        Assert.Equal(PdfFormFieldFlag.None, field.Flags);
+        Assert.Equal(PdfFormFieldFlags.None, field.Flags);
         Assert.Empty(field.Options);
 
         // Assert: one defect each for the three bad roots, the value, and the kids
         Assert.Equal(5, form.Issues.Count);
-        Assert.All(form.Issues, issue => Assert.Equal(PdfExtractionIssueKind.FormDefect, issue.Kind));
+        Assert.All(form.Issues, issue => Assert.Equal(PdfIssueKind.FormDefect, issue.Kind));
         Assert.False(form.IsTruncated);
     }
 
@@ -1151,15 +1156,15 @@ public class PdfFormTests
         using var missing = FormTestFile.Open("<< >>", []);
 
         // Act: read the forms
-        var form = wrongType.Form!;
-        var bare = missing.Form!;
+        var form = wrongType.Form;
+        var bare = missing.Form;
 
         // Assert: no fields and a defect; the form-level entries are still read
         Assert.Empty(form.Fields);
-        Assert.Equal(PdfExtractionIssueKind.FormDefect, Assert.Single(form.Issues).Kind);
+        Assert.Equal(PdfIssueKind.FormDefect, Assert.Single(form.Issues).Kind);
         Assert.True(form.NeedAppearances);
         Assert.Empty(bare.Fields);
-        Assert.Equal(PdfExtractionIssueKind.FormDefect, Assert.Single(bare.Issues).Kind);
+        Assert.Equal(PdfIssueKind.FormDefect, Assert.Single(bare.Issues).Kind);
     }
 
     /// <summary>
@@ -1170,7 +1175,7 @@ public class PdfFormTests
     {
         // Arrange: a document with a widget that names its page, and the form read before disposing
         var document = FormTestFile.OpenRoots([$"<< /T (f) /FT /Tx {WidgetEntries} /P 3 0 R >>"]);
-        var form = document.Form!;
+        var form = document.Form;
         var widget = form.Fields[0].Widgets[0];
 
         // Act: dispose the document

@@ -167,7 +167,7 @@ internal static class SignatureFieldBuilder
             target.Existing.Field[SignatureNames.V] = value;
             if (appearance is not null)
             {
-                target.Widget![SignatureNames.AP] = new PdfDictionary { [PdfName.N] = appearance };
+                target.Widget![SignatureNames.AP] = new PdfDictionary { [SignatureNames.N] = appearance };
             }
 
             EnsureForm(document);
@@ -241,12 +241,12 @@ internal static class SignatureFieldBuilder
 
         var widget = new PdfDictionary
         {
-            [PdfName.Type] = SignatureNames.Annot,
-            [PdfName.Subtype] = SignatureNames.Widget,
+            [SignatureNames.Type] = SignatureNames.Annot,
+            [SignatureNames.Subtype] = SignatureNames.Widget,
             [SignatureNames.FT] = SignatureNames.Sig,
             [SignatureNames.T] = PdfString.FromText(target.FullName),
             [SignatureNames.F] = new PdfInteger(AnnotationFlags),
-            [PdfName.P] = new PdfReference(pageId),
+            [SignatureNames.P] = new PdfReference(pageId),
             [SignatureNames.Rect] = ToArray(target.Rectangle),
         };
         if (value is not null)
@@ -256,7 +256,7 @@ internal static class SignatureFieldBuilder
 
         if (appearance is not null)
         {
-            widget[SignatureNames.AP] = new PdfDictionary { [PdfName.N] = appearance };
+            widget[SignatureNames.AP] = new PdfDictionary { [SignatureNames.N] = appearance };
         }
 
         if (fieldLock is not null)
@@ -266,7 +266,7 @@ internal static class SignatureFieldBuilder
 
         var reference = document.AddObject(widget);
         GetOrAddArray(document, EnsureForm(document), SignatureNames.Fields).Add(reference);
-        GetOrAddArray(document, page.Dictionary, PdfName.Annots).Add(reference);
+        GetOrAddArray(document, page.Dictionary, SignatureNames.Annots).Add(reference);
     }
 
     /// <summary>
@@ -285,8 +285,8 @@ internal static class SignatureFieldBuilder
         // The DocMDP signature reference with the permissions
         AddReference(signature, SignatureNames.DocMDP, new PdfDictionary
         {
-            [PdfName.Type] = TransformParamsType,
-            [PdfName.P] = new PdfInteger((int)level),
+            [SignatureNames.Type] = TransformParamsType,
+            [SignatureNames.P] = new PdfInteger((int)level),
             [SignatureNames.V] = SignatureNames.V12,
         });
 
@@ -379,14 +379,14 @@ internal static class SignatureFieldBuilder
     /// <returns>The page, or null when not found.</returns>
     private static PdfPage? FindPage(PdfDocument document, PdfDictionary widget)
     {
-        if (widget.Get(PdfName.P) is PdfReference pageReference &&
+        if (widget.Get(SignatureNames.P) is PdfReference pageReference &&
             document.Pages.FirstOrDefault(page => page.ObjectId == pageReference.Id) is { } byReference)
         {
             return byReference;
         }
 
         return document.Pages.FirstOrDefault(page =>
-            page.Dictionary.Get<PdfArray>(PdfName.Annots, document)?.Any(item => ReferenceEquals(document.Resolve(item), widget)) == true);
+            page.Dictionary.Get<PdfArray>(SignatureNames.Annots, document)?.Any(item => ReferenceEquals(document.Resolve(item), widget)) == true);
     }
 
     /// <summary>
@@ -475,7 +475,7 @@ internal static class SignatureFieldBuilder
 
         references.Add(new PdfDictionary
         {
-            [PdfName.Type] = SignatureNames.SigRef,
+            [SignatureNames.Type] = SignatureNames.SigRef,
             [SignatureNames.TransformMethod] = method,
             [SignatureNames.TransformParams] = parameters,
         });
@@ -492,7 +492,7 @@ internal static class SignatureFieldBuilder
     {
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = type,
+            [SignatureNames.Type] = type,
             [SignatureNames.Action] = fieldLock.Action switch
             {
                 PdfFieldLockAction.Include => SignatureNames.Include,

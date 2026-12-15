@@ -18,7 +18,7 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         The content streams are loaded from the document when requested, so <see cref="GetContentStreams()"/>,
-///         <see cref="GetContentData()"/>, and <see cref="GetContentOperations()"/> throw
+///         <see cref="GetContentData(long?)"/>, and <see cref="GetContentOperations(long?)"/> throw
 ///         <see cref="ObjectDisposedException"/> once the document is disposed. Like the document, a page is not
 ///         thread-safe; the dictionaries it returns are the document's own mutable objects.
 ///     </para>
@@ -26,7 +26,7 @@ namespace DemaConsulting.PdfKit;
 ///         <strong>Editing.</strong> Setting <see cref="MediaBox"/>, <see cref="CropBox"/>, or <see cref="Rotation"/>
 ///         writes the page's own entry, which overrides any inherited value, and updates the effective values of
 ///         this instance. <see cref="SetContent(ReadOnlySpan{byte})"/> and <see cref="AppendContent"/> add new
-///         content streams to the document; <see cref="GetContentOperations()"/> and
+///         content streams to the document; <see cref="GetContentOperations(long?)"/> and
 ///         <see cref="SetContent(IEnumerable{PdfContentOperation})"/> load the existing content as an editable list
 ///         of operations and store the edited list; and <see cref="BeginContent"/> builds content with a checked
 ///         <see cref="PdfContentBuilder"/>
@@ -83,7 +83,7 @@ namespace DemaConsulting.PdfKit;
 public sealed partial class PdfPage
 {
     /// <summary>
-    ///     The limit on the joined content returned by <see cref="GetContentData()"/>: 64 MiB, the same as
+    ///     The limit on the joined content returned by <see cref="GetContentData(long?)"/>: 64 MiB, the same as
     ///     <see cref="PdfInterpreterOptions.MaxContentBytes"/> by default (see <see cref="PdfStream.DefaultMaxDecodedBytes"/>).
     /// </summary>
     internal const long MaxContentBytes = PdfStream.DefaultMaxDecodedBytes;
@@ -284,7 +284,7 @@ public sealed partial class PdfPage
         get => _mediaBox;
         set
         {
-            Dictionary[PdfName.MediaBox] = value.ToPdfArray();
+            Dictionary[PdfNames.MediaBox] = value.ToPdfArray();
             _mediaBox = value;
             _cropBox = _declaredCropBox?.Intersect(value) ?? value;
         }
@@ -303,7 +303,7 @@ public sealed partial class PdfPage
         get => _cropBox;
         set
         {
-            Dictionary[PdfName.CropBox] = value.ToPdfArray();
+            Dictionary[PdfNames.CropBox] = value.ToPdfArray();
             _declaredCropBox = value;
             _cropBox = value.Intersect(_mediaBox) ?? _mediaBox;
         }
@@ -329,7 +329,7 @@ public sealed partial class PdfPage
             }
 
             var normalized = ((value % 360) + 360) % 360;
-            Dictionary[PdfName.Rotate] = new PdfInteger(normalized);
+            Dictionary[PdfNames.Rotate] = new PdfInteger(normalized);
             _rotation = normalized;
         }
     }
@@ -473,19 +473,7 @@ public sealed partial class PdfPage
     /// <param name="x">The x coordinate in page space.</param>
     /// <param name="y">The y coordinate in page space.</param>
     /// <returns>The point in display space (origin top-left, y downward).</returns>
-    public (double X, double Y) ToDisplay(double x, double y) => DisplayTransform.Transform(x, y);
-
-    /// <summary>
-    ///     Maps a page-space rectangle to display space with <see cref="DisplayTransform"/>.
-    /// </summary>
-    /// <remarks>
-    ///     The display transformation only swaps and mirrors axes, so the result is the exact image of the rectangle.
-    /// </remarks>
-    /// <param name="rectangle">The rectangle in page space.</param>
-    /// <returns>The rectangle in display space.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a transformed coordinate is not finite.</exception>
-    public PdfDisplayRectangle ToDisplay(PdfRectangle rectangle) =>
-        ToDisplay(PdfQuadrilateral.FromRectangle(rectangle, PdfMatrix.Identity));
+    public PdfPoint ToDisplay(double x, double y) => DisplayTransform.Transform(x, y);
 
     /// <summary>
     ///     Maps a page-space quadrilateral, such as a rotated glyph box or a placed image's outline, to display space
@@ -505,8 +493,8 @@ public sealed partial class PdfPage
     /// <remarks>
     ///     <c>/Contents</c> may be a single stream or an array of streams (ISO 32000-2 §7.7.3.3), written directly
     ///     or through references. A page without <c>/Contents</c> is blank and has no streams; entries that are not
-    ///     streams are skipped silently (use <see cref="GetContentStreams(out IReadOnlyList{PdfExtractionIssue})"/>
-    ///     to learn about them). Each call builds a new list.
+    ///     streams are skipped silently (use <see cref="ReadContentStreams"/> to learn about them). Each call builds
+    ///     a new list.
     /// </remarks>
     /// <returns>The content streams; empty for a blank page.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
@@ -514,35 +502,36 @@ public sealed partial class PdfPage
     public IReadOnlyList<PdfStream> GetContentStreams() => ReadContentParts(null, tolerateLoadFailures: false).AsReadOnly();
 
     /// <summary>
-    ///     Gets the page's content streams in order, and reports the <c>/Contents</c> entries that are not usable
+    ///     Reads the page's content streams in order, and reports the <c>/Contents</c> entries that are not usable
     ///     streams.
     /// </summary>
     /// <remarks>
     ///     <para>
     ///         The streams are those of <see cref="GetContentStreams()"/>. Every entry that is skipped is reported as a
-    ///         <see cref="PdfExtractionIssueKind.InvalidPageContents"/> issue instead of silently: a reference to a
+    ///         <see cref="PdfIssueKind.InvalidPageContents"/> issue instead of silently: a reference to a
     ///         missing object (a dangling reference), a value that is not a stream, or an object that cannot be loaded.
     ///         A page without <c>/Contents</c>, or with an explicit null, is blank and has no issue. The issues have the
-    ///         page's <see cref="PdfExtractionIssue.PageIndex"/>, the reference's
-    ///         <see cref="PdfExtractionIssue.ObjectId"/> when the entry is a reference, and the context key
+    ///         page's <see cref="PdfIssue.PageIndex"/>, the reference's
+    ///         <see cref="PdfIssue.ObjectId"/> when the entry is a reference, and the context key
     ///         <c>entry</c> with the zero-based position of the entry in the <c>/Contents</c> array (0 when
     ///         <c>/Contents</c> is a single value). A content stream that exists but cannot be decoded is not reported
     ///         here: decoding happens when the content is read.
     ///     </para>
     ///     <para>
-    ///         Unlike <see cref="GetContentStreams()"/>, this method does not throw for an entry that cannot be loaded;
+    ///         Unlike <see cref="GetContentStreams"/>, this method does not throw for an entry that cannot be loaded;
     ///         the entry is reported and skipped.
     ///     </para>
     /// </remarks>
-    /// <param name="issues">Receives the issues in entry order; empty when every entry is a stream.</param>
-    /// <returns>The content streams that could be read; empty for a blank page.</returns>
+    /// <returns>
+    ///     The content streams that could be read (empty for a blank page) and the issues in entry order (empty when
+    ///     every entry is a stream).
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfExtractionIssue> issues)
+    public PdfReadResult<IReadOnlyList<PdfStream>, PdfIssue> ReadContentStreams()
     {
-        var found = new List<PdfExtractionIssue>();
+        var found = new List<PdfIssue>();
         var streams = ReadContentParts(found, tolerateLoadFailures: true);
-        issues = found.AsReadOnly();
-        return streams.AsReadOnly();
+        return new PdfReadResult<IReadOnlyList<PdfStream>, PdfIssue>(streams.AsReadOnly(), found.AsReadOnly());
     }
 
     /// <summary>
@@ -550,7 +539,7 @@ public sealed partial class PdfPage
     ///     streams.
     /// </summary>
     /// <param name="problems">
-    ///     The list that receives an <see cref="PdfExtractionIssueKind.InvalidPageContents"/> issue for each entry
+    ///     The list that receives an <see cref="PdfIssueKind.InvalidPageContents"/> issue for each entry
     ///     that is skipped, or <see langword="null"/> to skip non-stream entries silently.
     /// </param>
     /// <param name="tolerateLoadFailures">
@@ -562,11 +551,11 @@ public sealed partial class PdfPage
     /// <exception cref="PdfFormatException">
     ///     Thrown when an entry cannot be loaded and failures are not tolerated.
     /// </exception>
-    internal List<PdfStream> ReadContentParts(List<PdfExtractionIssue>? problems, bool tolerateLoadFailures)
+    internal List<PdfStream> ReadContentParts(List<PdfIssue>? problems, bool tolerateLoadFailures)
     {
         // Resolve /Contents, which may be a stream, an array, or a reference to either
         var streams = new List<PdfStream>();
-        var entry = Dictionary.Get(PdfName.Contents);
+        var entry = Dictionary.Get(PdfNames.Contents);
         PdfObject contents;
         try
         {
@@ -622,7 +611,7 @@ public sealed partial class PdfPage
         PdfObject entry,
         int index,
         List<PdfStream> streams,
-        List<PdfExtractionIssue>? problems,
+        List<PdfIssue>? problems,
         bool tolerateLoadFailures)
     {
         PdfObject value;
@@ -658,16 +647,16 @@ public sealed partial class PdfPage
     /// <param name="entry">The entry as written, or <see langword="null"/>.</param>
     /// <param name="index">The position of the entry.</param>
     /// <param name="reason">What is wrong with it, as a predicate: <c>is not a stream and is skipped</c>.</param>
-    /// <returns>An <see cref="PdfExtractionIssueKind.InvalidPageContents"/> warning.</returns>
-    private PdfExtractionIssue CreateContentsIssue(PdfObject? entry, int index, string reason)
+    /// <returns>An <see cref="PdfIssueKind.InvalidPageContents"/> warning.</returns>
+    private PdfIssue CreateContentsIssue(PdfObject? entry, int index, string reason)
     {
         var id = (entry as PdfReference)?.Id;
         var subject = id is { } value ? $"The /Contents entry {index} (object {value})" : $"The /Contents entry {index}";
-        return new PdfExtractionIssue(PdfExtractionIssueKind.InvalidPageContents, PdfExtractionIssueSeverity.Warning, $"{subject} {reason}.")
+        return new PdfIssue(PdfIssueKind.InvalidPageContents, PdfIssueSeverity.Warning, $"{subject} {reason}.")
         {
             PageIndex = Index,
             ObjectId = id,
-            Context = ExtractionIssueMapper.CreateContext("entry", index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            Context = IssueFactory.CreateContext("entry", index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         };
     }
 
@@ -698,40 +687,18 @@ public sealed partial class PdfPage
     ///         decoded before the damage. Every call decodes afresh and returns a new array.
     ///     </para>
     ///     <para>
-    ///         The joined content is limited to 64 MiB (it was 512 MiB in 0.1.0-beta.2), the default of
-    ///         <see cref="PdfInterpreterOptions.MaxContentBytes"/>; use <see cref="GetContentData(long)"/> to choose
-    ///         another limit. The parts are
-    ///         decoded one at a time, each with only the room the earlier parts left, so a page that names one
-    ///         decompression bomb many times is reported as soon as the limit is reached instead of exhausting
-    ///         memory.
-    ///     </para>
-    /// </remarks>
-    /// <returns>The decoded content; empty for a blank page.</returns>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when a content stream cannot be loaded or its filters or data are malformed, or the joined
-    ///     content would exceed 64 MiB.
-    /// </exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public byte[] GetContentData() => GetContentData(MaxContentBytes);
-
-    /// <summary>
-    ///     Gets the page's decoded content, with a given limit on the joined size.
-    /// </summary>
-    /// <remarks>
-    ///     <para>
-    ///         As <see cref="GetContentData()"/>, which uses a limit of 64 MiB, the default of
-    ///         <see cref="PdfInterpreterOptions.MaxContentBytes"/>. The limit applies to the joined content with its
-    ///         separators and is enforced while decoding: the parts are decoded one at a time, each with only the
-    ///         room the earlier parts left, and a filter stops as soon as its output would exceed that room, so a
-    ///         decompression bomb costs at most about <paramref name="maxBytes"/> of memory however far it would
-    ///         inflate. Exceeding the limit throws <see cref="PdfFormatException"/> and returns no partial content
-    ///         (the interpreter instead skips the stream and reports an
-    ///         <see cref="PdfContentIssueKind.UnreadableContent"/> issue).
+    ///         The limit applies to the joined content with its separators and is enforced while decoding: the parts
+    ///         are decoded one at a time, each with only the room the earlier parts left, and a filter stops as soon
+    ///         as its output would exceed that room, so a decompression bomb costs at most about
+    ///         <paramref name="maxBytes"/> of memory however far it would inflate. Exceeding the limit throws
+    ///         <see cref="PdfFormatException"/> and returns no partial content (the interpreter instead skips the
+    ///         stream and reports an <see cref="PdfContentIssueKind.UnreadableContent"/> issue). The default of 64 MiB
+    ///         is that of <see cref="PdfInterpreterOptions.MaxContentBytes"/>, so one number can budget both.
     ///     </para>
     /// </remarks>
     /// <param name="maxBytes">
-    ///     The largest joined content accepted, separators included; between zero and <see cref="Array.MaxLength"/>.
+    ///     The largest joined content accepted, separators included, between zero and <see cref="Array.MaxLength"/>;
+    ///     null for 64 MiB.
     /// </param>
     /// <returns>The decoded content; empty for a blank page.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -743,11 +710,12 @@ public sealed partial class PdfPage
     ///     content would exceed <paramref name="maxBytes"/>.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public byte[] GetContentData(long maxBytes)
+    public byte[] GetContentData(long? maxBytes = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
-        var parts = DecodeContentParts(maxBytes, (stream, room) => stream.DecodeToArray(_resolver, room), out var length, null);
+        var limit = maxBytes ?? MaxContentBytes;
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, Array.MaxLength);
+        var parts = DecodeContentParts(limit, (stream, room) => stream.DecodeToArray(_resolver, room), out var length, null);
 
         // A single part is an array this call owns (unfiltered data was copied), so it needs no second copy
         if (parts.Count == 1 &&
@@ -771,7 +739,7 @@ public sealed partial class PdfPage
     /// </remarks>
     /// <param name="budget">The budget; its limit also limits the joined size.</param>
     /// <param name="problems">
-    ///     The list that receives an <see cref="PdfExtractionIssueKind.InvalidPageContents"/> issue for each
+    ///     The list that receives an <see cref="PdfIssueKind.InvalidPageContents"/> issue for each
     ///     <c>/Contents</c> entry that is a dangling reference or not a stream (an entry that cannot be loaded still
     ///     throws), or <see langword="null"/> to skip such entries silently.
     /// </param>
@@ -782,7 +750,7 @@ public sealed partial class PdfPage
     ///     exceeds what the budget has left.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    internal ReadOnlyMemory<byte> GetContentData(Filters.FilterPipeline.DecodeBudget budget, List<PdfExtractionIssue>? problems = null)
+    internal ReadOnlyMemory<byte> GetContentData(Filters.FilterPipeline.DecodeBudget budget, List<PdfIssue>? problems = null)
     {
         var parts = DecodeContentParts(Math.Min(budget.Limit, Array.MaxLength), (stream, _) => stream.DecodeCompletely(_resolver, budget), out var length, problems);
         return parts.Count == 1 ? parts[0] : JoinContent(parts, length);
@@ -804,7 +772,7 @@ public sealed partial class PdfPage
         long maxBytes,
         Func<PdfStream, long, ReadOnlyMemory<byte>> decode,
         out long length,
-        List<PdfExtractionIssue>? problems)
+        List<PdfIssue>? problems)
     {
         // Decode the parts one at a time, each limited to the room left after the earlier parts and separators
         var parts = new List<ReadOnlyMemory<byte>>();
@@ -861,7 +829,7 @@ public sealed partial class PdfPage
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The content is <see cref="GetContentData()"/> (all content streams decoded and joined) parsed with
+    ///         The content is <see cref="GetContentData(long?)"/> (all content streams decoded and joined) parsed with
     ///         <see cref="PdfContentParser.Parse(ReadOnlyMemory{byte})"/>, so an operation's index in the list is its
     ///         position in the page's content as a whole, whatever the number of streams. Edit the list and store it
     ///         with <see cref="SetContent(IEnumerable{PdfContentOperation})"/>; nothing changes until then. To pick
@@ -871,47 +839,13 @@ public sealed partial class PdfPage
     ///     </para>
     ///     <para>
     ///         Malformed content does not throw: defects are skipped as <see cref="PdfContentParser"/> describes (use
-    ///         <see cref="GetContentOperations(out IReadOnlyList{PdfContentIssue})"/> to see them). Every call parses
+    ///         <see cref="ReadContentOperations"/> to see them). Every call parses
     ///         afresh and returns a new list.
     ///     </para>
     /// </remarks>
-    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 64 MiB, or the
-    ///     operations exceed the parser's value budget.
-    /// </exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public List<PdfContentOperation> GetContentOperations() => GetContentOperations(out _);
-
-    /// <summary>
-    ///     Parses the page's content into an editable list of content operations and reports the defects found.
-    /// </summary>
-    /// <remarks>
-    ///     See <see cref="GetContentOperations()"/>; the issues tell the caller what the parser skipped or repaired.
-    ///     Their offsets are positions in <see cref="GetContentData()"/>.
-    /// </remarks>
-    /// <param name="issues">Receives the issues found, in order; empty for well-formed content.</param>
-    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 64 MiB, or the
-    ///     operations exceed the parser's value budget.
-    /// </exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public List<PdfContentOperation> GetContentOperations(out IReadOnlyList<PdfContentIssue> issues) =>
-        GetContentOperations(MaxContentBytes, out issues);
-
-    /// <summary>
-    ///     Parses the page's content into an editable list of content operations, with a given limit on the joined
-    ///     content.
-    /// </summary>
-    /// <remarks>
-    ///     As <see cref="GetContentOperations()"/>, with the content limited as by <see cref="GetContentData(long)"/>
-    ///     (the default is 64 MiB).
-    /// </remarks>
     /// <param name="maxBytes">
-    ///     The largest joined content accepted, separators included; between zero and <see cref="Array.MaxLength"/>.
+    ///     The largest joined content accepted, separators included, between zero and <see cref="Array.MaxLength"/>; null
+    ///     for the default of 64 MiB (see <see cref="GetContentData(long?)"/>).
     /// </param>
     /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -923,21 +857,23 @@ public sealed partial class PdfPage
     ///     <paramref name="maxBytes"/>, or the operations exceed the parser's value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public List<PdfContentOperation> GetContentOperations(long maxBytes) => GetContentOperations(maxBytes, out _);
+    public IReadOnlyList<PdfContentOperation> GetContentOperations(long? maxBytes = null) => PdfContentParser.Parse(GetContentData(maxBytes));
 
     /// <summary>
-    ///     Parses the page's content into an editable list of content operations with a given limit on the joined
-    ///     content, and reports the defects found.
+    ///     Reads the page's content into an editable list of content operations, and reports the defects found.
     /// </summary>
     /// <remarks>
-    ///     See <see cref="GetContentOperations(long)"/>; the issues tell the caller what the parser skipped or
-    ///     repaired. Their offsets are positions in <see cref="GetContentData(long)"/> for the same limit.
+    ///     See <see cref="GetContentOperations(long?)"/>; the issues tell the caller what the parser skipped or repaired.
+    ///     Their offsets are positions in <see cref="GetContentData(long?)"/> for the same limit.
     /// </remarks>
     /// <param name="maxBytes">
-    ///     The largest joined content accepted, separators included; between zero and <see cref="Array.MaxLength"/>.
+    ///     The largest joined content accepted, separators included, between zero and <see cref="Array.MaxLength"/>; null
+    ///     for the default of 64 MiB.
     /// </param>
-    /// <param name="issues">Receives the issues found, in order; empty for well-formed content.</param>
-    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
+    /// <returns>
+    ///     A new list holding the operations in content order (empty for a blank page), and the issues found in order
+    ///     (empty for well-formed content).
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when <paramref name="maxBytes"/> is negative or larger than <see cref="Array.MaxLength"/>.
     /// </exception>
@@ -947,8 +883,8 @@ public sealed partial class PdfPage
     ///     <paramref name="maxBytes"/>, or the operations exceed the parser's value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public List<PdfContentOperation> GetContentOperations(long maxBytes, out IReadOnlyList<PdfContentIssue> issues) =>
-        PdfContentParser.Parse(GetContentData(maxBytes), out issues);
+    public PdfReadResult<IReadOnlyList<PdfContentOperation>, PdfContentIssue> ReadContentOperations(long? maxBytes = null) =>
+        PdfContentParser.ParseWithIssues(GetContentData(maxBytes ?? MaxContentBytes));
 
     /// <summary>
     ///     Replaces the page's content with the given content-stream bytes.
@@ -965,7 +901,7 @@ public sealed partial class PdfPage
     public void SetContent(ReadOnlySpan<byte> content)
     {
         var tracker = RequireTracker();
-        Dictionary[PdfName.Contents] = tracker.Add(PdfStream.Create(content));
+        Dictionary[PdfNames.Contents] = tracker.Add(PdfStream.Create(content));
     }
 
     /// <summary>
@@ -978,7 +914,7 @@ public sealed partial class PdfPage
     ///     operations are not checked; they must use only resources that the page's <see cref="Resources"/> define.
     ///     Nothing is changed when an operation cannot be written.
     /// </remarks>
-    /// <param name="operations">The operations in order, typically an edited <see cref="GetContentOperations()"/> list; may be empty.</param>
+    /// <param name="operations">The operations in order, typically an edited <see cref="GetContentOperations(long?)"/> list; may be empty.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="operations"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when an operation is null.</exception>
     /// <exception cref="InvalidOperationException">
@@ -1096,7 +1032,7 @@ public sealed partial class PdfPage
         var tracker = RequireTracker();
         var stream = PdfStream.Create(content);
         var added = tracker.Add(stream);
-        var existing = Dictionary.Get(PdfName.Contents);
+        var existing = Dictionary.Get(PdfNames.Contents);
         switch (existing is null ? null : _resolver.Resolve(existing))
         {
             // A direct array belongs to this page alone and gains the new part in place
@@ -1108,25 +1044,25 @@ public sealed partial class PdfPage
             case PdfArray shared:
                 var copy = new PdfArray(shared);
                 InsertPart(copy, added, atStart);
-                Dictionary[PdfName.Contents] = copy;
+                Dictionary[PdfNames.Contents] = copy;
                 break;
 
             // A direct stream cannot be saved as a part of an array, so it becomes an object of its own
             case PdfStream direct when existing is not PdfReference:
                 var own = tracker.Add(direct);
                 PdfArray ownParts = atStart ? [added, own] : [own, added];
-                Dictionary[PdfName.Contents] = ownParts;
+                Dictionary[PdfNames.Contents] = ownParts;
                 break;
 
             // A referenced stream is kept by reference
             case PdfStream:
                 PdfArray referencedParts = atStart ? [added, existing] : [existing, added];
-                Dictionary[PdfName.Contents] = referencedParts;
+                Dictionary[PdfNames.Contents] = referencedParts;
                 break;
 
             // No content (or content that is not a stream) is replaced by the new part
             default:
-                Dictionary[PdfName.Contents] = added;
+                Dictionary[PdfNames.Contents] = added;
                 break;
         }
 
@@ -1159,12 +1095,12 @@ public sealed partial class PdfPage
     internal PdfDictionary EnsureOwnResources()
     {
         // A direct dictionary of the page is used in place; any other dictionary is copied into the page's entry
-        var entry = Dictionary.Get(PdfName.Resources);
+        var entry = Dictionary.Get(PdfNames.Resources);
         var copied = entry is not PdfDictionary;
         if (entry is not PdfDictionary own)
         {
             own = CopyDictionary(_resolver.Resolve(entry) as PdfDictionary ?? Resources);
-            Dictionary[PdfName.Resources] = own;
+            Dictionary[PdfNames.Resources] = own;
         }
 
         // Make each category subdictionary that may be shared a direct copy of the page
@@ -1184,8 +1120,7 @@ public sealed partial class PdfPage
     ///     Gets the page's annotations: links, notes, highlights, and the other objects of its <c>/Annots</c> array.
     /// </summary>
     /// <remarks>
-    ///     See <see cref="GetAnnotations(out IReadOnlyList{PdfAnnotationIssue})"/>, which also reports the entries that
-    ///     were skipped. The list is typed as the base class <see cref="PdfAnnotation"/>; to read the target of a link,
+    ///     See <see cref="ReadAnnotations"/>, which also reports the entries that were skipped. The list is typed as the base class <see cref="PdfAnnotation"/>; to read the target of a link,
     ///     cast each entry to <see cref="PdfLinkAnnotation"/> with <c>OfType&lt;PdfLinkAnnotation&gt;()</c> or a
     ///     pattern variable (<c>if (annotation is PdfLinkAnnotation link)</c>), since a bare type test such as
     ///     <c>is not PdfLinkAnnotation</c> does not change the variable's type, so <c>Action</c> and
@@ -1193,10 +1128,10 @@ public sealed partial class PdfPage
     /// </remarks>
     /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public IReadOnlyList<PdfAnnotation> GetAnnotations() => GetAnnotations(out _);
+    public IReadOnlyList<PdfAnnotation> GetAnnotations() => PdfAnnotation.ReadPage(this).Value;
 
     /// <summary>
-    ///     Gets the page's annotations and the defects found while reading them.
+    ///     Reads the page's annotations and the defects found while reading them.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -1208,15 +1143,17 @@ public sealed partial class PdfPage
     ///     </para>
     ///     <para>
     ///         Reading never throws for malformed data: an entry that is not a dictionary, has no valid <c>/Rect</c>, or
-    ///         cannot be loaded is skipped and reported in <paramref name="issues"/>, as is an <c>/Annots</c> value that is
-    ///         not an array. Each call reads afresh and returns new lists; reading never changes the document.
+    ///         cannot be loaded is skipped and reported as a <see cref="PdfIssueKind.AnnotationDefect"/> issue, as is an
+    ///         <c>/Annots</c> value that is not an array. Each call reads afresh and returns new lists; reading never
+    ///         changes the document.
     ///     </para>
     /// </remarks>
-    /// <param name="issues">Receives the skipped entries and other defects, in order; empty when there were none.</param>
-    /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
+    /// <returns>
+    ///     The annotations in <c>/Annots</c> order (empty when the page has none), and the skipped entries and other
+    ///     defects in order (empty when there were none).
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public IReadOnlyList<PdfAnnotation> GetAnnotations(out IReadOnlyList<PdfAnnotationIssue> issues) =>
-        PdfAnnotation.ReadPage(this, out issues);
+    public PdfReadResult<IReadOnlyList<PdfAnnotation>, PdfIssue> ReadAnnotations() => PdfAnnotation.ReadPage(this);
 
     /// <summary>
     ///     Returns a short description of the page, for diagnostics.
@@ -1230,7 +1167,7 @@ public sealed partial class PdfPage
     /// <param name="maxBytes">The limit.</param>
     /// <returns>The exception.</returns>
     private static PdfFormatException ContentTooLarge(long maxBytes) =>
-        new($"The page content is larger than the limit of {maxBytes} bytes.") { Code = PdfErrorCodes.LimitExceeded };
+        new($"The page content is larger than the limit of {maxBytes} bytes.") { Code = PdfErrorCodes.LimitDecodedSize };
 
     /// <summary>
     ///     Inserts a content part at the start or the end of a <c>/Contents</c> array.

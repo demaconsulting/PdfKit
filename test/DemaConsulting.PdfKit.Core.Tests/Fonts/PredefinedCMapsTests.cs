@@ -220,7 +220,7 @@ public class PredefinedCMapsTests
         Assert.Equal("あ", horizontal.GetUnicode(0x41));
         Assert.Equal("ぃ", horizontal.GetUnicode(0x42));
         Assert.False(horizontal.IsVertical);
-        Assert.Empty(horizontal.Warnings);
+        Assert.Empty(horizontal.Issues);
 
         // Assert: a code without CID (CID 0) and a CID the map lacks (CID 500) have no text
         Assert.Null(horizontal.GetUnicode(0x61));

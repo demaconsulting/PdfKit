@@ -42,7 +42,7 @@ public class FiltersSubsystemTests
             "ASCII85Decode" => TestEncoders.Ascii85Encode(Content),
             _ => [.. Content.Chunk(128).SelectMany(chunk => new[] { (byte)(chunk.Length - 1) }.Concat(chunk)), 128],
         };
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName(filterName) } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfName(filterName) } };
 
         // Act: decode it through the subsystem
         var result = FilterPipeline.Decode(dictionary, encoded, null);
@@ -72,9 +72,9 @@ public class FiltersSubsystemTests
         var encoded = TestEncoders.Ascii85Encode(TestEncoders.ZlibCompress(TestEncoders.PngPredict(rows, 4, 1, 2)));
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("ASCII85Decode"), new PdfName("FlateDecode")]) },
+            { PdfNames.Filter, new PdfArray([new PdfName("ASCII85Decode"), new PdfName("FlateDecode")]) },
             {
-                PdfName.DecodeParms,
+                PdfNames.DecodeParms,
                 new PdfArray(
                 [
                     PdfNull.Instance,
@@ -109,13 +109,13 @@ public class FiltersSubsystemTests
 
         var pngDictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfName("FlateDecode") },
-            { PdfName.DecodeParms, ImageParameters(15) },
+            { PdfNames.Filter, new PdfName("FlateDecode") },
+            { PdfNames.DecodeParms, ImageParameters(15) },
         };
         var tiffDictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfName("LZWDecode") },
-            { PdfName.DecodeParms, ImageParameters(2) },
+            { PdfNames.Filter, new PdfName("LZWDecode") },
+            { PdfNames.DecodeParms, ImageParameters(2) },
         };
 
         // Act: decode both
@@ -181,7 +181,7 @@ public class FiltersSubsystemTests
     public void FiltersSubsystem_ChainAndBudgetLimits_ManyDecodesBounded()
     {
         // Arrange: a chain of 17 Flate filters, and a stream of one megabyte of zeros compressed
-        var chain = new PdfDictionary { { PdfName.Filter, new PdfArray(Enumerable.Repeat<PdfObject>(new PdfName("FlateDecode"), 17)) } };
+        var chain = new PdfDictionary { { PdfNames.Filter, new PdfArray(Enumerable.Repeat<PdfObject>(new PdfName("FlateDecode"), 17)) } };
         var stream = TestEncoders.ZlibCompress(new byte[1024 * 1024]);
         var budget = new FilterPipeline.DecodeBudget(3 * 1024 * 1024);
 
@@ -213,8 +213,8 @@ public class FiltersSubsystemTests
         var dctParms = new PdfDictionary { { "ColorTransform", new PdfInteger(1) } };
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("Fl"), new PdfName("DCT")]) },
-            { PdfName.DecodeParms, new PdfArray([PdfNull.Instance, dctParms]) },
+            { PdfNames.Filter, new PdfArray([new PdfName("Fl"), new PdfName("DCT")]) },
+            { PdfNames.DecodeParms, new PdfArray([PdfNull.Instance, dctParms]) },
         };
 
         // Act: decode it
@@ -236,9 +236,9 @@ public class FiltersSubsystemTests
         // Arrange: an Identity crypt filter before Flate
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("Crypt"), new PdfName("FlateDecode")]) },
+            { PdfNames.Filter, new PdfArray([new PdfName("Crypt"), new PdfName("FlateDecode")]) },
             {
-                PdfName.DecodeParms,
+                PdfNames.DecodeParms,
                 new PdfArray([new PdfDictionary { { "Name", new PdfName("Identity") } }, PdfNull.Instance])
             },
         };
@@ -269,7 +269,7 @@ public class FiltersSubsystemTests
 
         // Act: remove the crypt filters, rebuild the stream dictionary, and decode the data through it
         var removed = FilterPipeline.TryRemoveCryptFilters(filter, parameters, null, out var newFilter, out var newParameters);
-        var dictionary = new PdfDictionary { { PdfName.Filter, newFilter! }, { PdfName.DecodeParms, newParameters! } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, newFilter! }, { PdfNames.DecodeParms, newParameters! } };
         var result = FilterPipeline.Decode(dictionary, data, null);
 
         // Assert: the crypt filter is gone and the remaining filter decodes the content with its predictor
@@ -300,7 +300,7 @@ public class FiltersSubsystemTests
 
         // Act: remove the crypt filters, rebuild the stream dictionary, and decode the data through it
         var removed = FilterPipeline.TryRemoveCryptFilters(filter, parameters, resolver, out var newFilter, out var newParameters);
-        var dictionary = new PdfDictionary { { PdfName.Filter, newFilter! }, { PdfName.DecodeParms, newParameters! } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, newFilter! }, { PdfNames.DecodeParms, newParameters! } };
         var result = FilterPipeline.Decode(dictionary, data, null);
 
         // Assert: the entries are direct, the crypt filter is gone, and the remaining filter decodes the content
@@ -331,8 +331,8 @@ public class FiltersSubsystemTests
         // Arrange: text that is not hexadecimal, and a predictor value that is not defined
         var badPredictor = new PdfDictionary
         {
-            { PdfName.Filter, new PdfName("FlateDecode") },
-            { PdfName.DecodeParms, new PdfDictionary { { "Predictor", new PdfInteger(7) } } },
+            { PdfNames.Filter, new PdfName("FlateDecode") },
+            { PdfNames.DecodeParms, new PdfDictionary { { "Predictor", new PdfInteger(7) } } },
         };
 
         // Act / Assert: both are malformed input
@@ -348,7 +348,7 @@ public class FiltersSubsystemTests
     /// <param name="filterName">The filter name.</param>
     /// <returns>The dictionary.</returns>
     private static PdfDictionary Dictionary(string filterName) =>
-        new() { { PdfName.Filter, new PdfName(filterName) } };
+        new() { { PdfNames.Filter, new PdfName(filterName) } };
 
     /// <summary>
     ///     Creates predictor parameters for eight rows of ten 8-bit RGB samples.
@@ -378,7 +378,7 @@ public class FiltersSubsystemTests
     {
         // Arrange: the filters and a stream dictionary that names them
         var filters = filterNames.Split(' ').Select(name => new PdfName(name)).ToList();
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfArray(filters) } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfArray(filters) } };
 
         // Act: encode through the subsystem, then decode through the same subsystem
         var encoded = FilterPipeline.Encode(Content, filters);

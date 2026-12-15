@@ -9,6 +9,50 @@ namespace DemaConsulting.PdfKit.Core.Tests.Objects;
 public class PdfNameTests
 {
     /// <summary>
+    ///     Proves that <see cref="PdfName.Of(string)"/> equals a name built from the same text, shares the instance of a
+    ///     name the library uses often, and creates any other name without caching it.
+    /// </summary>
+    [Fact]
+    public void PdfName_Of_KnownAndUnknownText_EqualsConstructedName()
+    {
+        // Arrange / Act: a common name, one the library does not predefine, and the empty name
+        var known = PdfName.Of("Kids");
+        var unknown = PdfName.Of("NotAPredefinedName");
+        var empty = PdfName.Of(string.Empty);
+
+        // Assert: equal by value; the common name is shared; the others are new instances each time
+        Assert.Equal(new PdfName("Kids"), known);
+        Assert.Same(PdfNames.Kids, known);
+        Assert.Equal(new PdfName("NotAPredefinedName"), unknown);
+        Assert.NotSame(unknown, PdfName.Of("NotAPredefinedName"));
+        Assert.Equal(string.Empty, empty.Value);
+        Assert.Throws<ArgumentNullException>(() => PdfName.Of(null!));
+    }
+
+    /// <summary>
+    ///     Proves that every predefined name is found by its text and that the text is the name of its property.
+    /// </summary>
+    [Fact]
+    public void PdfNames_Find_EveryPredefinedName_ReturnsTheSharedInstance()
+    {
+        // Arrange: every predefined name by reflection over the internal class
+        var properties = typeof(PdfNames).GetProperties(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+            .Where(property => property.PropertyType == typeof(PdfName))
+            .ToList();
+
+        // Act / Assert: each is found by its own text, whose spelling is the property name
+        Assert.True(properties.Count >= 51);
+        foreach (var property in properties)
+        {
+            var name = (PdfName)property.GetValue(null)!;
+            Assert.Equal(property.Name, name.Value);
+            Assert.Same(name, PdfNames.Find(name.Value));
+        }
+
+        Assert.Null(PdfNames.Find("NotAPredefinedName"));
+    }
+
+    /// <summary>
     ///     Proves that two separately created names with the same bytes are equal and hash alike.
     /// </summary>
     [Fact]
@@ -39,9 +83,9 @@ public class PdfNameTests
         PdfName? missing = null;
 
         // Act / Assert: the operators compare by value and handle null
-        Assert.True(parsed == PdfName.Type);
-        Assert.False(parsed != PdfName.Type);
-        Assert.True(parsed != PdfName.Pages);
+        Assert.True(parsed == PdfNames.Type);
+        Assert.False(parsed != PdfNames.Type);
+        Assert.True(parsed != PdfNames.Pages);
         Assert.False(parsed == missing);
         Assert.Null(missing);
     }
@@ -165,7 +209,7 @@ public class PdfNameTests
     public void PdfName_ToString_Called_ReturnsSlashPrefixedName()
     {
         // Arrange / Act: format a predefined name
-        var text = PdfName.MediaBox.ToString();
+        var text = PdfNames.MediaBox.ToString();
 
         // Assert: the PDF syntax form is returned
         Assert.Equal("/MediaBox", text);
@@ -180,14 +224,14 @@ public class PdfNameTests
         // Arrange: a sample of predefined names and their expected keys
         (PdfName Name, string Expected)[] cases =
         [
-            (PdfName.Type, "Type"), (PdfName.Pages, "Pages"), (PdfName.Kids, "Kids"),
-            (PdfName.Length, "Length"), (PdfName.Filter, "Filter"), (PdfName.DecodeParms, "DecodeParms"),
-            (PdfName.Root, "Root"), (PdfName.Encrypt, "Encrypt"), (PdfName.XRefStm, "XRefStm"),
-            (PdfName.ID, "ID"), (PdfName.ModDate, "ModDate"), (PdfName.ObjStm, "ObjStm"),
-            (PdfName.A, "A"), (PdfName.Annots, "Annots"), (PdfName.ASCII85Decode, "ASCII85Decode"),
-            (PdfName.ASCIIHexDecode, "ASCIIHexDecode"), (PdfName.B, "B"), (PdfName.D, "D"),
-            (PdfName.Dest, "Dest"), (PdfName.FlateDecode, "FlateDecode"), (PdfName.P, "P"),
-            (PdfName.StructParent, "StructParent"), (PdfName.StructParents, "StructParents"),
+            (PdfNames.Type, "Type"), (PdfNames.Pages, "Pages"), (PdfNames.Kids, "Kids"),
+            (PdfNames.Length, "Length"), (PdfNames.Filter, "Filter"), (PdfNames.DecodeParms, "DecodeParms"),
+            (PdfNames.Root, "Root"), (PdfNames.Encrypt, "Encrypt"), (PdfNames.XRefStm, "XRefStm"),
+            (PdfNames.ID, "ID"), (PdfNames.ModDate, "ModDate"), (PdfNames.ObjStm, "ObjStm"),
+            (PdfNames.A, "A"), (PdfNames.Annots, "Annots"), (PdfNames.ASCII85Decode, "ASCII85Decode"),
+            (PdfNames.ASCIIHexDecode, "ASCIIHexDecode"), (PdfNames.B, "B"), (PdfNames.D, "D"),
+            (PdfNames.Dest, "Dest"), (PdfNames.FlateDecode, "FlateDecode"), (PdfNames.P, "P"),
+            (PdfNames.StructParent, "StructParent"), (PdfNames.StructParents, "StructParents"),
         ];
 
         // Act / Assert: every predefined name has the expected value and equals a freshly built name

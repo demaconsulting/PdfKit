@@ -198,7 +198,7 @@ sections:
                   the alternate components, and a color space with a transform that does not load must still be
                   readable.
                 tests:
-                  - PdfPageImage_TintTransformFunction_SeparationDeviceNAndUnloadable_TypedAndShared
+                  - PdfPageImage_TintTransform_SeparationDeviceNAndUnloadable_TypedAndShared
 
               - id: PdfKitCore-PdfImageExtractor-ToAlternate
                 title: >-
@@ -212,8 +212,8 @@ sections:
                   A decoder maps every sample to the alternate space in one call; a damaged space must be told from a
                   color, and the palette scaling (including Lab) is PDF semantics.
                 tests:
-                  - PdfColorSpaceInfo_TryToAlternate_SeparationAndDeviceN_TintTransform
-                  - PdfColorSpaceInfo_TryToAlternate_IndexedIccBasedAndOthers_LookupCopyOrFalse
+                  - PdfColorSpace_TryToAlternate_SeparationAndDeviceN_TintTransform
+                  - PdfColorSpace_TryToAlternate_IndexedIccBasedAndOthers_LookupCopyOrFalse
 
               - id: PdfKitCore-PdfImageExtractor-VisibleFraction
                 title: >-
@@ -280,7 +280,7 @@ sections:
 
               - id: PdfKitCore-PdfImageExtractor-ColorSpaceModel
                 title: >-
-                  The PdfImageExtractor unit shall give each image a typed color space (PdfPageImage.ColorSpaceInfo)
+                  The PdfImageExtractor unit shall give each image a typed color space (PdfPageImage.ColorSpace)
                   with its family and number of components and, for an indexed space, its base space, highest index, and
                   palette bytes (from a string or a decoded stream); for an ICC based space its /N, alternate space,
                   range, and on request the decoded profile bytes; for a separation or DeviceN space its colorant names,
@@ -293,13 +293,13 @@ sections:
                   describing them once in the library gives every consumer the same answer, and the model hands over
                   bytes and parameters only, so pixels are still never decoded.
                 tests:
-                  - PdfPageImage_ColorSpaceInfo_DeviceSpacesAndPattern_FamilyAndComponents
-                  - PdfPageImage_ColorSpaceInfo_Indexed_BaseHighValueAndLookup
-                  - PdfPageImage_ColorSpaceInfo_IccBased_ComponentsAlternateRangeAndProfile
-                  - PdfPageImage_ColorSpaceInfo_SeparationAndDeviceN_ColorantsAlternateAndTint
-                  - PdfPageImage_ColorSpaceInfo_CieBased_ParametersAndDefaults
-                  - PdfPageImage_ColorSpaceInfo_InlineImages_AbbreviationsAndResourceNames
-                  - PdfPageImage_ColorSpaceInfo_DamagedAndCyclicSpaces_UnknownWithoutThrowing
+                  - PdfPageImage_ColorSpace_DeviceSpacesAndPattern_FamilyAndComponents
+                  - PdfPageImage_ColorSpace_Indexed_BaseHighValueAndLookup
+                  - PdfPageImage_ColorSpace_IccBased_ComponentsAlternateRangeAndProfile
+                  - PdfPageImage_ColorSpace_SeparationAndDeviceN_ColorantsAlternateAndTint
+                  - PdfPageImage_ColorSpace_CieBased_ParametersAndDefaults
+                  - PdfPageImage_ColorSpace_InlineImages_AbbreviationsAndResourceNames
+                  - PdfPageImage_ColorSpace_DamagedAndCyclicSpaces_UnknownWithoutThrowing
 
               - id: PdfKitCore-PdfImageExtractor-MaskModel
                 title: >-
@@ -317,7 +317,7 @@ sections:
                   - PdfPageImage_StencilMaskImageAndColorKeyMask_TypedMasks
                   - PdfPageImage_ColorKeyMask_Unusable_NullWithImageDefect
                   - PdfPageImage_Matte_WrongCardinalityOrType_NullWithImageDefect
-                  - PdfPageImage_ColorSpaceInfo_ConcurrentFirstReads_ShareOneInstance
+                  - PdfPageImage_ColorSpace_ConcurrentFirstReads_ShareOneInstance
                   - PdfPageImage_TypedMembers_ImageDrawnTwice_SharedMasks
 
               - id: PdfKitCore-PdfImageExtractor-DecoderInputs

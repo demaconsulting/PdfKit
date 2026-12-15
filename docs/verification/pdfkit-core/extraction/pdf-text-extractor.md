@@ -4,7 +4,9 @@
 
 The `PdfTextExtractor` unit is verified with unit tests in `Extraction/PdfTextExtractorTests.cs` (and, for the text
 normalization and the private use glyphs, `Extraction/PdfTextNormalizationTests.cs`, which opens a page whose font has a
-ToUnicode map giving the codes A, B, and C a ligature, a private use character, and a decomposed letter). Each test
+ToUnicode map giving the codes A, B, and C a ligature, a private use character, and a decomposed letter). The glyph
+counts (`PdfTextStatistics`) are verified directly, with a page built by the document API, in
+`Extraction/PdfTextStatisticsTests.cs`. Every other test
 opens a hand-written one-page document from the `ExtractionTestFile` helper (written with the independent
 `PdfTestFileBuilder`) whose content states the case directly, with a test font of WinAnsiEncoding, width 500 for every
 code, and descent and ascent of −200 and 800, so every expected position is computed by hand. The extractor runs with
@@ -37,21 +39,25 @@ N/A - standard test environment; all inputs are created in memory.
   marked content is found without walking the open sequences.
 - The extractor works with an interpreter of the caller's and refuses invalid arguments.
 - Damaged content never fails the extraction: the readable text is still extracted and each defect is a typed
-  `PdfExtractionIssue` in `PdfPageText.Issues` with its kind, severity, message, page index, and, where known, the
+  `PdfIssue` in `PdfPageText.Issues` with its kind, severity, message, page index, and, where known, the
   operation location, the font names, and the original issue kind as context.
 - Every truncation is explained by at least one limit issue that names the limit and its configured value: the text
   length limit and the interpreter limits alike. Text that is complete has no issue.
 - The warnings of a font are reported once per font and page, with the resource name and base font name of the font,
   also when a shared interpreter loads the font only on its first page; the interpreter's summary of the font is not
   reported on top of them.
-- Glyphs without Unicode text are counted in `PdfPageText.UnmappedGlyphCount` and flagged on their letters; a glyph
-  whose text an applied `/ActualText` supplies is not counted. Each font with unmapped glyphs has one issue with the
-  count, the location of the first glyph, and the reason, which names the predefined CMap when it is not available.
+- Glyphs without Unicode text are counted in `PdfPageText.Statistics.UnmappedGlyphCount` and flagged on their letters; a
+  glyph whose text an applied `/ActualText` supplies is not counted. Each font with unmapped glyphs has one issue with
+  the count, the location of the first glyph, and the reason, which names the predefined CMap when it is not available.
 - The issue limit (`MaxIssues`, 1,000 by default) bounds the issues kept; the issue that says so is added once, the
   limit issue that explains a stopped run is kept, and the text is not marked truncated by the issue limit.
-- Private use glyphs (U+E000 to U+F8FF and the supplementary planes) are counted in `PdfPageText.PrivateUseCount`,
+- Private use glyphs (U+E000 to U+F8FF and the supplementary planes) are counted in
+  `PdfPageText.Statistics.PrivateUseCount`,
   flagged on their letters, and reported once per font with an information issue that counts against the issue
   budget; a glyph whose text an applied `/ActualText` supplies is not counted.
+- The glyph counts of a page are one immutable `PdfTextStatistics` value (`PdfPageText.Statistics`), never null, that
+  counts nothing for a page with plain visible text, and refuses a negative count or a null reason breakdown when a
+  value is created.
 - By default the text is exactly as the fonts map it. `ExpandLigatures` turns the ligature characters into letters and
   `UnicodeNormalization` applies form C or KC to the plain text only (the letters keep their text, the ligatures are
   expanded first, text that is not valid Unicode is kept, an undefined form is refused); `PdfTextNormalizer` expands
@@ -201,6 +207,18 @@ mapping" and names the CMap and its character collection as not available, with 
 its own; with replacement text not applied, the glyph counts as 1 unmapped and has an `UnmappedGlyphs` issue. This
 scenario is tested by `PdfTextExtractor_Extract_ActualTextCoversUnmapped_NotCounted`.
 
+**PdfTextStatistics_Empty_CountsNothing**: `PdfTextStatistics.Empty` has zero unmapped, private use, and hidden counts
+and an empty reason breakdown that is not null; statistics with the same counts are equal and statistics with another
+count are not. This scenario is tested by `PdfTextStatistics_Empty_CountsNothing`.
+
+**PdfTextStatistics_Init_NegativeCountOrNullReasons_Throws** (error path): a negative unmapped, private use, or hidden
+count throws `ArgumentOutOfRangeException` and a null reason breakdown throws `ArgumentNullException` where the value
+is set. This scenario is tested by `PdfTextStatistics_Init_NegativeCountOrNullReasons_Throws`.
+
+**PdfTextStatistics_PageText_PageWithoutHiddenOrUnmappedGlyphs_IsEmpty**: a page that shows "Hello" in a standard font
+extracts to a page text whose statistics have no unmapped, private use, or hidden glyphs and no reasons. This scenario
+is tested by `PdfTextStatistics_PageText_PageWithoutHiddenOrUnmappedGlyphs_IsEmpty`.
+
 **PdfTextExtractor_Extract_IssueLimit_StopsAddingAndNotTruncated** (boundary): ten unknown operators after one glyph
 extract with an issue limit of 3 as three `ContentOperation` issues followed by one `IssueLimitReached` issue that names
 `MaxIssues` with the value 3, the text "a", and no truncated mark; the default is 1,000. With an issue limit of 0 and a
@@ -263,11 +281,11 @@ page; running the same interpreter again without cancellation shows all the oper
 end-of-content event. This scenario is tested by
 `PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled`.
 
-**PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible**: an issue made from kind, severity, and message
+**PdfIssue_Construct_OptionalContextDefaultsAndExtensible**: an issue made from kind, severity, and message
 has no page index, location, resource name, object identifier, limit name, or count and an empty context; a copy with a
 page index, count, and context entry carries them next to the typed members and leaves the original unchanged; the
 enumeration values are explicit (`Other` is 0, `LimitReached` is 7, `StructureDefect` is 10, and the severities are 0,
-1, and 2). This scenario is tested by `PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible`.
+1, and 2). This scenario is tested by `PdfIssue_Construct_OptionalContextDefaultsAndExtensible`.
 
 **PdfTextExtractor_Constructor_NegativeIssueLimit_Throws** (error path): a negative issue limit is refused by the
 constructor (`ArgumentOutOfRangeException`). This scenario is tested by
@@ -589,10 +607,10 @@ page-space bounds and quadrilaterals of the letters give the same text. This sce
 gap of 5 points, and "Next" on the next line give "Hello World Next" for the whole page, and a region over the end of
 "World" gives "rld". This scenario is tested by `PdfPageText_GetTextIn_GapsAndLineBreaks_InsertSpaces`.
 
-**ExtractionIssueLog_Add_DuplicateMessages_KeptOnceInOrder**,
-**ExtractionIssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept**,
-**ExtractionIssueLog_Snapshot_IsCopy_AndFactoriesCreateKinds** (boundary): a log of embedded file defects keeps a
+**IssueLog_Add_DuplicateMessages_KeptOnceInOrder**,
+**IssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept**,
+**IssueLog_Snapshot_IsCopy_AndFactoriesCreateKinds** (boundary): a log of embedded file defects keeps a
 repeated message once in order and sets its truncated flag only when a limit is reported; 150 distinct defects keep 100,
 then the defect that says more were found, and a limit reported afterwards is still kept; a snapshot taken before a
 later addition is unchanged, and the factories of the three new kinds give warnings of their kinds with the values 20,
-21, and 22. These scenarios are tested by the tests of the same names in `Extraction/ExtractionIssueLogTests.cs`.
+21, and 22. These scenarios are tested by the tests of the same names in `Extraction/IssueLogTests.cs`.

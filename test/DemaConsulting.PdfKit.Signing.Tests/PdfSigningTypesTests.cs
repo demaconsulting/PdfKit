@@ -103,4 +103,33 @@ public class PdfSigningTypesTests
         Assert.Equal("signer failed", withCause.Message);
         Assert.Same(cause, withCause.InnerException);
     }
+
+    /// <summary>
+    ///     Proves that every signature issue kind maps to one defined code and severity of the shared issue model, so
+    ///     that a signature issue is handled like the issues of the other families.
+    /// </summary>
+    [Fact]
+    public void PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity()
+    {
+        // Arrange: one issue of every kind, viewed through the shared interface
+        var issues = Enum.GetValues<PdfSignatureIssueKind>()
+            .Select(kind => (IPdfIssue)new PdfSignatureIssue(kind, "message"))
+            .ToList();
+        var catalog = typeof(PdfErrorCodes).GetFields().Where(field => field.IsLiteral).Select(field => (string)field.GetRawConstantValue()!).ToHashSet();
+
+        // Assert: every code is in the catalog, none is the catch-all, they are all different, and a signature issue
+        // has no page or object
+        Assert.All(issues, issue =>
+        {
+            Assert.Contains(issue.Code, catalog);
+            Assert.StartsWith("signature.", issue.Code, StringComparison.Ordinal);
+            Assert.Null(issue.PageIndex);
+            Assert.Null(issue.ObjectId);
+        });
+        Assert.Equal(issues.Count, issues.Select(issue => issue.Code).Distinct().Count());
+        Assert.Equal(PdfIssueSeverity.Error, new PdfSignatureIssue(PdfSignatureIssueKind.DigestMismatch, "m").Severity);
+        Assert.Equal(PdfIssueSeverity.Warning, new PdfSignatureIssue(PdfSignatureIssueKind.WeakAlgorithm, "m").Severity);
+        Assert.Equal(PdfIssueSeverity.Warning, new PdfSignatureIssue(PdfSignatureIssueKind.UntrustedCertificate, "m").Severity);
+        Assert.Equal(PdfErrorCodes.IssueOther, new PdfSignatureIssue((PdfSignatureIssueKind)999, "m").Code);
+    }
 }

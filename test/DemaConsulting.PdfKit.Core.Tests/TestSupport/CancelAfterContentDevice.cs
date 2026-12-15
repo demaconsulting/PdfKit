@@ -38,7 +38,7 @@ internal sealed class CancelAfterContentDevice(CancellationTokenSource source, i
     public override void BeginContent(in PdfContentScopeEvent e) => ContentBegun++;
 
     /// <inheritdoc />
-    public override void Operation(in PdfOperationEvent e)
+    public override void BeforeOperation(in PdfOperationEvent e)
     {
         OperationCount++;
         if (OperationCount == cancelAfterOperations)

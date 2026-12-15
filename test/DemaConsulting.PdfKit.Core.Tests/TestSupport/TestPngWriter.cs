@@ -275,6 +275,36 @@ internal static class TestPngWriter
     }
 
     /// <summary>
+    ///     Reads the chunks of a PNG file, checking the signature, the length of every chunk, and its CRC-32 with the
+    ///     writer's own implementation.
+    /// </summary>
+    /// <param name="png">The PNG file.</param>
+    /// <returns>The type and data of every chunk up to and including <c>IEND</c>, in file order.</returns>
+    public static List<(string Type, byte[] Data)> ReadChunks(byte[] png)
+    {
+        Assert.Equal(Signature, png[..Signature.Length]);
+        var chunks = new List<(string Type, byte[] Data)>();
+        var offset = Signature.Length;
+        while (offset + 12 <= png.Length)
+        {
+            var length = (png[offset] << 24) | (png[offset + 1] << 16) | (png[offset + 2] << 8) | png[offset + 3];
+            var typeAndData = png[(offset + 4)..(offset + 8 + length)];
+            var crc = ((uint)png[offset + 8 + length] << 24) | ((uint)png[offset + 9 + length] << 16) | ((uint)png[offset + 10 + length] << 8) | png[offset + 11 + length];
+            Assert.Equal(Crc(typeAndData), crc);
+            var type = Encoding.ASCII.GetString(typeAndData, 0, 4);
+            chunks.Add((type, typeAndData[4..]));
+            if (type == "IEND")
+            {
+                break;
+            }
+
+            offset += 12 + length;
+        }
+
+        return chunks;
+    }
+
+    /// <summary>
     ///     Computes the PNG CRC-32 bit by bit, independently of the reader's table.
     /// </summary>
     /// <param name="data">The chunk type and data.</param>

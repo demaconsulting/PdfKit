@@ -14,7 +14,7 @@ rasterized: the unit reads the page's path events, words, and lines only.
 
 Source files: `src/DemaConsulting.PdfKit.Layout/RulingCollector.cs`, `RuledTableDetector.cs`, `LineRow` (in
 `RegionPlans.cs`), `WhitespaceTableDetector.cs`, `ListDetector.cs`, `GeometricRegions.cs`, `RegionAssembly.cs`,
-`RegionPlans.cs`, `PdfGeometricRegionOptions.cs`, `PdfLayoutRegionDetection.cs`, and `PdfLayoutRegionSource.cs`.
+`RegionPlans.cs`, `PdfGeometricRegionOptions.cs`, and `PdfLayoutRegionDetection.cs`.
 
 ### Data Model
 
@@ -54,7 +54,7 @@ indistinguishable from a two-column text or a term and its definition), cells of
 rows are, a text block's paragraphs are not), and an edge shared by three quarters of a column (a column header may
 differ).
 
-**Region model additions** (`PdfLayoutRegion`): `Source` (`PdfLayoutRegionSource`: `Tagged`, `Geometric`) and
+**Region model additions** (`PdfLayoutRegion`): `Source` (`PdfLayoutSource`: `Structure`, `Geometry`) and
 `Confidence` (1.0 for tagged), `StructureElement` nullable (null for geometric regions, rows, cells, and list items),
 `StructurePath` (`geometric/{page}/{n}` for a geometric region, `n` the position among the geometric regions of the page
 in reading order), and `FirstPageIndex`, `LastPageIndex`, `RowCount`, `ColumnCount`, `StructurePath`, and

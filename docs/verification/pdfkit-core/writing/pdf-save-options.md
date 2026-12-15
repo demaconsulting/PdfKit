@@ -26,7 +26,7 @@ tested by `PdfSaveOptions_Defaults_AreFullTableCompressedAndValid`.
 decrypted copy, and an uncompressed incremental save with a tracked value pass. This scenario is tested by
 `PdfSaveOptions_Validate_ValidCombinations_Pass`.
 
-**PdfSaveOptions_Validate_InvalidCombinations_ThrowsArgumentException** (error path): object streams with a table, an
-incremental save with a cross-reference stream or with encryption removal, undefined mode and format values, a null
-tracked collection, and a collection holding null are refused. This scenario is tested by
-`PdfSaveOptions_Validate_InvalidCombinations_ThrowsArgumentException`.
+**PdfSaveOptions_Validate_InvalidCombinations_ThrowsArgumentException** (error path): object streams with a table and an
+incremental save with a cross-reference stream or with encryption removal are refused when the options are used, and
+undefined mode and format values, a null tracked collection, and a collection holding null are refused when they are
+set. This scenario is tested by `PdfSaveOptions_Validate_InvalidCombinations_ThrowsArgumentException`.

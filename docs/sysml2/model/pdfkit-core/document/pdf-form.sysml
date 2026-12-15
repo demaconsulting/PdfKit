@@ -22,7 +22,7 @@ package PdfKitCore_PdfForm {
                 "src/DemaConsulting.PdfKit.Core/Document/PdfFormWidget.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfFormChoiceOption.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldType.cs",
-                "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldFlag.cs"
+                "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldFlags.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/PdfFormTests.cs");
             designFiles = ("docs/design/pdfkit-core/document/pdf-form.md");

@@ -23,8 +23,7 @@ package PdfKitLayout_GeometricRegions {
                 "src/DemaConsulting.PdfKit.Layout/RegionAssembly.cs",
                 "src/DemaConsulting.PdfKit.Layout/RegionPlans.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfGeometricRegionOptions.cs",
-                "src/DemaConsulting.PdfKit.Layout/PdfLayoutRegionDetection.cs",
-                "src/DemaConsulting.PdfKit.Layout/PdfLayoutRegionSource.cs"
+                "src/DemaConsulting.PdfKit.Layout/PdfLayoutRegionDetection.cs"
             );
             testFiles = (
                 "test/DemaConsulting.PdfKit.Layout.Tests/RuledTableDetectorTests.cs",

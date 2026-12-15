@@ -34,8 +34,8 @@ public class ExtractionSubsystemTests
             page, new PdfTextExtractionOptions { ExpandLigatures = true, UnicodeNormalization = PdfUnicodeNormalization.NFC }, TestContext.Current.CancellationToken);
 
         // Assert: both glyph runs count, in one issue for the font; the letters are the same either way
-        Assert.Equal(2, raw.PrivateUseCount);
-        Assert.Equal(2, Assert.Single(raw.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters).Count);
+        Assert.Equal(2, raw.Statistics.PrivateUseCount);
+        Assert.Equal(2, Assert.Single(raw.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters).Count);
         Assert.Equal(raw.Letters.Select(letter => letter.Text), composed.Letters.Select(letter => letter.Text));
 
         // Assert: the text is rewritten as asked
@@ -94,7 +94,7 @@ public class ExtractionSubsystemTests
 
         // Assert: both are selected, and the hidden one still says why it is hidden
         Assert.Equal(["A", "B"], selected.Select(letter => letter.Text));
-        Assert.Equal([PdfHiddenReason.None, PdfHiddenReason.InvisibleRenderMode], selected.Select(letter => letter.HiddenReasons));
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.InvisibleRenderMode], selected.Select(letter => letter.HiddenReasons));
     }
 
     /// <summary>
@@ -122,26 +122,26 @@ public class ExtractionSubsystemTests
         Assert.Equal("AbcdeF", included.Text);
         Assert.Equal(
             [
-                PdfHiddenReason.None,
-                PdfHiddenReason.InvisibleRenderMode,
-                PdfHiddenReason.ClippedOut,
-                PdfHiddenReason.OptionalContentHidden,
-                PdfHiddenReason.OutsideCropBox,
-                PdfHiddenReason.None,
+                PdfHiddenReasons.None,
+                PdfHiddenReasons.InvisibleRenderMode,
+                PdfHiddenReasons.ClippedOut,
+                PdfHiddenReasons.OptionalContentHidden,
+                PdfHiddenReasons.OutsideCropBox,
+                PdfHiddenReasons.None,
             ],
             included.Letters.Select(letter => letter.HiddenReasons).ToArray());
-        Assert.Equal(4, included.HiddenGlyphCount);
-        Assert.Equal(4, included.HiddenGlyphReasonCounts.Count);
+        Assert.Equal(4, included.Statistics.HiddenGlyphCount);
+        Assert.Equal(4, included.Statistics.HiddenGlyphReasonCounts.Count);
         Assert.Empty(included.Issues);
 
         // Assert: marking keeps the text and adds one warning with the count; excluding keeps only the visible text
         Assert.Equal("AbcdeF", marked.Text);
         var issue = Assert.Single(marked.Issues);
-        Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
+        Assert.Equal(PdfIssueKind.HiddenText, issue.Kind);
         Assert.Equal(4, issue.Count);
         Assert.Equal("AF", excluded.Text);
-        Assert.Equal(4, excluded.HiddenGlyphCount);
-        Assert.Equal(PdfExtractionIssueKind.HiddenText, Assert.Single(excluded.Issues).Kind);
+        Assert.Equal(4, excluded.Statistics.HiddenGlyphCount);
+        Assert.Equal(PdfIssueKind.HiddenText, Assert.Single(excluded.Issues).Kind);
     }
 
     /// <summary>
@@ -165,11 +165,11 @@ public class ExtractionSubsystemTests
         // Assert: each image has its own reason
         Assert.Equal(
             [
-                PdfHiddenReason.None,
-                PdfHiddenReason.OptionalContentHidden,
-                PdfHiddenReason.ClippedOut,
-                PdfHiddenReason.OutsideCropBox,
-                PdfHiddenReason.ZeroSize,
+                PdfHiddenReasons.None,
+                PdfHiddenReasons.OptionalContentHidden,
+                PdfHiddenReasons.ClippedOut,
+                PdfHiddenReasons.OutsideCropBox,
+                PdfHiddenReasons.ZeroSize,
             ],
             images.Select(image => image.HiddenReasons).ToArray());
     }
@@ -209,17 +209,17 @@ public class ExtractionSubsystemTests
         Assert.Equal("A w c t s p B", string.Join(' ', included.Text.AsEnumerable()));
         Assert.Equal(
             [
-                PdfHiddenReason.None,
-                PdfHiddenReason.SameColorAsBackground,
-                PdfHiddenReason.Occluded,
-                PdfHiddenReason.BelowMinimumSize,
-                PdfHiddenReason.SoftMasked,
-                PdfHiddenReason.None,
-                PdfHiddenReason.None,
+                PdfHiddenReasons.None,
+                PdfHiddenReasons.SameColorAsBackground,
+                PdfHiddenReasons.Occluded,
+                PdfHiddenReasons.BelowMinimumSize,
+                PdfHiddenReasons.SoftMasked,
+                PdfHiddenReasons.None,
+                PdfHiddenReasons.None,
             ],
             included.Letters.Select(letter => letter.HiddenReasons).ToArray());
         Assert.Equal(0.4, included.Letters[5].VisibleFraction, 6);
-        Assert.Equal(4, included.HiddenGlyphCount);
+        Assert.Equal(4, included.Statistics.HiddenGlyphCount);
         Assert.Empty(included.Issues);
 
         // Assert: marking adds the warning that names the reasons; excluding keeps the visible text only
@@ -228,10 +228,10 @@ public class ExtractionSubsystemTests
             "page 1 contains 4 hidden characters (same color as the background: 1, covered by later content: 1, soft masked: 1, below the minimum size: 1)",
             Assert.Single(marked.Issues).Message);
         Assert.Equal("ApB", excluded.Text);
-        Assert.Equal(4, excluded.HiddenGlyphCount);
+        Assert.Equal(4, excluded.Statistics.HiddenGlyphCount);
 
         // Assert: the image under the later rectangle is occluded
-        Assert.Equal(PdfHiddenReason.Occluded, Assert.Single(images).HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.Occluded, Assert.Single(images).HiddenReasons);
     }
 
     /// <summary>
@@ -258,14 +258,14 @@ public class ExtractionSubsystemTests
         new PdfContentInterpreter(images).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
 
         // Assert: the text pass reports the unmapped glyphs of the font, the unknown operator, and the missing resource
-        Assert.Equal(3, text.UnmappedGlyphCount);
+        Assert.Equal(3, text.Statistics.UnmappedGlyphCount);
         Assert.Equal(
-            [PdfExtractionIssueKind.ContentOperation, PdfExtractionIssueKind.MissingResource, PdfExtractionIssueKind.UnmappedGlyphs],
+            [PdfIssueKind.ContentOperation, PdfIssueKind.MissingResource, PdfIssueKind.UnmappedGlyphs],
             text.Issues.Select(issue => issue.Kind));
 
         // Assert: the image pass describes the same content defects the same way, and has no font issues
         Assert.Equal(
-            text.Issues.Where(issue => issue.Kind != PdfExtractionIssueKind.UnmappedGlyphs).Select(issue => (issue.Kind, issue.Message, issue.PageIndex)),
+            text.Issues.Where(issue => issue.Kind != PdfIssueKind.UnmappedGlyphs).Select(issue => (issue.Kind, issue.Message, issue.PageIndex)),
             images.Issues.Select(issue => (issue.Kind, issue.Message, issue.PageIndex)));
         Assert.Empty(images.GetResult());
     }
@@ -347,6 +347,38 @@ public class ExtractionSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the images of a built, saved, and reopened page are exported as files when their compressed data
+    ///     needs no decoding and are refused with their reason otherwise.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_ImageExport_BuiltImages_FilesOrReasons()
+    {
+        // Arrange: a PNG, a JPEG, a pixel image (Flate without predictor), and a pixel image with an alpha channel
+        var png = TestPngWriter.Write(5, 4, 0, 8, TestPngWriter.CreatePattern(5, 4, 1, 8));
+        var jpeg = TestJpegBuilder.Create(4, 4, 3);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .DrawImage(PdfImage.FromPng(png), 10, 10, 50, 40)
+            .DrawImage(PdfImage.FromJpeg(jpeg), 100, 10, 40, 40)
+            .DrawImage(PdfImage.FromPixels([1, 2, 3], 1, 1, PdfPixelFormat.Rgb24), 200, 10, 40, 40)
+            .DrawImage(PdfImage.FromPixels([255, 0, 0, 255, 0, 0, 255, 128], 2, 1, PdfPixelFormat.Rgba32), 300, 10, 40, 40)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Act
+        var results = images.Select(image => (Ok: image.TryExportFile(out var file, out var reason), File: file, Reason: reason)).ToArray();
+
+        // Assert: the PNG and the JPEG with the original data inside; the others with the reason a decoder is needed
+        Assert.True(results[0].Ok);
+        Assert.Equal(TestPngWriter.ReadImageData(png), TestPngWriter.ReadImageData(results[0].File!.Data.ToArray()));
+        Assert.True(results[1].Ok);
+        Assert.Equal(jpeg, results[1].File!.Data.ToArray());
+        Assert.Equal((false, PdfErrorCodes.ExportNeedsDecode), (results[2].Ok, results[2].Reason));
+        Assert.Equal((false, PdfErrorCodes.ExportSoftMask), (results[3].Ok, results[3].Reason));
+    }
+
+    /// <summary>
     ///     Proves that a shaped glyph run whose glyphs do not map back to its text extracts as the run's text once,
     ///     while each glyph keeps its own letter, position, and the run's replacement text.
     /// </summary>
@@ -361,7 +393,7 @@ public class ExtractionSubsystemTests
             Shaped,
             [0, 2, 2],
             [550, 600, 0],
-            [default, default, new PdfGlyphOffset(-450, 80)]);
+            [default, default, new PdfPoint(-450, 80)]);
         using var built = PdfDocument.Create();
         built.AddPage(PdfPageSize.A4).BeginContent()
             .BeginText().SetFont(font, 12).MoveText(72, 700).ShowGlyphs(run).EndText().Finish();
@@ -602,7 +634,7 @@ public class ExtractionSubsystemTests
 
         // Act: list the images through the extractor and read its issues
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var images = extractor.GetResult();
 
         // Assert: the CMYK image's parameters as stored
@@ -613,7 +645,7 @@ public class ExtractionSubsystemTests
         Assert.Null(images[1].DecodeArray);
         Assert.Equal(3, images[1].ComponentCount);
         var issue = Assert.Single(extractor.Issues);
-        Assert.Equal((PdfExtractionIssueKind.ImageDefect, 0), (issue.Kind, issue.PageIndex));
+        Assert.Equal((PdfIssueKind.ImageDefect, 0), (issue.Kind, issue.PageIndex));
     }
 
     /// <summary>
@@ -639,7 +671,7 @@ public class ExtractionSubsystemTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: the indexed palette over the ICC based space the page's resources name
-        var indexed = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpaceInfo);
+        var indexed = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpace);
         Assert.Equal(1, indexed.HighValue);
         Assert.Equal(new byte[] { 0, 0, 0, 255, 255, 255 }, indexed.Lookup.ToArray());
         Assert.Equal(3, Assert.IsType<PdfIccBasedColorSpace>(indexed.Base).N);
@@ -671,18 +703,18 @@ public class ExtractionSubsystemTests
 
         // Act: list the images and convert one sample of each
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
-        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpaceInfo);
-        var cmyk = new double[images[0].ColorSpaceInfo!.AlternateComponentCount!.Value];
+        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpace);
+        var cmyk = new double[images[0].ColorSpace!.AlternateComponentCount!.Value];
         var rgb = new double[3];
         var icc = new double[3];
 
         // Assert: the typed function and the converted samples
-        Assert.Equal(2, separation.TintTransformFunction!.FunctionType);
-        Assert.True(images[0].ColorSpaceInfo!.TryToAlternate([0.5], cmyk));
+        Assert.Equal(2, separation.TintTransform!.FunctionType);
+        Assert.True(images[0].ColorSpace!.TryToAlternate([0.5], cmyk));
         Assert.Equal([0.0, 0.5, 0.25, 0.0], cmyk);
-        Assert.True(images[1].ColorSpaceInfo!.TryToAlternate([1.0], rgb));
+        Assert.True(images[1].ColorSpace!.TryToAlternate([1.0], rgb));
         Assert.Equal([0.0, 0.0, 1.0], rgb);
-        Assert.True(images[2].ColorSpaceInfo!.TryToAlternate([0.1, 0.2, 0.3], icc));
+        Assert.True(images[2].ColorSpace!.TryToAlternate([0.1, 0.2, 0.3], icc));
         Assert.Equal([0.1, 0.2, 0.3], icc);
     }
 }

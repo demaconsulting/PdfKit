@@ -92,12 +92,19 @@ is tested by `PdfFunction_Load_CyclicAndTooDeepStitching_NullWithoutRecursionFai
 scenario is tested by `PdfFunction_Load_MoreFunctionsThanTheLimit_Null`.
 
 **PdfFunction_Load_NotAFunction_NullAndArgumentsChecked** (error path): objects that are not functions, unknown types,
-and malformed type 2 entries give null, a stream-borne type 2 and type 4 function load, and null arguments are rejected.
-This scenario is tested by `PdfFunction_Load_NotAFunction_NullAndArgumentsChecked`.
+and malformed type 2 entries are not loaded (`TryLoad` returns false), a stream-borne type 2 and type 4 function load,
+and null arguments are rejected. This scenario is tested by `PdfFunction_Load_NotAFunction_NullAndArgumentsChecked`.
+
+**PdfFunction_Load_Damage_ThrowsPdfExceptionWithCodeOfTheFailure** (error path): `Load` throws a `PdfFormatException`
+with `format.malformed` for a function without `/Domain` and for a missing object, a `PdfUnsupportedFeatureException`
+with `feature.unsupported` for an unknown function type, and a `PdfFormatException` with `limit.exceeded` for a program
+nested beyond the limit; `LoadAll` throws for an empty array (`format.malformed`) and for an array with an unsupported
+function; `TryLoad` and `TryLoadAll` return false with `Unsupported` and `Malformed` and never throw. This scenario is
+tested by `PdfFunction_Load_Damage_ThrowsPdfExceptionWithCodeOfTheFailure`.
 
 **PdfFunction_LoadAll_SingleAndArray_ListInOrder**: an array of three functions loads in order, a single function as a
-list of one, and an array with a missing function, an empty array, and 33 functions are not loaded. This scenario is
-tested by `PdfFunction_LoadAll_SingleAndArray_ListInOrder`.
+list of one, and an array with a missing function, an empty array, and 33 functions are not loaded (`TryLoadAll` returns
+false). This scenario is tested by `PdfFunction_LoadAll_SingleAndArray_ListInOrder`.
 
 **PdfFunction_Breakpoints_StitchingNestedAndOthers_MappedSortedAndDistinct**: a stitching function of three pieces, each
 a stitching function with one bound (one piece encoded backwards, one whose mapped bound falls outside its subdomain),

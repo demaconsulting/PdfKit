@@ -8,8 +8,9 @@ The `PdfNamedDestinationBuilder` unit registers named destinations in a document
 stand for a page with a view, which outline items, links, and actions lead to by name. It writes them into the catalog's
 `/Names /Dests` name tree when the document is saved, merging them with the names the document already has, so that the
 destination reader (`PdfDestination`) finds them again. It also owns the link method that makes a link annotation lead
-to a name (`PdfPage.AddNamedDestinationLink`), which sits in the `PdfPage` unit. Named destinations give TOC entries and
-cross-references targets that survive page insertion and are readable by name. New in PdfKit, and additive.
+to a name (`PdfPage.AddLinkAnnotation` with `PdfDestinationTarget.Named`), which sits in the `PdfPage` unit. Named
+destinations give TOC entries and cross-references targets that survive page insertion and are readable by name. New in
+PdfKit, and additive.
 
 Source file (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfNamedDestinationBuilder.cs`. The property
 `PdfDocument.NamedDestinationBuilder` and the lookup hook belong to the `PdfDocument` unit
@@ -47,9 +48,9 @@ reusing the objects of earlier writes, and the existing names and the catalog's 
 pending state is cleared only after the merge succeeded, so a failed merge leaves the registered names pending and the
 next call retries it. `Set` checks the document first, so a disposed document is refused as `Add` refuses it.
 
-**AddNamedDestinationLink(rectangle, name, contents, quadPoints)** (`PdfPage`): checks the name, then adds the link
-annotation of the other link methods with the action `<< /S /GoTo /D (name) >>`; it does not require the name to be
-registered. It has its own name because `AddLinkAnnotation(PdfRectangle, string, …)` already takes a string, the URI.
+**AddLinkAnnotation(rectangle, PdfDestinationTarget.Named(name), contents, quadPoints)** (`PdfPage`): `Named` checks the
+name, then the link annotation is added with the action `<< /S /GoTo /D (name) >>`; the name does not have to be
+registered.
 
 **Lookup hook**: `PdfDocument.FindNamedDestination` calls `Complete()` first, so a link, an outline item, or an action
 read from the same document sees the names registered so far without a save.

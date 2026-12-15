@@ -40,17 +40,19 @@ identity, the page's default user space (y up, crop box and rotation not applied
 
 **PdfContentInterpreter**: the public interpreter.
 
-- *Type*: Public sealed partial class with a public constructor taking a device and optional options.
+- *Type*: Public sealed partial class with a public constructor taking a device, optional options, and an optional
+  shared `PdfInterpreterCache`.
 - *Role*: Provider, consumed by applications and by the devices of the Extraction subsystem.
-- *Contract*: `Run(PdfPage)`, `Run(PdfPage, PdfMatrix)`, `RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)`,
-  `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix)`, and `Options`; each run
-  method has an overload that takes a trailing `CancellationToken` (the ones above run with
-  `CancellationToken.None`). Issues the interpreter creates carry context for consumers: a limit issue names its limit
-  (`PdfContentIssue.LimitName` and `LimitValue`), and a font issue carries the font and its resource name
-  (`Font`, `FontResourceName`). `PdfInterpreterOptions.OptionalContent` (a `PdfOptionalContentContext`, the default
-  context when null) and `SkipHiddenOptionalContent` (false by default, which keeps the events of `0.1.0-beta.1`)
-  control the evaluation of `/OC`; events, marked-content nodes, and scopes carry `IsOptionalContentHidden`, glyph and
-  image events `IsClippedOut`, and `PdfGraphicsState` the `ClipBounds` and `IsClipEmpty` of the clip.
+- *Contract*: `Run(PdfPage, PdfMatrix? = null, CancellationToken = default)`,
+  `RunForm(PdfStream, IPdfObjectResolver, PdfMatrix? = null, CancellationToken = default)`,
+  `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix? = null, CancellationToken = default)`,
+  and `Options`; a null transformation is the identity. Issues the interpreter creates carry context for consumers: a
+  limit issue names its limit (`PdfContentIssue.LimitName` and `LimitValue`), and a font issue carries the font and its
+  resource name (`Font`, `FontResourceName`). `PdfInterpreterOptions.OptionalContent` (a `PdfOptionalContentContext`,
+  the default context when null) and `SkipHiddenOptionalContent` (false by default, which keeps the events of
+  `0.1.0-beta.1`) control the evaluation of `/OC`; events, marked-content nodes, and scopes carry
+  `IsOptionalContentHidden`, glyph and image events `IsClippedOut`, and `PdfGraphicsState` the `ClipBounds` and
+  `IsClipEmpty` of the clip.
 - *Constraints*: Not thread-safe; one run at a time (a run started from a device on the same instance throws
   `InvalidOperationException`; a device that needs a nested run creates a second interpreter that shares a
   `PdfInterpreterCache`). Throws only for null or invalid arguments, a disposed document (`ObjectDisposedException`),
@@ -59,6 +61,23 @@ identity, the page's default user space (y up, crop box and rotation not applied
   included, is reported as issues. A token is thread-safe, the interpreter is not. Decoded fonts and the font streams
   they read are cached per interpreter, or per `PdfInterpreterCache` when interpreters share one, so one interpreter (or
   one cache) should run the pages of one document.
+
+**PdfInterpreterBudget** and **PdfRunStatistics**: the render-wide budget and the per-run consumption.
+
+- *Type*: `PdfInterpreterBudget` is a public sealed class created from a `PdfInterpreterOptions` (its limits are the
+  totals) or from explicit totals (each defaults to unlimited); `PdfRunStatistics` is a public readonly record struct of
+  eight `long` counts (content bytes, content values, font bytes, operations, glyphs, images, shadings, path segments).
+- *Role*: Provider. `PdfInterpreterOptions.SharedBudget` (null by default) names the budget every interpreter of a
+  render draws on; `PdfContentInterpreter.Statistics` reports what the latest run charged; the budget reports `Limits`,
+  `Consumed`, and `Remaining` as `PdfRunStatistics`.
+- *Contract*: Every interpreter configured with a budget charges it for everything it charges its own run limits for.
+  The effective limit is the smaller of the run limit and what is left of the budget, so the run limits still apply. A
+  spent budget behaves as a spent run limit (the same issue kinds, codes, and `LimitName`), with the budget's total as
+  `LimitValue`.
+- *Constraints*: Thread-safe: each counter is a `long` that is reserved with a compare-and-swap loop, never below zero,
+  so interpreters on several threads never consume more than the totals; work that is refused is not charged. The three
+  reads are consistent per counter, not across counters while runs are in progress. A font is charged once, to the run
+  that loads it into a `PdfInterpreterCache`, so interpreters that share a budget must share the cache for that to hold.
 
 **PdfInterpreterCache**: the public cache of decoded fonts that interpreters share.
 
@@ -81,8 +100,8 @@ forms start with the transparency of the invoking content reset (added after 0.1
 
 - *Type*: Public abstract class with virtual methods that do nothing by default.
 - *Role*: Consumer interface implemented by applications: `BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`,
-  `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `Operation`,
-  `SaveState`, and `RestoreState`, each taking its event by `in` reference, and `ReportIssue` taking a
+  `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `BeforeOperation`,
+  `AfterOperation`, `SaveState`, and `RestoreState`, each taking its event by `in` reference, and `ReportIssue` taking a
   `PdfContentIssue` whose `Location` is set.
 - *Constraints*: Called on the running thread in content order; an exception from a device method ends the run.
 
@@ -117,10 +136,10 @@ operations, and reports `EndContent`. The page's content is decoded and parsed a
 (so a page-level operation index is an index into that list), but charged to the run's content limits; content that
 cannot be decoded or parsed runs as empty content with an `UnreadableContent` issue.
 
-**Execution.** One `ExecutionFrame` per running content stream holds what is not graphics state: its scope,
-operations, resources, resolver, path builder, text positioner, text object flag, pending clip, glyph boxes for text
-clips, marked-content stack and its base, compatibility depth, and the counters of saves and sequences beyond the
-limits. For each operation the interpreter counts it against `MaxOperations`, reports it to `Operation`, looks it up in
+**Execution.** One `ExecutionFrame` per running content stream holds what is not graphics state: its scope, operations,
+resources, resolver, path builder, text positioner, text object flag, pending clip, glyph boxes for text clips,
+marked-content stack and its base, compatibility depth, and the counters of saves and sequences beyond the limits. For
+each operation the interpreter counts it against `MaxOperations`, reports it to `BeforeOperation`, looks it up in
 `OperatorTable`, applies the operand rules (extra leading operands ignored, missing or mistyped ones skip the
 operation), and dispatches by operator family to the partial file of that family. Unknown operators are passed through
 and reported outside `BX`/`EX`.
@@ -137,10 +156,10 @@ tells what it did. `Depth` is the size of the stored stack after the event (shar
 includes the invoking content's saved states); `State` is the state in effect after the event (for a restore that popped
 a state, the restored one; for a frame-end restore, the saved state popped, which the interpreter also makes the current
 state, so after the unwinding of a run's root content the state of its `EndContent` is the state before the first
-unbalanced `q`; otherwise the unchanged state). The mirroring rule for a device: push when a save is `Stored`, pop when
-a restore is `Applied`, ignore the rest.
+unbalanced `q`; otherwise the unchanged state). The mirroring rule for a device: push when a save is `IsStored`, pop
+when a restore is `IsApplied`, ignore the rest.
 
-| Case | Event | `Stored` | `Applied` | `Depth` |
+| Case | Event | `IsStored` | `IsApplied` | `Depth` |
 | --- | --- | --- | --- | --- |
 | `q` within `MaxStateDepth` | `SaveState` | true | false | grows by 1 |
 | `q` beyond `MaxStateDepth` (counted in `Frame.ExcessSaves`) | `SaveState` | false | false | unchanged |
@@ -164,7 +183,8 @@ decoded and read once per cache. The cache is the interpreter's own unless the i
 `PdfInterpreterCache`. The budget of the run (`MaxFontBytes`, kept by the interpreter, not by the cache) is set on the
 cache's stream cache only while this interpreter loads a font, and the previous budget is restored afterwards, so a
 second interpreter that runs from a device callback with the same cache has its own budget and cannot reset the budget
-of the run it was started from; the font streams first decoded in a run are charged to it. A font loaded without a
+of the run it was started from; the font streams first decoded in a run are charged to it, and to the shared
+`PdfInterpreterBudget` when the options name one. A font loaded without a
 stream the budget refused is reported once (`FontError`, naming `MaxFontBytes`) and removed from the font cache when the
 next run of any interpreter that uses the cache begins, so it loads again with that run's budget. A missing font is
 replaced by `PdfDocumentFont.Fallback`.
@@ -217,10 +237,10 @@ on the state, the glyphs a text clip collects, and the text advance are always d
 Approximations: marked content nested deeper than `MaxStateDepth` is not tracked, so its optional content is not
 evaluated; the optional content of annotation appearance streams is not run by the interpreter.
 
-**Soft masks and transparency groups.** A soft mask set by `gs` is a `PdfSoftMask` (`PdfGraphicsState.SoftMaskInfo`)
+**Soft masks and transparency groups.** A soft mask set by `gs` is a `PdfSoftMask` (`PdfGraphicsState.SoftMask`)
 with the CTM of the `gs` operator, because the mask is evaluated in the coordinate system current when it was set and
-later `cm` operators change `PdfGraphicsState.Transform`; the raw `SoftMask` dictionary stays as it was in
-`0.1.0-beta.1`. A form whose `/Group` has the subtype `/Transparency` starts with fill and stroke alpha 1, blend mode
+later `cm` operators change `PdfGraphicsState.Transform`; the raw dictionary is `PdfGraphicsState.RawSoftMask`.
+A form whose `/Group` has the subtype `/Transparency` starts with fill and stroke alpha 1, blend mode
 `/Normal`, and no soft mask (ISO 32000-2 §11.6.6), because a renderer composites the group as a whole with the
 invoking values; the scope event of every nested content run carries the invoking state, and the scope the group's
 flags and color space. `PdfInterpreterOptions.ResetGroupTransparency` turns the reset off.

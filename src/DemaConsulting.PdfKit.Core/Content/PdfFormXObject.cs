@@ -123,8 +123,8 @@ public sealed class PdfFormXObject
         // The form dictionary: the identity matrix and an absent group are left out, as readers assume them
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = XObjectType,
-            [PdfName.Subtype] = FormSubtype,
+            [PdfNames.Type] = XObjectType,
+            [PdfNames.Subtype] = FormSubtype,
             [new PdfName("BBox")] = BoundingBox.ToPdfArray(),
         };
         if (Matrix != PdfMatrix.Identity)
@@ -136,7 +136,7 @@ public sealed class PdfFormXObject
             ]);
         }
 
-        dictionary[PdfName.Resources] = resources;
+        dictionary[PdfNames.Resources] = resources;
         if (Group is not null)
         {
             dictionary[new PdfName("Group")] = Group.ToDictionary();

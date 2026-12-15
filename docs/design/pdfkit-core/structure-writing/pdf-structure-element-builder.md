@@ -42,11 +42,13 @@ type through the builder, as the next kid of this element.
 
 **SetAttribute(owner, key, value)**: sets an attribute for an attribute owner. One attribute dictionary (`/O` names the
 owner) is kept per owner; the element's `/A` is that dictionary, or an array of them when several owners are used. A
-value that is set again replaces the old one. The typed methods call it with the standard owners: **SetBoundingBox**
-(`/BBox`) and **SetPlacement** (`/Placement`) for `Layout`, **SetTableScope** (`/Scope`), **SetCellSpan** (`/RowSpan`
-and `/ColSpan`, a span of 1 not written and an earlier value removed, with an owner dictionary left empty),
-**SetTableHeaders** (`/Headers`, the identifiers of header cells), and **SetTableSummary** (`/Summary`) for `Table`, and
-**SetListNumbering** (`/ListNumbering`) for `List`.
+value that is set again replaces the old one. The typed members call it with the standard owners: the properties
+**BoundingBox** (`/BBox`) and **Placement** (`/Placement`) for `Layout`, **TableScope** (`/Scope`) and **TableSummary**
+(`/Summary`) for `Table`, and **ListNumbering** (`/ListNumbering`) for `List` (each reads back the value last set;
+`null` removes the attribute and an owner dictionary left empty; an undefined enumeration value throws
+`ArgumentOutOfRangeException`), and the methods **SetCellSpan** (`/RowSpan` and `/ColSpan`, a span of 1 not written and
+an earlier value removed) and **SetTableHeaders** (`/Headers`, the identifiers of header cells) for `Table`; the
+multi-argument changes stay methods.
 
 **AddAnnotation(page, annotation)**: adds an annotation of a page, given as a reference or as a `PdfAnnotation` read
 from the page, by way of the builder: the element gets an object reference kid (`/OBJR` with `/Pg` and `/Obj`) and the

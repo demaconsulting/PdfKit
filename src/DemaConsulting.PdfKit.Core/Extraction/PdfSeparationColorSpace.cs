@@ -9,10 +9,10 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="PdfColorSpaceInfo.Family"/> tells the two apart: <see cref="PdfColorSpaceFamily.Separation"/> has
+///         <see cref="PdfColorSpace.Family"/> tells the two apart: <see cref="PdfColorSpaceFamily.Separation"/> has
 ///         one colorant, <see cref="PdfColorSpaceFamily.DeviceN"/> one or more. The tint transform is available as
-///         the function object as it is stored (<see cref="TintTransform"/>) and as a typed function that can be
-///         evaluated (<see cref="TintTransformFunction"/>); <see cref="PdfColorSpaceInfo.TryToAlternate"/> applies it to
+///         the function object as it is stored (<see cref="RawTintTransform"/>) and as a typed function that can be
+///         evaluated (<see cref="TintTransform"/>); <see cref="PdfColorSpace.TryToAlternate"/> applies it to
 ///         one sample.
 ///     </para>
 ///     <para>
@@ -20,7 +20,7 @@ namespace DemaConsulting.PdfKit;
 ///         the document, so a first use needs the document to be open if the function has references.
 ///     </para>
 /// </remarks>
-public sealed class PdfSeparationColorSpace : PdfColorSpaceInfo
+public sealed class PdfSeparationColorSpace : PdfColorSpace
 {
     /// <summary>
     ///     Guards <see cref="_tintTransformFunction"/> and <see cref="_isTintTransformFunctionLoaded"/>.
@@ -55,14 +55,14 @@ public sealed class PdfSeparationColorSpace : PdfColorSpaceInfo
         PdfColorSpaceFamily family,
         PdfObject definition,
         IReadOnlyList<PdfName> colorants,
-        PdfColorSpaceInfo alternate,
+        PdfColorSpace alternate,
         PdfObject tintTransform,
         IPdfObjectResolver resolver)
         : base(family, colorants.Count, definition)
     {
         Colorants = colorants;
         Alternate = alternate;
-        TintTransform = tintTransform;
+        RawTintTransform = tintTransform;
         _resolver = resolver;
     }
 
@@ -75,39 +75,39 @@ public sealed class PdfSeparationColorSpace : PdfColorSpaceInfo
     /// <summary>
     ///     Gets the alternate color space the tint transform converts to.
     /// </summary>
-    public PdfColorSpaceInfo Alternate { get; }
+    public PdfColorSpace Alternate { get; }
 
     /// <summary>
     ///     Gets the tint transform: the function object (a function dictionary, or a stream for a sampled or
     ///     PostScript calculator function) with its top-level reference resolved; it maps the colorant tints to the
-    ///     components of <see cref="Alternate"/>. See <see cref="TintTransformFunction"/> for the same function as a
+    ///     components of <see cref="Alternate"/>. See <see cref="TintTransform"/> for the same function as a
     ///     typed, evaluable model.
     /// </summary>
-    public PdfObject TintTransform { get; }
+    public PdfObject RawTintTransform { get; }
 
     /// <summary>
     ///     Gets the tint transform as a typed function that can be evaluated, or null when it cannot be loaded.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The function is loaded from <see cref="TintTransform"/> by <see cref="PdfFunction.Load"/> the first time
+    ///         The function is loaded from <see cref="RawTintTransform"/> by <see cref="PdfFunction.Load"/> the first time
     ///         the property is read, and kept: every read returns the same instance, and concurrent first reads load it
     ///         once. Null when the transform is not a supported function or is damaged or beyond a limit (see
     ///         <see cref="PdfFunction"/>); it does not throw for damage. Its input count should be the number of
-    ///         colorants (<see cref="PdfColorSpaceInfo.ComponentCount"/>) and its output count the number of
+    ///         colorants (<see cref="PdfColorSpace.ComponentCount"/>) and its output count the number of
     ///         components of <see cref="Alternate"/>; the property does not check that, but
-    ///         <see cref="PdfColorSpaceInfo.TryToAlternate"/> does.
+    ///         <see cref="PdfColorSpace.TryToAlternate"/> does.
     ///     </para>
     ///     <para>
     ///         Evaluating it at a tint gives the components of the alternate space, for example
-    ///         <c>TintTransformFunction.Evaluate([0.75], alternate)</c> for a 75 % tint.
+    ///         <c>TintTransform.Evaluate([0.75], alternate)</c> for a 75 % tint.
     ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">
     ///     Thrown on the first read when the document has been disposed and the function has references that must be
     ///     resolved; the next read then tries again.
     /// </exception>
-    public PdfFunction? TintTransformFunction
+    public PdfFunction? TintTransform
     {
         get
         {
@@ -115,7 +115,7 @@ public sealed class PdfSeparationColorSpace : PdfColorSpaceInfo
             {
                 if (!_isTintTransformFunctionLoaded)
                 {
-                    _tintTransformFunction = PdfFunction.Load(_resolver, TintTransform);
+                    _tintTransformFunction = PdfFunction.TryLoad(_resolver, RawTintTransform, out var function, out _) ? function : null;
                     _isTintTransformFunctionLoaded = true;
                 }
 
@@ -132,7 +132,7 @@ public sealed class PdfSeparationColorSpace : PdfColorSpaceInfo
     {
         // The function must exist and fit the color space: one input for each colorant, one output for each component
         // of the alternate space, and room in both spans
-        var function = TintTransformFunction;
+        var function = TintTransform;
         return function is not null &&
             function.InputCount == Colorants.Count &&
             function.OutputCount == Alternate.ComponentCount &&

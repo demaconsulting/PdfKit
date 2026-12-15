@@ -21,7 +21,7 @@ public class SignatureFieldBuilderTests
     {
         // Arrange: a two-page document without a form, and a signature value
         using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument(pages: 2));
-        var value = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("Sig") });
+        var value = document.AddObject(new PdfDictionary { [SignatureNames.Type] = new PdfName("Sig") });
         var appearance = document.AddObject(new PdfDictionary());
         var target = SignatureFieldBuilder.Resolve(document, [], null, "Signature", 1, new PdfRectangle(10, 20, 110, 70));
 
@@ -38,11 +38,11 @@ public class SignatureFieldBuilderTests
         Assert.True(field.IsSignature);
         Assert.Equal(value.Id, field.ValueId);
         Assert.Equal(132, widget.Get<PdfInteger>("F")!.Value);
-        Assert.Equal(new PdfName("Widget"), widget[PdfName.Subtype]);
-        Assert.Equal(saved.Pages[1].ObjectId, ((PdfReference)widget[PdfName.P]).Id);
+        Assert.Equal(new PdfName("Widget"), widget[SignatureNames.Subtype]);
+        Assert.Equal(saved.Pages[1].ObjectId, ((PdfReference)widget[SignatureNames.P]).Id);
         Assert.Equal([10.0, 20.0, 110.0, 70.0], widget.Get<PdfArray>("Rect")!.Select(item => ((PdfNumber)item).ToDouble()));
-        Assert.Equal(appearance.Id, ((PdfReference)widget.Get<PdfDictionary>("AP")![PdfName.N]).Id);
-        Assert.Equal(field.FieldId, ((PdfReference)Assert.Single(saved.Pages[1].Dictionary.Get<PdfArray>(PdfName.Annots, saved)!)).Id);
+        Assert.Equal(appearance.Id, ((PdfReference)widget.Get<PdfDictionary>("AP")![SignatureNames.N]).Id);
+        Assert.Equal(field.FieldId, ((PdfReference)Assert.Single(saved.Pages[1].Dictionary.Get<PdfArray>(SignatureNames.Annots, saved)!)).Id);
     }
 
     /// <summary>
@@ -57,7 +57,7 @@ public class SignatureFieldBuilderTests
         var existing = document.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("Signature1"), ["FT"] = new PdfName("Tx") });
         document.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = new PdfArray([existing]), ["SigFlags"] = new PdfInteger(4) };
         var annotations = document.AddObject(new PdfArray());
-        document.Pages[0].Dictionary[PdfName.Annots] = annotations;
+        document.Pages[0].Dictionary[SignatureNames.Annots] = annotations;
         var fields = SignatureFieldReader.ReadFields(document, out _);
         var target = SignatureFieldBuilder.Resolve(document, fields, null, "Signature", 0, null);
 
@@ -85,7 +85,7 @@ public class SignatureFieldBuilderTests
         var fieldArray = document.AddObject(new PdfArray([existing]));
         var formReference = document.AddObject(new PdfDictionary { ["Fields"] = fieldArray, ["SigFlags"] = new PdfInteger(4) });
         document.Catalog["AcroForm"] = formReference;
-        document.Pages[0].Dictionary[PdfName.Annots] = new PdfArray();
+        document.Pages[0].Dictionary[SignatureNames.Annots] = new PdfArray();
         var fields = SignatureFieldReader.ReadFields(document, out _);
         var target = SignatureFieldBuilder.Resolve(document, fields, null, "Signature", 0, null);
 
@@ -96,7 +96,7 @@ public class SignatureFieldBuilderTests
         Assert.Equal("Signature2", target.FullName);
         Assert.Equal(formReference, document.Catalog["AcroForm"]);
         Assert.Equal(2, document.Resolve<PdfArray>(fieldArray)!.Count);
-        Assert.Single(document.Pages[0].Dictionary.Get<PdfArray>(PdfName.Annots, document)!);
+        Assert.Single(document.Pages[0].Dictionary.Get<PdfArray>(SignatureNames.Annots, document)!);
         Assert.Equal(7, document.Resolve<PdfDictionary>(formReference)!.Get<PdfInteger>("SigFlags")!.Value);
     }
 
@@ -171,11 +171,11 @@ public class SignatureFieldBuilderTests
         Assert.All(fields, field => Assert.Null(field.Value));
         Assert.Null(reviewer.Field.Get<PdfDictionary>("AP"));
         Assert.Equal(132, reviewer.Field.Get<PdfInteger>("F")!.Value);
-        Assert.Equal(saved.Pages[1].ObjectId, ((PdfReference)reviewer.Field[PdfName.P]).Id);
+        Assert.Equal(saved.Pages[1].ObjectId, ((PdfReference)reviewer.Field[SignatureNames.P]).Id);
         Assert.Equal([10.0, 20.0, 110.0, 70.0], reviewer.Field.Get<PdfArray>("Rect")!.Select(item => ((PdfNumber)item).ToDouble()));
         Assert.Equal([0.0, 0.0, 0.0, 0.0], hidden.Field.Get<PdfArray>("Rect")!.Select(item => ((PdfNumber)item).ToDouble()));
         Assert.Equal(["Notes"], SignatureFieldReader.ReadLock(saved, reviewer.Field.Get<PdfDictionary>("Lock")!).Fields);
-        Assert.Equal(reviewer.FieldId, ((PdfReference)Assert.Single(saved.Pages[1].Dictionary.Get<PdfArray>(PdfName.Annots, saved)!)).Id);
+        Assert.Equal(reviewer.FieldId, ((PdfReference)Assert.Single(saved.Pages[1].Dictionary.Get<PdfArray>(SignatureNames.Annots, saved)!)).Id);
     }
 
     /// <summary>
@@ -215,7 +215,7 @@ public class SignatureFieldBuilderTests
     {
         // Arrange: a signature dictionary in a document
         using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
-        var signature = new PdfDictionary { [PdfName.Type] = new PdfName("Sig") };
+        var signature = new PdfDictionary { [SignatureNames.Type] = new PdfName("Sig") };
         var reference = document.AddObject(signature);
         var fieldLock = new PdfFieldLock { Action = PdfFieldLockAction.Exclude, Fields = ["Notes"] };
         var target = SignatureFieldBuilder.Resolve(document, [], null, "Signature", 0, null);
@@ -231,7 +231,7 @@ public class SignatureFieldBuilderTests
         Assert.Same(signature, SignatureFieldReader.GetDocMdpSignature(document, out _));
         var field = Assert.Single(SignatureFieldReader.ReadFields(document, out _));
         var lockDictionary = field.Field.Get<PdfDictionary>("Lock")!;
-        Assert.Equal(new PdfName("SigFieldLock"), lockDictionary[PdfName.Type]);
+        Assert.Equal(new PdfName("SigFieldLock"), lockDictionary[SignatureNames.Type]);
         Assert.Equal(["Notes"], SignatureFieldReader.ReadLock(document, lockDictionary).Fields);
     }
 }

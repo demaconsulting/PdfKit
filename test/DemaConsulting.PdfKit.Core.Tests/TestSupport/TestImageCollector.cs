@@ -62,7 +62,7 @@ internal sealed class TestImageCollector
     /// <returns>The decoded samples.</returns>
     public static byte[] Inflate(PdfStream stream)
     {
-        Assert.Equal(PdfName.FlateDecode, stream.Dictionary[PdfName.Filter]);
+        Assert.Equal(PdfNames.FlateDecode, stream.Dictionary[PdfNames.Filter]);
         using var zlib = new ZLibStream(new MemoryStream(stream.EncodedData.ToArray()), CompressionMode.Decompress);
         using var output = new MemoryStream();
         zlib.CopyTo(output);

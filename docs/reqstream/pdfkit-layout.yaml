@@ -596,3 +596,13 @@ sections:
           - PdfKitLayout-PdfLayoutAnalyzer-Options
         tests:
           - PdfKitLayout_Analyze_InvalidOptions_RejectedNamingTheOption
+
+      - id: PdfKitLayout-FlatPublicNamespaces
+        title: >-
+          The library shall keep every public type in the one layout namespace.
+        tags: [system]
+        justification: |
+          Consumers should not depend on the file layout of the library; one public namespace keeps their code stable
+          as the algorithms are reorganized.
+        tests:
+          - PdfKitLayout_PublicNamespaces_AllPublicTypes_InTheLayoutNamespace

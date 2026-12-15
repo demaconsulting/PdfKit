@@ -85,7 +85,7 @@ public sealed class PdfPortfolio
     /// <param name="log">The log that receives defects and limits.</param>
     /// <returns>The portfolio.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    internal static PdfPortfolio Read(PdfDictionary dictionary, IPdfObjectResolver resolver, ExtractionIssueLog log)
+    internal static PdfPortfolio Read(PdfDictionary dictionary, IPdfObjectResolver resolver, IssueLog log)
     {
         var initial = PdfForm.ReadEntry(dictionary, "D", resolver) switch
         {
@@ -105,7 +105,7 @@ public sealed class PdfPortfolio
     /// <param name="log">The log.</param>
     /// <returns>The fields, ordered.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    private static List<PdfPortfolioField> ReadSchema(PdfDictionary dictionary, IPdfObjectResolver resolver, ExtractionIssueLog log)
+    private static List<PdfPortfolioField> ReadSchema(PdfDictionary dictionary, IPdfObjectResolver resolver, IssueLog log)
     {
         var fields = new List<PdfPortfolioField>();
         if (PdfForm.ReadEntry(dictionary, "Schema", resolver) is not PdfDictionary schema)
@@ -160,7 +160,7 @@ public sealed class PdfPortfolio
     /// <param name="log">The log.</param>
     /// <returns>The keys.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    private static List<string> ReadSortKeys(PdfDictionary dictionary, IPdfObjectResolver resolver, ExtractionIssueLog log)
+    private static List<string> ReadSortKeys(PdfDictionary dictionary, IPdfObjectResolver resolver, IssueLog log)
     {
         var keys = new List<string>();
         if (PdfForm.ReadEntry(dictionary, "Sort", resolver) is not PdfDictionary sort)

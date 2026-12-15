@@ -79,7 +79,7 @@ public sealed partial class PdfPageLabels
 
             if (!string.IsNullOrEmpty(range.Prefix))
             {
-                dictionary[PdfName.P] = PdfString.FromText(range.Prefix);
+                dictionary[PdfNames.P] = PdfString.FromText(range.Prefix);
             }
 
             if (range.FirstNumber != 1)

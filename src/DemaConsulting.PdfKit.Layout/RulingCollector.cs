@@ -131,12 +131,12 @@ internal sealed class RulingCollector : PdfContentDevice
     /// <inheritdoc/>
     public override void PaintPath(in PdfPathEvent e)
     {
-        if (e.IsOptionalContentHidden || e.State.IsClipEmpty || (!e.Fill && !e.Stroke))
+        if (e.IsOptionalContentHidden || e.State.IsClipEmpty || (!e.IsFilled && !e.IsStroked))
         {
             return;
         }
 
-        var thickness = e.Stroke ? StrokeThickness(e.State) : 0.0;
+        var thickness = e.IsStroked ? StrokeThickness(e.State) : 0.0;
         var current = (X: 0.0, Y: 0.0);
         var start = current;
         foreach (var segment in e.Path.Segments)
@@ -153,11 +153,11 @@ internal sealed class RulingCollector : PdfContentDevice
                     break;
                 case PdfPathSegmentKind.LineTo:
                     var target = Display(segment.Point1);
-                    AddStroke(e.Stroke, current, target, thickness);
+                    AddStroke(e.IsStroked, current, target, thickness);
                     current = target;
                     break;
                 case PdfPathSegmentKind.ClosePath:
-                    AddStroke(e.Stroke, current, start, thickness);
+                    AddStroke(e.IsStroked, current, start, thickness);
                     current = start;
                     break;
                 case PdfPathSegmentKind.CurveTo:
@@ -175,7 +175,7 @@ internal sealed class RulingCollector : PdfContentDevice
     /// </summary>
     /// <param name="point">The point.</param>
     /// <returns>The display point.</returns>
-    private (double X, double Y) Display((double X, double Y) point) => _display.Transform(point.X, point.Y);
+    private PdfPoint Display(PdfPoint point) => _display.Transform(point.X, point.Y);
 
     /// <summary>
     ///     Computes the displayed thickness of a stroke.
@@ -198,7 +198,7 @@ internal sealed class RulingCollector : PdfContentDevice
     /// <param name="from">The start point.</param>
     /// <param name="to">The end point.</param>
     /// <param name="thickness">The thickness of the stroke.</param>
-    private void AddStroke(bool isStroked, (double X, double Y) from, (double X, double Y) to, double thickness)
+    private void AddStroke(bool isStroked, PdfPoint from, PdfPoint to, double thickness)
     {
         if (!isStroked)
         {
@@ -238,7 +238,7 @@ internal sealed class RulingCollector : PdfContentDevice
         }
 
         var (width, height) = (right - left, bottom - top);
-        if (e.Stroke)
+        if (e.IsStroked)
         {
             AddStroke(true, (left, top), (right, top), thickness);
             AddStroke(true, (left, bottom), (right, bottom), thickness);

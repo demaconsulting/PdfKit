@@ -41,7 +41,8 @@ thread-safe):
 
 #### Key Methods
 
-**Load(byte[] / ReadOnlySpan&lt;byte&gt; / Stream / string path, int faceIndex = 0)**: loads one face.
+**Load(ReadOnlySpan&lt;byte&gt; / Stream / string path, int faceIndex = 0)**: loads one face (a `byte[]` converts
+implicitly to the span; a null array is an empty span, which is a `PdfFormatException`).
 
 - *Algorithm*: copy the data (read the stream to its end, or read the whole file); `SfntReader.ReadFace`;
   `CmapTable.Read`; `GlyfTable.Read` for TrueType outlines (this walks every composite glyph); check the license;

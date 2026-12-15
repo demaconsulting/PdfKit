@@ -28,7 +28,7 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>An existing outline.</b> By default the items are appended after the last top-level item of the outline
 ///         the document already has, which is left as it is (its last item gains a <c>/Next</c>, and the root's
-///         <c>/Last</c> and <c>/Count</c> are updated). Setting <see cref="ReplaceExisting"/> to <see langword="true"/>
+///         <c>/Last</c> and <c>/Count</c> are updated). Calling <see cref="Replace"/>
 ///         before the document is first saved or read replaces the existing outline instead: the catalog then refers to
 ///         the new outline only, and the old items are dropped by a full save. A document without an outline gets one
 ///         either way, and no entry is written when the builder holds no items (unless an existing outline is being
@@ -135,22 +135,25 @@ public sealed class PdfOutlineBuilder
     public int Count => _itemCount;
 
     /// <summary>
-    ///     Gets or sets a value indicating whether the outline the document already has is replaced by the items of
-    ///     this builder (<see langword="true"/>) or kept with the items appended after it (<see langword="false"/>, the
+    ///     Gets a value indicating whether <see cref="Replace"/> was called, so that the outline the document already has
+    ///     is replaced by the items of this builder instead of being kept with the items appended after it (the
     ///     default).
     /// </summary>
+    public bool ReplacesExisting { get; private set; }
+
+    /// <summary>
+    ///     Makes the items of this builder replace the outline the document already has, instead of being appended after
+    ///     it (the default).
+    /// </summary>
     /// <remarks>
-    ///     Set it before the document is first saved or its <see cref="PdfDocument.Outline"/> is first read after the
-    ///     builder was obtained; later changes only affect how the builder's own outline is written.
+    ///     Call it before the document is first saved or its <see cref="PdfDocument.Outline"/> is first read after the
+    ///     builder was obtained; later calls only affect how the builder's own outline is written. It cannot be undone
+    ///     and may be called more than once. A builder that holds no items then removes the existing outline.
     /// </remarks>
-    public bool ReplaceExisting
+    public void Replace()
     {
-        get;
-        set
-        {
-            field = value;
-            MarkChanged();
-        }
+        ReplacesExisting = true;
+        MarkChanged();
     }
 
     /// <summary>
@@ -239,7 +242,7 @@ public sealed class PdfOutlineBuilder
         }
 
         _existing ??= ReadExisting();
-        if (ReplaceExisting || _existing.Root is null)
+        if (ReplacesExisting || _existing.Root is null)
         {
             WriteFresh();
         }
@@ -263,7 +266,7 @@ public sealed class PdfOutlineBuilder
         if (_items.Count == 0)
         {
             // A replacement with nothing removes the outline; an append with nothing never wrote one
-            if (ReplaceExisting || _ownRoot is not null)
+            if (ReplacesExisting || _ownRoot is not null)
             {
                 catalog.Remove(OutlinesKey);
             }
@@ -276,10 +279,10 @@ public sealed class PdfOutlineBuilder
         var visible = WriteLevel(_items, _ownRoot, null);
         _set(_ownRoot.Id, new PdfDictionary
         {
-            [PdfName.Type] = OutlinesType,
-            [PdfName.First] = _items[0].Reference!,
+            [PdfNames.Type] = OutlinesType,
+            [PdfNames.First] = _items[0].Reference!,
             [LastKey] = _items[^1].Reference!,
-            [PdfName.Count] = new PdfInteger(visible),
+            [PdfNames.Count] = new PdfInteger(visible),
         });
         catalog[OutlinesKey] = _ownRoot;
     }
@@ -308,11 +311,11 @@ public sealed class PdfOutlineBuilder
         }
         else
         {
-            root[PdfName.First] = _items[0].Reference!;
+            root[PdfNames.First] = _items[0].Reference!;
         }
 
         root[LastKey] = _items[^1].Reference!;
-        root[PdfName.Count] = new PdfInteger(existing.VisibleCount + visible);
+        root[PdfNames.Count] = new PdfInteger(existing.VisibleCount + visible);
     }
 
     /// <summary>
@@ -328,11 +331,11 @@ public sealed class PdfOutlineBuilder
         }
         else
         {
-            root.Remove(PdfName.First);
+            root.Remove(PdfNames.First);
             root.Remove(LastKey);
         }
 
-        root[PdfName.Count] = new PdfInteger(existing.VisibleCount);
+        root[PdfNames.Count] = new PdfInteger(existing.VisibleCount);
     }
 
     /// <summary>
@@ -368,11 +371,11 @@ public sealed class PdfOutlineBuilder
             var dictionary = CreateDictionary(item, parent);
             if (index > 0)
             {
-                dictionary[PdfName.Prev] = siblings[index - 1].Reference!;
+                dictionary[PdfNames.Prev] = siblings[index - 1].Reference!;
             }
             else if (before is not null)
             {
-                dictionary[PdfName.Prev] = before;
+                dictionary[PdfNames.Prev] = before;
             }
 
             if (index < siblings.Count - 1)
@@ -384,9 +387,9 @@ public sealed class PdfOutlineBuilder
             if (item.Children.Count > 0)
             {
                 below = WriteLevel(item.Children, item.Reference!, null);
-                dictionary[PdfName.First] = item.Children[0].Reference!;
+                dictionary[PdfNames.First] = item.Children[0].Reference!;
                 dictionary[LastKey] = item.Children[^1].Reference!;
-                dictionary[PdfName.Count] = new PdfInteger(item.IsOpen ? below : -below);
+                dictionary[PdfNames.Count] = new PdfInteger(item.IsOpen ? below : -below);
             }
 
             _set(item.Reference!.Id, dictionary);
@@ -407,9 +410,9 @@ public sealed class PdfOutlineBuilder
     {
         var dictionary = new PdfDictionary
         {
-            [PdfName.Title] = PdfString.FromText(item.Title),
-            [PdfName.Parent] = parent,
-            [PdfName.Dest] = item.Destination.ToObject(_document),
+            [PdfNames.Title] = PdfString.FromText(item.Title),
+            [PdfNames.Parent] = parent,
+            [PdfNames.Dest] = item.Destination.ToObject(_document),
         };
         if (item.Color is { } color)
         {
@@ -450,7 +453,7 @@ public sealed class PdfOutlineBuilder
         PdfReference? lastReference = null;
         PdfDictionary? lastItem = null;
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        var current = root.Get(PdfName.First);
+        var current = root.Get(PdfNames.First);
         while (current is PdfReference reference &&
                _document.Resolve(reference) is PdfDictionary item &&
                visited.Add(item) &&
@@ -462,7 +465,7 @@ public sealed class PdfOutlineBuilder
             current = item.Get(NextKey);
         }
 
-        var visible = _document.Resolve(root.Get(PdfName.Count)) is PdfInteger { Value: >= 0 and <= int.MaxValue } count
+        var visible = _document.Resolve(root.Get(PdfNames.Count)) is PdfInteger { Value: >= 0 and <= int.MaxValue } count
             ? (int)count.Value
             : topLevel;
         return new ExistingOutline(root, rootReference, lastReference, lastItem, visible);

@@ -42,7 +42,7 @@ public partial class PdfKitCoreTests
         // Assert: the properties
         Assert.Equal(("invoice.xml", "Invoice data", "application/xml", "Data"), (file.Name, file.Description, file.MediaType, file.Relationship));
         Assert.Equal((long)invoice.Length, file.Size);
-        Assert.Equal(PdfEmbeddedFileSource.NameTree, file.Source);
+        Assert.Equal(PdfEmbeddedFileSources.NameTree, file.Source);
 
         // Assert: the data, and the limit
         Assert.Equal(invoice, bytes);

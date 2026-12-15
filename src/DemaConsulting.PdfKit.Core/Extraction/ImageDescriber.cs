@@ -33,7 +33,7 @@ internal readonly record struct DrawnPart(
     PdfImageEvent Event,
     PdfRectangle Bounds,
     PdfDisplayRectangle? DisplayBounds,
-    PdfHiddenReason Hidden,
+    PdfHiddenReasons Hidden,
     double VisibleFraction);
 
 /// <summary>
@@ -315,7 +315,7 @@ internal sealed class ImageDescriber
             Width = description.Width,
             Height = description.Height,
             BitsPerComponent = description.BitsPerComponent,
-            ColorSpace = description.ColorSpace,
+            RawColorSpace = description.ColorSpace,
             ColorSpaceName = description.ColorSpaceName,
             Filters = description.Filters,
             DecodeParms = description.DecodeParms,
@@ -326,7 +326,7 @@ internal sealed class ImageDescriber
             StencilMaskImage = description.StencilMaskImage,
             ColorKeyMask = description.ColorKeyMask,
             Matte = description.Matte,
-            Interpolate = description.Interpolate,
+            IsInterpolated = description.Interpolate,
             DecodeArray = description.DecodeArray,
             ComponentCount = description.ComponentCount,
             Intent = description.Intent,
@@ -338,7 +338,7 @@ internal sealed class ImageDescriber
             DisplayBounds = part?.DisplayBounds,
             Location = part?.Event.Location,
             MarkedContent = part?.Event.MarkedContent,
-            HiddenReasons = part?.Hidden ?? PdfHiddenReason.None,
+            HiddenReasons = part?.Hidden ?? PdfHiddenReasons.None,
             VisibleFraction = part?.VisibleFraction ?? 1.0,
         };
 
@@ -434,7 +434,7 @@ internal sealed class ImageDescriber
     /// <param name="objectId">The object identifier, or null, for the issue.</param>
     /// <returns>
     ///     The minimum and maximum of each component; null when the entry is not an array or the array is not usable
-    ///     (an <see cref="PdfExtractionIssueKind.ImageDefect"/> is recorded then).
+    ///     (an <see cref="PdfIssueKind.ImageDefect"/> is recorded then).
     /// </returns>
     private ReadOnlyCollection<int>? ReadColorKeyMask(PdfObject? mask, int? components, string label, PdfObjectId? objectId)
     {
@@ -473,7 +473,7 @@ internal sealed class ImageDescriber
     /// <param name="objectId">The object identifier of the mask, or null, for the issue.</param>
     /// <returns>
     ///     The numbers; null when the entry is absent, or is not an array of one finite number for each component of
-    ///     the parent image (an <see cref="PdfExtractionIssueKind.ImageDefect"/> is recorded then).
+    ///     the parent image (an <see cref="PdfIssueKind.ImageDefect"/> is recorded then).
     /// </returns>
     private ReadOnlyCollection<double>? ReadMatte(PdfDictionary dictionary, int components, string label, PdfObjectId? objectId)
     {
@@ -509,7 +509,7 @@ internal sealed class ImageDescriber
     /// <param name="image">The description of the image, for the message.</param>
     /// <param name="objectId">The object identifier, or null, for the issue.</param>
     /// <returns>
-    ///     The numbers, as stored; null when the entry is absent or not usable (one <see cref="PdfExtractionIssueKind.ImageDefect"/>
+    ///     The numbers, as stored; null when the entry is absent or not usable (one <see cref="PdfIssueKind.ImageDefect"/>
     ///     is recorded then).
     /// </returns>
     private ReadOnlyCollection<double>? ReadDecodeArray(PdfDictionary dictionary, int? components, string image, PdfObjectId? objectId)

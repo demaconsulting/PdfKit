@@ -96,6 +96,7 @@ includes:
   - docs/reqstream/pdfkit-core/images/jpeg-reader.yaml
   - docs/reqstream/pdfkit-core/images/png-reader.yaml
   - docs/reqstream/pdfkit-core/images/raw-image-encoder.yaml
+  - docs/reqstream/pdfkit-core/images/image-container-map.yaml
   - docs/reqstream/pdfkit-core/content.yaml
   - docs/reqstream/pdfkit-core/content/pdf-content-builder.yaml
   - docs/reqstream/pdfkit-core/content/pdf-matrix.yaml
@@ -115,6 +116,7 @@ includes:
   - docs/reqstream/pdfkit-core/extraction.yaml
   - docs/reqstream/pdfkit-core/extraction/pdf-text-extractor.yaml
   - docs/reqstream/pdfkit-core/extraction/pdf-image-extractor.yaml
+  - docs/reqstream/pdfkit-core/extraction/image-file-exporter.yaml
   - docs/reqstream/pdfkit-core/structure.yaml
   - docs/reqstream/pdfkit-core/structure/pdf-structure-tree.yaml
   - docs/reqstream/pdfkit-core/structure/pdf-structure-element.yaml

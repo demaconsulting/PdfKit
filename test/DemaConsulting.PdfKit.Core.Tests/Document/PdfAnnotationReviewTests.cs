@@ -41,7 +41,7 @@ public class PdfAnnotationReviewTests
         Assert.Equal("Comment", first.Icon);
         Assert.Equal("Accepted", first.State);
         Assert.Equal("Review", first.StateModel);
-        Assert.Equal("D:20240102030405Z", first.CreationDateText);
+        Assert.Equal("D:20240102030405Z", first.RawCreationDate);
         Assert.Equal(new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero), first.CreationDate);
         var second = Assert.IsType<PdfTextAnnotation>(annotations[1]);
         Assert.False(second.IsOpen);
@@ -173,9 +173,9 @@ public class PdfAnnotationReviewTests
 
         // Assert: the parsed date with its offset, the raw text only, and nothing
         Assert.Equal(new DateTimeOffset(2023, 6, 15, 12, 0, 0, TimeSpan.FromHours(2)), annotations[0].CreationDate);
-        Assert.Equal("last week", annotations[1].CreationDateText);
+        Assert.Equal("last week", annotations[1].RawCreationDate);
         Assert.Null(annotations[1].CreationDate);
-        Assert.Null(annotations[2].CreationDateText);
+        Assert.Null(annotations[2].RawCreationDate);
         Assert.Null(annotations[2].CreationDate);
     }
 
@@ -211,12 +211,12 @@ public class PdfAnnotationReviewTests
         Assert.True(state.HasState);
         Assert.Equal(PdfAnnotationReviewState.Accepted, state.ReviewState);
         Assert.Equal("Alice", state.ReviewAuthor);
-        Assert.Equal(new DateTimeOffset(2024, 1, 5, 0, 0, 0, TimeSpan.Zero), state.ReviewDate);
-        Assert.True(state.Marked);
+        Assert.Equal(new DateTimeOffset(2024, 1, 5, 0, 0, 0, TimeSpan.Zero), state.ReviewTime);
+        Assert.True(state.IsMarked);
         Assert.Equal("Dave", state.MarkedAuthor);
-        Assert.Equal(new DateTimeOffset(2024, 1, 6, 0, 0, 0, TimeSpan.Zero), state.MarkedDate);
+        Assert.Equal(new DateTimeOffset(2024, 1, 6, 0, 0, 0, TimeSpan.Zero), state.MarkedTime);
         Assert.Equal("Dave", state.Author);
-        Assert.Equal(new DateTimeOffset(2024, 1, 6, 0, 0, 0, TimeSpan.Zero), state.Date);
+        Assert.Equal(new DateTimeOffset(2024, 1, 6, 0, 0, 0, TimeSpan.Zero), state.ChangeTime);
         Assert.Equal(7, annotations[0].Replies.Count);
         Assert.All(annotations[0].Replies, reply => Assert.Same(annotations[0], reply.InReplyTo));
         Assert.Equal("Review: Accepted, Marked: True", state.ToString());
@@ -248,8 +248,8 @@ public class PdfAnnotationReviewTests
         // Assert: the later position without dates, the later date by creation date, and the later position on a tie
         Assert.Equal(PdfAnnotationReviewState.Accepted, states[0].ReviewState);
         Assert.Equal("B", states[0].ReviewAuthor);
-        Assert.Null(states[0].Date);
-        Assert.Null(states[0].Marked);
+        Assert.Null(states[0].ChangeTime);
+        Assert.Null(states[0].IsMarked);
         Assert.Equal(PdfAnnotationReviewState.Accepted, states[1].ReviewState);
         Assert.Equal("C", states[1].Author);
         Assert.Equal(PdfAnnotationReviewState.Cancelled, states[2].ReviewState);
@@ -276,9 +276,9 @@ public class PdfAnnotationReviewTests
 
         // Assert: the dated change is the overall one in both cases
         Assert.Equal("B", states[0].Author);
-        Assert.Equal(new DateTimeOffset(2024, 1, 6, 0, 0, 0, TimeSpan.Zero), states[0].Date);
+        Assert.Equal(new DateTimeOffset(2024, 1, 6, 0, 0, 0, TimeSpan.Zero), states[0].ChangeTime);
         Assert.Equal("C", states[1].Author);
-        Assert.Equal(new DateTimeOffset(2024, 1, 7, 0, 0, 0, TimeSpan.Zero), states[1].Date);
+        Assert.Equal(new DateTimeOffset(2024, 1, 7, 0, 0, 0, TimeSpan.Zero), states[1].ChangeTime);
     }
 
     /// <summary>
@@ -307,9 +307,9 @@ public class PdfAnnotationReviewTests
         Assert.False(none.HasState);
         Assert.Same(none, chatState);
         Assert.Null(none.ReviewState);
-        Assert.Null(none.Marked);
+        Assert.Null(none.IsMarked);
         Assert.Null(none.Author);
-        Assert.Null(none.Date);
+        Assert.Null(none.ChangeTime);
         Assert.Equal("Review: (none), Marked: (none)", none.ToString());
     }
 

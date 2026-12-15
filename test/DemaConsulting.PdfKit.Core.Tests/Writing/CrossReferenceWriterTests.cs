@@ -23,7 +23,7 @@ public class CrossReferenceWriterTests
     {
         // Arrange: two in-use objects given out of order, and a trailer
         (int, CrossReferenceEntry)[] entries = [(2, CrossReferenceEntry.InUse(100, 0)), (1, CrossReferenceEntry.InUse(15, 0))];
-        var trailer = new PdfDictionary { { PdfName.Size, new PdfInteger(3) } };
+        var trailer = new PdfDictionary { { PdfNames.Size, new PdfInteger(3) } };
 
         // Act: write the table after five leading bytes
         long offset = 0;
@@ -138,9 +138,9 @@ public class CrossReferenceWriterTests
         var bytes = WriteBytes(serializer =>
         {
             serializer.Output.WriteAscii("%PDF-1.7\n");
-            var catalog = serializer.WriteIndirectObject(new PdfObjectId(1, 0), new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { PdfName.Pages, new PdfReference(2, 0) } });
-            var pages = serializer.WriteIndirectObject(new PdfObjectId(2, 0), new PdfDictionary { { PdfName.Type, PdfName.Pages }, { PdfName.Kids, new PdfArray() }, { PdfName.Count, new PdfInteger(0) } });
-            var trailer = new PdfDictionary { { PdfName.Size, new PdfInteger(3) }, { PdfName.Root, new PdfReference(1, 0) } };
+            var catalog = serializer.WriteIndirectObject(new PdfObjectId(1, 0), new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { PdfNames.Pages, new PdfReference(2, 0) } });
+            var pages = serializer.WriteIndirectObject(new PdfObjectId(2, 0), new PdfDictionary { { PdfNames.Type, PdfNames.Pages }, { PdfNames.Kids, new PdfArray() }, { PdfNames.Count, new PdfInteger(0) } });
+            var trailer = new PdfDictionary { { PdfNames.Size, new PdfInteger(3) }, { PdfNames.Root, new PdfReference(1, 0) } };
             var xref = CrossReferenceWriter.WriteTable(serializer, [(1, CrossReferenceEntry.InUse(catalog, 0)), (2, CrossReferenceEntry.InUse(pages, 0))], trailer, true);
             CrossReferenceWriter.WriteEnd(serializer.Output, xref);
         });
@@ -149,7 +149,7 @@ public class CrossReferenceWriterTests
         var table = CrossReferenceReader.Read(bytes);
         Assert.Equal(CrossReferenceEntryType.InUse, table.Entries[1].Type);
         Assert.Equal(CrossReferenceEntryType.InUse, table.Entries[2].Type);
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
         Assert.False(Assert.Single(table.Sections).IsStream);
     }
 
@@ -169,8 +169,8 @@ public class CrossReferenceWriterTests
         var bytes = WriteBytes(serializer =>
         {
             serializer.Output.WriteAscii("%PDF-1.5\n");
-            catalog = serializer.WriteIndirectObject(new PdfObjectId(1, 0), new PdfDictionary { { PdfName.Type, PdfName.Catalog } });
-            var trailer = new PdfDictionary { { PdfName.Size, new PdfInteger(6) }, { PdfName.Root, new PdfReference(1, 0) } };
+            catalog = serializer.WriteIndirectObject(new PdfObjectId(1, 0), new PdfDictionary { { PdfNames.Type, PdfNames.Catalog } });
+            var trailer = new PdfDictionary { { PdfNames.Size, new PdfInteger(6) }, { PdfNames.Root, new PdfReference(1, 0) } };
             xref = CrossReferenceWriter.WriteStream(
                 serializer,
                 5,
@@ -190,8 +190,8 @@ public class CrossReferenceWriterTests
         Assert.Equal(CrossReferenceEntry.Compressed(4, 7), table.Entries[3]);
         Assert.Equal(CrossReferenceEntry.InUse(xref, 0), table.Entries[5]);
         Assert.Equal(CrossReferenceEntryType.Free, table.Entries[0].Type);
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
-        Assert.Equal(compress, table.Trailer.ContainsKey(PdfName.Filter));
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
+        Assert.Equal(compress, table.Trailer.ContainsKey(PdfNames.Filter));
     }
 
     /// <summary>
@@ -217,8 +217,8 @@ public class CrossReferenceWriterTests
 
         // Assert: three bytes hold the offsets, one byte the generations, and two runs are indexed
         var stream = Assert.IsType<PdfStream>(new ObjectParser(new Lexer(bytes, 70009)).ParseIndirectObject().Value);
-        Assert.Equal("[1 3 1]", Text(stream.Dictionary[PdfName.W]));
-        Assert.Equal("[1 2 9 1]", Text(stream.Dictionary[PdfName.Index]));
+        Assert.Equal("[1 3 1]", Text(stream.Dictionary[PdfNames.W]));
+        Assert.Equal("[1 2 9 1]", Text(stream.Dictionary[PdfNames.Index]));
         Assert.Equal(15, stream.EncodedData.Length);
     }
 

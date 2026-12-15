@@ -11,27 +11,26 @@ title and authors are, and when it was made. The XML text and document members o
 caller, who must parse RDF written in several equivalent forms and survive damaged packets. The unit exists so that
 every consumer shares one reading of the two RDF forms, one date parser, and one tolerance rule: reading never throws
 and what could not be read is reported. The catalog language (`PdfDocument.Language`) belongs to the `PdfDocument` unit.
-New in PdfKit after `0.1.0-beta.1`, and additive: nothing in the beta API changes.
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfXmpInfo.cs` (the type, its properties, and the bounds),
 `PdfXmpInfo.Reader.cs` (the reader of a parsed packet), `PdfAIdentification.cs` (the PDF/A record), and `XmpDate.cs`
 (the date parser). `PdfDocument.Metadata.cs` (the `GetXmpInfo` method, which decodes and parses the stream with the
-existing helpers) belongs to the `PdfDocument` unit. The issue kind `MetadataDefect`, its factory in
-`ExtractionIssueMapper`, and the shared `ExtractionIssueLog` belong to the Extraction subsystem, which owns the issue
-model.
+existing helpers) belongs to the `PdfDocument` unit. The issue kind `MetadataDefect`, its factory
+(`IssueFactory.CreateMetadataDefect`), and the shared `IssueLog` belong to the `Foundation` folder, which holds the
+issue model.
 
 #### Data Model
 
 - **PdfXmpInfo** (public sealed partial class, private constructor, created by `Read` and `CreateUnreadable`): the
-  properties `Title`, `Description`, `Rights`, `Creators`, `Subjects`, `Languages`, `Date`, `CreatorTool`, `CreateDate`,
-  `ModifyDate`, `Producer`, `Keywords`, `PdfA`, `PdfUaPart`, and `PdfUaRevision`, with `IsWellFormed`, `IsTruncated`,
-  and `Issues`. The properties have private setters that only the reader uses before the object is returned, so the
-  object is immutable and thread-safe apart from the log.
+  properties `Title`, `Description`, `Rights`, `Creators`, `Subjects`, `Languages`, `Date`, `CreatorTool`,
+  `CreationDate`, `ModificationDate`, `Producer`, `Keywords`, `PdfA`, `PdfUaPart`, and `PdfUaRevision`, with
+  `IsWellFormed`, `IsTruncated`, and `Issues`. The properties have private setters that only the reader uses before the
+  object is returned, so the object is immutable and thread-safe apart from the log.
 - **PdfAIdentification** (public sealed record): `Part`, `Conformance`, `Revision`, and `Amendment`, with a `ToString`
   that gives the short name such as `PDF/A-2b`.
 - **XmpDate** (internal static class): `TryParse` of the XMP date forms.
 - Bounds (internal constants): 1,000 `rdf:Description` elements, 1,000 `rdf:li` items per property, 65,536 characters
-  per value, and 100 defect issues (in `ExtractionIssueLog`). The decoded size of the stream is already limited by the
+  per value, and 100 defect issues (in `IssueLog`). The decoded size of the stream is already limited by the
   stream decoder.
 
 #### Key Methods
@@ -91,9 +90,8 @@ sequence gives only its first date.
 - **PdfEmbeddedFiles** — the shared `Truncate` and `Shorten` text helpers.
 - **System.Xml.Linq** (consumed, part of .NET) — `XDocument`, `XElement`, and `XNamespace`.
 - **PdfException** — the damage it tolerates.
-- **PdfExtractionIssue**, `PdfExtractionIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
-  subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for `PdfForm`
-  and `PdfEmbeddedFiles`).
+- **PdfIssue**, `PdfIssueKind`, `IssueFactory`, and `IssueLog` (the `Foundation` folder, which holds the issue model
+  and its shared construction).
 
 #### Callers
 

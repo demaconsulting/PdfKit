@@ -5,7 +5,10 @@
 The `PdfException` unit is verified with unit tests in `PdfExceptionTests.cs`. The exception types depend only on
 the .NET base class library, so no mocking or test doubles are used. Tests construct each type, throw it where the
 catch behavior matters, and assert on the message, the inner exception, the offset, and the type relationships. The
-stack check is run with the stack nearly exhausted by the `StackTestRunner` test helper.
+stack check is run with the stack nearly exhausted by the `StackTestRunner` test helper. The diagnostic identifier of
+the experimental members (`ExperimentalIds`) is verified by the system test
+`PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId`, which reads it from the attributes of the marked
+members.
 
 ### Test Environment
 
@@ -92,3 +95,44 @@ stack nearly exhausted it throws a refusal. This scenario is tested by
 **PdfException_FontLicenseException_Constructors_PreserveMessageAndPermissions**: each constructor keeps the message,
 cause, and permissions it is given, the permissions default to 0, and the exception is not a format exception. This
 scenario is tested by `PdfException_FontLicenseException_Constructors_PreserveMessageAndPermissions`.
+
+**IPdfIssue_EveryFamily_ReportsCodeSeverityMessageAndLocation**: one `PdfIssue`, `PdfContentIssue`, `PdfUaIssue`, and
+`PdfAIssue` are read through `IPdfIssue`; each has a non-empty code and message and a defined severity, the `PdfIssue`
+reports the page and object it was given, the content issue (an unreadable-content error) has no page, the UA issue
+reports its page, and the PDF/A issue reports `pdfa.encrypted`, an error, and no page. This scenario is tested by
+`IPdfIssue_EveryFamily_ReportsCodeSeverityMessageAndLocation`.
+
+**PdfIssue_KindsOfEveryFamily_MapToOneDefinedCode** (boundary): the code of every defined kind of `PdfIssueKind` (except
+`Other`), `PdfContentIssueKind`, `PdfUaIssueKind`, and `PdfAIssueKind` is a constant of the catalog and not
+`issue.other`; the codes of the extraction, UA, and PDF/A kinds are all different; `Other` and a kind the version does
+not know map to `issue.other`. This scenario is tested by `PdfIssue_KindsOfEveryFamily_MapToOneDefinedCode`.
+
+**PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity** (verified in the Signing tests): every
+`PdfSignatureIssueKind` has a distinct `signature.*` code of the catalog, no page and no object, errors for a signature
+that does not verify and warnings for weak, unsupported, untrusted, and incompletely analyzed ones, and an unknown kind
+maps to `issue.other`. This scenario is tested by `PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity`.
+
+**PdfErrorCodes_Constants_ListedInUserGuideCatalog**: the codes in the table of the *Error Codes* section of the user
+guide are exactly the constants of `PdfErrorCodes`, each listed once. This scenario is tested by
+`PdfErrorCodes_Constants_ListedInUserGuideCatalog`.
+
+**PdfErrorCodes_LimitFamily_OnlyBudgetCodes**: the codes that start with `limit.` are exactly `limit.decoded-size`,
+`limit.exceeded`, `limit.issues-exceeded`, and `limit.nesting-depth`, and the predictor row size has the code
+`format.predictor-row-size`. This scenario is tested by `PdfErrorCodes_LimitFamily_OnlyBudgetCodes`.
+
+**Predictor_Decode_RowSizeBeyondMaximum_ThrowsFormatPredictorRowSizeNotALimit** (error path, in the Filters tests): a
+predictor with a row of `int.MaxValue` 16-bit components throws `PdfFormatException` with `format.predictor-row-size`,
+not a `limit.*` code. This scenario is tested by
+`Predictor_Decode_RowSizeBeyondMaximum_ThrowsFormatPredictorRowSizeNotALimit`.
+
+**PdfStream_GetDecodedData_BeyondLimit_ThrowsLimitDecodedSize** (error path, in the Objects tests): a Flate stream that
+expands past the limit and unfiltered data larger than it both throw `PdfFormatException` with `limit.decoded-size`;
+`DecodeOutput_GetSpan_FillToLimit_KeepsAllBytesAndRefusesNext` checks the same code at the output buffer. These
+scenarios are tested by the tests of the same names.
+
+**PdfContentInterpreter_Run_HostileFlateContent_SkippedWithinDefaultLimit** and
+**PdfContentInterpreter_Run_UnreadableContent_CodeSaysWhetherALimitWasSpent** (in the Interpretation tests): the
+unreadable-content issue of a form whose decoded size exceeds the default limit has the code `limit.decoded-size`, the
+limit name `MaxContentBytes` with its value, the resource category `XObject`, and an error severity; a form with an
+unknown filter keeps `content.unreadable` and no limit name; a spent parsed-value budget is `limit.exceeded` with the
+limit name `MaxContentValues`. These scenarios are tested by the tests of the same names.

@@ -21,7 +21,7 @@ public class PdfPageTests
     public void PdfPage_Constructor_Values_AreExposed()
     {
         // Arrange: a page dictionary, geometry, and resources
-        var dictionary = new PdfDictionary { [PdfName.Type] = PdfName.Page };
+        var dictionary = new PdfDictionary { [PdfNames.Type] = PdfNames.Page };
         var resources = new PdfDictionary();
         var mediaBox = new PdfRectangle(0, 0, 200, 100);
         var cropBox = new PdfRectangle(10, 10, 190, 90);
@@ -38,6 +38,28 @@ public class PdfPageTests
         Assert.Equal(270, page.Rotation);
         Assert.Same(resources, page.Resources);
         Assert.Equal("page 3 [0 0 200 100] rotated 270", page.ToString());
+    }
+
+    /// <summary>
+    ///     Proves that a read result keeps the issues it was created with: changing the source list afterwards does
+    ///     not change <see cref="PdfReadResult{TValue, TIssue}.Issues"/>, and a null list gives no issues.
+    /// </summary>
+    [Fact]
+    public void PdfPage_ReadContentStreams_IssuesListChangedAfterwards_ResultKeepsSnapshot()
+    {
+        // Arrange: a mutable issue list with one issue
+        var source = new List<PdfIssue> { new(PdfIssueKind.InvalidPageContents, PdfIssueSeverity.Warning, "first") };
+
+        // Act: create the result, then change the source list
+        var result = new PdfReadResult<int, PdfIssue>(1, source);
+        source.Add(new PdfIssue(PdfIssueKind.InvalidPageContents, PdfIssueSeverity.Warning, "second"));
+        source.RemoveAt(0);
+        var empty = new PdfReadResult<int, PdfIssue>(2, null!);
+
+        // Assert: the result still holds the first issue only, and is not backed by the caller's list
+        Assert.Equal("first", Assert.Single(result.Issues).Message);
+        Assert.False(result.Issues is List<PdfIssue>);
+        Assert.Empty(empty.Issues);
     }
 
     /// <summary>
@@ -104,15 +126,15 @@ public class PdfPageTests
         var page = CreatePage(resolver, resolver.Add(6, array));
 
         // Act: get the content streams and the issues
-        var streams = page.GetContentStreams(out var issues);
+        var (streams, issues) = page.ReadContentStreams();
 
         // Assert: the two streams, and one warning per skipped entry with its position and, for references, its object
         Assert.Equal([first, second], streams);
         Assert.Equal(4, issues.Count);
         Assert.All(issues, issue =>
         {
-            Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, issue.Kind);
-            Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
+            Assert.Equal(PdfIssueKind.InvalidPageContents, issue.Kind);
+            Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
             Assert.Equal(0, issue.PageIndex);
         });
         Assert.Equal(["1", "2", "3", "4"], issues.Select(issue => issue.Context["entry"]));
@@ -141,11 +163,11 @@ public class PdfPageTests
         var absent = CreatePage(resolver, null);
 
         // Act: get the issues of each
-        dangling.GetContentStreams(out var danglingIssues);
-        dictionary.GetContentStreams(out var dictionaryIssues);
-        failing.GetContentStreams(out var failingIssues);
-        directNull.GetContentStreams(out var nullIssues);
-        absent.GetContentStreams(out var absentIssues);
+        var danglingIssues = dangling.ReadContentStreams().Issues;
+        var dictionaryIssues = dictionary.ReadContentStreams().Issues;
+        var failingIssues = failing.ReadContentStreams().Issues;
+        var nullIssues = directNull.ReadContentStreams().Issues;
+        var absentIssues = absent.ReadContentStreams().Issues;
 
         // Assert: one issue each for the first three, entry 0; none for a blank page
         Assert.Contains("missing object", Assert.Single(danglingIssues).Message, StringComparison.Ordinal);
@@ -203,7 +225,7 @@ public class PdfPageTests
         // Arrange: a plain part, an ASCIIHex-encoded part, an empty part, and a final plain part
         var resolver = new TestObjectResolver();
         var encoded = new PdfStream(
-            new PdfDictionary { [PdfName.Filter] = new PdfName("ASCIIHexDecode") },
+            new PdfDictionary { [PdfNames.Filter] = new PdfName("ASCIIHexDecode") },
             Encoding.ASCII.GetBytes("3130203230207265>"));
         var array = new PdfArray([Stream("1 0 0 1 0 0 cm"), encoded, Stream(string.Empty), Stream("f")]);
         var page = CreatePage(resolver, array);
@@ -225,11 +247,11 @@ public class PdfPageTests
         // Arrange: one Flate stream of 1000 zero bytes named ten times, and plain parts of three bytes each
         var resolver = new TestObjectResolver();
         var bomb = new PdfStream(
-            new PdfDictionary { [PdfName.Filter] = new PdfName("FlateDecode") },
+            new PdfDictionary { [PdfNames.Filter] = new PdfName("FlateDecode") },
             TestEncoders.ZlibCompress(new byte[1000]));
         var reference = resolver.Add(4, bomb);
         var repeated = CreatePage(resolver, new PdfArray(Enumerable.Repeat<PdfObject>(reference, 10)));
-        var unknown = new PdfStream(new PdfDictionary { [PdfName.Filter] = new PdfName("Unknown") }, new byte[1]);
+        var unknown = new PdfStream(new PdfDictionary { [PdfNames.Filter] = new PdfName("Unknown") }, new byte[1]);
         var stopping = CreatePage(resolver, new PdfArray([reference, reference, reference, unknown]));
         var plain = CreatePage(resolver, new PdfArray([Stream("abc"), Stream("def")]));
 
@@ -258,8 +280,8 @@ public class PdfPageTests
         const int limit = 8 * 1024 * 1024;
         var resolver = new TestObjectResolver();
         var flate = new PdfName("FlateDecode");
-        var bomb = CreatePage(resolver, resolver.Add(4, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(new byte[32 * 1024 * 1024]))));
-        var small = CreatePage(resolver, resolver.Add(5, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(new byte[2 * 1024 * 1024]))));
+        var bomb = CreatePage(resolver, resolver.Add(4, new PdfStream(new PdfDictionary { [PdfNames.Filter] = flate }, TestEncoders.ZlibCompress(new byte[32 * 1024 * 1024]))));
+        var small = CreatePage(resolver, resolver.Add(5, new PdfStream(new PdfDictionary { [PdfNames.Filter] = flate }, TestEncoders.ZlibCompress(new byte[2 * 1024 * 1024]))));
 
         // Act: refuse the bomb, then read the small content, measuring the bytes this thread allocates
         var before = GC.GetAllocatedBytesForCurrentThread();
@@ -286,15 +308,15 @@ public class PdfPageTests
         content[^1] = (byte)'Q';
         var resolver = new TestObjectResolver();
         var bomb = new PdfStream(
-            new PdfDictionary { [PdfName.Filter] = new PdfName("FlateDecode") },
+            new PdfDictionary { [PdfNames.Filter] = new PdfName("FlateDecode") },
             TestEncoders.ZlibCompress(content));
         var page = CreatePage(resolver, resolver.Add(4, bomb));
 
         // Act: read the content with a limit below its size, and with a limit above it
         var tooLarge = Assert.Throws<PdfFormatException>(() => page.GetContentData(1024 * 1024));
         var tooLargeOperations = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024));
-        var tooLargeWithIssues = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024, out _));
-        var operations = page.GetContentOperations(16 * 1024 * 1024, out var issues);
+        var tooLargeWithIssues = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024));
+        var (operations, issues) = page.ReadContentOperations(16 * 1024 * 1024);
 
         // Assert: the low limit is named in the error, and the larger one reads the two operators
         Assert.Contains("1048576", tooLarge.Message, StringComparison.Ordinal);
@@ -303,7 +325,7 @@ public class PdfPageTests
         Assert.Equal(["q", "Q"], operations.Select(operation => operation.Operator));
         Assert.Empty(issues);
         Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1, out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1));
     }
 
     /// <summary>
@@ -320,8 +342,8 @@ public class PdfPageTests
         Array.Fill(beyond, (byte)' ');
         var resolver = new TestObjectResolver();
         var flate = new PdfName("FlateDecode");
-        var exactPage = CreatePage(resolver, resolver.Add(4, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(atLimit))));
-        var beyondPage = CreatePage(resolver, resolver.Add(5, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(beyond))));
+        var exactPage = CreatePage(resolver, resolver.Add(4, new PdfStream(new PdfDictionary { [PdfNames.Filter] = flate }, TestEncoders.ZlibCompress(atLimit))));
+        var beyondPage = CreatePage(resolver, resolver.Add(5, new PdfStream(new PdfDictionary { [PdfNames.Filter] = flate }, TestEncoders.ZlibCompress(beyond))));
 
         // Act: read both with the defaults
         var exact = exactPage.GetContentData();
@@ -341,7 +363,7 @@ public class PdfPageTests
     {
         // Arrange: a page whose resolver refuses every request, as a disposed document does
         var box = new PdfRectangle(0, 0, 100, 100);
-        var dictionary = new PdfDictionary { [PdfName.Contents] = new PdfReference(4, 0) };
+        var dictionary = new PdfDictionary { [PdfNames.Contents] = new PdfReference(4, 0) };
         var page = new PdfPage(new DisposedResolver(), 0, null, dictionary, box, box, 0, []);
 
         // Act / Assert: the geometry stays readable, the content methods refuse
@@ -451,7 +473,7 @@ public class PdfPageTests
         page.MediaBox = new PdfRectangle(0, 0, 300, 400.5);
 
         // Assert: the entry, the new media box, and the crop box limited to it
-        var entry = Assert.IsType<PdfArray>(dictionary[PdfName.MediaBox]);
+        var entry = Assert.IsType<PdfArray>(dictionary[PdfNames.MediaBox]);
         Assert.IsType<PdfInteger>(entry[2]);
         Assert.Equal(400.5, Assert.IsType<PdfReal>(entry[3]).Value);
         Assert.Equal(new PdfRectangle(0, 0, 300, 400.5), page.MediaBox);
@@ -473,7 +495,7 @@ public class PdfPageTests
         page.CropBox = new PdfRectangle(50, 50, 300, 300);
 
         // Assert: written as given, reported limited
-        Assert.Equal(new PdfInteger(300).Value, Assert.IsType<PdfInteger>(Assert.IsType<PdfArray>(dictionary[PdfName.CropBox])[2]).Value);
+        Assert.Equal(new PdfInteger(300).Value, Assert.IsType<PdfInteger>(Assert.IsType<PdfArray>(dictionary[PdfNames.CropBox])[2]).Value);
         Assert.Equal(new PdfRectangle(50, 50, 200, 100), page.CropBox);
     }
 
@@ -498,7 +520,7 @@ public class PdfPageTests
 
         // Assert: the normalized value in the property and the entry
         Assert.Equal(expected, page.Rotation);
-        Assert.Equal(expected, Assert.IsType<PdfInteger>(page.Dictionary[PdfName.Rotate]).Value);
+        Assert.Equal(expected, Assert.IsType<PdfInteger>(page.Dictionary[PdfNames.Rotate]).Value);
         Assert.Throws<ArgumentOutOfRangeException>(() => page.Rotation = 45);
     }
 
@@ -516,7 +538,7 @@ public class PdfPageTests
         page.SetContent("0 0 m 10 10 l S"u8);
 
         // Assert: a reference to a new object holding the content
-        var reference = Assert.IsType<PdfReference>(page.Dictionary[PdfName.Contents]);
+        var reference = Assert.IsType<PdfReference>(page.Dictionary[PdfNames.Contents]);
         Assert.Equal(1000, reference.Id.Number);
         Assert.Equal("0 0 m 10 10 l S", Encoding.ASCII.GetString(page.GetContentData()));
     }
@@ -580,7 +602,7 @@ public class PdfPageTests
         var page = CreatePage(resolver, new PdfArray([Stream("q 1 0 0 1 5 5"), resolver.Add(4, Stream("cm 0 0 m Q"))]));
 
         // Act: get the operations
-        var operations = page.GetContentOperations(out var issues);
+        var (operations, issues) = page.ReadContentOperations();
 
         // Assert: four operations in content order, cm with its six operands, and no issues
         Assert.Equal(["q", "cm", "m", "Q"], operations.Select(operation => operation.Operator));
@@ -601,7 +623,7 @@ public class PdfPageTests
         var page = CreatePage(resolver, new PdfArray([Stream("q"), Stream("1 ) w Q")]));
 
         // Act: get the operations with and without the issues
-        var operations = page.GetContentOperations(out var issues);
+        var (operations, issues) = page.ReadContentOperations();
         var plain = page.GetContentOperations();
 
         // Assert: every operation is read, and the issue is at offset 4 of "q\n1 ) w Q"
@@ -622,7 +644,7 @@ public class PdfPageTests
         // Arrange: a page with content, owned by a tracking resolver, and the edited operations
         var resolver = new TrackingTestResolver();
         var page = CreateTrackedPage(resolver, resolver.Add(4, Stream("q 0 0 m Q")));
-        var operations = page.GetContentOperations();
+        var operations = page.GetContentOperations().ToList();
         operations.RemoveAt(1);
         operations.Insert(1, new PdfContentOperation("re", new PdfInteger(0), new PdfInteger(0), new PdfReal(10.5), new PdfInteger(5)));
 
@@ -630,7 +652,7 @@ public class PdfPageTests
         page.SetContent(operations);
 
         // Assert: a reference to a new object holding the serialized operations
-        var reference = Assert.IsType<PdfReference>(page.Dictionary[PdfName.Contents]);
+        var reference = Assert.IsType<PdfReference>(page.Dictionary[PdfNames.Contents]);
         Assert.Equal(1000, reference.Id.Number);
         Assert.Equal("q\n0 0 10.5 5 re\nQ\n", Encoding.ASCII.GetString(page.GetContentData()));
     }
@@ -651,7 +673,7 @@ public class PdfPageTests
         Assert.Throws<InvalidOperationException>(() => page.SetContent([new PdfContentOperation("q")]));
         Assert.Throws<ArgumentNullException>(() => tracked.SetContent((IEnumerable<PdfContentOperation>)null!));
         Assert.Throws<ArgumentException>(() => tracked.SetContent(new PdfContentOperation[] { null! }));
-        Assert.False(tracked.Dictionary.ContainsKey(PdfName.Contents));
+        Assert.False(tracked.Dictionary.ContainsKey(PdfNames.Contents));
     }
 
     /// <summary>
@@ -796,7 +818,7 @@ public class PdfPageTests
         page.BeginContent().SetFont(PdfStandardFont.Helvetica, 10).Finish();
 
         // Assert: the page's own direct dictionary holds /F1 and /F2; the inherited fonts are unchanged
-        var own = Assert.IsType<PdfDictionary>(page.Dictionary[PdfName.Resources]);
+        var own = Assert.IsType<PdfDictionary>(page.Dictionary[PdfNames.Resources]);
         Assert.Same(own, page.Resources);
         var ownFonts = Assert.IsType<PdfDictionary>(own["Font"]);
         Assert.Equal(["F1", "F2"], ownFonts.Keys.Select(key => key.Value));
@@ -816,7 +838,7 @@ public class PdfPageTests
         var detached = CreateBuildablePage(resolver, null);
         var shared = new PdfDictionary();
         var indirect = CreateBuildablePage(resolver, null, shared);
-        indirect.Dictionary[PdfName.Resources] = resolver.Add(9, shared);
+        indirect.Dictionary[PdfNames.Resources] = resolver.Add(9, shared);
 
         // Act: use a graphics state on both
         var state = new PdfExtGState { FillAlpha = 0.5 };
@@ -824,9 +846,9 @@ public class PdfPageTests
         indirect.BeginContent().SetGraphicsState(state).Finish();
 
         // Assert: the detached dictionary is now the page's entry; the indirect one is replaced by a direct copy
-        Assert.Same(detached.Resources, detached.Dictionary[PdfName.Resources]);
+        Assert.Same(detached.Resources, detached.Dictionary[PdfNames.Resources]);
         Assert.True(detached.Resources.ContainsKey("ExtGState"));
-        Assert.Same(indirect.Resources, indirect.Dictionary[PdfName.Resources]);
+        Assert.Same(indirect.Resources, indirect.Dictionary[PdfNames.Resources]);
         Assert.True(indirect.Resources.ContainsKey("ExtGState"));
         Assert.Empty(shared);
     }
@@ -847,12 +869,12 @@ public class PdfPageTests
         var sharedResources = new PdfDictionary { ["Font"] = sharedFontsReference };
         var sharedResourcesReference = resolver.Add(9, sharedResources);
         var first = CreateBuildablePage(resolver, null, sharedResources);
-        first.Dictionary[PdfName.Resources] = sharedResourcesReference;
+        first.Dictionary[PdfNames.Resources] = sharedResourcesReference;
         var second = CreateBuildablePage(resolver, null, sharedResources);
-        second.Dictionary[PdfName.Resources] = sharedResourcesReference;
+        second.Dictionary[PdfNames.Resources] = sharedResourcesReference;
         var directResources = new PdfDictionary { ["Font"] = sharedFontsReference };
         var third = CreateBuildablePage(resolver, null, directResources);
-        third.Dictionary[PdfName.Resources] = directResources;
+        third.Dictionary[PdfNames.Resources] = directResources;
 
         // Act: use a font and a graphics state on the first page, and a font on the third
         first.BeginContent()
@@ -866,12 +888,12 @@ public class PdfPageTests
         var firstFonts = Assert.IsType<PdfDictionary>(first.Resources["Font"]);
         Assert.Equal(["F1", "F2"], firstFonts.Keys.Select(key => key.Value));
         Assert.True(first.Resources.ContainsKey("ExtGState"));
-        Assert.Same(directResources, third.Dictionary[PdfName.Resources]);
+        Assert.Same(directResources, third.Dictionary[PdfNames.Resources]);
         Assert.Equal(["F1", "F2"], Assert.IsType<PdfDictionary>(directResources["Font"]).Keys.Select(key => key.Value));
         Assert.Equal(["Font"], sharedResources.Keys.Select(key => key.Value));
         Assert.Same(sharedFontsReference, sharedResources["Font"]);
         Assert.Equal(["F1"], sharedFonts.Keys.Select(key => key.Value));
-        Assert.Same(sharedResourcesReference, second.Dictionary[PdfName.Resources]);
+        Assert.Same(sharedResourcesReference, second.Dictionary[PdfNames.Resources]);
     }
 
     /// <summary>
@@ -926,9 +948,9 @@ public class PdfPageTests
 
         // Assert: the first page has a new direct array; the shared array and the other page are unchanged
         Assert.Equal("A\nB", Encoding.ASCII.GetString(page.GetContentData()));
-        Assert.NotSame(shared, Assert.IsType<PdfArray>(page.Dictionary[PdfName.Contents]));
+        Assert.NotSame(shared, Assert.IsType<PdfArray>(page.Dictionary[PdfNames.Contents]));
         Assert.Single(shared);
-        Assert.Same(contents, other.Dictionary[PdfName.Contents]);
+        Assert.Same(contents, other.Dictionary[PdfNames.Contents]);
         Assert.Equal("A", Encoding.ASCII.GetString(other.GetContentData()));
     }
 
@@ -986,10 +1008,10 @@ public class PdfPageTests
     /// <returns>The page.</returns>
     private static PdfPage CreateBuildablePage(TrackingTestResolver resolver, PdfObject? contents, PdfDictionary? resources = null)
     {
-        var dictionary = new PdfDictionary { [PdfName.Type] = PdfName.Page };
+        var dictionary = new PdfDictionary { [PdfNames.Type] = PdfNames.Page };
         if (contents is not null)
         {
-            dictionary[PdfName.Contents] = contents;
+            dictionary[PdfNames.Contents] = contents;
         }
 
         var box = new PdfRectangle(0, 0, 612, 792);
@@ -1008,10 +1030,10 @@ public class PdfPageTests
     /// <returns>The page.</returns>
     private static PdfPage CreateTrackedPage(TrackingTestResolver resolver, PdfObject? contents)
     {
-        var dictionary = new PdfDictionary { [PdfName.Type] = PdfName.Page };
+        var dictionary = new PdfDictionary { [PdfNames.Type] = PdfNames.Page };
         if (contents is not null)
         {
-            dictionary[PdfName.Contents] = contents;
+            dictionary[PdfNames.Contents] = contents;
         }
 
         var box = new PdfRectangle(0, 0, 612, 792);
@@ -1026,7 +1048,7 @@ public class PdfPageTests
     /// <returns>The parts.</returns>
     private static PdfArray ContentEntries(TrackingTestResolver resolver, PdfPage page)
     {
-        var contents = page.Dictionary[PdfName.Contents];
+        var contents = page.Dictionary[PdfNames.Contents];
         return resolver.Resolve(contents) is PdfArray array ? array : [contents];
     }
 
@@ -1045,10 +1067,10 @@ public class PdfPageTests
     /// <returns>The page.</returns>
     private static PdfPage CreatePage(TestObjectResolver resolver, PdfObject? contents)
     {
-        var dictionary = new PdfDictionary { [PdfName.Type] = PdfName.Page };
+        var dictionary = new PdfDictionary { [PdfNames.Type] = PdfNames.Page };
         if (contents is not null)
         {
-            dictionary[PdfName.Contents] = contents;
+            dictionary[PdfNames.Contents] = contents;
         }
 
         var box = new PdfRectangle(0, 0, 612, 792);
@@ -1070,10 +1092,10 @@ public class PdfPageTests
         var quad = PdfQuadrilateral.FromRectangle(rectangle, transform);
 
         // Assert: (x, y) becomes (10 - y, x); the corners keep their names; the bounds contain all four
-        Assert.Equal((9.0, 1.0), quad.BottomLeft);
-        Assert.Equal((9.0, 5.0), quad.BottomRight);
-        Assert.Equal((7.0, 5.0), quad.TopRight);
-        Assert.Equal((7.0, 1.0), quad.TopLeft);
+        Assert.Equal(new PdfPoint(9.0, 1.0), quad.BottomLeft);
+        Assert.Equal(new PdfPoint(9.0, 5.0), quad.BottomRight);
+        Assert.Equal(new PdfPoint(7.0, 5.0), quad.TopRight);
+        Assert.Equal(new PdfPoint(7.0, 1.0), quad.TopLeft);
         Assert.Equal(new PdfRectangle(7, 1, 9, 5), quad.GetBounds());
         Assert.Equal("[(9, 1) (9, 5) (7, 5) (7, 1)]", quad.ToString());
     }
@@ -1132,7 +1154,7 @@ public class PdfPageTests
         Assert.Equal(swapped ? 300 : 100, page.DisplayWidth);
         Assert.Equal(swapped ? 100 : 300, page.DisplayHeight);
         Assert.Equal(new PdfDisplayRectangle(0, 0, page.DisplayWidth, page.DisplayHeight), displayed);
-        Assert.Equal((0.0, 0.0), origin);
+        Assert.Equal(new PdfPoint(0.0, 0.0), origin);
     }
 
     /// <summary>
@@ -1152,7 +1174,7 @@ public class PdfPageTests
         var bounds = page.ToDisplay(quad);
 
         // Assert: y is measured down from the top; the quadrilateral spans x 80 to 100 and page y 700 to 710
-        Assert.Equal((72.0, 72.0), point);
+        Assert.Equal(new PdfPoint(72.0, 72.0), point);
         Assert.Equal(new PdfDisplayRectangle(80, 82, 20, 10), bounds);
         Assert.Equal(100, bounds.Right);
         Assert.Equal(92, bounds.Bottom);
@@ -1174,7 +1196,7 @@ public class PdfPageTests
 
         // Assert: the transformation uses the new crop box and rotation
         Assert.Equal(new PdfMatrix(0, 1, 1, 0, 0, -50), page.DisplayTransform);
-        Assert.Equal((0.0, 0.0), page.ToDisplay(50, 0));
+        Assert.Equal(new PdfPoint(0.0, 0.0), page.ToDisplay(50, 0));
     }
 
     /// <summary>
@@ -1239,8 +1261,8 @@ public class PdfPageTests
         Assert.Equal(new PdfMatrix(0, 1, 1, 0, -20, -10), page.DisplayTransform);
         Assert.Equal(page.DisplayTransform, plain);
         Assert.Equal(new PdfMatrix(0, 2, 2, 0, -40, -20), scaled);
-        Assert.Equal((0.0, 0.0), page.ToDisplay(10, 20));
-        Assert.Equal((600.0, 200.0), scaled.Transform(110, 320));
+        Assert.Equal(new PdfPoint(0.0, 0.0), page.ToDisplay(10, 20));
+        Assert.Equal(new PdfPoint(600.0, 200.0), scaled.Transform(110, 320));
         Assert.Equal(300, page.DisplayWidth);
     }
 
@@ -1289,14 +1311,14 @@ public class PdfPageTests
     {
         // Arrange: a page rotated 90 with an indirect link, a direct note, and a number in /Annots
         var resolver = new TestObjectResolver();
-        var link = resolver.Add(4, new PdfDictionary { [PdfName.Subtype] = new PdfName("Link"), ["Rect"] = Numbers(10, 20, 30, 40) });
-        var note = new PdfDictionary { [PdfName.Subtype] = new PdfName("Text"), ["Rect"] = Numbers(50, 60, 70, 80) };
-        var dictionary = new PdfDictionary { [PdfName.Annots] = new PdfArray([link, note, new PdfInteger(3)]) };
+        var link = resolver.Add(4, new PdfDictionary { [PdfNames.Subtype] = new PdfName("Link"), ["Rect"] = Numbers(10, 20, 30, 40) });
+        var note = new PdfDictionary { [PdfNames.Subtype] = new PdfName("Text"), ["Rect"] = Numbers(50, 60, 70, 80) };
+        var dictionary = new PdfDictionary { [PdfNames.Annots] = new PdfArray([link, note, new PdfInteger(3)]) };
         var box = new PdfRectangle(0, 0, 200, 100);
         var page = new PdfPage(resolver, 0, null, dictionary, box, box, 90, []);
 
         // Act: read the annotations, with and without the issues
-        var annotations = page.GetAnnotations(out var issues);
+        var (annotations, issues) = page.ReadAnnotations();
         var again = page.GetAnnotations();
 
         // Assert: the two annotations by type and position, rotated into display space; the number is reported
@@ -1305,7 +1327,7 @@ public class PdfPageTests
         Assert.Equal(new PdfObjectId(4, 0), annotations[0].ObjectId);
         Assert.Equal(new PdfDisplayRectangle(20, 10, 20, 20), annotations[0].DisplayRectangle);
         Assert.Equal(1, annotations[1].Index);
-        Assert.Equal(2, Assert.Single(issues).Index);
+        Assert.Equal("2", Assert.Single(issues).Context["annotationIndex"]);
         Assert.Equal(2, again.Count);
         Assert.NotSame(annotations, again);
     }
@@ -1321,7 +1343,7 @@ public class PdfPageTests
         var page = new PdfPage(new TestObjectResolver(), 0, null, [], box, box, 0, []);
 
         // Act: read the annotations
-        var annotations = page.GetAnnotations(out var issues);
+        var (annotations, issues) = page.ReadAnnotations();
 
         // Assert: none
         Assert.Empty(annotations);

@@ -66,9 +66,9 @@ sections:
           copy any other stream.
         tags: [system]
         justification: |
-          Large files are often already in a MemoryStream; copying them doubles the memory. The existing overloads
-          keep their contract (the stream may be reused at once), so sharing is an explicit opt-in with documented
-          ownership.
+          Large files are often already in a MemoryStream; copying them doubles the memory. The default
+          behavior keeps its contract (the stream may be reused at once), so sharing is an explicit opt-in with
+          documented ownership.
         children:
           - PdfKitCore-PdfDocument-OpenSharedBuffer
         tests:
@@ -304,9 +304,10 @@ sections:
 
       - id: PdfKitCore-ErrorCodes
         title: >-
-          The library shall give every exception and every issue of content, extraction, and the document a stable
-          machine-readable code from a public catalog, finer than the exception type or issue kind where the reason is
-          known.
+          The library shall give every exception and every issue of every family (content, extraction, structure,
+          annotations, fonts, the document, PDF/UA, PDF/A, and signatures, all implementing one issue interface) a
+          stable machine-readable code and a severity from a public catalog, finer than the exception type or issue kind
+          where the reason is known, and shall reserve the limit codes for exhausted budgets.
         tags: [system]
         justification: |
           Applications that map PdfKit failures onto their own error contract must not match message text; the code
@@ -314,6 +315,8 @@ sections:
           wording of messages.
         children:
           - PdfKitCore-PdfException-Codes
+          - PdfKitCore-PdfException-IssueModel
+          - PdfKitCore-PdfException-LimitCodes
           - PdfKitCore-PdfContentInterpreter-IssueCodes
         tests:
           - PdfKitCore_ErrorCodes_Failures_CarryStableCodes
@@ -987,6 +990,57 @@ sections:
           - PdfKitCore-Images-ImageXObject
         tests:
           - PdfKitCore_PixelImages_GrayRgbRgba_ReportColorSpaceAndAlpha
+
+      - id: PdfKitCore-Jpeg2000Images
+        title: >-
+          The library shall create images from JPEG 2000 files and codestreams that embed the data unchanged, report
+          their size, depth, and color space, state the data's own color space and depth only where the data has them,
+          and treat an alpha channel declared by the channel definitions as the soft mask of the image, without
+          decoding any pixel.
+        tags: [system]
+        justification: |
+          JPEG 2000 is pure passthrough in PDF (ISO 32000-2 §7.4.9); without it consumers had to assemble the PDF
+          objects by hand. Readers take the color space from the data unless the dictionary overrides it, so stating
+          one the data contradicts would show wrong colors.
+        children:
+          - PdfKitCore-Images-Jpeg2000
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_Jpeg2000Images_Jp2AndCodestream_ReportHeaderAndAlpha
+
+      - id: PdfKitCore-TiffImages
+        title: >-
+          The library shall create images from single-page TIFF files with CCITT Group 3 or Group 4 compression that
+          embed the compressed strips unchanged with the decode parameters the tags give, and reject other TIFF files
+          with a specific code that points to the raw pixel image factory.
+        tags: [system]
+        justification: |
+          Scanned pages and faxes are often CCITT-compressed TIFF files, and the compressed data is the same bit stream
+          in a PDF; embedding it unchanged is lossless and needs no codec. Other TIFF compressions need their pixels
+          decoded, which belongs to imaging libraries.
+        children:
+          - PdfKitCore-Images-Tiff
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_TiffImages_CcittGroup3And4_EmbedStripsWithDecodeParameters
+
+      - id: PdfKitCore-ExportImages
+        title: >-
+          The library shall export an image of a page as a JPEG, JPEG 2000, PNG, or TIFF file, with its compressed data
+          unchanged inside the file, when the data needs no decoding (JPEG, JPEG 2000, and CCITT data, and Flate data
+          with PNG predictors), and otherwise refuse with a stable reason code so that the caller can use a decoder;
+          the correspondence between the files and the image dictionaries is one table for this export and for the
+          creation of images from files.
+        tags: [system]
+        justification: |
+          Consumers that write the embedded images of a document to files should not need a pixel decoder for the
+          common cases; the compressed data stays byte-identical, the export is fast and has no size ceiling, and the
+          reason code says when a decoder is needed.
+        children:
+          - PdfKitCore-Extraction-ImageExport
+          - PdfKitCore-Images-ContainerMapping
+        tests:
+          - PdfKitCore_ExportImages_EmbeddedImages_FilesWithUnchangedData
 
       - id: PdfKitCore-InvalidImages
         title: >-
@@ -2031,3 +2085,54 @@ sections:
           - PdfKitCore-Writing-FullSave
         tests:
           - PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked
+
+      - id: PdfKitCore-InternalLayering
+        title: >-
+          The source folders of the library shall depend only on their own layer or on lower layers (the foundation,
+          then the readers and writers, then the document, content, and interpretation folders, then the extraction
+          and structure folders), apart from a short list of accepted upward dependencies and cycles inside a layer.
+        tags: [system]
+        justification: |
+          A change in a low-level type must not ripple into the layers above by accident, and a higher layer must not
+          become a dependency of a lower one; a test of the sources keeps every new dependency a recorded decision.
+        tests:
+          - PdfKitCore_Architecture_SourceFolders_DependOnLowerLayersOnly
+          - PdfKitCore_Architecture_Checker_ReportsBackEdgeAndCycle
+
+      - id: PdfKitCore-FlatPublicNamespaces
+        title: >-
+          The library shall keep every public type in the root namespace or in the object model namespace, and keep
+          the namespaces of its source folders for internal types only.
+        tags: [system]
+        justification: |
+          Consumers should not depend on the folder structure of the library, which changes as the implementation is
+          reorganized; a flat public namespace keeps their code stable.
+        tests:
+          - PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes
+
+      - id: PdfKitCore-ExperimentalLowLevelAccess
+        title: >-
+          The library shall mark the low-level access to the objects, revisions, and saved bytes of a document (the
+          catalog, trailer, and object members of a document, the tracked objects of the save options, the save result,
+          revisions and byte ranges, and the serialization of content operations) as experimental with one diagnostic
+          identifier, so that a caller that uses them acknowledges that they may change.
+        tags: [system]
+        justification: |
+          Signing and other tools that work on the file itself need these seams, but their shape is not settled; the
+          compiler diagnostic tells a caller that the call depends on an API that is not stable yet.
+        tests:
+          - PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId
+
+      - id: PdfKitCore-OptionalFeatureModels
+        title: >-
+          The library shall give the interactive form, the page labels, and the optional content of a document as models
+          that are never null, each with a flag that tells whether the document has the feature, and that are empty
+          (no fields, ranges, or groups, no issues, and everything visible for optional content) when it has not.
+        tags: [system]
+        justification: |
+          A model that is null for a missing feature forces every caller to check before use, and the check is easy
+          to forget; an empty model that says it is not present is safe to use and still tells the two cases apart.
+        tests:
+          - PdfDocument_OptionalFeatures_Absent_NeverNullWithIsPresentFalse
+          - PdfForm_NoAcroForm_FormIsNotPresent
+          - PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull

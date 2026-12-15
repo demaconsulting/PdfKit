@@ -38,7 +38,7 @@ public class ListDetectorTests
 
         // Assert: one list of three items
         var list = Assert.IsType<PdfLayoutList>(Assert.Single(page.Regions));
-        Assert.Equal(PdfLayoutRegionSource.Geometric, list.Source);
+        Assert.Equal(PdfLayoutSource.Geometry, list.Source);
         Assert.InRange(list.Confidence, 0.5, ListDetector.MaxConfidence);
         Assert.Equal(("Decimal", 3, 3), (list.ListNumbering.Value, list.ItemCount, list.ListItems.Count));
         Assert.Equal(["1.", "2.", "3."], list.ListItems.Select(item => item.LabelText));

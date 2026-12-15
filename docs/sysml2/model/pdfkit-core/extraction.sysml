@@ -1,6 +1,7 @@
 package PdfKitCore_ExtractionSubsystem {
     public import PdfKitCore_PdfTextExtractor::*;
     public import PdfKitCore_PdfImageExtractor::*;
+    public import PdfKitCore_ImageFileExporter::*;
     private import SoftwareItemMetadata::*;
 
     part def ExtractionSubsystem {
@@ -15,5 +16,6 @@ package PdfKitCore_ExtractionSubsystem {
 
         part pdfTextExtractor : PdfTextExtractor;
         part pdfImageExtractor : PdfImageExtractor;
+        part imageFileExporter : ImageFileExporter;
     }
 }

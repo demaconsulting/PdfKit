@@ -104,16 +104,18 @@ sections:
 
               - id: PdfKitCore-PdfFunction-Load
                 title: >-
-                  The PdfFunction unit shall load a function from a dictionary or stream, direct or by reference,
-                  load a single function or an array of functions as a list in order (a function that cannot be loaded
-                  making the whole entry unusable), return null for a missing object, an object that is not a function,
-                  and an unsupported type, reject a null resolver with an ArgumentNullException, and give a function
-                  that stays usable after the document is disposed and from many threads.
+                  The PdfFunction unit shall load a function from a dictionary or stream, direct or by reference, load a
+                  single function or an array of functions as a list in order (a function that cannot be loaded making
+                  the whole entry unusable), throw a PdfException whose code is that of the failure TryLoad reports for
+                  a missing object, an object that is not a function, and an unsupported type (never returning null),
+                  reject a null resolver with an ArgumentNullException, and give a function that stays usable after the
+                  document is disposed and from many threads.
                 justification: |
                   A shading holds its functions as one function or an array, a color space holds one tint transform, and
                   consumers decide what to do about a function that is not there.
                 tests:
                   - PdfFunction_Load_NotAFunction_NullAndArgumentsChecked
+                  - PdfFunction_Load_Damage_ThrowsPdfExceptionWithCodeOfTheFailure
                   - PdfFunction_LoadAll_SingleAndArray_ListInOrder
                   - PdfFunction_Evaluate_AfterDisposalAndConcurrently_Works
 

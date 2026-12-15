@@ -161,9 +161,11 @@ public sealed partial class PdfDocumentFont
             var budget = Budget;
             var limit = budget is null ? maxBytes : Math.Min(maxBytes, budget.Remaining);
             var own = new FilterPipeline.DecodeBudget(limit);
+            ReadOnlyMemory<byte> data = default;
+            bool charged;
             try
             {
-                return stream.DecodeCompletely(resolver, own);
+                data = stream.DecodeCompletely(resolver, own);
             }
             catch (PdfException exception) when (own.Remaining == 0 && limit < maxBytes)
             {
@@ -177,8 +179,20 @@ public sealed partial class PdfDocumentFont
             }
             finally
             {
-                budget?.Charge(own.Used);
+                charged = budget?.Charge(own.Used) ?? true;
             }
+
+            // Another thread sharing the budget may have taken what the decode needed since the limit was read
+            if (!charged)
+            {
+                BudgetRefusals++;
+                throw new PdfFormatException("The stream cannot be decoded within what is left of the font data limit.")
+                {
+                    Code = PdfErrorCodes.LimitExceeded,
+                };
+            }
+
+            return data;
         }
 
         /// <summary>

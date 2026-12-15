@@ -22,7 +22,7 @@ public class PdfFormXObjectTests
     {
         // Arrange: a form with a matrix and an isolated knockout RGB group
         var target = new RecordingContentTarget();
-        var group = new PdfTransparencyGroup { ColorSpace = PdfColorSpace.DeviceRgb, Isolated = true, Knockout = true };
+        var group = new PdfTransparencyGroup { ColorSpace = PdfDeviceColorSpace.DeviceRgb, IsIsolated = true, IsKnockout = true };
         var form = new PdfFormXObject(target.ResourceCache, new PdfRectangle(0, 0, 50, 20), PdfMatrix.Scaling(2, 2), group);
 
         // Act: draw text in it and finish
@@ -79,7 +79,7 @@ public class PdfFormXObjectTests
     {
         // Arrange / Act: a form that has not been drawn
         var target = new RecordingContentTarget();
-        var group = new PdfTransparencyGroup { Isolated = true };
+        var group = new PdfTransparencyGroup { IsIsolated = true };
         var form = new PdfFormXObject(target.ResourceCache, new PdfRectangle(5, 5, 15, 25), PdfMatrix.Translation(1, 2), group);
 
         // Assert: the values and no reference yet
@@ -137,8 +137,8 @@ public class PdfFormXObjectTests
     public void PdfTransparencyGroup_Init_Values_CheckedAndCompared()
     {
         // Act / Assert: an undefined color space is refused; equal groups are equal
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTransparencyGroup { ColorSpace = (PdfColorSpace)7 });
-        Assert.Equal(new PdfTransparencyGroup { Isolated = true }, new PdfTransparencyGroup { Isolated = true });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTransparencyGroup { ColorSpace = (PdfDeviceColorSpace)7 });
+        Assert.Equal(new PdfTransparencyGroup { IsIsolated = true }, new PdfTransparencyGroup { IsIsolated = true });
         Assert.Throws<ArgumentNullException>(() => new PdfFormXObject(null!, new PdfRectangle(0, 0, 1, 1), PdfMatrix.Identity, null));
     }
 }

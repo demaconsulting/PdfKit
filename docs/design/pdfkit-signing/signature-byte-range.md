@@ -29,6 +29,10 @@ both by reference identity in `PdfSaveOptions.TrackedObjects`.
 `a` the offset of `<`, `b` the offset after `>`, and `c` the rest of the file, and writes `[0 a b c` padded with spaces
 and `]` over the array, keeping its length.
 
+**ToRanges(values)**: converts the four values of a `/ByteRange` to the two `PdfByteRange` values (offset and length)
+`(values[0], values[1])` and `(values[2], values[3])` that `PdfSignatureInfo.ByteRange` and
+`PdfSigningResult.ByteRange` expose; anything but four values gives an empty list.
+
 **WriteContents(file, contents, value)**: writes the value as uppercase hexadecimal after the `<`; the remaining
 zeros stay. **Capacity(contents)** is (length − 2) / 2.
 

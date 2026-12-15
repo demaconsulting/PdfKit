@@ -53,7 +53,7 @@ internal static class PageContentClassifier
         IReadOnlyList<PdfLayoutItem> items,
         IReadOnlyList<PdfLayoutDecoration> decorations,
         int hiddenGlyphCount,
-        IReadOnlyDictionary<PdfHiddenReason, int> hiddenReasonCounts,
+        IReadOnlyDictionary<PdfHiddenReasons, int> hiddenReasonCounts,
         double imageCoverage)
     {
         // The letters of the layout, and how many of them are hidden; hidden letters the layout left out count too
@@ -69,7 +69,7 @@ internal static class PageContentClassifier
             return imageCoverage >= ScanImageCoverage ? PdfLayoutContentKind.ImageOnly : PdfLayoutContentKind.Empty;
         }
 
-        return IsOcrTextLayer(hiddenReasonCounts.GetValueOrDefault(PdfHiddenReason.InvisibleRenderMode), lettersSeen)
+        return IsOcrTextLayer(hiddenReasonCounts.GetValueOrDefault(PdfHiddenReasons.InvisibleRenderMode), lettersSeen)
             ? PdfLayoutContentKind.OcrLayer
             : PdfLayoutContentKind.Text;
     }

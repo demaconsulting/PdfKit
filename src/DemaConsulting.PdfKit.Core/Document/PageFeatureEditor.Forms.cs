@@ -87,7 +87,7 @@ internal sealed partial class PageFeatureEditor
         // Finish the generated parents: they list the kids that were imported
         foreach (var node in allNodes.Where(node => node.Kids.Count > 0))
         {
-            node.Dictionary[PdfName.Kids] = new PdfArray(node.Kids);
+            node.Dictionary[PdfNames.Kids] = new PdfArray(node.Kids);
         }
 
         JoinTargetForm(sourceForm, roots);
@@ -107,7 +107,7 @@ internal sealed partial class PageFeatureEditor
     {
         var nodes = new Dictionary<PdfObjectId, FieldNode>();
         var page = _source.Pages.FirstOrDefault(candidate => candidate.ObjectId == occurrence.Source);
-        if (page is null || _source.Resolve(page.Dictionary.Get(PdfName.Annots)) is not PdfArray annotations)
+        if (page is null || _source.Resolve(page.Dictionary.Get(PdfNames.Annots)) is not PdfArray annotations)
         {
             return [];
         }
@@ -143,7 +143,7 @@ internal sealed partial class PageFeatureEditor
     {
         if (!occurrence.Annotations.TryGetValue(annotation.Id, out var copy) ||
             _source.Resolve(annotation) is not PdfDictionary dictionary ||
-            _source.Resolve(dictionary.Get(PdfName.Subtype)) is not PdfName subtype || subtype != WidgetSubtype ||
+            _source.Resolve(dictionary.Get(PdfNames.Subtype)) is not PdfName subtype || subtype != WidgetSubtype ||
             _target.Resolve(copy) is not PdfDictionary copyDictionary)
         {
             return null;
@@ -226,7 +226,7 @@ internal sealed partial class PageFeatureEditor
         var chain = new List<(PdfObjectId Id, PdfDictionary Dictionary)> { (widgetId, widget) };
         var seen = new HashSet<PdfObjectId> { widgetId };
         while (chain.Count < MaxDepth &&
-               chain[^1].Dictionary.Get(PdfName.Parent) is PdfReference parentReference &&
+               chain[^1].Dictionary.Get(PdfNames.Parent) is PdfReference parentReference &&
                seen.Add(parentReference.Id) &&
                _source.Resolve(parentReference) is PdfDictionary parentDictionary)
         {
@@ -254,7 +254,7 @@ internal sealed partial class PageFeatureEditor
                 else
                 {
                     parent.Kids.Add(node.Reference);
-                    node.Dictionary[PdfName.Parent] = parent.Reference;
+                    node.Dictionary[PdfNames.Parent] = parent.Reference;
                 }
             }
 
