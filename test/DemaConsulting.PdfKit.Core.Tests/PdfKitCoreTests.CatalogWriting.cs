@@ -84,7 +84,7 @@ public partial class PdfKitCoreTests
         Assert.Equal(6, bodyIndex);
         Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8"], again.Pages.Select(page => page.Label));
         Assert.True(updated.AsSpan(0, original.Length).SequenceEqual(original));
-        Assert.Empty(again.PageLabels!.Issues);
+        Assert.Empty(again.PageLabels.Issues);
     }
 
     /// <summary>

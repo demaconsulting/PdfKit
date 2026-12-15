@@ -784,7 +784,7 @@ internal sealed class PaintTracker
     /// <param name="c">The third corner.</param>
     /// <param name="d">The fourth corner.</param>
     /// <returns><see langword="true"/> when consecutive corners share an x or a y coordinate alternately.</returns>
-    private static bool IsRectangle((double X, double Y) a, (double X, double Y) b, (double X, double Y) c, (double X, double Y) d) =>
+    private static bool IsRectangle(PdfPoint a, PdfPoint b, PdfPoint c, PdfPoint d) =>
         (Same(a.X, b.X) && Same(b.Y, c.Y) && Same(c.X, d.X) && Same(d.Y, a.Y)) ||
         (Same(a.Y, b.Y) && Same(b.X, c.X) && Same(c.Y, d.Y) && Same(d.X, a.X));
 

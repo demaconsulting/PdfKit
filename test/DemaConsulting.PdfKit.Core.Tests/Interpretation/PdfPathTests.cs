@@ -35,11 +35,11 @@ public class PdfPathTests
         Assert.Equal(
             [PdfPathSegmentKind.MoveTo, PdfPathSegmentKind.LineTo, PdfPathSegmentKind.CurveTo, PdfPathSegmentKind.CurveTo, PdfPathSegmentKind.CurveTo, PdfPathSegmentKind.ClosePath],
             path.Segments.Select(segment => segment.Kind));
-        Assert.Equal((100.0, 50.0), path.Segments[0].Point1);
-        Assert.Equal((120.0, 50.0), path.Segments[1].Point1);
-        Assert.Equal(((122.0, 52.0), (124.0, 54.0), (126.0, 56.0)), (path.Segments[2].Point1, path.Segments[2].Point2, path.Segments[2].Point3));
-        Assert.Equal(((126.0, 56.0), (128.0, 58.0), (130.0, 60.0)), (path.Segments[3].Point1, path.Segments[3].Point2, path.Segments[3].Point3));
-        Assert.Equal(((132.0, 62.0), (134.0, 64.0), (134.0, 64.0)), (path.Segments[4].Point1, path.Segments[4].Point2, path.Segments[4].Point3));
+        Assert.Equal(new PdfPoint(100.0, 50.0), path.Segments[0].Point1);
+        Assert.Equal(new PdfPoint(120.0, 50.0), path.Segments[1].Point1);
+        Assert.Equal((new PdfPoint(122.0, 52.0), new PdfPoint(124.0, 54.0), new PdfPoint(126.0, 56.0)), (path.Segments[2].Point1, path.Segments[2].Point2, path.Segments[2].Point3));
+        Assert.Equal((new PdfPoint(126.0, 56.0), new PdfPoint(128.0, 58.0), new PdfPoint(130.0, 60.0)), (path.Segments[3].Point1, path.Segments[3].Point2, path.Segments[3].Point3));
+        Assert.Equal((new PdfPoint(132.0, 62.0), new PdfPoint(134.0, 64.0), new PdfPoint(134.0, 64.0)), (path.Segments[4].Point1, path.Segments[4].Point2, path.Segments[4].Point3));
         Assert.Equal(0, path.Segments[5].PointCount);
         Assert.True(builder.HasCurrentPoint);
     }
@@ -138,7 +138,7 @@ public class PdfPathTests
         var line = new PdfPathSegment { Kind = PdfPathSegmentKind.LineTo, Point1 = (1, 2) };
 
         // Act / Assert: index 0 is the point; -1 and 1 are refused
-        Assert.Equal((1.0, 2.0), line.GetPoint(0));
+        Assert.Equal(new PdfPoint(1.0, 2.0), line.GetPoint(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => line.GetPoint(1));
         Assert.Throws<ArgumentOutOfRangeException>(() => line.GetPoint(-1));
         Assert.Equal("LineTo (1, 2)", line.ToString());

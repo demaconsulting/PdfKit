@@ -545,7 +545,7 @@ sections:
                   The interpreter, the extractors, and annotations find the layers of a document through the document;
                   reading them once keeps documents without layers free of cost.
                 tests:
-                  - PdfOptionalContent_Document_NoProperties_IsNull
+                  - PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull
                   - PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose
 
               - id: PdfKitCore-PdfDocument-Form
@@ -558,8 +558,8 @@ sections:
                   Consumers find the fields of a document through the document; reading the form once keeps documents
                   without a form free of cost.
                 tests:
-                  - PdfDocument_Form_Lazy_NullWithoutAcroForm
-                  - PdfForm_NoAcroForm_FormIsNull
+                  - PdfDocument_Form_Lazy_NotPresentWithoutAcroForm
+                  - PdfForm_NoAcroForm_FormIsNotPresent
                   - PdfForm_Cached_SameInstanceOnSecondAccess
                   - PdfForm_DisposedDocument_ThrowsObjectDisposedException
 

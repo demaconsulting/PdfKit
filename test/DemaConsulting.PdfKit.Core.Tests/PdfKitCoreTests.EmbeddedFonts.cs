@@ -425,7 +425,7 @@ public partial class PdfKitCoreTests
             Shaped,
             [0, 2, 2, 4],
             [550, 600, 0, 900],
-            [default, default, new PdfGlyphOffset(-450, 80), default]);
+            [default, default, new PdfPoint(-450, 80), default]);
         document.AddPage(PdfPageSize.A4).BeginContent()
             .BeginText().SetFont(shapedFont, 12).MoveText(72, 700).ShowGlyphs(run).EndText().Finish();
 
@@ -453,8 +453,8 @@ public partial class PdfKitCoreTests
         int[] glyphIds = [.. shapedCharacters.Select(character => GlyphId(font, character))];
         var advances = glyphIds.Select(font.GetAdvanceWidth).ToArray();
         advances[1] -= 30;
-        var offsets = new PdfGlyphOffset[glyphIds.Length];
-        offsets[7] = new PdfGlyphOffset(-20, 60);
+        var offsets = new PdfPoint[glyphIds.Length];
+        offsets[7] = new PdfPoint(-20, 60);
         var run = new PdfGlyphRun(glyphIds, Text, [0, 1, 2, 4, 5, 6, 7, 7], advances, offsets);
 
         // Act: show the run at 12 points, then save and reopen

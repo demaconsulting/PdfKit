@@ -140,7 +140,7 @@ public class ContentSubsystemTests
             "AVA\u0308",
             [0, 2, 2],
             [520, 600, 0],
-            [default, default, new PdfGlyphOffset(-450, 50)]);
+            [default, default, new PdfPoint(-450, 50)]);
 
         // Act: show the run at 20 points, then complete the document's fonts
         new PdfContentBuilder(target).BeginText().SetFont(font, 20).MoveText(72, 700).ShowGlyphs(run).EndText().Finish();

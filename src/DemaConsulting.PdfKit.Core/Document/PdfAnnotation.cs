@@ -305,7 +305,7 @@ public partial class PdfAnnotation
     /// <returns><see langword="true"/> when the annotation is visible.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public bool IsOptionalContentVisible(PdfOptionalContentContext? context = null) =>
-        OptionalContent is null || _document?.OptionalContent is not { } optionalContent || optionalContent.IsVisible(OptionalContent, context);
+        OptionalContent is null || _document?.OptionalContent is not { IsPresent: true } optionalContent || optionalContent.IsVisible(OptionalContent, context);
 
     /// <summary>
     ///     Describes the annotation, for diagnostics.

@@ -43,7 +43,7 @@ public partial class PdfKitCoreTests
         using var plain = FormTestFile.Open(null, []);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
 
         // Assert: the fields in tree order, with the counts and form-level entries
         Assert.Equal(
@@ -70,7 +70,8 @@ public partial class PdfKitCoreTests
         Assert.Equal(new PdfRectangle(72, 700, 272, 720), form.FindField("interests")!.Widgets[0].Rectangle);
         Assert.Equal("Send", form.FindField("submit")!.Widgets[0].NormalCaption);
         Assert.True(form.FindField("signature")!.HasValue);
-        Assert.Null(plain.Form);
+        Assert.False(plain.Form.IsPresent);
+        Assert.Empty(plain.Form.Fields);
     }
 
     /// <summary>

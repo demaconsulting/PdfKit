@@ -21,15 +21,19 @@ public class PdfOptionalContentTests
     ///     content.
     /// </summary>
     [Fact]
-    public void PdfOptionalContent_Document_NoProperties_IsNull()
+    public void PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull()
     {
         // Arrange: a catalog without the entry and one whose entry is an integer
         using var without = OptionalContentTestFile.Open(string.Empty, ocProperties: null);
         using var wrongType = OptionalContentTestFile.Open(string.Empty, ocProperties: "5");
 
-        // Act / Assert: neither has optional content
-        Assert.Null(without.OptionalContent);
-        Assert.Null(wrongType.OptionalContent);
+        // Act / Assert: neither has optional content, and the model is not null: it is not present and shows everything
+        Assert.False(without.OptionalContent.IsPresent);
+        Assert.False(wrongType.OptionalContent.IsPresent);
+        Assert.Empty(without.OptionalContent.Groups);
+        Assert.Empty(without.OptionalContent.Issues);
+        Assert.True(without.OptionalContent.IsVisible(new PdfDictionary { ["Type"] = new PdfName("OCMD") }));
+        Assert.True(without.OptionalContent.IsVisible(null));
     }
 
     /// <summary>
@@ -71,7 +75,7 @@ public class PdfOptionalContentTests
             "<< /Type /OCG >>");
 
         // Act: read the groups
-        var groups = document.OptionalContent!.Groups;
+        var groups = document.OptionalContent.Groups;
 
         // Assert: the full group's typed usage and the raw dictionary
         Assert.Equal(3, groups.Count);
@@ -109,7 +113,7 @@ public class PdfOptionalContentTests
         using var document = OptionalContentTestFile.OpenModel("<< /OCGs [10 0 R] >>", "<< /Type /OCG /Name (A) /Intent /All >>");
 
         // Act / Assert: it matches View, Design, and a null intent
-        var group = document.OptionalContent!.Groups[0];
+        var group = document.OptionalContent.Groups[0];
         Assert.True(group.HasIntent("View"));
         Assert.True(group.HasIntent("Design"));
         Assert.True(group.HasIntent(null));
@@ -135,7 +139,7 @@ public class PdfOptionalContentTests
         using var document = OptionalContentTestFile.OpenModel(
             $"<< /OCGs [10 0 R 11 0 R] /D {defaultConfiguration} >>",
             OptionalContentTestFile.StandardObjects);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
 
         // Act: ask for the state of each group
         var states = optionalContent.Groups.Select(group => optionalContent.IsOn(group)).ToArray();
@@ -157,7 +161,7 @@ public class PdfOptionalContentTests
         using var document = OptionalContentTestFile.OpenModel("<< /OCGs [10 0 R 11 0 R] >>", OptionalContentTestFile.StandardObjects);
 
         // Act: read the default configuration
-        var configuration = document.OptionalContent!.DefaultConfiguration;
+        var configuration = document.OptionalContent.DefaultConfiguration;
 
         // Assert: base state ON with nothing listed, and no issue (an absent /D is allowed)
         Assert.Equal(PdfOptionalContentBaseState.On, configuration.BaseState);
@@ -178,7 +182,7 @@ public class PdfOptionalContentTests
             "<< /OCGs [10 0 R 11 0 R] /D << /OFF [11 0 R] >> /Configs [ << /Name (Only10) /Creator (Tool) /BaseState /OFF /ON [10 0 R] >> " +
             "<< /BaseState /Unchanged /ON [11 0 R] >> 5 ] >>",
             OptionalContentTestFile.StandardObjects);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         var group10 = optionalContent.Groups[0];
         var group11 = optionalContent.Groups[1];
 
@@ -203,7 +207,7 @@ public class PdfOptionalContentTests
     {
         // Arrange: the standard document and an OCG dictionary it does not list
         using var document = OptionalContentTestFile.OpenModel(OptionalContentTestFile.StandardProperties, OptionalContentTestFile.StandardObjects);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
 
         // Act / Assert: all visible
         Assert.True(optionalContent.IsVisible(null));
@@ -222,7 +226,7 @@ public class PdfOptionalContentTests
     {
         // Arrange: the standard document
         using var document = OptionalContentTestFile.OpenModel(OptionalContentTestFile.StandardProperties, OptionalContentTestFile.StandardObjects);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
 
         // Act: look groups up in the ways content names them
         var byReference = optionalContent.FindGroup(new PdfReference(11, 0));
@@ -248,7 +252,7 @@ public class PdfOptionalContentTests
         using var document = OptionalContentTestFile.OpenModel(
             "<< /OCGs [10 0 R] /D << /OFF [10 0 R] >> >>",
             "<< /Type /OCG /Name (Design layer) /Intent /Design >>");
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         var reference = new PdfReference(10, 0);
 
         // Act: evaluate for viewing and for design
@@ -287,7 +291,7 @@ public class PdfOptionalContentTests
         var membership = ContentTestWorld.Parse($"<< /Type /OCMD /OCGs {groups} {policy} >>");
 
         // Act: evaluate
-        var visible = document.OptionalContent!.IsVisible(membership);
+        var visible = document.OptionalContent.IsVisible(membership);
 
         // Assert: as the truth table says
         Assert.Equal(expected, visible);
@@ -302,7 +306,7 @@ public class PdfOptionalContentTests
     {
         // Arrange: the standard document
         using var document = OptionalContentTestFile.OpenModel(OptionalContentTestFile.StandardProperties, OptionalContentTestFile.StandardObjects);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
 
         // Act / Assert: no groups, and an unlisted group under the policy AllOn, are visible
         Assert.True(optionalContent.IsVisible(ContentTestWorld.Parse("<< /Type /OCMD >>")));
@@ -335,7 +339,7 @@ public class PdfOptionalContentTests
         var membership = ContentTestWorld.Parse($"<< /Type /OCMD /VE {expression} >>");
 
         // Act: evaluate
-        var visible = document.OptionalContent!.IsVisible(membership);
+        var visible = document.OptionalContent.IsVisible(membership);
 
         // Assert: as the truth table says, with no issue
         Assert.Equal(expected, visible);
@@ -353,7 +357,7 @@ public class PdfOptionalContentTests
         var membership = ContentTestWorld.Parse("<< /Type /OCMD /OCGs [10 0 R] /P /AnyOn /VE [/Not 10 0 R] >>");
 
         // Act / Assert: the expression wins
-        Assert.False(document.OptionalContent!.IsVisible(membership));
+        Assert.False(document.OptionalContent.IsVisible(membership));
     }
 
     /// <summary>
@@ -372,7 +376,7 @@ public class PdfOptionalContentTests
     {
         // Arrange: the standard document and a membership dictionary with the malformed expression
         using var document = OptionalContentTestFile.OpenModel(OptionalContentTestFile.StandardProperties, OptionalContentTestFile.StandardObjects);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         var membership = ContentTestWorld.Parse($"<< /Type /OCMD /VE {expression} >>");
 
         // Act: evaluate twice
@@ -396,7 +400,7 @@ public class PdfOptionalContentTests
         // Arrange: Not nested 15 times over the on group (evaluates to false at the depth limit), 16 times (too deep),
         // and an Or of 1,100 off groups (false, but too many nodes)
         using var document = OptionalContentTestFile.OpenModel(OptionalContentTestFile.StandardProperties, OptionalContentTestFile.StandardObjects);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         string Nested(int depth) => string.Concat(Enumerable.Repeat("[/Not ", depth)) + "10 0 R" + new string(']', depth);
         var atLimit = ContentTestWorld.Parse($"<< /Type /OCMD /VE {Nested(15)} >>");
         var tooDeep = ContentTestWorld.Parse($"<< /Type /OCMD /VE {Nested(16)} >>");
@@ -420,7 +424,7 @@ public class PdfOptionalContentTests
     {
         // Arrange: an AllOn membership over 1,024 references to the off group (false) and one over 1,025 (too many)
         using var document = OptionalContentTestFile.OpenModel(OptionalContentTestFile.StandardProperties, OptionalContentTestFile.StandardObjects);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         PdfObject Membership(int count) =>
             ContentTestWorld.Parse($"<< /Type /OCMD /P /AllOn /OCGs [{string.Concat(Enumerable.Repeat("11 0 R ", count))}] >>");
 
@@ -448,7 +452,7 @@ public class PdfOptionalContentTests
         using var document = OptionalContentTestFile.OpenModel($"<< /OCGs [{references}] >>", objects);
 
         // Act: read the groups and issues
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
 
         // Assert: the bound cuts the read with one issue that names it
         Assert.Equal(PdfOptionalContent.MaxGroups, optionalContent.Groups.Count);
@@ -472,7 +476,7 @@ public class PdfOptionalContentTests
             "<< /Type /OCG /Name (NoPrint) /Usage << /Print << /PrintState /OFF >> >> >>",
             "<< /Type /OCG /Name (Prints) /Usage << /Print << /PrintState /ON >> >> >>",
             "<< /Type /OCG /Name (ViewOff) /Usage << /View << /ViewState /OFF >> /Print << /PrintState /ON >> >> >>");
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         var groups = optionalContent.Groups;
 
         // Act: evaluate when viewing, printing, and printing without automatic states
@@ -501,7 +505,7 @@ public class PdfOptionalContentTests
             "<< /OCGs [10 0 R 11 0 R] /D << /OFF [11 0 R] /AS [ << /Event /View /Category [/View /Print /Zoom] /OCGs [10 0 R 11 0 R] >> ] >> >>",
             "<< /Type /OCG /Name (Mixed) /Usage << /View << /ViewState /ON >> /Print << /PrintState /OFF >> >> >>",
             "<< /Type /OCG /Name (Silent) >>");
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
 
         // Act / Assert: the mixed group is off; the group without usage keeps its base state (off)
         Assert.False(optionalContent.IsOn(optionalContent.Groups[0]));
@@ -520,7 +524,7 @@ public class PdfOptionalContentTests
             "<< /OCGs [10 0 R 11 0 R] /D << /Name (Default) /Creator (Maker) /Intent [/View /Design] /ListMode /VisiblePages " +
             "/Order [10 0 R [11 0 R] (Label) [(Sub) 10 0 R] [11 0 R]] /RBGroups [[10 0 R 11 0 R] [11 0 R 99 0 R]] /Locked [11 0 R] >> >>",
             OptionalContentTestFile.StandardObjects);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         var configuration = optionalContent.DefaultConfiguration;
 
         // Act: read the order
@@ -562,7 +566,7 @@ public class PdfOptionalContentTests
             "<< /Type /OCG /Name (A) >>");
 
         // Act: read
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
 
         // Assert: an issue names the depth limit, and the model still reads
         var issue = Assert.Single(optionalContent.Issues);
@@ -588,9 +592,9 @@ public class PdfOptionalContentTests
             "<< /Type /OCG /Name (A) >>");
 
         // Act: read the issues of each
-        var damagedIssues = damaged.OptionalContent!.Issues;
-        var noArrayIssues = noArray.OptionalContent!.Issues;
-        var badListIssues = badLists.OptionalContent!.Issues;
+        var damagedIssues = damaged.OptionalContent.Issues;
+        var noArrayIssues = noArray.OptionalContent.Issues;
+        var badListIssues = badLists.OptionalContent.Issues;
 
         // Assert: the good group is kept; the defects are issues of the optional content kind
         Assert.Single(damaged.OptionalContent.Groups);
@@ -613,7 +617,7 @@ public class PdfOptionalContentTests
         using var document = OptionalContentTestFile.OpenModel($"<< /OCGs [{string.Join(' ', Enumerable.Range(1, 150))}] >>");
 
         // Act: read the issues
-        var issues = document.OptionalContent!.Issues;
+        var issues = document.OptionalContent.Issues;
 
         // Assert: 100 issues and the closing one
         Assert.Equal(101, issues.Count);

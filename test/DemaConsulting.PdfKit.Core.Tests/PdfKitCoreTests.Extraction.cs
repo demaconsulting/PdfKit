@@ -740,7 +740,7 @@ public partial class PdfKitCoreTests
         var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: "H" at (10, 20), "O" 42 points to the right, both with their CIDs
-        Assert.Equal((10.0, 20.0), letters[0].Origin);
+        Assert.Equal(new PdfPoint(10.0, 20.0), letters[0].Origin);
         Assert.Equal(52, letters[1].Origin.X, 9);
         Assert.Equal((1, 2), (letters[0].Cid!.Value, letters[1].Cid!.Value));
     }
@@ -790,7 +790,7 @@ public partial class PdfKitCoreTests
         const string Shaped = "office A\u030A";
         char[] shapedCharacters = ['o', 'f', '\uFB01', 'c', 'e', ' ', 'A', '\u030A'];
         int[] glyphIds = [.. shapedCharacters.Select(character => GlyphId(font, character))];
-        var run = new PdfGlyphRun(glyphIds, Shaped, [0, 1, 2, 4, 5, 6, 7, 7], glyphIds.Select(font.GetAdvanceWidth).ToArray(), new PdfGlyphOffset[glyphIds.Length]);
+        var run = new PdfGlyphRun(glyphIds, Shaped, [0, 1, 2, 4, 5, 6, 7, 7], glyphIds.Select(font.GetAdvanceWidth).ToArray(), new PdfPoint[glyphIds.Length]);
         var span = new PdfDictionary { ["ActualText"] = PdfString.FromText("hy") };
         using var built = PdfDocument.Create();
         built.AddPage(PdfPageSize.A4).BeginContent()
@@ -880,7 +880,7 @@ public partial class PdfKitCoreTests
 
         // Assert: the fixture displays 100 wide and 200 tall, with the page-space origin at the top left
         Assert.Equal((100.0, 200.0), (fixturePage.DisplayWidth, fixturePage.DisplayHeight));
-        Assert.Equal((0.0, 0.0), fixturePage.ToDisplay(0, 0));
+        Assert.Equal(new PdfPoint(0.0, 0.0), fixturePage.ToDisplay(0, 0));
 
         // Assert: upside down, the letter's display box is mirrored in both axes and its baseline runs leftward
         Assert.Equal(300 - letter.Bounds.Right, letter.DisplayBounds.X, 9);

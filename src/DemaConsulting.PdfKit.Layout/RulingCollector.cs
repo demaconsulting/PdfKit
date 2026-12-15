@@ -175,7 +175,7 @@ internal sealed class RulingCollector : PdfContentDevice
     /// </summary>
     /// <param name="point">The point.</param>
     /// <returns>The display point.</returns>
-    private (double X, double Y) Display((double X, double Y) point) => _display.Transform(point.X, point.Y);
+    private PdfPoint Display(PdfPoint point) => _display.Transform(point.X, point.Y);
 
     /// <summary>
     ///     Computes the displayed thickness of a stroke.
@@ -198,7 +198,7 @@ internal sealed class RulingCollector : PdfContentDevice
     /// <param name="from">The start point.</param>
     /// <param name="to">The end point.</param>
     /// <param name="thickness">The thickness of the stroke.</param>
-    private void AddStroke(bool isStroked, (double X, double Y) from, (double X, double Y) to, double thickness)
+    private void AddStroke(bool isStroked, PdfPoint from, PdfPoint to, double thickness)
     {
         if (!isStroked)
         {

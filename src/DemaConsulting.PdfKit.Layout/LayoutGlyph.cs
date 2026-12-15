@@ -698,7 +698,7 @@ internal sealed class LayoutGlyph
     /// <param name="display">The page's display transformation.</param>
     /// <param name="point">The page-space point.</param>
     /// <returns>The frame coordinates.</returns>
-    private static (double U, double V) ToFrame(TextFrame frame, PdfMatrix display, (double X, double Y) point)
+    private static (double U, double V) ToFrame(TextFrame frame, PdfMatrix display, PdfPoint point)
     {
         var shown = display.Transform(point.X, point.Y);
         return frame.ToFrame(shown.X, shown.Y);

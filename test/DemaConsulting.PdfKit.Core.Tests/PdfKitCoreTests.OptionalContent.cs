@@ -54,7 +54,7 @@ public partial class PdfKitCoreTests
         using var plain = OptionalContentTestFile.Open(string.Empty, ocProperties: null);
 
         // Act: read the optional content
-        var optionalContent = layered.OptionalContent!;
+        var optionalContent = layered.OptionalContent;
         var annotation = Assert.Single(layered.Pages[0].GetAnnotations());
 
         // Assert: the groups, their usage, and their default state
@@ -70,7 +70,8 @@ public partial class PdfKitCoreTests
 
         // Assert: the annotation keeps its entry, a file without layers has none
         Assert.Equal(new PdfReference(11, 0), annotation.OptionalContent);
-        Assert.Null(plain.OptionalContent);
+        Assert.False(plain.OptionalContent.IsPresent);
+        Assert.Empty(plain.OptionalContent.Groups);
     }
 
     /// <summary>
@@ -83,7 +84,7 @@ public partial class PdfKitCoreTests
     {
         // Arrange: the layered file and the contexts
         using var document = OptionalContentTestFile.Open(string.Empty, LayeredProperties, LayeredGroups);
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         var print = PdfOptionalContentContext.ForPrint;
         var allOn = new PdfOptionalContentContext { Configuration = optionalContent.AlternateConfigurations[0] };
         bool Visible(string oc, PdfOptionalContentContext? context = null) => optionalContent.IsVisible(ContentTestWorld.Parse(oc), context);

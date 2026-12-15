@@ -35,8 +35,8 @@ N/A - standard test environment.
 
 #### Test Scenarios
 
-**PdfOptionalContent_Document_NoProperties_IsNull** (boundary): a catalog without `/OCProperties`, and one whose entry
-is an integer, have no optional content. This scenario is tested by `PdfOptionalContent_Document_NoProperties_IsNull`.
+**PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull** (boundary): a catalog without `/OCProperties`, and one whose entry
+is an integer, have no optional content. This scenario is tested by `PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull`.
 
 **PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose** (error path): the snapshot is the same instance on
 every access; after the document is disposed both the property and an evaluation throw `ObjectDisposedException`. This

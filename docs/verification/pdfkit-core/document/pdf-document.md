@@ -477,14 +477,14 @@ identified paragraphs, so that both trees have several nodes, keeps the same par
 references after a second and a third save, and the saved size does not change. This scenario is tested by
 `PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects`.
 
-**PdfOptionalContent_Document_NoProperties_IsNull** and
+**PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull** and
 **PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose** (boundary, error path): the optional content of a
 document is null without `/OCProperties` or when the entry is not a dictionary, is the same instance on every access,
 and throws `ObjectDisposedException` after disposal. These scenarios are tested by
-`PdfOptionalContent_Document_NoProperties_IsNull` and
+`PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull` and
 `PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose`, tests of the *PdfOptionalContent* unit.
 
-**PdfDocument_Form_Lazy_NullWithoutAcroForm**, **PdfForm_NoAcroForm_FormIsNull**,
+**PdfDocument_Form_Lazy_NotPresentWithoutAcroForm**, **PdfForm_NoAcroForm_FormIsNotPresent**,
 **PdfForm_Cached_SameInstanceOnSecondAccess**, and **PdfForm_DisposedDocument_ThrowsObjectDisposedException** (boundary,
 error path): the form of a document is null without `/AcroForm` or when the entry is not a dictionary, is read on first
 access, is the same instance on every access (not following a later catalog edit), and throws `ObjectDisposedException`

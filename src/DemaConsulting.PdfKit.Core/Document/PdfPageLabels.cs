@@ -11,8 +11,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         A viewer shows page labels instead of page numbers when the catalog has a <c>/PageLabels</c> number tree
 ///         (ISO 32000-2 §12.4.2): front matter numbered with lowercase Roman numerals, then the body numbered from 1,
-///         an appendix with an <c>A-</c> prefix. <see cref="PdfDocument.PageLabels"/> returns the snapshot, which is
-///         null when the document has no page label tree; <see cref="PdfDocument.GetPageLabel(int)"/> and
+///         an appendix with an <c>A-</c> prefix. <see cref="PdfDocument.PageLabels"/> returns the snapshot, which is not
+///         present (<see cref="IsPresent"/> is false, and it has no ranges) when the document has no page label tree; <see cref="PdfDocument.GetPageLabel(int)"/> and
 ///         <see cref="PdfPage.Label"/> give the label of a page whether or not the document has labels.
 ///     </para>
 ///     <para>
@@ -112,10 +112,21 @@ public sealed partial class PdfPageLabels : IReadOnlyList<PdfPageLabelRange>
     ///     Initializes a new instance of the <see cref="PdfPageLabels"/> class without ranges.
     /// </summary>
     /// <param name="document">The document the labels belong to.</param>
-    private PdfPageLabels(PdfDocument document)
+    /// <param name="isPresent">Whether the catalog has a page label number tree.</param>
+    private PdfPageLabels(PdfDocument document, bool isPresent = true)
     {
         _document = document;
+        IsPresent = isPresent;
     }
+
+    /// <summary>
+    ///     Gets whether the document has page labels: the catalog has a <c>/PageLabels</c> number tree.
+    /// </summary>
+    /// <remarks>
+    ///     A document without page labels has page labels that are not present: the list is empty and the label of every
+    ///     page is its decimal one-based page number. <see cref="PdfDocument.PageLabels"/> is never null.
+    /// </remarks>
+    public bool IsPresent { get; }
 
     /// <summary>
     ///     Gets the number of ranges.

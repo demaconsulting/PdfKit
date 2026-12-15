@@ -17,11 +17,49 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 public class PdfDocumentTests
 {
     /// <summary>
-    ///     Proves that the form member is null for a document without a form, is read on first access, and throws once
-    ///     the document is disposed.
+    ///     Proves the rule for optional document features: the read models of a form, page labels, and optional content
+    ///     are never null and say whether the document has the feature (<c>IsPresent</c>), while the scalar results
+    ///     (encryption and XMP metadata) stay null when absent.
     /// </summary>
     [Fact]
-    public void PdfDocument_Form_Lazy_NullWithoutAcroForm()
+    public void PdfDocument_OptionalFeatures_Absent_NeverNullWithIsPresentFalse()
+    {
+        // Arrange: a created document has none of the features; the others have a form and page labels
+        using var document = AnnotationTestFile.CreateDocument(2);
+        using var withForm = FormTestFile.Open("<< /Fields [10 0 R] >>", ["<< /T (a) /FT /Tx /V (x) >>"]);
+        using var withLabels = AnnotationTestFile.CreateDocument(2);
+        withLabels.SetPageLabels([new PdfPageLabelRange(0, PdfPageLabelStyle.LowerRoman, null, 1)]);
+
+        // Act: read the models
+        var form = document.Form;
+        var labels = document.PageLabels;
+        var optionalContent = document.OptionalContent;
+
+        // Assert: absent features are empty, present and never null; their issues are empty and their members work
+        Assert.False(form.IsPresent);
+        Assert.Empty(form.Fields);
+        Assert.Empty(form.Issues);
+        Assert.False(labels.IsPresent);
+        Assert.Empty(labels);
+        Assert.Equal("2", labels.GetLabel(1));
+        Assert.False(optionalContent.IsPresent);
+        Assert.Empty(optionalContent.Groups);
+        Assert.True(optionalContent.IsVisible(new PdfDictionary()));
+        Assert.True(withForm.Form.IsPresent);
+        Assert.True(withLabels.PageLabels.IsPresent);
+        Assert.Equal("ii", withLabels.PageLabels.GetLabel(1));
+
+        // Assert: scalar results stay nullable
+        Assert.Null(document.Encryption);
+        Assert.Null(document.GetXmpInfo());
+    }
+
+    /// <summary>
+    ///     Proves that the form member is not present (and not null) for a document without a form, is read on first
+    ///     access, and throws once the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Form_Lazy_NotPresentWithoutAcroForm()
     {
         // Arrange: a created document, which has no form, and a file with one
         using var document = AnnotationTestFile.CreateDocument(1);
@@ -33,8 +71,11 @@ public class PdfDocumentTests
         document.Dispose();
 
         // Assert: no form for the created document, the field for the file, and a throw after disposal
-        Assert.Null(none);
-        Assert.Equal("x", Assert.Single(form!.Fields).Value);
+        Assert.NotNull(none);
+        Assert.False(none.IsPresent);
+        Assert.Empty(none.Fields);
+        Assert.True(form.IsPresent);
+        Assert.Equal("x", Assert.Single(form.Fields).Value);
         Assert.Throws<ObjectDisposedException>(() => document.Form);
     }
 

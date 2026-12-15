@@ -1092,7 +1092,7 @@ public class DocumentSubsystemTests
         }
 
         // Assert: the edited page shows its upper-right crop corner at the top left
-        Assert.Equal((0.0, 0.0), document.Pages[0].ToDisplay(110, 220));
+        Assert.Equal(new PdfPoint(0.0, 0.0), document.Pages[0].ToDisplay(110, 220));
     }
     /// <summary>
     ///     Proves that pages imported from an encrypted document hold no crypt filter in the target, before and
@@ -1489,7 +1489,7 @@ public class DocumentSubsystemTests
                 "<< /Type /Annot /Subtype /Text /Rect [10 10 20 20] /OC 11 0 R >>",
             ],
             pageEntries: "/Annots [13 0 R]");
-        var optionalContent = document.OptionalContent!;
+        var optionalContent = document.OptionalContent;
         var membership = ContentTestWorld.Parse("<< /Type /OCMD /OCGs [10 0 R 11 0 R] /P /AllOn >>");
         var expression = ContentTestWorld.Parse("<< /Type /OCMD /VE [/And 10 0 R [/Not 11 0 R]] >>");
         var annotation = Assert.Single(document.Pages[0].GetAnnotations());
@@ -1548,7 +1548,7 @@ public class DocumentSubsystemTests
             ["11 0 R 12 0 R", "15 0 R 16 0 R"]);
 
         // Act: read the form
-        var form = document.Form!;
+        var form = document.Form;
         var name = form.FindField("person.name")!;
         var agree = form.FindField("person.agree")!;
         var size = form.FindField("size")!;
@@ -1760,7 +1760,7 @@ public class DocumentSubsystemTests
         Assert.Equal(["i", "Ch-7", "Ch-8"], labels);
         Assert.True(found);
         Assert.Equal(2, index);
-        Assert.Empty(document.PageLabels!.Issues);
+        Assert.Empty(document.PageLabels.Issues);
 
         // Assert: the language and the typed metadata
         Assert.Equal("en-GB", document.Language);
@@ -1865,7 +1865,8 @@ public class DocumentSubsystemTests
         Assert.Equal(during, full.Pages.Select(page => page.Label));
         Assert.Equal(during, incremental.Pages.Select(page => page.Label));
         Assert.Equal(["1", "2", "3", "4", "5", "6"], removed.Pages.Select(page => page.Label));
-        Assert.Null(removed.PageLabels);
+        Assert.False(removed.PageLabels.IsPresent);
+        Assert.Empty(removed.PageLabels);
     }
 
     /// <summary>

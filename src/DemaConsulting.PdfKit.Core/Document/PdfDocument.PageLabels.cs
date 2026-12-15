@@ -14,7 +14,7 @@ public sealed partial class PdfDocument
     /// </summary>
     private static readonly PdfName PageLabelsKey = new("PageLabels");
     /// <summary>
-    ///     The page labels snapshot, read on first access; null when the document has none.
+    ///     The page labels snapshot, read on first access; not present when the document has none.
     /// </summary>
     private PdfPageLabels? _pageLabels;
 
@@ -82,7 +82,7 @@ public sealed partial class PdfDocument
     /// <remarks>
     ///     Does nothing when the catalog has no such entry. The number tree objects are not deleted: a full save drops
     ///     them unless something else refers to them, and an incremental save writes the changed catalog.
-    ///     <see cref="PageLabels"/> is then <see langword="null"/> and every page is labeled with its decimal page number.
+    ///     <see cref="PageLabels"/> is then not present and every page is labeled with its decimal page number.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog cannot be loaded.</exception>
@@ -107,7 +107,8 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    ///     Gets the document's page label ranges, or null when the catalog has no <c>/PageLabels</c> number tree.
+    ///     Gets the document's page label ranges. It is never null: when the catalog has no <c>/PageLabels</c> number tree
+    ///     the page labels are not present (<see cref="PdfPageLabels.IsPresent"/> is false) and have no ranges.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -123,7 +124,7 @@ public sealed partial class PdfDocument
     ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public PdfPageLabels? PageLabels
+    public PdfPageLabels PageLabels
     {
         get
         {
@@ -137,13 +138,13 @@ public sealed partial class PdfDocument
                 catch (PdfException)
                 {
                     // A catalog that cannot be loaded has no usable labels
-                    _pageLabels = null;
+                    _pageLabels = PdfPageLabels.CreateAbsent(this);
                 }
 
                 _pageLabelsRead = true;
             }
 
-            return _pageLabels;
+            return _pageLabels!;
         }
     }
 
@@ -165,7 +166,7 @@ public sealed partial class PdfDocument
     public string GetPageLabel(int pageIndex)
     {
         ThrowIfDisposed();
-        if (PageLabels is { } labels)
+        if (PageLabels is { IsPresent: true } labels)
         {
             return labels.GetLabel(pageIndex);
         }
@@ -197,7 +198,7 @@ public sealed partial class PdfDocument
     {
         ArgumentNullException.ThrowIfNull(label);
         ThrowIfDisposed();
-        if (PageLabels is { } labels)
+        if (PageLabels is { IsPresent: true } labels)
         {
             return labels.TryGetPageIndex(label, out pageIndex);
         }

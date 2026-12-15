@@ -178,10 +178,10 @@ public class PdfAnnotationTests
         Assert.Equal(new PdfName(subtype), annotation.Subtype);
         Assert.True(annotation.IsMarkup);
         var quad = Assert.Single(annotation.QuadPoints);
-        Assert.Equal((100.0, 600.0), quad.BottomLeft);
-        Assert.Equal((200.0, 600.0), quad.BottomRight);
-        Assert.Equal((200.0, 620.0), quad.TopRight);
-        Assert.Equal((100.0, 620.0), quad.TopLeft);
+        Assert.Equal(new PdfPoint(100.0, 600.0), quad.BottomLeft);
+        Assert.Equal(new PdfPoint(200.0, 600.0), quad.BottomRight);
+        Assert.Equal(new PdfPoint(200.0, 620.0), quad.TopRight);
+        Assert.Equal(new PdfPoint(100.0, 620.0), quad.TopLeft);
     }
 
     /// <summary>

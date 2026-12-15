@@ -189,7 +189,7 @@ internal static class InfoCommand
     /// <param name="document">The document.</param>
     private static void WriteOptionalContent(Context context, PdfDocument document)
     {
-        if (document.OptionalContent is not { } optionalContent)
+        if (document.OptionalContent is not { IsPresent: true } optionalContent)
         {
             return;
         }
@@ -224,7 +224,7 @@ internal static class InfoCommand
     /// <param name="document">The document.</param>
     private static void WriteForm(Context context, PdfDocument document)
     {
-        if (document.Form is not { } form)
+        if (document.Form is not { IsPresent: true } form)
         {
             return;
         }
@@ -269,7 +269,7 @@ internal static class InfoCommand
     {
         try
         {
-            if (document.PageLabels is not { } labels || document.PageCount == 0)
+            if (document.PageLabels is not { IsPresent: true } labels || document.PageCount == 0)
             {
                 return;
             }

@@ -126,13 +126,13 @@ public sealed record PdfLetter
     /// <summary>
     ///     Gets the glyph's origin in page space: where the text matrix places it, text rise included.
     /// </summary>
-    public (double X, double Y) Origin { get; internal init; }
+    public PdfPoint Origin { get; internal init; }
 
     /// <summary>
     ///     Gets the point in page space where the next glyph's origin would be without <c>TJ</c> adjustments: the
     ///     origin plus the glyph's displacement, character and word spacing and horizontal scaling included.
     /// </summary>
-    public (double X, double Y) EndPoint { get; internal init; }
+    public PdfPoint EndPoint { get; internal init; }
 
     /// <summary>
     ///     Gets the glyph box in page space, its corners in the glyph's own orientation.

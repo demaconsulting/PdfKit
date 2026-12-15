@@ -543,7 +543,7 @@ public class PdfLayoutAnalyzerTests
             "/Font << /F1 5 0 R >> /Properties << /MC0 6 0 R >>",
             new Dictionary<int, string> { [5] = RawPdfFile.Helvetica, [6] = "<< /Type /OCG /Name (Layer) >>" },
             "/OCProperties << /OCGs [6 0 R] /D << /BaseState /ON /OFF [6 0 R] >> /Configs [ << /Name (All on) /BaseState /ON >> ] >>");
-        var allOn = new PdfOptionalContentContext { Configuration = document.OptionalContent!.AlternateConfigurations[0] };
+        var allOn = new PdfOptionalContentContext { Configuration = document.OptionalContent.AlternateConfigurations[0] };
 
         // Act: analyze with the defaults, excluding hidden text, and excluding hidden text under the alternate configuration
         var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];

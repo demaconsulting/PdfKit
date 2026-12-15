@@ -42,7 +42,7 @@ public class PdfContentInterpreterTests
     /// </summary>
     /// <param name="path">The path.</param>
     /// <returns>The points.</returns>
-    private static List<(double X, double Y)> Points(PdfPath path) =>
+    private static List<PdfPoint> Points(PdfPath path) =>
         path.Segments.SelectMany(segment => Enumerable.Range(0, segment.PointCount).Select(segment.GetPoint)).ToList();
 
     /// <summary>
@@ -51,7 +51,7 @@ public class PdfContentInterpreterTests
     /// <param name="expectedX">The expected x coordinate.</param>
     /// <param name="expectedY">The expected y coordinate.</param>
     /// <param name="actual">The point.</param>
-    private static void AssertPoint(double expectedX, double expectedY, (double X, double Y) actual)
+    private static void AssertPoint(double expectedX, double expectedY, PdfPoint actual)
     {
         Assert.Equal(expectedX, actual.X, Precision);
         Assert.Equal(expectedY, actual.Y, Precision);
@@ -605,12 +605,12 @@ public class PdfContentInterpreterTests
         var first = device.Glyphs[0];
         Assert.Equal((65, 1, "A", 10.0, 0.5), (first.CharacterCode, first.CodeLength, first.GlyphName, first.FontSize, first.Width));
         Assert.Equal(new PdfMatrix(10, 0, 0, 10, 100, 200), first.TextRenderingMatrix);
-        Assert.Equal((100.0, 200.0), first.Origin);
-        Assert.Equal((5.0, 0.0), first.Advance);
+        Assert.Equal(new PdfPoint(100.0, 200.0), first.Origin);
+        Assert.Equal(new PdfPoint(5.0, 0.0), first.Advance);
         Assert.Equal(new PdfRectangle(100, 198, 105, 208), first.Bounds);
-        Assert.Equal((100.0, 198.0), first.Quad.BottomLeft);
-        Assert.Equal((105.0, 208.0), first.Quad.TopRight);
-        Assert.Equal((105.0, 200.0), device.Glyphs[1].Origin);
+        Assert.Equal(new PdfPoint(100.0, 198.0), first.Quad.BottomLeft);
+        Assert.Equal(new PdfPoint(105.0, 208.0), first.Quad.TopRight);
+        Assert.Equal(new PdfPoint(105.0, 200.0), device.Glyphs[1].Origin);
         Assert.Equal([0, 1], device.Glyphs.Select(glyph => glyph.IndexInOperation));
         Assert.Equal(3, first.Location.OperationIndex);
         Assert.Equal("F1", first.State.FontResourceName?.Value);
@@ -676,7 +676,7 @@ public class PdfContentInterpreterTests
 
         // Assert: under a text matrix scaled by 2, glyphs are twice as far apart
         Assert.Equal([(0.0, 0.0), (10.0, 0.0)], device.Glyphs.Skip(4).Select(glyph => glyph.Origin));
-        Assert.Equal((10.0, 0.0), device.Glyphs[4].Advance);
+        Assert.Equal(new PdfPoint(10.0, 0.0), device.Glyphs[4].Advance);
     }
 
     /// <summary>
@@ -721,7 +721,7 @@ public class PdfContentInterpreterTests
         // Assert: the second glyph is 10 lower; the box is centered on x and hangs 0.88 em below the origin
         Assert.True(device.Glyphs[0].IsVertical);
         Assert.Equal([(100.0, 200.0), (100.0, 190.0)], device.Glyphs.Select(glyph => glyph.Origin));
-        Assert.Equal((0.0, -10.0), device.Glyphs[0].Advance);
+        Assert.Equal(new PdfPoint(0.0, -10.0), device.Glyphs[0].Advance);
         var bounds = device.Glyphs[0].Bounds;
         Assert.Equal(95.0, bounds.Left, Precision);
         Assert.Equal(105.0, bounds.Right, Precision);
@@ -1593,8 +1593,8 @@ public class PdfContentInterpreterTests
         Assert.Equal(("Im1", reference.Id, true), (xobject.ResourceName?.Value, xobject.ObjectId, xobject.IsImageMask));
         Assert.Equal([0x80], xobject.EncodedData.ToArray());
         Assert.Equal(new PdfMatrix(100, 0, 0, 50, 10, 20), xobject.Placement);
-        Assert.Equal((10.0, 20.0), xobject.Quad.BottomLeft);
-        Assert.Equal((110.0, 70.0), xobject.Quad.TopRight);
+        Assert.Equal(new PdfPoint(10.0, 20.0), xobject.Quad.BottomLeft);
+        Assert.Equal(new PdfPoint(110.0, 70.0), xobject.Quad.TopRight);
         Assert.Equal(new PdfRectangle(10, 20, 110, 70), xobject.Bounds);
         Assert.Equal(1, xobject.Location.OperationIndex);
 

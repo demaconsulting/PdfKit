@@ -7,7 +7,7 @@ namespace DemaConsulting.PdfKit;
 public sealed partial class PdfDocument
 {
     /// <summary>
-    ///     The optional content snapshot, read on first access; null when the document has none.
+    ///     The optional content snapshot, read on first access; not present when the document has none.
     /// </summary>
     private PdfOptionalContent? _optionalContent;
 
@@ -17,8 +17,9 @@ public sealed partial class PdfDocument
     private bool _optionalContentRead;
 
     /// <summary>
-    ///     Gets the optional content (layers) of the document, or null when the catalog has no <c>/OCProperties</c>
-    ///     dictionary.
+    ///     Gets the optional content (layers) of the document. It is never null: when the catalog has no
+    ///     <c>/OCProperties</c> dictionary the optional content is not present (<see cref="PdfOptionalContent.IsPresent"/> is
+    ///     false), has no groups, and shows all content.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -33,7 +34,7 @@ public sealed partial class PdfDocument
     ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public PdfOptionalContent? OptionalContent
+    public PdfOptionalContent OptionalContent
     {
         get
         {
@@ -47,13 +48,13 @@ public sealed partial class PdfDocument
                 catch (PdfException)
                 {
                     // A catalog that cannot be loaded has no usable optional content properties
-                    _optionalContent = null;
+                    _optionalContent = PdfOptionalContent.CreateAbsent(this);
                 }
 
                 _optionalContentRead = true;
             }
 
-            return _optionalContent;
+            return _optionalContent!;
         }
     }
 }

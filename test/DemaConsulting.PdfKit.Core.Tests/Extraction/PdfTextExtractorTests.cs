@@ -39,15 +39,15 @@ public class PdfTextExtractorTests
         Assert.Equal(2, text.Letters.Count);
         var first = text.Letters[0];
         Assert.Equal(("H", 72, "TestFont", 10.0, 10.0), (first.Text, first.CharacterCode, first.FontName, first.FontSize, first.PointSize));
-        Assert.Equal((72.0, 700.0), first.Origin);
-        Assert.Equal((77.0, 700.0), first.EndPoint);
+        Assert.Equal(new PdfPoint(72.0, 700.0), first.Origin);
+        Assert.Equal(new PdfPoint(77.0, 700.0), first.EndPoint);
         Assert.Equal(new PdfRectangle(72, 698, 77, 708), first.Bounds);
         Assert.Equal(first.Bounds, first.Quad.GetBounds());
         Assert.Equal(new PdfDisplayRectangle(72, 84, 5, 10), first.DisplayBounds);
         Assert.Equal(0, first.Rotation);
         Assert.Equal((3, 0, 1), (first.Location.OperationIndex, first.IndexInOperation, text.Letters[1].IndexInOperation));
         Assert.Equal(PdfContentScopeKind.Page, first.Location.Scope.Kind);
-        Assert.Equal((77.0, 700.0), text.Letters[1].Origin);
+        Assert.Equal(new PdfPoint(77.0, 700.0), text.Letters[1].Origin);
         Assert.Equal("'H' [72 698 77 708]", first.ToString());
     }
 

@@ -97,7 +97,7 @@ public class PdfTextExtractorAnnotationTests
         // Assert: one entry, with the field, the rectangles, and the source
         var entry = Assert.Single(text.AnnotationTexts);
         Assert.Equal(("Hello", "name", 0, PdfAnnotationTextSource.Appearance), (entry.Text, entry.FieldName, entry.AnnotationIndex, entry.Source));
-        Assert.Same(document.Form!.FindField("name"), entry.Field);
+        Assert.Same(document.Form.FindField("name"), entry.Field);
         Assert.Equal(new PdfRectangle(100, 600, 200, 612), entry.Rectangle);
         Assert.Equal(180, entry.DisplayRectangle.Y);
         Assert.Contains("name: Hello", entry.ToString());

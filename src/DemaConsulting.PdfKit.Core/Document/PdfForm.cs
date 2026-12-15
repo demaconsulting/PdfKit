@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 ///         A form lets a person fill in a document: text fields, check boxes, radio buttons, lists, and signature
 ///         fields. A program that extracts what was filled in, or that prepares a form's text for search, reads the
 ///         fields' values here instead of interpreting the page: <see cref="PdfDocument.Form"/> returns the snapshot of
-///         a document, or null when the document has no form. The fields form a tree (<see cref="PdfFormField"/>) whose
+///         a document, which is not present (<see cref="IsPresent"/> is false) when the document has no form. The fields form a tree (<see cref="PdfFormField"/>) whose
 ///         terminal fields are shown on pages by widgets (<see cref="PdfFormWidget"/>); the type, flags, value, and
 ///         other attributes are inherited down the tree, and the properties return the effective values.
 ///     </para>
@@ -34,8 +34,10 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="ObjectDisposedException"/> when the document has been disposed.
 ///     </para>
 ///     <para>
-///         The snapshot is read once, when first requested, and does not follow later edits of the catalog. It is
-///         thread-safe; <see cref="Issues"/> may grow when a widget's page is looked up. <see cref="Dictionary"/> and the
+///         <b>Thread safety: snapshot-safe, not immutable.</b> The snapshot is read once, when first requested, and does not
+///         follow later edits of the catalog. Every member may be used from several threads, but <see cref="Issues"/> may
+///         grow when a widget's page is looked up, so the issues of a snapshot are final only when no lookup is
+///         running. <see cref="Dictionary"/> and the
 ///         dictionaries of fields and widgets are the document's own mutable dictionaries. Instances are created only by
 ///         the library. The signing library reads signature fields with its own reader, which needs the raw
 ///         signature dictionaries and the field lock rules; this type exposes <see cref="PdfFormField.Dictionary"/> and
@@ -149,11 +151,22 @@ public sealed partial class PdfForm
     /// </summary>
     /// <param name="dictionary">The <c>/AcroForm</c> dictionary.</param>
     /// <param name="document">The document the form belongs to.</param>
+    /// <param name="isPresent">Whether the dictionary is the document's own <c>/AcroForm</c> dictionary.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private PdfForm(PdfDictionary dictionary, PdfDocument document)
+    private PdfForm(PdfDictionary dictionary, PdfDocument document, bool isPresent = true)
     {
         _document = document;
         Dictionary = dictionary;
+        IsPresent = isPresent;
+
+        // A document without a form has an empty one: nothing is read, so there is no defect to report
+        if (!isPresent)
+        {
+            Fields = [];
+            RootFields = [];
+            TerminalFields = [];
+            return;
+        }
 
         // The form's own entries; the fields inherit the default appearance and quadding from them
         NeedAppearances = ReadEntry(dictionary, "NeedAppearances", document) is PdfBoolean { Value: true };
@@ -173,6 +186,16 @@ public sealed partial class PdfForm
             field.FieldType is not (PdfFormFieldType.PushButton or PdfFormFieldType.Signature) && field.HasValue);
         SignedFieldCount = TerminalFields.Count(field => field.IsSigned);
     }
+
+    /// <summary>
+    ///     Gets whether the document has an interactive form: the catalog has an <c>/AcroForm</c> dictionary.
+    /// </summary>
+    /// <remarks>
+    ///     A document without a form has a form that is not present: it has no fields, no widgets, and no issues,
+    ///     <see cref="Dictionary"/> is an empty dictionary that is not stored in the document, and the settings have
+    ///     their defaults. <see cref="PdfDocument.Form"/> is never null.
+    /// </remarks>
+    public bool IsPresent { get; }
 
     /// <summary>
     ///     Gets the <c>/AcroForm</c> dictionary as stored in the document.
@@ -341,12 +364,19 @@ public sealed partial class PdfForm
     /// </summary>
     /// <param name="catalog">The catalog.</param>
     /// <param name="document">The document the catalog belongs to.</param>
-    /// <returns>The form, or null when the catalog has no <c>/AcroForm</c> dictionary.</returns>
+    /// <returns>The form; a form that is not present (see <see cref="IsPresent"/>) when the catalog has no <c>/AcroForm</c> dictionary.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    internal static PdfForm? Read(PdfDictionary catalog, PdfDocument document) =>
+    internal static PdfForm Read(PdfDictionary catalog, PdfDocument document) =>
         ReadEntry(catalog, "AcroForm", document) is PdfDictionary dictionary
             ? new PdfForm(dictionary, document)
-            : null;
+            : CreateAbsent(document);
+
+    /// <summary>
+    ///     Creates the form of a document that has none.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>A form that is not present.</returns>
+    internal static PdfForm CreateAbsent(PdfDocument document) => new(new PdfDictionary(), document, isPresent: false);
 
     /// <summary>
     ///     Reads an entry of a dictionary, resolved.

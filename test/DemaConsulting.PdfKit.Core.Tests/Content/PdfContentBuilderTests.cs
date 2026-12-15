@@ -486,8 +486,8 @@ public class PdfContentBuilderTests
         var marked = new PdfGlyphRun(
             [SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.DieresisGlyph, SyntheticFontBuilder.VGlyph],
             advances: [600, 0, 580],
-            offsets: [default, new PdfGlyphOffset(-450, 120), default]);
-        var lowered = new PdfGlyphRun([SyntheticFontBuilder.SmileGlyph], offsets: [new PdfGlyphOffset(0, -200)]);
+            offsets: [default, new PdfPoint(-450, 120), default]);
+        var lowered = new PdfGlyphRun([SyntheticFontBuilder.SmileGlyph], offsets: [new PdfPoint(0, -200)]);
 
         // Act: show both runs and a plain one
         builder.ShowGlyphs(marked).ShowGlyphs(lowered).ShowGlyphs(new PdfGlyphRun([1, 2])).EndText().Finish();
@@ -667,7 +667,7 @@ public class PdfContentBuilderTests
         builder.SaveState().BeginText().SetTextRise(5).EndText().RestoreState();
 
         // Act: after Q, show a glyph raised by 100 units (1 point at 10 points)
-        builder.BeginText().ShowGlyphs(new PdfGlyphRun([1], offsets: [new PdfGlyphOffset(0, 100)])).EndText().Finish();
+        builder.BeginText().ShowGlyphs(new PdfGlyphRun([1], offsets: [new PdfPoint(0, 100)])).EndText().Finish();
 
         // Assert: the glyph is shown at 1 + 1 and the rise returns to 1, the rise in effect after Q
         Assert.Equal(

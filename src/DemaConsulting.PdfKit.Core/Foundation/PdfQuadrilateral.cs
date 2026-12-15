@@ -27,7 +27,7 @@ public readonly record struct PdfQuadrilateral
     /// <param name="topRight">The image of the rectangle's upper-right corner; must be finite.</param>
     /// <param name="topLeft">The image of the rectangle's upper-left corner; must be finite.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a coordinate is NaN or infinite.</exception>
-    public PdfQuadrilateral((double X, double Y) bottomLeft, (double X, double Y) bottomRight, (double X, double Y) topRight, (double X, double Y) topLeft)
+    public PdfQuadrilateral(PdfPoint bottomLeft, PdfPoint bottomRight, PdfPoint topRight, PdfPoint topLeft)
     {
         BottomLeft = RequireFinite(bottomLeft, nameof(bottomLeft));
         BottomRight = RequireFinite(bottomRight, nameof(bottomRight));
@@ -38,22 +38,22 @@ public readonly record struct PdfQuadrilateral
     /// <summary>
     ///     Gets the image of the rectangle's lower-left corner.
     /// </summary>
-    public (double X, double Y) BottomLeft { get; }
+    public PdfPoint BottomLeft { get; }
 
     /// <summary>
     ///     Gets the image of the rectangle's lower-right corner.
     /// </summary>
-    public (double X, double Y) BottomRight { get; }
+    public PdfPoint BottomRight { get; }
 
     /// <summary>
     ///     Gets the image of the rectangle's upper-right corner.
     /// </summary>
-    public (double X, double Y) TopRight { get; }
+    public PdfPoint TopRight { get; }
 
     /// <summary>
     ///     Gets the image of the rectangle's upper-left corner.
     /// </summary>
-    public (double X, double Y) TopLeft { get; }
+    public PdfPoint TopLeft { get; }
 
     /// <summary>
     ///     Creates the quadrilateral a rectangle becomes under a transformation.
@@ -133,7 +133,7 @@ public readonly record struct PdfQuadrilateral
     /// <param name="name">The parameter name reported when it is not finite.</param>
     /// <returns>The corner.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a coordinate is NaN or infinite.</exception>
-    private static (double X, double Y) RequireFinite((double X, double Y) point, string name) =>
+    private static PdfPoint RequireFinite(PdfPoint point, string name) =>
         double.IsFinite(point.X) && double.IsFinite(point.Y)
             ? point
             : throw new ArgumentOutOfRangeException(name, point, "A corner coordinate must be a finite number.");

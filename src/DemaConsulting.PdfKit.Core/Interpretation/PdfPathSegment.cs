@@ -22,22 +22,22 @@ public readonly record struct PdfPathSegment
     ///     Gets the first point: the point of a move or line, the first control point of a curve, or the first corner
     ///     of a rectangle.
     /// </summary>
-    public (double X, double Y) Point1 { get; init; }
+    public PdfPoint Point1 { get; init; }
 
     /// <summary>
     ///     Gets the second point: the second control point of a curve, or the second corner of a rectangle.
     /// </summary>
-    public (double X, double Y) Point2 { get; init; }
+    public PdfPoint Point2 { get; init; }
 
     /// <summary>
     ///     Gets the third point: the end point of a curve, or the third corner of a rectangle.
     /// </summary>
-    public (double X, double Y) Point3 { get; init; }
+    public PdfPoint Point3 { get; init; }
 
     /// <summary>
     ///     Gets the fourth point: the fourth corner of a rectangle.
     /// </summary>
-    public (double X, double Y) Point4 { get; init; }
+    public PdfPoint Point4 { get; init; }
 
     /// <summary>
     ///     Gets the number of points the segment's kind uses.
@@ -56,7 +56,7 @@ public readonly record struct PdfPathSegment
     /// <param name="index">The zero-based index, less than <see cref="PointCount"/>.</param>
     /// <returns>The point.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> is out of range.</exception>
-    public (double X, double Y) GetPoint(int index)
+    public PdfPoint GetPoint(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, PointCount);

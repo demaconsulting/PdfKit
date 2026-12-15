@@ -473,7 +473,7 @@ public sealed partial class PdfPage
     /// <param name="x">The x coordinate in page space.</param>
     /// <param name="y">The y coordinate in page space.</param>
     /// <returns>The point in display space (origin top-left, y downward).</returns>
-    public (double X, double Y) ToDisplay(double x, double y) => DisplayTransform.Transform(x, y);
+    public PdfPoint ToDisplay(double x, double y) => DisplayTransform.Transform(x, y);
 
     /// <summary>
     ///     Maps a page-space quadrilateral, such as a rotated glyph box or a placed image's outline, to display space

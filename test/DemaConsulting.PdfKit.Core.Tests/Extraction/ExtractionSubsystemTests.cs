@@ -361,7 +361,7 @@ public class ExtractionSubsystemTests
             Shaped,
             [0, 2, 2],
             [550, 600, 0],
-            [default, default, new PdfGlyphOffset(-450, 80)]);
+            [default, default, new PdfPoint(-450, 80)]);
         using var built = PdfDocument.Create();
         built.AddPage(PdfPageSize.A4).BeginContent()
             .BeginText().SetFont(font, 12).MoveText(72, 700).ShowGlyphs(run).EndText().Finish();

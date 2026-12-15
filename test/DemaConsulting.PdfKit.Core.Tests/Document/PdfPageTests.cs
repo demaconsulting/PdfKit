@@ -1070,10 +1070,10 @@ public class PdfPageTests
         var quad = PdfQuadrilateral.FromRectangle(rectangle, transform);
 
         // Assert: (x, y) becomes (10 - y, x); the corners keep their names; the bounds contain all four
-        Assert.Equal((9.0, 1.0), quad.BottomLeft);
-        Assert.Equal((9.0, 5.0), quad.BottomRight);
-        Assert.Equal((7.0, 5.0), quad.TopRight);
-        Assert.Equal((7.0, 1.0), quad.TopLeft);
+        Assert.Equal(new PdfPoint(9.0, 1.0), quad.BottomLeft);
+        Assert.Equal(new PdfPoint(9.0, 5.0), quad.BottomRight);
+        Assert.Equal(new PdfPoint(7.0, 5.0), quad.TopRight);
+        Assert.Equal(new PdfPoint(7.0, 1.0), quad.TopLeft);
         Assert.Equal(new PdfRectangle(7, 1, 9, 5), quad.GetBounds());
         Assert.Equal("[(9, 1) (9, 5) (7, 5) (7, 1)]", quad.ToString());
     }
@@ -1132,7 +1132,7 @@ public class PdfPageTests
         Assert.Equal(swapped ? 300 : 100, page.DisplayWidth);
         Assert.Equal(swapped ? 100 : 300, page.DisplayHeight);
         Assert.Equal(new PdfDisplayRectangle(0, 0, page.DisplayWidth, page.DisplayHeight), displayed);
-        Assert.Equal((0.0, 0.0), origin);
+        Assert.Equal(new PdfPoint(0.0, 0.0), origin);
     }
 
     /// <summary>
@@ -1152,7 +1152,7 @@ public class PdfPageTests
         var bounds = page.ToDisplay(quad);
 
         // Assert: y is measured down from the top; the quadrilateral spans x 80 to 100 and page y 700 to 710
-        Assert.Equal((72.0, 72.0), point);
+        Assert.Equal(new PdfPoint(72.0, 72.0), point);
         Assert.Equal(new PdfDisplayRectangle(80, 82, 20, 10), bounds);
         Assert.Equal(100, bounds.Right);
         Assert.Equal(92, bounds.Bottom);
@@ -1174,7 +1174,7 @@ public class PdfPageTests
 
         // Assert: the transformation uses the new crop box and rotation
         Assert.Equal(new PdfMatrix(0, 1, 1, 0, 0, -50), page.DisplayTransform);
-        Assert.Equal((0.0, 0.0), page.ToDisplay(50, 0));
+        Assert.Equal(new PdfPoint(0.0, 0.0), page.ToDisplay(50, 0));
     }
 
     /// <summary>
@@ -1239,8 +1239,8 @@ public class PdfPageTests
         Assert.Equal(new PdfMatrix(0, 1, 1, 0, -20, -10), page.DisplayTransform);
         Assert.Equal(page.DisplayTransform, plain);
         Assert.Equal(new PdfMatrix(0, 2, 2, 0, -40, -20), scaled);
-        Assert.Equal((0.0, 0.0), page.ToDisplay(10, 20));
-        Assert.Equal((600.0, 200.0), scaled.Transform(110, 320));
+        Assert.Equal(new PdfPoint(0.0, 0.0), page.ToDisplay(10, 20));
+        Assert.Equal(new PdfPoint(600.0, 200.0), scaled.Transform(110, 320));
         Assert.Equal(300, page.DisplayWidth);
     }
 

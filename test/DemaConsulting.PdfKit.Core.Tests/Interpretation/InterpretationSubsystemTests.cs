@@ -341,7 +341,7 @@ public class InterpretationSubsystemTests
         Assert.Equal("Hi", device.Text);
         var first = device.Glyphs[0];
         Assert.Equal(PdfStandardFontName.Helvetica, first.Font.StandardFont);
-        Assert.Equal((72.0, 700.0), first.Origin);
+        Assert.Equal(new PdfPoint(72.0, 700.0), first.Origin);
         Assert.Equal(72 + (0.722 * 12), device.Glyphs[1].Origin.X, Precision);
         Assert.Equal(700 - (0.207 * 12), first.Bounds.Bottom, Precision);
         Assert.Equal(700 + (0.718 * 12), first.Bounds.Top, Precision);
@@ -368,7 +368,7 @@ public class InterpretationSubsystemTests
             Shaped,
             [0, 2, 2, 4],
             [550, 600, 0, 900],
-            [default, default, new PdfGlyphOffset(-450, 80), default]);
+            [default, default, new PdfPoint(-450, 80), default]);
         using var built = PdfDocument.Create();
         built.AddPage(PdfPageSize.A4).BeginContent()
             .BeginText().SetFont(openSans, 12).MoveText(72, 700).ShowText("Hi")
@@ -417,7 +417,7 @@ public class InterpretationSubsystemTests
         Assert.Equal(4, device.Glyphs.Count);
         Assert.All(device.Glyphs.Take(2), glyph => Assert.True(glyph.IsVertical));
         Assert.Equal([(100.0, 200.0), (100.0, 190.0)], device.Glyphs.Take(2).Select(glyph => glyph.Origin));
-        Assert.Equal((0.0, -10.0), device.Glyphs[0].Advance);
+        Assert.Equal(new PdfPoint(0.0, -10.0), device.Glyphs[0].Advance);
         Assert.Equal(189.2, device.Glyphs[0].Bounds.Bottom, Precision);
         Assert.All(device.Glyphs.Skip(2), glyph => Assert.False(glyph.IsVertical));
         Assert.Equal([(100.0, 150.0), (110.0, 150.0)], device.Glyphs.Skip(2).Select(glyph => glyph.Origin));

@@ -16,8 +16,8 @@ namespace DemaConsulting.PdfKit;
 ///         what the reader sees.
 ///     </para>
 ///     <para>
-///         <b>Obtaining it.</b> <see cref="PdfDocument.OptionalContent"/> returns the snapshot of a document, or null
-///         when the document has no optional content. The snapshot is read once (when first requested) and does not
+///         <b>Obtaining it.</b> <see cref="PdfDocument.OptionalContent"/> returns the snapshot of a document, which is
+///         not present (<see cref="IsPresent"/> is false) when the document has no optional content. The snapshot is read once (when first requested) and does not
 ///         follow later edits of the catalog.
 ///     </para>
 ///     <para>
@@ -78,7 +78,8 @@ namespace DemaConsulting.PdfKit;
 ///         Reading and evaluating never throw for malformed data (damaged parts are skipped, treated as visible, and
 ///         reported in <see cref="Issues"/>); they throw <see cref="ObjectDisposedException"/> when the document has
 ///         been disposed. Group lists are bounded to 100,000 entries and the display order to a depth of 32 and
-///         100,000 nodes. The snapshot is thread-safe; <see cref="Issues"/> may grow while expressions are evaluated.
+///         100,000 nodes. <b>Thread safety: snapshot-safe, not immutable.</b> Every member may be used from several threads, but
+///         <see cref="Issues"/> may grow while expressions are evaluated.
 ///     </para>
 /// </remarks>
 public sealed partial class PdfOptionalContent
@@ -164,10 +165,21 @@ public sealed partial class PdfOptionalContent
     /// </summary>
     /// <param name="properties">The <c>/OCProperties</c> dictionary.</param>
     /// <param name="resolver">The resolver of the document's references.</param>
+    /// <param name="isPresent">Whether the dictionary is the document's own <c>/OCProperties</c> dictionary.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    private PdfOptionalContent(PdfDictionary properties, IPdfObjectResolver resolver)
+    private PdfOptionalContent(PdfDictionary properties, IPdfObjectResolver resolver, bool isPresent = true)
     {
         _resolver = resolver;
+        IsPresent = isPresent;
+
+        // A document without optional content has none: nothing is read, so there is no defect to report
+        if (!isPresent)
+        {
+            Groups = [];
+            DefaultConfiguration = ReadDefaultConfiguration(null);
+            AlternateConfigurations = [];
+            return;
+        }
 
         // Groups first (configurations name them), then the configurations, then each group's default state
         Groups = ReadGroups(properties.Get("OCGs"));
@@ -178,6 +190,16 @@ public sealed partial class PdfOptionalContent
             group.IsOnByDefault = ResolveState(group, DefaultConfiguration);
         }
     }
+
+    /// <summary>
+    ///     Gets whether the document has optional content: the catalog has an <c>/OCProperties</c> dictionary.
+    /// </summary>
+    /// <remarks>
+    ///     A document without optional content has an optional content model that is not present: it has no groups and
+    ///     no issues, and every content is visible (<see cref="IsVisible"/> returns true).
+    ///     <see cref="PdfDocument.OptionalContent"/> is never null.
+    /// </remarks>
+    public bool IsPresent { get; }
 
     /// <summary>
     ///     Gets the optional content groups of the document (<c>/OCGs</c>) in the order listed; empty when the entry
@@ -272,6 +294,12 @@ public sealed partial class PdfOptionalContent
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public bool IsVisible(PdfObject? oc, PdfOptionalContentContext? context = null)
     {
+        // Content of a document without optional content is never hidden
+        if (!IsPresent)
+        {
+            return true;
+        }
+
         context ??= PdfOptionalContentContext.Default;
         if (NameTreeReader.TryResolve(oc, _resolver) is not PdfDictionary dictionary)
         {
@@ -298,12 +326,19 @@ public sealed partial class PdfOptionalContent
     /// </summary>
     /// <param name="catalog">The catalog.</param>
     /// <param name="resolver">The resolver of the document's references.</param>
-    /// <returns>The optional content, or null when the catalog has no <c>/OCProperties</c> dictionary.</returns>
+    /// <returns>The optional content; one that is not present (see <see cref="IsPresent"/>) when the catalog has no <c>/OCProperties</c> dictionary.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    internal static PdfOptionalContent? Read(PdfDictionary catalog, IPdfObjectResolver resolver) =>
+    internal static PdfOptionalContent Read(PdfDictionary catalog, IPdfObjectResolver resolver) =>
         NameTreeReader.TryResolve(catalog.Get("OCProperties"), resolver) is PdfDictionary properties
             ? new PdfOptionalContent(properties, resolver)
-            : null;
+            : CreateAbsent(resolver);
+
+    /// <summary>
+    ///     Creates the optional content of a document that has none.
+    /// </summary>
+    /// <param name="resolver">The resolver of the document's references.</param>
+    /// <returns>Optional content that is not present.</returns>
+    internal static PdfOptionalContent CreateAbsent(IPdfObjectResolver resolver) => new(new PdfDictionary(), resolver, isPresent: false);
 
     /// <summary>
     ///     Resolves the state of a group in a configuration, before automatic states.

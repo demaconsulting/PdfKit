@@ -26,7 +26,7 @@ public class PdfPageLabelsTests
             PageLabelTestFile.Labels("0 << /S /r >> 3 << /S /D >> 7 << /S /D /P (A-) /St 5 >>"));
 
         // Act: read the labels
-        var labels = document.PageLabels!;
+        var labels = document.PageLabels;
         var result = Enumerable.Range(0, 10).Select(document.GetPageLabel).ToArray();
 
         // Assert: each page's label
@@ -132,7 +132,7 @@ public class PdfPageLabelsTests
         Assert.True(afterAdd);
         Assert.Equal(3, afterIndex);
         Assert.Throws<ArgumentNullException>(() => document.TryGetPageIndex(null!, out _));
-        Assert.Throws<ArgumentNullException>(() => document.PageLabels!.TryGetPageIndex(null!, out _));
+        Assert.Throws<ArgumentNullException>(() => document.PageLabels.TryGetPageIndex(null!, out _));
     }
 
     /// <summary>
@@ -150,9 +150,13 @@ public class PdfPageLabelsTests
         var labels = Enumerable.Range(0, 3).Select(document.GetPageLabel).ToArray();
         var found = document.TryGetPageIndex("3", out var index);
 
-        // Assert: no snapshot, decimal labels, and only canonical numbers within the page count are found
-        Assert.Null(document.PageLabels);
-        Assert.Null(damaged.PageLabels);
+        // Assert: page labels that are not present (never null), decimal labels, and only canonical numbers within the
+        // page count are found
+        Assert.False(document.PageLabels.IsPresent);
+        Assert.False(damaged.PageLabels.IsPresent);
+        Assert.Empty(document.PageLabels);
+        Assert.Equal("2", document.PageLabels.GetLabel(1));
+        Assert.Empty(document.PageLabels.Issues);
         Assert.Equal(["1", "2", "3"], labels);
         Assert.True(found);
         Assert.Equal(2, index);
@@ -179,7 +183,7 @@ public class PdfPageLabelsTests
 
         // Assert: pages 1 and 2 are labeled by number and the range starts at page 3, with one defect
         Assert.Equal(["1", "2", "i", "ii"], labels);
-        var issue = Assert.Single(document.PageLabels!.Issues);
+        var issue = Assert.Single(document.PageLabels.Issues);
         Assert.Equal((PdfIssueKind.MetadataDefect, PdfIssueSeverity.Warning), (issue.Kind, issue.Severity));
         Assert.Contains("not page 1", issue.Message, StringComparison.Ordinal);
     }
@@ -200,7 +204,7 @@ public class PdfPageLabelsTests
             "<< /Nums [0 << /S /D /P (A) >>] >>");
 
         // Act: read the labels
-        var labels = document.PageLabels!;
+        var labels = document.PageLabels;
 
         // Assert: sorted by start page, labels as ranged, and a clean read
         Assert.Equal([0, 2], labels.Select(range => range.StartPageIndex).ToArray());
@@ -222,7 +226,7 @@ public class PdfPageLabelsTests
             PageLabelTestFile.Labels("-1 << /S /D >> 0 7 1 << /S /X >> 2 << /S /D /St 0 >> 3 << /S /D /P 5 >> 4 << /S /D /St (x) >>"));
 
         // Act: read the labels
-        var labels = document.PageLabels!;
+        var labels = document.PageLabels;
         var messages = labels.Issues.Select(issue => issue.Message).ToArray();
 
         // Assert: the negative key and the number are skipped; the others are read with defaults
@@ -258,7 +262,7 @@ public class PdfPageLabelsTests
         // Assert: decimal digits, and a defect for each range
         Assert.Equal("2147483647", roman);
         Assert.Equal("2147483647", letters);
-        Assert.Equal(2, document.PageLabels!.Issues.Count);
+        Assert.Equal(2, document.PageLabels.Issues.Count);
         Assert.All(document.PageLabels.Issues, issue => Assert.Contains("too large", issue.Message, StringComparison.Ordinal));
     }
 
@@ -272,7 +276,7 @@ public class PdfPageLabelsTests
         using var document = PageLabelTestFile.Open(1, PageLabelTestFile.Labels($"0 << /S /D /P ({new string('p', 2000)}) >>"));
 
         // Act: read the range
-        var range = document.PageLabels![0];
+        var range = document.PageLabels[0];
 
         // Assert: cut at the limit, and reported
         Assert.Equal(PdfPageLabels.MaxPrefixLength, range.Prefix!.Length);
@@ -291,7 +295,7 @@ public class PdfPageLabelsTests
         using var document = PageLabelTestFile.Open(1, PageLabelTestFile.Labels(pairs));
 
         // Act: read the labels
-        var labels = document.PageLabels!;
+        var labels = document.PageLabels;
 
         // Assert: the limit is reported and the lowest ranges are kept
         Assert.Equal(PdfPageLabels.MaxRanges, labels.Count);
@@ -310,7 +314,7 @@ public class PdfPageLabelsTests
     {
         // Arrange: two labeled pages and a document to dispose
         using var document = PageLabelTestFile.Open(2, PageLabelTestFile.Labels("0 << /S /D >>"));
-        var labels = document.PageLabels!;
+        var labels = document.PageLabels;
 
         // Act and assert: bad indexes throw, the snapshot is the same instance, and disposal throws
         Assert.Throws<ArgumentOutOfRangeException>(() => document.GetPageLabel(-1));

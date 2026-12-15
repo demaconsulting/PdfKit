@@ -85,13 +85,13 @@ public readonly record struct PdfGlyphEvent
     ///     Gets the glyph's origin in page space: where the text matrix places it (for vertical writing, its vertical
     ///     origin).
     /// </summary>
-    public (double X, double Y) Origin { get; init; }
+    public PdfPoint Origin { get; init; }
 
     /// <summary>
     ///     Gets the displacement to the next glyph's origin in page space, including character spacing, word spacing,
     ///     and horizontal scaling (but not the <c>TJ</c> adjustments that may follow).
     /// </summary>
-    public (double X, double Y) Advance { get; init; }
+    public PdfPoint Advance { get; init; }
 
     /// <summary>
     ///     Gets the glyph box in page space (see the remarks).

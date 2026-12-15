@@ -184,7 +184,7 @@ public readonly record struct PdfMatrix
     /// <param name="x">The x coordinate.</param>
     /// <param name="y">The y coordinate.</param>
     /// <returns>The transformed point (a·x + c·y + e, b·x + d·y + f).</returns>
-    public (double X, double Y) Transform(double x, double y) =>
+    public PdfPoint Transform(double x, double y) =>
         ((A * x) + (C * y) + E, (B * x) + (D * y) + F);
 
     /// <summary>

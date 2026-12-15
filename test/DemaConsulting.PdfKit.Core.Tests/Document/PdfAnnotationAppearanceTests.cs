@@ -533,11 +533,4 @@ public class PdfAnnotationAppearanceTests
     /// <returns>The edges, rounded.</returns>
     private static (double, double, double, double) Round(PdfRectangle rectangle) =>
         (Math.Round(rectangle.Left, 9), Math.Round(rectangle.Bottom, 9), Math.Round(rectangle.Right, 9), Math.Round(rectangle.Top, 9));
-
-    /// <summary>
-    ///     A point, for exact comparison of rounded coordinates.
-    /// </summary>
-    /// <param name="X">The x coordinate.</param>
-    /// <param name="Y">The y coordinate.</param>
-    private readonly record struct PdfPoint(double X, double Y);
 }

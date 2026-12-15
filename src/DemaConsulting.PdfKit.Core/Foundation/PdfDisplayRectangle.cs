@@ -130,10 +130,10 @@ public readonly record struct PdfDisplayRectangle
     /// <returns>The bounding rectangle.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a coordinate is not finite.</exception>
     internal static PdfDisplayRectangle FromPoints(
-        (double X, double Y) first,
-        (double X, double Y) second,
-        (double X, double Y) third,
-        (double X, double Y) fourth)
+        PdfPoint first,
+        PdfPoint second,
+        PdfPoint third,
+        PdfPoint fourth)
     {
         var left = Math.Min(Math.Min(first.X, second.X), Math.Min(third.X, fourth.X));
         var top = Math.Min(Math.Min(first.Y, second.Y), Math.Min(third.Y, fourth.Y));
