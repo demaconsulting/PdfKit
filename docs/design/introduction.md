@@ -530,6 +530,15 @@ the project folder and `DemaConsulting.PdfKit.Objects` in `Objects/`; they are n
 reference (`api/api.md` in the project folder, regenerated on every build and not committed) and packs it into the
 NuGet package, so consumers and coding agents can read it from the NuGet cache.
 
+The public API of each library (Core, Layout, Signing, and CJK) is tracked by the
+`Microsoft.CodeAnalysis.PublicApiAnalyzers` build package, a private build-time analyzer like the other analyzers. Each
+library folder holds one `PublicAPI.Shipped.txt` (the released surface) and one `PublicAPI.Unshipped.txt` (changes since
+the last release), which cover both target frameworks. The analyzer's undeclared-member and stale-entry rules are build
+errors, so a public change that is not recorded in `PublicAPI.Unshipped.txt` does not compile, and the diff of that
+file is the review of the change. The rules for the API itself are in the repository-local standard
+`.github/standards/api-design.md`. The analyzer produces no compliance artifact of its own, because it is a build
+check and not an OTS item with requirements.
+
 PdfKitLayout is one folder in the namespace `DemaConsulting.PdfKit.Layout`. Its facade, options, and result model are
 public; the algorithm units (`LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
 `ReadingOrderDetector`, `HeaderFooterDetector`, `StructureLayout`, and `GeometricRegions`) are `internal`, so the

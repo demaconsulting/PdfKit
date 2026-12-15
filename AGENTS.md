@@ -117,6 +117,9 @@ Before any work, read and apply the relevant standards from `.github/standards/`
 
 - **Any code**: `coding-principles.md`
 - **C# code**: `coding-principles.md`, `csharp-language.md`
+- **Public API of the libraries** (Core, Layout, Signing, CJK; any added, changed, or removed public member or
+  `PublicAPI.*.txt` file): `coding-principles.md`, `csharp-language.md`, `api-design.md` (repository-local standard;
+  it is not part of the Agents template, so a template sync must keep it)
 - **Any tests**: `testing-principles.md`
 - **C# tests**: `testing-principles.md`, `csharp-testing.md`
 - **Requirements**: `requirements-principles.md`, `software-items.md`, `reqstream-usage.md`

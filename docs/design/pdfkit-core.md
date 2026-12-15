@@ -433,7 +433,8 @@ The system exposes the following public API to external consumers:
 
 PdfKitCore has no runtime OTS items and no Shared Packages: it is implemented exclusively against the .NET Base Class
 Library (including `System.Security.Cryptography` for MD5, SHA-2, and AES), and its package references (analyzers,
-SourceLink, SBOM generation, and API documentation) are private build-time assets that do not flow to consumers. RC4 and
+including the public-API analyzer, SourceLink, SBOM generation, and API documentation) are private build-time assets
+that do not flow to consumers. RC4 and
 the Flate decoder are implemented in the library because the BCL either lacks them or does not report partial output of
 damaged data. Writing uses the BCL's `ZLibStream` to compress and `SHA256` to derive file identifiers. The OTS tools
 that build, test, and document the library never ship; they are the parts of the `Toolchain` described in *OTS
@@ -636,6 +637,8 @@ not segregated items.
 - **Tolerance**: Damage is recovered where the intent is clear; otherwise `PdfFormatException` is thrown
 - **Compliance**: All functionality must be traceable to requirements
 - **Quality**: Zero warnings, full test coverage, complete documentation
+- **Public API governance**: Every public change is recorded in `PublicAPI.Unshipped.txt` (analyzer errors enforce it),
+  so the public surface cannot change unintentionally
 - **Portability**: Compatible across supported .NET platforms
 - **Forward compatibility**: Object instances are stable and mutable, revisions are recorded, and saves report the
   positions of written values, so that the signing step can build on the reader and writer

@@ -123,6 +123,22 @@ public int ExampleMethod(string parameter)
 
 Note the spaces after `///` for proper indentation in summary blocks.
 
+### Public API Changes
+
+The public API of Core, Layout, Signing, and CJK is tracked with the `Microsoft.CodeAnalysis.PublicApiAnalyzers`
+package. Each library has a `PublicAPI.Shipped.txt` (the released surface) and a `PublicAPI.Unshipped.txt` (changes
+since the last release) in its project folder. A public change that is missing from `PublicAPI.Unshipped.txt` is a build
+error, so record every added, changed, or removed member in the same pull request:
+
+```bash
+# Generate entries for the new members, then review every generated line
+dotnet format analyzers src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj --diagnostics RS0016 --severity info
+```
+
+Use the `*REMOVED*` prefix to remove a member that is already in `PublicAPI.Shipped.txt`. The naming, failure,
+diagnostics, options, overload, and builder rules for the API are in the
+[API design standard][api-design-standard]. The reviewer reads the `PublicAPI.Unshipped.txt` diff as the API change.
+
 ## Testing Guidelines
 
 ### Test Framework
@@ -363,6 +379,7 @@ Thank you for contributing to PdfKit!
 
 [code-of-conduct]: https://github.com/demaconsulting/PdfKit/blob/main/CODE_OF_CONDUCT.md
 [dotnet-download]: https://dotnet.microsoft.com/download
+[api-design-standard]: https://github.com/demaconsulting/PdfKit/blob/main/.github/standards/api-design.md
 [csharp-conventions]: https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions
 [reqstream]: https://github.com/demaconsulting/ReqStream
 [discussions]: https://github.com/demaconsulting/PdfKit/discussions
