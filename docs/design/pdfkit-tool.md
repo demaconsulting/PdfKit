@@ -178,7 +178,7 @@ and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate fi
   package (see *FileScope*, the Shared Package
   integration design). The tool project references it directly and enables the banned-API list that FileScope ships (see
   Design Constraints). FileScope targets `net10.0` and `net11.0` only, like the tool; the shipped libraries PdfKitCore,
-  PdfKitLayout, and PdfKitSigning do not use it. **Prerelease note**: FileScope (0.1.0-beta.4) is a prerelease package,
+  PdfKitLayout, and PdfKitSigning do not use it. **Prerelease note**: FileScope is a prerelease package,
   so a stable `DemaConsulting.PdfKit.Tool` package version would fail packing with NU5104 ("A stable release of a
   package should not have a prerelease dependency"). Releases of the tool must remain prerelease until FileScope ships a
   stable version; the release guidance in `CONTRIBUTING.md` (*Release Process*) records this, and the README and the
@@ -254,7 +254,7 @@ N/A - not a safety-classified software item.
   segment, and relative paths are resolved by the scope against its base folder, never against hidden process state.
   PDF files are saved with the streaming atomic write of FileScope (`Scope.Write`, so no PDF is buffered whole), the
   self-test uses FileScope's `ScratchDirectory`, and the log file, which is written entry by entry, is opened with
-  `Scope.CreateOrReplace` (FileScope 0.1.0-beta.4), which replaces the destination when it is opened.
+  `Scope.CreateOrReplace` (FS-FEAT-027), which replaces the destination when it is opened.
 - Output folders: FileScope creates the missing folders of every output (`Write`, `WriteAllText`, and
   `CreateOrReplace`), so a missing folder is created the same way for every output. Each caller reports the
   failures of the write (`PathException`, an `ArgumentException` for a malformed path such as one with a NUL character;

@@ -24,8 +24,9 @@ using DemaConsulting.FileScope;
 namespace DemaConsulting.PdfKit.Tool.Tests;
 
 /// <summary>
-///     Creates the links of a test in its scratch folder, skipping the test (with the reason) when the machine cannot
-///     create the kind, and failing it when the run requires the kind (<c>FILESCOPE_REQUIRE_LINKS=1</c>, as in CI).
+///     Creates the links of a test in its scratch folder. The decision is FileScope's
+///     <see cref="ScratchDirectory.RequireLink(LinkKind)"/>: the test fails when the run requires the kind
+///     (<c>FILESCOPE_REQUIRE_LINKS=1</c>, as in CI) and is skipped, with the reason, when the machine cannot create it.
 /// </summary>
 internal static class LinkGate
 {
@@ -44,18 +45,18 @@ internal static class LinkGate
     /// <returns>The full path of the link.</returns>
     public static string Create(ScratchDirectory workspace, LinkKind kind, string link, string target)
     {
-        if (!workspace.CanCreateLink(kind, out var reason))
+        try
         {
-            // CI promises the capability, so a missing one is a defect; a developer machine without the right skips
-            if (ScratchDirectory.IsLinkRequired(kind))
-            {
-                Assert.Fail(reason);
-            }
-
-            Assert.Skip(reason);
+            // Returns when the kind can be created; throws InvalidOperationException (a failure) when CI requires
+            // the kind and the machine cannot create it, and LinkUnavailableException when it is not required
+            workspace.RequireLink(kind);
+        }
+        catch (LinkUnavailableException ex)
+        {
+            Assert.Skip(ex.Message); // a developer machine without the right
         }
 
-        Assert.True(workspace.TryCreateLink(kind, link, target, out var fullPath, out reason), reason);
+        Assert.True(workspace.TryCreateLink(kind, link, target, out var fullPath, out var reason), reason);
         return fullPath;
     }
 }

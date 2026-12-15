@@ -49,7 +49,7 @@
 
   <!-- File access: tests use a FileScope scratch directory for temporary files that are cleaned up on disposal -->
   <ItemGroup>
-    <PackageReference Include="DemaConsulting.FileScope" Version="0.1.0-beta.4" />
+    <PackageReference Include="DemaConsulting.FileScope" Version="0.1.0-beta.5" />
   </ItemGroup>
 
   <!-- Code Analysis Dependencies -->
