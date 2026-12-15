@@ -6,10 +6,13 @@ namespace DemaConsulting.PdfKit.Signing;
 /// </summary>
 /// <remarks>
 ///     The defaults create an invisible PAdES B-B signature (<see cref="PdfSubFilter.CadesDetached"/>, SHA-256) in a
-///     new field named <c>Signature1</c> (or the next free number) on the first page, signed now. Instances are
-///     immutable once initialized and may be shared between threads, provided the appearance and timestamp client are.
+///     new field named <c>Signature1</c> (or the next free number) on the first page, signed now. An immutable
+///     record that may be shared between threads, provided the appearance and timestamp client are; use <see langword="with"/>
+///     to change a copy. The value of a scalar property is validated when it is set (an undefined enumeration value, a
+///     negative page index, a size outside its range); the appearance and the field lock are checked when the options are
+///     used.
 /// </remarks>
-public sealed class PdfSignatureOptions
+public sealed record PdfSignatureOptions
 {
     /// <summary>
     ///     The smallest explicit reservation, in bytes.
@@ -22,6 +25,36 @@ public sealed class PdfSignatureOptions
     public const int MaxContentsSize = 4 * 1024 * 1024;
 
     /// <summary>
+    ///     The value of <see cref="PageIndex"/>.
+    /// </summary>
+    private int _pageIndex;
+
+    /// <summary>
+    ///     The value of <see cref="SubFilter"/>.
+    /// </summary>
+    private PdfSubFilter _subFilter = PdfSubFilter.CadesDetached;
+
+    /// <summary>
+    ///     The value of <see cref="DigestAlgorithm"/>.
+    /// </summary>
+    private PdfDigestAlgorithm _digestAlgorithm = PdfDigestAlgorithm.Sha256;
+
+    /// <summary>
+    ///     The value of <see cref="Certification"/>.
+    /// </summary>
+    private PdfCertificationLevel? _certification;
+
+    /// <summary>
+    ///     The value of <see cref="ContentsSize"/>.
+    /// </summary>
+    private int? _contentsSize;
+
+    /// <summary>
+    ///     Gets the default options: an invisible PAdES B-B approval signature in a new field on the first page.
+    /// </summary>
+    public static PdfSignatureOptions Default { get; } = new();
+
+    /// <summary>
     ///     Gets the name of an existing empty signature field to fill, or of the new field to create; null (the
     ///     default) for a new field named <c>SignatureN</c> with the first free number. A new name must not contain a
     ///     period.
@@ -32,7 +65,16 @@ public sealed class PdfSignatureOptions
     ///     Gets the zero-based index of the page that receives a new field's widget; 0 by default. Ignored when an
     ///     existing field is filled.
     /// </summary>
-    public int PageIndex { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a negative value.</exception>
+    public int PageIndex
+    {
+        get => _pageIndex;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _pageIndex = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the visible appearance, or null (the default) for an invisible signature.
@@ -42,12 +84,38 @@ public sealed class PdfSignatureOptions
     /// <summary>
     ///     Gets the signature encoding; <see cref="PdfSubFilter.CadesDetached"/> by default.
     /// </summary>
-    public PdfSubFilter SubFilter { get; init; } = PdfSubFilter.CadesDetached;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a value that is not defined.</exception>
+    public PdfSubFilter SubFilter
+    {
+        get => _subFilter;
+        init
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The signature encoding is not a defined value.");
+            }
+
+            _subFilter = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the digest algorithm; <see cref="PdfDigestAlgorithm.Sha256"/> by default.
     /// </summary>
-    public PdfDigestAlgorithm DigestAlgorithm { get; init; } = PdfDigestAlgorithm.Sha256;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a value that is not defined.</exception>
+    public PdfDigestAlgorithm DigestAlgorithm
+    {
+        get => _digestAlgorithm;
+        init
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The digest algorithm is not a defined value.");
+            }
+
+            _digestAlgorithm = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the printed name of the signer (<c>/Name</c> and the appearance), or null (the default) for the simple
@@ -83,7 +151,20 @@ public sealed class PdfSignatureOptions
     ///     Gets the certification level, making this the document's certification (DocMDP) signature, or null (the
     ///     default) for an approval signature. Only the first signature of a document can certify it.
     /// </summary>
-    public PdfCertificationLevel? Certification { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a value that is not defined.</exception>
+    public PdfCertificationLevel? Certification
+    {
+        get => _certification;
+        init
+        {
+            if (value is { } level && !Enum.IsDefined(level))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The certification level is not a defined value.");
+            }
+
+            _certification = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the fields whose values this signature locks (FieldMDP), or null (the default) for none. When an existing
@@ -103,7 +184,23 @@ public sealed class PdfSignatureOptions
     ///     authority again). Must be between <see cref="MinContentsSize"/> and <see cref="MaxContentsSize"/> when set;
     ///     an explicit size that is too small fails without a second attempt.
     /// </summary>
-    public int? ContentsSize { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set outside <see cref="MinContentsSize"/> to <see cref="MaxContentsSize"/>.</exception>
+    public int? ContentsSize
+    {
+        get => _contentsSize;
+        init
+        {
+            if (value is < MinContentsSize or > MaxContentsSize)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    value,
+                    $"The reserved signature size must be between {MinContentsSize} and {MaxContentsSize} bytes.");
+            }
+
+            _contentsSize = value;
+        }
+    }
 
     /// <summary>
     ///     Gets a value indicating whether the signer may create a new signature field in a document certified with
@@ -118,25 +215,14 @@ public sealed class PdfSignatureOptions
     public bool AllowNewSignatureFieldsUnderFormFillCertification { get; init; }
 
     /// <summary>
-    ///     Checks that the options form a valid combination.
+    ///     Checks the parts of the options that are objects of their own: the field lock and the appearance.
     /// </summary>
     /// <exception cref="ArgumentException">
-    ///     Thrown when an enumeration value is undefined, the page index is negative, the field lock is invalid, the
-    ///     appearance font size is outside 1 to 72 points or its font is null, or the reserved size is out of range.
+    ///     Thrown when the field lock is invalid, or the appearance font size is outside 1 to 72 points, its font is
+    ///     null, or its rectangle is smaller than a point.
     /// </exception>
     internal void Validate()
     {
-        if (!Enum.IsDefined(SubFilter) || !Enum.IsDefined(DigestAlgorithm) ||
-            (Certification is { } level && !Enum.IsDefined(level)))
-        {
-            throw new ArgumentException("The signature options contain an undefined enumeration value.");
-        }
-
-        if (PageIndex < 0)
-        {
-            throw new ArgumentException("The page index must not be negative.");
-        }
-
         FieldLock?.Validate(nameof(FieldLock));
         if (Appearance is not null &&
             (Appearance.Font is null || Appearance.FontSize is < 1 or > 72 || Appearance.FontSize is double.NaN))
@@ -149,12 +235,6 @@ public sealed class PdfSignatureOptions
              Math.Abs(rectangle.Width) < 1 || Math.Abs(rectangle.Height) < 1))
         {
             throw new ArgumentException("The appearance rectangle must be at least one point wide and high.");
-        }
-
-        if (ContentsSize is < MinContentsSize or > MaxContentsSize)
-        {
-            throw new ArgumentException(
-                $"The reserved signature size must be between {MinContentsSize} and {MaxContentsSize} bytes.");
         }
     }
 }

@@ -393,7 +393,7 @@ public static class PdfDocumentSigner
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(signer);
-        options ??= new PdfSignatureOptions();
+        options ??= PdfSignatureOptions.Default;
         options.Validate();
         var certificate = signer.Certificate ?? throw new ArgumentException("The signer has no certificate.", nameof(signer));
         if (signer.CertificateChain is null || !Enum.IsDefined(signer.SignatureAlgorithm))
@@ -443,8 +443,7 @@ public static class PdfDocumentSigner
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
-        options ??= new PdfDocumentTimestampOptions();
-        options.Validate();
+        options ??= PdfDocumentTimestampOptions.Default;
         var algorithm = options.DigestAlgorithm;
 
         return RunAsync(

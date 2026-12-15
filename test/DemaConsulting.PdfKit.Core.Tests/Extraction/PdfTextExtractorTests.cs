@@ -444,8 +444,9 @@ public class PdfTextExtractorTests
         // Act / Assert: null page and null unmapped-character text are refused
         Assert.Throws<ArgumentNullException>(() => new PdfTextExtractor(null!));
         Assert.Throws<ArgumentNullException>(() => PdfTextExtractor.Extract(null!, null, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { UnmappedCharacter = null! }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { MaxTextLength = -1 }));
+        Assert.Throws<ArgumentNullException>(() => new PdfTextExtractionOptions { UnmappedCharacter = null! });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractionOptions { MaxTextLength = -1 });
+        Assert.NotNull(new PdfTextExtractor(page, new PdfTextExtractionOptions { MaxTextLength = 0 }));
     }
 
     /// <summary>

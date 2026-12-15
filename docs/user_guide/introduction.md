@@ -1515,7 +1515,7 @@ interpreter's font-metric estimates, and a box that only touches the clip or the
 The four reasons added after `0.1.0-beta.2` are heuristics from the content alone: PdfKit does not render the page,
 decode images, or evaluate soft masks, so each rule is conservative and documented here with its thresholds. They are
 computed for every letter and add to the hidden counts and to what `Mark` and `Exclude` do, in the text extraction
-and in the layout (`PdfLayoutOptions.HiddenText`); the default `Include` keeps every letter. They also change
+and in the layout (`PdfLayoutOptions.Text.HiddenText`); the default `Include` keeps every letter. They also change
 `HiddenGlyphCount` and `IsHidden` for text that has them, even with the default.
 
 - **`SameColorAsBackground`** (text). The glyph's box is looked up in the paint recorded before it. If nothing was
@@ -3229,8 +3229,9 @@ var layoutPage = PdfLayoutAnalyzer.AnalyzeLetters(page, text.Letters, images);
 ### Hidden Text
 
 By default the layout reads every letter, hidden or not, as 0.1.0-beta.1 did, so a page that holds invisible text (see
-*Hidden Text and Optional Content* for the security note) lays it out like the visible text.
-`PdfLayoutOptions.HiddenText` (`PdfHiddenTextHandling`) changes that on both analysis paths and for `AnalyzeLetters`:
+*Hidden Text and Optional Content* for the security note) lays it out like the visible text. `HiddenText` of the text
+options of the layout (`PdfLayoutOptions.Text`, a `PdfTextExtractionOptions`; `PdfHiddenTextHandling`) changes that on
+both analysis paths and for `AnalyzeLetters`:
 
 - `Include` (the default): nothing changes, and no issue is added. The flags and counts below are filled.
 - `Mark`: the hidden letters stay, but a word never mixes hidden and visible letters, and the page gets a `HiddenText`
@@ -3238,7 +3239,7 @@ By default the layout reads every letter, hidden or not, as 0.1.0-beta.1 did, so
 - `Exclude`: the hidden letters are left out of the layout, still counted, and the issue says they were excluded.
 
 ```csharp
-var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark });
+var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } });
 foreach (var page in layout.Pages.Where(page => page.HiddenGlyphCount > 0))
 {
     Console.WriteLine($"Page {page.PageIndex + 1}: {page.HiddenGlyphCount} hidden glyphs");
@@ -3259,11 +3260,11 @@ for `AnalyzeLetters` from the letters you give), and `PdfLayoutDocument.HiddenGl
 has `HiddenLetterCount`, `HiddenReasons`, `IsHidden` (some letter is hidden), and `IsEntirelyHidden` (hidden letters and
 no visible letter, explicit spaces ignored); a `PdfLayoutWord` has `IsHidden` and `HiddenReasons`. Hidden and visible
 words on one baseline can still share a line and a block, so check `IsHidden` of the words, not only of the block, when
-you need exact text. A value other than `Include` overrides `HiddenText` of `PdfLayoutOptions.Text` and of the content
-options of `PdfLayoutOptions.Reading`, and `PdfLayoutOptions.OptionalContent` (a `PdfOptionalContentContext`) is applied
-to the text and image extraction unless the extraction options set one. Images are not removed by `HiddenText`: they
-carry `PdfPageImage.IsHidden`, so filter them yourself. The detection has the limits stated under *Hidden Text and
-Optional Content*; an empty count is not proof that all text is visible.
+you need exact text. `PdfLayoutOptions.Text` is the only source of the handling and of the optional content context
+(`PdfTextExtractionOptions.OptionalContent`, a `PdfOptionalContentContext`), which is applied to the text and image
+extraction; the content options of `PdfLayoutOptions.Reading` use `Text` when they set none of their own. Images are not
+removed by `HiddenText`: they carry `PdfPageImage.IsHidden`, so filter them yourself. The detection has the limits
+stated under *Hidden Text and Optional Content*; an empty count is not proof that all text is visible.
 
 ### Scanned Pages
 
@@ -3274,7 +3275,7 @@ paths and for `AnalyzeLetters`:
 
 - `OcrLayer`: at least half of the letters seen are invisible (rendering mode 3), the text layer that text recognition
   puts under the image of a scan. This is the rule behind the "likely an OCR text layer" wording of the `HiddenText`
-  issue, which is still reported as before; the kind does not depend on `PdfLayoutOptions.HiddenText`. The letters seen
+  issue, which is still reported as before; the kind does not depend on the hidden text handling. The letters seen
   are those of the layout plus the hidden letters it left out.
 - `Text`: the page has letters and they are not mostly invisible.
 - `ImageOnly`: no letters and a drawn, visible image that covers at least half of the page (clipped to the page; the
@@ -3297,12 +3298,12 @@ mode is recognized.
 
 The text of a filled-in form field, a free text note, or a stamp is drawn by the annotation's appearance stream, not by
 the page content, so the layout of the page content alone does not contain it. By default the layout analysis does not
-read annotations and the result is exactly what it was. Set `PdfLayoutOptions.AnnotationAppearances` (the flags enum
-`PdfAnnotationAppearanceKinds` of the extraction: `Widgets`, `FreeText`, `Stamps`, `Others`, `All`) to have it report
-them:
+read annotations and the result is exactly what it was. Set `AnnotationAppearances` of the text options of the layout
+(`PdfLayoutOptions.Text`; the flags enum `PdfAnnotationAppearanceKinds` of the extraction: `Widgets`, `FreeText`,
+`Stamps`, `Others`, `All`) to have it report them:
 
 ```csharp
-var options = new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets };
+var options = new PdfLayoutOptions { Text = new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets } };
 var layout = PdfLayoutAnalyzer.Analyze(document, options);
 foreach (var page in layout.Pages)
 {
@@ -3329,11 +3330,10 @@ paths. To read the items with the body, merge them by `DisplayRectangle` and `Pd
 of the annotation pass (skipped annotations, limits, a damaged appearance) are added to `PdfLayoutPage.Issues`, and a
 limit that cut it short sets `IsTruncated`.
 
-The option overrides `PdfTextExtractionOptions.AnnotationAppearances` of `PdfLayoutOptions.Text` when it selects any
-kind (otherwise the kinds of `Text` apply), and the hidden text handling, the optional content context, and the other
-text options apply to the annotations too. `AnalyzeLetters` takes the letters that have a `SourceAnnotation` out of the
-body whatever the options say and reports them as items (it extracts nothing, so it has no form value items). An
-undefined flag throws `ArgumentOutOfRangeException` naming the option. What the annotation text can and cannot do is
+The hidden text handling, the optional content context, and the other text options of `Text` apply to the annotations
+too. `AnalyzeLetters` takes the letters that have a `SourceAnnotation` out of the body whatever the options say and
+reports them as items (it extracts nothing, so it has no form value items). An undefined flag throws
+`ArgumentOutOfRangeException` when it is set on the text options. What the annotation text can and cannot do is
 described under *Annotation Text* in *Extracting Text*.
 
 ### Scripts and Monospace Text
@@ -6087,7 +6087,8 @@ Instances are immutable.
 
 ### PdfSaveOptions and PdfSaveResult
 
-`public sealed class PdfSaveOptions`: the choices that control a save; set with object initializers.
+`public sealed record PdfSaveOptions`: the choices that control a save; set with object initializers
+(`PdfSaveOptions.Default` is the default, and an undefined value or a null tracked collection throws when it is set).
 
 - `PdfSaveMode Mode`: `Full` (default) or `Incremental`.
 - `PdfCrossReferenceFormat CrossReferenceFormat`: `Table` (default) or `Stream`; full saves only.
@@ -6932,12 +6933,14 @@ Namespace `DemaConsulting.PdfKit.Signing`, package `DemaConsulting.PdfKit.Signin
   IPdfTimestampClient client, PdfDocumentTimestampOptions? options = null, CancellationToken cancellationToken = default)`
   and the overload that takes and returns bytes.
 
-`public sealed class PdfSignatureOptions`: `FieldName`, `PageIndex` (0), `Appearance` (null: invisible), `SubFilter`
-(`CadesDetached`), `DigestAlgorithm` (`Sha256`), `SignerName`, `Reason`, `Location`, `ContactInfo`, `SigningTime`
-(now), `Certification` (null), `FieldLock` (null), `TimestampClient` (null), `ContentsSize` (null: estimated), and
+`public sealed record PdfSignatureOptions` (with `PdfSignatureOptions.Default`; a scalar out of range throws when it is
+set): `FieldName`, `PageIndex` (0), `Appearance` (null: invisible), `SubFilter` (`CadesDetached`), `DigestAlgorithm`
+(`Sha256`), `SignerName`, `Reason`, `Location`, `ContactInfo`, `SigningTime` (now), `Certification` (null), `FieldLock`
+(null), `TimestampClient` (null), `ContentsSize` (null: estimated), and
 `AllowNewSignatureFieldsUnderFormFillCertification` (`false`).
 
-`public sealed class PdfDocumentTimestampOptions`: `FieldName`, `DigestAlgorithm` (`Sha256`), and `ContentsSize`.
+`public sealed record PdfDocumentTimestampOptions` (with `Default`): `FieldName`, `DigestAlgorithm` (`Sha256`), and
+`ContentsSize`.
 
 `public sealed class PdfSigningResult`: `FieldName`, `ByteRange`, `ContentsSize` (bytes reserved), `SignatureSize`
 (bytes used), `Length` (of the signed file), `SigningTime`, and `TimestampTime`.
@@ -6985,10 +6988,10 @@ HttpClient httpClient)`, `ServiceUri`, `PolicyOid`, `EstimatedTokenSize` (8,192)
 `public static class PdfSignatureVerifier`: `static PdfSignatureVerification Verify(ReadOnlyMemory<byte> pdf,
 PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificationOptions? options = null)`.
 
-`public sealed class PdfVerificationOptions`: `Password`, `X509ChainPolicy? ChainPolicy` and `TimestampChainPolicy`
-(null: no chain validation), `AnalyzeChanges` (`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`),
-`MaxSignatureContentsSize` (1 MiB), `MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10,000), and `MaxSignatures`
-(1,000).
+`public sealed record PdfVerificationOptions` (with `Default`; a limit below its minimum throws when it is set):
+`Password`, `X509ChainPolicy? ChainPolicy` and `TimestampChainPolicy` (null: no chain validation), `AnalyzeChanges`
+(`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`), `MaxSignatureContentsSize` (1 MiB),
+`MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10,000), and `MaxSignatures` (1,000).
 
 `public sealed class PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `IsComplete`, `Issues`,
 and `AreAllIntact`.
@@ -7159,6 +7162,30 @@ Notes:
 | `verify`: `Issue: {Message}` | The same with ` (code)` appended |
 
 The output is for people; a program reads the code through the library.
+
+## Options
+
+All options are `sealed record` types with `init`-only properties, a shared `Default`, and `null` meaning `Default` at
+the API boundary. A property is validated when it is set: a value outside its documented range throws
+`ArgumentOutOfRangeException` (or `ArgumentNullException`) from the `init` accessor, so a bad value is reported where it
+is written. Combinations of properties that depend on each other are checked when the options are used.
+
+| Old API | New API |
+| --- | --- |
+| `PdfSaveOptions`, `PdfImportOptions`, `PdfEmbeddedFileOptions`, `PdfSignatureOptions`, `PdfDocumentTimestampOptions`, `PdfVerificationOptions` as classes | `sealed record` types (use `with`; reference types such as a signer or a chain policy are compared by reference); each has a `Default` |
+| `new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFormDepth = -1 })` throws from the constructor | `new PdfInterpreterOptions { MaxFormDepth = -1 }` throws `ArgumentOutOfRangeException` when it is built |
+| `new PdfTextExtractor(page, options)` or `PdfTextExtractor.Extract` throws for invalid text options | the options throw when the invalid value is set (`UnmappedCharacter = null` is an `ArgumentNullException`) |
+| `PdfStructureTree.Read`, `PdfLogicalStructure.Read` throw for invalid options | `PdfStructureReadOptions`, `PdfLogicalReadingOptions` throw when the value is set |
+| `PdfSignatureOptions`, `PdfDocumentTimestampOptions`, `PdfVerificationOptions` throw `ArgumentException` when used | `ArgumentOutOfRangeException` when the scalar is set (the appearance and the field lock are still checked when signing) |
+| `PdfSaveOptions` with an undefined mode or format, or null tracked objects, throws `ArgumentException` when saving | throws when the value is set |
+| `new PdfLayoutOptions { HiddenText = x }` | `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = x } }` |
+| `new PdfLayoutOptions { OptionalContent = x }` | `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { OptionalContent = x } }` |
+| `new PdfLayoutOptions { AnnotationAppearances = x }` | `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { AnnotationAppearances = x } }` |
+| `new PdfWordOptions { ApplyActualText = x }`, `{ UnmappedCharacter = x }` | `PdfLayoutOptions.Text` with `ApplyActualText` or `UnmappedCharacter` |
+
+The layout no longer has a precedence rule between its own settings and those of `Text`: `PdfLayoutOptions.Text` is the
+one place for the text rules of the layout. The step options of the layout (`PdfWordOptions`, `PdfLineOptions`,
+`PdfBlockOptions`, and so on) are still checked when the options are used, because their ratios depend on each other.
 
 ## Overloads, Cancellation, and Call Shapes
 

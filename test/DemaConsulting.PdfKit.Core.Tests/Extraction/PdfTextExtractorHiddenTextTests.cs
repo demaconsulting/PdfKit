@@ -359,18 +359,13 @@ public class PdfTextExtractorHiddenTextTests
     }
 
     /// <summary>
-    ///     Proves that the extractor refuses a hidden text handling that is not a defined value.
+    ///     Proves that the options refuse a hidden text handling that is not a defined value.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Constructor_UndefinedHiddenTextHandling_ThrowsArgumentOutOfRangeException()
     {
-        // Arrange: a page and options with an undefined handling
-        using var document = Open("BT /F1 10 Tf 72 700 Td (a) Tj ET");
-        var options = new PdfTextExtractionOptions { HiddenText = (PdfHiddenTextHandling)99 };
-
-        // Act / Assert: refused by the constructor and by the static method
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(document.Pages[0], options));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken));
+        // Act / Assert: refused when the undefined handling is set
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractionOptions { HiddenText = (PdfHiddenTextHandling)99 });
     }
 
     /// <summary>

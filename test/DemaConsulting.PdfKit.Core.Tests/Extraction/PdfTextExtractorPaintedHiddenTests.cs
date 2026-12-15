@@ -387,13 +387,8 @@ public class PdfTextExtractorPaintedHiddenTests
     [InlineData(double.NaN)]
     public void PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException(double size)
     {
-        // Arrange: a page and options with an invalid size
-        using var document = Open(ShowA);
-        var options = new PdfTextExtractionOptions { MinimumVisibleFontSize = size };
-
-        // Act / Assert: refused by the constructor and by the static method
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(document.Pages[0], options));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken));
+        // Act / Assert: refused when the invalid size is set
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractionOptions { MinimumVisibleFontSize = size });
     }
 
     /// <summary>

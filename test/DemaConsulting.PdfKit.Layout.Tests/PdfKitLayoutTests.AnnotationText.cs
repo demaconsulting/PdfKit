@@ -30,8 +30,8 @@ public partial class PdfKitLayoutTests
 
         // Act: analyze with the defaults, with widgets, and with every kind
         var byDefault = PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken);
-        var widgets = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets }, TestContext.Current.CancellationToken);
-        var all = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.All }, TestContext.Current.CancellationToken);
+        var widgets = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets } }, TestContext.Current.CancellationToken);
+        var all = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.All } }, TestContext.Current.CancellationToken);
 
         // Assert: by default there are no annotation items, and the body is the heading
         Assert.Empty(byDefault.Pages[0].AnnotationTexts);

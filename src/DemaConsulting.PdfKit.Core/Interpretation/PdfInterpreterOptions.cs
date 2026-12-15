@@ -25,7 +25,9 @@ namespace DemaConsulting.PdfKit;
 ///         of fixed size or refers to data the run already holds, except the segments of a path, which are counted.
 ///     </para>
 ///     <para>
-///         An immutable record; use <see langword="with"/> to change a copy.
+///         An immutable record; use <see langword="with"/> to change a copy. Every limit is validated when it is set: a
+///         negative value throws <see cref="ArgumentOutOfRangeException"/> from the <c>init</c> accessor, and 0 is a
+///         valid limit that allows none of the counted thing.
 ///     </para>
 /// </remarks>
 public sealed record PdfInterpreterOptions
@@ -34,6 +36,66 @@ public sealed record PdfInterpreterOptions
     ///     Gets the default options.
     /// </summary>
     public static PdfInterpreterOptions Default { get; } = new();
+
+    /// <summary>
+    ///     The value of <see cref="MaxStateDepth"/>.
+    /// </summary>
+    private int _maxStateDepth = 256;
+
+    /// <summary>
+    ///     The value of <see cref="MaxFormDepth"/>.
+    /// </summary>
+    private int _maxFormDepth = 32;
+
+    /// <summary>
+    ///     The value of <see cref="MaxType3Depth"/>.
+    /// </summary>
+    private int _maxType3Depth = 4;
+
+    /// <summary>
+    ///     The value of <see cref="MaxOperations"/>.
+    /// </summary>
+    private long _maxOperations = 50_000_000;
+
+    /// <summary>
+    ///     The value of <see cref="MaxGlyphs"/>.
+    /// </summary>
+    private long _maxGlyphs = 1_000_000;
+
+    /// <summary>
+    ///     The value of <see cref="MaxImages"/>.
+    /// </summary>
+    private long _maxImages = 100_000;
+
+    /// <summary>
+    ///     The value of <see cref="MaxShadings"/>.
+    /// </summary>
+    private long _maxShadings = 100_000;
+
+    /// <summary>
+    ///     The value of <see cref="MaxPathSegments"/>.
+    /// </summary>
+    private long _maxPathSegments = 10_000_000;
+
+    /// <summary>
+    ///     The value of <see cref="MaxIssues"/>.
+    /// </summary>
+    private int _maxIssues = 10_000;
+
+    /// <summary>
+    ///     The value of <see cref="MaxContentBytes"/>.
+    /// </summary>
+    private long _maxContentBytes = PdfStream.DefaultMaxDecodedBytes;
+
+    /// <summary>
+    ///     The value of <see cref="MaxFontBytes"/>.
+    /// </summary>
+    private long _maxFontBytes = 256L * 1024 * 1024;
+
+    /// <summary>
+    ///     The value of <see cref="MaxContentValues"/>.
+    /// </summary>
+    private long _maxContentValues = 8L * 1024 * 1024;
 
     /// <summary>
     ///     Gets a value indicating whether invisible glyphs (text rendering mode 3) are skipped instead of reported;
@@ -71,8 +133,8 @@ public sealed record PdfInterpreterOptions
     ///         does not list them), are inherited. The state is restored when the group ends.
     ///     </para>
     ///     <para>
-    ///         Set it to false to receive the invoking state unchanged inside groups, as <c>0.1.0-beta.1</c> reported
-    ///         it; <see cref="PdfContentScope.IsTransparencyGroup"/> still identifies the groups. Page and
+    ///         Set it to false to receive the invoking state unchanged inside groups;
+    ///         <see cref="PdfContentScope.IsTransparencyGroup"/> still identifies the groups. Page and
     ///         directly run forms start from the initial state and are not affected.
     ///     </para>
     /// </remarks>
@@ -94,7 +156,7 @@ public sealed record PdfInterpreterOptions
 
     /// <summary>
     ///     Gets a value indicating whether content in optional content that is off is skipped instead of reported;
-    ///     false by default, which reports everything as <c>0.1.0-beta.1</c> did, with the hidden flag set.
+    ///     false by default, which reports everything with the hidden flag set.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -115,18 +177,30 @@ public sealed record PdfInterpreterOptions
     ///     Gets the largest number of graphics states saved by <c>q</c> at once, and of open marked-content sequences;
     ///     256 by default. Deeper saves are counted, so that their <c>Q</c> stays balanced, but not stored.
     /// </summary>
-    public int MaxStateDepth { get; init; } = 256;
+    public int MaxStateDepth
+    {
+        get => _maxStateDepth;
+        init => _maxStateDepth = (int)NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest nesting of form XObjects; 32 by default. A form deeper than this is skipped.
     /// </summary>
-    public int MaxFormDepth { get; init; } = 32;
+    public int MaxFormDepth
+    {
+        get => _maxFormDepth;
+        init => _maxFormDepth = (int)NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest nesting of Type 3 glyph procedures; 4 by default. A glyph procedure deeper than this is not
     ///     interpreted.
     /// </summary>
-    public int MaxType3Depth { get; init; } = 4;
+    public int MaxType3Depth
+    {
+        get => _maxType3Depth;
+        init => _maxType3Depth = (int)NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest number of operations executed by one run, counting every execution of the operations of
@@ -134,7 +208,11 @@ public sealed record PdfInterpreterOptions
     ///     entries of an inline image's parameters when they are first read in the run; 50,000,000 by default. The run
     ///     stops when it is reached.
     /// </summary>
-    public long MaxOperations { get; init; } = 50_000_000;
+    public long MaxOperations
+    {
+        get => _maxOperations;
+        init => _maxOperations = NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest number of glyphs shown by one run, counting every glyph of every execution of the
@@ -154,7 +232,11 @@ public sealed record PdfInterpreterOptions
     ///         it to bound memory further.
     ///     </para>
     /// </remarks>
-    public long MaxGlyphs { get; init; } = 1_000_000;
+    public long MaxGlyphs
+    {
+        get => _maxGlyphs;
+        init => _maxGlyphs = NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest number of images painted by one run, counting every image XObject and inline image of
@@ -169,13 +251,21 @@ public sealed record PdfInterpreterOptions
     ///     a fixed size apart from what it shares. Real pages paint far fewer images: a page of a bitmap (Type 3) font
     ///     paints one per glyph, a few thousand.
     /// </remarks>
-    public long MaxImages { get; init; } = 100_000;
+    public long MaxImages
+    {
+        get => _maxImages;
+        init => _maxImages = NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest number of shadings painted by <c>sh</c> in one run, counting every execution of the
     ///     operations of forms and glyph procedures; 100,000 by default. The run stops when it is reached.
     /// </summary>
-    public long MaxShadings { get; init; } = 100_000;
+    public long MaxShadings
+    {
+        get => _maxShadings;
+        init => _maxShadings = NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest number of path segments reported by one run: the segments of every painted path and
@@ -188,7 +278,11 @@ public sealed record PdfInterpreterOptions
     ///     the path many times; this limit bounds the segments a device that keeps every path receives. Real pages
     ///     report far fewer segments: a detailed map or drawing a few million.
     /// </remarks>
-    public long MaxPathSegments { get; init; } = 10_000_000;
+    public long MaxPathSegments
+    {
+        get => _maxPathSegments;
+        init => _maxPathSegments = NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest number of issues reported by one run; 10,000 by default. When it is reached, one issue of
@@ -200,7 +294,11 @@ public sealed record PdfInterpreterOptions
     ///     The issues a content stream's parser found are reported once per run, on the stream's first execution, so
     ///     a form drawn many times reports them once.
     /// </remarks>
-    public int MaxIssues { get; init; } = 10_000;
+    public int MaxIssues
+    {
+        get => _maxIssues;
+        init => _maxIssues = (int)NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest number of bytes one run decodes from content streams: the output of every filter (the
@@ -220,7 +318,7 @@ public sealed record PdfInterpreterOptions
     ///         it would inflate.
     ///     </para>
     ///     <para>
-    ///         The default is 64 MiB (it was 256 MiB in 0.1.0-beta.1). It matches <see cref="MaxContentValues"/>:
+    ///         The default is 64 MiB. It matches <see cref="MaxContentValues"/>:
     ///         the densest ordinary content costs at least one value per 8 bytes, so 64 MiB holds the most values
     ///         the interpreter accepts; only inline image data, which counts one value per 32 bytes, could be larger.
     ///         A page whose content legitimately decodes to more than this is skipped with an issue naming this
@@ -230,7 +328,11 @@ public sealed record PdfInterpreterOptions
     ///         Font streams are not charged to this limit but to <see cref="MaxFontBytes"/>.
     ///     </para>
     /// </remarks>
-    public long MaxContentBytes { get; init; } = PdfStream.DefaultMaxDecodedBytes;
+    public long MaxContentBytes
+    {
+        get => _maxContentBytes;
+        init => _maxContentBytes = NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest number of bytes one run decodes from the streams of the fonts it loads: embedded font
@@ -254,7 +356,11 @@ public sealed record PdfInterpreterOptions
     ///         tens or hundreds of kilobytes, and a complete CJK font 15 to 30 MB.
     ///     </para>
     /// </remarks>
-    public long MaxFontBytes { get; init; } = 256L * 1024 * 1024;
+    public long MaxFontBytes
+    {
+        get => _maxFontBytes;
+        init => _maxFontBytes = NonNegative(value);
+    }
 
     /// <summary>
     ///     Gets the largest amount of parsed content one run holds, in value units of about 50 bytes: the operations
@@ -275,5 +381,21 @@ public sealed record PdfInterpreterOptions
     ///         only for content known to need more.
     ///     </para>
     /// </remarks>
-    public long MaxContentValues { get; init; } = 8L * 1024 * 1024;
+    public long MaxContentValues
+    {
+        get => _maxContentValues;
+        init => _maxContentValues = NonNegative(value);
+    }
+
+    /// <summary>
+    ///     Checks that a limit is not negative.
+    /// </summary>
+    /// <param name="value">The value being set.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is negative.</exception>
+    private static long NonNegative(long value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        return value;
+    }
 }

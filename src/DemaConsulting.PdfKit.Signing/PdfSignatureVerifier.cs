@@ -118,14 +118,12 @@ public static class PdfSignatureVerifier
     /// <param name="pdf">The PDF file.</param>
     /// <param name="options">The verification options; null for the defaults (no trust evaluation).</param>
     /// <returns>The findings for every signature and document timestamp.</returns>
-    /// <exception cref="ArgumentException">Thrown when the options' limits are invalid.</exception>
     /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
     public static PdfSignatureVerification Verify(ReadOnlyMemory<byte> pdf, PdfVerificationOptions? options = null)
     {
-        options ??= new PdfVerificationOptions();
-        options.Validate();
+        options ??= PdfVerificationOptions.Default;
         using var document = PdfDocument.Open(pdf, options.Password);
 
         // The signature fields; a damaged or oversized field tree is reported, not thrown. Any limit or failure leaves

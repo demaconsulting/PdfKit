@@ -307,6 +307,10 @@ with the shared cache and the default limit that loads D3 (mapping A to X), then
 bytes left, so D2 is loaded without its CMap (text "XA") and reported once naming `MaxFontBytes`, and the second run has
 no issue. This scenario is tested by `PdfContentInterpreter_Cache_NestedRun_DoesNotResetOuterFontBudget`.
 
+**PdfInterpreterOptions_Limits_NegativeRefusedWhenSetZeroAccepted** (error path): each limit of the interpreter options
+refuses a negative value from its `init` accessor, zero is accepted, and the default options are one shared instance.
+This scenario is tested by `PdfInterpreterOptions_Limits_NegativeRefusedWhenSetZeroAccepted`.
+
 **PdfContentInterpreter_Cache_NullArgument_PrivateCacheAndNullDeviceThrows** (error path): a null cache gives the
 interpreter a cache of its own and a null device is refused with `ArgumentNullException` naming the parameter. This
 scenario is tested by `PdfContentInterpreter_Cache_NullArgument_PrivateCacheAndNullDeviceThrows`.

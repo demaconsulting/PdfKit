@@ -114,7 +114,7 @@ internal static class TextCommand
         }
 
         var includeDecorations = reader.HasFlag("--include-decorations");
-        var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = indexes, HiddenText = hidden, AnnotationAppearances = annotations });
+        var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = hidden, AnnotationAppearances = annotations }, PageIndexes = indexes });
 
         // The issues of the document itself (no page) come first, once: the damage of the document (page tree) and,
         // in reading order, the problems of its structure

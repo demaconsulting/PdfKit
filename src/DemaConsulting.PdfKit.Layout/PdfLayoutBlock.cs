@@ -95,7 +95,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///     ignored): a reader sees nothing of it.
     /// </summary>
     /// <remarks>
-    ///     With <see cref="PdfLayoutOptions.HiddenText"/> set to <see cref="PdfHiddenTextHandling.Mark"/>, hidden and
+    ///     With <see cref="PdfTextExtractionOptions.HiddenText"/> set to <see cref="PdfHiddenTextHandling.Mark"/>, hidden and
     ///     visible words on one baseline can still share a block; compare <see cref="IsHidden"/> and this value, or
     ///     look at <see cref="PdfLayoutWord.IsHidden"/> of the block's words.
     /// </remarks>
@@ -260,7 +260,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///         Then, as <see cref="PdfBlockTextOptions.ExpandLigatures"/> and
     ///         <see cref="PdfBlockTextOptions.UnicodeNormalization"/> say (both off by default), the ligature characters
     ///         are expanded and the whole text is normalized. The text of an <c>/ActualText</c> span is in the lines as
-    ///         <see cref="PdfWordOptions.ApplyActualText"/> (and <see cref="PdfTextExtractionOptions.ApplyActualText"/>)
+    ///         <see cref="PdfTextExtractionOptions.ApplyActualText"/>
     ///         decide, before this method sees it.
     ///     </para>
     /// </remarks>

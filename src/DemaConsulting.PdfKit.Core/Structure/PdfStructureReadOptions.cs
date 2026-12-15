@@ -16,18 +16,36 @@ public sealed record PdfStructureReadOptions
     public static PdfStructureReadOptions Default { get; } = new();
 
     /// <summary>
+    ///     The value of <see cref="MaxDepth"/>.
+    /// </summary>
+    private int _maxDepth = 256;
+
+    /// <summary>
+    ///     The value of <see cref="MaxNodes"/>.
+    /// </summary>
+    private int _maxNodes = 1_048_576;
+
+    /// <summary>
     ///     Gets the deepest nesting of structure elements that is read, counting the children of the structure tree
-    ///     root as depth 1; 256 by default. Must be at least 1 (<see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/> refuses less).
+    ///     root as depth 1; 256 by default. Must be at least 1.
     /// </summary>
     /// <remarks>
     ///     An element nested deeper is reported as a <see cref="PdfIssueKind.LimitReached"/> issue named <c>MaxDepth</c> and left out with
     ///     its subtree, and the tree is marked truncated. Real documents nest some tens of levels.
     /// </remarks>
-    public int MaxDepth { get; init; } = 256;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set below 1.</exception>
+    public int MaxDepth
+    {
+        get => _maxDepth;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxDepth = value;
+        }
+    }
 
     /// <summary>
-    ///     Gets the largest number of nodes read from the tree; 1,048,576 by default. Must be at least 1
-    ///     (<see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/> refuses less).
+    ///     Gets the largest number of nodes read from the tree; 1,048,576 by default. Must be at least 1.
     /// </summary>
     /// <remarks>
     ///     Every kid of the root and of an element (element, marked-content reference, object reference, or a kid that
@@ -40,5 +58,14 @@ public sealed record PdfStructureReadOptions
     ///     entry, and each pair); a cut there is reported as a <c>MaxNodes</c> limit issue too.
     ///     The limit bounds the time and memory a hostile tree can cost; real documents have far fewer nodes.
     /// </remarks>
-    public int MaxNodes { get; init; } = 1_048_576;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set below 1.</exception>
+    public int MaxNodes
+    {
+        get => _maxNodes;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxNodes = value;
+        }
+    }
 }

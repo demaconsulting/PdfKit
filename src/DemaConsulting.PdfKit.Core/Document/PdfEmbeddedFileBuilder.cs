@@ -142,7 +142,7 @@ public sealed class PdfEmbeddedFileBuilder
     public PdfReference Add(string fileName, ReadOnlyMemory<byte> data, PdfEmbeddedFileOptions? options = null)
     {
         RequireName(fileName);
-        options ??= new PdfEmbeddedFileOptions();
+        options ??= PdfEmbeddedFileOptions.Default;
         var associations = RequireOptions(options);
         if (Contains(fileName))
         {

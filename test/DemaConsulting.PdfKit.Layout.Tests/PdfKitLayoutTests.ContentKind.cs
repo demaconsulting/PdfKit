@@ -17,7 +17,7 @@ public partial class PdfKitLayoutTests
         // Arrange: a page of visible text, and a page whose text is all invisible (rendering mode 3)
         using var visible = RawPdfFile.OpenText("BT /F1 12 Tf 72 700 Td (Ordinary visible text) Tj ET");
         using var invisible = RawPdfFile.OpenText("BT /F1 12 Tf 72 700 Td 3 Tr (Recognized text layer) Tj ET");
-        var options = new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark };
+        var options = new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } };
 
         // Act: analyze both
         var text = PdfLayoutAnalyzer.Analyze(visible, options, TestContext.Current.CancellationToken).Pages[0];

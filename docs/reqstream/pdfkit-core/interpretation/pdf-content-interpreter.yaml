@@ -530,6 +530,7 @@ sections:
                   Programming errors must surface immediately; a device's failure is the caller's to handle.
                 tests:
                   - PdfContentInterpreter_Arguments_Invalid_Throw
+                  - PdfInterpreterOptions_Limits_NegativeRefusedWhenSetZeroAccepted
                   - PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable
 
               - id: PdfKitCore-PdfContentInterpreter-IssueContext

@@ -3427,4 +3427,25 @@ public class PdfContentInterpreterTests
             PdfContentParser.Parse("0 g"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
         Assert.DoesNotContain(silent.Lines, line => line.StartsWith("after", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    ///     Proves that every limit of the interpreter options is validated when it is set: a negative value is refused
+    ///     by the <c>init</c> accessor, zero is accepted, and the default options are one shared instance.
+    /// </summary>
+    [Fact]
+    public void PdfInterpreterOptions_Limits_NegativeRefusedWhenSetZeroAccepted()
+    {
+        // Act / Assert: each limit refuses a negative value as it is set
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfInterpreterOptions { MaxStateDepth = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfInterpreterOptions { MaxFormDepth = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfInterpreterOptions { MaxType3Depth = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfInterpreterOptions { MaxOperations = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfInterpreterOptions { MaxGlyphs = -1 });
+
+        // Assert: zero is a valid limit, the other values are kept, and the defaults are shared
+        var zero = new PdfInterpreterOptions { MaxStateDepth = 0, MaxOperations = 0, MaxFontBytes = 0 };
+        Assert.Equal((0, 0L, 0L, 32), (zero.MaxStateDepth, zero.MaxOperations, zero.MaxFontBytes, zero.MaxFormDepth));
+        Assert.Same(PdfInterpreterOptions.Default, PdfInterpreterOptions.Default);
+        Assert.Equal(256, PdfInterpreterOptions.Default.MaxStateDepth);
+    }
 }

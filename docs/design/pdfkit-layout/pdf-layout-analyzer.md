@@ -36,18 +36,18 @@ and `PdfLayoutPage.cs`.
 | `GeometricRegions` | `Default` | Thresholds of that detection (`PdfGeometricRegionOptions`) |
 | `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters` | each `Default` | Step options |
 
-`Validate()` checks every step record (not null, valid), `Mode`, `HiddenText`, and the flags of `AnnotationAppearances`
-(defined), and `MaxLettersPerPage`,
+`Validate()` checks every step record (not null, valid), `Mode`, `RegionDetection`, and `MaxLettersPerPage`,
 naming the option, and returns the `LayoutSettings` of the StructureLayout unit. `Include` lays out every letter as in
 0.1.0-beta.1 (flags and counts only, no issue); `Mark` keeps the hidden letters, splits words at the hidden/visible
 boundary, and adds the hidden text issue; `Exclude` leaves hidden letters out and adds the issue. `OptionalContent` is
-applied to the text and image extraction when their options set none. The settings carry the *effective*
-hidden text handling: the layout's value when it is not `Include`, else the text options' (`Text.HiddenText`, when
-defined). `EffectiveText(text)` returns the text options with a non-`Include` layout handling and, when the options set
-none, the layout's optional content context applied (the same instance when nothing applies), and `EffectiveImages`
-does the same for the image options; both are used by the geometry path, the structure path's `ReadingOptions` (for
-`Reading.Content` when the caller supplies it too, so a caller-supplied content record cannot bypass the handling), and
-`ExtractImages`. The layout handling therefore overrides `Text.HiddenText` and `Reading.Content.Text.HiddenText`.
+the text options' (`Text.OptionalContent`) and is applied to the image extraction when its options set none. The text
+options of the layout (`Text`, the PdfKitCore defaults when null) are the only source of the hidden text handling
+(`Text.HiddenText`), the optional content context, the annotation kinds, the replacement text rule, and the unmapped
+character: there is no second setting on `PdfLayoutOptions` and no precedence rule. `EffectiveText(text)` (static)
+returns the text options with no annotation selected, and `EffectiveImages` returns the image options with the optional
+content context of `Text` applied when they set none; both are used by the geometry path, the structure path's
+`ReadingOptions` (for `Reading.Content` when the caller supplies it too; its `Text` is the layout's `Text` when it
+sets none), and `ExtractImages`.
 `EffectiveText` also forces `AnnotationAppearances` of the text options to `None`, so the page's own extraction (both
 paths, and caller-supplied content options) never contains annotations; the settings carry the *effective* annotation
 kinds: the layout's value when it is not `None`, else the text options' (`Text.AnnotationAppearances`).
@@ -185,11 +185,11 @@ the issue is reported as before, and the kind does not depend on `HiddenText` (t
 is). A visibly drawn text layer is `Text`, by design. Cost: linear in the letters (a count) and the images.
 
 **Replacement text.** The words (`WordGrouper`) write an `/ActualText` replacement once, at the span's first letter,
-when `Words.ApplyActualText` is true (default); lines, blocks, and page and document texts are made of the words.
-`PdfLayoutOptions.Validate` turns `Words.ApplyActualText` off in the settings when `Text.ApplyActualText` is false, so
-the extraction option also reaches the layout (before, only the word option did, while the extraction option decided
-the unmapped count); both default to true, so the default output is unchanged. The ligature and normalization options
-of `Text` are not applied to the layout, whose text is normalized when read (`PdfBlockTextOptions`, see BlockSegmenter).
+when `Text.ApplyActualText` is true (default); lines, blocks, and page and document texts are made of the words.
+`PdfLayoutOptions.Validate` copies `Text.ApplyActualText` and `Text.UnmappedCharacter` into the (internal) properties of
+the word options of the settings, so one option decides the layout and the unmapped count. The ligature and
+normalization options of `Text` are not applied to the layout, whose text is normalized when read
+(`PdfBlockTextOptions`, see BlockSegmenter).
 
 ### Key Methods
 

@@ -58,7 +58,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         decorations by <see cref="PdfLayoutItem.DisplayBounds"/> for everything in page order.
 ///     </para>
 ///     <para>
-///         <b>Annotation text.</b> With <see cref="PdfLayoutOptions.AnnotationAppearances"/> the text of annotations
+///         <b>Annotation text.</b> With <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> the text of annotations
 ///         (form field values, free text, stamps) is read from their appearance streams and reported apart from the
 ///         body in <see cref="PdfLayoutPage.AnnotationTexts"/>, one item per annotation, never in the reading order;
 ///         by default no annotation is read, and the result is the same as without the option.
@@ -172,14 +172,14 @@ public static class PdfLayoutAnalyzer
             var logical = structure.GetValueOrDefault(page.Index);
 
             // The annotations are read apart from the page's content, so the structure coverage and the body stay as they are
-            var annotations = AnnotationLayout.Extract(page, options.EffectiveText(options.Text), settings, cancellationToken);
+            var annotations = AnnotationLayout.Extract(page, PdfLayoutOptions.EffectiveText(options.Text), settings, cancellationToken);
             if (logical.Page is { IsUsable: true })
             {
                 results[slot] = StructuredPage(page, logical.Layout, logical.Page, treeIssues.OnPages.GetValueOrDefault(page.Index) ?? [], annotations, settings, cancellationToken);
                 continue;
             }
 
-            var text = PdfTextExtractor.Extract(page, options.EffectiveText(options.Text), cancellationToken);
+            var text = PdfTextExtractor.Extract(page, PdfLayoutOptions.EffectiveText(options.Text), cancellationToken);
             var (images, imageIssues) = settings.IncludeImages ? ExtractImages(page, options, cancellationToken) : ([], []);
             geometric.Add((slot, PrepareGeometry(
                 page,
@@ -265,7 +265,7 @@ public static class PdfLayoutAnalyzer
     ///     unmapped (<see cref="PdfLayoutPage.UnmappedGlyphCount"/>) when it has no Unicode text
     ///     (<see cref="PdfLetter.HasUnicode"/>) and no replacement text that
     ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> of <see cref="PdfLayoutOptions.Text"/> (the default
-    ///     applies it) supplies. Hidden letters (see <see cref="PdfLayoutOptions.HiddenText"/>) are counted from the
+    ///     applies it) supplies. Hidden letters (see <see cref="PdfTextExtractionOptions.HiddenText"/>) are counted from the
     ///     letters given in <see cref="PdfLayoutPage.HiddenGlyphCount"/>; with
     ///     <see cref="PdfHiddenTextHandling.Exclude"/> they are left out of the layout, and with
     ///     <see cref="PdfHiddenTextHandling.Mark"/> or <see cref="PdfHiddenTextHandling.Exclude"/> the page gets a
@@ -384,8 +384,8 @@ public static class PdfLayoutAnalyzer
         // The hidden text handling and the optional content context reach the content options the caller supplied too
         var reading = options.Reading ?? PdfLogicalReadingOptions.Default;
         var content = reading.Content is { } supplied
-            ? supplied with { Text = options.EffectiveText(supplied.Text), Images = options.EffectiveImages(supplied.Images) }
-            : new PdfStructureContentOptions { Text = options.EffectiveText(options.Text), Images = options.EffectiveImages(null) };
+            ? supplied with { Text = PdfLayoutOptions.EffectiveText(supplied.Text ?? options.Text), Images = options.EffectiveImages(supplied.Images) }
+            : new PdfStructureContentOptions { Text = PdfLayoutOptions.EffectiveText(options.Text), Images = options.EffectiveImages(null) };
         return reading with
         {
             IncludeArtifacts = true,
@@ -671,7 +671,7 @@ public static class PdfLayoutAnalyzer
     /// <returns>The rulings, or null when ruled tables are not detected.</returns>
     private static PageRulings? ReadRulings(PdfPage page, PdfLayoutOptions options, LayoutSettings settings, CancellationToken cancellationToken) =>
         settings.DetectsGeometricRegions && settings.GeometricRegions.DetectRuledTables
-            ? RulingCollector.Collect(page, settings.GeometricRegions.MaxRulings, options.OptionalContent, cancellationToken)
+            ? RulingCollector.Collect(page, settings.GeometricRegions.MaxRulings, options.Text?.OptionalContent, cancellationToken)
             : null;
 
     /// <summary>

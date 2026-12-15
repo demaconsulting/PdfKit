@@ -263,6 +263,11 @@ positions, and importing no pages returns an empty list. This scenario is tested
 source index or insertion position out of range, a disposed source, and a null document to append are refused, and
 the target stays empty. This scenario is tested by `PdfDocument_ImportPages_InvalidArguments_Throw`.
 
+**PdfOptions_Defaults_AreSharedInstancesWithDocumentedValuesAndValidateWhenSet**: the open, save, embedded file, import,
+structure read, and logical reading options each have one shared default instance with the documented values, and an
+import position, a structure limit, a coverage threshold, or a text length outside its range is refused when it is set.
+This scenario is tested by `PdfOptions_Defaults_AreSharedInstancesWithDocumentedValuesAndValidateWhenSet`.
+
 **PageFeatureEditor_Import_NullOptions_UsesDefaults** (boundary): `ImportPages` and `AppendDocument` take null options
 as the defaults and import the pages. This scenario is tested by
 `PageFeatureEditor_Import_NullOptions_UsesDefaults`.

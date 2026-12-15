@@ -236,10 +236,6 @@ public sealed class PdfStructureTree
     ///     mark information is still read).
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfStructureReadOptions.MaxDepth"/> or <see cref="PdfStructureReadOptions.MaxNodes"/>
-    ///     is less than 1.
-    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
@@ -247,10 +243,6 @@ public sealed class PdfStructureTree
     {
         ArgumentNullException.ThrowIfNull(document);
         options ??= PdfStructureReadOptions.Default;
-        if (options.MaxDepth < 1 || options.MaxNodes < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The structure depth and node limits must be at least 1.");
-        }
 
         // A token that is already cancelled ends the read before the document is touched
         cancellationToken.ThrowIfCancellationRequested();

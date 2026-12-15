@@ -2608,4 +2608,28 @@ public class PdfDocumentTests
         text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {int.MaxValue + 1L} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
         return Encoding.ASCII.GetBytes(text.ToString());
     }
+
+    /// <summary>
+    ///     Proves that the options records share one default instance each with the documented values, and refuse a
+    ///     value outside its range when it is set.
+    /// </summary>
+    [Fact]
+    public void PdfOptions_Defaults_AreSharedInstancesWithDocumentedValuesAndValidateWhenSet()
+    {
+        // Assert: the defaults are shared instances with the documented values
+        Assert.Same(PdfOpenOptions.Default, PdfOpenOptions.Default);
+        Assert.False(PdfOpenOptions.Default.ValidatePages);
+        Assert.Equal((PdfSaveMode.Full, PdfCrossReferenceFormat.Table, true), (PdfSaveOptions.Default.Mode, PdfSaveOptions.Default.CrossReferenceFormat, PdfSaveOptions.Default.CompressStreams));
+        Assert.Null(PdfEmbeddedFileOptions.Default.MediaType);
+        Assert.Null(PdfImportOptions.Default.InsertIndex);
+        Assert.Equal((256, 1_048_576), (PdfStructureReadOptions.Default.MaxDepth, PdfStructureReadOptions.Default.MaxNodes));
+        Assert.Equal(0.9, PdfLogicalReadingOptions.Default.MinimumCoverage);
+
+        // Assert: a value outside its range is refused when it is set
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfImportOptions { InsertIndex = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfStructureReadOptions { MaxDepth = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfStructureReadOptions { MaxNodes = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfLogicalReadingOptions { MinimumCoverage = 1.5 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfLogicalReadingOptions { MaxTextLength = -1 });
+    }
 }

@@ -298,20 +298,11 @@ public sealed partial class PdfContentInterpreter
     /// <param name="options">The options, or null for <see cref="PdfInterpreterOptions.Default"/>.</param>
     /// <param name="cache">The cache of decoded fonts to share, or null for a cache of this interpreter alone.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit of <paramref name="options"/> is negative.</exception>
     public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null, PdfInterpreterCache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        options ??= PdfInterpreterOptions.Default;
-        if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0 ||
-            options.MaxGlyphs < 0 || options.MaxImages < 0 || options.MaxShadings < 0 || options.MaxPathSegments < 0 ||
-            options.MaxIssues < 0 || options.MaxContentBytes < 0 || options.MaxContentValues < 0 || options.MaxFontBytes < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The limits of the interpreter options must not be negative.");
-        }
-
         _device = device;
-        _options = options;
+        _options = options ?? PdfInterpreterOptions.Default;
         _cache = cache ?? new PdfInterpreterCache();
     }
 

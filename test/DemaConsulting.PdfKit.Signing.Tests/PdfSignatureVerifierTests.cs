@@ -52,7 +52,7 @@ public class PdfSignatureVerifierTests
 
         // Assert: one intact signature; invalid options, a null stream, garbage, and a wrong password are refused
         Assert.True(Assert.Single(verification.Signatures).IsIntact);
-        Assert.Throws<ArgumentException>(() => PdfSignatureVerifier.Verify(signed, new PdfVerificationOptions { MaxSignatureContentsSize = 10 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfVerificationOptions { MaxSignatureContentsSize = 10 });
         Assert.Throws<ArgumentNullException>(() => PdfSignatureVerifier.Verify((Stream)null!));
         Assert.Throws<PdfFormatException>(() => PdfSignatureVerifier.Verify("not a pdf"u8.ToArray()));
         Assert.Throws<PdfPasswordException>(() => PdfSignatureVerifier.Verify(

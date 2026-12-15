@@ -144,7 +144,7 @@ sections:
               A caller who turns replacement text off for the extraction expects the layout's text to follow; the
               switches must be documented and consistent.
             tests:
-              - PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessEitherOptionIsOff
+              - PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessTextOptionIsOff
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-CallerLetters
             title: >-
@@ -256,7 +256,7 @@ sections:
               - PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary
               - PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded
               - PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext
-              - PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate
+              - PdfLayoutAnalyzer_Analyze_HiddenTextOptions_FollowTextOptionsAndValidate
               - PdfLayoutAnalyzer_Options_Defaults_Documented
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenCounts
@@ -338,7 +338,7 @@ sections:
               must be bounded by the same cancellation as the rest.
             tests:
               - PdfLayoutAnalyzer_Options_Defaults_Documented
-              - PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride
+              - PdfLayoutAnalyzer_AnnotationAppearances_TextOptionsValidationAndKinds
               - PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-RegionOptions

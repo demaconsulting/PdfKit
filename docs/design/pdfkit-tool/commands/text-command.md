@@ -45,18 +45,18 @@ issues of the layout analysis that name no page and are not already listed), and
 `WriteIssues` with the page's `Issues` and `UnmappedGlyphCount` (`PdfPageText` with `--raw`, `PdfLayoutPage`
 otherwise).
 
-**Hidden text.** `ParseHidden` reads `--hidden` (case-insensitive `include`, `mark`, or `exclude`; none means
-`include`) and throws `ArgumentException` "Invalid --hidden value 'x'; use include, mark, or exclude" otherwise. The
-value is passed as `PdfTextExtractionOptions.HiddenText` with `--raw` and as `PdfLayoutOptions.HiddenText` otherwise,
-so with `include` the output equals that of earlier versions. For `mark` in reading order, `GetBlockText` wraps the text
-of a block with `IsEntirelyHidden` as `[hidden: text]`; a block that mixes hidden and visible words is written line by
-line (`GetLineText`), each run of consecutive hidden words wrapped on its own, so no hidden word reads as visible text;
-the block texts are joined with blank lines like `PdfLayoutPage.GetText`, with or without decorations. With `--raw` the
-text is the plain concatenation and `mark` only adds the warning. `WriteHiddenWarning` writes, for `mark` and `exclude`
-and each page with hidden glyphs, `page N: K hidden glyphs (reason: count, ...)` through `Context.WriteWarning`
-(stderr, the log; suppressed by `--silent`), whether or not `--show-issues` is given, because the caller asked for the
-hidden text to be handled; with `--show-issues` the extraction's own `HiddenText` issue is listed as well. The reasons
-include the conservative heuristics `SameColorAsBackground`, `Occluded`, `SoftMasked`, and `BelowMinimumSize`, which
+**Hidden text.** `ParseHidden` reads `--hidden` (case-insensitive `include`, `mark`, or `exclude`; none means `include`)
+and throws `ArgumentException` "Invalid --hidden value 'x'; use include, mark, or exclude" otherwise. The value is
+passed as `PdfTextExtractionOptions.HiddenText`, directly with `--raw` and as `PdfLayoutOptions.Text` otherwise, so with
+`include` the output equals that of earlier versions. For `mark` in reading order, `GetBlockText` wraps the text of a
+block with `IsEntirelyHidden` as `[hidden: text]`; a block that mixes hidden and visible words is written line by line
+(`GetLineText`), each run of consecutive hidden words wrapped on its own, so no hidden word reads as visible text; the
+block texts are joined with blank lines like `PdfLayoutPage.GetText`, with or without decorations. With `--raw` the text
+is the plain concatenation and `mark` only adds the warning. `WriteHiddenWarning` writes, for `mark` and `exclude` and
+each page with hidden glyphs, `page N: K hidden glyphs (reason: count, ...)` through `Context.WriteWarning` (stderr, the
+log; suppressed by `--silent`), whether or not `--show-issues` is given, because the caller asked for the hidden text to
+be handled; with `--show-issues` the extraction's own `HiddenText` issue is listed as well. The reasons include the
+conservative heuristics `SameColorAsBackground`, `Occluded`, `SoftMasked`, and `BelowMinimumSize`, which
 `DescribeReason` words as "same color as the background", "covered by later content", "soft masked", and "below the
 minimum size". Hidden text the heuristics cannot decide (over a non-solid background, covered by shapes other than
 opaque rectangles and images, a color only almost that of its background, low contrast, beyond the paint cap) is not
@@ -67,7 +67,7 @@ reported, so no warning is not proof that all text is visible, as the help card 
 `PdfAnnotationAppearanceKinds.None`) and throws `ArgumentException` "Invalid --annotations value 'x'; use a
 comma-separated list of widgets, freetext, stamps, others, or all" for an empty or unknown entry. The value is passed as
 `PdfTextExtractionOptions.AnnotationAppearances` with `--raw` (the extractor appends one plain line per annotation to
-the page text, without a label) and as `PdfLayoutOptions.AnnotationAppearances` otherwise. In reading order,
+the page text, without a label) and through `PdfLayoutOptions.Text` otherwise. In reading order,
 `AppendAnnotations` writes after the page text (including its decorations, when asked for), following a blank line, one
 line per `PdfLayoutPage.AnnotationTexts` item: `[field NAME] text` for an item with a field name and `[Subtype] text`
 for another annotation (`[Annotation]` when it has no subtype). The names and texts come from the file, so `Printable`

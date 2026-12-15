@@ -53,14 +53,14 @@ internal sealed record LayoutSettings
 
     /// <summary>
     ///     Gets how hidden letters are handled: the effective handling after the layout options and the text options
-    ///     are combined (see <see cref="PdfLayoutOptions.HiddenText"/>).
+    ///     are combined (see <see cref="PdfTextExtractionOptions.HiddenText"/>).
     /// </summary>
     public PdfHiddenTextHandling HiddenText { get; init; } = PdfHiddenTextHandling.Include;
 
     /// <summary>
     ///     Gets the kinds of annotation whose text is extracted and reported apart from the body: the effective kinds
     ///     after the layout options and the text options are combined (see
-    ///     <see cref="PdfLayoutOptions.AnnotationAppearances"/>).
+    ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/>).
     /// </summary>
     public PdfAnnotationAppearanceKinds AnnotationAppearances { get; init; } = PdfAnnotationAppearanceKinds.None;
 

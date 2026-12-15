@@ -70,20 +70,18 @@ public class LayoutTextQualityTests
 
     /// <summary>
     ///     Proves that the replacement text of an <c>/ActualText</c> span is in the word, line, and block text by default,
-    ///     and that it is left out when either the text options or the word options turn it off.
+    ///     and that it is left out when the text options turn it off.
     /// </summary>
     [Fact]
-    public void PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessEitherOptionIsOff()
+    public void PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessTextOptionIsOff()
     {
         // Arrange: a span whose replacement text is "xy" around the glyphs "ab"
         using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td /Span <</ActualText (xy)>> BDC (ab) Tj EMC ET");
 
-        // Act: analyze with the defaults, with the extraction option off, and with the word option off
+        // Act: analyze with the defaults and with the extraction option off
         var byDefault = PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken);
         var textOff = PdfLayoutAnalyzer.Analyze(
             document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { ApplyActualText = false } }, TestContext.Current.CancellationToken);
-        var wordsOff = PdfLayoutAnalyzer.Analyze(
-            document, new PdfLayoutOptions { Words = new PdfWordOptions { ApplyActualText = false } }, TestContext.Current.CancellationToken);
 
         // Assert: the replacement is in the word, the block, and the page text only by default
         var block = Assert.Single(byDefault.Pages[0].Blocks);
@@ -91,6 +89,5 @@ public class LayoutTextQualityTests
         Assert.Equal("xy", block.Text);
         Assert.Equal("xy", byDefault.GetText());
         Assert.Equal("ab", Assert.Single(textOff.Pages[0].Blocks).Text);
-        Assert.Equal("ab", Assert.Single(wordsOff.Pages[0].Blocks).Text);
     }
 }

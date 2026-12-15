@@ -262,22 +262,21 @@ link keeps the data of both and lets the consumer join the text. The decision ru
 structure when both blocks are tagged, otherwise an open end followed by a lowercase start of alike body blocks),
 because a wrongly joined paragraph misleads more than a missed link.
 
-**Annotation text: separate items, not reading order (decision).** With `PdfLayoutOptions.AnnotationAppearances` the
-text of annotations (form field values, free text, stamps) is reported as `PdfLayoutPage.AnnotationTexts`, one item
+**Annotation text: separate items, not reading order (decision).** With `PdfLayoutOptions.Text.AnnotationAppearances`
+the text of annotations (form field values, free text, stamps) is reported as `PdfLayoutPage.AnnotationTexts`, one item
 per annotation, instead of being placed in the reading order. Where a form answer belongs in the reading order depends
-on the form's semantics (a field's label may be a distant block, and the answer's position in the form says little
-about reading order); placing the letters in the body would also lower the structure coverage of a tagged page and
-could flip its usable verdict, because the letters of an appearance have no marked content on the page; and the
-consumer wants to label each answer with the field name anyway. The analyzer therefore calls PdfKitCore twice per page
-when asked: the page's own extraction (on both paths) always runs with no annotation selected
-(`PdfLayoutOptions.EffectiveText` strips the kinds, also in caller-supplied logical reading content options), and
-`PdfTextExtractor.ExtractAnnotationAppearances` runs the appearances alone. Each annotation's letters are projected,
-grouped into words and lines by the units of the body, and become the item's `Words` and `Text`; a form-value entry
-(a widget without a usable or current appearance) becomes an item without words. The page keeps its coverage, body,
-decorations, and glyph counts exactly as without the option; the pass's issues join the page's issues, and a limit
-that cut it short sets `IsTruncated`. `AnalyzeLetters` takes the letters that have a `SourceAnnotation` out of the
-body before the geometry path and reports them the same way. Placing the items in the reading order is a possible
-follow-up.
+on the form's semantics (a field's label may be a distant block, and the answer's position in the form says little about
+reading order); placing the letters in the body would also lower the structure coverage of a tagged page and could flip
+its usable verdict, because the letters of an appearance have no marked content on the page; and the consumer wants to
+label each answer with the field name anyway. The analyzer therefore calls PdfKitCore twice per page when asked: the
+page's own extraction (on both paths) always runs with no annotation selected (`PdfLayoutOptions.EffectiveText` strips
+the kinds, also in caller-supplied logical reading content options), and `PdfTextExtractor.ExtractAnnotationAppearances`
+runs the appearances alone. Each annotation's letters are projected, grouped into words and lines by the units of the
+body, and become the item's `Words` and `Text`; a form-value entry (a widget without a usable or current appearance)
+becomes an item without words. The page keeps its coverage, body, decorations, and glyph counts exactly as without the
+option; the pass's issues join the page's issues, and a limit that cut it short sets `IsTruncated`. `AnalyzeLetters`
+takes the letters that have a `SourceAnnotation` out of the body before the geometry path and reports them the same way.
+Placing the items in the reading order is a possible follow-up.
 
 **Structured regions: a collection next to the items (decision).** Tables and lists a tagged page declares are
 reported as `PdfLayoutPage.Regions` (`PdfLayoutTable`, `PdfLayoutList`), built by the StructureLayout unit from the

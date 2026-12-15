@@ -127,7 +127,7 @@ public sealed class PdfLayoutWord
     ///     count; see <see cref="HiddenReasons"/>).
     /// </summary>
     /// <remarks>
-    ///     With <see cref="PdfLayoutOptions.HiddenText"/> set to <see cref="PdfHiddenTextHandling.Mark"/>, a word never
+    ///     With <see cref="PdfTextExtractionOptions.HiddenText"/> set to <see cref="PdfHiddenTextHandling.Mark"/>, a word never
     ///     mixes hidden and visible letters, so this value describes the whole word. With the default
     ///     <see cref="PdfHiddenTextHandling.Include"/>, a word can hold both, and this value only says that it holds a
     ///     hidden letter.

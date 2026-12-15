@@ -91,7 +91,7 @@ public sealed class PdfLayoutDocument
     ///     Gets the number of letters of all pages that a reader cannot see: the sum of
     ///     <see cref="PdfLayoutPage.HiddenGlyphCount"/>. A value above zero means the document has text a person does
     ///     not read (for example the text layer of a scan), which a consumer that feeds the text to a language model
-    ///     should treat as untrusted; see <see cref="PdfLayoutOptions.HiddenText"/>.
+    ///     should treat as untrusted; see <see cref="PdfTextExtractionOptions.HiddenText"/>.
     /// </summary>
     public int HiddenGlyphCount { get; }
 

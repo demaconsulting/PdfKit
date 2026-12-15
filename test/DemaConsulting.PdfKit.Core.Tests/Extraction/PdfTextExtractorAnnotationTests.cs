@@ -665,14 +665,8 @@ public class PdfTextExtractorAnnotationTests
     [Fact]
     public void PdfTextExtractor_AnnotationAppearances_UndefinedKindBits_ThrowsArgumentOutOfRange()
     {
-        // Arrange: a page and options with a flag outside the defined ones
-        using var document = OpenKinds(PageContent);
-        var options = new PdfTextExtractionOptions { AnnotationAppearances = (PdfAnnotationAppearanceKinds)32 };
-
-        // Act / Assert: refused
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(document.Pages[0], options));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfTextExtractor.ExtractAnnotationAppearances(document.Pages[0], options, TestContext.Current.CancellationToken));
+        // Act / Assert: refused when a flag outside the defined ones is set
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractionOptions { AnnotationAppearances = (PdfAnnotationAppearanceKinds)32 });
     }
 
     /// <summary>

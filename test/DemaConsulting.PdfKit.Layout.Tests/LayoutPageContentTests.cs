@@ -73,9 +73,9 @@ public class LayoutPageContentTests
 
         // Act: analyze with each hidden text handling, and the mixed page with marking
         var kinds = new[] { PdfHiddenTextHandling.Include, PdfHiddenTextHandling.Mark, PdfHiddenTextHandling.Exclude }
-            .Select(handling => Assert.Single(PdfLayoutAnalyzer.Analyze(scan, new PdfLayoutOptions { HiddenText = handling }, TestContext.Current.CancellationToken).Pages))
+            .Select(handling => Assert.Single(PdfLayoutAnalyzer.Analyze(scan, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = handling } }, TestContext.Current.CancellationToken).Pages))
             .ToList();
-        var mark = Assert.Single(PdfLayoutAnalyzer.Analyze(mixed, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken).Pages);
+        var mark = Assert.Single(PdfLayoutAnalyzer.Analyze(mixed, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken).Pages);
 
         // Assert: the scan is an OCR layer in every handling, and the marked ones keep the issue that says so
         Assert.All(kinds, page => Assert.Equal((PdfLayoutContentKind.OcrLayer, true), (page.ContentKind, page.IsLikelyScanned)));
@@ -99,7 +99,7 @@ public class LayoutPageContentTests
         var token = TestContext.Current.CancellationToken;
 
         // Act: exclude the hidden letters, drop the invisible text at the extraction, and analyze caller letters
-        var excluded = PdfLayoutAnalyzer.AnalyzePage(scan, 0, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, token);
+        var excluded = PdfLayoutAnalyzer.AnalyzePage(scan, 0, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, token);
         var dropped = PdfLayoutAnalyzer.AnalyzePage(scan, 0, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { IncludeInvisibleText = false } }, token);
         var letters = PdfTextExtractor.Extract(page, null, token).Letters;
         var fromLetters = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, PdfImageExtractor.Extract(page, null, cancellationToken: token), null, token);

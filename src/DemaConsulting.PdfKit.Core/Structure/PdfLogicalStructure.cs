@@ -113,11 +113,6 @@ public sealed class PdfLogicalStructure
     /// <param name="cancellationToken">The token that cancels the read.</param>
     /// <returns>The logical structure; for an untagged document, no elements and an unusable verdict.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfLogicalReadingOptions.MaxTextLength"/> is negative,
-    ///     <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> is not from 0 to 1, or the structure or text options
-    ///     are out of range.
-    /// </exception>
     /// <exception cref="ArgumentException">Thrown when the text extraction options are invalid.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
@@ -125,7 +120,7 @@ public sealed class PdfLogicalStructure
     public static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
-        options = Validate(options);
+        options ??= PdfLogicalReadingOptions.Default;
         var tree = PdfStructureTree.Read(document, options.Structure, cancellationToken);
         return Build(tree, document.Pages, options, prune: false, cancellationToken);
     }
@@ -146,9 +141,6 @@ public sealed class PdfLogicalStructure
     /// <exception cref="ArgumentException">
     ///     Thrown when the page belongs to no document, or the text extraction options are invalid.
     /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when an option is out of range (see <see cref="Read(PdfDocument, PdfLogicalReadingOptions, CancellationToken)"/>).
-    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
@@ -160,7 +152,7 @@ public sealed class PdfLogicalStructure
             throw new ArgumentException("The page belongs to no document.", nameof(page));
         }
 
-        options = Validate(options);
+        options ??= PdfLogicalReadingOptions.Default;
         var tree = PdfStructureTree.Read(document, options.Structure, cancellationToken);
         return Build(tree, [page], options, prune: true, cancellationToken);
     }
@@ -189,28 +181,6 @@ public sealed class PdfLogicalStructure
                 stack.Push(element.Children[index]);
             }
         }
-    }
-
-    /// <summary>
-    ///     Checks the options.
-    /// </summary>
-    /// <param name="options">The options, or null.</param>
-    /// <returns>The options to use.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of range.</exception>
-    private static PdfLogicalReadingOptions Validate(PdfLogicalReadingOptions? options)
-    {
-        options ??= PdfLogicalReadingOptions.Default;
-        if (options.MaxTextLength < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The text length limit must not be negative.");
-        }
-
-        if (!(options.MinimumCoverage is >= 0 and <= 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The minimum coverage must be from 0 to 1.");
-        }
-
-        return options;
     }
 
     /// <summary>

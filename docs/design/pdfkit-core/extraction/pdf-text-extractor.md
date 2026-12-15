@@ -147,7 +147,7 @@ runs the page with a new `PdfContentInterpreter` (default options, the optional 
 the token (`Run(page, null, cancellationToken)`), then calls `AddAnnotationAppearances` with the same interpreter
 (a no-op for the default `None`, so the default result is the page's content alone, as in `0.1.0-beta.1`), and returns
 `GetResult()`; the interpreter polls the token (see *PdfContentInterpreter*) and a cancelled extraction throws
-`OperationCanceledException` and returns no result. The constructor refuses a negative `MaxIssues`.
+`OperationCanceledException` and returns no result. The options refuse a negative `MaxIssues` when it is set.
 
 **AddAnnotationAppearances(interpreter, cancellationToken)** (`PdfTextExtractor.Annotations.cs`, internal: called by
 `Extract` and `ExtractAnnotationAppearances`, which are the entry points; a caller with its own interpreter has no
@@ -199,7 +199,7 @@ built and before it is returned, when `ExpandLigatures` is set or `UnicodeNormal
 (`PdfTextNormalizer.Normalize`; with both defaults the same string as the builder gives, so the default output is
 unchanged): it covers replacement texts and the annotation text that follows the page text; the letters, the
 annotation text entries, `MaxTextLength` (charged before the rewrite), and the counts are not affected. The
-constructor refuses an undefined `UnicodeNormalization`.
+options refuse an undefined `UnicodeNormalization` when it is set.
 
 **ReportIssue(issue)**: sets the truncated flag for `OperationLimitReached` (the run stopped at an interpreter limit);
 for the interpreter's font summary (the issue that carries `Font`) it calls `ReportFontWarnings` and nothing else;

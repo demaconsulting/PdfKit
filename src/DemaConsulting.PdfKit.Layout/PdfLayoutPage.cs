@@ -199,7 +199,7 @@ public sealed partial class PdfLayoutPage
 
     /// <summary>
     ///     Gets the text of the page's annotations (form field values, free text, stamps, and others), reported apart
-    ///     from the body when <see cref="PdfLayoutOptions.AnnotationAppearances"/> selects their kinds; empty by
+    ///     from the body when <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selects their kinds; empty by
     ///     default. Never null.
     /// </summary>
     /// <remarks>
@@ -303,7 +303,7 @@ public sealed partial class PdfLayoutPage
     /// <summary>
     ///     Gets the number of the page's letters that a reader cannot see for any reason (see
     ///     <see cref="PdfLetter.HiddenReasons"/> and <see cref="PdfPageText.HiddenGlyphCount"/>), whether they were
-    ///     kept or left out by <see cref="PdfLayoutOptions.HiddenText"/>. Default 0.
+    ///     kept or left out by <see cref="PdfTextExtractionOptions.HiddenText"/>. Default 0.
     /// </summary>
     /// <remarks>
     ///     Counted by the extraction, so it is not limited by <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
@@ -344,7 +344,7 @@ public sealed partial class PdfLayoutPage
     ///             <see cref="PdfHiddenTextHandling.Exclude"/>; letters that <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/>
     ///             set to false dropped, and letters beyond <see cref="PdfLayoutOptions.MaxLettersPerPage"/>, are not seen,
     ///             so such a page is <see cref="PdfLayoutContentKind.ImageOnly"/> or <see cref="PdfLayoutContentKind.Empty"/>
-    ///             instead. It does not depend on <see cref="PdfLayoutOptions.HiddenText"/>.
+    ///             instead. It does not depend on <see cref="PdfTextExtractionOptions.HiddenText"/>.
     ///         </description></item>
     ///         <item><description>
     ///             <see cref="PdfLayoutContentKind.Text"/>: the page has letters and they are not mostly invisible.

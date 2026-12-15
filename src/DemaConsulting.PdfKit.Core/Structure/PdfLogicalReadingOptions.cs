@@ -16,6 +16,16 @@ public sealed record PdfLogicalReadingOptions
     public static PdfLogicalReadingOptions Default { get; } = new();
 
     /// <summary>
+    ///     The value of <see cref="MaxTextLength"/>.
+    /// </summary>
+    private int _maxTextLength = 16_000_000;
+
+    /// <summary>
+    ///     The value of <see cref="MinimumCoverage"/>.
+    /// </summary>
+    private double _minimumCoverage = 0.9;
+
+    /// <summary>
     ///     Gets the limits of reading the structure tree, or null for <see cref="PdfStructureReadOptions.Default"/>.
     /// </summary>
     public PdfStructureReadOptions? Structure { get; init; }
@@ -34,7 +44,16 @@ public sealed record PdfLogicalReadingOptions
     ///     Replacement text can be shared by many elements, so the text of a subtree is bounded by this limit rather
     ///     than by the size of the file; longer text is cut and reported as truncated.
     /// </remarks>
-    public int MaxTextLength { get; init; } = 16_000_000;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a negative value.</exception>
+    public int MaxTextLength
+    {
+        get => _maxTextLength;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _maxTextLength = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the share of a page's non-artifact text the structure tree must reference for the page to be usable;
@@ -44,7 +63,20 @@ public sealed record PdfLogicalReadingOptions
     ///     See <see cref="PdfLogicalPage.IsUsable"/> and <see cref="PdfStructureCoverage.TextCoverage"/>; the threshold
     ///     is a heuristic, which callers may tune.
     /// </remarks>
-    public double MinimumCoverage { get; init; } = 0.9;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set outside 0 to 1 or to NaN.</exception>
+    public double MinimumCoverage
+    {
+        get => _minimumCoverage;
+        init
+        {
+            if (!(value is >= 0 and <= 1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The minimum coverage must be from 0 to 1.");
+            }
+
+            _minimumCoverage = value;
+        }
+    }
 
     /// <summary>
     ///     Gets a value indicating whether each page keeps its artifacts and its unreferenced letters, images, and

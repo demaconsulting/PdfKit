@@ -1,3 +1,9 @@
 #nullable enable
+*REMOVED*DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions.PdfDocumentTimestampOptions() -> void
+*REMOVED*DemaConsulting.PdfKit.Signing.PdfSignatureOptions.PdfSignatureOptions() -> void
+*REMOVED*DemaConsulting.PdfKit.Signing.PdfVerificationOptions.PdfVerificationOptions() -> void
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Code.get -> string!
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
+static DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions.Default.get -> DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions!
+static DemaConsulting.PdfKit.Signing.PdfSignatureOptions.Default.get -> DemaConsulting.PdfKit.Signing.PdfSignatureOptions!
+static DemaConsulting.PdfKit.Signing.PdfVerificationOptions.Default.get -> DemaConsulting.PdfKit.Signing.PdfVerificationOptions!

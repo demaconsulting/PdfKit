@@ -532,6 +532,7 @@ sections:
                 tests:
                   - PdfOpenOptions_Limits_Defaults_AreTheLibraryLimits
                   - PdfOpenOptions_Limits_OutOfRange_ThrowsArgumentOutOfRangeException
+                  - PdfOptions_Defaults_AreSharedInstancesWithDocumentedValuesAndValidateWhenSet
                   - PdfDocument_Open_ParsedValueLimit_HostChoosesWhatOpens
                   - PdfDocument_Open_ObjectStreamLimits_HostChoosesWhatOpens
                   - PdfDocument_Open_CrossReferenceEntryLimit_RepairsWhenExceeded

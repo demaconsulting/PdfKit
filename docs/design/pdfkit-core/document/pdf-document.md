@@ -192,7 +192,7 @@ list and information, which may contain the replaced object. `AddObject` throws 
 tracker has no number left below `int.MaxValue`.
 
 **Save(Stream, options)**: checks the stream (not null, writable, and at position 0 when seekable) and the options
-(`PdfSaveOptions.Validate`), then:
+(`PdfSaveOptions.Default` when null, `PdfSaveOptions.Validate` for the combinations), then:
 
 - for a full save, completes the embedded fonts and the structure and calls `DocumentWriter.Write` with
   `FullSaveInput(this, trailer,

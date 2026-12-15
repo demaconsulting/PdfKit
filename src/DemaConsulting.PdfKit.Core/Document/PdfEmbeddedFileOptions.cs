@@ -16,11 +16,16 @@ namespace DemaConsulting.PdfKit;
 ///         file specification gets <c>/AFRelationship</c> and is also listed in the <c>/AF</c> array of the catalog, or of
 ///         <see cref="AssociatedPage"/> when one is given. PDF/A-3 requires each embedded file to be associated, and an
 ///         embedded file stream to have a <c>/Subtype</c> and a modification date, so give <see cref="MediaType"/> and
-///         <see cref="Modified"/> for such files. Instances are immutable once built and thread-safe to read.
+///         <see cref="Modified"/> for such files. An immutable record, thread-safe to read; use <see langword="with"/> to change a copy.
 ///     </para>
 /// </remarks>
-public sealed class PdfEmbeddedFileOptions
+public sealed record PdfEmbeddedFileOptions
 {
+    /// <summary>
+    ///     Gets the default options: no descriptive entry.
+    /// </summary>
+    public static PdfEmbeddedFileOptions Default { get; } = new();
+
     /// <summary>
     ///     Gets the media (MIME) type of the file, such as <c>text/markdown</c> or <c>application/pdf</c>, written as the
     ///     <c>/Subtype</c> of the embedded file stream (the slash is escaped in the name); <see langword="null"/> for none.

@@ -14,3 +14,13 @@ DemaConsulting.PdfKit.Layout.PdfLayoutPage.Issues.get -> System.Collections.Gene
 static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.Analyze(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.Layout.PdfLayoutDocument!
 static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzeLetters(DemaConsulting.PdfKit.PdfPage! page, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>! letters, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPageImage!>? images = null, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!
 static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzePage(DemaConsulting.PdfKit.PdfDocument! document, int pageIndex, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfLayoutOptions.AnnotationAppearances.get -> DemaConsulting.PdfKit.PdfAnnotationAppearanceKinds
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfLayoutOptions.AnnotationAppearances.init -> void
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfLayoutOptions.HiddenText.get -> DemaConsulting.PdfKit.PdfHiddenTextHandling
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfLayoutOptions.HiddenText.init -> void
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfLayoutOptions.OptionalContent.get -> DemaConsulting.PdfKit.PdfOptionalContentContext?
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfLayoutOptions.OptionalContent.init -> void
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfWordOptions.ApplyActualText.get -> bool
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfWordOptions.ApplyActualText.init -> void
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfWordOptions.UnmappedCharacter.get -> string!
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfWordOptions.UnmappedCharacter.init -> void

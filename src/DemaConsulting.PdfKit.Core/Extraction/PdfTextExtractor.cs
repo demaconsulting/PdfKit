@@ -277,56 +277,11 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="page">The page whose content will be run into the extractor; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/>.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
-    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative, or
-    ///     <see cref="PdfTextExtractionOptions.HiddenText"/> is not a defined value, or
-    ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> has an undefined flag.
-    /// </exception>
     public PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(page);
-        options ??= PdfTextExtractionOptions.Default;
-        if (options.UnmappedCharacter is null)
-        {
-            throw new ArgumentException("The unmapped character text must not be null.", nameof(options));
-        }
-
-        if (options.MaxTextLength < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The text length limit must not be negative.");
-        }
-
-        if (options.MaxIssues < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The issue limit must not be negative.");
-        }
-
-        if (!Enum.IsDefined(options.HiddenText))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The hidden text handling is not a defined value.");
-        }
-
-        if (!Enum.IsDefined(options.UnicodeNormalization))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The Unicode normalization form is not a defined value.");
-        }
-
-        if (double.IsNaN(options.MinimumVisibleFontSize) || options.MinimumVisibleFontSize < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The minimum visible font size must be a number from 0 up.");
-        }
-
-        if ((options.AnnotationAppearances & ~PdfAnnotationAppearanceKinds.All) != 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "The annotation appearance kinds contain an undefined flag.");
-        }
-
         _page = page;
-        _options = options;
+        _options = options ?? PdfTextExtractionOptions.Default;
         _display = page.DisplayTransform;
         _paint = new PaintTracker(page.CropBox, page.Resolver);
     }
@@ -360,13 +315,6 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="cancellationToken">The token that cancels the extraction.</param>
     /// <returns>The letters and the plain text of the page.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
-    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative.
-    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
     public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null, CancellationToken cancellationToken = default)

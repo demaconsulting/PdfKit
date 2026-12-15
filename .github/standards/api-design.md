@@ -118,7 +118,11 @@ same value on repeated calls. Anything that parses, allocates a fresh snapshot, 
 # Options
 
 - An options type is a `sealed record` named `Pdf<Feature>Options` with `init`-only properties validated in the `init`
-  accessor (`ArgumentOutOfRangeException`) and a `static Default`; `null` means `Default` at the API boundary.
+  accessor (`ArgumentOutOfRangeException`, `ArgumentNullException` for a null that is not allowed) and a
+  `static Default`; `null` means `Default` at the API boundary. A check that depends on several properties, or on a
+  nested object, is an internal `Validate()` called when the options are used; the ratio options of Layout (words,
+  lines, blocks, figures, reading order, headers and footers, geometric regions) are checked that way because their
+  values depend on each other.
 - `options` is the last parameter before `CancellationToken`. Limits are named `Max*`.
 - An options type never re-declares a property of another options type: it composes the other type and documents where
   the value comes from. A boolean that changes an algorithm is an options property or an enum, not a method flag.

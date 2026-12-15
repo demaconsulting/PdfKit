@@ -70,7 +70,7 @@ public sealed partial class PdfDocument
         }
 
         // Check the options before choosing the writer, so invalid options never produce output
-        options ??= new PdfSaveOptions();
+        options ??= PdfSaveOptions.Default;
         options.Validate();
         if (options.Mode == PdfSaveMode.Incremental)
         {

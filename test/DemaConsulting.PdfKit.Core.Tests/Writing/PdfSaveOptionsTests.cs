@@ -51,19 +51,20 @@ public class PdfSaveOptionsTests
     [Fact]
     public void PdfSaveOptions_Validate_InvalidCombinations_ThrowsArgumentException()
     {
-        // Arrange: object streams with a table, full-save choices for an update, undefined values, null tracking
+        // Arrange: object streams with a table, and full-save choices for an update
         PdfSaveOptions[] invalid =
         [
             new() { UseObjectStreams = true },
             new() { Mode = PdfSaveMode.Incremental, CrossReferenceFormat = PdfCrossReferenceFormat.Stream },
             new() { Mode = PdfSaveMode.Incremental, RemoveEncryption = true },
-            new() { Mode = (PdfSaveMode)7 },
-            new() { CrossReferenceFormat = (PdfCrossReferenceFormat)7 },
-            new() { TrackedObjects = null! },
-            new() { TrackedObjects = [null!] },
         ];
 
-        // Act / Assert: each is refused
+        // Act / Assert: each combination is refused when the options are used, and each single value that is undefined
+        // or null is refused when it is set
         Assert.All(invalid, options => Assert.Throws<ArgumentException>(options.Validate));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfSaveOptions { Mode = (PdfSaveMode)7 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfSaveOptions { CrossReferenceFormat = (PdfCrossReferenceFormat)7 });
+        Assert.Throws<ArgumentNullException>(() => new PdfSaveOptions { TrackedObjects = null! });
+        Assert.Throws<ArgumentException>(() => new PdfSaveOptions { TrackedObjects = [null!] });
     }
 }
