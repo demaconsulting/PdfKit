@@ -89,7 +89,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
   `Images`, `Annotations`, `Artifacts` (`PdfArtifact`: `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached`,
   `Letters`, `Images`, `Text`), `UnreferencedLetters`, `UnreferencedImages`, `UnreferencedAnnotations`,
   `EmptyReferences`, `Coverage` (`PdfStructureCoverage`: the counts and `TextCoverage`), and `Issues` (the page's
-  `PdfExtractionIssue` values: the text pass's issues plus the image pass's issues the text pass did not report;
+  `PdfIssue` values: the text pass's issues plus the image pass's issues the text pass did not report;
   structure-tree issues are not included, see `PdfStructureTree.Issues`). Methods: `GetLetters` and
   `GetImages` of a marked-content reference, an object reference, or an element; `GetAnnotation` of an object
   reference; `GetAnnotations` and `GetText` of an element (with an overload telling truncation); and `FindElement` of a
@@ -123,7 +123,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - `PdfDocument` (`Catalog`, `Pages`, `Resolve`, the internal `FindPageIndex`), `PdfPage`, `PdfAnnotation`,
   `PdfRectangle`, `NameTreeReader` (the ID tree and tolerant resolution), and `NumberTreeReader` (the parent tree)
   from the *Document* subsystem.
-- `PdfLetter`, `PdfPageText`, `PdfPageImage`, `PdfExtractionIssue`, `PdfTextExtractor`, and `PdfImageExtractor`
+- `PdfLetter`, `PdfPageText`, `PdfPageImage`, `PdfIssue`, `PdfTextExtractor`, and `PdfImageExtractor`
   (*Extraction* subsystem), and `PdfMarkedContent`, `PdfContentScope`, `PdfContentLocation`, and
   `PdfContentInterpreter` (*Interpretation* subsystem), to extract a page and classify its content by its marked
   content.

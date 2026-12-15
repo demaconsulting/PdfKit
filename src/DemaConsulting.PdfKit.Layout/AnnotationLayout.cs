@@ -25,7 +25,7 @@ internal sealed class AnnotationLayout
     /// <param name="texts">The annotation texts, in <c>/Annots</c> order.</param>
     /// <param name="issues">The issues of the annotation extraction.</param>
     /// <param name="isTruncated">Whether a limit cut the annotation letters or text short.</param>
-    private AnnotationLayout(IReadOnlyList<PdfLayoutAnnotationText> texts, IReadOnlyList<PdfExtractionIssue> issues, bool isTruncated)
+    private AnnotationLayout(IReadOnlyList<PdfLayoutAnnotationText> texts, IReadOnlyList<PdfIssue> issues, bool isTruncated)
     {
         Texts = texts;
         Issues = issues;
@@ -45,7 +45,7 @@ internal sealed class AnnotationLayout
     /// <summary>
     ///     Gets the issues the annotation extraction reported for the page, plus the letter limit when it was reached.
     /// </summary>
-    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
+    public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
     ///     Gets a value indicating whether a limit cut the annotation letters or text short.

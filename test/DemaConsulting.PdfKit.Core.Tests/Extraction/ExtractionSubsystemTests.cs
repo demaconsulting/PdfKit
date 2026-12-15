@@ -35,7 +35,7 @@ public class ExtractionSubsystemTests
 
         // Assert: both glyph runs count, in one issue for the font; the letters are the same either way
         Assert.Equal(2, raw.PrivateUseCount);
-        Assert.Equal(2, Assert.Single(raw.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters).Count);
+        Assert.Equal(2, Assert.Single(raw.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters).Count);
         Assert.Equal(raw.Letters.Select(letter => letter.Text), composed.Letters.Select(letter => letter.Text));
 
         // Assert: the text is rewritten as asked
@@ -137,11 +137,11 @@ public class ExtractionSubsystemTests
         // Assert: marking keeps the text and adds one warning with the count; excluding keeps only the visible text
         Assert.Equal("AbcdeF", marked.Text);
         var issue = Assert.Single(marked.Issues);
-        Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
+        Assert.Equal(PdfIssueKind.HiddenText, issue.Kind);
         Assert.Equal(4, issue.Count);
         Assert.Equal("AF", excluded.Text);
         Assert.Equal(4, excluded.HiddenGlyphCount);
-        Assert.Equal(PdfExtractionIssueKind.HiddenText, Assert.Single(excluded.Issues).Kind);
+        Assert.Equal(PdfIssueKind.HiddenText, Assert.Single(excluded.Issues).Kind);
     }
 
     /// <summary>
@@ -260,12 +260,12 @@ public class ExtractionSubsystemTests
         // Assert: the text pass reports the unmapped glyphs of the font, the unknown operator, and the missing resource
         Assert.Equal(3, text.UnmappedGlyphCount);
         Assert.Equal(
-            [PdfExtractionIssueKind.ContentOperation, PdfExtractionIssueKind.MissingResource, PdfExtractionIssueKind.UnmappedGlyphs],
+            [PdfIssueKind.ContentOperation, PdfIssueKind.MissingResource, PdfIssueKind.UnmappedGlyphs],
             text.Issues.Select(issue => issue.Kind));
 
         // Assert: the image pass describes the same content defects the same way, and has no font issues
         Assert.Equal(
-            text.Issues.Where(issue => issue.Kind != PdfExtractionIssueKind.UnmappedGlyphs).Select(issue => (issue.Kind, issue.Message, issue.PageIndex)),
+            text.Issues.Where(issue => issue.Kind != PdfIssueKind.UnmappedGlyphs).Select(issue => (issue.Kind, issue.Message, issue.PageIndex)),
             images.Issues.Select(issue => (issue.Kind, issue.Message, issue.PageIndex)));
         Assert.Empty(images.GetResult());
     }
@@ -613,7 +613,7 @@ public class ExtractionSubsystemTests
         Assert.Null(images[1].DecodeArray);
         Assert.Equal(3, images[1].ComponentCount);
         var issue = Assert.Single(extractor.Issues);
-        Assert.Equal((PdfExtractionIssueKind.ImageDefect, 0), (issue.Kind, issue.PageIndex));
+        Assert.Equal((PdfIssueKind.ImageDefect, 0), (issue.Kind, issue.PageIndex));
     }
 
     /// <summary>

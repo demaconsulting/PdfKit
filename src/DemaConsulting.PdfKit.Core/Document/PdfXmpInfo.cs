@@ -76,22 +76,22 @@ public sealed partial class PdfXmpInfo
 
     /// <summary>
     ///     Gets whether a limit cut the reading short, so that properties may be missing. Whenever it is set,
-    ///     <see cref="Issues"/> has an issue of kind <see cref="PdfExtractionIssueKind.LimitReached"/> that says which
+    ///     <see cref="Issues"/> has an issue of kind <see cref="PdfIssueKind.LimitReached"/> that says which
     ///     limit.
     /// </summary>
     public bool IsTruncated => _log.IsTruncated;
 
     /// <summary>
     ///     Gets the defects found while reading, in the order found: those of kind
-    ///     <see cref="PdfExtractionIssueKind.MetadataDefect"/> (undecodable or malformed metadata, a value that is not
-    ///     a number or date, a property that occurs twice, a cut value), and <see cref="PdfExtractionIssueKind.LimitReached"/>
-    ///     for a limit with <see cref="PdfExtractionIssue.LimitName"/> <c>XmpDescriptions</c>; empty when there are none.
+    ///     <see cref="PdfIssueKind.MetadataDefect"/> (undecodable or malformed metadata, a value that is not
+    ///     a number or date, a property that occurs twice, a cut value), and <see cref="PdfIssueKind.LimitReached"/>
+    ///     for a limit with <see cref="PdfIssue.LimitName"/> <c>XmpDescriptions</c>; empty when there are none.
     /// </summary>
     /// <remarks>
     ///     A snapshot is returned on each call. Each distinct message is reported once. At most 100 defects are kept,
     ///     followed by one issue that says so; issues that report a limit are always kept.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues => _log.Snapshot();
+    public IReadOnlyList<PdfIssue> Issues => _log.Snapshot();
 
     /// <summary>
     ///     Gets the title (<c>dc:title</c>), or null.

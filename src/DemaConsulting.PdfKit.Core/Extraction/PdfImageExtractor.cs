@@ -103,7 +103,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <summary>
     ///     The problems found while listing, in order.
     /// </summary>
-    private readonly List<PdfExtractionIssue> _issues = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfImageExtractor"/> class for a page.
@@ -166,17 +166,17 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <summary>
     ///     Gets the problems found while listing the images, in the order found: the defects of the content the
     ///     interpreter reported (including limits such as <see cref="PdfInterpreterOptions.MaxImages"/>, as issues
-    ///     of kind <see cref="PdfExtractionIssueKind.LimitReached"/>).
+    ///     of kind <see cref="PdfIssueKind.LimitReached"/>).
     /// </summary>
     /// <remarks>
     ///     Meant to be read after the run. Fonts are not reported here (the image pass does not decode text); the
     ///     number of issues from the content is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxIssues"/>.
     ///     Image data is never decoded, so an undecodable image is not an issue of this list; an image dictionary whose
     ///     <c>/Decode</c> array cannot be used (it is not an array of numbers, or has the wrong number of values for the
-    ///     color space) gives one <see cref="PdfExtractionIssueKind.ImageDefect"/> warning, with the page and the image
+    ///     color space) gives one <see cref="PdfIssueKind.ImageDefect"/> warning, with the page and the image
     ///     object, and the image is listed with <see cref="PdfPageImage.DecodeArray"/> null.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues => _issues;
+    public IReadOnlyList<PdfIssue> Issues => _issues;
 
     /// <summary>
     ///     Records the defects the interpreter reports.

@@ -1916,7 +1916,7 @@ public class PdfDocumentTests
         Assert.Equal(2, pages.Count);
         Assert.Equal(2, document.PageCount);
         Assert.Equal(
-            [PdfExtractionIssueKind.PageTreeCycle, PdfExtractionIssueKind.SkippedPageTreeNode],
+            [PdfIssueKind.PageTreeCycle, PdfIssueKind.SkippedPageTreeNode],
             issues.Select(issue => issue.Kind));
         Assert.Equal(new PdfObjectId(2, 0), issues[0].ObjectId);
         Assert.Equal(1, issues[1].Count);
@@ -1942,7 +1942,7 @@ public class PdfDocumentTests
 
         // Assert: no pages and one failure
         Assert.Equal(0, count);
-        Assert.Equal(PdfExtractionIssueKind.PageAccessFailure, Assert.Single(issues).Kind);
+        Assert.Equal(PdfIssueKind.PageAccessFailure, Assert.Single(issues).Kind);
     }
 
     /// <summary>
@@ -1985,7 +1985,7 @@ public class PdfDocumentTests
         // Assert: one replaced-object issue naming the object and the offsets of both definitions
         Assert.True(document.IsRepaired);
         var issue = Assert.Single(issues);
-        Assert.Equal(PdfExtractionIssueKind.ReplacedObject, issue.Kind);
+        Assert.Equal(PdfIssueKind.ReplacedObject, issue.Kind);
         Assert.Equal(new PdfObjectId(3, 0), issue.ObjectId);
         Assert.Equal(earlier.ToString(CultureInfo.InvariantCulture), issue.Context["earlierOffset"]);
         Assert.Equal(later.ToString(CultureInfo.InvariantCulture), issue.Context["laterOffset"]);
@@ -2014,8 +2014,8 @@ public class PdfDocumentTests
 
         // Assert: one warning that says the encryption setting was ignored
         var issue = Assert.Single(issues);
-        Assert.Equal(PdfExtractionIssueKind.ConflictingTrailers, issue.Kind);
-        Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
+        Assert.Equal(PdfIssueKind.ConflictingTrailers, issue.Kind);
+        Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
         Assert.Equal("ignored", issue.Context["encrypt"]);
         Assert.False(document.IsEncrypted);
     }
@@ -2042,7 +2042,7 @@ public class PdfDocumentTests
 
         // Assert: 100 individual issues and a summary of the other 49
         Assert.Equal(101, issues.Count);
-        Assert.All(issues, issue => Assert.Equal(PdfExtractionIssueKind.ReplacedObject, issue.Kind));
+        Assert.All(issues, issue => Assert.Equal(PdfIssueKind.ReplacedObject, issue.Kind));
         Assert.Equal(49, issues[^1].Count);
         Assert.Null(issues[^1].ObjectId);
     }
@@ -2064,7 +2064,7 @@ public class PdfDocumentTests
         // Assert: nothing before; three issues after, naming the page, the object, and the entry
         Assert.Empty(before);
         Assert.Equal(3, issues.Count);
-        Assert.All(issues, issue => Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, issue.Kind));
+        Assert.All(issues, issue => Assert.Equal(PdfIssueKind.InvalidPageContents, issue.Kind));
         Assert.Equal([0, 0, 1], issues.Select(issue => issue.PageIndex));
         Assert.Equal([new PdfObjectId(9, 0), new PdfObjectId(6, 0), new PdfObjectId(10, 0)], issues.Select(issue => issue.ObjectId));
         Assert.Equal(["1", "2", "0"], issues.Select(issue => issue.Context["entry"]));
@@ -2110,8 +2110,8 @@ public class PdfDocumentTests
 
         // Assert: 1000 content issues and the limit issue last
         Assert.Equal(1001, issues.Count);
-        Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, issues[999].Kind);
-        Assert.Equal(PdfExtractionIssueKind.IssueLimitReached, issues[^1].Kind);
+        Assert.Equal(PdfIssueKind.InvalidPageContents, issues[999].Kind);
+        Assert.Equal(PdfIssueKind.IssueLimitReached, issues[^1].Kind);
         Assert.Equal("PageContentIssues", issues[^1].LimitName);
     }
 
@@ -2144,7 +2144,7 @@ public class PdfDocumentTests
         };
 
         // Assert: the content issues are there without calling ValidatePages
-        Assert.Equal(3, document.Issues.Count(issue => issue.Kind == PdfExtractionIssueKind.InvalidPageContents));
+        Assert.Equal(3, document.Issues.Count(issue => issue.Kind == PdfIssueKind.InvalidPageContents));
     }
 
     /// <summary>
@@ -2444,7 +2444,7 @@ public class PdfDocumentTests
 
         // Assert: clean before; the skipped kid is reported afterwards
         Assert.Empty(before);
-        Assert.Equal(PdfExtractionIssueKind.SkippedPageTreeNode, Assert.Single(after).Kind);
+        Assert.Equal(PdfIssueKind.SkippedPageTreeNode, Assert.Single(after).Kind);
         Assert.Equal(1, document.PageCount);
     }
 
@@ -2485,15 +2485,15 @@ public class PdfDocumentTests
     ///     Proves that every extraction issue kind has the explicit numeric value that is never renumbered or reused.
     /// </summary>
     [Fact]
-    public void PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues()
+    public void PdfIssueKind_DocumentKinds_HaveExplicitValues()
     {
         // Assert: the values of the kinds added for document-level issues
-        Assert.Equal(11, (int)PdfExtractionIssueKind.PageTreeCycle);
-        Assert.Equal(12, (int)PdfExtractionIssueKind.SkippedPageTreeNode);
-        Assert.Equal(13, (int)PdfExtractionIssueKind.InvalidPageContents);
-        Assert.Equal(14, (int)PdfExtractionIssueKind.ReplacedObject);
-        Assert.Equal(15, (int)PdfExtractionIssueKind.PageAccessFailure);
-        Assert.Equal(23, (int)PdfExtractionIssueKind.ConflictingTrailers);
+        Assert.Equal(11, (int)PdfIssueKind.PageTreeCycle);
+        Assert.Equal(12, (int)PdfIssueKind.SkippedPageTreeNode);
+        Assert.Equal(13, (int)PdfIssueKind.InvalidPageContents);
+        Assert.Equal(14, (int)PdfIssueKind.ReplacedObject);
+        Assert.Equal(15, (int)PdfIssueKind.PageAccessFailure);
+        Assert.Equal(23, (int)PdfIssueKind.ConflictingTrailers);
     }
 
     /// <summary>

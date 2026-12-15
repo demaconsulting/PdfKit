@@ -98,7 +98,7 @@ when there is none) and discards the snapshot. Both throw `ObjectDisposedExcepti
 #### Error Handling
 
 Malformed data never throws: entries that cannot be used are skipped or read as absent and reported as
-`PdfExtractionIssue` values of kind `MetadataDefect` (a bad key or value, an unknown style, a bad first number or
+`PdfIssue` values of kind `MetadataDefect` (a bad key or value, an unknown style, a bad first number or
 prefix, a cut prefix, a first range that does not start at the first page, a first number too large for its style), and
 every limit that cuts the read short is reported as `LimitReached` with the `LimitName` `PageLabelEntries` or
 `PageLabelRanges`, with `IsTruncated` set. `NameTreeReader.TryResolve` turns `PdfException` into absence;
@@ -129,7 +129,7 @@ number.
 - **PdfForm** — the shared `ReadEntry` helper; **PdfEmbeddedFiles** — the shared `Truncate` text helper.
 - **Objects subsystem** — `PdfDictionary`, `PdfName`, `PdfString`, `PdfInteger`, `IPdfObjectResolver`;
   **PdfException** — the damage it tolerates; **PdfDocument** — the page count.
-- **PdfExtractionIssue**, `PdfExtractionIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
+- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
   subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
   `PdfForm` and `PdfEmbeddedFiles`).
 

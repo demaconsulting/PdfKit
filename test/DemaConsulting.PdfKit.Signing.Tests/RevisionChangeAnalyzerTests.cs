@@ -349,7 +349,7 @@ public class RevisionChangeAnalyzerTests
         var cyclicChanges = RevisionChangeAnalyzer.AnalyzeRevision(cyclic, cyclicDocument.Revisions, 1, null, 10_000);
 
         // Assert: the damage is reported by the document and truncates the analysis; the intact update is analyzed
-        Assert.Contains(cyclicDocument.Issues, issue => issue.Kind == PdfExtractionIssueKind.PageTreeCycle);
+        Assert.Contains(cyclicDocument.Issues, issue => issue.Kind == PdfIssueKind.PageTreeCycle);
         Assert.True(cyclicChanges.IsTruncated);
         Assert.Equal(PdfModificationLevel.Other, cyclicChanges.Level);
         Assert.False(intactChanges.IsTruncated);

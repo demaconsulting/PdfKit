@@ -98,7 +98,7 @@ entries after the label. The order is for display only and never changes a state
 
 #### Error Handling
 
-Malformed data never throws: entries that cannot be used are skipped and reported as `PdfExtractionIssue` values of kind
+Malformed data never throws: entries that cannot be used are skipped and reported as `PdfIssue` values of kind
 `OptionalContent`, a missing or unusable `/D` becomes a configuration in which every group is on, and evaluation treats
 damaged, unknown, and over-bound optional content as visible, so a defect never hides content.
 `NameTreeReader.TryResolve` turns `PdfException` into absence; `ObjectDisposedException` propagates (the document's
@@ -117,7 +117,7 @@ catalog.
 - **NameTreeReader** — the shared tolerant resolution.
 - **Objects subsystem** — `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `PdfNumber`, `PdfReference`,
   `PdfObjectId`, `IPdfObjectResolver`; **PdfException** — the damage it tolerates.
-- **PdfExtractionIssue** and `PdfExtractionIssueKind` (Extraction subsystem, which owns the issue type, a deliberate
+- **PdfIssue** and `PdfIssueKind` (Extraction subsystem, which owns the issue type, a deliberate
   exception to the usual direction of dependencies, as for `PdfDocument.Issues`).
 
 #### Callers

@@ -259,7 +259,7 @@ public class PdfTextExtractorPaintedHiddenTests
         Assert.Equal(4, excluded.HiddenGlyphCount);
         Assert.Equal(4, excluded.HiddenGlyphReasonCounts[PdfHiddenReason.Occluded]);
         var issue = Assert.Single(excluded.Issues);
-        Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
+        Assert.Equal(PdfIssueKind.HiddenText, issue.Kind);
         Assert.Equal("page 1 contains 4 hidden characters (covered by later content: 4); they were excluded", issue.Message);
     }
 

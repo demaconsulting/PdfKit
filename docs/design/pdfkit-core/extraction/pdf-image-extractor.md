@@ -7,7 +7,7 @@
 The `PdfImageExtractor` unit lists the images of a page: every image XObject and inline image the page and the form
 XObjects it draws paint, once per draw, with the image's parameters, masks, data, and placement, and optionally the
 image resources that are never drawn. It is a content device run by the content interpreter. It also reports the content
-defects of the run as `PdfExtractionIssue` values and honors a cancellation token.
+defects of the run as `PdfIssue` values and honors a cancellation token.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractor.cs`, `PdfPageImage.cs`,
 `PdfPageImageSource.cs`, and `PdfImageExtractionOptions.cs`, `ImageDescriber.cs` (the reading of image dictionaries,
@@ -82,7 +82,7 @@ from loading its function.
 `PdfImageExtractionOptions` (public sealed record): `IncludeUndrawnImages` (false) and `Default`.
 
 `PdfImageExtractor` also holds the list of issues found while the content ran, read through `Issues`
-(`IReadOnlyList<PdfExtractionIssue>`, in the order found). It holds the content defects the interpreter reports,
+(`IReadOnlyList<PdfIssue>`, in the order found). It holds the content defects the interpreter reports,
 mapped with the table of the *PdfTextExtractor* unit (`ExtractionIssueMapper.FromContent`, page index of the page),
 limits such as `MaxImages` as `LimitReached` issues included; every font error of the interpreter is dropped (the
 summary and a font that cannot be found or loaded alike), since the image pass does not read text. The list is bounded
@@ -212,7 +212,7 @@ is not thread-safe (one per page and run); a `CancellationToken` is.
 - **PdfContentDevice** and **PdfContentInterpreter** (Interpretation subsystem) — the image and scope events, scopes,
   locations, and marked content; the interpreter that runs the page.
 - **PdfContentIssue** (Content subsystem) and **PdfTextExtractor** (this subsystem) — the issues the interpreter
-  reports, and the mapping to `PdfExtractionIssue`.
+  reports, and the mapping to `PdfIssue`.
 - **PdfDocumentFont** (Fonts subsystem) — the resources of Type 3 glyph procedures.
 - **PdfPage** (Document subsystem) — the resources, the resolver, the display transformation, `PdfQuadrilateral`,
   `PdfRectangle`, and `PdfDisplayRectangle`.

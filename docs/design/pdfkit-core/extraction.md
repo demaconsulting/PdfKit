@@ -17,7 +17,7 @@ The subsystem lives in the `Extraction/` source folder; every type is public and
 
 - **PdfTextExtractor** — the text extraction device (`PdfTextExtractor`), its letters (`PdfLetter`), its result
   (`PdfPageText`), its options (`PdfTextExtractionOptions`), and the diagnostics types both extractors share
-  (`PdfExtractionIssue` with `PdfExtractionIssueKind` and `PdfExtractionIssueSeverity`, and the internal
+  (`PdfIssue` with `PdfIssueKind` and `PdfIssueSeverity`, and the internal
   `ExtractionIssueMapper`), and the hidden content types (`PdfHiddenReason`, `PdfHiddenTextHandling`, and the internal
   `ExtractionVisibility`, which the image extractor shares).
 - **PdfImageExtractor** — the image listing device (`PdfImageExtractor`), its page images (`PdfPageImage` with
@@ -45,7 +45,7 @@ structure tree is not applied (marked-content `/ActualText` is).
 - *Contract*: `Extract(PdfPage, PdfTextExtractionOptions?)` returns a `PdfPageText`; the constructor
   `PdfTextExtractor(PdfPage, PdfTextExtractionOptions?)` and `GetResult()` let a caller run the page itself.
   `Extract(PdfPage, PdfTextExtractionOptions?, CancellationToken)` honors a cancellation token. `PdfPageText` has
-  `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues` (read-only list of `PdfExtractionIssue`),
+  `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues` (read-only list of `PdfIssue`),
   and `UnmappedGlyphCount`. `PdfLetter` is an immutable record of the letter's text, codes, font, sizes, geometry,
   rendering mode, colors, marked content, replacement text, and location, with `HasUnicode`. `PdfTextExtractionOptions`
   has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength`
@@ -65,10 +65,10 @@ structure tree is not applied (marked-content `/ActualText` is).
   `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
   is cancelled. One extractor per page and run; not thread-safe (tokens are).
 
-**PdfExtractionIssue**: one problem found while extracting.
+**PdfIssue**: one problem found while extracting.
 
-- *Type*: Public sealed record with the non-exhaustive enumerations `PdfExtractionIssueKind` and
-  `PdfExtractionIssueSeverity` (`Information`, `Warning`, `Error`).
+- *Type*: Public sealed record with the non-exhaustive enumerations `PdfIssueKind` and
+  `PdfIssueSeverity` (`Information`, `Warning`, `Error`).
 - *Role*: Provider, consumed by applications and by the Structure subsystem.
 - *Contract*: `Kind`, `Severity`, and `Message`, and the optional `Code` (a stable `PdfErrorCodes` constant, derived
   from the kind unless set), `PageIndex`, `Location`, `FontResourceName`,

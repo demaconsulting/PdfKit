@@ -79,11 +79,11 @@ public class LayoutPageContentTests
 
         // Assert: the scan is an OCR layer in every handling, and the marked ones keep the issue that says so
         Assert.All(kinds, page => Assert.Equal((PdfLayoutContentKind.OcrLayer, true), (page.ContentKind, page.IsLikelyScanned)));
-        Assert.All(kinds.Skip(1), page => Assert.Contains("likely an OCR text layer", Assert.Single(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText).Message, StringComparison.Ordinal));
+        Assert.All(kinds.Skip(1), page => Assert.Contains("likely an OCR text layer", Assert.Single(page.Issues, issue => issue.Kind == PdfIssueKind.HiddenText).Message, StringComparison.Ordinal));
 
         // Assert: the mixed page is text, and its issue does not call the hidden letters a text layer
         Assert.Equal((PdfLayoutContentKind.Text, false), (mark.ContentKind, mark.IsLikelyScanned));
-        Assert.DoesNotContain("OCR", Assert.Single(mark.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("OCR", Assert.Single(mark.Issues, issue => issue.Kind == PdfIssueKind.HiddenText).Message, StringComparison.Ordinal);
     }
 
     /// <summary>

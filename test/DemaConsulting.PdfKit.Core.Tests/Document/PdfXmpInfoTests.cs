@@ -137,7 +137,7 @@ public class PdfXmpInfoTests
         Assert.False(info.IsWellFormed);
         Assert.Null(info.Title);
         var issue = Assert.Single(info.Issues);
-        Assert.Equal((PdfExtractionIssueKind.MetadataDefect, PdfExtractionIssueSeverity.Warning), (issue.Kind, issue.Severity));
+        Assert.Equal((PdfIssueKind.MetadataDefect, PdfIssueSeverity.Warning), (issue.Kind, issue.Severity));
         Assert.Contains("XMP", issue.Message, StringComparison.Ordinal);
     }
 
@@ -198,7 +198,7 @@ public class PdfXmpInfoTests
         Assert.Null(info.CreateDate);
         Assert.Null(info.ModifyDate);
         Assert.Equal(4, info.Issues.Count);
-        Assert.All(info.Issues, issue => Assert.Equal(PdfExtractionIssueKind.MetadataDefect, issue.Kind));
+        Assert.All(info.Issues, issue => Assert.Equal(PdfIssueKind.MetadataDefect, issue.Kind));
         Assert.Contains(info.Issues, issue => issue.Message.Contains("pdfuaid:part", StringComparison.Ordinal) && issue.Message.Contains("not an integer", StringComparison.Ordinal));
         Assert.Contains(info.Issues, issue => issue.Message.Contains("pdfaid:part is 0", StringComparison.Ordinal));
         Assert.Contains(info.Issues, issue => issue.Message.Contains("xmp:CreateDate", StringComparison.Ordinal) && issue.Message.Contains("not a date", StringComparison.Ordinal));
@@ -271,7 +271,7 @@ public class PdfXmpInfoTests
 
         // Assert: the description limit is reported as a limit
         Assert.True(tooMany.IsTruncated);
-        Assert.Equal("XmpDescriptions", Assert.Single(tooMany.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached).LimitName);
+        Assert.Equal("XmpDescriptions", Assert.Single(tooMany.Issues, issue => issue.Kind == PdfIssueKind.LimitReached).LimitName);
 
         // Assert: the items are cut at the limit, with a defect
         Assert.Equal(PdfXmpInfo.MaxItems, manyItems.Subjects.Count);

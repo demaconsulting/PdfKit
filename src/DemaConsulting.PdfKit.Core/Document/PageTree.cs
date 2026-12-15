@@ -21,7 +21,7 @@ namespace DemaConsulting.PdfKit;
 ///         deeper than <see cref="MaxDepth"/>, or deeper than the stack space left on the
 ///         calling thread allows, is reported, because it cannot be walked safely. The overload that takes an issue
 ///         list does not even throw for that: it prunes the branch and records what it skipped (see
-///         <see cref="Build(PdfDictionary, IPdfObjectResolver, ICollection{PdfExtractionIssue})"/>).
+///         <see cref="Build(PdfDictionary, IPdfObjectResolver, ICollection{PdfIssue})"/>).
 ///     </para>
 ///     <para>
 ///         Each page records its ancestry, the nodes from the root to its parent (<see cref="PageTreeNode"/>), so
@@ -93,14 +93,14 @@ internal static class PageTree
     ///     <para>
     ///         Reads the same pages as <see cref="Build(PdfDictionary, IPdfObjectResolver)"/> for an intact tree, and
     ///         as much of a damaged one as can be read: a node reached a second time is skipped
-    ///         (<see cref="PdfExtractionIssueKind.PageTreeCycle"/>), kids that are not dictionaries or cannot be loaded
+    ///         (<see cref="PdfIssueKind.PageTreeCycle"/>), kids that are not dictionaries or cannot be loaded
     ///         are skipped, one issue per parent
-    ///         (<see cref="PdfExtractionIssueKind.SkippedPageTreeNode"/>), a branch nested deeper than
+    ///         (<see cref="PdfIssueKind.SkippedPageTreeNode"/>), a branch nested deeper than
     ///         <see cref="MaxDepth"/> or than the stack space left allows is pruned
-    ///         (<see cref="PdfExtractionIssueKind.LimitReached"/>, limit name <c>PageTreeDepth</c>), and a missing root,
-    ///         or one that cannot be loaded, gives no pages (<see cref="PdfExtractionIssueKind.PageAccessFailure"/>). At most
+    ///         (<see cref="PdfIssueKind.LimitReached"/>, limit name <c>PageTreeDepth</c>), and a missing root,
+    ///         or one that cannot be loaded, gives no pages (<see cref="PdfIssueKind.PageAccessFailure"/>). At most
     ///         <see cref="MaxIssues"/> issues are recorded, followed by one
-    ///         <see cref="PdfExtractionIssueKind.IssueLimitReached"/>, so a hostile tree cannot flood the list.
+    ///         <see cref="PdfIssueKind.IssueLimitReached"/>, so a hostile tree cannot flood the list.
     ///     </para>
     ///     <para>
     ///         The page editor needs the strict walk, so this one is separate; the strict one is unchanged.
@@ -111,7 +111,7 @@ internal static class PageTree
     /// <param name="issues">Receives the issues found, in the order found; must not be null.</param>
     /// <returns>The pages that could be read, in document order; empty when there are none.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    public static IReadOnlyList<PdfPage> Build(PdfDictionary catalog, IPdfObjectResolver resolver, ICollection<PdfExtractionIssue> issues)
+    public static IReadOnlyList<PdfPage> Build(PdfDictionary catalog, IPdfObjectResolver resolver, ICollection<PdfIssue> issues)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -129,8 +129,8 @@ internal static class PageTree
             else
             {
                 walk.Report(
-                    PdfExtractionIssueKind.PageAccessFailure,
-                    PdfExtractionIssueSeverity.Error,
+                    PdfIssueKind.PageAccessFailure,
+                    PdfIssueSeverity.Error,
                     "The document catalog has no /Pages dictionary, so the document has no pages.",
                     rootId);
             }
@@ -139,8 +139,8 @@ internal static class PageTree
         {
             // A damaged root or root-level node ends the walk; the pages found before it are kept
             walk.Report(
-                PdfExtractionIssueKind.PageAccessFailure,
-                PdfExtractionIssueSeverity.Error,
+                PdfIssueKind.PageAccessFailure,
+                PdfIssueSeverity.Error,
                 $"The page tree cannot be read: {exception.Message}",
                 rootId);
         }
@@ -183,7 +183,7 @@ internal static class PageTree
     ///     The list a tolerant walk records issues in, or <see langword="null"/> for the strict walk, which throws
     ///     for what it cannot walk and skips the rest silently.
     /// </param>
-    private sealed class Walk(IPdfObjectResolver resolver, ICollection<PdfExtractionIssue>? issues)
+    private sealed class Walk(IPdfObjectResolver resolver, ICollection<PdfIssue>? issues)
     {
         /// <summary>
         ///     The node dictionaries visited so far, by identity; the document returns the same instance for the
@@ -215,18 +215,18 @@ internal static class PageTree
         /// <param name="message">The message.</param>
         /// <param name="objectId">The object the issue is about, or <see langword="null"/>.</param>
         public void Report(
-            PdfExtractionIssueKind kind,
-            PdfExtractionIssueSeverity severity,
+            PdfIssueKind kind,
+            PdfIssueSeverity severity,
             string message,
             PdfObjectId? objectId) =>
-            Report(new PdfExtractionIssue(kind, severity, message) { ObjectId = objectId });
+            Report(new PdfIssue(kind, severity, message) { ObjectId = objectId });
 
         /// <summary>
         ///     Records an issue of a tolerant walk; past <see cref="MaxIssues"/>, records the limit once and drops
         ///     the rest.
         /// </summary>
         /// <param name="issue">The issue, with its object, count, context, and limit when it has them.</param>
-        public void Report(PdfExtractionIssue issue)
+        public void Report(PdfIssue issue)
         {
             if (issues is null || _issueCount > MaxIssues)
             {
@@ -236,9 +236,9 @@ internal static class PageTree
             if (_issueCount == MaxIssues)
             {
                 _issueCount++;
-                issues.Add(new PdfExtractionIssue(
-                    PdfExtractionIssueKind.IssueLimitReached,
-                    PdfExtractionIssueSeverity.Warning,
+                issues.Add(new PdfIssue(
+                    PdfIssueKind.IssueLimitReached,
+                    PdfIssueSeverity.Warning,
                     $"More than {MaxIssues} page tree issues were found; later ones are not reported.")
                 {
                     LimitName = "PageTreeIssues",
@@ -269,9 +269,9 @@ internal static class PageTree
             // than the stack allows, is reported
             if (!_visited.Add(node))
             {
-                Report(new PdfExtractionIssue(
-                    PdfExtractionIssueKind.PageTreeCycle,
-                    PdfExtractionIssueSeverity.Warning,
+                Report(new PdfIssue(
+                    PdfIssueKind.PageTreeCycle,
+                    PdfIssueSeverity.Warning,
                     $"A page tree node ({Describe(id)}) is reached a second time (a cycle, or a node listed more than once) and is skipped.")
                 {
                     ObjectId = id,
@@ -366,9 +366,9 @@ internal static class PageTree
 
             if (notDictionaries + loadFailures > 0)
             {
-                Report(new PdfExtractionIssue(
-                    PdfExtractionIssueKind.SkippedPageTreeNode,
-                    PdfExtractionIssueSeverity.Warning,
+                Report(new PdfIssue(
+                    PdfIssueKind.SkippedPageTreeNode,
+                    PdfIssueSeverity.Warning,
                     $"{notDictionaries + loadFailures} kids of the page tree node ({Describe(id)}) are skipped: {notDictionaries} are not dictionaries and {loadFailures} cannot be loaded.")
                 {
                     ObjectId = id,
@@ -387,7 +387,7 @@ internal static class PageTree
         /// <param name="id">The identifier of the node where the branch was cut, or <see langword="null"/>.</param>
         /// <param name="message">The message.</param>
         private void ReportDepth(PdfObjectId? id, string message) =>
-            Report(new PdfExtractionIssue(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, message)
+            Report(new PdfIssue(PdfIssueKind.LimitReached, PdfIssueSeverity.Error, message)
             {
                 ObjectId = id,
                 LimitName = "PageTreeDepth",
@@ -450,8 +450,8 @@ internal static class PageTree
             catch (PdfException exception)
             {
                 Report(
-                    PdfExtractionIssueKind.PageAccessFailure,
-                    PdfExtractionIssueSeverity.Warning,
+                    PdfIssueKind.PageAccessFailure,
+                    PdfIssueSeverity.Warning,
                     $"The {name} entry of the page tree node ({Describe(id)}) cannot be loaded ({exception.Message}); the inherited or default value is used.",
                     id);
                 return inherited;

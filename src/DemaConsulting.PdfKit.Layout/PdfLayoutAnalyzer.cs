@@ -304,7 +304,7 @@ public static class PdfLayoutAnalyzer
     ///     letters given in <see cref="PdfLayoutPage.HiddenGlyphCount"/>; with
     ///     <see cref="PdfHiddenTextHandling.Exclude"/> they are left out of the layout, and with
     ///     <see cref="PdfHiddenTextHandling.Mark"/> or <see cref="PdfHiddenTextHandling.Exclude"/> the page gets a
-    ///     <see cref="PdfExtractionIssueKind.HiddenText"/> issue when it has any. Letters that have a
+    ///     <see cref="PdfIssueKind.HiddenText"/> issue when it has any. Letters that have a
     ///     <see cref="PdfLetter.SourceAnnotation"/> (extracted with
     ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/>) are not laid out in the body; they are
     ///     reported apart in <see cref="PdfLayoutPage.AnnotationTexts"/> and are not counted in the page's glyph counts.
@@ -506,14 +506,14 @@ public static class PdfLayoutAnalyzer
     /// <param name="options">The options the tree was read with.</param>
     /// <param name="cancellationToken">The token that cancels the attribution.</param>
     /// <returns>The issues of each page, by page index, and the document issues.</returns>
-    private static (Dictionary<int, List<PdfExtractionIssue>> OnPages, List<PdfExtractionIssue> Document) AttributeTreeIssues(
+    private static (Dictionary<int, List<PdfIssue>> OnPages, List<PdfIssue> Document) AttributeTreeIssues(
         IReadOnlyList<PdfStructureIssue> issues,
         Dictionary<int, (StructureLayout Layout, PdfLogicalPage? Page)> structure,
         PdfStructureReadOptions options,
         CancellationToken cancellationToken)
     {
-        var onPages = new Dictionary<int, List<PdfExtractionIssue>>();
-        var document = new List<PdfExtractionIssue>();
+        var onPages = new Dictionary<int, List<PdfIssue>>();
+        var document = new List<PdfIssue>();
         var layouts = structure.Values.Where(entry => entry.Page is { IsUsable: true }).Select(entry => entry.Layout).Distinct().ToList();
         for (var index = 0; index < issues.Count; index++)
         {
@@ -549,7 +549,7 @@ public static class PdfLayoutAnalyzer
         List<StructureLayout> layouts,
         Dictionary<int, (StructureLayout Layout, PdfLogicalPage? Page)> structure,
         PdfStructureReadOptions options,
-        Dictionary<int, List<PdfExtractionIssue>> onPages)
+        Dictionary<int, List<PdfIssue>> onPages)
     {
         var claimed = false;
         foreach (var layout in layouts)
@@ -580,7 +580,7 @@ public static class PdfLayoutAnalyzer
     /// <param name="options">The layout options, whose optional content context is applied.</param>
     /// <param name="cancellationToken">The token that cancels the listing.</param>
     /// <returns>The images and the image pass's issues.</returns>
-    private static (IReadOnlyList<PdfPageImage> Images, IReadOnlyList<PdfExtractionIssue> Issues) ExtractImages(PdfPage page, PdfLayoutOptions options, CancellationToken cancellationToken)
+    private static (IReadOnlyList<PdfPageImage> Images, IReadOnlyList<PdfIssue> Issues) ExtractImages(PdfPage page, PdfLayoutOptions options, CancellationToken cancellationToken)
     {
         var imageOptions = options.EffectiveImages(null);
         var extractor = new PdfImageExtractor(page, imageOptions);
@@ -604,7 +604,7 @@ public static class PdfLayoutAnalyzer
         PdfPage page,
         StructureLayout layout,
         PdfLogicalPage logical,
-        List<PdfExtractionIssue> treeIssues,
+        List<PdfIssue> treeIssues,
         AnnotationLayout annotations,
         LayoutSettings settings,
         CancellationToken cancellationToken)
@@ -613,7 +613,7 @@ public static class PdfLayoutAnalyzer
         var blocks = result.Items.OfType<PdfLayoutBlock>().ToList();
 
         // The extraction's issues, the tree's issues for the page, then the layout's own limits
-        var issues = new List<PdfExtractionIssue>(logical.Issues);
+        var issues = new List<PdfIssue>(logical.Issues);
         issues.AddRange(treeIssues);
         issues.AddRange(annotations.Issues);
         if (result.IsLetterLimitReached)
@@ -819,7 +819,7 @@ public static class PdfLayoutAnalyzer
     private sealed record PageExtraction(
         IReadOnlyList<PdfLetter> Letters,
         bool IsTruncated,
-        IReadOnlyList<PdfExtractionIssue> Issues,
+        IReadOnlyList<PdfIssue> Issues,
         int UnmappedGlyphCount,
         (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) Hidden,
         int PrivateUseCount = 0,
@@ -850,7 +850,7 @@ public static class PdfLayoutAnalyzer
         IReadOnlyList<PdfPageImage> Images,
         bool IsTruncated,
         PdfStructureCoverage? Coverage,
-        IReadOnlyList<PdfExtractionIssue> Issues,
+        IReadOnlyList<PdfIssue> Issues,
         int UnmappedGlyphCount,
         int HiddenGlyphCount,
         IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts,

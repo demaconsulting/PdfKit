@@ -44,13 +44,13 @@ public class PdfStructureContentTests
 
         // Assert: the issues are the page text's, with the unknown operator among them
         Assert.Equal(content.Text.Issues, content.Issues);
-        Assert.Contains(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
+        Assert.Contains(content.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation);
 
         // Act: combine the text issues with image-pass issues that repeat one limit and one defect, and add a limit and a
         // defect the text pass did not see
-        var operations = new PdfExtractionIssue(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "operations") { LimitName = "MaxOperations", LimitValue = 5 };
-        var images = new PdfExtractionIssue(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "images") { LimitName = "MaxImages", LimitValue = 7 };
-        var syntax = new PdfExtractionIssue(PdfExtractionIssueKind.ContentSyntax, PdfExtractionIssueSeverity.Warning, "repeated defect");
+        var operations = new PdfIssue(PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "operations") { LimitName = "MaxOperations", LimitValue = 5 };
+        var images = new PdfIssue(PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "images") { LimitName = "MaxImages", LimitValue = 7 };
+        var syntax = new PdfIssue(PdfIssueKind.ContentSyntax, PdfIssueSeverity.Warning, "repeated defect");
         var later = syntax with { Message = "defect after the text pass stopped" };
         var combined = PdfStructureContent.CombineIssues([operations, syntax], [operations with { Message = "again" }, images, syntax, later]);
 
@@ -77,9 +77,9 @@ public class PdfStructureContentTests
 
         // Assert: the text pass stopped before the operator, the linked issues still name it, and the limit appears once
         Assert.True(content.Text.IsTruncated);
-        Assert.DoesNotContain(content.Text.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
-        Assert.Single(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
-        Assert.Single(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
+        Assert.DoesNotContain(content.Text.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation);
+        Assert.Single(content.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation);
+        Assert.Single(content.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
     }
 
     /// <summary>

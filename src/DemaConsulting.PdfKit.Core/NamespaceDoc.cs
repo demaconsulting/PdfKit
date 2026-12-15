@@ -32,7 +32,7 @@ namespace DemaConsulting.PdfKit;
 ///                 <b>Extraction</b>: <see cref="PdfTextExtractor"/> returns the positioned
 ///                 <see cref="PdfLetter"/> items of a page (<see cref="PdfPageText"/>), and
 ///                 <see cref="PdfImageExtractor"/> lists the images a page draws (<see cref="PdfPageImage"/>).
-///                 What extraction skipped, tolerated, or cut short is reported as <see cref="PdfExtractionIssue"/>
+///                 What extraction skipped, tolerated, or cut short is reported as <see cref="PdfIssue"/>
 ///                 items (<see cref="PdfPageText.Issues"/>), with the number of glyphs without Unicode text
 ///                 (<see cref="PdfPageText.UnmappedGlyphCount"/>), and extraction honors a
 ///                 <see cref="System.Threading.CancellationToken"/>. Text a reader does not see (invisible text,

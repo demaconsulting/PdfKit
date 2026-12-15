@@ -84,7 +84,7 @@ The system exposes the following public API to external consumers (namespace `De
   `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `PrivateUseCount`,
   `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `ContentKind`, `IsLikelyScanned`, `GetText`), `PdfLayoutAnnotationText`
   (`Annotation`, `AnnotationIndex`, `FieldName`, `Source`, `Text`, `Words`, `Rectangle`, `DisplayRectangle`), with the
-  `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource` (`Structure`, `Geometry`),
+  `PdfIssue` type of PdfKitCore for the issues, `PdfLayoutSource` (`Structure`, `Geometry`),
   `PdfLayoutContentKind` (`Empty`, `Text`, `ImageOnly`, `OcrLayer`), `PdfLayoutItem` (`Kind`, `DisplayBounds`,
   `ReadingIndex`, `ContentIndex`, `PageIndex`, `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind`
   (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`,
@@ -185,7 +185,7 @@ method is polled between pages and stages and inside the bulk loops of every uni
 - **Robustness**: Untrusted input must never hang, exhaust memory, or raise undocumented exceptions; every limit that
   cuts analysis short is reported on the page, both as a flag and as an issue of kind `LimitReached` that names the
   limit and its value, so a truncated page always has an explanation
-- **Diagnostics**: Defects the analysis tolerates are reported as `PdfExtractionIssue` values on the page or the
+- **Diagnostics**: Defects the analysis tolerates are reported as `PdfIssue` values on the page or the
   document, never thrown; the unmapped glyphs of a page are counted and explained per font; the issue kinds are
   not exhaustive and consumers handle unknown values
 - **Cancellation**: A `CancellationToken` is polled between pages and stages and every 256 to 1,024 items in the bulk

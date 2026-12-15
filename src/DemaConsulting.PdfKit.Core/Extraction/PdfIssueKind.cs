@@ -1,7 +1,7 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     The kinds of problem that extraction reports in a <see cref="PdfExtractionIssue"/>.
+///     The kinds of problem that extraction reports in a <see cref="PdfIssue"/>.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -13,14 +13,14 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         The kinds group the finer <see cref="PdfContentIssueKind"/> and <see cref="PdfStructureIssueKind"/> values
 ///         by what a consumer does about them: which part of the content is affected and whether information was
-///         lost. The original kind is not lost: <see cref="PdfExtractionIssue.Context"/> carries it under the key
+///         lost. The original kind is not lost: <see cref="PdfIssue.Context"/> carries it under the key
 ///         <c>source</c> for issues derived from a content or structure issue. The kinds from
 ///         <see cref="PageTreeCycle"/> on are document-level: <see cref="PdfDocument.Issues"/> reports them (and
-///         <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfExtractionIssue})"/> reports a page's
+///         <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfIssue})"/> reports a page's
 ///         <see cref="InvalidPageContents"/>).
 ///     </para>
 /// </remarks>
-public enum PdfExtractionIssueKind
+public enum PdfIssueKind
 {
     /// <summary>
     ///     A problem that no other kind describes.
@@ -66,7 +66,7 @@ public enum PdfExtractionIssueKind
 
     /// <summary>
     ///     A limit cut work short, so the result is incomplete or approximate.
-    ///     <see cref="PdfExtractionIssue.LimitName"/> names the limit and <see cref="PdfExtractionIssue.LimitValue"/>
+    ///     <see cref="PdfIssue.LimitName"/> names the limit and <see cref="PdfIssue.LimitValue"/>
     ///     gives its configured value. Whenever <see cref="PdfPageText.IsTruncated"/> is set, at least one issue of
     ///     this kind explains it.
     /// </summary>
@@ -80,7 +80,7 @@ public enum PdfExtractionIssueKind
 
     /// <summary>
     ///     Glyphs without Unicode text (see <see cref="PdfLetter.HasUnicode"/>). One issue is reported per affected
-    ///     font, with the number of its glyphs in <see cref="PdfExtractionIssue.Count"/>.
+    ///     font, with the number of its glyphs in <see cref="PdfIssue.Count"/>.
     /// </summary>
     UnmappedGlyphs = 9,
 
@@ -99,7 +99,7 @@ public enum PdfExtractionIssueKind
     /// <summary>
     ///     Page tree kids that are skipped: entries that are not dictionaries (including references to missing
     ///     objects) or that cannot be loaded. One issue is reported per parent node, with the number of kids it
-    ///     skipped in <see cref="PdfExtractionIssue.Count"/>. Reported in <see cref="PdfDocument.Issues"/>.
+    ///     skipped in <see cref="PdfIssue.Count"/>. Reported in <see cref="PdfDocument.Issues"/>.
     /// </summary>
     SkippedPageTreeNode = 12,
 
@@ -107,15 +107,15 @@ public enum PdfExtractionIssueKind
     ///     An entry of a page's <c>/Contents</c> that is not a readable stream: a reference to a missing object, a
     ///     value of another type, or an object that cannot be loaded. The entry is skipped and the rest of the content
     ///     is used. Reported by <see cref="PdfDocument.ValidatePages"/> and
-    ///     <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfExtractionIssue})"/>.
+    ///     <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfIssue})"/>.
     /// </summary>
     InvalidPageContents = 13,
 
     /// <summary>
     ///     An object that a damaged file defines more than once, which was found while repairing the file: the later
-    ///     definition replaces the earlier one. <see cref="PdfExtractionIssue.ObjectId"/> names the object and the
+    ///     definition replaces the earlier one. <see cref="PdfIssue.ObjectId"/> names the object and the
     ///     context keys <c>earlierOffset</c> and <c>laterOffset</c> give the offsets of the definitions. Reported in
-    ///     <see cref="PdfDocument.Issues"/>; an issue with <see cref="PdfExtractionIssue.Count"/> summarizes the
+    ///     <see cref="PdfDocument.Issues"/>; an issue with <see cref="PdfIssue.Count"/> summarizes the
     ///     replacements beyond the number that is recorded individually.
     /// </summary>
     ReplacedObject = 14,
@@ -131,8 +131,8 @@ public enum PdfExtractionIssueKind
     ///     Text found hidden on a page: glyphs that a reader does not see (invisible render mode, zero opacity or size,
     ///     clipped away, outside the crop box, or in optional content that is off). One issue is reported per page
     ///     when <see cref="PdfTextExtractionOptions.HiddenText"/> is not <see cref="PdfHiddenTextHandling.Include"/>
-    ///     and the page has hidden glyphs; <see cref="PdfExtractionIssue.Count"/> is their number and
-    ///     <see cref="PdfExtractionIssue.Context"/> has the count of each reason.
+    ///     and the page has hidden glyphs; <see cref="PdfIssue.Count"/> is their number and
+    ///     <see cref="PdfIssue.Context"/> has the count of each reason.
     /// </summary>
     HiddenText = 16,
 
@@ -156,8 +156,8 @@ public enum PdfExtractionIssueKind
     ///     A summary or defect of annotation appearance text extraction
     ///     (<see cref="PdfTextExtractionOptions.AnnotationAppearances"/>): annotations that were skipped (hidden by their
     ///     flags or by optional content, or without a usable appearance), or an appearance that cannot be read. One
-    ///     summary of severity information is reported per page with <see cref="PdfExtractionIssue.Count"/> the number
-    ///     of annotations skipped and <see cref="PdfExtractionIssue.Context"/> the number for each reason; a defect of
+    ///     summary of severity information is reported per page with <see cref="PdfIssue.Count"/> the number
+    ///     of annotations skipped and <see cref="PdfIssue.Context"/> the number for each reason; a defect of
     ///     one appearance is a warning that names the annotation in its context. A limit that cut the pass short is
     ///     reported as <see cref="LimitReached"/> instead. Reported in <see cref="PdfPageText.Issues"/>.
     /// </summary>
@@ -189,7 +189,7 @@ public enum PdfExtractionIssueKind
     ///     The trailers of a damaged file disagree on <c>/Encrypt</c>: some name an encryption dictionary and the
     ///     trailer that decides (the newest one naming the document's root) does not, or the reverse, so a
     ///     cross-reference table that was read but is wrong would have decrypted plain data. The document is read
-    ///     with the decision of the repair scan. <see cref="PdfExtractionIssue.Context"/> has the key
+    ///     with the decision of the repair scan. <see cref="PdfIssue.Context"/> has the key
     ///     <c>encrypt</c> with the value <c>applied</c> or <c>ignored</c> for the trailer that decided. Reported in
     ///     <see cref="PdfDocument.Issues"/>.
     /// </summary>
@@ -199,7 +199,7 @@ public enum PdfExtractionIssueKind
     ///     Glyphs whose Unicode text is a private use character (see <see cref="PdfLetter.IsPrivateUse"/>): the text has
     ///     no standard meaning, so a reader without the font cannot tell what it stands for. One issue of severity
     ///     information is reported per affected font, with the number of its glyphs in
-    ///     <see cref="PdfExtractionIssue.Count"/>; the total is <see cref="PdfPageText.PrivateUseCount"/>. Glyphs whose
+    ///     <see cref="PdfIssue.Count"/>; the total is <see cref="PdfPageText.PrivateUseCount"/>. Glyphs whose
     ///     text an applied replacement text supplies are not counted.
     /// </summary>
     PrivateUseCharacters = 24,

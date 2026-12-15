@@ -304,9 +304,9 @@ public class RuledTableDetectorTests
 
         // Assert: no table, and each page names its limit
         Assert.Empty(few.Regions);
-        Assert.Contains(few.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxRulings" && issue.LimitValue == 3);
+        Assert.Contains(few.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxRulings" && issue.LimitValue == 3);
         Assert.Empty(small.Regions);
-        Assert.Contains(small.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxGridCells" && issue.LimitValue == 4);
+        Assert.Contains(small.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxGridCells" && issue.LimitValue == 4);
     }
 
     /// <summary>
@@ -338,7 +338,7 @@ public class RuledTableDetectorTests
         Assert.Equal(RuledTableDetector.MaxTables, page.Regions.OfType<PdfLayoutTable>().Count());
         Assert.Contains(
             page.Issues,
-            issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == RuledTableDetector.TableLimitName && issue.LimitValue == RuledTableDetector.MaxTables);
+            issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == RuledTableDetector.TableLimitName && issue.LimitValue == RuledTableDetector.MaxTables);
     }
 
     /// <summary>

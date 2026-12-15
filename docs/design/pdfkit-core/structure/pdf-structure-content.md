@@ -18,7 +18,7 @@ Source files: `src/DemaConsulting.PdfKit.Core/Structure/PdfStructureContent.cs` 
 `PdfStructureContent` (public sealed class, created by `Link`): the tree, page, page index, extracted text, images,
 annotations, text rules, the tree's references to the page (in tree order), and the results `Artifacts`,
 `UnreferencedLetters`, `UnreferencedImages`, `UnreferencedAnnotations`, `EmptyReferences`, `Coverage`, and `Issues`
-(`IReadOnlyList<PdfExtractionIssue>`: the issues of the page's content). Internal
+(`IReadOnlyList<PdfIssue>`: the issues of the page's content). Internal
 maps: the `ContentGroup` of each marked-content key (`ContentOwnerKey`), of each form XObject's content without MCIDs
 (by object identifier), and owned by each owning reference; the owning reference of each key, of each form or image
 XObject, and of each annotation (and the annotation of each owning object reference); the elements with content on the
@@ -122,7 +122,7 @@ are skipped.
   and the parent tree lookups.
 - **PdfTextExtractor**, **PdfImageExtractor** (Extraction subsystem) and **PdfContentDevice** (Interpretation
   subsystem) — the letters and images with their marked content, scopes, and locations, the extraction issues of both
-  passes (`PdfExtractionIssue`), and the cancellation token of the passes; **PdfContentInterpreter** runs the image
+  passes (`PdfIssue`), and the cancellation token of the passes; **PdfContentInterpreter** runs the image
   pass.
 - **PdfAnnotation**, **PdfPage**, **PdfDocument**, **NameTreeReader** (Document subsystem) and the **Objects
   subsystem**.

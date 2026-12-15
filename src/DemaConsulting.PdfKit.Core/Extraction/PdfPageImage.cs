@@ -347,7 +347,7 @@ public sealed class PdfPageImage
     ///     Gets the color-key mask: when <see cref="Mask"/> is an array, its integers, a minimum and a maximum for each
     ///     color component, <c>2 × ComponentCount</c> values in all; a sample whose components all lie within their
     ///     ranges is masked out. Null when <see cref="Mask"/> is not an array or the array is not usable (an
-    ///     <see cref="PdfExtractionIssueKind.ImageDefect"/> is reported for an unusable one).
+    ///     <see cref="PdfIssueKind.ImageDefect"/> is reported for an unusable one).
     /// </summary>
     public IReadOnlyList<int>? ColorKeyMask { get; internal init; }
 
@@ -359,7 +359,7 @@ public sealed class PdfPageImage
     /// <remarks>
     ///     Read only for a soft mask image (<see cref="SoftMaskImage"/>). An array that does not have one finite
     ///     number for each color component of the image the mask belongs to is ignored, and an
-    ///     <see cref="PdfExtractionIssueKind.ImageDefect"/> is reported.
+    ///     <see cref="PdfIssueKind.ImageDefect"/> is reported.
     /// </remarks>
     public IReadOnlyList<double>? Matte { get; internal init; }
 
@@ -379,7 +379,7 @@ public sealed class PdfPageImage
     ///         <see cref="ComponentCount"/> components (a stencil mask has one pair, <c>[0 1]</c> or <c>[1 0]</c>). It
     ///         is usable when it has exactly that many finite numbers; when the number of components is not known, when
     ///         it has an even number of values from 2 to 64. An array that is not usable is not returned, and
-    ///         <see cref="PdfImageExtractor.Issues"/> has an <see cref="PdfExtractionIssueKind.ImageDefect"/> warning
+    ///         <see cref="PdfImageExtractor.Issues"/> has an <see cref="PdfIssueKind.ImageDefect"/> warning
     ///         for it. A property cannot be named <c>Decode</c> because <see cref="Decode"/> is the method that decodes
     ///         the data; <see cref="Dictionary"/> has the raw entry.
     ///     </para>

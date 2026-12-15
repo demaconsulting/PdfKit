@@ -26,8 +26,8 @@ public class ExtractionIssueLogTests
         // Assert: three issues in order, with the defect kind, and the flag set only by the limit
         var issues = log.Snapshot();
         Assert.Equal(["first", "second", "limit message"], issues.Select(issue => issue.Message).ToArray());
-        Assert.Equal(PdfExtractionIssueKind.EmbeddedFileDefect, issues[0].Kind);
-        Assert.Equal((PdfExtractionIssueKind.LimitReached, "SomeLimit", 5L), (issues[2].Kind, issues[2].LimitName, issues[2].LimitValue));
+        Assert.Equal(PdfIssueKind.EmbeddedFileDefect, issues[0].Kind);
+        Assert.Equal((PdfIssueKind.LimitReached, "SomeLimit", 5L), (issues[2].Kind, issues[2].LimitName, issues[2].LimitValue));
         Assert.False(before);
         Assert.True(log.IsTruncated);
     }
@@ -54,8 +54,8 @@ public class ExtractionIssueLogTests
         // Assert: 100 defects, the "more than" defect, and the limit
         Assert.Equal(ExtractionIssueLog.MaxIssues + 2, issues.Count);
         Assert.Contains("More than 100 metadata issues", issues[ExtractionIssueLog.MaxIssues].Message, StringComparison.Ordinal);
-        Assert.All(issues.Take(ExtractionIssueLog.MaxIssues + 1), issue => Assert.Equal(PdfExtractionIssueKind.MetadataDefect, issue.Kind));
-        Assert.Equal(PdfExtractionIssueKind.LimitReached, issues[^1].Kind);
+        Assert.All(issues.Take(ExtractionIssueLog.MaxIssues + 1), issue => Assert.Equal(PdfIssueKind.MetadataDefect, issue.Kind));
+        Assert.Equal(PdfIssueKind.LimitReached, issues[^1].Kind);
     }
 
     /// <summary>
@@ -77,11 +77,11 @@ public class ExtractionIssueLogTests
         Assert.Single(snapshot);
         Assert.Equal(2, log.Snapshot().Count);
         Assert.Equal(
-            (PdfExtractionIssueKind.EmbeddedFileDefect, PdfExtractionIssueKind.MetadataDefect, PdfExtractionIssueKind.ImageDefect),
+            (PdfIssueKind.EmbeddedFileDefect, PdfIssueKind.MetadataDefect, PdfIssueKind.ImageDefect),
             (ExtractionIssueMapper.CreateEmbeddedFileDefect("a").Kind, ExtractionIssueMapper.CreateMetadataDefect("b").Kind, ExtractionIssueMapper.CreateImageDefect("c").Kind));
-        Assert.Equal(PdfExtractionIssueSeverity.Warning, ExtractionIssueMapper.CreateImageDefect("c").Severity);
-        Assert.Equal(20, (int)PdfExtractionIssueKind.EmbeddedFileDefect);
-        Assert.Equal(21, (int)PdfExtractionIssueKind.MetadataDefect);
-        Assert.Equal(22, (int)PdfExtractionIssueKind.ImageDefect);
+        Assert.Equal(PdfIssueSeverity.Warning, ExtractionIssueMapper.CreateImageDefect("c").Severity);
+        Assert.Equal(20, (int)PdfIssueKind.EmbeddedFileDefect);
+        Assert.Equal(21, (int)PdfIssueKind.MetadataDefect);
+        Assert.Equal(22, (int)PdfIssueKind.ImageDefect);
     }
 }

@@ -110,7 +110,7 @@ catch these; `CommandDispatcher` and `Program` turn them into an `Error:` messag
 - **Context** — receives every output line through `WriteLine` and, with `--show-issues`, every issue line through
   `WriteWarning`.
 - **PdfKitCore** — `PdfDocument` and `PdfTextExtractor` for the content-order text, `PdfPageText.Issues` and
-  `UnmappedGlyphCount`, and `PdfExtractionIssue`.
+  `UnmappedGlyphCount`, and `PdfIssue`.
 - **PdfKitLayout** — `PdfLayoutAnalyzer.Analyze` and `PdfLayoutOptions` (`PageIndexes`, `HiddenText`,
   `AnnotationAppearances`) for the
   reading-order text, and `PdfLayoutPage.Issues`, `PdfLayoutPage.UnmappedGlyphCount`, `PdfLayoutPage.HiddenGlyphCount`,

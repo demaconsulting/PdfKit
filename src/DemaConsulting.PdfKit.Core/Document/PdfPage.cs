@@ -505,7 +505,7 @@ public sealed partial class PdfPage
     /// <remarks>
     ///     <c>/Contents</c> may be a single stream or an array of streams (ISO 32000-2 §7.7.3.3), written directly
     ///     or through references. A page without <c>/Contents</c> is blank and has no streams; entries that are not
-    ///     streams are skipped silently (use <see cref="GetContentStreams(out IReadOnlyList{PdfExtractionIssue})"/>
+    ///     streams are skipped silently (use <see cref="GetContentStreams(out IReadOnlyList{PdfIssue})"/>
     ///     to learn about them). Each call builds a new list.
     /// </remarks>
     /// <returns>The content streams; empty for a blank page.</returns>
@@ -520,11 +520,11 @@ public sealed partial class PdfPage
     /// <remarks>
     ///     <para>
     ///         The streams are those of <see cref="GetContentStreams()"/>. Every entry that is skipped is reported as a
-    ///         <see cref="PdfExtractionIssueKind.InvalidPageContents"/> issue instead of silently: a reference to a
+    ///         <see cref="PdfIssueKind.InvalidPageContents"/> issue instead of silently: a reference to a
     ///         missing object (a dangling reference), a value that is not a stream, or an object that cannot be loaded.
     ///         A page without <c>/Contents</c>, or with an explicit null, is blank and has no issue. The issues have the
-    ///         page's <see cref="PdfExtractionIssue.PageIndex"/>, the reference's
-    ///         <see cref="PdfExtractionIssue.ObjectId"/> when the entry is a reference, and the context key
+    ///         page's <see cref="PdfIssue.PageIndex"/>, the reference's
+    ///         <see cref="PdfIssue.ObjectId"/> when the entry is a reference, and the context key
     ///         <c>entry</c> with the zero-based position of the entry in the <c>/Contents</c> array (0 when
     ///         <c>/Contents</c> is a single value). A content stream that exists but cannot be decoded is not reported
     ///         here: decoding happens when the content is read.
@@ -537,9 +537,9 @@ public sealed partial class PdfPage
     /// <param name="issues">Receives the issues in entry order; empty when every entry is a stream.</param>
     /// <returns>The content streams that could be read; empty for a blank page.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfExtractionIssue> issues)
+    public IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfIssue> issues)
     {
-        var found = new List<PdfExtractionIssue>();
+        var found = new List<PdfIssue>();
         var streams = ReadContentParts(found, tolerateLoadFailures: true);
         issues = found.AsReadOnly();
         return streams.AsReadOnly();
@@ -550,7 +550,7 @@ public sealed partial class PdfPage
     ///     streams.
     /// </summary>
     /// <param name="problems">
-    ///     The list that receives an <see cref="PdfExtractionIssueKind.InvalidPageContents"/> issue for each entry
+    ///     The list that receives an <see cref="PdfIssueKind.InvalidPageContents"/> issue for each entry
     ///     that is skipped, or <see langword="null"/> to skip non-stream entries silently.
     /// </param>
     /// <param name="tolerateLoadFailures">
@@ -562,7 +562,7 @@ public sealed partial class PdfPage
     /// <exception cref="PdfFormatException">
     ///     Thrown when an entry cannot be loaded and failures are not tolerated.
     /// </exception>
-    internal List<PdfStream> ReadContentParts(List<PdfExtractionIssue>? problems, bool tolerateLoadFailures)
+    internal List<PdfStream> ReadContentParts(List<PdfIssue>? problems, bool tolerateLoadFailures)
     {
         // Resolve /Contents, which may be a stream, an array, or a reference to either
         var streams = new List<PdfStream>();
@@ -622,7 +622,7 @@ public sealed partial class PdfPage
         PdfObject entry,
         int index,
         List<PdfStream> streams,
-        List<PdfExtractionIssue>? problems,
+        List<PdfIssue>? problems,
         bool tolerateLoadFailures)
     {
         PdfObject value;
@@ -658,12 +658,12 @@ public sealed partial class PdfPage
     /// <param name="entry">The entry as written, or <see langword="null"/>.</param>
     /// <param name="index">The position of the entry.</param>
     /// <param name="reason">What is wrong with it, as a predicate: <c>is not a stream and is skipped</c>.</param>
-    /// <returns>An <see cref="PdfExtractionIssueKind.InvalidPageContents"/> warning.</returns>
-    private PdfExtractionIssue CreateContentsIssue(PdfObject? entry, int index, string reason)
+    /// <returns>An <see cref="PdfIssueKind.InvalidPageContents"/> warning.</returns>
+    private PdfIssue CreateContentsIssue(PdfObject? entry, int index, string reason)
     {
         var id = (entry as PdfReference)?.Id;
         var subject = id is { } value ? $"The /Contents entry {index} (object {value})" : $"The /Contents entry {index}";
-        return new PdfExtractionIssue(PdfExtractionIssueKind.InvalidPageContents, PdfExtractionIssueSeverity.Warning, $"{subject} {reason}.")
+        return new PdfIssue(PdfIssueKind.InvalidPageContents, PdfIssueSeverity.Warning, $"{subject} {reason}.")
         {
             PageIndex = Index,
             ObjectId = id,
@@ -771,7 +771,7 @@ public sealed partial class PdfPage
     /// </remarks>
     /// <param name="budget">The budget; its limit also limits the joined size.</param>
     /// <param name="problems">
-    ///     The list that receives an <see cref="PdfExtractionIssueKind.InvalidPageContents"/> issue for each
+    ///     The list that receives an <see cref="PdfIssueKind.InvalidPageContents"/> issue for each
     ///     <c>/Contents</c> entry that is a dangling reference or not a stream (an entry that cannot be loaded still
     ///     throws), or <see langword="null"/> to skip such entries silently.
     /// </param>
@@ -782,7 +782,7 @@ public sealed partial class PdfPage
     ///     exceeds what the budget has left.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    internal ReadOnlyMemory<byte> GetContentData(Filters.FilterPipeline.DecodeBudget budget, List<PdfExtractionIssue>? problems = null)
+    internal ReadOnlyMemory<byte> GetContentData(Filters.FilterPipeline.DecodeBudget budget, List<PdfIssue>? problems = null)
     {
         var parts = DecodeContentParts(Math.Min(budget.Limit, Array.MaxLength), (stream, _) => stream.DecodeCompletely(_resolver, budget), out var length, problems);
         return parts.Count == 1 ? parts[0] : JoinContent(parts, length);
@@ -804,7 +804,7 @@ public sealed partial class PdfPage
         long maxBytes,
         Func<PdfStream, long, ReadOnlyMemory<byte>> decode,
         out long length,
-        List<PdfExtractionIssue>? problems)
+        List<PdfIssue>? problems)
     {
         // Decode the parts one at a time, each limited to the room left after the earlier parts and separators
         var parts = new List<ReadOnlyMemory<byte>>();

@@ -141,7 +141,7 @@ public sealed partial class PdfOptionalContent
     /// <summary>
     ///     The issues found, guarded by <see cref="_issueLock"/>.
     /// </summary>
-    private readonly List<PdfExtractionIssue> _issues = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     The messages of the issues found, so that a defect met again is reported once.
@@ -198,13 +198,13 @@ public sealed partial class PdfOptionalContent
 
     /// <summary>
     ///     Gets the defects found while reading and evaluating the optional content, in the order found, each of kind
-    ///     <see cref="PdfExtractionIssueKind.OptionalContent"/>; empty when there are none.
+    ///     <see cref="PdfIssueKind.OptionalContent"/>; empty when there are none.
     /// </summary>
     /// <remarks>
     ///     A snapshot is returned on each call. The list grows when an evaluation meets a malformed visibility
     ///     expression (each distinct defect once) and is bounded to 100 entries.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues
+    public IReadOnlyList<PdfIssue> Issues
     {
         get
         {
@@ -578,14 +578,14 @@ public sealed partial class PdfOptionalContent
             if (_issues.Count >= MaxIssues)
             {
                 _issuesFull = true;
-                _issues.Add(new PdfExtractionIssue(
-                    PdfExtractionIssueKind.OptionalContent,
-                    PdfExtractionIssueSeverity.Warning,
+                _issues.Add(new PdfIssue(
+                    PdfIssueKind.OptionalContent,
+                    PdfIssueSeverity.Warning,
                     $"More than {MaxIssues} optional content issues were found; later ones are not recorded."));
                 return;
             }
 
-            _issues.Add(new PdfExtractionIssue(PdfExtractionIssueKind.OptionalContent, PdfExtractionIssueSeverity.Warning, message)
+            _issues.Add(new PdfIssue(PdfIssueKind.OptionalContent, PdfIssueSeverity.Warning, message)
             {
                 LimitName = limitName,
                 LimitValue = limitValue,

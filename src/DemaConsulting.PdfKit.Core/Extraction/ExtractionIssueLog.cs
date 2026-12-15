@@ -8,7 +8,7 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         The log applies the rules every such snapshot documents: each distinct message is kept once; at most
 ///         <see cref="MaxIssues"/> defects are kept, followed by one defect that says so; and an issue that reports a
-///         limit (<see cref="PdfExtractionIssueKind.LimitReached"/>) is always kept, because there is a fixed, small
+///         limit (<see cref="PdfIssueKind.LimitReached"/>) is always kept, because there is a fixed, small
 ///         number of distinct limit messages, so that a truncated snapshot always says why however many defects came
 ///         first. Reporting a limit also sets <see cref="IsTruncated"/>.
 ///     </para>
@@ -18,7 +18,7 @@ namespace DemaConsulting.PdfKit;
 /// </remarks>
 /// <param name="createDefect">Creates the defect issue of the log's kind from a message; must not be null.</param>
 /// <param name="subject">The plural noun the "more than" message uses, such as <c>embedded file</c>; must not be null.</param>
-internal sealed class ExtractionIssueLog(Func<string, PdfExtractionIssue> createDefect, string subject)
+internal sealed class ExtractionIssueLog(Func<string, PdfIssue> createDefect, string subject)
 {
     /// <summary>
     ///     The largest number of defects kept; later ones are replaced by one defect that says so.
@@ -28,7 +28,7 @@ internal sealed class ExtractionIssueLog(Func<string, PdfExtractionIssue> create
     /// <summary>
     ///     The issues kept, guarded by <see cref="_lock"/>.
     /// </summary>
-    private readonly List<PdfExtractionIssue> _issues = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     The messages of the issues kept, so that a defect met again is reported once.
@@ -90,7 +90,7 @@ internal sealed class ExtractionIssueLog(Func<string, PdfExtractionIssue> create
     ///     Gets the issues recorded so far, in the order found.
     /// </summary>
     /// <returns>A new array, so that later additions do not change it.</returns>
-    public IReadOnlyList<PdfExtractionIssue> Snapshot()
+    public IReadOnlyList<PdfIssue> Snapshot()
     {
         lock (_lock)
         {
@@ -102,11 +102,11 @@ internal sealed class ExtractionIssueLog(Func<string, PdfExtractionIssue> create
     ///     Adds an issue to the list, once per message and within the budget.
     /// </summary>
     /// <param name="issue">The issue.</param>
-    private void Add(PdfExtractionIssue issue)
+    private void Add(PdfIssue issue)
     {
         lock (_lock)
         {
-            var isLimit = issue.Kind == PdfExtractionIssueKind.LimitReached;
+            var isLimit = issue.Kind == PdfIssueKind.LimitReached;
             if ((_full && !isLimit) || !_messages.Add(issue.Message))
             {
                 return;

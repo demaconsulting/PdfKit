@@ -485,7 +485,7 @@ public class PdfFormTests
         Assert.Equal(["Green"], field.SelectedDisplayValues);
         Assert.Equal(2, field.Options.Count);
         var issue = Assert.Single(form.Issues);
-        Assert.Equal(PdfExtractionIssueKind.FormDefect, issue.Kind);
+        Assert.Equal(PdfIssueKind.FormDefect, issue.Kind);
         Assert.Contains("/Opt", issue.Message, StringComparison.Ordinal);
     }
 
@@ -881,7 +881,7 @@ public class PdfFormTests
         // Assert: each field once, and a defect that names the repeated entry
         Assert.Equal(["a", "a.b"], form.Fields.Select(field => field.FullName).ToArray());
         var issue = Assert.Single(form.Issues);
-        Assert.Equal(PdfExtractionIssueKind.FormDefect, issue.Kind);
+        Assert.Equal(PdfIssueKind.FormDefect, issue.Kind);
         Assert.Contains("already listed", issue.Message, StringComparison.Ordinal);
         Assert.False(form.IsTruncated);
     }
@@ -910,7 +910,7 @@ public class PdfFormTests
         Assert.Null(form.Fields[0].Parent);
         Assert.Same(form.Fields[0], form.Fields[1].Parent);
         Assert.Equal(2, form.Issues.Count);
-        Assert.All(form.Issues, issue => Assert.Equal(PdfExtractionIssueKind.FormDefect, issue.Kind));
+        Assert.All(form.Issues, issue => Assert.Equal(PdfIssueKind.FormDefect, issue.Kind));
     }
 
     /// <summary>
@@ -935,7 +935,7 @@ public class PdfFormTests
         Assert.Equal(PdfForm.MaxDepth, form.Fields.Count);
         Assert.True(form.IsTruncated);
         var issue = Assert.Single(form.Issues);
-        Assert.Equal(PdfExtractionIssueKind.LimitReached, issue.Kind);
+        Assert.Equal(PdfIssueKind.LimitReached, issue.Kind);
         Assert.Equal(("FormFieldDepth", 64L), (issue.LimitName, issue.LimitValue));
     }
 
@@ -1136,7 +1136,7 @@ public class PdfFormTests
 
         // Assert: one defect each for the three bad roots, the value, and the kids
         Assert.Equal(5, form.Issues.Count);
-        Assert.All(form.Issues, issue => Assert.Equal(PdfExtractionIssueKind.FormDefect, issue.Kind));
+        Assert.All(form.Issues, issue => Assert.Equal(PdfIssueKind.FormDefect, issue.Kind));
         Assert.False(form.IsTruncated);
     }
 
@@ -1156,10 +1156,10 @@ public class PdfFormTests
 
         // Assert: no fields and a defect; the form-level entries are still read
         Assert.Empty(form.Fields);
-        Assert.Equal(PdfExtractionIssueKind.FormDefect, Assert.Single(form.Issues).Kind);
+        Assert.Equal(PdfIssueKind.FormDefect, Assert.Single(form.Issues).Kind);
         Assert.True(form.NeedAppearances);
         Assert.Empty(bare.Fields);
-        Assert.Equal(PdfExtractionIssueKind.FormDefect, Assert.Single(bare.Issues).Kind);
+        Assert.Equal(PdfIssueKind.FormDefect, Assert.Single(bare.Issues).Kind);
     }
 
     /// <summary>

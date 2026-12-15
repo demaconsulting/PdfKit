@@ -38,7 +38,7 @@ public class PdfOutlineTests
         Assert.Empty(first.Issues);
         Assert.Empty(first.Descendants());
         Assert.Empty(broken);
-        Assert.Equal(PdfExtractionIssueKind.MetadataDefect, Assert.Single(broken.Issues).Kind);
+        Assert.Equal(PdfIssueKind.MetadataDefect, Assert.Single(broken.Issues).Kind);
     }
 
     /// <summary>
@@ -229,7 +229,7 @@ public class PdfOutlineTests
         Assert.Equal(5, outline.TotalCount);
         Assert.False(outline.IsTruncated);
         Assert.Equal(2, outline.Issues.Count);
-        Assert.All(outline.Issues, issue => Assert.Equal(PdfExtractionIssueKind.MetadataDefect, issue.Kind));
+        Assert.All(outline.Issues, issue => Assert.Equal(PdfIssueKind.MetadataDefect, issue.Kind));
     }
 
     /// <summary>
@@ -276,7 +276,7 @@ public class PdfOutlineTests
         Assert.Equal(63, outline.Descendants().Max(item => item.Level));
         Assert.True(outline.IsTruncated);
         var issue = Assert.Single(outline.Issues);
-        Assert.Equal(PdfExtractionIssueKind.LimitReached, issue.Kind);
+        Assert.Equal(PdfIssueKind.LimitReached, issue.Kind);
         Assert.Equal("OutlineDepth", issue.LimitName);
         Assert.Equal(64, issue.LimitValue);
     }
@@ -301,7 +301,7 @@ public class PdfOutlineTests
         Assert.Equal(PdfOutline.MaxItems, outline.TotalCount);
         Assert.True(outline.IsTruncated);
         var issue = Assert.Single(outline.Issues);
-        Assert.Equal(PdfExtractionIssueKind.LimitReached, issue.Kind);
+        Assert.Equal(PdfIssueKind.LimitReached, issue.Kind);
         Assert.Equal("OutlineItems", issue.LimitName);
     }
 

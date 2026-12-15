@@ -17,7 +17,7 @@ public enum PdfHiddenTextHandling
     Include = 0,
 
     /// <summary>
-    ///     Hidden text is extracted and flagged, and one <see cref="PdfExtractionIssueKind.HiddenText"/> warning per
+    ///     Hidden text is extracted and flagged, and one <see cref="PdfIssueKind.HiddenText"/> warning per
     ///     page with hidden glyphs says how many there are and why (for example that the page has a text layer).
     /// </summary>
     Mark = 1,

@@ -70,7 +70,7 @@ public sealed record PdfLetter
     /// </summary>
     /// <remarks>
     ///     Such letters are counted in <see cref="PdfPageText.PrivateUseCount"/> and summarized by an issue of kind
-    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/>. A letter whose text is null is unmapped, not
+    ///     <see cref="PdfIssueKind.PrivateUseCharacters"/>. A letter whose text is null is unmapped, not
     ///     private use. Costs the length of <see cref="Text"/>.
     /// </remarks>
     public bool IsPrivateUse => Text is { } text && PdfTextNormalizer.ContainsPrivateUse(text);

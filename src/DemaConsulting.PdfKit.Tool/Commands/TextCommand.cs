@@ -142,9 +142,9 @@ internal static class TextCommand
     /// <param name="document">The document, whose own issues (a damaged page tree) come first.</param>
     /// <param name="analysisIssues">The issues of a layout analysis, of which those without a page are added.</param>
     /// <returns>The document's issues followed by the analysis' issues that name no page and are not yet listed.</returns>
-    private static List<PdfExtractionIssue> DocumentIssues(PdfDocument document, IReadOnlyList<PdfExtractionIssue> analysisIssues)
+    private static List<PdfIssue> DocumentIssues(PdfDocument document, IReadOnlyList<PdfIssue> analysisIssues)
     {
-        var issues = new List<PdfExtractionIssue>(document.Issues);
+        var issues = new List<PdfIssue>(document.Issues);
         issues.AddRange(analysisIssues.Where(issue => issue.PageIndex is null && !issues.Exists(known => known.Kind == issue.Kind && known.Message == issue.Message)));
         return issues;
     }
@@ -383,7 +383,7 @@ internal static class TextCommand
     /// <param name="scope">The scope each line starts with: <c>page N</c> or <c>document</c>.</param>
     /// <param name="issues">The issues.</param>
     /// <param name="unmappedGlyphCount">The number of glyphs without Unicode text; 0 for none.</param>
-    private static void WriteIssues(Context context, string scope, IReadOnlyList<PdfExtractionIssue> issues, int unmappedGlyphCount)
+    private static void WriteIssues(Context context, string scope, IReadOnlyList<PdfIssue> issues, int unmappedGlyphCount)
     {
         foreach (var issue in issues)
         {

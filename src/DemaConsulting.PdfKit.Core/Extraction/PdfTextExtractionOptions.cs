@@ -62,8 +62,8 @@ public sealed record PdfTextExtractionOptions
     /// </summary>
     /// <remarks>
     ///     Hostile or badly damaged content can produce millions of defects; the limit bounds the memory of the list.
-    ///     When it is spent, one issue of kind <see cref="PdfExtractionIssueKind.IssueLimitReached"/> is added and
-    ///     later issues are dropped, except issues of kind <see cref="PdfExtractionIssueKind.LimitReached"/>, which
+    ///     When it is spent, one issue of kind <see cref="PdfIssueKind.IssueLimitReached"/> is added and
+    ///     later issues are dropped, except issues of kind <see cref="PdfIssueKind.LimitReached"/>, which
     ///     explain an incomplete result and are always kept. Spending the budget does not set
     ///     <see cref="PdfPageText.IsTruncated"/>: the text is not affected.
     /// </remarks>
@@ -74,7 +74,7 @@ public sealed record PdfTextExtractionOptions
     ///     by default, which extracts it like any other text, as <c>0.1.0-beta.1</c> did.
     /// </summary>
     /// <remarks>
-    ///     <see cref="PdfHiddenTextHandling.Mark"/> adds one <see cref="PdfExtractionIssueKind.HiddenText"/> warning
+    ///     <see cref="PdfHiddenTextHandling.Mark"/> adds one <see cref="PdfIssueKind.HiddenText"/> warning
     ///     per page that has hidden glyphs; <see cref="PdfHiddenTextHandling.Exclude"/> also leaves the hidden letters
     ///     out of <see cref="PdfPageText.Letters"/> and <see cref="PdfPageText.Text"/>. The text length limit
     ///     (<see cref="MaxTextLength"/>) is not charged for text excluded for a reason known when the glyph is read;
@@ -136,7 +136,7 @@ public sealed record PdfTextExtractionOptions
     ///         whose form field has a text or choice value (not a password), whose value is then reported with
     ///         <see cref="PdfAnnotationTextSource.FormValue"/>; the same value replaces the appearance when the form
     ///         says its appearances are stale (<see cref="PdfForm.NeedAppearances"/>). One
-    ///         <see cref="PdfExtractionIssueKind.AnnotationAppearance"/> issue of severity information counts what was
+    ///         <see cref="PdfIssueKind.AnnotationAppearance"/> issue of severity information counts what was
     ///         skipped. The text length and issue limits (<see cref="MaxTextLength"/>, <see cref="MaxIssues"/>) are
     ///         shared with the page, and at most 10,000 annotations of a page are examined.
     ///     </para>

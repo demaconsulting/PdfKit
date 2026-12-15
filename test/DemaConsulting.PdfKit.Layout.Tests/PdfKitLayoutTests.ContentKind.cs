@@ -28,6 +28,6 @@ public partial class PdfKitLayoutTests
         Assert.Equal((PdfLayoutContentKind.OcrLayer, true), (layer.ContentKind, layer.IsLikelyScanned));
 
         // Assert: the issue that says it is still there
-        Assert.Contains("likely an OCR text layer", Assert.Single(layer.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText).Message, StringComparison.Ordinal);
+        Assert.Contains("likely an OCR text layer", Assert.Single(layer.Issues, issue => issue.Kind == PdfIssueKind.HiddenText).Message, StringComparison.Ordinal);
     }
 }

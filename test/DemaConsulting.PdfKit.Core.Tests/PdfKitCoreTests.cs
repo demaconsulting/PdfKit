@@ -427,7 +427,7 @@ public partial class PdfKitCoreTests
         Assert.True(document.IsRepaired);
         Assert.False(document.IsEncrypted);
         Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
-        Assert.Contains(issues, issue => issue.Kind == PdfExtractionIssueKind.ConflictingTrailers);
+        Assert.Contains(issues, issue => issue.Kind == PdfIssueKind.ConflictingTrailers);
     }
 
     /// <summary>
@@ -465,7 +465,7 @@ public partial class PdfKitCoreTests
         Assert.True(document.IsRepaired);
         Assert.False(document.IsEncrypted);
         Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
-        Assert.Contains(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.ConflictingTrailers);
+        Assert.Contains(document.Issues, issue => issue.Kind == PdfIssueKind.ConflictingTrailers);
     }
 
     /// <summary>
@@ -497,7 +497,7 @@ public partial class PdfKitCoreTests
         Assert.True(document.IsRepaired);
         Assert.Equal(1, document.PageCount);
         Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
-        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.ReplacedObject);
+        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfIssueKind.ReplacedObject);
     }
 
     /// <summary>
@@ -527,7 +527,7 @@ public partial class PdfKitCoreTests
         // Assert: the content is intact
         Assert.Equal(1, document.PageCount);
         Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
-        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.ReplacedObject);
+        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfIssueKind.ReplacedObject);
     }
 
     /// <summary>
@@ -1049,10 +1049,10 @@ public partial class PdfKitCoreTests
         var danglingIssues = dangling.ValidatePages();
 
         // Assert: the cycle is reported; the dangling entry only after validation, naming its page and object
-        Assert.Contains(cyclicIssues, issue => issue.Kind == PdfExtractionIssueKind.PageTreeCycle);
+        Assert.Contains(cyclicIssues, issue => issue.Kind == PdfIssueKind.PageTreeCycle);
         Assert.Empty(danglingBefore);
         var invalid = Assert.Single(danglingIssues);
-        Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, invalid.Kind);
+        Assert.Equal(PdfIssueKind.InvalidPageContents, invalid.Kind);
         Assert.Equal(0, invalid.PageIndex);
         Assert.Equal(new PdfObjectId(9, 0), invalid.ObjectId);
         Assert.Equal(2.0, dangling.Pages[0].UserUnit);

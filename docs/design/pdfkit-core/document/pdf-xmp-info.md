@@ -91,7 +91,7 @@ sequence gives only its first date.
 - **PdfEmbeddedFiles** — the shared `Truncate` and `Shorten` text helpers.
 - **System.Xml.Linq** (consumed, part of .NET) — `XDocument`, `XElement`, and `XNamespace`.
 - **PdfException** — the damage it tolerates.
-- **PdfExtractionIssue**, `PdfExtractionIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
+- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
   subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for `PdfForm`
   and `PdfEmbeddedFiles`).
 

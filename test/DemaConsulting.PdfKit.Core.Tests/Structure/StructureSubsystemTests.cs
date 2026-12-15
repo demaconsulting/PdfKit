@@ -82,8 +82,8 @@ public class StructureSubsystemTests
 
         // Assert: the text limit is reported once; the operator before the text is reported once, although both passes
         // met it; the operator after the text limit is only the image pass's
-        var operators = content.Issues.Where(issue => issue.Kind == PdfExtractionIssueKind.ContentOperation).Select(issue => issue.Message).ToArray();
-        Assert.Single(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
+        var operators = content.Issues.Where(issue => issue.Kind == PdfIssueKind.ContentOperation).Select(issue => issue.Message).ToArray();
+        Assert.Single(content.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
         Assert.Single(operators, message => message.Contains("bar", StringComparison.Ordinal));
         Assert.Single(operators, message => message.Contains("foo", StringComparison.Ordinal));
         Assert.Equal(2, operators.Length);
@@ -106,7 +106,7 @@ public class StructureSubsystemTests
 
         // Assert: the unmapped glyphs are counted and reported once for the font
         Assert.Equal(2, logical.Pages[0].UnmappedGlyphCount);
-        Assert.Equal(2, Assert.Single(logical.Pages[0].Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs).Count);
+        Assert.Equal(2, Assert.Single(logical.Pages[0].Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs).Count);
     }
 
     /// <summary>
@@ -160,7 +160,7 @@ public class StructureSubsystemTests
         var logical = PdfLogicalStructure.Read(document, null, token);
 
         // Assert: the content and the logical page report the page's issues, and the text is read
-        Assert.Contains(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
+        Assert.Contains(content.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation);
         Assert.Equal(content.Issues.Select(issue => issue.Message), logical.Pages[0].Issues.Select(issue => issue.Message));
         Assert.Equal("Hello", logical.Elements[0].GetText());
     }

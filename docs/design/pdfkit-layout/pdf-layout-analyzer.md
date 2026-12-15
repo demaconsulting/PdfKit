@@ -58,7 +58,7 @@ kinds: the layout's value when it is not `None`, else the text options' (`Text.A
 (reading order), `Blocks` and `Figures` (the items filtered by kind, computed once), `Decorations` (artifacts first,
 then repeating blocks top to bottom), `Columns`, `Coverage` (`PdfStructureCoverage?`, set when the logical structure
 was read), `BodyFontSize` (letter-weighted mode of the block font sizes, 0 without text), `IsTruncated`,
-`IsReadingOrderApproximate`, `Issues` (`IReadOnlyList<PdfExtractionIssue>`, never null), `UnmappedGlyphCount`,
+`IsReadingOrderApproximate`, `Issues` (`IReadOnlyList<PdfIssue>`, never null), `UnmappedGlyphCount`,
 `PrivateUseCount`,
 `HiddenGlyphCount` and `HiddenGlyphReasonCounts` (the extraction's counts of the hidden glyphs, kept or excluded, and
 how many have each single `PdfHiddenReason`; on the structure path copied from `PdfLogicalPage`, for caller letters
@@ -324,7 +324,7 @@ reports them as issues and the extraction limits as truncation, which the page r
 - **PdfKitCore** — `PdfDocument` (pages), `PdfPage` (index, display size), `PdfTextExtractor` (including
   `ExtractAnnotationAppearances`), `PdfAnnotation` and `PdfAnnotationText` (annotation, source, and field name of an
   item), `PdfAnnotationAppearanceKinds`, `PdfImageExtractor`
-  (with its `Issues`), `PdfContentInterpreter` (to run the image pass), `PdfExtractionIssue` and its kind and severity
+  (with its `Issues`), `PdfContentInterpreter` (to run the image pass), `PdfIssue` and its kind and severity
   enumerations, `PdfDocumentFont.GetUnmappedReason`, `PdfStructureTree` (usability and issues), `PdfLogicalStructure`
   (logical pages, verdicts, and their issues), `PdfStructureContentOptions` and `PdfStructureCoverage`
   (PdfStructureContent).

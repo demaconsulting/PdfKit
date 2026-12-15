@@ -122,7 +122,7 @@ mode, and walk the `/Next` chain.
 
 #### Error Handling
 
-Malformed data never throws: links that cannot be used end their list and are reported as `PdfExtractionIssue` values of
+Malformed data never throws: links that cannot be used end their list and are reported as `PdfIssue` values of
 kind `MetadataDefect`, entries of the wrong type read as absent, and every limit that cuts the read short is reported as
 `LimitReached` with the `LimitName` `OutlineItems` or `OutlineDepth` and `IsTruncated` set, keeping the items read
 before it. `NameTreeReader.TryResolve` turns `PdfException` into absence; `ObjectDisposedException` propagates. Each
@@ -155,7 +155,7 @@ appended after the last item that could be reached by reference.
 - **Objects subsystem** — `PdfDictionary`, `PdfName`, `PdfString`, `PdfInteger`, `PdfNumber`, `PdfArray`,
   `IPdfObjectResolver`; **PdfException** — the damage it tolerates; **PdfDocument** — resolves references, destinations,
   and pages.
-- **PdfExtractionIssue**, `PdfExtractionIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
+- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
   subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
   `PdfPageLabels`).
 

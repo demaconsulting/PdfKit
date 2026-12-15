@@ -7,8 +7,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         Messages are English text for people and may change in any release; a code is for programs. Every
 ///         <see cref="PdfException"/> has a <see cref="PdfException.Code"/>, and every <see cref="PdfContentIssue"/> and
-///         <see cref="PdfExtractionIssue"/> has a <c>Code</c>, always one of the constants of this class. The enumeration
-///         kinds of the issues (<see cref="PdfContentIssueKind"/>, <see cref="PdfExtractionIssueKind"/>) stay as they are;
+///         <see cref="PdfIssue"/> has a <c>Code</c>, always one of the constants of this class. The enumeration
+///         kinds of the issues (<see cref="PdfContentIssueKind"/>, <see cref="PdfIssueKind"/>) stay as they are;
 ///         the code adds the finer reason.
 ///     </para>
 ///     <para>
@@ -335,7 +335,7 @@ public static class PdfErrorCodes
     public const string TextPrivateUse = "text.private-use";
 
     /// <summary>
-    ///     A problem that no other code describes (the code of <see cref="PdfExtractionIssueKind.Other"/> and of kinds
+    ///     A problem that no other code describes (the code of <see cref="PdfIssueKind.Other"/> and of kinds
     ///     added after this version that a consumer does not know).
     /// </summary>
     public const string IssueOther = "issue.other";

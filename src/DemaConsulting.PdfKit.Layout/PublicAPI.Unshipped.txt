@@ -1,1 +1,5 @@
 #nullable enable
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfLayoutDocument.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.Layout.PdfLayoutPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!

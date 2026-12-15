@@ -1,14 +1,14 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     How much a <see cref="PdfExtractionIssue"/> matters to the consumer of the extracted content.
+///     How much a <see cref="PdfIssue"/> matters to the consumer of the extracted content.
 /// </summary>
 /// <remarks>
-///     Like <see cref="PdfExtractionIssueKind"/>, this enumeration is not exhaustive: later versions may add members,
+///     Like <see cref="PdfIssueKind"/>, this enumeration is not exhaustive: later versions may add members,
 ///     so consumers must handle a value they do not know (treat it as <see cref="Warning"/>). The numeric values are
 ///     explicit and increase with severity.
 /// </remarks>
-public enum PdfExtractionIssueSeverity
+public enum PdfIssueSeverity
 {
     /// <summary>
     ///     Something worth knowing that lost no content, for example an approximate reading order.

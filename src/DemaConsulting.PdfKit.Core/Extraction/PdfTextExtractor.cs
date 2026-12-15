@@ -51,7 +51,7 @@ namespace DemaConsulting.PdfKit;
 ///         brings it into the text, so one whose letters are all excluded as hidden costs nothing. The number of
 ///         letters is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxGlyphs"/>; a run stopped by an
 ///         interpreter limit also sets <see cref="PdfPageText.IsTruncated"/>. Every truncation is explained by an
-///         issue of kind <see cref="PdfExtractionIssueKind.LimitReached"/> that names the limit.
+///         issue of kind <see cref="PdfIssueKind.LimitReached"/> that names the limit.
 ///     </para>
 ///     <para>
 ///         <b>Diagnostics.</b> The extractor collects what went wrong in <see cref="PdfPageText.Issues"/> instead of
@@ -185,7 +185,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <summary>
     ///     The issues found while the content ran (the interpreter's defects, font warnings, limits), in order.
     /// </summary>
-    private readonly List<PdfExtractionIssue> _issues = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     The fonts whose warnings were already reported on this page, compared by identity.
@@ -413,7 +413,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
 
         // The unmapped-glyph summaries are built here, one per font, so that every snapshot is consistent with the
         // letters it holds; they count against the issue budget like the other issues
-        var issues = new List<PdfExtractionIssue>(_issues);
+        var issues = new List<PdfIssue>(_issues);
         var budgeted = _budgetedIssues;
         var dropped = _issuesDropped;
         AddGlyphSummaries(issues, ref budgeted, ref dropped);
@@ -472,7 +472,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="issues">The issues, appended to.</param>
     /// <param name="budgeted">The number of issues that count against the budget so far; updated.</param>
     /// <param name="dropped">Whether an issue was dropped for want of budget; set when one is.</param>
-    private void AddGlyphSummaries(List<PdfExtractionIssue> issues, ref int budgeted, ref bool dropped)
+    private void AddGlyphSummaries(List<PdfIssue> issues, ref int budgeted, ref bool dropped)
     {
         // Unmapped glyphs first, then private use glyphs, each font in the order it first showed one
         var summaries = _unmapped
@@ -524,7 +524,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
 
         if (ExtractionIssueMapper.FromContent(issue, _page.Index) is { } mapped)
         {
-            AddIssue(TagWithAnnotation(mapped), always: mapped.Kind == PdfExtractionIssueKind.LimitReached);
+            AddIssue(TagWithAnnotation(mapped), always: mapped.Kind == PdfIssueKind.LimitReached);
         }
     }
 
@@ -535,7 +535,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="always">
     ///     Whether the issue is kept even when the budget is spent: limit issues explain an incomplete result.
     /// </param>
-    private void AddIssue(PdfExtractionIssue issue, bool always)
+    private void AddIssue(PdfIssue issue, bool always)
     {
         if (always)
         {

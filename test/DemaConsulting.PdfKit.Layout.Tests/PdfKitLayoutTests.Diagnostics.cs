@@ -31,14 +31,14 @@ public partial class PdfKitLayoutTests
         Assert.Equal((3, 3, false), (page.UnmappedGlyphCount, layout.UnmappedGlyphCount, layout.IsTruncated));
 
         // Assert: the defect and the unmapped font are issues of the page, and the document lists the same issues
-        Assert.Contains(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation && issue.Severity == PdfExtractionIssueSeverity.Warning);
-        var unmapped = Assert.Single(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        Assert.Contains(page.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation && issue.Severity == PdfIssueSeverity.Warning);
+        var unmapped = Assert.Single(page.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
         Assert.Equal((3, "CidFont", 0), (unmapped.Count, unmapped.FontName, unmapped.PageIndex));
         Assert.Equal(page.Issues, layout.Issues);
 
         // Assert: the truncated analysis explains itself by a limit issue
         Assert.True(limited.IsTruncated);
-        Assert.Contains(limited.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxLetters" && issue.LimitValue == 4);
+        Assert.Contains(limited.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxLetters" && issue.LimitValue == 4);
     }
 
     /// <summary>
@@ -127,11 +127,11 @@ public partial class PdfKitLayoutTests
 
         // Assert: the page is truncated by the text limit, and the unknown operator is reported once
         Assert.True(page.IsTruncated);
-        Assert.Single(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
-        Assert.Single(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
+        Assert.Single(page.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
+        Assert.Single(page.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation);
 
         // Act: combine issues the way the layout does, with a repeated defect and one only the image pass found
-        var syntax = new PdfExtractionIssue(PdfExtractionIssueKind.ContentSyntax, PdfExtractionIssueSeverity.Warning, "defect");
+        var syntax = new PdfIssue(PdfIssueKind.ContentSyntax, PdfIssueSeverity.Warning, "defect");
         var later = syntax with { Message = "defect after the text pass stopped" };
         var combined = LayoutIssues.CombineImageIssues([syntax], [syntax, later]);
 

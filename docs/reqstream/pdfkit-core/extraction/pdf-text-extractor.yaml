@@ -201,7 +201,7 @@ sections:
                   Later kinds of problem must be added without breaking callers, and a hostile page must not be able to
                   fill memory with issues.
                 tests:
-                  - PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible
+                  - PdfIssue_Construct_OptionalContextDefaultsAndExtensible
                   - PdfTextExtractor_Extract_IssueLimit_StopsAddingAndNotTruncated
                   - PdfTextExtractor_Constructor_NegativeIssueLimit_Throws
 

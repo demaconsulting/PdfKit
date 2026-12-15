@@ -374,10 +374,10 @@ public class DocumentSubsystemTests
         Assert.Equal(1, count);
         Assert.Equal(
             [
-                PdfExtractionIssueKind.PageTreeCycle,
-                PdfExtractionIssueKind.SkippedPageTreeNode,
-                PdfExtractionIssueKind.InvalidPageContents,
-                PdfExtractionIssueKind.ReplacedObject,
+                PdfIssueKind.PageTreeCycle,
+                PdfIssueKind.SkippedPageTreeNode,
+                PdfIssueKind.InvalidPageContents,
+                PdfIssueKind.ReplacedObject,
             ],
             document.Issues.Select(issue => issue.Kind));
     }
@@ -1726,7 +1726,7 @@ public class DocumentSubsystemTests
         Assert.Equal("end", outline[1].Destination!.Name);
 
         // Assert: the repeated sibling is one defect that does not hide the other items
-        Assert.Equal(PdfExtractionIssueKind.MetadataDefect, Assert.Single(outline.Issues).Kind);
+        Assert.Equal(PdfIssueKind.MetadataDefect, Assert.Single(outline.Issues).Kind);
         Assert.False(outline.IsTruncated);
     }
 

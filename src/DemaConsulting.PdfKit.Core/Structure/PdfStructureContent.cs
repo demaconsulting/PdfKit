@@ -186,16 +186,16 @@ public sealed class PdfStructureContent
 
     /// <summary>
     ///     Gets the problems found while extracting the page's content: the issues of <see cref="Text"/>, plus the
-    ///     limits (kind <see cref="PdfExtractionIssueKind.LimitReached"/>) that only the image pass reached, such as
+    ///     limits (kind <see cref="PdfIssueKind.LimitReached"/>) that only the image pass reached, such as
     ///     the interpreter's image limit.
     /// </summary>
     /// <remarks>
     ///     The two passes run the same content, so a content defect would be found twice; only limit issues the text
-    ///     pass did not already report (compared by <see cref="PdfExtractionIssue.LimitName"/>) are added. When the
+    ///     pass did not already report (compared by <see cref="PdfIssue.LimitName"/>) are added. When the
     ///     content was linked from results the caller extracted (the overload taking <c>text</c> and
     ///     <c>images</c>), this is the issues of that text. Never null.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
+    public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
     ///     Gets the page's extracted images (only drawn images are linked).
@@ -398,7 +398,7 @@ public sealed class PdfStructureContent
         PdfPageText Text,
         IReadOnlyList<PdfPageImage> Images,
         IReadOnlyList<PdfAnnotation> Annotations,
-        IReadOnlyList<PdfExtractionIssue> ImageIssues);
+        IReadOnlyList<PdfIssue> ImageIssues);
 
     /// <summary>
     ///     Combines the issues of the text pass with the issues only the image pass reported, such as those after the text
@@ -410,7 +410,7 @@ public sealed class PdfStructureContent
     /// <param name="textIssues">The issues of the text pass.</param>
     /// <param name="imageIssues">The issues of the image pass.</param>
     /// <returns>The text issues followed by the image-pass issues the text pass did not report.</returns>
-    internal static IReadOnlyList<PdfExtractionIssue> CombineIssues(IReadOnlyList<PdfExtractionIssue> textIssues, IReadOnlyList<PdfExtractionIssue> imageIssues)
+    internal static IReadOnlyList<PdfIssue> CombineIssues(IReadOnlyList<PdfIssue> textIssues, IReadOnlyList<PdfIssue> imageIssues)
     {
         if (imageIssues.Count == 0)
         {
@@ -419,8 +419,8 @@ public sealed class PdfStructureContent
 
         // The passes run the same content, so what both report appears once; but the text pass can stop early (at its
         // text limit) while the image pass runs on, so an issue only the image pass found is kept
-        var combined = new List<PdfExtractionIssue>(textIssues);
-        var reported = new HashSet<(PdfExtractionIssueKind, string?, object?, object?, object?, string?)>(textIssues.Select(IdentityOf));
+        var combined = new List<PdfIssue>(textIssues);
+        var reported = new HashSet<(PdfIssueKind, string?, object?, object?, object?, string?)>(textIssues.Select(IdentityOf));
         combined.AddRange(imageIssues.Where(issue => reported.Add(IdentityOf(issue))));
 
         return combined.AsReadOnly();
@@ -432,9 +432,9 @@ public sealed class PdfStructureContent
     /// </summary>
     /// <param name="issue">The issue.</param>
     /// <returns>The identity.</returns>
-    private static (PdfExtractionIssueKind, string?, object?, object?, object?, string?) IdentityOf(PdfExtractionIssue issue)
+    private static (PdfIssueKind, string?, object?, object?, object?, string?) IdentityOf(PdfIssue issue)
     {
-        if (issue.Kind == PdfExtractionIssueKind.LimitReached)
+        if (issue.Kind == PdfIssueKind.LimitReached)
         {
             return (issue.Kind, null, null, null, null, issue.LimitName);
         }

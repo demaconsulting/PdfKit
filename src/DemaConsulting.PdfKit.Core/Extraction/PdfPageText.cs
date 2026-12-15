@@ -32,7 +32,7 @@ public sealed class PdfPageText
         IReadOnlyList<PdfLetter> letters,
         string text,
         bool isTruncated = false,
-        IReadOnlyList<PdfExtractionIssue>? issues = null,
+        IReadOnlyList<PdfIssue>? issues = null,
         GlyphTallies tallies = default,
         IReadOnlyList<PdfAnnotationText>? annotationTexts = null,
         PdfMatrix? displayTransform = null)
@@ -99,7 +99,7 @@ public sealed class PdfPageText
     /// </summary>
     /// <remarks>
     ///     Whenever this is true, <see cref="Issues"/> holds at least one issue of kind
-    ///     <see cref="PdfExtractionIssueKind.LimitReached"/> that names the limit.
+    ///     <see cref="PdfIssueKind.LimitReached"/> that names the limit.
     /// </remarks>
     public bool IsTruncated { get; }
 
@@ -110,16 +110,16 @@ public sealed class PdfPageText
     /// </summary>
     /// <remarks>
     ///     Issues are in the order they were found, except that the summaries of unmapped glyphs (one per font, kind
-    ///     <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/>) and the hidden-text summary (kind
-    ///     <see cref="PdfExtractionIssueKind.HiddenText"/>, only when <see cref="PdfTextExtractionOptions.HiddenText"/>
+    ///     <see cref="PdfIssueKind.UnmappedGlyphs"/>) and the hidden-text summary (kind
+    ///     <see cref="PdfIssueKind.HiddenText"/>, only when <see cref="PdfTextExtractionOptions.HiddenText"/>
     ///     is not <see cref="PdfHiddenTextHandling.Include"/>) follow the others, as does the summary of skipped
-    ///     annotations (kind <see cref="PdfExtractionIssueKind.AnnotationAppearance"/>, only when
+    ///     annotations (kind <see cref="PdfIssueKind.AnnotationAppearance"/>, only when
     ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selects annotations and some were skipped). The
     ///     list is bounded by
     ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> (limit issues are always kept). Each issue has
-    ///     <see cref="PdfExtractionIssue.PageIndex"/> set. Consumers must tolerate kinds they do not know.
+    ///     <see cref="PdfIssue.PageIndex"/> set. Consumers must tolerate kinds they do not know.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
+    public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
     ///     Gets the number of letters that have no Unicode text (<see cref="PdfLetter.HasUnicode"/> is false) and
@@ -131,7 +131,7 @@ public sealed class PdfPageText
     ///     replacement instead of an <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> placeholder. Only letters
     ///     that were recorded are counted: after a limit truncated the page, glyphs that were not extracted are not.
     ///     A nonzero count means the plain text holds placeholders for text that cannot be read from the file; the
-    ///     affected fonts are named by issues of kind <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/>.
+    ///     affected fonts are named by issues of kind <see cref="PdfIssueKind.UnmappedGlyphs"/>.
     /// </remarks>
     public int UnmappedGlyphCount { get; }
 
@@ -144,7 +144,7 @@ public sealed class PdfPageText
     ///     plain text holds a character that a reader cannot interpret without the font, much as it holds
     ///     <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> for an unmapped glyph. Symbol fonts commonly map
     ///     bullets and icons to this range. The affected fonts are named by issues of kind
-    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/>. Like <see cref="UnmappedGlyphCount"/>, only
+    ///     <see cref="PdfIssueKind.PrivateUseCharacters"/>. Like <see cref="UnmappedGlyphCount"/>, only
     ///     recorded letters are counted, and a glyph inside a replacement-text span is not counted when
     ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set. Normalization
     ///     (<see cref="PdfTextExtractionOptions.UnicodeNormalization"/>) does not change the count.

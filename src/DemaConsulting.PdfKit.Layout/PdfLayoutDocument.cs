@@ -16,7 +16,7 @@ public sealed class PdfLayoutDocument
     /// </summary>
     /// <param name="pages">The analyzed pages.</param>
     /// <param name="documentIssues">The issues that belong to the document and to no analyzed page; not null.</param>
-    internal PdfLayoutDocument(IReadOnlyList<PdfLayoutPage> pages, IReadOnlyList<PdfExtractionIssue>? documentIssues = null)
+    internal PdfLayoutDocument(IReadOnlyList<PdfLayoutPage> pages, IReadOnlyList<PdfIssue>? documentIssues = null)
     {
         Pages = pages;
         IsTruncated = pages.Any(page => page.IsTruncated);
@@ -61,7 +61,7 @@ public sealed class PdfLayoutDocument
 
     /// <summary>
     ///     Gets all the problems found while analyzing the document: first the document-level issues
-    ///     (<see cref="PdfExtractionIssue.PageIndex"/> is null), then the issues of each page
+    ///     (<see cref="PdfIssue.PageIndex"/> is null), then the issues of each page
     ///     (<see cref="PdfLayoutPage.Issues"/>) in ascending page index order, even when
     ///     <see cref="PdfLayoutOptions.PageIndexes"/> requested the pages in another order (<see cref="Pages"/> stays in
     ///     the requested order). Never null.
@@ -71,9 +71,9 @@ public sealed class PdfLayoutDocument
     ///     out from (for example an unresolved object, a limit of the tree reader, or any tree defect when the
     ///     structure is not used). They are reported once, never repeated on pages. The kinds are not exhaustive:
     ///     handle unknown values. Whenever <see cref="IsTruncated"/> is true, at least one issue of kind
-    ///     <see cref="PdfExtractionIssueKind.LimitReached"/> explains it.
+    ///     <see cref="PdfIssueKind.LimitReached"/> explains it.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
+    public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
     ///     Gets the number of letters of all pages that have no Unicode text and that no applied replacement text

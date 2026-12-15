@@ -202,8 +202,8 @@ interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfConte
 `PdfMarkedContentEvent`, and `PdfOperationEvent`, `PdfClipKind`, `PdfContentScope`, `PdfContentScopeKind`,
 `PdfContentLocation`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`,
 `PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types
-`PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfExtractionIssue`,
-`PdfExtractionIssueKind`, `PdfExtractionIssueSeverity`, `PdfImageExtractor`, `PdfPageImage`, `PdfPageImageSource`, and
+`PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfIssue`,
+`PdfIssueKind`, `PdfIssueSeverity`, `PdfImageExtractor`, `PdfPageImage`, `PdfPageImageSource`, and
 `PdfImageExtractionOptions`, the structure types `PdfStructureTree`, `PdfMarkInfo`, `PdfStructureReadOptions`,
 `PdfStructureIssue`, `PdfStructureIssueKind`, `PdfStructureNode`, `PdfStructureElement`, `PdfMarkedContentReference`,
 `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`, `PdfStructureContent`,
@@ -307,9 +307,9 @@ The system exposes the following public API to external consumers:
   replacement text, location, `HiddenReasons` with `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and
   `IsInHiddenOptionalContent`, `VisibleFraction`, and `SourceAnnotation`, `SourceAnnotationIndex`, and
   `SourceFieldName`), `PdfAnnotationText` (annotation, index, field name and field, text, source, rectangles) with
-  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, `PdfExtractionIssue` (`Kind`, `Severity`, `Message`, and
-  optional page, location, font, object, limit, count, and `Context`) with `PdfExtractionIssueKind` and
-  `PdfExtractionIssueSeverity`, `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`,
+  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, `PdfIssue` (`Kind`, `Severity`, `Message`, and
+  optional page, location, font, object, limit, count, and `Context`) with `PdfIssueKind` and
+  `PdfIssueSeverity`, `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`,
   a content device), `PdfImageExtractionOptions` (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source,
   names, parameters, masks, `DecodeArray`, `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and
   the hidden members of the letter; the typed `ColorSpaceInfo` of `PdfColorSpaceInfo` and its subclasses with
@@ -645,7 +645,7 @@ not segregated items.
 - **Output fidelity**: Saved files are read back by the library's own reader as a check; output is deterministic for
   the same document on the same runtime (only the platform compressor may differ between .NET versions)
 - **Diagnostics and cancellation**: Extraction never fails for malformed content, so it reports what it could not read
-  or had to cut short as `PdfExtractionIssue` values (bounded by an issue limit, with limits always reported); the
+  or had to cut short as `PdfIssue` values (bounded by an issue limit, with limits always reported); the
   overloads that take a `CancellationToken` (interpreter runs, extraction, structure reading and linking) end a long
   run with `OperationCanceledException` and no partial result, and cancellation is never reported as an issue
 

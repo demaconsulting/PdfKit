@@ -96,8 +96,8 @@ public class PdfLogicalStructureTests
 
         // Assert: page 1 reports the unknown operator and the font's unmapped glyphs with their count
         Assert.Equal(2, first.UnmappedGlyphCount);
-        Assert.Contains(first.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation && issue.PageIndex == 0);
-        var unmapped = Assert.Single(first.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        Assert.Contains(first.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation && issue.PageIndex == 0);
+        var unmapped = Assert.Single(first.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
         Assert.Equal((2, "CidFont", PdfContentScopeKind.Form), (unmapped.Count, unmapped.FontName, unmapped.Location!.Value.Scope.Kind));
 
         // Assert: page 2 is clean

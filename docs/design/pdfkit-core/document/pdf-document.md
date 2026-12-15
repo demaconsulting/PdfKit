@@ -11,7 +11,7 @@ moves, and imports pages, and saves the document in full or as an incremental up
 *Writing* subsystem. It reads, writes, and removes the document's XMP metadata stream, and finds pages and named
 destinations for the annotation readers. It gives the builder of tagged PDF structure and completes the structure it
 wrote every time the document is saved. It reports the damage it tolerates (a damaged page tree, page content entries
-that are not streams, objects a repaired file defines twice) as `PdfExtractionIssue` values in `Issues`, with
+that are not streams, objects a repaired file defines twice) as `PdfIssue` values in `Issues`, with
 `ValidatePages` and the `Open` overloads that take `PdfOpenOptions`. It also contains `PdfRevision`,
 the public description of one revision of the file. The open pattern was ported from the CanvasNet reader (same
 owner, MIT); the memory overloads, the versions, the revisions, the public object access, creating, editing, and
@@ -394,7 +394,7 @@ The class is not thread-safe: object loading updates shared caches.
   replacement of completed font streams.
 - **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list (built with the tolerant walk) and document
   information.
-- **PdfTextExtractor** (*Extraction* subsystem) — owns `PdfExtractionIssue`, its kinds, severities, and the issue
+- **PdfTextExtractor** (*Extraction* subsystem) — owns `PdfIssue`, its kinds, severities, and the issue
   context helper, which the document-level issues use.
 - **PageEditor**, **ObjectImporter**, and **PageFeatureEditor** — page operations, page import, and the outline items,
   form fields, structure, and information that go with imported and removed pages.

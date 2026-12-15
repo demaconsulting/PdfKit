@@ -1884,9 +1884,9 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextNormalizer.cs"      # unit source (normalization)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfUnicodeNormalization.cs"  # unit source (normalization)
-      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssue.cs"   # unit source
-      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs"  # unit source
-      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIssue.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIssueKind.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIssueSeverity.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs"  # unit source (shared with images)
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueLog.cs"   # unit source (snapshot issue logs)
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs"  # unit source (shared with images)

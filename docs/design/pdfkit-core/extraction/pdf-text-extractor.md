@@ -9,7 +9,7 @@ draws show, with everything known about it, and the plain text in content order,
 (`/ActualText`) applied. It is a content device run by the content interpreter.
 
 The extractor also reports what went wrong while it extracted (content and font defects, glyphs without Unicode text,
-and the limits that cut the page short) as `PdfExtractionIssue` values, and honors a cancellation token.
+and the limits that cut the page short) as `PdfIssue` values, and honors a cancellation token.
 
 Opt-in, it also extracts the text of annotations (filled-in form fields, free text notes, stamps, and others), which is
 drawn by their appearance streams and not by the page's content: after the page it runs the normal appearance of each
@@ -22,8 +22,8 @@ use character (`PdfPageText.PrivateUseCount`, `PdfLetter.IsPrivateUse`) and repo
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfTextExtractor.Annotations.cs` (the
 annotation pass), `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextExtractionOptions.cs`, `PdfTextNormalizer.cs`,
 `PdfUnicodeNormalization.cs`, `PdfAnnotationAppearanceKinds.cs`,
-`PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `PdfExtractionIssue.cs`, `PdfExtractionIssueKind.cs`,
-`PdfExtractionIssueSeverity.cs`, `ExtractionIssueMapper.cs` (shared with the image extractor), and
+`PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `PdfIssue.cs`, `PdfIssueKind.cs`,
+`PdfIssueSeverity.cs`, `ExtractionIssueMapper.cs` (shared with the image extractor), and
 `ExtractionIssueLog.cs` (the thread-safe, bounded issue list of the snapshots of document data).
 
 #### Data Model
@@ -74,7 +74,7 @@ once when the text has no UTF-16 unit of U+D800 to U+F8FF (the BMP private use r
 places a private use code point can be), and otherwise enumerates the runes and compares the Unicode category with
 `PrivateUse` (U+E000 to U+F8FF, U+F0000 to U+FFFFD, U+100000 to U+10FFFD).
 
-`PdfLetter.IsPrivateUse` (derived) is `Text is { } text && ContainsPrivateUse(text)`. `PdfExtractionIssueKind` has
+`PdfLetter.IsPrivateUse` (derived) is `Text is { } text && ContainsPrivateUse(text)`. `PdfIssueKind` has
 `PrivateUseCharacters` (24).
 
 `PdfAnnotationAppearanceKinds` (public `[Flags]` enum): `None` (0), `Widgets` (1), `FreeText` (2), `Stamps` (4),
@@ -82,14 +82,14 @@ places a private use code point can be), and otherwise enumerates the runes and 
 constructor): `Annotation`, `AnnotationIndex`, `FieldName`, `Field` (`PdfFormField?`), `Text` (never empty), `Source`
 (`PdfAnnotationTextSource`: `Appearance` or `FormValue`), and the derived `Rectangle` and `DisplayRectangle`.
 
-`PdfExtractionIssue` (public sealed record, in this unit because the extractors create it): the required `Kind`
-(`PdfExtractionIssueKind`), `Severity` (`PdfExtractionIssueSeverity`), and `Message`, and the optional `init` members
+`PdfIssue` (public sealed record, in this unit because the extractors create it): the required `Kind`
+(`PdfIssueKind`), `Severity` (`PdfIssueSeverity`), and `Message`, and the optional `init` members
 `PageIndex`, `Location` (`PdfContentLocation`), `FontResourceName`, `FontName` (`/BaseFont`, subset tag kept),
 `ObjectId`, `LimitName`, `LimitValue`, `Count`, `Code` (the stable machine-readable code, a `PdfErrorCodes` constant:
 the one set, else the general code of the kind from a private `GetDefaultCode` switch, `issue.other` for a kind this
 version does not know), and `Context` (an open-ended read-only string dictionary, empty by
 default; the key `source` carries the name of the original `PdfContentIssueKind` or `PdfStructureIssueKind`).
-`PdfExtractionIssueKind` is a non-exhaustive enumeration with explicit values that are never renumbered: `Other` (0),
+`PdfIssueKind` is a non-exhaustive enumeration with explicit values that are never renumbered: `Other` (0),
 `ContentSyntax` (1), `ContentOperation` (2), `MissingResource` (3), `FontDefect` (4), `UnreadableStream` (5),
 `RecursiveContent` (6), `LimitReached` (7), `IssueLimitReached` (8), `UnmappedGlyphs` (9), `StructureDefect` (10), and
 the document-level kinds `PageTreeCycle` (11), `SkippedPageTreeNode` (12), `InvalidPageContents` (13), `ReplacedObject`
@@ -100,7 +100,7 @@ the document-level kinds `PageTreeCycle` (11), `SkippedPageTreeNode` (12), `Inva
 language, or XMP), and `ImageDefect` (22, a defect of an image's description), each created as a warning by a
 `CreateXxxDefect` factory of `ExtractionIssueMapper`; and `ConflictingTrailers` (23, trailers of a repaired file that
 disagree on `/Encrypt`, reported by `PdfDocument.Issues`);
-consumers must tolerate values they do not know. `PdfExtractionIssueSeverity` has `Information`, `Warning`, and `Error`.
+consumers must tolerate values they do not know. `PdfIssueSeverity` has `Information`, `Warning`, and `Error`.
 
 **ExtractionIssueLog** (internal sealed class, thread-safe, added after `0.1.0-beta.1`): the issue list of the
 snapshots of document data (`PdfEmbeddedFiles`, and the later page labels and metadata), constructed with the factory
@@ -113,7 +113,7 @@ the rules `PdfForm` applies to its own list, which is left as it is.
 `PdfContentIssueKind` the interpreter reports to one extraction kind and severity; the image extractor uses the same
 table.
 
-| `PdfContentIssueKind` | `PdfExtractionIssueKind` | Severity |
+| `PdfContentIssueKind` | `PdfIssueKind` | Severity |
 | --- | --- | --- |
 | `SyntaxError`, `UnexpectedToken`, `OperandsWithoutOperator` | `ContentSyntax` | Warning |
 | `TooManyOperands`, `OperatorTooLong`, `InlineImageEndNotFound` | `ContentSyntax` | Warning |

@@ -180,7 +180,7 @@ public class PdfPageLabelsTests
         // Assert: pages 1 and 2 are labeled by number and the range starts at page 3, with one defect
         Assert.Equal(["1", "2", "i", "ii"], labels);
         var issue = Assert.Single(document.PageLabels!.Issues);
-        Assert.Equal((PdfExtractionIssueKind.MetadataDefect, PdfExtractionIssueSeverity.Warning), (issue.Kind, issue.Severity));
+        Assert.Equal((PdfIssueKind.MetadataDefect, PdfIssueSeverity.Warning), (issue.Kind, issue.Severity));
         Assert.Contains("not page 1", issue.Message, StringComparison.Ordinal);
     }
 
@@ -231,7 +231,7 @@ public class PdfPageLabelsTests
         Assert.Equal(["1", "", "1", "1", "1"], Enumerable.Range(0, 5).Select(document.GetPageLabel).ToArray());
 
         // Assert: one issue for each damaged entry
-        Assert.All(labels.Issues, issue => Assert.Equal(PdfExtractionIssueKind.MetadataDefect, issue.Kind));
+        Assert.All(labels.Issues, issue => Assert.Equal(PdfIssueKind.MetadataDefect, issue.Kind));
         Assert.Contains(messages, message => message.Contains("index -1", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.Contains("index 0 is not a dictionary", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.Contains("style (/S)", StringComparison.Ordinal));
@@ -297,7 +297,7 @@ public class PdfPageLabelsTests
         Assert.Equal(PdfPageLabels.MaxRanges, labels.Count);
         Assert.True(labels.IsTruncated);
         var issue = Assert.Single(labels.Issues);
-        Assert.Equal((PdfExtractionIssueKind.LimitReached, "PageLabelRanges"), (issue.Kind, issue.LimitName));
+        Assert.Equal((PdfIssueKind.LimitReached, "PageLabelRanges"), (issue.Kind, issue.LimitName));
         Assert.Equal(PdfPageLabels.MaxRanges - 1, labels[^1].StartPageIndex);
     }
 

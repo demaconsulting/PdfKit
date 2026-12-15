@@ -321,7 +321,7 @@ public class PdfEmbeddedFilesTests
             portfolio.Schema);
         Assert.Equal(["Title", "Size"], portfolio.SortKeys);
         Assert.Same(document.Catalog.Get<PdfDictionary>("Collection"), portfolio.Dictionary);
-        Assert.Equal(PdfExtractionIssueKind.EmbeddedFileDefect, Assert.Single(document.EmbeddedFiles.Issues).Kind);
+        Assert.Equal(PdfIssueKind.EmbeddedFileDefect, Assert.Single(document.EmbeddedFiles.Issues).Kind);
 
         // Assert: a bare collection has the defaults
         Assert.Equal((null, "D"), (defaults.InitialDocument, defaults.View));
@@ -354,7 +354,7 @@ public class PdfEmbeddedFilesTests
         // Assert: only the good file, and three defects that say why
         Assert.Equal("good.txt", Assert.Single(files).Name);
         Assert.Equal(3, files.Issues.Count);
-        Assert.All(files.Issues, issue => Assert.Equal(PdfExtractionIssueKind.EmbeddedFileDefect, issue.Kind));
+        Assert.All(files.Issues, issue => Assert.Equal(PdfIssueKind.EmbeddedFileDefect, issue.Kind));
         Assert.Contains(files.Issues, issue => issue.Message.Contains("external file", StringComparison.Ordinal));
         Assert.Equal(2, files.Issues.Count(issue => issue.Message.Contains("no embedded file stream", StringComparison.Ordinal)));
         Assert.False(files.IsTruncated);
@@ -405,7 +405,7 @@ public class PdfEmbeddedFilesTests
         Assert.Single(files);
         Assert.True(files.IsTruncated);
         var issue = Assert.Single(files.Issues);
-        Assert.Equal((PdfExtractionIssueKind.LimitReached, "EmbeddedFileAssociated", 1000L), (issue.Kind, issue.LimitName, issue.LimitValue));
+        Assert.Equal((PdfIssueKind.LimitReached, "EmbeddedFileAssociated", 1000L), (issue.Kind, issue.LimitName, issue.LimitValue));
     }
 
     /// <summary>
@@ -463,7 +463,7 @@ public class PdfEmbeddedFilesTests
         // Assert: the properties are absent and each damage is reported once
         Assert.Equal((null, null, null, null), (file.Created, file.Modified, file.Size, file.CheckSum));
         Assert.Equal(4, files.Issues.Count);
-        Assert.All(files.Issues, issue => Assert.Equal(PdfExtractionIssueKind.EmbeddedFileDefect, issue.Kind));
+        Assert.All(files.Issues, issue => Assert.Equal(PdfIssueKind.EmbeddedFileDefect, issue.Kind));
         Assert.Null(file.VerifyCheckSum());
     }
 
@@ -573,7 +573,7 @@ public class PdfEmbeddedFilesTests
         // Assert: the entries are cut at the limit, and the cut is reported once
         Assert.Equal(PdfEmbeddedFiles.MaxCollectionItemEntries, file.CollectionItem.Count);
         var issue = Assert.Single(files.Issues);
-        Assert.Equal(PdfExtractionIssueKind.EmbeddedFileDefect, issue.Kind);
+        Assert.Equal(PdfIssueKind.EmbeddedFileDefect, issue.Kind);
         Assert.Contains("more than 100 entries", issue.Message, StringComparison.Ordinal);
     }
 

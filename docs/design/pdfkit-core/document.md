@@ -105,7 +105,7 @@ consumer needs a single `using` directive for the common types. It contains twen
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
 which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
 `Interpretation` and `Extraction` subsystems' (they use the page, not the other way round, except that `PdfDocument` and
-`PdfPage` depend on the `Extraction` subsystem's `PdfTextExtractor` unit, which owns `PdfExtractionIssue`, to report
+`PdfPage` depend on the `Extraction` subsystem's `PdfTextExtractor` unit, which owns `PdfIssue`, to report
 document and page damage); the meaning of XMP
 properties (the metadata is exchanged as XML text or an XML document, without schema modeling); writing annotations
 other than links; the logical structure of a tagged document, which is the `StructureWriting` subsystem's (the document
@@ -178,7 +178,7 @@ instances, and the positions reported by saves are already shaped for them.
 **Document-level issues**: what the document tolerated.
 
 - *Type*: Public members `PdfDocument.Issues` and `PdfDocument.ValidatePages()` (both of type
-  `IReadOnlyList<PdfExtractionIssue>`), `PdfPage.GetContentStreams(out IReadOnlyList<PdfExtractionIssue>)`, and the
+  `IReadOnlyList<PdfIssue>`), `PdfPage.GetContentStreams(out IReadOnlyList<PdfIssue>)`, and the
   record `PdfOpenOptions` with `ValidatePages`; the issue kinds `PageTreeCycle`, `SkippedPageTreeNode`,
   `InvalidPageContents`, `ReplacedObject`, `ConflictingTrailers`, and `PageAccessFailure`, and `LimitReached` with the
   limit names `PageTreeDepth` (the extraction subsystem owns the type and its kinds).

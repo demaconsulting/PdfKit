@@ -156,11 +156,11 @@ internal static class RevisionChangeAnalyzer
     /// <returns><see langword="true"/> when pages were skipped or could not be read.</returns>
     private static bool HasPageTreeDamage(PdfDocument document) =>
         document.Issues.Any(issue =>
-            issue.Kind is PdfExtractionIssueKind.PageTreeCycle
-                or PdfExtractionIssueKind.SkippedPageTreeNode
-                or PdfExtractionIssueKind.PageAccessFailure
-                or PdfExtractionIssueKind.IssueLimitReached ||
-            (issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "PageTreeDepth"));
+            issue.Kind is PdfIssueKind.PageTreeCycle
+                or PdfIssueKind.SkippedPageTreeNode
+                or PdfIssueKind.PageAccessFailure
+                or PdfIssueKind.IssueLimitReached ||
+            (issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "PageTreeDepth"));
 
     /// <summary>
     ///     Counts the values visited while comparing and traversing one revision, so that a single hostile object

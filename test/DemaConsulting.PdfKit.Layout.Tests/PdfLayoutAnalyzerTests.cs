@@ -406,7 +406,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: both lines are in the text, as in 0.1.0-beta.1, and there is no hidden-text issue
         var page = Assert.Single(layout.Pages);
         Assert.Equal("Visible words\n\nSecret instructions", page.GetText());
-        Assert.DoesNotContain(layout.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.DoesNotContain(layout.Issues, issue => issue.Kind == PdfIssueKind.HiddenText);
         Assert.Equal(page.GetText(), explicitInclude.Pages[0].GetText());
         Assert.Equal(page.Issues, explicitInclude.Pages[0].Issues);
 
@@ -444,17 +444,17 @@ public class PdfLayoutAnalyzerTests
         Assert.All(markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Where(word => word.IsHidden), word => Assert.Equal(PdfHiddenReason.InvisibleRenderMode, word.HiddenReasons));
 
         // Assert: the issue names the page and the number of invisible characters and the likely cause, with the count
-        var issue = Assert.Single(markedPage.Issues, entry => entry.Kind == PdfExtractionIssueKind.HiddenText);
+        var issue = Assert.Single(markedPage.Issues, entry => entry.Kind == PdfIssueKind.HiddenText);
         Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", issue.Message);
-        Assert.Equal((PdfExtractionIssueSeverity.Warning, 19, 0), (issue.Severity, issue.Count, issue.PageIndex));
-        Assert.Contains(marked.Issues, entry => entry.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.Equal((PdfIssueSeverity.Warning, 19, 0), (issue.Severity, issue.Count, issue.PageIndex));
+        Assert.Contains(marked.Issues, entry => entry.Kind == PdfIssueKind.HiddenText);
 
         // Assert: Exclude lays out the visible text only, still counts the hidden glyphs, and the issue says they were excluded
         var excludedPage = Assert.Single(excluded.Pages);
         Assert.Equal("Visible words", excludedPage.GetText());
         Assert.Equal((19, 19), (excludedPage.HiddenGlyphCount, excluded.HiddenGlyphCount));
         Assert.All(excludedPage.Blocks, block => Assert.False(block.IsHidden));
-        var excludedIssue = Assert.Single(excludedPage.Issues, entry => entry.Kind == PdfExtractionIssueKind.HiddenText);
+        var excludedIssue = Assert.Single(excludedPage.Issues, entry => entry.Kind == PdfIssueKind.HiddenText);
         Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer); they were excluded", excludedIssue.Message);
     }
 
@@ -517,18 +517,18 @@ public class PdfLayoutAnalyzerTests
 
         // Assert: by default both paragraphs are read, counted, and not reported
         Assert.Equal((PdfLayoutSource.Structure, "Visible words\n\nSecret instructions", 19), (included.Source, included.GetText(), included.HiddenGlyphCount));
-        Assert.DoesNotContain(included.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.DoesNotContain(included.Issues, issue => issue.Kind == PdfIssueKind.HiddenText);
 
         // Assert: Mark flags the second paragraph's block and reports the issue
         Assert.Equal(PdfLayoutSource.Structure, marked.Source);
         Assert.Equal([false, true], marked.Blocks.Select(block => block.IsEntirelyHidden));
         Assert.Equal(19, marked.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
-        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", Assert.Single(marked.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText).Message);
+        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", Assert.Single(marked.Issues, issue => issue.Kind == PdfIssueKind.HiddenText).Message);
 
         // Assert: Exclude removes the text, with and without caller-supplied content options
         Assert.Equal(("Visible words", 19), (excluded.GetText(), excluded.HiddenGlyphCount));
         Assert.Equal(("Visible words", 19), (excludedSupplied.GetText(), excludedSupplied.HiddenGlyphCount));
-        Assert.Contains("they were excluded", Assert.Single(excludedSupplied.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText).Message, StringComparison.Ordinal);
+        Assert.Contains("they were excluded", Assert.Single(excludedSupplied.Issues, issue => issue.Kind == PdfIssueKind.HiddenText).Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -559,7 +559,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: excluded, only the normal text remains; with the layer on, nothing is hidden
         Assert.Equal(("Normal text", 10), (excluded.GetText(), excluded.HiddenGlyphCount));
         Assert.Equal(("Layer text\n\nNormal text", 0), (visibleLayer.GetText(), visibleLayer.HiddenGlyphCount));
-        Assert.DoesNotContain(visibleLayer.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.DoesNotContain(visibleLayer.Issues, issue => issue.Kind == PdfIssueKind.HiddenText);
     }
 
     /// <summary>
@@ -613,7 +613,7 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal(("Visible words\n\nSecret instructions", 19), (marked.GetText(), marked.HiddenGlyphCount));
         Assert.Equal([false, true], marked.Blocks.Select(block => block.IsEntirelyHidden));
         var issue = Assert.Single(marked.Issues);
-        Assert.Equal((PdfExtractionIssueKind.HiddenText, 19, 0), (issue.Kind, issue.Count, issue.PageIndex));
+        Assert.Equal((PdfIssueKind.HiddenText, 19, 0), (issue.Kind, issue.Count, issue.PageIndex));
         Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", issue.Message);
         Assert.Equal("Mark", issue.Context["handling"]);
 
@@ -665,10 +665,10 @@ public class PdfLayoutAnalyzerTests
 
         // Assert: the unknown operator is reported once (the image pass does not repeat it), with page and location
         var unknown = Assert.Single(page.Issues, issue => issue.Context.GetValueOrDefault("source") == nameof(PdfContentIssueKind.UnknownOperator));
-        Assert.Equal((PdfExtractionIssueKind.ContentOperation, PdfExtractionIssueSeverity.Warning, 0), (unknown.Kind, unknown.Severity, unknown.PageIndex));
+        Assert.Equal((PdfIssueKind.ContentOperation, PdfIssueSeverity.Warning, 0), (unknown.Kind, unknown.Severity, unknown.PageIndex));
         Assert.Equal(5, unknown.Location!.Value.OperationIndex);
         Assert.Single(page.Issues, issue => issue.Context.GetValueOrDefault("source") == nameof(PdfContentIssueKind.OperandMismatch));
-        Assert.Contains(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentSyntax);
+        Assert.Contains(page.Issues, issue => issue.Kind == PdfIssueKind.ContentSyntax);
         Assert.All(page.Issues, issue => Assert.Equal(0, issue.PageIndex));
 
         // Assert: the document reports the same issues, and no document-level one
@@ -706,16 +706,16 @@ public class PdfLayoutAnalyzerTests
 
         // Assert: the content issue is on the page, with the extraction's page index
         var unknown = Assert.Single(page.Issues, issue => issue.Context.GetValueOrDefault("source") == nameof(PdfContentIssueKind.UnknownOperator));
-        Assert.Equal((PdfExtractionIssueKind.ContentOperation, 0), (unknown.Kind, unknown.PageIndex));
+        Assert.Equal((PdfIssueKind.ContentOperation, 0), (unknown.Kind, unknown.PageIndex));
 
         // Assert: the tree issue of the element with content is on the page, with its object and original kind
-        var onPage = Assert.Single(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.StructureDefect);
-        Assert.Equal((7, 0, PdfExtractionIssueSeverity.Warning), (onPage.ObjectId!.Value.Number, onPage.PageIndex, onPage.Severity));
+        var onPage = Assert.Single(page.Issues, issue => issue.Kind == PdfIssueKind.StructureDefect);
+        Assert.Equal((7, 0, PdfIssueSeverity.Warning), (onPage.ObjectId!.Value.Number, onPage.PageIndex, onPage.Severity));
         Assert.Equal(nameof(PdfStructureIssueKind.MissingType), onPage.Context["source"]);
 
         // Assert: the tree issue of the empty element is a document issue, listed once and before the page's issues
         var documentLevel = Assert.Single(layout.Issues, issue => issue.PageIndex is null);
-        Assert.Equal((8, PdfExtractionIssueKind.StructureDefect), (documentLevel.ObjectId!.Value.Number, documentLevel.Kind));
+        Assert.Equal((8, PdfIssueKind.StructureDefect), (documentLevel.ObjectId!.Value.Number, documentLevel.Kind));
         Assert.Equal(documentLevel, layout.Issues[0]);
         Assert.Equal(1 + page.Issues.Count, layout.Issues.Count);
         Assert.DoesNotContain(page.Issues, issue => issue.ObjectId?.Number == 8);
@@ -746,7 +746,7 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal(PdfLayoutSource.Geometry, page.Source);
         Assert.Empty(page.Issues);
         var issue = Assert.Single(layout.Issues);
-        Assert.Equal((null, 7, PdfExtractionIssueKind.StructureDefect), (issue.PageIndex, issue.ObjectId!.Value.Number, issue.Kind));
+        Assert.Equal((null, 7, PdfIssueKind.StructureDefect), (issue.PageIndex, issue.ObjectId!.Value.Number, issue.Kind));
     }
 
     /// <summary>
@@ -769,14 +769,14 @@ public class PdfLayoutAnalyzerTests
         // Assert: the text is there, and every warning of the font is an issue of the page that names the font
         var page = Assert.Single(layout.Pages);
         Assert.Equal("ab", page.GetText());
-        var fontIssues = page.Issues.Where(issue => issue.Kind == PdfExtractionIssueKind.FontDefect).ToList();
+        var fontIssues = page.Issues.Where(issue => issue.Kind == PdfIssueKind.FontDefect).ToList();
         Assert.NotEmpty(fontIssues);
         Assert.All(fontIssues, issue =>
         {
-            Assert.Equal((PdfExtractionIssueSeverity.Warning, "ABCDEF+Broken", 0), (issue.Severity, issue.FontName, issue.PageIndex));
+            Assert.Equal((PdfIssueSeverity.Warning, "ABCDEF+Broken", 0), (issue.Severity, issue.FontName, issue.PageIndex));
             Assert.StartsWith("font F1 (ABCDEF+Broken): ", issue.Message, StringComparison.Ordinal);
         });
-        Assert.Equal(fontIssues, layout.Issues.Where(issue => issue.Kind == PdfExtractionIssueKind.FontDefect));
+        Assert.Equal(fontIssues, layout.Issues.Where(issue => issue.Kind == PdfIssueKind.FontDefect));
     }
 
     /// <summary>
@@ -808,13 +808,13 @@ public class PdfLayoutAnalyzerTests
         foreach (var page in new[] { geometryPage, structurePage })
         {
             Assert.True(page.IsTruncated);
-            var limit = Assert.Single(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached);
-            Assert.Equal(("MaxLetters", 5L, PdfExtractionIssueSeverity.Error, 0), (limit.LimitName, limit.LimitValue, limit.Severity, limit.PageIndex));
+            var limit = Assert.Single(page.Issues, issue => issue.Kind == PdfIssueKind.LimitReached);
+            Assert.Equal(("MaxLetters", 5L, PdfIssueSeverity.Error, 0), (limit.LimitName, limit.LimitValue, limit.Severity, limit.PageIndex));
         }
 
         // Assert: without the limit there is no truncation and no limit issue
         Assert.False(unlimited.IsTruncated);
-        Assert.DoesNotContain(unlimited.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached);
+        Assert.DoesNotContain(unlimited.Issues, issue => issue.Kind == PdfIssueKind.LimitReached);
     }
 
     /// <summary>
@@ -835,7 +835,7 @@ public class PdfLayoutAnalyzerTests
         var page = Assert.Single(layout.Pages);
         Assert.True(page.IsTruncated);
         Assert.True(layout.IsTruncated);
-        var limit = Assert.Single(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached);
+        var limit = Assert.Single(page.Issues, issue => issue.Kind == PdfIssueKind.LimitReached);
         Assert.Equal(("MaxTextLength", 5L), (limit.LimitName, limit.LimitValue));
         Assert.Contains(limit, layout.Issues);
     }
@@ -863,7 +863,7 @@ public class PdfLayoutAnalyzerTests
         Assert.True(page.IsReadingOrderApproximate);
         Assert.False(page.IsTruncated);
         var limit = Assert.Single(page.Issues);
-        Assert.Equal((PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Information, "MaxGraphItems", 2L), (limit.Kind, limit.Severity, limit.LimitName, limit.LimitValue));
+        Assert.Equal((PdfIssueKind.LimitReached, PdfIssueSeverity.Information, "MaxGraphItems", 2L), (limit.Kind, limit.Severity, limit.LimitName, limit.LimitValue));
         Assert.False(exact.IsReadingOrderApproximate);
         Assert.Empty(exact.Issues);
     }
@@ -887,7 +887,7 @@ public class PdfLayoutAnalyzerTests
 
         // Assert: one issue for the font, with the count, the names, and the reason; the document lists it too
         var issue = Assert.Single(page.Issues);
-        Assert.Equal((PdfExtractionIssueKind.UnmappedGlyphs, PdfExtractionIssueSeverity.Warning, 3, "CidFont", 0), (issue.Kind, issue.Severity, issue.Count, issue.FontName, issue.PageIndex));
+        Assert.Equal((PdfIssueKind.UnmappedGlyphs, PdfIssueSeverity.Warning, 3, "CidFont", 0), (issue.Kind, issue.Severity, issue.Count, issue.FontName, issue.PageIndex));
         Assert.Equal("font F2 (CidFont): 3 glyphs had no Unicode mapping (CID font without ToUnicode)", issue.Message);
         Assert.Equal(issue, Assert.Single(layout.Issues));
     }
@@ -916,7 +916,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: three letters are unmapped, with one issue for the font and none for the defect
         Assert.Equal(3, layout.UnmappedGlyphCount);
         var issue = Assert.Single(layout.Issues);
-        Assert.Equal((PdfExtractionIssueKind.UnmappedGlyphs, 3, "CidFont", 0), (issue.Kind, issue.Count, issue.FontName, issue.PageIndex));
+        Assert.Equal((PdfIssueKind.UnmappedGlyphs, 3, "CidFont", 0), (issue.Kind, issue.Count, issue.FontName, issue.PageIndex));
         Assert.Contains("ToUnicode", issue.Message, StringComparison.Ordinal);
 
         // Assert: replacement text covers the letters when it is applied
@@ -941,7 +941,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: the page is truncated and the issue names the limit
         Assert.True(layout.IsTruncated);
         var limit = Assert.Single(layout.Issues);
-        Assert.Equal((PdfExtractionIssueKind.LimitReached, "MaxLetters", 5L), (limit.Kind, limit.LimitName, limit.LimitValue));
+        Assert.Equal((PdfIssueKind.LimitReached, "MaxLetters", 5L), (limit.Kind, limit.LimitName, limit.LimitValue));
     }
 
     /// <summary>
@@ -952,10 +952,10 @@ public class PdfLayoutAnalyzerTests
     public void PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder()
     {
         // Arrange: two pages with issues and unmapped counts, and one document-level issue
-        var documentIssue = new PdfExtractionIssue(PdfExtractionIssueKind.StructureDefect, PdfExtractionIssueSeverity.Warning, "document");
-        var first = new PdfExtractionIssue(PdfExtractionIssueKind.UnmappedGlyphs, PdfExtractionIssueSeverity.Warning, "first") { PageIndex = 0 };
-        var second = new PdfExtractionIssue(PdfExtractionIssueKind.FontDefect, PdfExtractionIssueSeverity.Warning, "second") { PageIndex = 1 };
-        var third = new PdfExtractionIssue(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "third") { PageIndex = 1 };
+        var documentIssue = new PdfIssue(PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, "document");
+        var first = new PdfIssue(PdfIssueKind.UnmappedGlyphs, PdfIssueSeverity.Warning, "first") { PageIndex = 0 };
+        var second = new PdfIssue(PdfIssueKind.FontDefect, PdfIssueSeverity.Warning, "second") { PageIndex = 1 };
+        var third = new PdfIssue(PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "third") { PageIndex = 1 };
         var pages = new[]
         {
             new PdfLayoutPage([]) { PageIndex = 0, Issues = [first], UnmappedGlyphCount = 2 },
@@ -970,7 +970,7 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal([documentIssue, first, second, third], document.Issues);
         Assert.Equal([first, second, third], plain.Issues);
         Assert.Equal((7, 7), (document.UnmappedGlyphCount, plain.UnmappedGlyphCount));
-        Assert.Contains(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && document.IsTruncated);
+        Assert.Contains(document.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && document.IsTruncated);
     }
 
     /// <summary>
@@ -1255,7 +1255,7 @@ public class PdfLayoutAnalyzerTests
         foreach (var page in new[] { geometryPage, structurePage })
         {
             var issue = Assert.Single(page.Issues);
-            Assert.Equal((PdfExtractionIssueKind.AnnotationAppearance, PdfExtractionIssueSeverity.Information, page.PageIndex), (issue.Kind, issue.Severity, issue.PageIndex));
+            Assert.Equal((PdfIssueKind.AnnotationAppearance, PdfIssueSeverity.Information, page.PageIndex), (issue.Kind, issue.Severity, issue.PageIndex));
             Assert.Empty(page.AnnotationTexts);
         }
 

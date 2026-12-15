@@ -917,7 +917,7 @@ next object has a stream of its own, so the stream does not swallow the next obj
 ### Document Issues and Damaged Files
 
 Reading tolerates damage where the intent is clear, so a document that opens and reads is not necessarily intact.
-`PdfDocument.Issues` lists what was tolerated as `PdfExtractionIssue` values, the same type that text and image
+`PdfDocument.Issues` lists what was tolerated as `PdfIssue` values, the same type that text and image
 extraction use, so that a clean document can be told from one that lost pages, content, or objects:
 
 ```csharp
@@ -928,7 +928,7 @@ foreach (var issue in document.Issues)
 }
 ```
 
-The kinds, all in `PdfExtractionIssueKind` (which is not exhaustive: handle kinds you do not know):
+The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do not know):
 
 - `PageTreeCycle`: a page tree node is reached a second time (a cycle, or a node listed twice) and is skipped. Typed
   members: `ObjectId`; context `parent`.
@@ -1138,7 +1138,7 @@ if (text.UnmappedGlyphCount > 0)
 // [Warning] UnmappedGlyphs: font F2 (CidFont): 3 glyphs had no Unicode mapping (CID font without ToUnicode)
 ```
 
-A `PdfExtractionIssue` has a `Kind`, a `Severity`, and an English `Message` that is meant for people. Read the other
+A `PdfIssue` has a `Kind`, a `Severity`, and an English `Message` that is meant for people. Read the other
 members instead of parsing the message: `PageIndex` (zero-based; null for an issue of the document), `Location` (the
 scope and operation index in the content, as for `PdfLetter.Location`), `FontResourceName` and `FontName` (for font
 issues), `ObjectId` (the indirect object concerned), `LimitName` and `LimitValue` (which limit, and its configured
@@ -1147,7 +1147,7 @@ value), `Count`, and `Context` (a dictionary of further facts; the `source` entr
 severities are **not exhaustive**: later versions add members, so handle values you do not know (for example in a
 `default` branch) and never assume the list is complete.
 
-| `PdfExtractionIssueKind` | Meaning |
+| `PdfIssueKind` | Meaning |
 | --- | --- |
 | `ContentSyntax` | A lexical defect the parser recovered from (stray delimiters, unterminated strings) |
 | `ContentOperation` | An operation the interpreter could not apply (unknown operator, operands that do not fit) |
@@ -1167,13 +1167,13 @@ severities are **not exhaustive**: later versions add members, so handle values 
 | `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
-`PdfExtractionIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong
+`PdfIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong
 or missing), or `Error` (content is known to be lost or the result is incomplete, such as an unreadable stream or a
 limit). Whenever `IsTruncated` is true, at least one `LimitReached` issue explains it, naming the limit
 (`MaxTextLength`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, and so on):
 
 ```csharp
-var cut = text.Issues.FirstOrDefault(issue => issue.Kind == PdfExtractionIssueKind.LimitReached);
+var cut = text.Issues.FirstOrDefault(issue => issue.Kind == PdfIssueKind.LimitReached);
 if (text.IsTruncated && cut is not null)
 {
     Console.WriteLine($"Truncated by {cut.LimitName} = {cut.LimitValue}; raise the limit to read the rest.");
@@ -1489,7 +1489,7 @@ var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenT
 if (text.HiddenGlyphCount > 0)
 {
     // For example: "page 3 contains 412 invisible characters (likely an OCR text layer); they were excluded"
-    var issue = text.Issues.First(issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+    var issue = text.Issues.First(issue => issue.Kind == PdfIssueKind.HiddenText);
     Console.WriteLine(issue.Message);
     foreach (var (reason, count) in text.HiddenGlyphReasonCounts)
     {
@@ -3639,7 +3639,7 @@ same result.
 ### Diagnostics
 
 Each `PdfLayoutPage` and the `PdfLayoutDocument` report what the analysis found wrong, tolerated, or left out, with the
-same `PdfExtractionIssue` type as the extraction (see *Diagnostics and Unmapped Text* under *Extracting Text*):
+same `PdfIssue` type as the extraction (see *Diagnostics and Unmapped Text* under *Extracting Text*):
 
 ```csharp
 var layout = PdfLayoutAnalyzer.Analyze(document);
@@ -5634,7 +5634,7 @@ on 64-bit platforms), even ordinary nesting is refused, so read documents on thr
 ### Error Codes
 
 Messages are English text for people and change between versions. To act on a failure in a program, use its code: every
-`PdfException` has a `Code`, and every `PdfContentIssue` and `PdfExtractionIssue` has a `Code`, always one of the
+`PdfException` has a `Code`, and every `PdfContentIssue` and `PdfIssue` has a `Code`, always one of the
 constants of `PdfErrorCodes` (for example `PdfErrorCodes.EncryptionPasswordRequired`, the text
 `"encryption.password-required"`). The kinds of issues stay as they are; the code adds the finer reason.
 
@@ -5677,8 +5677,8 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `format.stream-invalid` | `PdfFormatException` | The data or dictionary of a stream is malformed for its filter. |
 | `format.image-invalid` | `PdfFormatException` | JPEG or PNG data is malformed. |
 | `format.page-tree-invalid` | `PdfFormatException` | The page tree is malformed in a way that stops the operation. |
-| `format.conflicting-trailers` | `PdfExtractionIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
-| `format.replaced-object` | `PdfExtractionIssue` | A repaired file defines an object more than once. |
+| `format.conflicting-trailers` | `PdfIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
+| `format.replaced-object` | `PdfIssue` | A repaired file defines an object more than once. |
 | `limit.exceeded` | exceptions and issues | A limit on size or count was exceeded; issues name it in `LimitName`. |
 | `limit.nesting-depth` | exceptions and issues | Nesting deeper than the limit or the stack allows. |
 | `limit.issues-exceeded` | issues | More issues than the limit allows; later ones are not reported. |
@@ -5698,45 +5698,45 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
-| `font.invalid` | `PdfContentIssue`, `PdfExtractionIssue` | A font of the content cannot be used, or only in part. |
-| `font.defect` | `PdfContentIssue`, `PdfExtractionIssue` | One of the `Warnings` of a decoded font. |
+| `font.invalid` | `PdfContentIssue`, `PdfIssue` | A font of the content cannot be used, or only in part. |
+| `font.defect` | `PdfContentIssue`, `PdfIssue` | One of the `Warnings` of a decoded font. |
 | `font.license-restricted` | `PdfFontLicenseException` | The font's license does not permit embedding it. |
 | `font.license-bitmap-only` | `PdfFontLicenseException` | The font's license permits only bitmap embedding. |
 | `signing.failed` | `PdfSigningException` | A signature or document timestamp could not be created. |
-| `resource.missing` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is not defined. |
-| `resource.invalid` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource has the wrong type for its use. |
-| `resource.unreadable` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is defined but cannot be read. |
-| `content.syntax-error` | `PdfContentIssue`, `PdfExtractionIssue` | Bytes that do not form a token or operand. |
-| `content.unexpected-token` | `PdfContentIssue`, `PdfExtractionIssue` | A valid token out of place. |
-| `content.operands-without-operator` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that no operator follows. |
-| `content.too-many-operands` | `PdfContentIssue`, `PdfExtractionIssue` | More operands than the parser keeps. |
-| `content.operator-too-long` | `PdfContentIssue`, `PdfExtractionIssue` | An operator longer than the parser allows. |
-| `content.inline-image-end-not-found` | `PdfContentIssue`, `PdfExtractionIssue` | An inline image without an end. |
-| `content.unknown-operator` | `PdfContentIssue`, `PdfExtractionIssue` | An operator ISO 32000-2 does not define. |
-| `content.operand-mismatch` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that do not match the signature. |
-| `content.operator-out-of-context` | `PdfContentIssue`, `PdfExtractionIssue` | An operator where it is not allowed. |
-| `content.color-operator-space` | `PdfContentIssue`, `PdfExtractionIssue` | `sc`/`SC` in a space defined for `scn`. |
-| `content.no-current-point` | `PdfContentIssue`, `PdfExtractionIssue` | A path segment without a current point. |
-| `content.unbalanced-restore` | `PdfContentIssue`, `PdfExtractionIssue` | A `Q` without a `q`. |
-| `content.unbalanced-marked-content` | `PdfContentIssue`, `PdfExtractionIssue` | Marked content not balanced. |
-| `content.recursive-form` | `PdfContentIssue`, `PdfExtractionIssue` | A form or Type 3 glyph that draws itself. |
-| `content.unreadable` | `PdfContentIssue`, `PdfExtractionIssue` | A content stream that cannot be loaded or decoded. |
-| `text.no-font` | `PdfContentIssue`, `PdfExtractionIssue` | Text shown before a font is selected. |
-| `text.unmapped-glyphs` | `PdfExtractionIssue` | Glyphs without Unicode text. |
-| `text.hidden` | `PdfExtractionIssue` | Hidden text on a page. |
-| `text.private-use` | `PdfExtractionIssue` | Glyphs that map to private use characters. |
-| `issue.other` | `PdfExtractionIssue` | A problem no other code describes, and kinds this version does not know. |
-| `page.invalid-contents` | `PdfExtractionIssue` | A page `/Contents` entry that is not a readable stream. |
-| `page.access-failure` | `PdfExtractionIssue` | The pages cannot be accessed as they should be. |
-| `page-tree.cycle` | `PdfExtractionIssue` | A page tree node reached a second time. |
-| `page-tree.skipped-node` | `PdfExtractionIssue` | Page tree kids that are not readable dictionaries. |
-| `structure.defect` | `PdfExtractionIssue` | A defect of the logical structure tree. |
-| `optional-content.defect` | `PdfExtractionIssue` | A defect of the optional content. |
-| `form.defect` | `PdfExtractionIssue` | A defect of the interactive form. |
-| `annotation.appearance` | `PdfExtractionIssue` | A summary or defect of annotation appearance extraction. |
-| `embedded-file.defect` | `PdfExtractionIssue` | A defect of the embedded files. |
-| `metadata.defect` | `PdfExtractionIssue` | A defect of document-level metadata. |
-| `image.defect` | `PdfExtractionIssue` | A defect of an image's description. |
+| `resource.missing` | `PdfContentIssue`, `PdfIssue` | A named resource is not defined. |
+| `resource.invalid` | `PdfContentIssue`, `PdfIssue` | A named resource has the wrong type for its use. |
+| `resource.unreadable` | `PdfContentIssue`, `PdfIssue` | A named resource is defined but cannot be read. |
+| `content.syntax-error` | `PdfContentIssue`, `PdfIssue` | Bytes that do not form a token or operand. |
+| `content.unexpected-token` | `PdfContentIssue`, `PdfIssue` | A valid token out of place. |
+| `content.operands-without-operator` | `PdfContentIssue`, `PdfIssue` | Operands that no operator follows. |
+| `content.too-many-operands` | `PdfContentIssue`, `PdfIssue` | More operands than the parser keeps. |
+| `content.operator-too-long` | `PdfContentIssue`, `PdfIssue` | An operator longer than the parser allows. |
+| `content.inline-image-end-not-found` | `PdfContentIssue`, `PdfIssue` | An inline image without an end. |
+| `content.unknown-operator` | `PdfContentIssue`, `PdfIssue` | An operator ISO 32000-2 does not define. |
+| `content.operand-mismatch` | `PdfContentIssue`, `PdfIssue` | Operands that do not match the signature. |
+| `content.operator-out-of-context` | `PdfContentIssue`, `PdfIssue` | An operator where it is not allowed. |
+| `content.color-operator-space` | `PdfContentIssue`, `PdfIssue` | `sc`/`SC` in a space defined for `scn`. |
+| `content.no-current-point` | `PdfContentIssue`, `PdfIssue` | A path segment without a current point. |
+| `content.unbalanced-restore` | `PdfContentIssue`, `PdfIssue` | A `Q` without a `q`. |
+| `content.unbalanced-marked-content` | `PdfContentIssue`, `PdfIssue` | Marked content not balanced. |
+| `content.recursive-form` | `PdfContentIssue`, `PdfIssue` | A form or Type 3 glyph that draws itself. |
+| `content.unreadable` | `PdfContentIssue`, `PdfIssue` | A content stream that cannot be loaded or decoded. |
+| `text.no-font` | `PdfContentIssue`, `PdfIssue` | Text shown before a font is selected. |
+| `text.unmapped-glyphs` | `PdfIssue` | Glyphs without Unicode text. |
+| `text.hidden` | `PdfIssue` | Hidden text on a page. |
+| `text.private-use` | `PdfIssue` | Glyphs that map to private use characters. |
+| `issue.other` | `PdfIssue` | A problem no other code describes, and kinds this version does not know. |
+| `page.invalid-contents` | `PdfIssue` | A page `/Contents` entry that is not a readable stream. |
+| `page.access-failure` | `PdfIssue` | The pages cannot be accessed as they should be. |
+| `page-tree.cycle` | `PdfIssue` | A page tree node reached a second time. |
+| `page-tree.skipped-node` | `PdfIssue` | Page tree kids that are not readable dictionaries. |
+| `structure.defect` | `PdfIssue` | A defect of the logical structure tree. |
+| `optional-content.defect` | `PdfIssue` | A defect of the optional content. |
+| `form.defect` | `PdfIssue` | A defect of the interactive form. |
+| `annotation.appearance` | `PdfIssue` | A summary or defect of annotation appearance extraction. |
+| `embedded-file.defect` | `PdfIssue` | A defect of the embedded files. |
+| `metadata.defect` | `PdfIssue` | A defect of document-level metadata. |
+| `image.defect` | `PdfIssue` | A defect of an image's description. |
 
 ## Disposal and Thread Safety
 
@@ -5810,7 +5810,7 @@ new.
 - `PdfObject Resolve(PdfObject? value)` and `T? Resolve<T>(PdfObject? value)`: follow references to a direct object.
 - `PdfReference AddObject(PdfObject value)`: adds a new indirect object and returns a reference to it.
 - `void SetObject(PdfObjectId id, PdfObject value)`: defines or replaces an indirect object.
-- `IReadOnlyList<PdfExtractionIssue> Issues` and `IReadOnlyList<PdfExtractionIssue> ValidatePages()`: the damage the
+- `IReadOnlyList<PdfIssue> Issues` and `IReadOnlyList<PdfIssue> ValidatePages()`: the damage the
   document tolerated, and the same list after checking every page's `/Contents` (see *Document Issues and Damaged
   Files*); `static PdfDocument Open(path | data | memory | stream, string? password, PdfOpenOptions options)` opens
   with `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`) and
@@ -5862,7 +5862,7 @@ new.
 - `PdfDictionary Resources`: the effective resource dictionary; once a content builder registers a resource, the
   page's own direct dictionary (an inherited or shared indirect one is copied first, so other pages are unchanged).
 - `IReadOnlyList<PdfStream> GetContentStreams()`: the content streams in order.
-- `IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfExtractionIssue> issues)`: the same, with an
+- `IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfIssue> issues)`: the same, with an
   `InvalidPageContents` issue for each `/Contents` entry that is skipped (dangling, not a stream, or not loadable).
 - `byte[] GetContentData()` and `byte[] GetContentData(long maxBytes)`: the decoded content streams, joined; the limit
   on the joined size is 64 MiB unless given (`PdfFormatException` beyond it).
@@ -6285,13 +6285,13 @@ normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivat
 
 `public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
 `bool IsTruncated`, true when a limit cut the text short (a `LimitReached` issue explains it),
-`IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int PrivateUseCount`, `int HiddenGlyphCount`,
+`IReadOnlyList<PdfIssue> Issues`, `int UnmappedGlyphCount`, `int PrivateUseCount`, `int HiddenGlyphCount`,
 `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
 `PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`;
 `PdfLetter` and `PdfPageImage` also have `double VisibleFraction`.
-`PdfExtractionIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
+`PdfIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
 `AnnotationAppearance`.
 
 `public sealed class PdfAnnotationText`: `Annotation`, `AnnotationIndex`, `FieldName`, `Field`, `Text`, `Source`
@@ -6309,14 +6309,14 @@ PdfOverlapRule rule = Center)` for a quadrilateral, a rectangle, and a list; `Pd
 PdfMatrix inverse)`. `PdfTextMarkupAnnotation` has `GetMarkedLetters(PdfPageText, rule)` and `GetMarkedText`, and
 `PdfLinkAnnotation` has `GetLinkLetters(PdfPageText, rule)` and `GetLinkText`.
 
-`public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string
+`public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, string
 Message)`: a problem found while extracting, with `string Code` (the stable code of the reason; for an issue made from a
 content issue, that issue's code; see *Error Codes*) and optional `int? PageIndex`, `PdfContentLocation? Location`,
 `PdfName? FontResourceName`, `string? FontName`, `PdfObjectId? ObjectId`, `string? LimitName`, `long? LimitValue`,
 `int? Count`, and `IReadOnlyDictionary<string, string> Context` (empty by default). `public enum
-PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOperation`, `MissingResource`, `FontDefect`,
+PdfIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOperation`, `MissingResource`, `FontDefect`,
 `UnreadableStream`, `RecursiveContent`, `LimitReached`, `IssueLimitReached`, `UnmappedGlyphs`, and `StructureDefect`.
-`public enum PdfExtractionIssueSeverity` (not exhaustive): `Information`, `Warning`, and `Error`.
+`public enum PdfIssueSeverity` (not exhaustive): `Information`, `Warning`, and `Error`.
 
 `public sealed record PdfLetter`: one glyph; `Text` (`null` when the font gives none), `bool HasUnicode`, `Code`, `Cid`,
 `GlyphId`, `GlyphName`, `Font`, `FontName`,
@@ -6332,7 +6332,7 @@ PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOper
 - `static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null)`, with the
   overload `Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)`.
 - `PdfImageExtractor(PdfPage page, PdfImageExtractionOptions? options = null)`,
-  `IReadOnlyList<PdfPageImage> GetResult()`, and `IReadOnlyList<PdfExtractionIssue> Issues`: the defects and limits of
+  `IReadOnlyList<PdfPageImage> GetResult()`, and `IReadOnlyList<PdfIssue> Issues`: the defects and limits of
   a run with your own interpreter.
 
 `public sealed record PdfImageExtractionOptions`: `static Default` and `bool IncludeUndrawnImages` (`false`).
@@ -6524,7 +6524,7 @@ Amendment)` with a `ToString` such as `PDF/A-2b`.
   and `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfPageText text,
   IReadOnlyList<PdfPageImage> images, IReadOnlyList<PdfAnnotation> annotations)`.
 - `Tree`, `Page`, `Text`, `Images`, `Annotations`, `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`,
-  `UnreferencedAnnotations`, `EmptyReferences`, `Coverage`, and `IReadOnlyList<PdfExtractionIssue> Issues` (the
+  `UnreferencedAnnotations`, `EmptyReferences`, `Coverage`, and `IReadOnlyList<PdfIssue> Issues` (the
   extraction issues of the page, not the tree's).
 - `GetLetters` and `GetImages` of a `PdfMarkedContentReference`, a `PdfObjectReference`, or a `PdfStructureElement`;
   `GetAnnotation(PdfObjectReference)`; `GetAnnotations(PdfStructureElement)`; `string GetText(PdfStructureElement
@@ -6668,14 +6668,14 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 ### PdfLayoutDocument and PdfLayoutPage
 
 `public sealed class PdfLayoutDocument`: `Pages`, `IsTagged`, `UsedStructure`, `double BodyFontSize`, `IsTruncated`,
-`IReadOnlyList<PdfExtractionIssue> Issues` (document-level issues first, then the pages'), `int UnmappedGlyphCount`,
+`IReadOnlyList<PdfIssue> Issues` (document-level issues first, then the pages'), `int UnmappedGlyphCount`,
 `int PrivateUseCount`,
 `int HiddenGlyphCount`, and `string GetText(PdfBlockTextOptions? options = null)`.
 
 `public sealed class PdfLayoutPage`: `PageIndex`, `Source`, `double Width` and `Height` (display size), `Items`,
 `Blocks`, `Figures`, `Decorations`, `IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts` (empty unless annotation
 text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
-`IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`,
+`IsReadingOrderApproximate`, `IReadOnlyList<PdfIssue> Issues`, `int UnmappedGlyphCount`,
 `int PrivateUseCount`, `PdfLayoutContentKind ContentKind`, `bool IsLikelyScanned`, `int HiddenGlyphCount`,
 `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
 `IReadOnlyList<PdfLayoutRegion> Regions` (tagged tables and lists, and geometric ones when asked for; outermost only),

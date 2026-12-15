@@ -500,7 +500,7 @@ without a finer code has the general code of its kind; the extraction issue mapp
 `PdfContentInterpreter_Run_IssueCodes_StableCodesWithResourceDetails`.
 
 **PdfContentInterpreter_IssueKinds_EveryKindHasCatalogCode**: the default code of every `PdfContentIssueKind` and every
-`PdfExtractionIssueKind` is a constant of `PdfErrorCodes`; no content kind has `issue.other`, only `Other` among the
+`PdfIssueKind` is a constant of `PdfErrorCodes`; no content kind has `issue.other`, only `Other` among the
 extraction kinds has it, and a kind number this version does not know has it. This scenario is tested by
 `PdfContentInterpreter_IssueKinds_EveryKindHasCatalogCode`.
 

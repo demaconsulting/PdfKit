@@ -107,7 +107,7 @@ filters (`format.stream-invalid`, `filter.unsupported`, `limit.exceeded`), the i
 `image.unsupported`), the font readers (`font.program-invalid`, `font.unsupported`, the license codes), the security
 handler (all `encryption.*` codes), the page tree and editor, the writers, and the limit checks. A wrapper that repeats
 a failure (`ObjectStore.Repeat`, the font stream cache) keeps the code of the original. `PdfContentIssue.Code` and
-`PdfExtractionIssue.Code` are derived from the kind unless a code is set (a private `GetDefaultCode` of each type maps
+`PdfIssue.Code` are derived from the kind unless a code is set (a private `GetDefaultCode` of each type maps
 every kind, and a kind this version does not know to `issue.other`); an extraction issue made from a content issue
 copies its code.
 

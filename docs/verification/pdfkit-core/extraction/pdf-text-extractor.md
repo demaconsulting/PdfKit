@@ -37,7 +37,7 @@ N/A - standard test environment; all inputs are created in memory.
   marked content is found without walking the open sequences.
 - The extractor works with an interpreter of the caller's and refuses invalid arguments.
 - Damaged content never fails the extraction: the readable text is still extracted and each defect is a typed
-  `PdfExtractionIssue` in `PdfPageText.Issues` with its kind, severity, message, page index, and, where known, the
+  `PdfIssue` in `PdfPageText.Issues` with its kind, severity, message, page index, and, where known, the
   operation location, the font names, and the original issue kind as context.
 - Every truncation is explained by at least one limit issue that names the limit and its configured value: the text
   length limit and the interpreter limits alike. Text that is complete has no issue.
@@ -263,11 +263,11 @@ page; running the same interpreter again without cancellation shows all the oper
 end-of-content event. This scenario is tested by
 `PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled`.
 
-**PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible**: an issue made from kind, severity, and message
+**PdfIssue_Construct_OptionalContextDefaultsAndExtensible**: an issue made from kind, severity, and message
 has no page index, location, resource name, object identifier, limit name, or count and an empty context; a copy with a
 page index, count, and context entry carries them next to the typed members and leaves the original unchanged; the
 enumeration values are explicit (`Other` is 0, `LimitReached` is 7, `StructureDefect` is 10, and the severities are 0,
-1, and 2). This scenario is tested by `PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible`.
+1, and 2). This scenario is tested by `PdfIssue_Construct_OptionalContextDefaultsAndExtensible`.
 
 **PdfTextExtractor_Constructor_NegativeIssueLimit_Throws** (error path): a negative issue limit is refused by the
 constructor (`ArgumentOutOfRangeException`). This scenario is tested by

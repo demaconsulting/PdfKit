@@ -460,7 +460,7 @@ public class PdfContentInterpreterTests
         Assert.Equal(PdfErrorCodes.ContentSyntaxError, new PdfContentIssue(PdfContentIssueKind.SyntaxError, "m", 0, 0).Code);
         Assert.Equal(PdfErrorCodes.LimitNestingDepth, new PdfContentIssue(PdfContentIssueKind.StateDepthExceeded, "m", 0, 0).Code);
         var mapped = ExtractionIssueMapper.FromContent(device.Issues[2], 3)!;
-        Assert.Equal((PdfExtractionIssueKind.MissingResource, PdfErrorCodes.ResourceMissing), (mapped.Kind, mapped.Code));
+        Assert.Equal((PdfIssueKind.MissingResource, PdfErrorCodes.ResourceMissing), (mapped.Kind, mapped.Code));
         Assert.Equal(("XObject", "Nope"), (mapped.Context["resourceCategory"], mapped.Context["resourceName"]));
     }
 
@@ -476,9 +476,9 @@ public class PdfContentInterpreterTests
 
         // Act: the code of each content kind and each extraction kind, and of a kind that does not exist
         var contentCodes = Enum.GetValues<PdfContentIssueKind>().Select(kind => new PdfContentIssue(kind, "m", 0, 0).Code).ToArray();
-        var extractionCodes = Enum.GetValues<PdfExtractionIssueKind>()
-            .Select(kind => new PdfExtractionIssue(kind, PdfExtractionIssueSeverity.Warning, "m").Code).ToArray();
-        var unknown = new PdfExtractionIssue((PdfExtractionIssueKind)9999, PdfExtractionIssueSeverity.Warning, "m").Code;
+        var extractionCodes = Enum.GetValues<PdfIssueKind>()
+            .Select(kind => new PdfIssue(kind, PdfIssueSeverity.Warning, "m").Code).ToArray();
+        var unknown = new PdfIssue((PdfIssueKind)9999, PdfIssueSeverity.Warning, "m").Code;
 
         // Assert: all codes are catalog codes, the kinds that group several defects keep their codes distinct from other
         // problems, and the unknown kind is other
@@ -1839,7 +1839,7 @@ public class PdfContentInterpreterTests
         Assert.Contains("missing object", device.Issues[0].Message, StringComparison.Ordinal);
         Assert.Contains("not a stream", device.Issues[1].Message, StringComparison.Ordinal);
         var mapped = ExtractionIssueMapper.FromContent(device.Issues[0], 0);
-        Assert.Equal(PdfExtractionIssueKind.UnreadableStream, mapped!.Kind);
+        Assert.Equal(PdfIssueKind.UnreadableStream, mapped!.Kind);
         Assert.Equal(0, mapped.PageIndex);
     }
 

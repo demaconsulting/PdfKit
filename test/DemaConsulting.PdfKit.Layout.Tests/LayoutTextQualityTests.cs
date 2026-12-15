@@ -30,14 +30,14 @@ public class LayoutTextQualityTests
         // Assert: three private use letters, one issue for the font, and the characters stay in the text
         var page = Assert.Single(layout.Pages);
         Assert.Equal((3, 3), (page.PrivateUseCount, layout.PrivateUseCount));
-        var issue = Assert.Single(page.Issues, candidate => candidate.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
-        Assert.Equal((3, PdfExtractionIssueSeverity.Information), (issue.Count, issue.Severity));
+        var issue = Assert.Single(page.Issues, candidate => candidate.Kind == PdfIssueKind.PrivateUseCharacters);
+        Assert.Equal((3, PdfIssueSeverity.Information), (issue.Count, issue.Severity));
         Assert.Contains("\uF0B7", page.GetText(), StringComparison.Ordinal);
         Assert.Equal(0, page.UnmappedGlyphCount);
 
         // Assert: the clean page reports nothing
         Assert.Equal((0, 0), (clean.Pages[0].PrivateUseCount, clean.PrivateUseCount));
-        Assert.DoesNotContain(clean.Pages[0].Issues, candidate => candidate.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
+        Assert.DoesNotContain(clean.Pages[0].Issues, candidate => candidate.Kind == PdfIssueKind.PrivateUseCharacters);
     }
 
     /// <summary>
@@ -64,8 +64,8 @@ public class LayoutTextQualityTests
         // Assert: the covered letter counts only when the replacement is not applied, and each count has one issue
         Assert.Equal(2, applied.PrivateUseCount);
         Assert.Equal(3, notApplied.PrivateUseCount);
-        Assert.Equal(2, Assert.Single(applied.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters).Count);
-        Assert.Equal(3, Assert.Single(notApplied.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters).Count);
+        Assert.Equal(2, Assert.Single(applied.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters).Count);
+        Assert.Equal(3, Assert.Single(notApplied.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters).Count);
     }
 
     /// <summary>

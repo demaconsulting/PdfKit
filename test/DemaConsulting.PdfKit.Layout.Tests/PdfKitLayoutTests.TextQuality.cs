@@ -29,6 +29,6 @@ public partial class PdfKitLayoutTests
 
         // Assert: the bullet is counted for the page and the document and reported once for its font
         Assert.Equal((1, 1), (layout.Pages[0].PrivateUseCount, layout.PrivateUseCount));
-        Assert.Single(layout.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
+        Assert.Single(layout.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters);
     }
 }

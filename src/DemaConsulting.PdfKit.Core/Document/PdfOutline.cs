@@ -20,9 +20,9 @@ namespace DemaConsulting.PdfKit;
 ///         The <c>/First</c> and <c>/Next</c> links are followed once per item (an item reached again, which is a
 ///         cycle or a shared item, ends the list it was met in), a link that does not lead to a dictionary ends the list,
 ///         at most 100,000 items are kept, nesting is followed at most 64 levels, and a title is cut at 4,096 characters.
-///         Each defect is reported in <see cref="Issues"/> (kind <see cref="PdfExtractionIssueKind.MetadataDefect"/>); a
-///         limit is reported there as <see cref="PdfExtractionIssueKind.LimitReached"/> with
-///         <see cref="PdfExtractionIssue.LimitName"/> <c>OutlineItems</c> or <c>OutlineDepth</c>, and
+///         Each defect is reported in <see cref="Issues"/> (kind <see cref="PdfIssueKind.MetadataDefect"/>); a
+///         limit is reported there as <see cref="PdfIssueKind.LimitReached"/> with
+///         <see cref="PdfIssue.LimitName"/> <c>OutlineItems</c> or <c>OutlineDepth</c>, and
 ///         <see cref="IsTruncated"/> is set.
 ///     </para>
 ///     <para>
@@ -89,22 +89,22 @@ public sealed partial class PdfOutline : IReadOnlyList<PdfOutlineItem>
 
     /// <summary>
     ///     Gets whether a limit cut the reading short, so that the outline is incomplete. Whenever it is set,
-    ///     <see cref="Issues"/> has an issue of kind <see cref="PdfExtractionIssueKind.LimitReached"/> that says which
+    ///     <see cref="Issues"/> has an issue of kind <see cref="PdfIssueKind.LimitReached"/> that says which
     ///     limit.
     /// </summary>
     public bool IsTruncated => _log.IsTruncated;
 
     /// <summary>
     ///     Gets the defects found while reading, in the order found: those of kind
-    ///     <see cref="PdfExtractionIssueKind.MetadataDefect"/>, and <see cref="PdfExtractionIssueKind.LimitReached"/>
-    ///     for a limit with <see cref="PdfExtractionIssue.LimitName"/> <c>OutlineItems</c> or <c>OutlineDepth</c>;
+    ///     <see cref="PdfIssueKind.MetadataDefect"/>, and <see cref="PdfIssueKind.LimitReached"/>
+    ///     for a limit with <see cref="PdfIssue.LimitName"/> <c>OutlineItems</c> or <c>OutlineDepth</c>;
     ///     empty when there are none.
     /// </summary>
     /// <remarks>
     ///     A snapshot is returned on each call. Each distinct message is reported once. At most 100 defects are kept,
     ///     followed by one issue that says so; issues that report a limit are always kept.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues => _log.Snapshot();
+    public IReadOnlyList<PdfIssue> Issues => _log.Snapshot();
 
     /// <summary>
     ///     Gets the top-level item at an index.

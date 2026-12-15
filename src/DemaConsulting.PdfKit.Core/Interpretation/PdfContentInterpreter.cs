@@ -418,7 +418,7 @@ public sealed partial class PdfContentInterpreter
                 GroupColorSpace = groupInfo.ColorSpace,
             };
             ParsedContent content;
-            var problems = new List<PdfExtractionIssue>();
+            var problems = new List<PdfIssue>();
             try
             {
                 content = ParseCharged(page.GetContentData(_contentBytes, problems));

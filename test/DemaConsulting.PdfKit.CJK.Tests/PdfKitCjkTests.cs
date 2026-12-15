@@ -197,7 +197,7 @@ public class PdfKitCjkTests
 
         // Assert: the glyphs are unmapped, and the reason names the CMap without suggesting the package
         Assert.Equal(2, text.UnmappedGlyphCount);
-        var issue = Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        var issue = Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
         Assert.Contains("predefined CMap UniJIS2004-UTF16-H (character collection Adobe-Japan1) is not available", issue.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("reference", issue.Message, StringComparison.Ordinal);
     }

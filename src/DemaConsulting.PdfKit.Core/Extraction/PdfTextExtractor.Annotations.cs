@@ -388,7 +388,7 @@ public sealed partial class PdfTextExtractor
     ///     The issue itself while the page's own content runs; during an appearance, a copy with the annotation's
     ///     identifier (when the issue has none of its own) and its index in the context.
     /// </returns>
-    private PdfExtractionIssue TagWithAnnotation(PdfExtractionIssue issue)
+    private PdfIssue TagWithAnnotation(PdfIssue issue)
     {
         if (_currentAnnotation is not { } annotation)
         {

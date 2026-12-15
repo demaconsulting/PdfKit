@@ -19,7 +19,7 @@ namespace DemaConsulting.PdfKit;
 ///         every other member is optional context that is set when it applies. New kinds and new context are added in
 ///         later versions without changing this type: the typed optional members cover the common cases and
 ///         <see cref="Context"/> is open-ended for the rest. Consumers must handle kinds and severities they do not
-///         know (see <see cref="PdfExtractionIssueKind"/>), and should not parse <see cref="Message"/>, which is
+///         know (see <see cref="PdfIssueKind"/>), and should not parse <see cref="Message"/>, which is
 ///         English text for people.
 ///     </para>
 ///     <para>
@@ -33,7 +33,7 @@ namespace DemaConsulting.PdfKit;
 ///     A description in English, for diagnostics. Issues about a font start with <c>font F2 (BaseFont): </c> (the
 ///     resource name when known, and the base font name with its subset tag).
 /// </param>
-public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string Message)
+public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, string Message)
 {
     /// <summary>
     ///     The context of an issue that has none.
@@ -51,7 +51,7 @@ public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtracti
     /// </summary>
     /// <remarks>
     ///     Each <see cref="Kind"/> has a general code (for example <see cref="PdfErrorCodes.TextHidden"/> for
-    ///     <see cref="PdfExtractionIssueKind.HiddenText"/>). An issue derived from a <see cref="PdfContentIssue"/>
+    ///     <see cref="PdfIssueKind.HiddenText"/>). An issue derived from a <see cref="PdfContentIssue"/>
     ///     carries that issue's <see cref="PdfContentIssue.Code"/>, which can be finer than the kind (a missing resource,
     ///     text shown before a font is selected). A kind that a later version adds and this version does not know has the
     ///     code <see cref="PdfErrorCodes.IssueOther"/>. The code is never null or empty and, unlike
@@ -128,32 +128,32 @@ public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtracti
     /// </summary>
     /// <param name="kind">The kind.</param>
     /// <returns>The code, one of the constants of <see cref="PdfErrorCodes"/>.</returns>
-    private static string GetDefaultCode(PdfExtractionIssueKind kind) => kind switch
+    private static string GetDefaultCode(PdfIssueKind kind) => kind switch
     {
-        PdfExtractionIssueKind.ContentSyntax => PdfErrorCodes.ContentSyntaxError,
-        PdfExtractionIssueKind.ContentOperation => PdfErrorCodes.ContentOperandMismatch,
-        PdfExtractionIssueKind.MissingResource => PdfErrorCodes.ResourceMissing,
-        PdfExtractionIssueKind.FontDefect => PdfErrorCodes.FontDefect,
-        PdfExtractionIssueKind.UnreadableStream => PdfErrorCodes.ContentUnreadable,
-        PdfExtractionIssueKind.RecursiveContent => PdfErrorCodes.ContentRecursiveForm,
-        PdfExtractionIssueKind.LimitReached => PdfErrorCodes.LimitExceeded,
-        PdfExtractionIssueKind.IssueLimitReached => PdfErrorCodes.LimitIssues,
-        PdfExtractionIssueKind.UnmappedGlyphs => PdfErrorCodes.TextUnmappedGlyphs,
-        PdfExtractionIssueKind.StructureDefect => PdfErrorCodes.StructureDefect,
-        PdfExtractionIssueKind.PageTreeCycle => PdfErrorCodes.PageTreeCycle,
-        PdfExtractionIssueKind.SkippedPageTreeNode => PdfErrorCodes.PageTreeSkippedNode,
-        PdfExtractionIssueKind.InvalidPageContents => PdfErrorCodes.PageInvalidContents,
-        PdfExtractionIssueKind.ReplacedObject => PdfErrorCodes.FormatReplacedObject,
-        PdfExtractionIssueKind.PageAccessFailure => PdfErrorCodes.PageAccessFailure,
-        PdfExtractionIssueKind.HiddenText => PdfErrorCodes.TextHidden,
-        PdfExtractionIssueKind.OptionalContent => PdfErrorCodes.OptionalContentDefect,
-        PdfExtractionIssueKind.FormDefect => PdfErrorCodes.FormDefect,
-        PdfExtractionIssueKind.AnnotationAppearance => PdfErrorCodes.AnnotationAppearance,
-        PdfExtractionIssueKind.EmbeddedFileDefect => PdfErrorCodes.EmbeddedFileDefect,
-        PdfExtractionIssueKind.MetadataDefect => PdfErrorCodes.MetadataDefect,
-        PdfExtractionIssueKind.ImageDefect => PdfErrorCodes.ImageDefect,
-        PdfExtractionIssueKind.ConflictingTrailers => PdfErrorCodes.FormatConflictingTrailers,
-        PdfExtractionIssueKind.PrivateUseCharacters => PdfErrorCodes.TextPrivateUse,
+        PdfIssueKind.ContentSyntax => PdfErrorCodes.ContentSyntaxError,
+        PdfIssueKind.ContentOperation => PdfErrorCodes.ContentOperandMismatch,
+        PdfIssueKind.MissingResource => PdfErrorCodes.ResourceMissing,
+        PdfIssueKind.FontDefect => PdfErrorCodes.FontDefect,
+        PdfIssueKind.UnreadableStream => PdfErrorCodes.ContentUnreadable,
+        PdfIssueKind.RecursiveContent => PdfErrorCodes.ContentRecursiveForm,
+        PdfIssueKind.LimitReached => PdfErrorCodes.LimitExceeded,
+        PdfIssueKind.IssueLimitReached => PdfErrorCodes.LimitIssues,
+        PdfIssueKind.UnmappedGlyphs => PdfErrorCodes.TextUnmappedGlyphs,
+        PdfIssueKind.StructureDefect => PdfErrorCodes.StructureDefect,
+        PdfIssueKind.PageTreeCycle => PdfErrorCodes.PageTreeCycle,
+        PdfIssueKind.SkippedPageTreeNode => PdfErrorCodes.PageTreeSkippedNode,
+        PdfIssueKind.InvalidPageContents => PdfErrorCodes.PageInvalidContents,
+        PdfIssueKind.ReplacedObject => PdfErrorCodes.FormatReplacedObject,
+        PdfIssueKind.PageAccessFailure => PdfErrorCodes.PageAccessFailure,
+        PdfIssueKind.HiddenText => PdfErrorCodes.TextHidden,
+        PdfIssueKind.OptionalContent => PdfErrorCodes.OptionalContentDefect,
+        PdfIssueKind.FormDefect => PdfErrorCodes.FormDefect,
+        PdfIssueKind.AnnotationAppearance => PdfErrorCodes.AnnotationAppearance,
+        PdfIssueKind.EmbeddedFileDefect => PdfErrorCodes.EmbeddedFileDefect,
+        PdfIssueKind.MetadataDefect => PdfErrorCodes.MetadataDefect,
+        PdfIssueKind.ImageDefect => PdfErrorCodes.ImageDefect,
+        PdfIssueKind.ConflictingTrailers => PdfErrorCodes.FormatConflictingTrailers,
+        PdfIssueKind.PrivateUseCharacters => PdfErrorCodes.TextPrivateUse,
         _ => PdfErrorCodes.IssueOther,
     };
 }

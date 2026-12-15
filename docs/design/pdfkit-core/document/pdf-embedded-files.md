@@ -172,7 +172,7 @@ field key and a sort key are cut at 4,096 characters like other names and keys, 
 
 #### Error Handling
 
-Malformed data never throws: entries that cannot be used are skipped and reported as `PdfExtractionIssue` values of kind
+Malformed data never throws: entries that cannot be used are skipped and reported as `PdfIssue` values of kind
 `EmbeddedFileDefect` (a specification without an embedded stream, an external file name, a repeated tree key, an invalid
 date, size, or checksum, a cut name or description, a damaged portfolio field, or unreadable pages), and every limit
 that cuts the read short is reported as `LimitReached` with the `LimitName` `EmbeddedFileEntries`, `EmbeddedFiles`,
@@ -221,7 +221,7 @@ stream, and it writes `/F` in ASCII with underscores for other characters, the f
   **PdfDocument** — `Pages`, `Catalog`, `AddObject`, and the tracker's `Set` (through the pool).
 - **PdfStream** (*Objects* subsystem) — creating the compressed embedded file stream;
   `System.Security.Cryptography.MD5` (part of .NET) — the checksum.
-- **PdfExtractionIssue**, `PdfExtractionIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
+- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
   subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
   `PdfDocument.Issues` and `PdfForm`).
 

@@ -457,8 +457,8 @@ tree and are empty. This scenario is tested by `PdfDocument_Issues_AfterPageEdit
 **PdfDocument_Issues_Disposed_ThrowsObjectDisposedException** (error path): `Issues` and `ValidatePages` throw after
 disposal. This scenario is tested by `PdfDocument_Issues_Disposed_ThrowsObjectDisposedException`.
 
-**PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues**: the five kinds added for document-level issues have the
-values 11 to 15. This scenario is tested by `PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues`.
+**PdfIssueKind_DocumentKinds_HaveExplicitValues**: the five kinds added for document-level issues have the
+values 11 to 15. This scenario is tested by `PdfIssueKind_DocumentKinds_HaveExplicitValues`.
 
 **PdfDocument_Save_TaggedPage_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
 tagged page with an identified paragraph, saved and opened again, has a parent tree whose key 0 holds one element, the

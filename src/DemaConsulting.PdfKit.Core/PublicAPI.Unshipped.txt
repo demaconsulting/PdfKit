@@ -1,1 +1,143 @@
 #nullable enable
+*REMOVED*DemaConsulting.PdfKit.PdfDocument.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfDocument.ValidatePages() -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFiles.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Code.get -> string!
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Code.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Context.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Context.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Count.get -> int?
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Count.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.FontName.get -> string?
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.FontName.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.FontResourceName.get -> DemaConsulting.PdfKit.Objects.PdfName?
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.FontResourceName.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Kind.get -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Kind.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.LimitName.get -> string?
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.LimitName.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.LimitValue.get -> long?
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.LimitValue.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Location.get -> DemaConsulting.PdfKit.PdfContentLocation?
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Location.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Message.get -> string!
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Message.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.ObjectId.get -> DemaConsulting.PdfKit.Objects.PdfObjectId?
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.ObjectId.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.PageIndex.get -> int?
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.PageIndex.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.PdfExtractionIssue(DemaConsulting.PdfKit.PdfExtractionIssueKind Kind, DemaConsulting.PdfKit.PdfExtractionIssueSeverity Severity, string! Message) -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Severity.get -> DemaConsulting.PdfKit.PdfExtractionIssueSeverity
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Severity.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.AnnotationAppearance = 19 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.ConflictingTrailers = 23 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.ContentOperation = 2 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.ContentSyntax = 1 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.EmbeddedFileDefect = 20 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.FontDefect = 4 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.FormDefect = 18 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.HiddenText = 16 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.ImageDefect = 22 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.InvalidPageContents = 13 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.IssueLimitReached = 8 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.LimitReached = 7 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.MetadataDefect = 21 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.MissingResource = 3 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.OptionalContent = 17 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.Other = 0 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.PageAccessFailure = 15 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.PageTreeCycle = 11 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.PrivateUseCharacters = 24 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.RecursiveContent = 6 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.ReplacedObject = 14 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.SkippedPageTreeNode = 12 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.StructureDefect = 10 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.UnmappedGlyphs = 9 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueKind.UnreadableStream = 5 -> DemaConsulting.PdfKit.PdfExtractionIssueKind
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueSeverity
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueSeverity.Error = 2 -> DemaConsulting.PdfKit.PdfExtractionIssueSeverity
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueSeverity.Information = 0 -> DemaConsulting.PdfKit.PdfExtractionIssueSeverity
+*REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueSeverity.Warning = 1 -> DemaConsulting.PdfKit.PdfExtractionIssueSeverity
+*REMOVED*DemaConsulting.PdfKit.PdfForm.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfImageExtractor.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfLogicalPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfOptionalContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfOutline.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfPage.GetContentStreams(out System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>! issues) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Objects.PdfStream!>!
+*REMOVED*DemaConsulting.PdfKit.PdfPageLabels.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfPageText.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfStructureContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfXmpInfo.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+DemaConsulting.PdfKit.PdfDocument.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfDocument.ValidatePages() -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfEmbeddedFiles.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfForm.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfImageExtractor.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfIssue
+DemaConsulting.PdfKit.PdfIssue.Code.get -> string!
+DemaConsulting.PdfKit.PdfIssue.Code.init -> void
+DemaConsulting.PdfKit.PdfIssue.Context.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+DemaConsulting.PdfKit.PdfIssue.Context.init -> void
+DemaConsulting.PdfKit.PdfIssue.Count.get -> int?
+DemaConsulting.PdfKit.PdfIssue.Count.init -> void
+DemaConsulting.PdfKit.PdfIssue.FontName.get -> string?
+DemaConsulting.PdfKit.PdfIssue.FontName.init -> void
+DemaConsulting.PdfKit.PdfIssue.FontResourceName.get -> DemaConsulting.PdfKit.Objects.PdfName?
+DemaConsulting.PdfKit.PdfIssue.FontResourceName.init -> void
+DemaConsulting.PdfKit.PdfIssue.Kind.get -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssue.Kind.init -> void
+DemaConsulting.PdfKit.PdfIssue.LimitName.get -> string?
+DemaConsulting.PdfKit.PdfIssue.LimitName.init -> void
+DemaConsulting.PdfKit.PdfIssue.LimitValue.get -> long?
+DemaConsulting.PdfKit.PdfIssue.LimitValue.init -> void
+DemaConsulting.PdfKit.PdfIssue.Location.get -> DemaConsulting.PdfKit.PdfContentLocation?
+DemaConsulting.PdfKit.PdfIssue.Location.init -> void
+DemaConsulting.PdfKit.PdfIssue.Message.get -> string!
+DemaConsulting.PdfKit.PdfIssue.Message.init -> void
+DemaConsulting.PdfKit.PdfIssue.ObjectId.get -> DemaConsulting.PdfKit.Objects.PdfObjectId?
+DemaConsulting.PdfKit.PdfIssue.ObjectId.init -> void
+DemaConsulting.PdfKit.PdfIssue.PageIndex.get -> int?
+DemaConsulting.PdfKit.PdfIssue.PageIndex.init -> void
+DemaConsulting.PdfKit.PdfIssue.PdfIssue(DemaConsulting.PdfKit.PdfIssueKind Kind, DemaConsulting.PdfKit.PdfIssueSeverity Severity, string! Message) -> void
+DemaConsulting.PdfKit.PdfIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfIssue.Severity.init -> void
+DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.AnnotationAppearance = 19 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.ConflictingTrailers = 23 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.ContentOperation = 2 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.ContentSyntax = 1 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.EmbeddedFileDefect = 20 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.FontDefect = 4 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.FormDefect = 18 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.HiddenText = 16 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.ImageDefect = 22 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.InvalidPageContents = 13 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.IssueLimitReached = 8 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.LimitReached = 7 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.MetadataDefect = 21 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.MissingResource = 3 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.OptionalContent = 17 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.Other = 0 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.PageAccessFailure = 15 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.PageTreeCycle = 11 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.PrivateUseCharacters = 24 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.RecursiveContent = 6 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.ReplacedObject = 14 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.SkippedPageTreeNode = 12 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.StructureDefect = 10 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.UnmappedGlyphs = 9 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.UnreadableStream = 5 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfIssueSeverity.Error = 2 -> DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfIssueSeverity.Information = 0 -> DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfIssueSeverity.Warning = 1 -> DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfLogicalPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfOptionalContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfOutline.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfPage.GetContentStreams(out System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>! issues) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Objects.PdfStream!>!
+DemaConsulting.PdfKit.PdfPageLabels.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfPageText.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfStructureContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfXmpInfo.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!

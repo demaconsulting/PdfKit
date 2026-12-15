@@ -41,7 +41,7 @@ public partial class PdfKitLayoutTests
         Assert.All(page.Blocks.Where(block => block.IsHidden), block => Assert.True(block.IsEntirelyHidden));
         Assert.Equal(46, page.Blocks.Sum(block => block.HiddenLetterCount));
         var issue = Assert.Single(marked.Issues);
-        Assert.Equal((PdfExtractionIssueKind.HiddenText, 46), (issue.Kind, issue.Count));
+        Assert.Equal((PdfIssueKind.HiddenText, 46), (issue.Kind, issue.Count));
         Assert.Equal("page 1 contains 46 invisible characters (likely an OCR text layer)", issue.Message);
 
         // Assert: Exclude leaves the visible text only

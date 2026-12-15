@@ -99,15 +99,15 @@ public sealed partial class PdfEmbeddedFiles : IReadOnlyList<PdfEmbeddedFile>
 
     /// <summary>
     ///     Gets whether a limit cut the reading short, so that the list is incomplete. Whenever it is set,
-    ///     <see cref="Issues"/> has an issue of kind <see cref="PdfExtractionIssueKind.LimitReached"/> that says which
+    ///     <see cref="Issues"/> has an issue of kind <see cref="PdfIssueKind.LimitReached"/> that says which
     ///     limit.
     /// </summary>
     public bool IsTruncated => _log.IsTruncated;
 
     /// <summary>
     ///     Gets the defects found while reading, in the order found: those of kind
-    ///     <see cref="PdfExtractionIssueKind.EmbeddedFileDefect"/>, and <see cref="PdfExtractionIssueKind.LimitReached"/>
-    ///     for a limit with <see cref="PdfExtractionIssue.LimitName"/> <c>EmbeddedFileEntries</c>,
+    ///     <see cref="PdfIssueKind.EmbeddedFileDefect"/>, and <see cref="PdfIssueKind.LimitReached"/>
+    ///     for a limit with <see cref="PdfIssue.LimitName"/> <c>EmbeddedFileEntries</c>,
     ///     <c>EmbeddedFiles</c>, <c>EmbeddedFileAnnotationScan</c>, <c>EmbeddedFileAssociated</c>, or
     ///     <c>PortfolioSchemaFields</c>; empty when there are none.
     /// </summary>
@@ -115,7 +115,7 @@ public sealed partial class PdfEmbeddedFiles : IReadOnlyList<PdfEmbeddedFile>
     ///     A snapshot is returned on each call. Each distinct message is reported once. At most 100 defects are kept,
     ///     followed by one issue that says so; issues that report a limit are always kept.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues => _log.Snapshot();
+    public IReadOnlyList<PdfIssue> Issues => _log.Snapshot();
 
     /// <summary>
     ///     Gets the embedded file at an index.

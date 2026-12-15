@@ -915,14 +915,14 @@ public partial class PdfKitCoreTests
         // Assert: the unknown operator and the font's unmapped glyphs are reported, and the letters tell which glyphs
         Assert.Equal(3, text.UnmappedGlyphCount);
         Assert.Equal([true, false, false, false], text.Letters.Select(letter => letter.HasUnicode));
-        Assert.Contains(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation && issue.Location!.Value.OperationIndex == 6);
-        var unmapped = Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        Assert.Contains(text.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation && issue.Location!.Value.OperationIndex == 6);
+        var unmapped = Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
         Assert.Equal((3, "CidFont"), (unmapped.Count, unmapped.FontName));
         Assert.False(text.IsTruncated);
 
         // Assert: the cut page is truncated, and a limit issue names the limit that did it
         Assert.True(cut.IsTruncated);
-        Assert.Contains(cut.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength" && issue.LimitValue == 2);
+        Assert.Contains(cut.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "MaxTextLength" && issue.LimitValue == 2);
     }
 
     /// <summary>
@@ -945,7 +945,7 @@ public partial class PdfKitCoreTests
         // Assert: the default is what the font maps; the private use glyph is counted and reported
         Assert.Equal("\uFB01\uF0B7e\u0301", text.Text);
         Assert.Equal(1, text.PrivateUseCount);
-        Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
+        Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters);
 
         // Assert: the normalized text has the letters; the count does not change
         Assert.Equal("fi\uF0B7\u00E9", clean.Text);

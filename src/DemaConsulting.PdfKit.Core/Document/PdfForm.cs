@@ -102,7 +102,7 @@ public sealed partial class PdfForm
     /// <summary>
     ///     The issues found, guarded by <see cref="_issueLock"/>.
     /// </summary>
-    private readonly List<PdfExtractionIssue> _issues = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     The messages of the issues found, so that a defect met again is reported once.
@@ -238,14 +238,14 @@ public sealed partial class PdfForm
     /// <summary>
     ///     Gets whether a limit cut the reading short, so that <see cref="Fields"/> is incomplete or a value or name was
     ///     cut. Whenever it is set, <see cref="Issues"/> has an issue of kind
-    ///     <see cref="PdfExtractionIssueKind.LimitReached"/> that says which limit.
+    ///     <see cref="PdfIssueKind.LimitReached"/> that says which limit.
     /// </summary>
     public bool IsTruncated { get; private set; }
 
     /// <summary>
     ///     Gets the defects found while reading the form, in the order found: those of kind
-    ///     <see cref="PdfExtractionIssueKind.FormDefect"/>, and <see cref="PdfExtractionIssueKind.LimitReached"/> for a
-    ///     limit with <see cref="PdfExtractionIssue.LimitName"/> <c>FormFieldDepth</c>, <c>FormFields</c>,
+    ///     <see cref="PdfIssueKind.FormDefect"/>, and <see cref="PdfIssueKind.LimitReached"/> for a
+    ///     limit with <see cref="PdfIssue.LimitName"/> <c>FormFieldDepth</c>, <c>FormFields</c>,
     ///     <c>FormEntries</c>, <c>FormWidgets</c>, <c>FormOptions</c>, <c>FormValueLength</c>, <c>FormNameLength</c>,
     ///     <c>FormFullNameLength</c>, or
     ///     <c>FormAnnotationScan</c>; empty when there are none.
@@ -254,7 +254,7 @@ public sealed partial class PdfForm
     ///     A snapshot is returned on each call. Each distinct message is reported once. At most 100 defects are kept,
     ///     followed by one issue that says so; issues that report a limit are always kept.
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues
+    public IReadOnlyList<PdfIssue> Issues
     {
         get
         {
@@ -491,11 +491,11 @@ public sealed partial class PdfForm
     ///     distinct limit messages), so that a truncated form always says why, however many defects came first.
     /// </remarks>
     /// <param name="issue">The issue.</param>
-    private void Record(PdfExtractionIssue issue)
+    private void Record(PdfIssue issue)
     {
         lock (_issueLock)
         {
-            var isLimit = issue.Kind == PdfExtractionIssueKind.LimitReached;
+            var isLimit = issue.Kind == PdfIssueKind.LimitReached;
             if ((_issuesFull && !isLimit) || !_issueMessages.Add(issue.Message))
             {
                 return;

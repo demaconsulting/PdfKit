@@ -485,7 +485,7 @@ public class PdfImageExtractorTests
 
         // Assert: one defect per damaged image dictionary, with the page and the object
         Assert.Equal(5, issues.Count);
-        Assert.All(issues, issue => Assert.Equal((PdfExtractionIssueKind.ImageDefect, PdfExtractionIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex)));
+        Assert.All(issues, issue => Assert.Equal((PdfIssueKind.ImageDefect, PdfIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex)));
         Assert.Equal(new PdfObjectId(5, 0), issues[0].ObjectId);
         Assert.Contains("image /Im0 has 2 values; 6 are needed for 3 component(s)", issues[0].Message, StringComparison.Ordinal);
         Assert.Contains("image /Im1 is not an array", issues[1].Message, StringComparison.Ordinal);
@@ -529,7 +529,7 @@ public class PdfImageExtractorTests
         // Assert: two images listed, and one error issue naming the limit, the page, and the operation that hit it
         Assert.Equal(2, limited.GetResult().Count);
         var issue = Assert.Single(limited.Issues);
-        Assert.Equal((PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "MaxImages"), (issue.Kind, issue.Severity, issue.LimitName));
+        Assert.Equal((PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "MaxImages"), (issue.Kind, issue.Severity, issue.LimitName));
         Assert.Equal(2L, issue.LimitValue);
         Assert.Equal((0, 2), (issue.PageIndex, issue.Location!.Value.OperationIndex));
 
@@ -555,7 +555,7 @@ public class PdfImageExtractorTests
         // Assert: no images, and one warning for the missing resource at operation 0
         Assert.Empty(extractor.GetResult());
         var issue = Assert.Single(extractor.Issues);
-        Assert.Equal((PdfExtractionIssueKind.MissingResource, PdfExtractionIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex));
+        Assert.Equal((PdfIssueKind.MissingResource, PdfIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex));
         Assert.Equal(0, issue.Location!.Value.OperationIndex);
     }
 

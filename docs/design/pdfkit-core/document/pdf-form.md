@@ -106,7 +106,7 @@ value; `SignedFieldCount` the terminal signature fields whose value is a diction
 
 #### Error Handling
 
-Malformed data never throws: entries that cannot be used are skipped and reported as `PdfExtractionIssue` values of kind
+Malformed data never throws: entries that cannot be used are skipped and reported as `PdfIssue` values of kind
 `FormDefect` (a missing or non-array `/Fields`, an entry that is not a dictionary or cannot be loaded, a node listed
 twice, a `/Kids` or `/Opt` entry that is not an array, an option or value of the wrong type, a value stream that cannot
 be decoded), and every limit that cuts the read short is reported as `LimitReached` with the `LimitName`
@@ -132,7 +132,7 @@ read as separate fields that inherit the type and flags.
   tolerates.
 - **PdfPage**, **PdfRectangle**, **PdfDisplayRectangle**, **PdfQuadrilateral**, and **PdfAnnotation** — widget pages,
   rectangles, and annotations; **PdfDocument** — `FindPageIndex` and `Pages`.
-- **PdfExtractionIssue**, `PdfExtractionIssueKind`, and `ExtractionIssueMapper` (Extraction subsystem, which owns the
+- **PdfIssue**, `PdfIssueKind`, and `ExtractionIssueMapper` (Extraction subsystem, which owns the
   issue type, a deliberate exception to the usual direction of dependencies, as for `PdfDocument.Issues`).
 
 #### Callers

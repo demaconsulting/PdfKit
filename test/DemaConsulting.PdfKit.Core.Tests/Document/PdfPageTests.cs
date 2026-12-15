@@ -111,8 +111,8 @@ public class PdfPageTests
         Assert.Equal(4, issues.Count);
         Assert.All(issues, issue =>
         {
-            Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, issue.Kind);
-            Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
+            Assert.Equal(PdfIssueKind.InvalidPageContents, issue.Kind);
+            Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
             Assert.Equal(0, issue.PageIndex);
         });
         Assert.Equal(["1", "2", "3", "4"], issues.Select(issue => issue.Context["entry"]));

@@ -422,7 +422,7 @@ public class PdfColorSpaceInfoTests
         // Assert: none returns a mask, and each is reported with its image
         Assert.All(images, image => Assert.Null(image.ColorKeyMask));
         Assert.Equal(3, extractor.Issues.Count);
-        Assert.All(extractor.Issues, issue => Assert.Equal(PdfExtractionIssueKind.ImageDefect, issue.Kind));
+        Assert.All(extractor.Issues, issue => Assert.Equal(PdfIssueKind.ImageDefect, issue.Kind));
         Assert.Contains("image /Im0", extractor.Issues[0].Message, StringComparison.Ordinal);
         Assert.Equal(new PdfObjectId(5, 0), extractor.Issues[0].ObjectId);
     }
@@ -459,7 +459,7 @@ public class PdfColorSpaceInfoTests
         Assert.Equal([0.0, 0.5, 1], images[2].SoftMaskImage!.Matte);
         Assert.All(images, image => Assert.Null(image.Matte));
         Assert.Equal(2, extractor.Issues.Count);
-        Assert.All(extractor.Issues, issue => Assert.Equal(PdfExtractionIssueKind.ImageDefect, issue.Kind));
+        Assert.All(extractor.Issues, issue => Assert.Equal(PdfIssueKind.ImageDefect, issue.Kind));
         Assert.Contains("/Matte", extractor.Issues[0].Message, StringComparison.Ordinal);
     }
 

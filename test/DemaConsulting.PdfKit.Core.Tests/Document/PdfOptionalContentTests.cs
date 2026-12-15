@@ -383,7 +383,7 @@ public class PdfOptionalContentTests
         Assert.True(first);
         Assert.True(second);
         var issue = Assert.Single(optionalContent.Issues);
-        Assert.Equal(PdfExtractionIssueKind.OptionalContent, issue.Kind);
+        Assert.Equal(PdfIssueKind.OptionalContent, issue.Kind);
     }
 
     /// <summary>
@@ -408,7 +408,7 @@ public class PdfOptionalContentTests
         Assert.True(optionalContent.IsVisible(tooDeep));
         Assert.True(optionalContent.IsVisible(tooWide));
         Assert.Equal(2, optionalContent.Issues.Count);
-        Assert.All(optionalContent.Issues, issue => Assert.Equal(PdfExtractionIssueKind.OptionalContent, issue.Kind));
+        Assert.All(optionalContent.Issues, issue => Assert.Equal(PdfIssueKind.OptionalContent, issue.Kind));
     }
 
     /// <summary>
@@ -429,7 +429,7 @@ public class PdfOptionalContentTests
         Assert.Empty(optionalContent.Issues);
         Assert.True(optionalContent.IsVisible(Membership(PdfOptionalContent.MaxMembershipGroups + 1)));
         var issue = Assert.Single(optionalContent.Issues);
-        Assert.Equal(PdfExtractionIssueKind.OptionalContent, issue.Kind);
+        Assert.Equal(PdfIssueKind.OptionalContent, issue.Kind);
         Assert.Equal(nameof(PdfOptionalContent.MaxMembershipGroups), issue.LimitName);
         Assert.Equal(PdfOptionalContent.MaxMembershipGroups, issue.LimitValue);
     }
@@ -566,7 +566,7 @@ public class PdfOptionalContentTests
 
         // Assert: an issue names the depth limit, and the model still reads
         var issue = Assert.Single(optionalContent.Issues);
-        Assert.Equal(PdfExtractionIssueKind.OptionalContent, issue.Kind);
+        Assert.Equal(PdfIssueKind.OptionalContent, issue.Kind);
         Assert.Equal("MaxOrderDepth", issue.LimitName);
         Assert.Single(optionalContent.Groups);
     }
@@ -595,7 +595,7 @@ public class PdfOptionalContentTests
         // Assert: the good group is kept; the defects are issues of the optional content kind
         Assert.Single(damaged.OptionalContent.Groups);
         Assert.Equal(4, damagedIssues.Count);
-        Assert.All(damagedIssues, issue => Assert.Equal(PdfExtractionIssueKind.OptionalContent, issue.Kind));
+        Assert.All(damagedIssues, issue => Assert.Equal(PdfIssueKind.OptionalContent, issue.Kind));
         Assert.Contains(damagedIssues, issue => issue.Message.Contains("/D", StringComparison.Ordinal));
         Assert.Empty(noArray.OptionalContent.Groups);
         Assert.Single(noArrayIssues);

@@ -310,7 +310,7 @@ document's own mutable objects. Not thread-safe.
 - **PdfAnnotation** — reads the page's annotations (`GetAnnotations`); `PdfAnnotationIssue` reports skipped entries.
 - **PdfDocument** — the owning document (`Document`) passed to the annotation reader and compared with a link
   target's document.
-- **PdfTextExtractor** (Extraction subsystem) — owns `PdfExtractionIssue`, its kinds and severities, and the issue
+- **PdfTextExtractor** (Extraction subsystem) — owns `PdfIssue`, its kinds and severities, and the issue
   context helper used for the invalid-contents issues.
 
 #### Callers

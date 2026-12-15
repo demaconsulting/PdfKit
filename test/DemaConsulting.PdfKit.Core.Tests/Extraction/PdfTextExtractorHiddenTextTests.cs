@@ -6,7 +6,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 ///     Unit tests of the hidden text behavior of the PdfTextExtractor unit: <see cref="PdfLetter.HiddenReasons"/>,
 ///     <see cref="PdfTextExtractionOptions.HiddenText"/>, <see cref="PdfTextExtractionOptions.OptionalContent"/>,
 ///     <see cref="PdfPageText.HiddenGlyphCount"/>, <see cref="PdfPageText.HiddenGlyphReasonCounts"/>, and the
-///     <see cref="PdfExtractionIssueKind.HiddenText"/> issue.
+///     <see cref="PdfIssueKind.HiddenText"/> issue.
 /// </summary>
 /// <remarks>
 ///     Each test opens a hand-written one-page document (<see cref="OptionalContentTestFile"/>: object 10 is a layer
@@ -218,8 +218,8 @@ public class PdfTextExtractorHiddenTextTests
         // Assert: all text is kept, and one warning with the count and reason breakdown
         Assert.Equal("ocr v", text.Text);
         var issue = Assert.Single(text.Issues);
-        Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
-        Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
+        Assert.Equal(PdfIssueKind.HiddenText, issue.Kind);
+        Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
         Assert.Equal(4, issue.Count);
         Assert.Equal(0, issue.PageIndex);
         Assert.Equal("page 1 contains 4 invisible characters (likely an OCR text layer)", issue.Message);
@@ -264,7 +264,7 @@ public class PdfTextExtractorHiddenTextTests
         Assert.Equal("ABC", string.Concat(text.Letters.Select(letter => letter.Text)));
         Assert.Equal(3, text.HiddenGlyphCount);
         var issue = Assert.Single(text.Issues);
-        Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
+        Assert.Equal(PdfIssueKind.HiddenText, issue.Kind);
         Assert.EndsWith("; they were excluded", issue.Message, StringComparison.Ordinal);
         Assert.Equal("Exclude", issue.Context["handling"]);
     }

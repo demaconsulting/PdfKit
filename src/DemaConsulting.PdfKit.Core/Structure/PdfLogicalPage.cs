@@ -66,10 +66,10 @@ public sealed class PdfLogicalPage
     /// </summary>
     /// <remarks>
     ///     Whenever <see cref="IsTruncated"/> is true, at least one issue of kind
-    ///     <see cref="PdfExtractionIssueKind.LimitReached"/> explains it. Issues of the structure tree itself are not
+    ///     <see cref="PdfIssueKind.LimitReached"/> explains it. Issues of the structure tree itself are not
     ///     included: they belong to the document (<see cref="PdfStructureTree.Issues"/>).
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
+    public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
     ///     Gets the number of the page's letters that have no Unicode text and that no applied replacement text

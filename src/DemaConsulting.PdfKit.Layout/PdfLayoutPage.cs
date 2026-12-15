@@ -256,22 +256,22 @@ public sealed partial class PdfLayoutPage
     ///         The issues are those PdfKitCore reports for the page's extraction (see
     ///         <see cref="PdfPageText.Issues"/> and <see cref="PdfLogicalPage.Issues"/>), followed, on a page laid
     ///         out from the structure, by the structure tree's issues whose element has content on the page, and by the
-    ///         limits of the layout itself: kind <see cref="PdfExtractionIssueKind.LimitReached"/> with
-    ///         <see cref="PdfExtractionIssue.LimitName"/> <c>MaxLetters</c> when the page had more letters than
+    ///         limits of the layout itself: kind <see cref="PdfIssueKind.LimitReached"/> with
+    ///         <see cref="PdfIssue.LimitName"/> <c>MaxLetters</c> when the page had more letters than
     ///         <see cref="PdfLayoutOptions.MaxLettersPerPage"/>, and <c>MaxGraphItems</c> (severity
-    ///         <see cref="PdfExtractionIssueSeverity.Information"/>) when the reading order is approximate. Issues of
+    ///         <see cref="PdfIssueSeverity.Information"/>) when the reading order is approximate. Issues of
     ///         the structure tree that no analyzed page can claim are not here but in
     ///         <see cref="PdfLayoutDocument.Issues"/>.
     ///     </para>
     ///     <para>
     ///         Whenever <see cref="IsTruncated"/> is true, at least one issue of kind
-    ///         <see cref="PdfExtractionIssueKind.LimitReached"/> explains it. For a page from
+    ///         <see cref="PdfIssueKind.LimitReached"/> explains it. For a page from
     ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
     ///         nothing was extracted, so only the unmapped-glyph issues (one per font of the letters) and the layout
     ///         limits are reported. The kinds are not exhaustive: handle unknown values.
     ///     </para>
     /// </remarks>
-    public IReadOnlyList<PdfExtractionIssue> Issues { get; internal init; } = [];
+    public IReadOnlyList<PdfIssue> Issues { get; internal init; } = [];
 
     /// <summary>
     ///     Gets the number of the page's letters that have no Unicode text and that no applied replacement text
@@ -295,7 +295,7 @@ public sealed partial class PdfLayoutPage
     ///     <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
     ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
     ///     it is counted from the letters given. The affected fonts are named by issues of kind
-    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/> in <see cref="Issues"/>. The text of the layout is
+    ///     <see cref="PdfIssueKind.PrivateUseCharacters"/> in <see cref="Issues"/>. The text of the layout is
     ///     not changed (the characters stay in the words and blocks).
     /// </remarks>
     public int PrivateUseCount { get; internal init; }
@@ -339,7 +339,7 @@ public sealed partial class PdfLayoutPage
     ///             <see cref="PdfLayoutContentKind.OcrLayer"/>: at least half of the letters seen are hidden by the invisible
     ///             rendering mode (<see cref="PdfHiddenReason.InvisibleRenderMode"/>), and at least one is. This is the
     ///             rule behind the "likely an OCR text layer" wording of the hidden text issue (kind
-    ///             <see cref="PdfExtractionIssueKind.HiddenText"/>), which is still reported as before. The letters seen are
+    ///             <see cref="PdfIssueKind.HiddenText"/>), which is still reported as before. The letters seen are
     ///             those of the body, the decorations, and the figures, and the hidden letters left out of the layout by
     ///             <see cref="PdfHiddenTextHandling.Exclude"/>; letters that <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/>
     ///             set to false dropped, and letters beyond <see cref="PdfLayoutOptions.MaxLettersPerPage"/>, are not seen,

@@ -106,7 +106,7 @@ public partial class PdfKitCoreTests
         Assert.False(Visible("<< /Type /OCMD /VE [/And 10 0 R [/Not 11 0 R]] >>", print));
         Assert.Empty(optionalContent.Issues);
         Assert.True(Visible("<< /Type /OCMD /VE [/Xor 10 0 R 11 0 R] >>"));
-        Assert.Equal(PdfExtractionIssueKind.OptionalContent, Assert.Single(optionalContent.Issues).Kind);
+        Assert.Equal(PdfIssueKind.OptionalContent, Assert.Single(optionalContent.Issues).Kind);
     }
 
     /// <summary>
@@ -226,7 +226,7 @@ public partial class PdfKitCoreTests
         // Assert: marking keeps the text and says the page has a text layer; excluding keeps only what is visible
         Assert.Equal(included.Text, marked.Text);
         var issue = Assert.Single(marked.Issues);
-        Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
+        Assert.Equal(PdfIssueKind.HiddenText, issue.Kind);
         Assert.Equal(26, issue.Count);
         Assert.Equal("Visible ", excluded.Text);
         Assert.Equal(26, excluded.HiddenGlyphCount);

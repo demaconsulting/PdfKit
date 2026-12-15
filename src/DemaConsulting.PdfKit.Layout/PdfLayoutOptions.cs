@@ -157,7 +157,7 @@ public sealed record PdfLayoutOptions
     ///         count them (<see cref="PdfLayoutPage.HiddenGlyphCount"/>). <see cref="PdfHiddenTextHandling.Mark"/>
     ///         keeps the hidden letters but never joins a hidden and a visible letter into one word, so that
     ///         <see cref="PdfLayoutWord.IsHidden"/> is true for a whole word or not at all, and adds one
-    ///         <see cref="PdfExtractionIssueKind.HiddenText"/> issue to each page with hidden letters. Hidden and
+    ///         <see cref="PdfIssueKind.HiddenText"/> issue to each page with hidden letters. Hidden and
     ///         visible words on one baseline can still share a line and a block (see
     ///         <see cref="PdfLayoutBlock.IsEntirelyHidden"/>). <see cref="PdfHiddenTextHandling.Exclude"/> leaves
     ///         the hidden letters out of the layout (they are still counted and reported with the same issue).

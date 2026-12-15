@@ -4,7 +4,7 @@ using System.Globalization;
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
-///     Builds the <see cref="PdfExtractionIssue"/> values the layout analysis reports itself: the layout's own limits,
+///     Builds the <see cref="PdfIssue"/> values the layout analysis reports itself: the layout's own limits,
 ///     the defects of the structure tree, and the unmapped glyphs of letters it did not extract, and combines them
 ///     with the issues PdfKitCore reports for a page.
 /// </summary>
@@ -58,11 +58,11 @@ internal static class LayoutIssues
     /// </summary>
     /// <param name="limit">The letter limit.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.LimitReached"/> error.</returns>
-    internal static PdfExtractionIssue LetterLimit(int limit, int pageIndex) =>
+    /// <returns>A <see cref="PdfIssueKind.LimitReached"/> error.</returns>
+    internal static PdfIssue LetterLimit(int limit, int pageIndex) =>
         new(
-            PdfExtractionIssueKind.LimitReached,
-            PdfExtractionIssueSeverity.Error,
+            PdfIssueKind.LimitReached,
+            PdfIssueSeverity.Error,
             $"The page has more than {limit} letters; only the first {limit} in content order were analyzed.")
         {
             PageIndex = pageIndex,
@@ -75,11 +75,11 @@ internal static class LayoutIssues
     /// </summary>
     /// <param name="limit">The graph limit (<see cref="PdfReadingOrderOptions.MaxGraphItems"/>).</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.LimitReached"/> issue of severity information.</returns>
-    internal static PdfExtractionIssue GraphLimit(int limit, int pageIndex) =>
+    /// <returns>A <see cref="PdfIssueKind.LimitReached"/> issue of severity information.</returns>
+    internal static PdfIssue GraphLimit(int limit, int pageIndex) =>
         new(
-            PdfExtractionIssueKind.LimitReached,
-            PdfExtractionIssueSeverity.Information,
+            PdfIssueKind.LimitReached,
+            PdfIssueSeverity.Information,
             $"The reading order has more than {limit} items to order; the order is approximate (by rows, then along the row).")
         {
             PageIndex = pageIndex,
@@ -93,11 +93,11 @@ internal static class LayoutIssues
     /// <param name="limitName">The name of the limit: an option name, or the name of an internal limit.</param>
     /// <param name="limit">The value of the limit.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.LimitReached"/> issue of severity information.</returns>
-    internal static PdfExtractionIssue RegionLimit(string limitName, int limit, int pageIndex) =>
+    /// <returns>A <see cref="PdfIssueKind.LimitReached"/> issue of severity information.</returns>
+    internal static PdfIssue RegionLimit(string limitName, int limit, int pageIndex) =>
         new(
-            PdfExtractionIssueKind.LimitReached,
-            PdfExtractionIssueSeverity.Information,
+            PdfIssueKind.LimitReached,
+            PdfIssueSeverity.Information,
             $"Geometric region detection reached its limit {limitName} ({limit}); the tables of the page may be incomplete.")
         {
             PageIndex = pageIndex,
@@ -109,28 +109,28 @@ internal static class LayoutIssues
     ///     Maps an issue of the structure tree.
     /// </summary>
     /// <remarks>
-    ///     The limits of the tree reader become <see cref="PdfExtractionIssueKind.LimitReached"/> warnings that name
+    ///     The limits of the tree reader become <see cref="PdfIssueKind.LimitReached"/> warnings that name
     ///     the option; the sharing and cycles the reader tolerates become information; every other defect is a
-    ///     <see cref="PdfExtractionIssueKind.StructureDefect"/> warning.
+    ///     <see cref="PdfIssueKind.StructureDefect"/> warning.
     /// </remarks>
     /// <param name="issue">The structure issue.</param>
     /// <param name="options">The options the tree was read with, which hold the limit values.</param>
     /// <param name="pageIndex">The zero-based index of the page the issue is attributed to, or null for the document.</param>
     /// <returns>The extraction issue.</returns>
-    internal static PdfExtractionIssue FromStructure(PdfStructureIssue issue, PdfStructureReadOptions options, int? pageIndex)
+    internal static PdfIssue FromStructure(PdfStructureIssue issue, PdfStructureReadOptions options, int? pageIndex)
     {
         var (kind, severity, limitName, limitValue) = issue.Kind switch
         {
             PdfStructureIssueKind.NodeLimitReached =>
-                (PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Warning, nameof(PdfStructureReadOptions.MaxNodes), (long?)options.MaxNodes),
+                (PdfIssueKind.LimitReached, PdfIssueSeverity.Warning, nameof(PdfStructureReadOptions.MaxNodes), (long?)options.MaxNodes),
             PdfStructureIssueKind.DepthExceeded =>
-                (PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Warning, nameof(PdfStructureReadOptions.MaxDepth), (long?)options.MaxDepth),
+                (PdfIssueKind.LimitReached, PdfIssueSeverity.Warning, nameof(PdfStructureReadOptions.MaxDepth), (long?)options.MaxDepth),
             PdfStructureIssueKind.SharedElement or PdfStructureIssueKind.CyclicElement =>
-                (PdfExtractionIssueKind.StructureDefect, PdfExtractionIssueSeverity.Information, null, null),
-            _ => (PdfExtractionIssueKind.StructureDefect, PdfExtractionIssueSeverity.Warning, null, null),
+                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Information, null, null),
+            _ => (PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, null, null),
         };
 
-        return new PdfExtractionIssue(kind, severity, issue.Message)
+        return new PdfIssue(kind, severity, issue.Message)
         {
             PageIndex = pageIndex,
             ObjectId = issue.ObjectId,
@@ -147,9 +147,9 @@ internal static class LayoutIssues
     /// <param name="textIssues">The issues of the text pass.</param>
     /// <param name="imageIssues">The issues of the image pass.</param>
     /// <returns>The text issues followed by the image-pass issues the text pass did not report.</returns>
-    internal static IReadOnlyList<PdfExtractionIssue> CombineImageIssues(
-        IReadOnlyList<PdfExtractionIssue> textIssues,
-        IReadOnlyList<PdfExtractionIssue> imageIssues)
+    internal static IReadOnlyList<PdfIssue> CombineImageIssues(
+        IReadOnlyList<PdfIssue> textIssues,
+        IReadOnlyList<PdfIssue> imageIssues)
     {
         if (imageIssues.Count == 0)
         {
@@ -158,8 +158,8 @@ internal static class LayoutIssues
 
         // The text pass can stop early (at its text limit) while the image pass runs on, so an issue only the image pass
         // found is kept
-        var combined = new List<PdfExtractionIssue>(textIssues);
-        var reported = new HashSet<(PdfExtractionIssueKind, string?, object?, object?, object?, string?)>(textIssues.Select(IdentityOf));
+        var combined = new List<PdfIssue>(textIssues);
+        var reported = new HashSet<(PdfIssueKind, string?, object?, object?, object?, string?)>(textIssues.Select(IdentityOf));
         combined.AddRange(imageIssues.Where(issue => reported.Add(IdentityOf(issue))));
 
         return combined;
@@ -171,9 +171,9 @@ internal static class LayoutIssues
     /// </summary>
     /// <param name="issue">The issue.</param>
     /// <returns>The identity.</returns>
-    private static (PdfExtractionIssueKind, string?, object?, object?, object?, string?) IdentityOf(PdfExtractionIssue issue)
+    private static (PdfIssueKind, string?, object?, object?, object?, string?) IdentityOf(PdfIssue issue)
     {
-        if (issue.Kind == PdfExtractionIssueKind.LimitReached)
+        if (issue.Kind == PdfIssueKind.LimitReached)
         {
             return (issue.Kind, null, null, null, null, issue.LimitName);
         }
@@ -224,8 +224,8 @@ internal static class LayoutIssues
     /// <param name="reasons">The number of hidden letters per single reason.</param>
     /// <param name="lettersSeen">The number of letters classified, hidden or not.</param>
     /// <param name="excluded">Whether the hidden letters were left out of the layout.</param>
-    /// <returns>A <see cref="PdfExtractionIssueKind.HiddenText"/> warning with <see cref="PdfExtractionIssue.Count"/>.</returns>
-    internal static PdfExtractionIssue HiddenText(
+    /// <returns>A <see cref="PdfIssueKind.HiddenText"/> warning with <see cref="PdfIssue.Count"/>.</returns>
+    internal static PdfIssue HiddenText(
         int pageIndex,
         int count,
         IReadOnlyDictionary<PdfHiddenReason, int> reasons,
@@ -250,7 +250,7 @@ internal static class LayoutIssues
             context[reason.ToString()] = number.ToString(CultureInfo.InvariantCulture);
         }
 
-        return new PdfExtractionIssue(PdfExtractionIssueKind.HiddenText, PdfExtractionIssueSeverity.Warning, message)
+        return new PdfIssue(PdfIssueKind.HiddenText, PdfIssueSeverity.Warning, message)
         {
             PageIndex = pageIndex,
             Count = count,
@@ -290,8 +290,8 @@ internal static class LayoutIssues
     /// <param name="letters">The letters.</param>
     /// <param name="applyActualText">Whether replacement text is applied.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
-    /// <returns>The number of unmapped letters, and one <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/> warning per font.</returns>
-    internal static (int Count, IReadOnlyList<PdfExtractionIssue> Issues) Unmapped(IReadOnlyList<PdfLetter> letters, bool applyActualText, int pageIndex) =>
+    /// <returns>The number of unmapped letters, and one <see cref="PdfIssueKind.UnmappedGlyphs"/> warning per font.</returns>
+    internal static (int Count, IReadOnlyList<PdfIssue> Issues) Unmapped(IReadOnlyList<PdfLetter> letters, bool applyActualText, int pageIndex) =>
         TallyByFont(
             letters,
             letter => !(letter.HasUnicode || (applyActualText && letter.ActualTextSpan is not null)),
@@ -304,13 +304,13 @@ internal static class LayoutIssues
     ///     A letter counts when <see cref="PdfLetter.IsPrivateUse"/> is true and no applied replacement text supplies
     ///     its text (<paramref name="applyActualText"/> and an <see cref="PdfLetter.ActualTextSpan"/>), the rule of the
     ///     text extractor. The issues are in the order the fonts first occur and have the kind
-    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/> with severity information.
+    ///     <see cref="PdfIssueKind.PrivateUseCharacters"/> with severity information.
     /// </remarks>
     /// <param name="letters">The letters.</param>
     /// <param name="applyActualText">Whether replacement text is applied.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
     /// <returns>The number of such letters, and one issue per font.</returns>
-    internal static (int Count, IReadOnlyList<PdfExtractionIssue> Issues) PrivateUse(IReadOnlyList<PdfLetter> letters, bool applyActualText, int pageIndex) =>
+    internal static (int Count, IReadOnlyList<PdfIssue> Issues) PrivateUse(IReadOnlyList<PdfLetter> letters, bool applyActualText, int pageIndex) =>
         TallyByFont(
             letters,
             letter => !(applyActualText && letter.ActualTextSpan is not null) && letter.IsPrivateUse,
@@ -324,10 +324,10 @@ internal static class LayoutIssues
     /// <param name="counts">Decides whether a letter is counted.</param>
     /// <param name="summarize">Creates the issue of a font from its first counted letter and the number counted.</param>
     /// <returns>The number of letters counted, and the issues.</returns>
-    private static (int Count, IReadOnlyList<PdfExtractionIssue> Issues) TallyByFont(
+    private static (int Count, IReadOnlyList<PdfIssue> Issues) TallyByFont(
         IReadOnlyList<PdfLetter> letters,
         Func<PdfLetter, bool> counts,
-        Func<PdfLetter, int, PdfExtractionIssue> summarize)
+        Func<PdfLetter, int, PdfIssue> summarize)
     {
         var count = 0;
         var tallies = new List<(PdfLetter First, int Count)>();
@@ -356,13 +356,13 @@ internal static class LayoutIssues
     /// <param name="count">The number of such letters of the font.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
     /// <returns>The issue.</returns>
-    private static PdfExtractionIssue SummarizePrivateUse(PdfLetter first, int count, int pageIndex)
+    private static PdfIssue SummarizePrivateUse(PdfLetter first, int count, int pageIndex)
     {
         var name = first.Font.BaseFontName.Length == 0 ? null : first.Font.BaseFontName;
         var glyphs = count == 1 ? "1 glyph maps" : $"{count} glyphs map";
-        return new PdfExtractionIssue(
-            PdfExtractionIssueKind.PrivateUseCharacters,
-            PdfExtractionIssueSeverity.Information,
+        return new PdfIssue(
+            PdfIssueKind.PrivateUseCharacters,
+            PdfIssueSeverity.Information,
             $"font{(name is null ? string.Empty : $" ({name})")}: {glyphs} to private use characters, which have no standard meaning")
         {
             PageIndex = pageIndex,
@@ -379,13 +379,13 @@ internal static class LayoutIssues
     /// <param name="count">The number of unmapped letters of the font.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
     /// <returns>The issue.</returns>
-    private static PdfExtractionIssue Summarize(PdfLetter first, int count, int pageIndex)
+    private static PdfIssue Summarize(PdfLetter first, int count, int pageIndex)
     {
         var name = first.Font.BaseFontName.Length == 0 ? null : first.Font.BaseFontName;
         var glyphs = count == 1 ? "1 glyph had" : $"{count} glyphs had";
-        return new PdfExtractionIssue(
-            PdfExtractionIssueKind.UnmappedGlyphs,
-            PdfExtractionIssueSeverity.Warning,
+        return new PdfIssue(
+            PdfIssueKind.UnmappedGlyphs,
+            PdfIssueSeverity.Warning,
             $"font{(name is null ? string.Empty : $" ({name})")}: {glyphs} no Unicode mapping ({first.Font.GetUnmappedReason()})")
         {
             PageIndex = pageIndex,
