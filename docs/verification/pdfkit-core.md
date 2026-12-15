@@ -1479,6 +1479,25 @@ trailer entry is not written back. A form that was read once does not follow a r
 file shows it. The end offset of a revision cuts the original file out of an update, and the cut opens as the document
 of that revision. A resolver over an in-memory table decodes a stream whose filter is an indirect object.
 
+### Tracked Object Positions: Ranges in Full and Incremental Saves
+
+**Tests**: `PdfKitCore_RawObjectGraph_TrackedObjects_RangesInFullAndIncrementalSaves`,
+`PdfKitCore_RawObjectGraph_TrackedObjects_UnchangedDocumentIncrementalSave_ReportsNothing`, and
+`PdfKitCore_WrittenPositions_PatchedPlaceholders_ReadBack`
+
+Tracks a placeholder reachable from the catalog and a value that is never written. Asserts that a full save and an
+incremental save each report one range whose bytes are the written placeholder, that the range of an update lies in the
+new bytes, that the value that was not written has no range, and that an update of an unchanged document writes no
+revision and reports no range for a tracked catalog. Patching the reported ranges with values of equal length reads
+back as the patched values.
+
+### Builder Completion Beside Raw Edits: A Save Completes the Builder
+
+**Test**: `PdfKitCore_RawObjectGraph_OutlineBuilder_CompletedBySaveBesideRawCatalogEdit`
+
+Adds a bookmark through the outline builder and edits another catalog entry directly, then saves with no further call.
+Asserts that the reopened file has the `/Outlines` entry and the bookmark, and the raw edit.
+
 ### No Experimental Tier: No Public Member Carries a Tier Mark
 
 **Test**: `PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found`

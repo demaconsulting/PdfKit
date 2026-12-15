@@ -101,10 +101,11 @@ sections:
                 title: >-
                   The PdfDocumentInfo unit shall find the text of any entry (a date as the text it is stored as), list
                   the custom text entries in dictionary order, and set or remove a custom entry as a text string, and
-                  shall refuse to set one of the eight standard entries that way.
+                  shall refuse to set one of the eight standard entries or the reserved Trapped entry that way.
                 justification: |
                   Tools and readers keep custom keys and the stored text of dates; without a typed API they would have
                   to edit the raw dictionary, and a standard entry set that way would leave its property out of step.
+                  Trapped is a name entry reserved by the PDF specification, so it is not a custom text entry.
                 tests:
                   - PdfDocumentInfo_FindText_StandardAndCustomEntries_ReturnsTextOrNull
                   - PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder

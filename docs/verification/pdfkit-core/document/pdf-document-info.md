@@ -75,11 +75,13 @@ the text it is stored as, a custom entry stored indirectly, a number entry, and 
 are refused. This scenario is tested by `PdfDocumentInfo_FindText_StandardAndCustomEntries_ReturnsTextOrNull`.
 
 **PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder**: custom entries around standard ones, with a
-name and a dictionary entry between, give only the custom text entries in file order; an empty dictionary gives none.
+name and a dictionary entry between, give only the custom text entries in file order (a text-valued reserved `Trapped`
+entry is left out); an empty dictionary gives none.
 This scenario is tested by `PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder`.
 
 **PdfDocumentInfo_SetCustomEntry_SetRemoveAndRefusals_WritesTextEntry**: a custom entry is set, replaced, and removed
-with null, the dictionary is attached once, and a standard entry or an empty name is refused. This scenario is tested by
+with null, the dictionary is attached once, and a standard entry, the reserved `Trapped` entry, or an empty name is
+refused. This scenario is tested by
 `PdfDocumentInfo_SetCustomEntry_SetRemoveAndRefusals_WritesTextEntry`.
 
 **PdfDocumentInfo_SetCustomEntry_ClosedOwner_ThrowsObjectDisposedException** (error path): with an owner that reports

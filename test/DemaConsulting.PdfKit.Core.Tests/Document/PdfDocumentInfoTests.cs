@@ -328,6 +328,7 @@ public class PdfDocumentInfoTests
                 [PdfNames.Title] = Text("Report"),
                 ["Kind"] = new PdfName("Draft"),
                 ["Alpha"] = Text("second"),
+                ["Trapped"] = Text("True"),
                 ["Nested"] = new PdfDictionary(),
                 [PdfNames.ModDate] = Text("D:2020"),
             },
@@ -368,6 +369,8 @@ public class PdfDocumentInfoTests
         // Assert: the standard entries are set through their properties, and a bad name is refused
         Assert.Throws<ArgumentException>(() => info.SetCustomEntry("Title", "Nope"));
         Assert.Throws<ArgumentException>(() => info.SetCustomEntry("ModDate", null));
+        Assert.Throws<ArgumentException>(() => info.SetCustomEntry("Trapped", "True"));
+        Assert.Null(info.FindText("Trapped"));
         Assert.Throws<ArgumentException>(() => info.SetCustomEntry(string.Empty, "Nope"));
         Assert.Null(info.Title);
     }

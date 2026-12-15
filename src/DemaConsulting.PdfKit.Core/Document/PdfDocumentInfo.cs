@@ -223,7 +223,7 @@ public sealed class PdfDocumentInfo
 
     /// <summary>
     ///     Gets the custom entries of the information dictionary that hold text: every entry that is not one of the
-    ///     eight entries with a property.
+    ///     eight entries with a property or the reserved <c>Trapped</c> entry.
     /// </summary>
     /// <remarks>
     ///     A snapshot, in the order the entries have in the dictionary. Entries whose value is not a string (a name, a
@@ -236,7 +236,7 @@ public sealed class PdfDocumentInfo
         var entries = new OrderedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var key in Dictionary.Keys)
         {
-            if (!StandardKeys.Contains(key.Value) && ReadText(key) is { } text)
+            if (!StandardKeys.Contains(key.Value) && key.Value != TrappedKey && ReadText(key) is { } text)
             {
                 entries[key.Value] = text;
             }
@@ -253,11 +253,12 @@ public sealed class PdfDocumentInfo
     ///     it, and nothing is changed when the document has been disposed. The eight entries with a property
     ///     (<c>Title</c>, <c>Author</c>, <c>Subject</c>, <c>Keywords</c>, <c>Creator</c>, <c>Producer</c>,
     ///     <c>CreationDate</c>, and <c>ModDate</c>) are set through their properties and refused here, so that the
-    ///     properties stay in step with the dictionary.
+    ///     properties stay in step with the dictionary. The reserved <c>Trapped</c> entry is a name, not a text string,
+    ///     so it is refused too; edit it through <see cref="Dictionary"/>.
     /// </remarks>
-    /// <param name="key">The entry name without the slash; must not be null or empty, and not one of the standard entries.</param>
+    /// <param name="key">The entry name without the slash; must not be null or empty, and not a standard or reserved entry.</param>
     /// <param name="value">The text; <see langword="null"/> removes the entry.</param>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, or a standard entry.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, a standard entry, or <c>Trapped</c>.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public void SetCustomEntry(string key, string? value)
     {
@@ -267,8 +268,18 @@ public sealed class PdfDocumentInfo
             throw new ArgumentException($"'{key}' is a standard entry; set it through its property.", nameof(key));
         }
 
+        if (key == TrappedKey)
+        {
+            throw new ArgumentException($"'{key}' is a reserved name entry; edit it through Dictionary.", nameof(key));
+        }
+
         WriteText(new PdfName(key), value);
     }
+
+    /// <summary>
+    ///     The name of the reserved <c>Trapped</c> entry, which holds a name and is not a custom text entry.
+    /// </summary>
+    private const string TrappedKey = "Trapped";
 
     /// <summary>
     ///     The names of the eight entries that have a property.

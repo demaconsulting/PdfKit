@@ -48,9 +48,11 @@ parsed entry, which drops fractions of a second. No entry is stamped automatical
 the one way to get the text of a date as stored. It reads the dictionary on every call.
 
 **GetCustomEntries()**: builds an `OrderedDictionary` snapshot of the entries whose key is not one of the eight
-standard keys and whose value resolves to a string, in dictionary order, and returns it read-only.
+standard keys or the reserved `Trapped` key (a name entry) and whose value resolves to a string, in dictionary order,
+and returns it read-only.
 
-**SetCustomEntry(key, value)**: refuses an empty key and a standard key with `ArgumentException`, then writes or
+**SetCustomEntry(key, value)**: refuses an empty key, a standard key, and the reserved `Trapped` key with
+`ArgumentException`, then writes or
 removes the entry exactly like a text property setter (disposal check first, the change handler attaches the
 dictionary), so the properties never go out of step with the dictionary.
 

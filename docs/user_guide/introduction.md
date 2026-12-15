@@ -726,7 +726,8 @@ var rawCreated = info.FindText("CreationDate"); // "D:20240131154500+01'00'"
 ```
 
 `SetCustomEntry(key, value)` sets a custom entry as a text string and removes it when `value` is `null`; the eight
-standard entries are set through their properties, and `SetCustomEntry` refuses them with `ArgumentException`. For an
+standard entries are set through their properties, and `SetCustomEntry` refuses them with `ArgumentException`, as it
+does the reserved `Trapped` entry, which is a name (edit it through `info.Dictionary`). For an
 entry that is not text, edit `info.Dictionary`, the document's own dictionary, directly (see *Working with the Raw
 Object Graph*):
 

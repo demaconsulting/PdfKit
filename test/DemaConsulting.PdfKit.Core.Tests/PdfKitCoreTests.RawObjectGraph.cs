@@ -225,6 +225,82 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the byte ranges of tracked values are reported by a full save and by an incremental save as
+    ///     positions in the output, that the bytes at the ranges are the written values, and that a value that was not
+    ///     written has no ranges.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_RawObjectGraph_TrackedObjects_RangesInFullAndIncrementalSaves()
+    {
+        // Arrange: a saved document, a placeholder reachable from its catalog, and a tracked value that is never written
+        var original = CreateDocumentWithPrivateStream("data");
+        using var document = PdfDocument.Open(original);
+        var placeholder = new PdfArray([new PdfInteger(1_000_000_000), new PdfInteger(1_000_000_000)]);
+        var unwritten = new PdfArray([new PdfInteger(7)]);
+        document.Catalog["Placeholder"] = document.AddObject(new PdfDictionary { ["Range"] = placeholder });
+        var options = new PdfSaveOptions { TrackedObjects = [placeholder, unwritten] };
+
+        // Act: save in full, then as an incremental update of the same instance
+        using var fullStream = new MemoryStream();
+        var fullResult = document.Save(fullStream, options);
+        using var incrementalStream = new MemoryStream();
+        var incrementalResult = document.Save(
+            incrementalStream, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, TrackedObjects = [placeholder, unwritten] });
+
+        // Assert: both outputs hold the placeholder text at the reported range, and the update's range lies in the new bytes
+        var fullRange = Assert.Single(fullResult.GetPositions(placeholder));
+        var incrementalRange = Assert.Single(incrementalResult.GetPositions(placeholder));
+        Assert.Equal("[1000000000 1000000000]", Encoding.ASCII.GetString(fullStream.ToArray(), (int)fullRange.Offset, (int)fullRange.Length));
+        Assert.Equal(
+            "[1000000000 1000000000]",
+            Encoding.ASCII.GetString(incrementalStream.ToArray(), (int)incrementalRange.Offset, (int)incrementalRange.Length));
+        Assert.True(incrementalRange.Offset >= incrementalResult.StartOffset);
+        Assert.Empty(fullResult.GetPositions(unwritten));
+        Assert.Empty(incrementalResult.GetPositions(unwritten));
+    }
+
+    /// <summary>
+    ///     Proves that an incremental save of a document that nothing changed writes no new revision and reports no
+    ///     ranges for a tracked value, even one of the document.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_RawObjectGraph_TrackedObjects_UnchangedDocumentIncrementalSave_ReportsNothing()
+    {
+        // Arrange: a document that is only opened, and its catalog as the tracked value
+        using var document = PdfDocument.Open(CreateDocumentWithPrivateStream("data"));
+
+        // Act: save an update with no change
+        using var stream = new MemoryStream();
+        var result = document.Save(stream, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, TrackedObjects = [document.Catalog] });
+
+        // Assert: no new revision and no range
+        Assert.False(result.HasNewRevision);
+        Assert.Empty(result.GetPositions(document.Catalog));
+    }
+
+    /// <summary>
+    ///     Proves that a builder completes its part of the catalog when the document is saved, with no further call,
+    ///     while a raw edit of another catalog entry made around it is saved as well.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_RawObjectGraph_OutlineBuilder_CompletedBySaveBesideRawCatalogEdit()
+    {
+        // Arrange: a document with a bookmark added through the builder and a raw edit of an entry the builder does not own
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A4);
+        document.OutlineBuilder.Add("Chapter 1", PdfDestinationTarget.Fit(page));
+        document.Catalog["Lang"] = PdfString.FromText("en-US");
+
+        // Act: save, with no call that completes the builder
+        using var reopened = PdfDocument.Open(document.ToArray());
+
+        // Assert: the builder wrote /Outlines, and the raw edit is in the file too
+        Assert.True(reopened.Catalog.ContainsKey("Outlines"));
+        Assert.Equal(["Chapter 1"], reopened.Outline.Select(item => item.Title));
+        Assert.Equal("en-US", reopened.Language);
+    }
+
+    /// <summary>
     ///     Creates a saved document whose catalog refers to an unfiltered stream with the given text.
     /// </summary>
     /// <param name="text">The text of the stream.</param>

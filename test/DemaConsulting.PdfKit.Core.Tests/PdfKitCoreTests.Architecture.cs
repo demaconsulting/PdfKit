@@ -181,7 +181,8 @@ public partial class PdfKitCoreTests
         var marked = exposed
             .Where(member => member.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), false).Length > 0
                 || member.GetCustomAttributes(typeof(ObsoleteAttribute), false).Cast<ObsoleteAttribute>()
-                    .Any(mark => mark.Message?.StartsWith("Constructors of types with required members", StringComparison.Ordinal) != true))
+                    .Any(mark => !(member is System.Reflection.ConstructorInfo
+                        && mark.Message == "Constructors of types with required members are not supported in this version of your compiler.")))
             .Select(member => $"{member.DeclaringType?.Name}.{member.Name}")
             .Order(StringComparer.Ordinal)
             .ToList();
