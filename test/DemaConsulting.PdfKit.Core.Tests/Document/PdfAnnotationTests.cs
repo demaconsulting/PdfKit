@@ -421,6 +421,38 @@ public class PdfAnnotationTests
     }
 
     /// <summary>
+    ///     Proves that the issue of a skipped entry names its subtype when the entry is a dictionary that has one, so that
+    ///     a caller can tell a skipped comment from a skipped link, and has no subtype key otherwise.
+    /// </summary>
+    [Fact]
+    public void PdfAnnotation_SkippedEntry_IssueContextNamesSubtype()
+    {
+        // Arrange: a text annotation without /Rect, a string, a dictionary without /Subtype, and a link without /Rect
+        // that is reached through a reference
+        using var document = AnnotationTestFile.CreateDocument(1);
+        var page = document.Pages[0];
+        var noRect = AnnotationTestFile.Annotation("Text");
+        noRect.Remove("Rect");
+        AnnotationTestFile.Add(document, page, noRect);
+        AnnotationTestFile.AddEntry(page, PdfString.FromText("junk"));
+        AnnotationTestFile.AddEntry(page, new PdfDictionary());
+        var linkWithoutRect = AnnotationTestFile.Annotation("Link");
+        linkWithoutRect.Remove("Rect");
+        AnnotationTestFile.AddEntry(page, document.AddObject(linkWithoutRect));
+
+        // Act: read the annotations
+        var (annotations, issues) = page.ReadAnnotations();
+
+        // Assert: all four are skipped; the subtype is in the context of the two that have one
+        Assert.Empty(annotations);
+        Assert.Equal(4, issues.Count);
+        Assert.Equal("Text", issues[0].Context["annotationSubtype"]);
+        Assert.DoesNotContain("annotationSubtype", issues[1].Context.Keys);
+        Assert.DoesNotContain("annotationSubtype", issues[2].Context.Keys);
+        Assert.Equal("Link", issues[3].Context["annotationSubtype"]);
+    }
+
+    /// <summary>
     ///     Proves that an /Annots value that is not an array, or a page without one, gives no annotations.
     /// </summary>
     [Fact]

@@ -20,7 +20,6 @@
 
 using System.Globalization;
 using DemaConsulting.FileScope;
-using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Tool.Cli;
 
 namespace DemaConsulting.PdfKit.Tool.Commands;
@@ -310,10 +309,9 @@ internal static class PdfFile
         }
 
         // The other entries that hold text, such as custom keys
-        foreach (var key in info.Dictionary.Keys.Where(key =>
-                     !StandardInfoKeys.Contains(key.Value) && info.Dictionary.Get(key) is PdfString))
+        foreach (var (key, text) in info.GetCustomEntries())
         {
-            lines.Add($"{key.Value}: {((PdfString)info.Dictionary.Get(key)!).ToText()}");
+            lines.Add($"{key}: {text}");
         }
 
         if (lines.Count == 0)

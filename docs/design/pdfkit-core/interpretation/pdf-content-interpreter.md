@@ -108,10 +108,12 @@ each becomes one `UnreadableContent` issue (operation index and offset -1) place
 page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`. The token defaults to `CancellationToken.None`
 and a null transformation is the identity.
 
-**RunForm(form, resolver, initialTransform = null, cancellationToken = default)**: reads the form's `FormSetup`
-(`GetFormSetup`, which needs only the resolver), creates a root `Form` scope whose `Resources` are the form's own
-`/Resources` (none when it has none) and a placeholder frame (no operations) holding the resolver, then
-`RunFormContent`. It is the entry used to run annotation appearance streams (see *PdfAnnotation*, *PdfTextExtractor*):
+**RunForm(form, resolver, initialTransform = null, inheritedResources = null, cancellationToken = default)**: reads the
+form's `FormSetup` (`GetFormSetup`, which needs only the resolver), creates a root `Form` scope whose `Resources` are
+the form's own `/Resources`, else `inheritedResources` (none when both are absent), and a placeholder frame (no
+operations) holding the resolver, then `RunFormContent`. The inherited resources are what a form drawn by `Do` takes
+from its invoking content, so a caller that runs a form on its own passes the page's resources instead of copying the
+stream. It is the entry used to run annotation appearance streams (see *PdfAnnotation*, *PdfTextExtractor*):
 the form's `/Matrix` is applied after the caller's initial transformation, which is the fit matrix of the standard's
 appearance algorithm. The form `/Matrix` reader (`ReadMatrixEntry`) is internal so that `PdfAnnotation.GetAppearance`
 reads the matrix as the interpreter does.

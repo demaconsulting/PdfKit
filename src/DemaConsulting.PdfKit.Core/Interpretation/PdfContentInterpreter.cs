@@ -489,19 +489,34 @@ public sealed partial class PdfContentInterpreter
     ///     honoring a cancellation token.
     /// </summary>
     /// <remarks>
-    ///     The form's <c>/Matrix</c> is applied after <paramref name="initialTransform"/>, its <c>/BBox</c> is reported
-    ///     as a clip, and its <c>/Resources</c> are used (none when it has none). The cancellation behavior is that of
-    ///     <see cref="Run(PdfPage, PdfMatrix?, CancellationToken)"/>.
+    ///     <para>
+    ///         The form's <c>/Matrix</c> is applied after <paramref name="initialTransform"/>, its <c>/BBox</c> is reported
+    ///         as a clip, and its <c>/Resources</c> are used. A form that has none uses <paramref name="inheritedResources"/>,
+    ///         the way a form drawn by <c>Do</c> uses the resources of the content that draws it (ISO 32000-2 §8.10.2): pass
+    ///         the resources of the page, or of the form that would have drawn it, so that a form run on its own finds its
+    ///         fonts and images without building a copy of its stream. The form's own <c>/Resources</c> always win, and
+    ///         without both there are none. The cancellation behavior is that of
+    ///         <see cref="Run(PdfPage, PdfMatrix?, CancellationToken)"/>.
+    ///     </para>
     /// </remarks>
     /// <param name="form">The form XObject stream; must not be null.</param>
     /// <param name="resolver">The document the form belongs to; must not be null.</param>
     /// <param name="initialTransform">The CTM the form is drawn with; null for <see cref="PdfMatrix.Identity"/>.</param>
+    /// <param name="inheritedResources">
+    ///     The resources used when the form has no <c>/Resources</c> of its own, normally those of the page or the form
+    ///     that draws it; null for none.
+    /// </param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="form"/> or <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)
+    public void RunForm(
+        PdfStream form,
+        IPdfObjectResolver resolver,
+        PdfMatrix? initialTransform = null,
+        PdfDictionary? inheritedResources = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(form);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -515,7 +530,7 @@ public sealed partial class PdfContentInterpreter
 
             // A form with an /OC entry that is off is hidden; with SkipHiddenOptionalContent it is not run
             var formHidden = IsHiddenByOptionalContent(setup.OptionalContent, resolver);
-            var scope = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, form, setup.Resources, resolver)
+            var scope = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, form, setup.Resources ?? inheritedResources, resolver)
             {
                 IsTransparencyGroup = setup.Transparency.IsGroup,
                 IsIsolated = setup.Transparency.IsIsolated,

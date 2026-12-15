@@ -69,16 +69,42 @@ internal static class IssueFactory
     /// <param name="annotationIndex">The position of the entry in the array, or null for the array itself.</param>
     /// <param name="objectId">The entry or array when it is an indirect object, or null.</param>
     /// <param name="message">What is wrong.</param>
+    /// <param name="annotationSubtype">The <c>/Subtype</c> of the entry without the slash, or null when it has none.</param>
     /// <returns>An <see cref="PdfIssueKind.AnnotationDefect"/> warning.</returns>
-    internal static PdfIssue CreateAnnotationEntryDefect(int pageIndex, int? annotationIndex, PdfObjectId? objectId, string message) =>
+    internal static PdfIssue CreateAnnotationEntryDefect(
+        int pageIndex,
+        int? annotationIndex,
+        PdfObjectId? objectId,
+        string message,
+        string? annotationSubtype = null) =>
         new(PdfIssueKind.AnnotationDefect, PdfIssueSeverity.Warning, message)
         {
             PageIndex = pageIndex,
             ObjectId = objectId,
-            Context = annotationIndex is { } index
-                ? CreateContext("annotationIndex", index.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                : new ReadOnlyDictionary<string, string>(new Dictionary<string, string>()),
+            Context = CreateAnnotationContext(annotationIndex, annotationSubtype),
         };
+
+    /// <summary>
+    ///     Creates the context of an annotation defect: the position in the array and the subtype, each when known.
+    /// </summary>
+    /// <param name="annotationIndex">The position of the entry in the array, or null for the array itself.</param>
+    /// <param name="annotationSubtype">The subtype name without the slash, or null.</param>
+    /// <returns>A read-only dictionary with the known entries.</returns>
+    private static IReadOnlyDictionary<string, string> CreateAnnotationContext(int? annotationIndex, string? annotationSubtype)
+    {
+        var entries = new Dictionary<string, string>();
+        if (annotationIndex is { } index)
+        {
+            entries["annotationIndex"] = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (annotationSubtype is not null)
+        {
+            entries["annotationSubtype"] = annotationSubtype;
+        }
+
+        return new ReadOnlyDictionary<string, string>(entries);
+    }
 
     /// <summary>
     ///     Creates a context with one entry.

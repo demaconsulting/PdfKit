@@ -116,7 +116,8 @@ sections:
 
               - id: PdfKitCore-PdfAnnotation-Malformed
                 title: >-
-                  The PdfAnnotation unit shall skip, and report with their position, object identifier, and reason,
+                  The PdfAnnotation unit shall skip, and report with their position, object identifier, subtype (when
+                  the entry is a dictionary that has one), and reason,
                   /Annots entries that are not annotation dictionaries, lack a rectangle of four finite numbers, or
                   cannot be loaded, and an /Annots value that is not an array or cannot be loaded, without throwing, and
                   refuse to read once the document is disposed.
@@ -125,6 +126,7 @@ sections:
                   callers audit what was left out.
                 tests:
                   - PdfAnnotation_MalformedEntries_SkippedAndReported
+                  - PdfAnnotation_SkippedEntry_IssueContextNamesSubtype
                   - PdfAnnotation_AnnotsNotArray_NoAnnotationsAndIssue
                   - PdfAnnotation_AnnotsCannotBeLoaded_Reported
                   - PdfAnnotation_DisposedDocument_ThrowsObjectDisposedException

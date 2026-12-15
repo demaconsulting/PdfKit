@@ -209,7 +209,8 @@ the values the document reports.
   provides `Letter`, `Legal`, `A3`, `A4`, and `A5`; `PdfPoint` has `X` and `Y` and converts implicitly from and to the
   tuple `(double X, double Y)`; `PdfRectangle.FromSize` creates a rectangle from a corner and a size; `PdfQuadrilateral`
   exposes its four corners (`PdfPoint` values), `FromRectangle`, and `GetBounds`; `PdfDocumentInfo` exposes the six text
-  entries and the two dates, settable, and the dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date
+  entries and the two dates, settable, the dictionary, `FindText`, `GetCustomEntries`, and `SetCustomEntry`;
+  `PdfDate.TryParse` parses and `PdfDate.Format` writes a date
   string; `PdfRevision` exposes `Index`, `CrossReferenceOffset`, `IsCrossReferenceStream`,
   `HybridStreamOffset`, `EndOffset`, and `Trailer`.
 - *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed; malformed

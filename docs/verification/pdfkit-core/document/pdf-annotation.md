@@ -133,6 +133,11 @@ each on one page resolve to their own replies' states. This scenario is tested b
 non-numeric rectangle, and a reference cycle are skipped with ordered issues; the valid annotation keeps its index.
 This scenario is tested by `PdfAnnotation_MalformedEntries_SkippedAndReported`.
 
+**PdfAnnotation_SkippedEntry_IssueContextNamesSubtype** (error path): a text annotation and a link without a
+rectangle (the link reached through a reference) are skipped with their subtype in the issue context as
+`annotationSubtype`; a string and a dictionary without a subtype are skipped with no such key. This scenario is tested
+by `PdfAnnotation_SkippedEntry_IssueContextNamesSubtype`.
+
 **PdfAnnotation_AnnotsNotArray_NoAnnotationsAndIssue** (error path): a dictionary as `/Annots` gives one issue; a page
 without `/Annots` gives none. This scenario is tested by `PdfAnnotation_AnnotsNotArray_NoAnnotationsAndIssue`.
 

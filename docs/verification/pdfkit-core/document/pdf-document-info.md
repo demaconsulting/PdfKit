@@ -69,3 +69,19 @@ custom entry set directly attaches it once, and a second entry does not attach i
 disposed, setting the title, clearing it, and setting the creation date all throw `ObjectDisposedException`, and the
 dictionary and the properties are unchanged. This scenario is tested by
 `PdfDocumentInfo_Setters_ClosedOwner_ThrowObjectDisposedException`.
+
+**PdfDocumentInfo_FindText_StandardAndCustomEntries_ReturnsTextOrNull**: a standard entry, an unparsable date read as
+the text it is stored as, a custom entry stored indirectly, a number entry, and an absent entry; empty and null names
+are refused. This scenario is tested by `PdfDocumentInfo_FindText_StandardAndCustomEntries_ReturnsTextOrNull`.
+
+**PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder**: custom entries around standard ones, with a
+name and a dictionary entry between, give only the custom text entries in file order; an empty dictionary gives none.
+This scenario is tested by `PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder`.
+
+**PdfDocumentInfo_SetCustomEntry_SetRemoveAndRefusals_WritesTextEntry**: a custom entry is set, replaced, and removed
+with null, the dictionary is attached once, and a standard entry or an empty name is refused. This scenario is tested by
+`PdfDocumentInfo_SetCustomEntry_SetRemoveAndRefusals_WritesTextEntry`.
+
+**PdfDocumentInfo_SetCustomEntry_ClosedOwner_ThrowsObjectDisposedException** (error path): with an owner that reports
+itself disposed, setting a custom entry throws and leaves the dictionary empty. This scenario is tested by
+`PdfDocumentInfo_SetCustomEntry_ClosedOwner_ThrowsObjectDisposedException`.

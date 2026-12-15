@@ -20,7 +20,6 @@
 
 using System.Globalization;
 using System.Text;
-using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Tool.Cli;
 
 namespace DemaConsulting.PdfKit.Tool.Commands;
@@ -202,7 +201,7 @@ internal static class MetadataCommand
             case "Producer": info.Producer = value; break;
             case "CreationDate": info.CreationDate = ParseDate(key, value); break;
             case ModDateKey: info.ModificationDate = ParseDate(key, value); break;
-            default: info.Dictionary[new PdfName(key)] = PdfString.FromText(value); break;
+            default: info.SetCustomEntry(key, value); break;
         }
     }
 
@@ -223,7 +222,7 @@ internal static class MetadataCommand
             case "Producer": info.Producer = null; break;
             case "CreationDate": info.CreationDate = null; break;
             case ModDateKey: info.ModificationDate = null; break;
-            default: info.Dictionary.Remove(new PdfName(key)); break;
+            default: info.SetCustomEntry(key, null); break;
         }
     }
 

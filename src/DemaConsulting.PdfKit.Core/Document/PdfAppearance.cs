@@ -17,7 +17,7 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         To draw or extract the appearance, run <see cref="Stream"/> with
-///         <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/> and
+///         <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, PdfDictionary?, CancellationToken)"/> and
 ///         <see cref="FitMatrix"/> as the initial transformation: the interpreter applies the form's
 ///         <c>/Matrix</c> itself, so the glyphs land in <see cref="Rectangle"/> on the page. The annotation flags
 ///         <see cref="PdfAnnotationFlags.NoRotate"/> and <see cref="PdfAnnotationFlags.NoZoom"/> are not applied: they
@@ -128,7 +128,7 @@ public sealed class PdfAppearance
     ///     Gets the matrix <c>A</c> of the standard's algorithm: it translates the smallest upright box that contains
     ///     the transformed bounding box (<see cref="TransformedBox"/>) to the origin, scales it to the size of
     ///     <see cref="Rectangle"/>, and translates it to the rectangle. Pass it as the initial transformation to
-    ///     <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/>, which applies the
+    ///     <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, PdfDictionary?, CancellationToken)"/>, which applies the
     ///     form's own matrix before it.
     /// </summary>
     public PdfMatrix FitMatrix { get; }

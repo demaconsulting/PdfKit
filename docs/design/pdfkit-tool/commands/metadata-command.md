@@ -52,8 +52,8 @@ mark, replacing the file in one step).
 
 **Set** and **Remove**: Change or clear one `PdfDocumentInfo` entry. The standard keys map to the
 `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, and
-`ModificationDate` properties; any other key is stored in or removed from `PdfDocumentInfo.Dictionary`
-as a `PdfString` text entry.
+`ModificationDate` properties; any other key is stored in or removed from the document information with
+`PdfDocumentInfo.SetCustomEntry` as a text entry, and the listing of the custom entries is `GetCustomEntries`.
 
 **ParseDate**: Parses a date with `DateTimeOffset.TryParseExact`, the invariant culture, and an explicit set of ISO 8601
 formats: `yyyy-MM-dd`, or `yyyy-MM-ddTHH:mm`, `yyyy-MM-ddTHH:mm:ss`, or `yyyy-MM-ddTHH:mm:ss.FFFFFFF`, each with no zone

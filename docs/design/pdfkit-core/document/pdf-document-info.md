@@ -44,6 +44,16 @@ the dictionary to the document is left to the change handler.
 **Date property setters**: format the date with `PdfDate.Format`, write it like text, and set the property to the
 parsed entry, which drops fractions of a second. No entry is stamped automatically.
 
+**FindText(key)**: resolves the entry and returns its decoded text, or null when it is absent or not a string; it is
+the one way to get the text of a date as stored. It reads the dictionary on every call.
+
+**GetCustomEntries()**: builds an `OrderedDictionary` snapshot of the entries whose key is not one of the eight
+standard keys and whose value resolves to a string, in dictionary order, and returns it read-only.
+
+**SetCustomEntry(key, value)**: refuses an empty key and a standard key with `ArgumentException`, then writes or
+removes the entry exactly like a text property setter (disposal check first, the change handler attaches the
+dictionary), so the properties never go out of step with the dictionary.
+
 #### Error Handling
 
 An entry that is missing, not a string (after resolving references), or not a valid date reads as null; a dangling

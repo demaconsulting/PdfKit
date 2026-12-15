@@ -520,7 +520,7 @@ DemaConsulting.PdfKit.PdfContentBuilder.ShowText(params System.ReadOnlySpan<Dema
 DemaConsulting.PdfKit.PdfContentInterpreter.PdfContentInterpreter(DemaConsulting.PdfKit.PdfContentDevice! device, DemaConsulting.PdfKit.PdfInterpreterOptions? options = null, DemaConsulting.PdfKit.PdfInterpreterCache? cache = null) -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.Run(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.Run(System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>! operations, DemaConsulting.PdfKit.Objects.PdfDictionary? resources, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
-DemaConsulting.PdfKit.PdfContentInterpreter.RunForm(DemaConsulting.PdfKit.Objects.PdfStream! form, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+DemaConsulting.PdfKit.PdfContentInterpreter.RunForm(DemaConsulting.PdfKit.Objects.PdfStream! form, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, DemaConsulting.PdfKit.Objects.PdfDictionary? inheritedResources = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.Statistics.get -> DemaConsulting.PdfKit.PdfRunStatistics
 DemaConsulting.PdfKit.PdfContentIssue.ObjectId.get -> DemaConsulting.PdfKit.Objects.PdfObjectId?
 DemaConsulting.PdfKit.PdfContentIssue.PageIndex.get -> int?
@@ -538,6 +538,9 @@ DemaConsulting.PdfKit.PdfDocument.Language.set -> void
 DemaConsulting.PdfKit.PdfDocument.OptionalContent.get -> DemaConsulting.PdfKit.PdfOptionalContent!
 DemaConsulting.PdfKit.PdfDocument.PageLabels.get -> DemaConsulting.PdfKit.PdfPageLabels!
 DemaConsulting.PdfKit.PdfDocument.ValidatePages() -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfDocumentInfo.FindText(string! key) -> string?
+DemaConsulting.PdfKit.PdfDocumentInfo.GetCustomEntries() -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+DemaConsulting.PdfKit.PdfDocumentInfo.SetCustomEntry(string! key, string? value) -> void
 DemaConsulting.PdfKit.PdfDocumentFont.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfEmbeddedFile.CreationDate.get -> System.DateTimeOffset?
 DemaConsulting.PdfKit.PdfEmbeddedFile.GetBytes(long? maxBytes = null) -> byte[]!

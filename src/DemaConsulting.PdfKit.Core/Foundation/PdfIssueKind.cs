@@ -210,7 +210,9 @@ public enum PdfIssueKind
     ///     loaded, or an entry of it is not an annotation dictionary or cannot be loaded. The damaged part is skipped.
     ///     <see cref="PdfIssue.PageIndex"/> names the page, <see cref="PdfIssue.ObjectId"/> the entry when it is an
     ///     indirect object, and <see cref="PdfIssue.Context"/> has the key <c>annotationIndex</c> (the position of the
-    ///     entry in the array) for an issue about one entry. Reported by <see cref="PdfPage.ReadAnnotations"/>. A defect
+    ///     entry in the array) for an issue about one entry, and the key <c>annotationSubtype</c> (the entry's
+    ///     <c>/Subtype</c> name without the slash) when the entry is a dictionary that has one, so that a caller can
+    ///     tell, for example, a skipped comment from a skipped link. Reported by <see cref="PdfPage.ReadAnnotations"/>. A defect
     ///     of one annotation's appearance is an <see cref="AnnotationAppearance"/> issue instead.
     /// </summary>
     AnnotationDefect = 25,

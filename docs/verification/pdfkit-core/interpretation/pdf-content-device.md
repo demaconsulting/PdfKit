@@ -89,6 +89,11 @@ the page's `Resources` and whose resolver is the page's; running a form on its o
 for a form without `/Resources`. This scenario is tested by
 `PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources`.
 
+**PdfContentScope_Resources_RunFormInheritedResources_UsedOnlyWhenFormHasNone**: a form without `/Resources` run on its
+own with `inheritedResources` has those as its scope resources and finds a color space named by its content, a form with
+its own resources keeps them, and the same bare form run without inherited resources has none and reports the missing
+resource. This scenario is tested by `PdfContentScope_Resources_RunFormInheritedResources_UsedOnlyWhenFormHasNone`.
+
 **PdfContentScope_GetResource_FoundMissingUnreadable_ReturnsObjectOrNull** (error path): a pattern resource is returned
 as the very object; a missing name, a missing category, an entry that is a reference to itself (unreadable), and a
 scope created without resources or a document give null, with no exception and no issue. This scenario is tested by

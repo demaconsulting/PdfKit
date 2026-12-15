@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit;
@@ -190,13 +191,99 @@ public sealed class PdfDocumentInfo
     ///     Gets the document information dictionary itself, for entries without a property.
     /// </summary>
     /// <remarks>
-    ///     Changes made directly to the dictionary, such as custom entries, are saved like property changes: when
+    ///     Prefer <see cref="FindText"/>, <see cref="GetCustomEntries"/>, and <see cref="SetCustomEntry"/> for text
+    ///     entries; use the dictionary for entries of another type. Changes made directly to the dictionary, such as
+    ///     custom entries, are saved like property changes: when
     ///     the dictionary does not belong to the document yet, the first real change adds it to the document as a
     ///     new object and names it in the trailer. Such a first change throws <see cref="ObjectDisposedException"/>
     ///     and leaves the dictionary unchanged when the document has been disposed. The properties are not
     ///     refreshed by direct changes to their entries.
     /// </remarks>
     public PdfDictionary Dictionary { get; }
+
+    /// <summary>
+    ///     Finds the decoded text of a text string entry of the information dictionary, standard or custom.
+    /// </summary>
+    /// <remarks>
+    ///     The text is decoded like the property values (UTF-16, UTF-8, and PDFDocEncoding strings read correctly). For
+    ///     <c>CreationDate</c> and <c>ModDate</c> it is the date text as stored (for example
+    ///     <c>D:20240131154500+01'00'</c>), which is useful to keep a date that <see cref="PdfDate.TryParse"/> cannot read.
+    ///     The value is read from the dictionary on every call, so it reflects direct changes to
+    ///     <see cref="Dictionary"/>.
+    /// </remarks>
+    /// <param name="key">The entry name without the slash, for example <c>Department</c>; must not be null or empty.</param>
+    /// <returns>The text, or <see langword="null"/> when the entry is absent or is not a string.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null or empty.</exception>
+    /// <exception cref="PdfFormatException">Thrown when loading an indirect entry fails.</exception>
+    public string? FindText(string key)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        return ReadText(new PdfName(key));
+    }
+
+    /// <summary>
+    ///     Gets the custom entries of the information dictionary that hold text: every entry that is not one of the
+    ///     eight entries with a property.
+    /// </summary>
+    /// <remarks>
+    ///     A snapshot, in the order the entries have in the dictionary. Entries whose value is not a string (a name, a
+    ///     number, a dictionary) are left out; read them through <see cref="Dictionary"/>.
+    /// </remarks>
+    /// <returns>The entry names without the slash and their decoded text; empty when there are none.</returns>
+    /// <exception cref="PdfFormatException">Thrown when loading an indirect entry fails.</exception>
+    public IReadOnlyDictionary<string, string> GetCustomEntries()
+    {
+        var entries = new OrderedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var key in Dictionary.Keys)
+        {
+            if (!StandardKeys.Contains(key.Value) && ReadText(key) is { } text)
+            {
+                entries[key.Value] = text;
+            }
+        }
+
+        return new ReadOnlyDictionary<string, string>(entries);
+    }
+
+    /// <summary>
+    ///     Sets or removes a custom entry of the information dictionary as a text string.
+    /// </summary>
+    /// <remarks>
+    ///     Like the property setters, the first change adds the dictionary to the document when it did not belong to
+    ///     it, and nothing is changed when the document has been disposed. The eight entries with a property
+    ///     (<c>Title</c>, <c>Author</c>, <c>Subject</c>, <c>Keywords</c>, <c>Creator</c>, <c>Producer</c>,
+    ///     <c>CreationDate</c>, and <c>ModDate</c>) are set through their properties and refused here, so that the
+    ///     properties stay in step with the dictionary.
+    /// </remarks>
+    /// <param name="key">The entry name without the slash; must not be null or empty, and not one of the standard entries.</param>
+    /// <param name="value">The text; <see langword="null"/> removes the entry.</param>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, or a standard entry.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public void SetCustomEntry(string key, string? value)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        if (StandardKeys.Contains(key))
+        {
+            throw new ArgumentException($"'{key}' is a standard entry; set it through its property.", nameof(key));
+        }
+
+        WriteText(new PdfName(key), value);
+    }
+
+    /// <summary>
+    ///     The names of the eight entries that have a property.
+    /// </summary>
+    private static readonly HashSet<string> StandardKeys = new(StringComparer.Ordinal)
+    {
+        "Title",
+        "Author",
+        "Subject",
+        "Keywords",
+        "Creator",
+        "Producer",
+        "CreationDate",
+        "ModDate",
+    };
 
     /// <summary>
     ///     The title read from or written to the dictionary.

@@ -95,3 +95,17 @@ sections:
                   whether or not its dictionary already is an object of the document.
                 tests:
                   - PdfDocumentInfo_Setters_ClosedOwner_ThrowObjectDisposedException
+                  - PdfDocumentInfo_SetCustomEntry_ClosedOwner_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfDocumentInfo-CustomEntries
+                title: >-
+                  The PdfDocumentInfo unit shall find the text of any entry (a date as the text it is stored as), list
+                  the custom text entries in dictionary order, and set or remove a custom entry as a text string, and
+                  shall refuse to set one of the eight standard entries that way.
+                justification: |
+                  Tools and readers keep custom keys and the stored text of dates; without a typed API they would have
+                  to edit the raw dictionary, and a standard entry set that way would leave its property out of step.
+                tests:
+                  - PdfDocumentInfo_FindText_StandardAndCustomEntries_ReturnsTextOrNull
+                  - PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder
+                  - PdfDocumentInfo_SetCustomEntry_SetRemoveAndRefusals_WritesTextEntry

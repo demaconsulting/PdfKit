@@ -713,8 +713,26 @@ if (info.CreationDate is { } created)
     Console.WriteLine($"Created:  {created:yyyy-MM-dd HH:mm:ss zzz}"); // Created:  2024-01-31 15:45:00 +01:00
 }
 
-// A custom entry, read from the underlying dictionary
-var department = info.Dictionary.Get<PdfString>("Department", document)?.ToText();
+// A custom entry, as text (null when absent or not a string)
+var department = info.FindText("Department");
+
+// All custom text entries, in file order, and a date as the text it is stored as
+foreach (var (key, text) in info.GetCustomEntries())
+{
+    Console.WriteLine($"{key}: {text}");
+}
+
+var rawCreated = info.FindText("CreationDate"); // "D:20240131154500+01'00'"
+```
+
+`SetCustomEntry(key, value)` sets a custom entry as a text string and removes it when `value` is `null`; the eight
+standard entries are set through their properties, and `SetCustomEntry` refuses them with `ArgumentException`. For an
+entry that is not text, edit `info.Dictionary`, the document's own dictionary, directly (see *Working with the Raw
+Object Graph*):
+
+```csharp
+info.SetCustomEntry("Department", "Legal");
+info.SetCustomEntry("Reviewed", null); // removes the entry
 ```
 
 `PdfDate.TryParse` parses a PDF date found elsewhere, for example in an annotation. It accepts the common variants
@@ -2073,7 +2091,10 @@ with the transformation, colors, line style, text state, font, and transparency 
 
 `Run(page)` reports positions in page space. `Run(page, transform)` starts from another transformation: passing
 `page.DisplayTransform` gives every event in display space. `Run(operations, resources, document, transform)` runs a
-list of operations, for example an edited one, and `RunForm(form, document, transform)` runs a form XObject.
+list of operations, for example an edited one, and `RunForm(form, document, transform)` runs a form XObject. A form that
+has no `/Resources` of its own takes the resources it is given as `inheritedResources`, the way a form drawn by `Do`
+takes those of the content that draws it: `RunForm(form, document, transform, page.Resources)`. The form's own resources
+always win, and without either there are none.
 
 A device that needs a font, color space, pattern, XObject, or other resource of the content it receives events for does
 not have to work out which resource dictionary is active. The `Scope` of every event (and of `BeginContent` and
@@ -2506,8 +2527,10 @@ dictionary and `/Names` name tree; a name that is not found gives an unresolved 
 
 Reading never throws for malformed annotations: an `/Annots` entry that is not a dictionary or has no valid `/Rect` is
 skipped, and `ReadAnnotations()` returns each skipped entry as a `PdfIssue` of kind `AnnotationDefect` (code
-`annotation.defect`) with the page index, the `ObjectId` of an indirect entry, and the entry's position in the context
-key `annotationIndex`: `var (annotations, issues) = page.ReadAnnotations();`. `GetAnnotations()` returns the annotations
+`annotation.defect`) with the page index, the `ObjectId` of an indirect entry, the entry's position in the context
+key `annotationIndex`, and, when the entry is a dictionary with a `/Subtype` name, that name without the slash in the
+context key `annotationSubtype` (so that a skipped comment can be told from a skipped link):
+`var (annotations, issues) = page.ReadAnnotations();`. `GetAnnotations()` returns the annotations
 alone. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
 create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
 
@@ -6516,7 +6539,13 @@ new.
 - `string? Title`, `Author`, `Subject`, `Keywords`, `Creator`, and `Producer { get; set; }`: the decoded text
   entries; `null` removes an entry.
 - `DateTimeOffset? CreationDate` and `ModificationDate { get; set; }`: the parsed dates; `null` removes an entry.
-- `PdfDictionary Dictionary`: the underlying dictionary, for custom entries.
+- `PdfDictionary Dictionary`: the underlying dictionary, for entries that are not text.
+- `string? FindText(string key)`: the decoded text of any text entry, a date as the text it is stored as; `null` when
+  the entry is absent or not a string.
+- `IReadOnlyDictionary<string, string> GetCustomEntries()`: the custom text entries (those without a property), in
+  file order.
+- `void SetCustomEntry(string key, string? value)`: sets a custom entry as text, or removes it with `null`; a standard
+  entry is refused with `ArgumentException`.
 
 `public static class PdfDate`:
 
@@ -6762,8 +6791,9 @@ issues that name a limit. `PdfContentIssueKind`:
   page; a `null` transformation is the identity.
 - `void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver,
   PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)`: runs a list of operations.
-- `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix? initialTransform = null, CancellationToken
-  cancellationToken = default)`: runs a form XObject.
+- `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix? initialTransform = null, PdfDictionary?
+  inheritedResources = null, CancellationToken cancellationToken = default)`: runs a form XObject; a form without
+  `/Resources` uses `inheritedResources`.
 
 `PdfRunStatistics Statistics`: what the latest run charged to each counted limit (see *Render-wide Budgets*).
 
