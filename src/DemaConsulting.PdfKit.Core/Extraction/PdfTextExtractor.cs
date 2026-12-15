@@ -242,23 +242,23 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <summary>
     ///     The number of hidden glyphs found so far for each single reason.
     /// </summary>
-    private readonly Dictionary<PdfHiddenReason, int> _hiddenReasonCounts = [];
+    private readonly Dictionary<PdfHiddenReasons, int> _hiddenReasonCounts = [];
 
     /// <summary>
-    ///     The single flags of <see cref="PdfHiddenReason"/>, in order, that the tallies iterate.
+    ///     The single flags of <see cref="PdfHiddenReasons"/>, in order, that the tallies iterate.
     /// </summary>
-    private static readonly PdfHiddenReason[] SingleReasons =
+    private static readonly PdfHiddenReasons[] SingleReasons =
     [
-        PdfHiddenReason.InvisibleRenderMode,
-        PdfHiddenReason.Transparent,
-        PdfHiddenReason.ClippedOut,
-        PdfHiddenReason.OutsideCropBox,
-        PdfHiddenReason.OptionalContentHidden,
-        PdfHiddenReason.ZeroSize,
-        PdfHiddenReason.SameColorAsBackground,
-        PdfHiddenReason.Occluded,
-        PdfHiddenReason.SoftMasked,
-        PdfHiddenReason.BelowMinimumSize,
+        PdfHiddenReasons.InvisibleRenderMode,
+        PdfHiddenReasons.Transparent,
+        PdfHiddenReasons.ClippedOut,
+        PdfHiddenReasons.OutsideCropBox,
+        PdfHiddenReasons.OptionalContentHidden,
+        PdfHiddenReasons.ZeroSize,
+        PdfHiddenReasons.SameColorAsBackground,
+        PdfHiddenReasons.Occluded,
+        PdfHiddenReasons.SoftMasked,
+        PdfHiddenReasons.BelowMinimumSize,
     ];
 
     /// <summary>
@@ -388,7 +388,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             new PdfPageText.GlyphTallies(
                 _unmappedCount,
                 hiddenCount,
-                new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(reasonCounts)),
+                new ReadOnlyDictionary<PdfHiddenReasons, int>(new Dictionary<PdfHiddenReasons, int>(reasonCounts)),
                 _privateUseCount),
             [.. _annotationTexts],
             _page.DisplayTransform);
@@ -686,7 +686,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         var letter = new PdfLetter
         {
             Text = e.Unicode,
-            Code = e.Code,
+            CharacterCode = e.CharacterCode,
             Cid = e.Cid,
             GlyphId = e.GlyphId,
             GlyphName = e.GlyphName,
@@ -742,11 +742,11 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <summary>
     ///     Tallies a glyph when it is hidden and decides whether hidden text is excluded.
     /// </summary>
-    /// <param name="hidden">The reasons the glyph is hidden; <see cref="PdfHiddenReason.None"/> when it is not.</param>
+    /// <param name="hidden">The reasons the glyph is hidden; <see cref="PdfHiddenReasons.None"/> when it is not.</param>
     /// <returns><see langword="true"/> when the glyph is hidden and hidden text is excluded.</returns>
-    private bool IsExcludedAsHidden(PdfHiddenReason hidden)
+    private bool IsExcludedAsHidden(PdfHiddenReasons hidden)
     {
-        if (hidden == PdfHiddenReason.None)
+        if (hidden == PdfHiddenReasons.None)
         {
             return false;
         }
@@ -783,8 +783,8 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <summary>
     ///     Counts a hidden glyph, in total and once for each reason that applies.
     /// </summary>
-    /// <param name="reasons">The reasons the glyph is hidden; not <see cref="PdfHiddenReason.None"/>.</param>
-    private void TallyHidden(PdfHiddenReason reasons)
+    /// <param name="reasons">The reasons the glyph is hidden; not <see cref="PdfHiddenReasons.None"/>.</param>
+    private void TallyHidden(PdfHiddenReasons reasons)
     {
         _hiddenCount++;
         foreach (var reason in SingleReasons.Where(reason => (reasons & reason) != 0))

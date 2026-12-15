@@ -321,7 +321,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     }
 
     /// <summary>
-    ///     Adds <see cref="PdfHiddenReason.Occluded"/> to the drawn images that a later opaque paint covers entirely.
+    ///     Adds <see cref="PdfHiddenReasons.Occluded"/> to the drawn images that a later opaque paint covers entirely.
     /// </summary>
     private void MarkOccludedImages()
     {
@@ -334,11 +334,11 @@ public sealed class PdfImageExtractor : PdfContentDevice
         {
             var image = _images[index];
             if (image.Bounds is { } bounds &&
-                (image.HiddenReasons & PdfHiddenReason.Occluded) == 0 &&
+                (image.HiddenReasons & PdfHiddenReasons.Occluded) == 0 &&
                 _imagePaintCount[index] < _paint.Count &&
                 _paint.IsCoveredAfter(PaintBox.From(bounds), _imagePaintCount[index]))
             {
-                image.HiddenReasons |= PdfHiddenReason.Occluded;
+                image.HiddenReasons |= PdfHiddenReasons.Occluded;
             }
         }
     }

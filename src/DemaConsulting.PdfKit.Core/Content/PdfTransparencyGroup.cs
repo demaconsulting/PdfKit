@@ -35,14 +35,14 @@ public sealed record PdfTransparencyGroup
     /// <summary>
     ///     The blending color space, or <see langword="null"/> when not set.
     /// </summary>
-    private readonly PdfColorSpace? _colorSpace;
+    private readonly PdfDeviceColorSpace? _colorSpace;
 
     /// <summary>
     ///     Gets the color space in which the group's contents are blended, written as <c>/CS</c>;
     ///     <see langword="null"/> (the default) to use the color space of the page or group the form is drawn into.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on init when the value is not a defined color space.</exception>
-    public PdfColorSpace? ColorSpace
+    public PdfDeviceColorSpace? ColorSpace
     {
         get => _colorSpace;
         init => _colorSpace = value is null || Enum.IsDefined(value.Value)
@@ -54,13 +54,13 @@ public sealed record PdfTransparencyGroup
     ///     Gets a value indicating whether the group is isolated, written as <c>/I true</c>: its contents are
     ///     composited against a transparent backdrop rather than the content below the form.
     /// </summary>
-    public bool Isolated { get; init; }
+    public bool IsIsolated { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether the group is knockout, written as <c>/K true</c>: each element of the
     ///     group replaces the elements of the group drawn before it instead of blending with them.
     /// </summary>
-    public bool Knockout { get; init; }
+    public bool IsKnockout { get; init; }
 
     /// <summary>
     ///     Builds the group attributes dictionary written as the <c>/Group</c> entry of a form XObject.
@@ -82,12 +82,12 @@ public sealed record PdfTransparencyGroup
             dictionary[new PdfName("CS")] = ContentWriter.GetColorSpaceName(space);
         }
 
-        if (Isolated)
+        if (IsIsolated)
         {
             dictionary[new PdfName("I")] = PdfBoolean.True;
         }
 
-        if (Knockout)
+        if (IsKnockout)
         {
             dictionary[new PdfName("K")] = PdfBoolean.True;
         }

@@ -685,8 +685,8 @@ public sealed partial class PdfContentBuilder
         // g/rg/k set the fill color; their uppercase forms the stroke color
         var name = color.Space switch
         {
-            PdfColorSpace.DeviceRgb => "rg",
-            PdfColorSpace.DeviceCmyk => "k",
+            PdfDeviceColorSpace.DeviceRgb => "rg",
+            PdfDeviceColorSpace.DeviceCmyk => "k",
             _ => "g",
         };
         if (stroke)

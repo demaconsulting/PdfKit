@@ -94,7 +94,7 @@ public class ExtractionSubsystemTests
 
         // Assert: both are selected, and the hidden one still says why it is hidden
         Assert.Equal(["A", "B"], selected.Select(letter => letter.Text));
-        Assert.Equal([PdfHiddenReason.None, PdfHiddenReason.InvisibleRenderMode], selected.Select(letter => letter.HiddenReasons));
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.InvisibleRenderMode], selected.Select(letter => letter.HiddenReasons));
     }
 
     /// <summary>
@@ -122,12 +122,12 @@ public class ExtractionSubsystemTests
         Assert.Equal("AbcdeF", included.Text);
         Assert.Equal(
             [
-                PdfHiddenReason.None,
-                PdfHiddenReason.InvisibleRenderMode,
-                PdfHiddenReason.ClippedOut,
-                PdfHiddenReason.OptionalContentHidden,
-                PdfHiddenReason.OutsideCropBox,
-                PdfHiddenReason.None,
+                PdfHiddenReasons.None,
+                PdfHiddenReasons.InvisibleRenderMode,
+                PdfHiddenReasons.ClippedOut,
+                PdfHiddenReasons.OptionalContentHidden,
+                PdfHiddenReasons.OutsideCropBox,
+                PdfHiddenReasons.None,
             ],
             included.Letters.Select(letter => letter.HiddenReasons).ToArray());
         Assert.Equal(4, included.HiddenGlyphCount);
@@ -165,11 +165,11 @@ public class ExtractionSubsystemTests
         // Assert: each image has its own reason
         Assert.Equal(
             [
-                PdfHiddenReason.None,
-                PdfHiddenReason.OptionalContentHidden,
-                PdfHiddenReason.ClippedOut,
-                PdfHiddenReason.OutsideCropBox,
-                PdfHiddenReason.ZeroSize,
+                PdfHiddenReasons.None,
+                PdfHiddenReasons.OptionalContentHidden,
+                PdfHiddenReasons.ClippedOut,
+                PdfHiddenReasons.OutsideCropBox,
+                PdfHiddenReasons.ZeroSize,
             ],
             images.Select(image => image.HiddenReasons).ToArray());
     }
@@ -209,13 +209,13 @@ public class ExtractionSubsystemTests
         Assert.Equal("A w c t s p B", string.Join(' ', included.Text.AsEnumerable()));
         Assert.Equal(
             [
-                PdfHiddenReason.None,
-                PdfHiddenReason.SameColorAsBackground,
-                PdfHiddenReason.Occluded,
-                PdfHiddenReason.BelowMinimumSize,
-                PdfHiddenReason.SoftMasked,
-                PdfHiddenReason.None,
-                PdfHiddenReason.None,
+                PdfHiddenReasons.None,
+                PdfHiddenReasons.SameColorAsBackground,
+                PdfHiddenReasons.Occluded,
+                PdfHiddenReasons.BelowMinimumSize,
+                PdfHiddenReasons.SoftMasked,
+                PdfHiddenReasons.None,
+                PdfHiddenReasons.None,
             ],
             included.Letters.Select(letter => letter.HiddenReasons).ToArray());
         Assert.Equal(0.4, included.Letters[5].VisibleFraction, 6);
@@ -231,7 +231,7 @@ public class ExtractionSubsystemTests
         Assert.Equal(4, excluded.HiddenGlyphCount);
 
         // Assert: the image under the later rectangle is occluded
-        Assert.Equal(PdfHiddenReason.Occluded, Assert.Single(images).HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.Occluded, Assert.Single(images).HiddenReasons);
     }
 
     /// <summary>
@@ -639,7 +639,7 @@ public class ExtractionSubsystemTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: the indexed palette over the ICC based space the page's resources name
-        var indexed = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpaceInfo);
+        var indexed = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpace);
         Assert.Equal(1, indexed.HighValue);
         Assert.Equal(new byte[] { 0, 0, 0, 255, 255, 255 }, indexed.Lookup.ToArray());
         Assert.Equal(3, Assert.IsType<PdfIccBasedColorSpace>(indexed.Base).N);
@@ -671,18 +671,18 @@ public class ExtractionSubsystemTests
 
         // Act: list the images and convert one sample of each
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
-        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpaceInfo);
-        var cmyk = new double[images[0].ColorSpaceInfo!.AlternateComponentCount!.Value];
+        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpace);
+        var cmyk = new double[images[0].ColorSpace!.AlternateComponentCount!.Value];
         var rgb = new double[3];
         var icc = new double[3];
 
         // Assert: the typed function and the converted samples
-        Assert.Equal(2, separation.TintTransformFunction!.FunctionType);
-        Assert.True(images[0].ColorSpaceInfo!.TryToAlternate([0.5], cmyk));
+        Assert.Equal(2, separation.TintTransform!.FunctionType);
+        Assert.True(images[0].ColorSpace!.TryToAlternate([0.5], cmyk));
         Assert.Equal([0.0, 0.5, 0.25, 0.0], cmyk);
-        Assert.True(images[1].ColorSpaceInfo!.TryToAlternate([1.0], rgb));
+        Assert.True(images[1].ColorSpace!.TryToAlternate([1.0], rgb));
         Assert.Equal([0.0, 0.0, 1.0], rgb);
-        Assert.True(images[2].ColorSpaceInfo!.TryToAlternate([0.1, 0.2, 0.3], icc));
+        Assert.True(images[2].ColorSpace!.TryToAlternate([0.1, 0.2, 0.3], icc));
         Assert.Equal([0.1, 0.2, 0.3], icc);
     }
 }

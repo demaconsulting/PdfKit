@@ -149,7 +149,7 @@ public sealed class PdfStructureTree
     ///     Gets a value indicating whether the document claims to be tagged: it has a structure tree and its mark
     ///     information says <c>/Marked true</c>.
     /// </summary>
-    public bool IsTagged => IsPresent && MarkInfo.Marked;
+    public bool IsTagged => IsPresent && MarkInfo.IsMarked;
 
     /// <summary>
     ///     Gets the structure tree root dictionary, or null when the document has no structure tree.
@@ -212,7 +212,7 @@ public sealed class PdfStructureTree
     ///     <see cref="PdfStructureContent.Coverage"/> and <see cref="PdfLogicalPage.IsUsable"/>; a caller falls back to
     ///     layout analysis for the pages where it does not.
     /// </remarks>
-    public bool IsUsable => IsPresent && !MarkInfo.Suspects && ElementCount > 0 && ContentReferenceCount > 0 && !IsTruncated;
+    public bool IsUsable => IsPresent && !MarkInfo.HasSuspects && ElementCount > 0 && ContentReferenceCount > 0 && !IsTruncated;
 
     /// <summary>
     ///     Gets the options the tree was read with.

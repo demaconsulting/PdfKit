@@ -2,13 +2,13 @@ namespace DemaConsulting.PdfKit;
 
 /// <summary>
 ///     The family of a color space (ISO 32000-2 §8.6.3 to §8.6.8): the kind of space a
-///     <see cref="PdfColorSpaceInfo"/> describes.
+///     <see cref="PdfColorSpace"/> describes.
 /// </summary>
 public enum PdfColorSpaceFamily
 {
     /// <summary>
     ///     A color space that is not one of the families below, or whose definition is damaged (a missing required
-    ///     entry, a cycle, or nesting beyond the depth limit); <see cref="PdfColorSpaceInfo.Definition"/> still holds
+    ///     entry, a cycle, or nesting beyond the depth limit); <see cref="PdfColorSpace.Definition"/> still holds
     ///     the object as it was found.
     /// </summary>
     Unknown,

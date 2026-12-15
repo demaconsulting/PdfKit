@@ -144,10 +144,10 @@ public class InterpretationSubsystemTests
         var page = device.ContentBegun[0];
         Assert.True(page.Scope.IsTransparencyGroup && page.Scope.IsIsolated);
         Assert.Null(page.InvokingState);
-        Assert.Equal("DeviceRGB", Assert.IsType<PdfName>(page.Scope.GroupColorSpace).Value);
+        Assert.Equal("DeviceRGB", Assert.IsType<PdfName>(page.Scope.RawGroupColorSpace).Value);
 
         // Assert: the soft mask has the matrix of the gs operator although the CTM changed afterwards
-        var mask = device.Paths[0].State.SoftMaskInfo!;
+        var mask = device.Paths[0].State.SoftMask!;
         Assert.Equal(new PdfMatrix(0.5, 0, 0, 0.5, 10, 10), mask.Transform);
         Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), device.Paths[0].State.Transform);
         Assert.Equal(PdfSoftMaskSubtype.Luminosity, mask.Subtype);
@@ -158,10 +158,10 @@ public class InterpretationSubsystemTests
         // Assert: the group form starts reset, and its scope event holds the values the page had
         var form = device.ContentBegun[1];
         Assert.True(form.Scope.IsTransparencyGroup && form.Scope.IsKnockout);
-        Assert.Equal((1.0, new PdfName("Normal")), (device.Paths[1].State.FillAlpha, (PdfName)device.Paths[1].State.BlendMode));
-        Assert.Null(device.Paths[1].State.SoftMaskInfo);
+        Assert.Equal((1.0, new PdfName("Normal")), (device.Paths[1].State.FillAlpha, (PdfName)device.Paths[1].State.RawBlendMode));
+        Assert.Null(device.Paths[1].State.SoftMask);
         Assert.Equal(0.5, form.InvokingState!.FillAlpha);
-        Assert.Same(mask, form.InvokingState.SoftMaskInfo);
+        Assert.Same(mask, form.InvokingState.SoftMask);
         Assert.Empty(device.Issues);
     }
 
@@ -199,10 +199,10 @@ public class InterpretationSubsystemTests
         public RecordingContentDevice? Nested { get; private set; }
 
         /// <inheritdoc />
-        public override void SaveState(in PdfStateEvent e) => _depth += e.Stored ? 1 : 0;
+        public override void SaveState(in PdfStateEvent e) => _depth += e.IsStored ? 1 : 0;
 
         /// <inheritdoc />
-        public override void RestoreState(in PdfStateEvent e) => _depth -= e.Applied ? 1 : 0;
+        public override void RestoreState(in PdfStateEvent e) => _depth -= e.IsApplied ? 1 : 0;
 
         /// <inheritdoc />
         public override void ShowGlyph(in PdfGlyphEvent e) => Glyphs.Add(e);
@@ -901,7 +901,7 @@ public class InterpretationSubsystemTests
         public override void PaintShading(in PdfShadingEvent e) => ShadingCount++;
 
         /// <inheritdoc/>
-        public override void Operation(in PdfOperationEvent e) => OperationCount++;
+        public override void BeforeOperation(in PdfOperationEvent e) => OperationCount++;
 
         /// <inheritdoc/>
         public override void ReportIssue(PdfContentIssue issue) => IssueKinds.Add(issue.Kind);

@@ -966,10 +966,10 @@ public class PdfContentBuilderTests
         var cmyk = PdfColor.FromCmyk(0.1, 0.2, 0.3, 0.4);
 
         // Assert: spaces, components, equality, the default value, and the text form
-        Assert.Equal(PdfColorSpace.DeviceGray, gray.Space);
+        Assert.Equal(PdfDeviceColorSpace.DeviceGray, gray.Space);
         Assert.Equal([0.25], gray.Components);
         Assert.Equal([0.2, 0.4, 1.0], rgb.Components);
-        Assert.Equal(PdfColorSpace.DeviceCmyk, cmyk.Space);
+        Assert.Equal(PdfDeviceColorSpace.DeviceCmyk, cmyk.Space);
         Assert.Equal([0.1, 0.2, 0.3, 0.4], cmyk.Components);
         Assert.Equal(PdfColor.FromRgb(0.2, 0.4, 1.0), rgb);
         Assert.Equal(PdfColor.Black, default);

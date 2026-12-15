@@ -24,7 +24,7 @@ N/A - standard test environment; all inputs are created in memory.
 
 - All unit tests pass with zero failures on every target framework.
 - Every operation is passed through with its location before it executes; unknown operators are reported outside
-  compatibility sections. A device that overrides `OperationExecuted` also receives each operation after it ran, with
+  compatibility sections. A device that overrides `AfterOperation` also receives each operation after it ran, with
   the resulting state and whether it was executed.
 - Operand rules: extra operands use the last ones, missing or mistyped ones skip the operation, each reported; `sc` and
   `SC` take as many numbers as the current color space has components, and report once per run their use with a
@@ -94,13 +94,13 @@ seven passed-through operations (the last unknown) with indexes 0 to 6, the line
 an `UnknownOperator` issue at index 6 with its offset and scope. This scenario is tested by
 `PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations`.
 
-**PdfContentInterpreter_Run_OperationExecuted_ReportsResultingStateAfterTheOperation**: a device overriding both
-`Operation` and `OperationExecuted` runs `/CS0 cs 0.25 g /Fm1 Do xyz /Bad w`: at `cs` the fill color is `/DeviceGray 0`
+**PdfContentInterpreter_Run_AfterOperation_ReportsResultingStateAfterTheOperation**: a device overriding both
+`Operation` and `AfterOperation` runs `/CS0 cs 0.25 g /Fm1 Do xyz /Bad w`: at `cs` the fill color is `/DeviceGray 0`
 before and `/CS0 1` after, at `g` `/CS0 1` before and `/DeviceGray 0.25` after, and `Do` is reported after the form's
 `rg` and the form's `EndContent` with the invoking color `/DeviceGray 0.25` again; the unknown `xyz` and the `w` with a
 name operand are reported with `IsExecuted` false and the state unchanged. A device without the override does not
 observe executed operations, and with `ReportOperations` off none is reported. This scenario is tested by
-`PdfContentInterpreter_Run_OperationExecuted_ReportsResultingStateAfterTheOperation`.
+`PdfContentInterpreter_Run_AfterOperation_ReportsResultingStateAfterTheOperation`.
 
 **PdfContentInterpreter_Run_CompatibilitySection_UnknownOperatorsSilent**: unknown operators inside nested `BX`/`EX`
 are silent; an extra `EX` and an unknown operator after the sections are reported at indexes 7 and 8. This scenario is
@@ -132,7 +132,7 @@ reported, and a second dictionary sets a soft mask, a separate fill overprint, a
 is tested by `PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied`.
 
 **PdfContentInterpreter_Run_SoftMask_TransformIsGsTimeCtm**: a soft mask applied at CTM [0.5 0 0 0.5 10 10] keeps that
-matrix as `SoftMaskInfo.Transform` for a paint at that CTM and for one after `2 0 0 2 0 0 cm` (whose own CTM is
+matrix as `SoftMask.Transform` for a paint at that CTM and for one after `2 0 0 2 0 0 cm` (whose own CTM is
 [1 0 0 1 10 10]), with the same instance for both; applying the same cached dictionary again after the `cm` captures
 [1 0 0 1 10 10] with the same group and dictionary; no issues. This scenario is tested by
 `PdfContentInterpreter_Run_SoftMask_TransformIsGsTimeCtm`.
@@ -143,7 +143,7 @@ its function dictionary; an unknown subtype, a backdrop holding a name, and a ba
 a null backdrop and no transfer function, without issues. This scenario is tested by
 `PdfContentInterpreter_Run_SoftMask_SubtypeGroupBackdropTransfer`.
 
-**PdfContentInterpreter_Run_SoftMask_NoneClears**: `/SMask /None` inside `q` clears `SoftMask` and `SoftMaskInfo`, and
+**PdfContentInterpreter_Run_SoftMask_NoneClears**: `/SMask /None` inside `q` clears `SoftMask` and `SoftMask`, and
 `Q` restores both to the very instance that was set. This scenario is tested by
 `PdfContentInterpreter_Run_SoftMask_NoneClears`.
 

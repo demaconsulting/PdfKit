@@ -140,10 +140,10 @@ public class ContentWriterTests
 
         // Assert: #XX escapes, and the three color space names
         Assert.Equal("/A#20B#2FC BMC\n", Encoding.ASCII.GetString(writer.ToArray()));
-        Assert.Equal(new PdfName("DeviceGray"), ContentWriter.GetColorSpaceName(PdfColorSpace.DeviceGray));
-        Assert.Equal(new PdfName("DeviceRGB"), ContentWriter.GetColorSpaceName(PdfColorSpace.DeviceRgb));
-        Assert.Equal(new PdfName("DeviceCMYK"), ContentWriter.GetColorSpaceName(PdfColorSpace.DeviceCmyk));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ContentWriter.GetColorSpaceName((PdfColorSpace)9));
+        Assert.Equal(new PdfName("DeviceGray"), ContentWriter.GetColorSpaceName(PdfDeviceColorSpace.DeviceGray));
+        Assert.Equal(new PdfName("DeviceRGB"), ContentWriter.GetColorSpaceName(PdfDeviceColorSpace.DeviceRgb));
+        Assert.Equal(new PdfName("DeviceCMYK"), ContentWriter.GetColorSpaceName(PdfDeviceColorSpace.DeviceCmyk));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ContentWriter.GetColorSpaceName((PdfDeviceColorSpace)9));
     }
 
     /// <summary>

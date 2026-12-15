@@ -403,7 +403,7 @@ public sealed partial class PdfContentInterpreter
                 IsTransparencyGroup = groupInfo.IsGroup,
                 IsIsolated = groupInfo.IsIsolated,
                 IsKnockout = groupInfo.IsKnockout,
-                GroupColorSpace = groupInfo.ColorSpace,
+                RawGroupColorSpace = groupInfo.ColorSpace,
             };
             ParsedContent content;
             var problems = new List<PdfIssue>();
@@ -520,7 +520,7 @@ public sealed partial class PdfContentInterpreter
                 IsTransparencyGroup = setup.Transparency.IsGroup,
                 IsIsolated = setup.Transparency.IsIsolated,
                 IsKnockout = setup.Transparency.IsKnockout,
-                GroupColorSpace = setup.Transparency.ColorSpace,
+                RawGroupColorSpace = setup.Transparency.ColorSpace,
                 IsOptionalContentHidden = formHidden,
             };
             if (SkipsHiddenContent(formHidden))
@@ -766,7 +766,7 @@ public sealed partial class PdfContentInterpreter
                 State = _state,
                 MarkedContent = frame.MarkedContent,
             };
-            _device.Operation(in operationEvent);
+            _device.BeforeOperation(in operationEvent);
         }
 
         var executed = TryExecute(frame, operation, info);
@@ -784,7 +784,7 @@ public sealed partial class PdfContentInterpreter
                 State = _state,
                 MarkedContent = frame.MarkedContent,
             };
-            _device.OperationExecuted(in executedEvent);
+            _device.AfterOperation(in executedEvent);
         }
     }
 

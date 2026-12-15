@@ -372,7 +372,7 @@ sections:
 
               - id: PdfKitCore-PdfContentInterpreter-OperationExecuted
                 title: >-
-                  The PdfContentInterpreter unit shall, for a device that overrides OperationExecuted, report every
+                  The PdfContentInterpreter unit shall, for a device that overrides AfterOperation, report every
                   operation again after it ran, with the resulting graphics state and whether it was executed or
                   skipped, after the nested content run of Do, and not for an operation that ends in an exception.
                 justification: |
@@ -380,7 +380,7 @@ sections:
                   what an operator produced (a color space set by cs) needs the state after it without re-deriving it
                   from the operands, and a device that does not need it must not pay for it.
                 tests:
-                  - PdfContentInterpreter_Run_OperationExecuted_ReportsResultingStateAfterTheOperation
+                  - PdfContentInterpreter_Run_AfterOperation_ReportsResultingStateAfterTheOperation
                   - PdfContentDevice_DefaultMethods_DoNothing
 
               - id: PdfKitCore-PdfContentInterpreter-OperandRules

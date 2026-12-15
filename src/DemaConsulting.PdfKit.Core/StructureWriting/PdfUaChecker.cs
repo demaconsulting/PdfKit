@@ -51,7 +51,7 @@ public static class PdfUaChecker
             return issues;
         }
 
-        if (tree.MarkInfo.Suspects || tree.IsTruncated || tree.Issues.Count > 0)
+        if (tree.MarkInfo.HasSuspects || tree.IsTruncated || tree.Issues.Count > 0)
         {
             issues.Add(new PdfUaIssue(PdfUaIssueKind.UnreliableStructure, $"The structure tree is marked as suspect or could not be read completely ({tree.Issues.Count} issue(s))."));
         }
@@ -434,7 +434,7 @@ public static class PdfUaChecker
         {
             if (annotation is PdfPopupAnnotation ||
                 annotation.Subtype?.Value == "Widget" ||
-                annotation.Flags.HasFlag(PdfAnnotationFlag.Hidden) ||
+                annotation.Flags.HasFlag(PdfAnnotationFlags.Hidden) ||
                 !string.IsNullOrWhiteSpace(annotation.Contents) ||
                 !string.IsNullOrWhiteSpace(tree.FindElement(annotation)?.AlternateDescription))
             {

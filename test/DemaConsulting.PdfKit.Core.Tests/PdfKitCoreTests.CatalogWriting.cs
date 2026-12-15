@@ -105,7 +105,7 @@ public partial class PdfKitCoreTests
         {
             MediaType = "text/markdown",
             Description = "Markdown source of this document",
-            Modified = modified,
+            ModificationDate = modified,
             Relationship = PdfAssociatedFileRelationship.Source,
         });
         var original = built.ToArray();
@@ -125,7 +125,7 @@ public partial class PdfKitCoreTests
         // Assert: every entry of the first file, the associated files, and the update
         Assert.Equal(("guide.md", "text/markdown", "Source"), (file.Name, file.MediaType, file.Relationship));
         Assert.Equal("Markdown source of this document", file.Description);
-        Assert.Equal(modified, file.Modified);
+        Assert.Equal(modified, file.ModificationDate);
         Assert.Equal((long)markdown.Length, file.Size);
         Assert.Equal(markdown, file.GetBytes());
         Assert.True(file.VerifyCheckSum());

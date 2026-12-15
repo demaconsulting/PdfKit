@@ -1,7 +1,7 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     What text extraction and layout analysis do with hidden text (see <see cref="PdfHiddenReason"/>).
+///     What text extraction and layout analysis do with hidden text (see <see cref="PdfHiddenReasons"/>).
 /// </summary>
 /// <remarks>
 ///     The default everywhere is <see cref="Include"/>, which keeps the behavior of <c>0.1.0-beta.1</c>. Choose

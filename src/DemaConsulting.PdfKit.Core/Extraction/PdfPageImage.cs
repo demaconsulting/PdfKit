@@ -45,7 +45,7 @@ public sealed class PdfPageImage
     /// <summary>
     ///     The typed color space, read on first use; written only while holding <see cref="_colorSpaceLock"/>.
     /// </summary>
-    private volatile PdfColorSpaceInfo? _colorSpaceInfo;
+    private volatile PdfColorSpace? _colorSpaceInfo;
 
     /// <summary>
     ///     Guards the first reads of <see cref="SMaskInData"/> and <see cref="JBIG2Globals"/> and the decoding of the
@@ -106,7 +106,7 @@ public sealed class PdfPageImage
     /// </summary>
     /// <remarks>
     ///     A consumer that decodes an inline image reads the color spaces its <c>/ColorSpace</c> names refer to from
-    ///     here (<c>/ColorSpace</c> subdictionary); <see cref="ColorSpace"/> is already resolved through them.
+    ///     here (<c>/ColorSpace</c> subdictionary); <see cref="RawColorSpace"/> is already resolved through them.
     /// </remarks>
     public PdfDictionary? Resources { get; internal init; }
 
@@ -132,34 +132,34 @@ public sealed class PdfPageImage
     ///     given by a resource name is resolved through the <c>/ColorSpace</c> resources of the content that draws it.
     ///     Null when absent (stencil masks, JPEG 2000) or when a resource name is not defined.
     /// </summary>
-    public PdfObject? ColorSpace { get; internal init; }
+    public PdfObject? RawColorSpace { get; internal init; }
 
     /// <summary>
-    ///     Gets the color space family: <see cref="ColorSpace"/> itself when it is a name, or the first element of the
+    ///     Gets the color space family: <see cref="RawColorSpace"/> itself when it is a name, or the first element of the
     ///     array (such as <c>/ICCBased</c> or <c>/Indexed</c>); for an inline image resource name that is not defined,
     ///     the name as written; null when there is no color space.
     /// </summary>
     public PdfName? ColorSpaceName { get; internal init; }
 
     /// <summary>
-    ///     Gets the color space as a typed model: its <see cref="PdfColorSpaceInfo.Family"/> and number of components,
+    ///     Gets the color space as a typed model: its <see cref="PdfColorSpace.Family"/> and number of components,
     ///     and for an indexed, ICC-based, separation, DeviceN, or CIE-based space the parameters a decoder needs
     ///     (<see cref="PdfIndexedColorSpace"/>, <see cref="PdfIccBasedColorSpace"/>,
     ///     <see cref="PdfSeparationColorSpace"/>, and <see cref="PdfCalibratedColorSpace"/>). Null when
-    ///     <see cref="ColorSpace"/> is null (stencil masks, JPEG 2000, an inline resource name that is not defined).
+    ///     <see cref="RawColorSpace"/> is null (stencil masks, JPEG 2000, an inline resource name that is not defined).
     /// </summary>
     /// <remarks>
-    ///     Read from <see cref="ColorSpace"/> on first use, through the <c>/ColorSpace</c> resources in
+    ///     Read from <see cref="RawColorSpace"/> on first use, through the <c>/ColorSpace</c> resources in
     ///     <see cref="Resources"/> for names nested in the color space (and for any other name that is not a device
-    ///     space), and then kept; it never throws for a damaged color space (see <see cref="PdfColorSpaceInfo"/>), but
+    ///     space), and then kept; it never throws for a damaged color space (see <see cref="PdfColorSpace"/>), but
     ///     needs the document to be open. Pixels are not decoded and colors not converted.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public PdfColorSpaceInfo? ColorSpaceInfo
+    public PdfColorSpace? ColorSpace
     {
         get
         {
-            if (ColorSpace is null)
+            if (RawColorSpace is null)
             {
                 return null;
             }
@@ -173,7 +173,7 @@ public sealed class PdfPageImage
 
             lock (_colorSpaceLock)
             {
-                return _colorSpaceInfo ??= new ColorSpaceReader(_resolver, Resources).Read(ColorSpace);
+                return _colorSpaceInfo ??= new ColorSpaceReader(_resolver, Resources).Read(RawColorSpace);
             }
         }
     }
@@ -357,7 +357,7 @@ public sealed class PdfPageImage
     /// <summary>
     ///     Gets a value indicating whether the image asks to be interpolated when scaled (<c>/Interpolate true</c>).
     /// </summary>
-    public bool Interpolate { get; internal init; }
+    public bool IsInterpolated { get; internal init; }
 
     /// <summary>
     ///     Gets the <c>/Decode</c> array of the image as numbers, exactly as stored (so the inverted array
@@ -445,10 +445,10 @@ public sealed class PdfPageImage
     public int? Mcid => MarkedContent?.NearestMcid;
 
     /// <summary>
-    ///     Gets the reasons the image is hidden from a reader (see <see cref="PdfHiddenReason"/>): fully transparent
+    ///     Gets the reasons the image is hidden from a reader (see <see cref="PdfHiddenReasons"/>): fully transparent
     ///     (fill alpha 0), entirely clipped out or outside the crop box, in optional content that is off, placed
-    ///     with no area, or (<see cref="PdfHiddenReason.Occluded"/>) covered by a later opaque rectangle or image.
-    ///     <see cref="PdfHiddenReason.None"/> for a visible image and for an undrawn one.
+    ///     with no area, or (<see cref="PdfHiddenReasons.Occluded"/>) covered by a later opaque rectangle or image.
+    ///     <see cref="PdfHiddenReasons.None"/> for a visible image and for an undrawn one.
     /// </summary>
     /// <remarks>
     ///     Images are always listed with their flags; <see cref="PdfTextExtractionOptions.HiddenText"/> concerns text
@@ -457,7 +457,7 @@ public sealed class PdfPageImage
     ///     other reasons that apply to text only (same color as the background, soft mask, minimum size) are not
     ///     reported for images.
     /// </remarks>
-    public PdfHiddenReason HiddenReasons { get; internal set; }
+    public PdfHiddenReasons HiddenReasons { get; internal set; }
 
     /// <summary>
     ///     Gets the fraction of the image's bounds that lies inside the clipping region and the page's crop box, from 0
@@ -473,7 +473,7 @@ public sealed class PdfPageImage
     ///     bounds, so the fraction is the most of the image that can be seen. Bounds without area are 1 when they lie
     ///     inside both regions and 0 otherwise. It does not make an image hidden (<see cref="IsHidden"/>): an image is
     ///     hidden for being clipped or off the page only when nothing of it is inside
-    ///     (<see cref="PdfHiddenReason.ClippedOut"/>, <see cref="PdfHiddenReason.OutsideCropBox"/>). Transparency,
+    ///     (<see cref="PdfHiddenReasons.ClippedOut"/>, <see cref="PdfHiddenReasons.OutsideCropBox"/>). Transparency,
     ///     optional content, occlusion, and soft masks are not part of it.
     /// </remarks>
     public double VisibleFraction { get; internal init; } = 1.0;
@@ -481,23 +481,23 @@ public sealed class PdfPageImage
     /// <summary>
     ///     Gets a value indicating whether the image is hidden for any reason.
     /// </summary>
-    public bool IsHidden => HiddenReasons != PdfHiddenReason.None;
+    public bool IsHidden => HiddenReasons != PdfHiddenReasons.None;
 
     /// <summary>
     ///     Gets a value indicating whether the image lies entirely outside the clipping region.
     /// </summary>
-    public bool IsClippedOut => (HiddenReasons & PdfHiddenReason.ClippedOut) != 0;
+    public bool IsClippedOut => (HiddenReasons & PdfHiddenReasons.ClippedOut) != 0;
 
     /// <summary>
     ///     Gets a value indicating whether the image lies entirely outside the page's crop box.
     /// </summary>
-    public bool IsOutsideCropBox => (HiddenReasons & PdfHiddenReason.OutsideCropBox) != 0;
+    public bool IsOutsideCropBox => (HiddenReasons & PdfHiddenReasons.OutsideCropBox) != 0;
 
     /// <summary>
     ///     Gets a value indicating whether the image is in optional content that is off (its own <c>/OC</c> entry, a
     ///     marked-content sequence, or a form).
     /// </summary>
-    public bool IsInHiddenOptionalContent => (HiddenReasons & PdfHiddenReason.OptionalContentHidden) != 0;
+    public bool IsOptionalContentHidden => (HiddenReasons & PdfHiddenReasons.OptionalContentHidden) != 0;
 
     /// <summary>
     ///     Decodes the image data through its general-purpose filters, stopping before the first image compression

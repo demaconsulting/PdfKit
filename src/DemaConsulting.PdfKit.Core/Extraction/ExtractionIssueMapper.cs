@@ -379,12 +379,12 @@ internal static class ExtractionIssueMapper
     internal static PdfIssue CreateHiddenText(
         int pageIndex,
         int count,
-        IReadOnlyDictionary<PdfHiddenReason, int> reasons,
+        IReadOnlyDictionary<PdfHiddenReasons, int> reasons,
         int glyphsSeen,
         bool excluded)
     {
         // The characters of a scanned page's text layer are invisible by rendering mode
-        var invisible = reasons.GetValueOrDefault(PdfHiddenReason.InvisibleRenderMode);
+        var invisible = reasons.GetValueOrDefault(PdfHiddenReasons.InvisibleRenderMode);
         var isTextLayer = invisible > 0 && invisible * 2 >= glyphsSeen;
         var characters = $"{count.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(isTextLayer ? "invisible" : "hidden")} character{(count == 1 ? string.Empty : "s")}";
         string message;
@@ -423,18 +423,18 @@ internal static class ExtractionIssueMapper
     /// </summary>
     /// <param name="reason">A single reason.</param>
     /// <returns>The description.</returns>
-    private static string DescribeReason(PdfHiddenReason reason) => reason switch
+    private static string DescribeReason(PdfHiddenReasons reason) => reason switch
     {
-        PdfHiddenReason.InvisibleRenderMode => "invisible render mode",
-        PdfHiddenReason.Transparent => "transparent",
-        PdfHiddenReason.ClippedOut => "clipped out",
-        PdfHiddenReason.OutsideCropBox => "outside the crop box",
-        PdfHiddenReason.OptionalContentHidden => "in hidden optional content",
-        PdfHiddenReason.ZeroSize => "zero size",
-        PdfHiddenReason.SameColorAsBackground => "same color as the background",
-        PdfHiddenReason.Occluded => "covered by later content",
-        PdfHiddenReason.SoftMasked => "soft masked",
-        PdfHiddenReason.BelowMinimumSize => "below the minimum size",
+        PdfHiddenReasons.InvisibleRenderMode => "invisible render mode",
+        PdfHiddenReasons.Transparent => "transparent",
+        PdfHiddenReasons.ClippedOut => "clipped out",
+        PdfHiddenReasons.OutsideCropBox => "outside the crop box",
+        PdfHiddenReasons.OptionalContentHidden => "in hidden optional content",
+        PdfHiddenReasons.ZeroSize => "zero size",
+        PdfHiddenReasons.SameColorAsBackground => "same color as the background",
+        PdfHiddenReasons.Occluded => "covered by later content",
+        PdfHiddenReasons.SoftMasked => "soft masked",
+        PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
         _ => reason.ToString(),
     };
 

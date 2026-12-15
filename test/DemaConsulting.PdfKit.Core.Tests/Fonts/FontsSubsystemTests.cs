@@ -588,7 +588,7 @@ public class FontsSubsystemTests
     /// <param name="bytes">The string bytes.</param>
     /// <returns>The text, with U+FFFD for codes without text.</returns>
     private static string DecodeText(PdfDocumentFont font, byte[] bytes) =>
-        string.Concat(font.ReadCodes(bytes).Select(code => font.GetUnicode(code.Code) ?? Rune.ReplacementChar.ToString()));
+        string.Concat(font.ReadCodes(bytes).Select(code => font.GetUnicode(code.CharacterCode) ?? Rune.ReplacementChar.ToString()));
 
     /// <summary>
     ///     Proves that the fonts the library writes are split into codes by their type: one byte for standard
@@ -953,8 +953,8 @@ public class FontsSubsystemTests
 
         // Act: split a string of three codes and decode each
         var codes = font.ReadCodes([0x81, 0x40, 0x81, 0x41, 0x81, 0x42]);
-        var cids = codes.Select(code => font.GetCid(code.Code)).ToArray();
-        var text = string.Concat(codes.Select(code => font.GetUnicode(code.Code)));
+        var cids = codes.Select(code => font.GetCid(code.CharacterCode)).ToArray();
+        var text = string.Concat(codes.Select(code => font.GetUnicode(code.CharacterCode)));
 
         // Assert: two-byte codes, their CIDs, and the text of those CIDs
         Assert.Equal(3, codes.Count);

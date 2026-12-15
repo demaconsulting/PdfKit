@@ -20,7 +20,7 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
 `DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains nine units:
 
 - **PdfContentBuilder** — the public builder (`PdfContentBuilder` in six partial files, one for tagging), with the
-  value types it uses (`PdfColor`, `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
+  value types it uses (`PdfColor`, `PdfDeviceColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
   `PdfTextRenderingMode`, `PdfTextItem`, and `PdfContentPlacement`), the tagging types `PdfMarkedContentScope`,
   `PdfArtifactType`, `PdfArtifactSubtype`, and `PdfArtifactEdges`, and the internal `IContentTarget` contract with the
   page or form it writes to.

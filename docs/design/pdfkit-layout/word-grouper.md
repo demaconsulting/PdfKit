@@ -27,7 +27,7 @@ its combining marks and duplicates, row-leading spaces first and trailing spaces
 LayoutGeometry), `BaselineShift` (a `PdfBaselineShift`; `None` until `LineGrouper` places the word in a line and
 classifies it, see LineGrouper; an internal setter, so callers see it as read-only), and
 `ContentIndex` (the smallest letter index), `IsHidden` (some non-space letter is hidden; a blank word looks at its
-spaces), and `HiddenReasons` (the union of those letters' `PdfHiddenReason`). Internal members carry the glyphs, the
+spaces), and `HiddenReasons` (the union of those letters' `PdfHiddenReasons`). Internal members carry the glyphs, the
 frame, the frame box `U0`, `U1`, `V0`, `V1`, the median `Baseline`, the `Size` used for thresholds (the dominant font
 size, at least 0.1), the font statistics, and `IsBlank` (only spaces). The box, baseline, and display bounds come from
 the visible (non-space) glyphs, or from the spaces of a blank word.

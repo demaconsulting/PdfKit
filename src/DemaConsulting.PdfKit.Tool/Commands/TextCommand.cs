@@ -260,7 +260,7 @@ internal static class TextCommand
         PdfHiddenTextHandling hidden,
         int pageIndex,
         int count,
-        IReadOnlyDictionary<PdfHiddenReason, int> reasons)
+        IReadOnlyDictionary<PdfHiddenReasons, int> reasons)
     {
         if (hidden == PdfHiddenTextHandling.Include || count == 0)
         {
@@ -277,18 +277,18 @@ internal static class TextCommand
     /// </summary>
     /// <param name="reason">The reason.</param>
     /// <returns>The description.</returns>
-    private static string DescribeReason(PdfHiddenReason reason) => reason switch
+    private static string DescribeReason(PdfHiddenReasons reason) => reason switch
     {
-        PdfHiddenReason.InvisibleRenderMode => "invisible render mode",
-        PdfHiddenReason.Transparent => "transparent",
-        PdfHiddenReason.ClippedOut => "clipped out",
-        PdfHiddenReason.OutsideCropBox => "outside the crop box",
-        PdfHiddenReason.OptionalContentHidden => "hidden layer",
-        PdfHiddenReason.ZeroSize => "zero size",
-        PdfHiddenReason.SameColorAsBackground => "same color as the background",
-        PdfHiddenReason.Occluded => "covered by later content",
-        PdfHiddenReason.SoftMasked => "soft masked",
-        PdfHiddenReason.BelowMinimumSize => "below the minimum size",
+        PdfHiddenReasons.InvisibleRenderMode => "invisible render mode",
+        PdfHiddenReasons.Transparent => "transparent",
+        PdfHiddenReasons.ClippedOut => "clipped out",
+        PdfHiddenReasons.OutsideCropBox => "outside the crop box",
+        PdfHiddenReasons.OptionalContentHidden => "hidden layer",
+        PdfHiddenReasons.ZeroSize => "zero size",
+        PdfHiddenReasons.SameColorAsBackground => "same color as the background",
+        PdfHiddenReasons.Occluded => "covered by later content",
+        PdfHiddenReasons.SoftMasked => "soft masked",
+        PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
         _ => reason.ToString(),
     };
 

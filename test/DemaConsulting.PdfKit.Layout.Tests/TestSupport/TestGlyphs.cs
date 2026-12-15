@@ -55,7 +55,7 @@ internal static class TestGlyphs
         bool isItalic = false,
         string? actualText = null,
         int? actualTextSpan = null,
-        PdfHiddenReason hiddenReasons = PdfHiddenReason.None) =>
+        PdfHiddenReasons hiddenReasons = PdfHiddenReasons.None) =>
         LayoutGlyph.Create(
             text,
             frame ?? TextFrame.Horizontal,

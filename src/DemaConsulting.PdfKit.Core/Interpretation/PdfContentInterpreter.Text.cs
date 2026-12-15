@@ -522,7 +522,7 @@ public sealed partial class PdfContentInterpreter
         {
             Font = font,
             Bytes = glyph.Bytes,
-            Code = glyph.Code,
+            CharacterCode = glyph.Code,
             Unicode = font.GetUnicode(glyph.Code),
             Cid = font.GetCid(glyph.Code),
             GlyphId = font.GetGlyphId(glyph.Code),

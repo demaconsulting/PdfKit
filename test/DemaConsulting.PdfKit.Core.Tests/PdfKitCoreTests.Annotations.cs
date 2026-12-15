@@ -134,7 +134,7 @@ public partial class PdfKitCoreTests
         });
         Assert.Equal(document.Pages[0].ToDisplay(Assert.Single(readHighlight.QuadPoints)), area);
         Assert.Equal(("Reviewer", "Look here"), (readHighlight.Title, readHighlight.Contents));
-        Assert.Equal(new DateTimeOffset(2025, 3, 4, 5, 6, 7, TimeSpan.Zero), readHighlight.Modified);
+        Assert.Equal(new DateTimeOffset(2025, 3, 4, 5, 6, 7, TimeSpan.Zero), readHighlight.ModificationDate);
         Assert.Same(readPopup, readHighlight.Popup);
         Assert.Same(readHighlight, readPopup.Parent);
         Assert.Same(readHighlight, annotations[2].InReplyTo);

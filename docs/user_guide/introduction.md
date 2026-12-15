@@ -1463,10 +1463,10 @@ reports, for every letter and image, why a reader cannot see it, counts those gl
 
 ### Visibility Flags and Hidden Text Handling
 
-Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReason` set of flags, and `IsHidden` (any reason).
-`PdfLetter` also has `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent` as shortcuts:
+Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReasons` set of flags, and `IsHidden` (any reason).
+`PdfLetter` also has `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden` as shortcuts:
 
-| `PdfHiddenReason` | The glyph or image is hidden because |
+| `PdfHiddenReasons` | The glyph or image is hidden because |
 | --- | --- |
 | `InvisibleRenderMode` | Text rendering mode 3 (invisible) or 7 (clip only), as the text layer of a scan |
 | `Transparent` | Every painted channel has zero alpha |
@@ -1568,7 +1568,7 @@ foreach (var image in images.Where(image => image.IsDrawn && image.VisibleFracti
 ```
 
 ```csharp
-foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReason.SameColorAsBackground) != 0))
+foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReasons.SameColorAsBackground) != 0))
 {
     Console.WriteLine($"'{letter.Text}' has the color of its background (visible fraction {letter.VisibleFraction:F2})");
 }
@@ -1674,7 +1674,7 @@ its bounds in display space. `Location` names the operation that draws it, and `
 content around it.
 
 The image parameters are read from the image dictionary, references resolved: `Width`, `Height`, `BitsPerComponent`,
-`ColorSpace` and `ColorSpaceName`, `Filters` and `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, and `Interpolate`.
+`RawColorSpace` and `ColorSpaceName`, `Filters` and `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, and `IsInterpolated`.
 `Source` tells an image XObject (with its `ResourceName`, `ObjectId`, and `Stream`) from an inline image, whose
 `Dictionary` has the abbreviated keys and names of inline images expanded (`/W` becomes `/Width`, `/RGB` becomes
 `/DeviceRGB`, and so on). Every abbreviation of the PDF standard is expanded, also inside arrays: the keys `BPC`, `CS`,
@@ -1711,8 +1711,8 @@ placement.
 ### Color Spaces and Masks as Typed Values
 
 A decoder needs more than the raw `ColorSpace` array and the raw `SoftMask` and `Mask` objects, so each image also has
-typed members that describe what PDF object semantics define (the raw members stay). `ColorSpaceInfo` is a
-`PdfColorSpaceInfo` with the `Family` and `ComponentCount` of the color space, and a subclass for each family that has
+typed members that describe what PDF object semantics define (the raw members stay). `ColorSpace` is a
+`PdfColorSpace` with the `Family` and `ComponentCount` of the color space, and a subclass for each family that has
 parameters. Names the resources define (an inline image's `/CS0`, or a base space written as a name) are resolved
 through `Resources`, and the abbreviations of inline images are already expanded. It is `null` when the image has no
 color space.
@@ -1723,7 +1723,7 @@ using DemaConsulting.PdfKit;
 using var document = PdfDocument.Open("report.pdf");
 foreach (var image in PdfImageExtractor.Extract(document.Pages[0]))
 {
-    switch (image.ColorSpaceInfo)
+    switch (image.ColorSpace)
     {
         case PdfIndexedColorSpace indexed:
             // The palette is HighValue + 1 entries of Base.ComponentCount bytes each
@@ -1752,13 +1752,13 @@ decoded stream. An `ICCBased` space has `N`, the optional `Alternate` and `Range
 decodes the profile stream when you call it (limited to 64 MiB). `Separation` and `DeviceN` spaces are a
 `PdfSeparationColorSpace` (check `Family`): the `Colorants`, the `Alternate` space, and the `TintTransform`, the
 function object (a dictionary, or a stream for a sampled or PostScript function) exactly as stored, and
-`TintTransformFunction`, the same function as a `PdfFunction` you can evaluate (see *PDF Functions*; `null` when the
+`TintTransform`, the same function as a `PdfFunction` you can evaluate (see *PDF Functions*; `null` when the
 function is not supported or is damaged). `CalGray`, `CalRGB`, and `Lab` spaces are a `PdfCalibratedColorSpace` with
 `WhitePoint`, `BlackPoint`, and, where the family has them, `Gamma`, `Matrix`, and `Range`, with the defaults of the
 standard where the entry is absent.
 
 A color space that is damaged (a missing required entry), contains itself, or nests more than 8 levels deep is reported
-with the family `Unknown` and its `Definition` as found; reading it never throws. `ColorSpaceInfo` is read when you
+with the family `Unknown` and its `Definition` as found; reading it never throws. `ColorSpace` is read when you
 first use it and needs the document to be open.
 
 `SoftMaskImage` is the `/SMask` as a `PdfPageImage` of its own, with its `Width`, `Height`, `BitsPerComponent`,
@@ -1780,7 +1780,7 @@ image `e.GetImage()` returns. The bytes are decoded afresh on each call.
 
 A device that renders from interpreter events (see *Interpreting Content*) gets the same typed information at paint time
 from the event: `e.GetImage()` on the `PdfImageEvent` returns the `PdfPageImage` of the image the event paints, so
-`e.GetImage().ColorSpaceInfo`, `.SoftMaskImage` (with its `.Matte`), `.StencilMaskImage`, and `.ColorKeyMask` need no
+`e.GetImage().ColorSpace`, `.SoftMaskImage` (with its `.Matte`), `.StencilMaskImage`, and `.ColorKeyMask` need no
 matching of the event to the page-level list by `ObjectId` or `ResourceName`. The image is read when you call
 `GetImage()` (an event that is never asked costs nothing), once for each image dictionary: every event of an image
 returns the same instance, so the color space is read once however often the image is painted. The returned image is
@@ -1792,7 +1792,7 @@ of the painted image. Malformed entries are ignored as in the page-level list, w
 public override void PaintImage(in PdfImageEvent e)
 {
     var info = e.GetImage();
-    if (info.ColorSpaceInfo is { Family: PdfColorSpaceFamily.Indexed } && info.SoftMaskImage is not null)
+    if (info.ColorSpace is { Family: PdfColorSpaceFamily.Indexed } && info.SoftMaskImage is not null)
     {
         // draw the image from info.EncodedData with its palette and soft mask at e.Placement
     }
@@ -1801,7 +1801,7 @@ public override void PaintImage(in PdfImageEvent e)
 
 ### Converting Samples to the Alternate Space
 
-`PdfColorSpaceInfo.TryToAlternate(components, alternate)` maps the components of one sample to the components of its
+`PdfColorSpace.TryToAlternate(components, alternate)` maps the components of one sample to the components of its
 alternate space in one call, so a decoder does not repeat the tint transform and palette logic. It works on component
 values only: no pixels are read and no colors are managed. `AlternateComponentCount` tells how large the `alternate`
 span must be (`null` for a space that has no alternate).
@@ -1821,7 +1821,7 @@ that does not hold the entry; an index that is NaN; or a span that is too short.
 color.
 
 ```csharp
-if (image.ColorSpaceInfo is { AlternateComponentCount: { } count } space)
+if (image.ColorSpace is { AlternateComponentCount: { } count } space)
 {
     Span<double> alternate = stackalloc double[count];
     if (space.TryToAlternate([0.75], alternate))
@@ -1845,7 +1845,7 @@ using DemaConsulting.PdfKit.Objects;
 using var document = PdfDocument.Open("report.pdf");
 
 // A tint transform of a color space
-if (image.ColorSpaceInfo is PdfSeparationColorSpace { TintTransformFunction: { } tint })
+if (image.ColorSpace is PdfSeparationColorSpace { TintTransform: { } tint })
 {
     Span<double> alternate = stackalloc double[tint.OutputCount];
     if (tint.Evaluate([0.75], alternate))                 // 75 % tint -> alternate-space components
@@ -2056,11 +2056,11 @@ with the transformation, colors, line style, text state, font, and transparency 
   the properties (named properties resolved), and the MCID.
 - `Operation` (`PdfOperationEvent`): every operation before it is executed, including operators PdfKit does not know
   (`IsKnown` is `false`), unless `ReportOperations` is turned off. Its `State` is the state *before* the operation: at
-  `cs` it still shows the previous color. `OperationExecuted` (`PdfOperationEvent`): the same operation after it
+  `cs` it still shows the previous color. `AfterOperation` (`PdfOperationEvent`): the same operation after it
   ran, with the state it produced; `IsExecuted` is `false` for an operation the interpreter skipped (an unknown
   operator, operands that do not match), whose state is unchanged. A `Do` is reported after the form's whole content
   run, so its state is again the invoking content's. An operation that ends in an exception is not reported. A device
-  that does not override `OperationExecuted` pays one flag test per operation.
+  that does not override `AfterOperation` pays one flag test per operation.
 - `ReportIssue`: a problem in the content.
 
 `Run(page)` reports positions in page space. `Run(page, transform)` starts from another transformation: passing
@@ -2087,24 +2087,24 @@ indexed spaces; used with a Separation, DeviceN, ICC-based, or Pattern space the
 one `OperatorOutOfContext` issue per run tells you so.
 
 A soft mask is evaluated in the coordinate system that was current when `gs` set it, which later `cm` operators change.
-`State.SoftMaskInfo` (a `PdfSoftMask`) keeps that matrix: `Transform` is the CTM at the `gs` operator, next to the mask
-dictionary (`Dictionary`, the same instance `State.SoftMask` holds), its `Subtype` (`Alpha`, `Luminosity`, or
+`State.SoftMask` (a `PdfSoftMask`) keeps that matrix: `Transform` is the CTM at the `gs` operator, next to the mask
+dictionary (`Dictionary`, the same instance `State.RawSoftMask` holds), its `Subtype` (`Alpha`, `Luminosity`, or
 `Unknown`), the `/G` form XObject as `Group` (resolved; a mask without a usable group is reported as a
 `MissingResource` issue), the `Backdrop` color (`/BC`, `null` when absent or malformed), and the `TransferFunction`
 (`/TR` as written, `/Identity` included). To evaluate a mask, run its group with
 `interpreter.RunForm(mask.Group, document, mask.Transform)` and use the result as the mask of what is painted while
-`SoftMaskInfo` is set. `State.SoftMask` still holds the raw dictionary, unchanged since 0.1.0-beta.1; prefer
-`SoftMaskInfo`, and set both if you copy a state with `with`.
+`SoftMask` is set. `State.RawSoftMask` holds the raw dictionary next to the typed `State.SoftMask`; set both if you
+copy a state with `with`.
 
 A form whose `/Group` has the subtype `/Transparency` is composited as a whole with the fill alpha, blend mode, and
 soft mask in effect when it is drawn, so its content starts with them reset (ISO 32000-2 §11.6.6): `FillAlpha` and
-`StrokeAlpha` are 1, `BlendMode` is `/Normal`, and `SoftMask` and `SoftMaskInfo` are `null`; they are restored when the
+`StrokeAlpha` are 1, `BlendMode` is `/Normal`, and `SoftMask` and `SoftMask` are `null`; they are restored when the
 form ends. The reset applies to the content of group forms only (not to other forms or Type 3 glyph procedures, and not
 to the other state, including `AlphaIsShape` and `TextKnockout`, which §11.6.6 does not reset). The values before the
 reset are `InvokingState` of the `BeginContent` and `EndContent` events, set for every form and Type 3 glyph the
 content draws (`null` for the content a run starts with), so a renderer can composite the group with
-`InvokingState.FillAlpha`, `BlendMode`, and `SoftMaskInfo`, while the content inside starts from `State`. The `Scope`
-tells whether it is a group: `IsTransparencyGroup`, `IsIsolated` (`/I`), `IsKnockout` (`/K`), and `GroupColorSpace`
+`InvokingState.FillAlpha`, `BlendMode`, and `SoftMask`, while the content inside starts from `State`. The `Scope`
+tells whether it is a group: `IsTransparencyGroup`, `IsIsolated` (`/I`), `IsKnockout` (`/K`), and `RawGroupColorSpace`
 (`/CS`); the page scope reports the page's `/Group` the same way. In 0.1.0-beta.1 the content of a group form received
 the invoking values unchanged; set `new PdfInterpreterOptions { ResetGroupTransparency = false }` to get that behavior
 (the scope properties and `InvokingState` are still set).
@@ -2120,11 +2120,11 @@ canvas state). Deriving that stack from the `q` and `Q` operations goes wrong: t
 has no `q` in the same content (a form's `Q` never restores the state of the content that draws it), and restores the
 states a content stream left saved when the stream ends. `SaveState` and `RestoreState` report what the interpreter
 actually did, with a `PdfStateEvent`: `State` (the state in effect after the event; for a restore the state that was
-restored), `Depth` (the number of saved states after the event), `Stored` (a save pushed its state: `false` beyond
-`MaxStateDepth`), `Applied` (a restore popped a stored state: `false` for an ignored or only canceling `Q`), and
+restored), `Depth` (the number of saved states after the event), `IsStored` (a save pushed its state: `false` beyond
+`MaxStateDepth`), `IsApplied` (a restore popped a stored state: `false` for an ignored or only canceling `Q`), and
 `Cause` (`PdfStateEventCause.Operator` for `q` and `Q`, `FrameEnd` for the restores of the states a content stream left
 saved, innermost first, before its `EndContent`). The events are raised also when `ReportOperations` is off. To mirror
-the stack, push your state when a save is `Stored` and pop it when a restore is `Applied`:
+the stack, push your state when a save is `IsStored` and pop it when a restore is `IsApplied`:
 
 ```csharp
 sealed class ClipMirror : PdfContentDevice
@@ -2134,7 +2134,7 @@ sealed class ClipMirror : PdfContentDevice
 
     public override void SaveState(in PdfStateEvent e)
     {
-        if (e.Stored)
+        if (e.IsStored)
         {
             _saved.Push(_clip);
         }
@@ -2142,7 +2142,7 @@ sealed class ClipMirror : PdfContentDevice
 
     public override void RestoreState(in PdfStateEvent e)
     {
-        if (e.Applied)
+        if (e.IsApplied)
         {
             _clip = _saved.Pop();
         }
@@ -2174,7 +2174,7 @@ sealed class Renderer(PdfDocument document, PdfInterpreterCache cache) : PdfCont
 {
     public override void PaintPath(in PdfPathEvent e)
     {
-        if (e.State.SoftMaskInfo is { Group: { } group } mask)
+        if (e.State.SoftMask is { Group: { } group } mask)
         {
             var maskDevice = new MaskDevice();
             new PdfContentInterpreter(maskDevice, null, cache).RunForm(group, document, mask.Transform);
@@ -2238,7 +2238,7 @@ is done once per run and shared, a dash array of more than 1,024 elements or a n
 makes the operation be skipped with an issue, and a stream's filter chain may name at most 16 filters. A device that has
 what it needs can end a run early by calling the protected `RequestStop` method. `SkipInvisibleText` leaves out glyphs
 in rendering mode 3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and
-`ReportOperations` (`true` by default) raises the `Operation` and `OperationExecuted` events. `Run` throws only for null
+`ReportOperations` (`true` by default) raises the `Operation` and `AfterOperation` events. `Run` throws only for null
 arguments, a disposed document, and exceptions thrown by the device; a content stream that cannot be loaded or decoded
 is skipped and reported as `UnreadableContent`, a font that cannot be read as a `FontError`, and hostile content and
 fonts stay within the limits above.
@@ -2409,7 +2409,7 @@ if (document.GetXmpInfo() is { } info)
 {
     Console.WriteLine(info.Title);                      // Quarterly Report
     Console.WriteLine(string.Join(", ", info.Creators)); // Ada Lovelace, Grace Hopper
-    Console.WriteLine(info.CreateDate);                 // 3/5/2024 10:20:30 AM +02:00
+    Console.WriteLine(info.CreationDate);                 // 3/5/2024 10:20:30 AM +02:00
     Console.WriteLine(info.PdfA?.ToString() ?? "not PDF/A"); // PDF/A-2b
     Console.WriteLine(info.PdfUaPart);                  // 1
     foreach (var issue in info.Issues)
@@ -2421,7 +2421,7 @@ if (document.GetXmpInfo() is { } info)
 
 `GetXmpInfo` returns `null` only when the document has no metadata stream. The `PdfXmpInfo` has the Dublin Core
 `Title`, `Description`, `Rights`, `Creators`, `Subjects`, `Languages`, and `Date`; the XMP Basic `CreatorTool`,
-`CreateDate`, and `ModifyDate`; the PDF schema `Producer` and `Keywords`; and the identification `PdfA`
+`CreationDate`, and `ModificationDate`; the PDF schema `Producer` and `Keywords`; and the identification `PdfA`
 (`PdfAIdentification` with `Part`, `Conformance`, `Revision`, and `Amendment`, and a `ToString` such as `PDF/A-2b`),
 `PdfUaPart`, and `PdfUaRevision`. A property the metadata does not have is `null` (a list is empty). The values are what
 the metadata claims; PdfKit does not check that the file conforms to PDF/A or PDF/UA.
@@ -2481,10 +2481,10 @@ foreach (var page in document.Pages)
 ```
 
 Every annotation has its `Subtype`, `Dictionary`, `ObjectId`, `Index` in `/Annots`, `Rectangle` (page space) and
-`DisplayRectangle` (display space, as for letters and images), `Contents`, `Name`, `Modified` (the parsed `/M` date,
-with the text in `ModifiedText`), `Flags` (`PdfAnnotationFlag`, for example `Hidden` or `Print`), and, for markup
+`DisplayRectangle` (display space, as for letters and images), `Contents`, `Name`, `ModificationDate` (the parsed `/M` date,
+with the text in `RawModificationDate`), `Flags` (`PdfAnnotationFlags`, for example `Hidden` or `Print`), and, for markup
 annotations (`IsMarkup`), `Title` (the author), `Subject`, `CreationDate` (the parsed `/CreationDate`, with the text in
-`CreationDateText`), the linked `Popup`, the `InReplyTo` annotation with its `ReplyType`, and the `Replies` that refer
+`RawCreationDate`), the linked `Popup`, the `InReplyTo` annotation with its `ReplyType`, and the `Replies` that refer
 to the annotation. `QuadPoints` of links and text markup are the exact areas, one `PdfQuadrilateral` each, oriented so
 that `BottomLeft` to `BottomRight` follows the text; map them with `page.ToDisplay(quad)`.
 
@@ -2523,7 +2523,7 @@ foreach (var page in document.Pages)
     {
         var state = comment.GetReviewState();
         Console.WriteLine($"{comment.Title}: {comment.Contents}");
-        Console.WriteLine($"  {state.ReviewState ?? "no decision"} by {state.ReviewAuthor} on {state.ReviewDate:d}, marked: {state.Marked}");
+        Console.WriteLine($"  {state.ReviewState ?? "no decision"} by {state.ReviewAuthor} on {state.ReviewTime:d}, marked: {state.IsMarked}");
     }
 }
 
@@ -2622,7 +2622,7 @@ if (document.Form is { } form)
 
 **Inherited attributes.** The type (`/FT`), flags (`/Ff`), value, default value, default appearance, quadding, options,
 and maximum length are inherited down the tree, and the properties give the effective values: a field in a group of text
-fields is a `Text` field. `DefaultAppearance` and `Quadding` fall back to the form's. `Flags` is a `PdfFormFieldFlag`
+fields is a `Text` field. `DefaultAppearance` and `Quadding` fall back to the form's. `Flags` is a `PdfFormFieldFlags`
 (`ReadOnly`, `Required`, `Multiline`, `Password`, `Combo`, `Edit`, `MultiSelect`, and the others of the standard).
 
 **Text.** `Value` is the text of a text field, decoded from a string, a UTF-16 string, or a rich text stream.
@@ -2631,7 +2631,7 @@ stored.
 
 **Choices.** A list box or combo box has `Options`, pairs of an `ExportValue` and a `DisplayValue` (a plain string is
 both). `SelectedValues` holds the selected export values, one for a combo box and several for a list that allows
-multiple selection (`PdfFormFieldFlag.MultiSelect`), and `SelectedDisplayValues` the texts a person sees; a value that
+multiple selection (`PdfFormFieldFlags.MultiSelect`), and `SelectedDisplayValues` the texts a person sees; a value that
 the options do not list (an edited combo box) is kept as it is. `Value` is the first selected export value.
 
 **Check boxes and radio buttons.** A button's value is the name of a state, which means little by itself, so PdfKit
@@ -2642,7 +2642,7 @@ group is one field whose widgets are the buttons. Push buttons and signature fie
 for an unsigned signature field).
 
 **Widgets.** `field.Widgets` are the annotations that show a field. A widget has its `PageIndex`, `Rectangle` in page
-space, `DisplayRectangle` in display space (as for letters), `Flags` (`PdfAnnotationFlag`), the captions of its
+space, `DisplayRectangle` in display space (as for letters), `Flags` (`PdfAnnotationFlags`), the captions of its
 appearance characteristics (`NormalCaption`, `RolloverCaption`, `AlternateCaption`), and `GetAnnotation()`, which gives
 the `PdfAnnotation` of the page. The page comes from the widget's `/P` entry or, when it has none, from the page that
 lists the widget.
@@ -2692,7 +2692,7 @@ catalog's associated files, then the pages' associated files.
 file has in the name tree (`TreeName`), decoded as a text string. `Description`, `MediaType` (the stream's `/Subtype`,
 so `application/pdf`), `Relationship` (`Source`, `Data`, `Alternative`, `Supplement`, `EncryptedPayload`, `FormData`,
 `Schema`, `Unspecified`, or another name), `Size` (what the document states in `/Params`; `EncodedSize` is the length
-of the stored bytes), `Created`, `Modified`, and `CheckSum` (lowercase hexadecimal) are read when present. A value that
+of the stored bytes), `CreationDate`, `ModificationDate`, and `CheckSum` (lowercase hexadecimal) are read when present. A value that
 is present but not valid, such as a date that cannot be parsed, reads as `null` and is reported in `Issues`.
 `CollectionItem` has the values of the file's columns in a portfolio, as text. `Find(name)` finds the first file whose
 `Name` or `TreeName` equals a name (ordinal). `FileSpecification` and `Stream` give the underlying objects.
@@ -2746,7 +2746,7 @@ list is a snapshot, read when first requested.
 sources a document was compiled from, or the data behind a table. The file name is also the key of the attachment in the
 document's name tree, so it must be unique among the attachments, and the method returns the reference of the file
 specification. `PdfEmbeddedFileOptions` gives the optional details; the ones that PDF/A-3 asks of an embedded file are
-the `MediaType`, the `Modified` date, and the `Relationship`:
+the `MediaType`, the `ModificationDate` date, and the `Relationship`:
 
 ```csharp
 using System.Text;
@@ -2760,8 +2760,8 @@ document.EmbeddedFileBuilder.Add("guide.md", markdown, new PdfEmbeddedFileOption
 {
     MediaType = "text/markdown",
     Description = "Markdown source of this document",
-    Created = DateTimeOffset.UtcNow,
-    Modified = DateTimeOffset.UtcNow,
+    CreationDate = DateTimeOffset.UtcNow,
+    ModificationDate = DateTimeOffset.UtcNow,
     Relationship = PdfAssociatedFileRelationship.Source,
 });
 document.EmbeddedFileBuilder.Add("notes.txt", Encoding.UTF8.GetBytes("Notes"));
@@ -2912,7 +2912,7 @@ to `Issues` then.
 
 ### Structure Elements, Roles, and Attributes
 
-`PdfStructureTree` gives the mark information (`MarkInfo`: `Marked`, `Suspects`, `UserProperties`), whether the
+`PdfStructureTree` gives the mark information (`MarkInfo`: `IsMarked`, `HasSuspects`, `HasUserProperties`), whether the
 document has a tree (`IsPresent`) and claims to be tagged (`IsTagged`), the root's elements (`Children`, or all of
 them depth first with `EnumerateElements`), the role map, the PDF 2.0 namespaces, and the counts of elements and
 content references.
@@ -4655,8 +4655,8 @@ document.
 
 A form created with a `PdfTransparencyGroup` is composited as one unit: its contents are blended with each other first,
 and the result is then blended with the page, so an opacity set around the form applies to the whole drawing rather
-than to each overlapping shape. `Isolated` composites it against a transparent backdrop instead of the page,
-`Knockout` makes each of its elements replace the ones drawn before it, and `ColorSpace` sets the blending color space:
+than to each overlapping shape. `IsIsolated` composites it against a transparent backdrop instead of the page,
+`IsKnockout` makes each of its elements replace the ones drawn before it, and `ColorSpace` sets the blending color space:
 
 ```csharp
 // An isolated group: the two circles are blended with each other, then the result with the page
@@ -6195,7 +6195,7 @@ The enumerations: `PdfLineCap` (`Butt`, `Round`, `ProjectingSquare`), `PdfLineJo
 
 - `static PdfColor FromGray(double gray)`, `FromRgb(double r, double g, double b)`, `FromRgbBytes(byte r, byte g,
   byte b)`, and `FromCmyk(double c, double m, double y, double k)`: components from 0 to 1 (0 to 255 for bytes).
-- `static PdfColor Black` and `White`; `PdfColorSpace Space` (`DeviceGray`, `DeviceRgb`, or `DeviceCmyk`) and
+- `static PdfColor Black` and `White`; `PdfDeviceColorSpace Space` (`DeviceGray`, `DeviceRgb`, or `DeviceCmyk`) and
   `IReadOnlyList<double> Components`.
 
 `public readonly record struct PdfMatrix`: a transformation matrix `[a b c d e f]`.
@@ -6297,7 +6297,7 @@ immutable.
 
 `public sealed record PdfTransparencyGroup`: the transparency group of a form, set with object initializers.
 
-- `PdfColorSpace? ColorSpace`, `bool Isolated`, and `bool Knockout`.
+- `PdfDeviceColorSpace? ColorSpace`, `bool Isolated`, and `bool Knockout`.
 
 ### PdfContentOperation, PdfContentParser, and PdfContentIssue
 
@@ -6381,12 +6381,12 @@ glyph; every open content run still ends, no issue is reported, and the next run
 - `ShowGlyph(in PdfGlyphEvent e)`: `Font`, `Bytes`, `Code`, `CodeLength`, `Unicode`, `Cid`, `GlyphId`, `GlyphName`,
   `FontSize`, `Width`, `TextRenderingMatrix`, `Origin`, `Advance`, `Quad`, `Bounds`, `RenderingMode`, `IsInvisible`,
   `IsVertical`, `IsType3`, and `IndexInOperation`.
-- `PaintPath(in PdfPathEvent e)`: `Path`, `Fill`, `FillRule`, `Stroke`, and `Close`.
+- `PaintPath(in PdfPathEvent e)`: `Path`, `IsFilled`, `FillRule`, `IsStroked`, and `IsClosed`.
 - `Clip(in PdfClipEvent e)`: `Path`, `FillRule`, `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, or `Text`), and
   `Glyphs` (`IReadOnlyList<PdfGlyphEvent>?`: the glyphs of a text clip, `null` for other kinds).
 - `PaintImage(in PdfImageEvent e)`: `Stream` (XObject) or `Operation` (inline), `Dictionary`, `ResourceName`,
   `ObjectId`, `EncodedData`, `Placement`, `Quad`, `Bounds` (the axis-aligned rectangle of `Quad` in page space), and
-  `IsImageMask`; `PdfPageImage GetImage()` (the typed model of the image, read on demand: `ColorSpaceInfo`,
+  `IsImageMask`; `PdfPageImage GetImage()` (the typed model of the image, read on demand: `ColorSpace`,
   `SoftMaskImage` with its `Matte`, `StencilMaskImage`, `ColorKeyMask`, and the other parameters of the page-level
   list, shared by every event of the same image dictionary; `IsDrawn` is `false`, so read where it is painted from the
   event) and `double GetVisibleFraction(PdfRectangle cropBox)` (`PdfPageImage.VisibleFraction` for this event's
@@ -6395,9 +6395,9 @@ glyph; every open content run still ends, no issue is reported, and the next run
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
   `PropertiesName`, and `Mcid`.
 - `Operation(in PdfOperationEvent e)`: `Operation`, `IsKnown`, and the state before the operation.
-- `OperationExecuted(in PdfOperationEvent e)`: the same event after the operation ran, with the state after it and
+- `AfterOperation(in PdfOperationEvent e)`: the same event after the operation ran, with the state after it and
   `IsExecuted`.
-- `SaveState` and `RestoreState(in PdfStateEvent e)`: `State`, `Depth`, `Stored`, `Applied`, and `Cause`
+- `SaveState` and `RestoreState(in PdfStateEvent e)`: `State`, `Depth`, `IsStored`, `IsApplied`, and `Cause`
   (`PdfStateEventCause`: `Operator` or `FrameEnd`).
 - `ReportIssue(PdfContentIssue issue)`: a problem in the content.
 
@@ -6407,7 +6407,7 @@ Every event also has `PdfContentLocation Location`, `PdfGraphicsState State`, an
 `int[] GetPath()` gives the operation indexes from the root content. `public sealed class PdfContentScope`: `Kind`
 (`PdfContentScopeKind`: `Page`, `Form`, `Type3Glyph`, or `Operations`), `Parent`, `InvokingOperationIndex`, `Depth`,
 `ResourceName`, `ObjectId`, `Stream`, `Page`, `Font`, `IsTransparencyGroup`, `IsIsolated`, `IsKnockout`,
-`GroupColorSpace` (the group's flags and color space), `Resources` (the effective resource dictionary of the content,
+`RawGroupColorSpace` (the group's flags and color space), `Resources` (the effective resource dictionary of the content,
 `PdfDictionary?`), `Resolver` (the `IPdfObjectResolver` of its document), `PdfObject? GetResource(string category,
 PdfName name)` (a named resource with its reference resolved, or `null` when it is missing or unreadable; never throws
 for damaged objects and reports no issue), and `GetPath()`. `public sealed class PdfMarkedContent`: an open
@@ -6420,7 +6420,7 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
 `LineCap`, `LineJoin`, `MiterLimit`, `Dash` (`PdfDashPattern`: `Lengths`, `Phase`, `IsSolid`), `RenderingIntent`,
 `Flatness`, `FillColor`, `StrokeColor`, `CharacterSpacing`, `WordSpacing`, `HorizontalScaling`, `Leading`, `Font`,
 `FontSize`, `FontResourceName`, `TextRenderingMode`, `IsTextInvisible`, `TextRise`, `StrokeAlpha`, `FillAlpha`,
-`BlendMode`, `SoftMask` (the raw soft-mask dictionary), `SoftMaskInfo` (`PdfSoftMask?`: the soft mask with its
+`BlendMode`, `SoftMask` (the raw soft-mask dictionary), `SoftMask` (`PdfSoftMask?`: the soft mask with its
 `Transform` at `gs` time, `Dictionary`, `Subtype` (`PdfSoftMaskSubtype`: `Unknown`, `Alpha`, `Luminosity`), `Group`,
 `Backdrop`, and `TransferFunction`), `AlphaIsShape`, `TextKnockout`, `StrokeAdjustment`, `StrokeOverprint`,
 `FillOverprint`, `OverprintMode`, and `LastExtGState`.
@@ -6478,7 +6478,7 @@ and `NFKC`).
 `public static class PdfTextNormalizer`: `string Normalize(string text, bool expandLigatures, PdfUnicodeNormalization
 normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivateUse(string text)`.
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
-`PdfHiddenReason` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
+`PdfHiddenReasons` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
 `OptionalContentHidden`, `ZeroSize`, `SameColorAsBackground`, `Occluded`, `SoftMasked`, and `BelowMinimumSize`.
 `PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
 `Stamps`, `Others`, and `All`.
@@ -6486,10 +6486,10 @@ normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivat
 `public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
 `bool IsTruncated`, true when a limit cut the text short (a `LimitReached` issue explains it),
 `IReadOnlyList<PdfIssue> Issues`, `int UnmappedGlyphCount`, `int PrivateUseCount`, `int HiddenGlyphCount`,
-`IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
+`IReadOnlyDictionary<PdfHiddenReasons, int> HiddenGlyphReasonCounts`, and
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
-`PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`;
+`PdfHiddenReasons HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden`;
 `PdfLetter` and `PdfPageImage` also have `double VisibleFraction`.
 `PdfIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
 `AnnotationAppearance`.
@@ -6543,25 +6543,25 @@ annotation, embedded file, metadata, image, and trailer kinds listed under *The 
 
 `public sealed class PdfPageImage`: one image; `Source` (`PdfPageImageSource`: `XObject` or `Inline`), `ResourceName`,
 `ObjectId`, `Stream`, `Dictionary`, `Resources` (the resources of the content stream the image came from, or `null`),
-`Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `ColorSpaceName`, `Filters`,
-`DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `DecodeArray` (`IReadOnlyList<double>?`, the usable
+`Width`, `Height`, `BitsPerComponent`, `RawColorSpace`, `ColorSpace` (the typed model below), `ColorSpaceName`, `Filters`,
+`DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `IsInterpolated`, `DecodeArray` (`IReadOnlyList<double>?`, the usable
 `/Decode` numbers as stored), `ComponentCount` (`int?`), `Intent` (`PdfName?`), `EncodedData`, `IsDrawn`,
 `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, `Mcid`, and
 `PdfStreamDecodeResult Decode()`.
 
-`public class PdfColorSpaceInfo` (returned by `PdfPageImage.ColorSpaceInfo`; the constructor is internal): `Family`
+`public class PdfColorSpace` (returned by `PdfPageImage.ColorSpace`; the constructor is internal): `Family`
 (`PdfColorSpaceFamily`: `Unknown`, `DeviceGray`, `DeviceRgb`, `DeviceCmyk`, `CalGray`, `CalRgb`, `Lab`, `IccBased`,
 `Indexed`, `Separation`, `DeviceN`, and `Pattern`), `ComponentCount` (`int?`), and `Definition` (`PdfObject`). Its
-sealed subclasses are `PdfIndexedColorSpace` (`PdfColorSpaceInfo Base`, `int HighValue`, `ReadOnlyMemory<byte> Lookup`),
-`PdfIccBasedColorSpace` (`int N`, `PdfStream Profile`, `PdfColorSpaceInfo? Alternate`, `IReadOnlyList<double>? Range`,
+sealed subclasses are `PdfIndexedColorSpace` (`PdfColorSpace Base`, `int HighValue`, `ReadOnlyMemory<byte> Lookup`),
+`PdfIccBasedColorSpace` (`int N`, `PdfStream Profile`, `PdfColorSpace? Alternate`, `IReadOnlyList<double>? Range`,
 and `byte[] GetProfileBytes()`), `PdfSeparationColorSpace` (for separation and DeviceN:
-`IReadOnlyList<PdfName> Colorants`, `PdfColorSpaceInfo Alternate`, and `PdfObject TintTransform`, the function object as
-stored, and `PdfFunction? TintTransformFunction`, the same function as a typed model, loaded on first use), and
+`IReadOnlyList<PdfName> Colorants`, `PdfColorSpace Alternate`, and `PdfObject TintTransform`, the function object as
+stored, and `PdfFunction? TintTransform`, the same function as a typed model, loaded on first use), and
 `PdfCalibratedColorSpace` (for CalGray, CalRGB, and Lab: `IReadOnlyList<double> WhitePoint` and
 `BlackPoint`, and `IReadOnlyList<double>? Gamma`, `Matrix`, and `Range`, null where the family has none).
-`PdfColorSpaceInfo` also has `int? AlternateComponentCount` and
+`PdfColorSpace` also has `int? AlternateComponentCount` and
 `bool TryToAlternate(ReadOnlySpan<double> components, Span<double> alternate)`. The members of
-`PdfPageImage` that complete the typed model are `PdfColorSpaceInfo? ColorSpaceInfo`, `PdfPageImage? SoftMaskImage`,
+`PdfPageImage` that complete the typed model are `PdfColorSpace? ColorSpace`, `PdfPageImage? SoftMaskImage`,
 `PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`, and the
 decoder inputs `int SMaskInData`, `PdfStream? JBIG2Globals`, and `byte[]? GetJbig2GlobalsBytes(long? maxBytes = null)`.
 
@@ -6591,7 +6591,7 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 ### PdfAnnotation and Its Subtypes
 
 `public class PdfAnnotation`: an annotation of a page, read-only; `Subtype`, `Dictionary`, `ObjectId`, `Index`,
-`Rectangle`, `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags` (`PdfAnnotationFlag`:
+`Rectangle`, `DisplayRectangle`, `Contents`, `Name`, `RawModificationDate`, `ModificationDate`, `Flags` (`PdfAnnotationFlags`:
 `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`, `ReadOnly`, `Locked`, `ToggleNoView`, and
 `LockedContents`), `IsMarkup`, `Title`, `Subject`, `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`,
 `OptionalContent`, and `IsOptionalContentVisible`, and the appearance helper
@@ -6609,9 +6609,9 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 - `public sealed class PdfTextAnnotation : PdfAnnotation`: `IsOpen`, `Icon`, `State`, and `StateModel`.
 - `public sealed class PdfFreeTextAnnotation : PdfAnnotation`: `DefaultAppearance`, `RichText`, `Intent`, and
   `Justification` (`PdfTextJustification`: `Left`, `Center`, `Right`).
-- `PdfAnnotation` also has `CreationDate` and `CreationDateText`, `Replies`, and `GetReviewState()`, which returns the
-  `PdfAnnotationReviewState` (`ReviewState`, `ReviewAuthor`, `ReviewDate`, `Marked`, `MarkedAuthor`, `MarkedDate`,
-  `Author`, `Date`, and `HasState`).
+- `PdfAnnotation` also has `CreationDate` and `RawCreationDate`, `Replies`, and `GetReviewState()`, which returns the
+  `PdfAnnotationReviewState` (`ReviewState`, `ReviewAuthor`, `ReviewTime`, `IsMarked`, `MarkedAuthor`, `MarkedTime`,
+  `Author`, `ChangeTime`, and `HasState`).
 
 A skipped `/Annots` entry is a `PdfIssue` of kind `AnnotationDefect` (see *The Issue Model*).
 
@@ -6624,7 +6624,7 @@ A skipped `/Annots` entry is a `PdfIssue` of kind `AnnotationDefect` (see *The I
 `IsTruncated`, `Issues`, `PdfFormField? FindField(string fullName)`, and `PdfFormWidget? FindWidget(PdfObjectId)`.
 
 `public sealed class PdfFormField`: `FullName`, `PartialName`, `FieldType` (`PdfFormFieldType`: `Unknown`, `PushButton`,
-`CheckBox`, `RadioButton`, `Text`, `ComboBox`, `ListBox`, `Signature`), `RawFieldType`, `Flags` (`PdfFormFieldFlag`),
+`CheckBox`, `RadioButton`, `Text`, `ComboBox`, `ListBox`, `Signature`), `RawFieldType`, `Flags` (`PdfFormFieldFlags`),
 `Parent`, `Children`, `IsTerminal`, `ObjectId`, `Dictionary`, `RawValue`, `Value`, `SelectedValues`,
 `SelectedDisplayValues`, `Options` (`PdfFormChoiceOption(ExportValue, DisplayValue)`), `HasValue`, `IsChecked`,
 `ExportValue`, `RawDefaultValue`, `DefaultValue`, `AlternateName`, `MappingName`, `MaxLength`, `DefaultAppearance`,
@@ -6641,9 +6641,9 @@ A skipped `/Annots` entry is a `PdfIssue` of kind `AnnotationDefect` (see *The I
 `public sealed class PdfEmbeddedFiles : IReadOnlyList<PdfEmbeddedFile>`: `Count`, the indexer, `Portfolio`
 (`PdfPortfolio?`), `IsTruncated`, `Issues`, and `PdfEmbeddedFile? Find(string name)`.
 
-`public sealed class PdfEmbeddedFile`: `Source` (`PdfEmbeddedFileSource`, flags `None`, `NameTree`, `Annotation`,
+`public sealed class PdfEmbeddedFile`: `Source` (`PdfEmbeddedFileSources`, flags `None`, `NameTree`, `Annotation`,
 `Associated`), `Name`, `TreeName`, `PageIndex`, `Annotation`, `ObjectId`, `FileSpecification`, `Stream`, `Description`,
-`MediaType`, `Relationship`, `Size`, `EncodedSize`, `Created`, `Modified`, `CheckSum`, `CollectionItem`,
+`MediaType`, `Relationship`, `Size`, `EncodedSize`, `CreationDate`, `ModificationDate`, `CheckSum`, `CollectionItem`,
 `byte[] GetBytes(long? maxBytes = null)`, `Stream OpenRead()`, `bool? VerifyCheckSum()`, and `ToString()`.
 
 `public sealed class PdfPortfolio`: `Dictionary`, `InitialDocument`, `View`, `Schema`
@@ -6668,7 +6668,7 @@ pageIndex)`, `bool TryGetPageIndex(string label, out int pageIndex)`, `IsTruncat
 
 `public sealed class PdfXmpInfo`: `IsWellFormed`, `IsTruncated`, `Issues`, `Title`, `Description`, `Rights`,
 `IReadOnlyList<string> Creators`, `Subjects`, and `Languages`, `DateTimeOffset? Date`, `CreatorTool`,
-`DateTimeOffset? CreateDate` and `ModifyDate`, `Producer`, `Keywords`, `PdfAIdentification? PdfA`, `int? PdfUaPart`, and
+`DateTimeOffset? CreationDate` and `ModificationDate`, `Producer`, `Keywords`, `PdfAIdentification? PdfA`, `int? PdfUaPart`, and
 `int? PdfUaRevision`. `public sealed record PdfAIdentification(int Part, string? Conformance, int? Revision, string?
 Amendment)` with a `ToString` such as `PDF/A-2b`.
 
@@ -6883,7 +6883,7 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
 `IsReadingOrderApproximate`, `IReadOnlyList<PdfIssue> Issues`, `int UnmappedGlyphCount`,
 `int PrivateUseCount`, `PdfLayoutContentKind ContentKind`, `bool IsLikelyScanned`, `int HiddenGlyphCount`,
-`IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
+`IReadOnlyDictionary<PdfHiddenReasons, int> HiddenGlyphReasonCounts`,
 `IReadOnlyList<PdfLayoutRegion> Regions` (tagged tables and lists, and geometric ones when asked for; outermost only),
 `PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)`,
 `IReadOnlyList<PdfLayoutWord> GetWordsIn(region, PdfOverlapRule rule = Center)` and `string GetTextIn(region, rule)`
@@ -6917,7 +6917,7 @@ Items* under *Layout Analysis*).
 
 `public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line
 feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`, `double? LineSpacing`,
-`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReason HiddenReasons`, `bool IsHidden`,
+`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReasons HiddenReasons`, `bool IsHidden`,
 `bool IsEntirelyHidden`, `PdfLayoutBlock? PreviousPart`, `PdfLayoutBlock? NextPart`, `bool ContinuesFromPrevious`, and
 `bool ContinuesOnNext`.
 
@@ -6934,7 +6934,7 @@ feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`
 
 `public sealed class PdfLayoutWord`: `Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
 `IsBold`, `IsItalic`, `bool IsMonospace`, `PdfBaselineShift BaselineShift` (read-only for callers), `ContentIndex`,
-`bool IsHidden`, and `PdfHiddenReason HiddenReasons`.
+`bool IsHidden`, and `PdfHiddenReasons HiddenReasons`.
 
 `public enum PdfBaselineShift`: `None`, `Superscript`, and `Subscript`.
 

@@ -22,7 +22,7 @@ truncation flag, the role map's name entries, the namespaces, `/ParentTreeNextKe
 Invariants: `IsPresent` equals `Dictionary is not null`; `IsTagged` implies `IsPresent`; `IsUsable` is
 `IsPresent && !MarkInfo.Suspects && ElementCount > 0 && ContentReferenceCount > 0 && !IsTruncated`.
 
-`PdfMarkInfo` (public record struct): `IsPresent`, `Marked`, `Suspects`, `UserProperties`.
+`PdfMarkInfo` (public record struct): `IsPresent`, `IsMarked`, `HasSuspects`, `HasUserProperties`.
 
 `PdfStructureReadOptions` (public sealed record): `MaxDepth` (256) and `MaxNodes` (1,048,576), both at least 1;
 `Default`.

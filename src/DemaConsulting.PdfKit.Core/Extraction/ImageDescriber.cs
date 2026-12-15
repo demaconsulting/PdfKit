@@ -33,7 +33,7 @@ internal readonly record struct DrawnPart(
     PdfImageEvent Event,
     PdfRectangle Bounds,
     PdfDisplayRectangle? DisplayBounds,
-    PdfHiddenReason Hidden,
+    PdfHiddenReasons Hidden,
     double VisibleFraction);
 
 /// <summary>
@@ -315,7 +315,7 @@ internal sealed class ImageDescriber
             Width = description.Width,
             Height = description.Height,
             BitsPerComponent = description.BitsPerComponent,
-            ColorSpace = description.ColorSpace,
+            RawColorSpace = description.ColorSpace,
             ColorSpaceName = description.ColorSpaceName,
             Filters = description.Filters,
             DecodeParms = description.DecodeParms,
@@ -326,7 +326,7 @@ internal sealed class ImageDescriber
             StencilMaskImage = description.StencilMaskImage,
             ColorKeyMask = description.ColorKeyMask,
             Matte = description.Matte,
-            Interpolate = description.Interpolate,
+            IsInterpolated = description.Interpolate,
             DecodeArray = description.DecodeArray,
             ComponentCount = description.ComponentCount,
             Intent = description.Intent,
@@ -338,7 +338,7 @@ internal sealed class ImageDescriber
             DisplayBounds = part?.DisplayBounds,
             Location = part?.Event.Location,
             MarkedContent = part?.Event.MarkedContent,
-            HiddenReasons = part?.Hidden ?? PdfHiddenReason.None,
+            HiddenReasons = part?.Hidden ?? PdfHiddenReasons.None,
             VisibleFraction = part?.VisibleFraction ?? 1.0,
         };
 

@@ -104,14 +104,14 @@ internal sealed class RecordingContentDevice : PdfContentDevice
     public override void ShowGlyph(in PdfGlyphEvent e)
     {
         Glyphs.Add(e);
-        Log.Add($"glyph {e.Code}");
+        Log.Add($"glyph {e.CharacterCode}");
     }
 
     /// <inheritdoc />
     public override void PaintPath(in PdfPathEvent e)
     {
         Paths.Add(e);
-        Log.Add($"path {(e.Fill ? "f" : string.Empty)}{(e.Stroke ? "s" : string.Empty)}");
+        Log.Add($"path {(e.IsFilled ? "f" : string.Empty)}{(e.IsStroked ? "s" : string.Empty)}");
     }
 
     /// <inheritdoc />
@@ -157,7 +157,7 @@ internal sealed class RecordingContentDevice : PdfContentDevice
     }
 
     /// <inheritdoc />
-    public override void Operation(in PdfOperationEvent e)
+    public override void BeforeOperation(in PdfOperationEvent e)
     {
         Operations.Add(e);
     }

@@ -32,13 +32,13 @@ public class PdfTextExtractorHiddenTextTests
         // Assert: the text is complete; three letters are hidden by render mode (only mode 3 is "invisible")
         Assert.Equal("abcd", text.Text);
         Assert.Equal(
-            [PdfHiddenReason.InvisibleRenderMode, PdfHiddenReason.InvisibleRenderMode, PdfHiddenReason.InvisibleRenderMode, PdfHiddenReason.None],
+            [PdfHiddenReasons.InvisibleRenderMode, PdfHiddenReasons.InvisibleRenderMode, PdfHiddenReasons.InvisibleRenderMode, PdfHiddenReasons.None],
             text.Letters.Select(letter => letter.HiddenReasons).ToArray());
         Assert.Equal([true, true, false, false], text.Letters.Select(letter => letter.IsInvisible).ToArray());
         Assert.Equal([true, true, true, false], text.Letters.Select(letter => letter.IsHidden).ToArray());
         Assert.Equal(3, text.HiddenGlyphCount);
         Assert.Equal(3, Assert.Single(text.HiddenGlyphReasonCounts).Value);
-        Assert.Equal(PdfHiddenReason.InvisibleRenderMode, Assert.Single(text.HiddenGlyphReasonCounts).Key);
+        Assert.Equal(PdfHiddenReasons.InvisibleRenderMode, Assert.Single(text.HiddenGlyphReasonCounts).Key);
         Assert.Empty(text.Issues);
     }
 
@@ -61,7 +61,7 @@ public class PdfTextExtractorHiddenTextTests
         // b (stroke, CA 1) and c (fill and stroke, CA 1) are not
         Assert.Equal(
             [true, false, false, true, true, true],
-            text.Letters.Select(letter => (letter.HiddenReasons & PdfHiddenReason.Transparent) != 0).ToArray());
+            text.Letters.Select(letter => (letter.HiddenReasons & PdfHiddenReasons.Transparent) != 0).ToArray());
         Assert.Equal(4, text.HiddenGlyphCount);
     }
 
@@ -82,7 +82,7 @@ public class PdfTextExtractorHiddenTextTests
 
         // Assert: only c and d are clipped out, and the clip is restored by Q for e
         Assert.Equal([false, false, true, true, false], text.Letters.Select(letter => letter.IsClippedOut).ToArray());
-        Assert.Equal(PdfHiddenReason.ClippedOut, text.Letters[2].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.ClippedOut, text.Letters[2].HiddenReasons);
         Assert.Equal(2, text.HiddenGlyphCount);
     }
 
@@ -104,7 +104,7 @@ public class PdfTextExtractorHiddenTextTests
 
         // Assert: only the glyph outside is flagged
         Assert.Equal([false, false, true], text.Letters.Select(letter => letter.IsOutsideCropBox).ToArray());
-        Assert.Equal(PdfHiddenReason.OutsideCropBox, text.Letters[2].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.OutsideCropBox, text.Letters[2].HiddenReasons);
     }
 
     /// <summary>
@@ -128,10 +128,10 @@ public class PdfTextExtractorHiddenTextTests
             TestContext.Current.CancellationToken);
 
         // Assert: hidden only when viewing
-        Assert.Equal([true, false], viewing.Letters.Select(letter => letter.IsInHiddenOptionalContent).ToArray());
-        Assert.Equal(PdfHiddenReason.OptionalContentHidden, viewing.Letters[0].HiddenReasons);
+        Assert.Equal([true, false], viewing.Letters.Select(letter => letter.IsOptionalContentHidden).ToArray());
+        Assert.Equal(PdfHiddenReasons.OptionalContentHidden, viewing.Letters[0].HiddenReasons);
         Assert.Equal(1, viewing.HiddenGlyphCount);
-        Assert.Equal([false, false], printing.Letters.Select(letter => letter.IsInHiddenOptionalContent).ToArray());
+        Assert.Equal([false, false], printing.Letters.Select(letter => letter.IsOptionalContentHidden).ToArray());
         Assert.Equal(0, printing.HiddenGlyphCount);
     }
 
@@ -148,7 +148,7 @@ public class PdfTextExtractorHiddenTextTests
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: the first is zero-sized
-        Assert.Equal([PdfHiddenReason.ZeroSize, PdfHiddenReason.None], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal([PdfHiddenReasons.ZeroSize, PdfHiddenReasons.None], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
     }
 
     /// <summary>
@@ -167,15 +167,15 @@ public class PdfTextExtractorHiddenTextTests
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: a has two reasons, b one, c none; the total counts glyphs and the breakdown counts reasons
-        Assert.Equal(PdfHiddenReason.InvisibleRenderMode | PdfHiddenReason.OptionalContentHidden, text.Letters[0].HiddenReasons);
-        Assert.Equal(PdfHiddenReason.OutsideCropBox, text.Letters[1].HiddenReasons);
-        Assert.Equal(PdfHiddenReason.None, text.Letters[2].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.InvisibleRenderMode | PdfHiddenReasons.OptionalContentHidden, text.Letters[0].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.OutsideCropBox, text.Letters[1].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.None, text.Letters[2].HiddenReasons);
         Assert.False(text.Letters[2].IsHidden);
         Assert.Equal(2, text.HiddenGlyphCount);
         Assert.Equal(3, text.HiddenGlyphReasonCounts.Values.Sum());
-        Assert.Equal(1, text.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
-        Assert.Equal(1, text.HiddenGlyphReasonCounts[PdfHiddenReason.OptionalContentHidden]);
-        Assert.Equal(1, text.HiddenGlyphReasonCounts[PdfHiddenReason.OutsideCropBox]);
+        Assert.Equal(1, text.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
+        Assert.Equal(1, text.HiddenGlyphReasonCounts[PdfHiddenReasons.OptionalContentHidden]);
+        Assert.Equal(1, text.HiddenGlyphReasonCounts[PdfHiddenReasons.OutsideCropBox]);
     }
 
     /// <summary>
@@ -196,7 +196,7 @@ public class PdfTextExtractorHiddenTextTests
 
         // Assert: nothing hidden
         Assert.Equal("visible", text.Text);
-        Assert.All(text.Letters, letter => Assert.Equal(PdfHiddenReason.None, letter.HiddenReasons));
+        Assert.All(text.Letters, letter => Assert.Equal(PdfHiddenReasons.None, letter.HiddenReasons));
         Assert.Equal(0, text.HiddenGlyphCount);
         Assert.Empty(text.HiddenGlyphReasonCounts);
         Assert.Empty(text.Issues);
@@ -386,7 +386,7 @@ public class PdfTextExtractorHiddenTextTests
 
         // Assert: both letters are hidden, for their own reasons
         Assert.Equal(
-            [PdfHiddenReason.OptionalContentHidden, PdfHiddenReason.InvisibleRenderMode],
+            [PdfHiddenReasons.OptionalContentHidden, PdfHiddenReasons.InvisibleRenderMode],
             text.Letters.Select(letter => letter.HiddenReasons).ToArray());
         Assert.Equal(2, text.HiddenGlyphCount);
     }

@@ -14,7 +14,7 @@ namespace DemaConsulting.PdfKit;
 ///         <b>Why it exists.</b> A function is PDF semantics with well-defined domain and range clipping and a small
 ///         PostScript-subset interpreter. Every consumer that turns a Separation or DeviceN sample into a color, or
 ///         samples a shading, needs the same evaluator; one hardened implementation next to the typed color space
-///         model (<see cref="PdfSeparationColorSpace.TintTransformFunction"/>) serves them all. Like the rest of
+///         model (<see cref="PdfSeparationColorSpace.TintTransform"/>) serves them all. Like the rest of
 ///         PdfKit it works on component values only: it never decodes pixels and does no color management.
 ///     </para>
 ///     <para>
@@ -187,7 +187,7 @@ public abstract class PdfFunction
     /// <remarks>
     ///     <para>
     ///         The object is the value of a <c>/Function</c> entry (of a shading), the tint transform of a color space
-    ///         (<see cref="PdfSeparationColorSpace.TintTransform"/>), or any other function: a function dictionary, or a
+    ///         (<see cref="PdfSeparationColorSpace.RawTintTransform"/>), or any other function: a function dictionary, or a
     ///         stream for a sampled or PostScript calculator function, given directly or as a reference. Loading
     ///         decodes the stream data of a sampled function and parses a PostScript program once, so that
     ///         <see cref="Evaluate"/> only computes.

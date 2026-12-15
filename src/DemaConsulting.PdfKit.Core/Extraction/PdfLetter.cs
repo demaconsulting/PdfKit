@@ -78,7 +78,7 @@ public sealed record PdfLetter
     /// <summary>
     ///     Gets the character code shown.
     /// </summary>
-    public int Code { get; internal init; }
+    public int CharacterCode { get; internal init; }
 
     /// <summary>
     ///     Gets the CID of the code for composite fonts, or null.
@@ -167,18 +167,18 @@ public sealed record PdfLetter
     public bool IsInvisible => RenderingMode == PdfTextRenderingMode.Invisible;
 
     /// <summary>
-    ///     Gets the reasons the glyph is hidden from a reader (see <see cref="PdfHiddenReason"/>);
-    ///     <see cref="PdfHiddenReason.None"/> for a visible glyph.
+    ///     Gets the reasons the glyph is hidden from a reader (see <see cref="PdfHiddenReasons"/>);
+    ///     <see cref="PdfHiddenReasons.None"/> for a visible glyph.
     /// </summary>
     /// <remarks>
     ///     Computed for every letter, whatever <see cref="PdfTextExtractionOptions.HiddenText"/> says; the option only
     ///     decides whether hidden letters are kept. Detection is conservative and from the content alone; the
     ///     heuristic reasons (same color as the background, occluded, soft masked, below the minimum size) are
-    ///     described by <see cref="PdfHiddenReason"/>, and text over content that is not an opaque solid rectangle is
+    ///     described by <see cref="PdfHiddenReasons"/>, and text over content that is not an opaque solid rectangle is
     ///     not judged by color. <see cref="IsInvisible"/>
-    ///     stays what it was (rendering mode 3); mode 7 also gives <see cref="PdfHiddenReason.InvisibleRenderMode"/>.
+    ///     stays what it was (rendering mode 3); mode 7 also gives <see cref="PdfHiddenReasons.InvisibleRenderMode"/>.
     /// </remarks>
-    public PdfHiddenReason HiddenReasons { get; internal init; }
+    public PdfHiddenReasons HiddenReasons { get; internal init; }
 
     /// <summary>
     ///     Gets the fraction of the glyph box that lies inside the clipping region and the page's crop box, from 0 to
@@ -191,34 +191,34 @@ public sealed record PdfLetter
     ///     by the box's area. The clip is represented by its bounds, so a non-rectangular clip can make the fraction larger
     ///     than what is visible; the fraction is the most that can be seen. A box without area is 1 when it lies inside
     ///     both regions and 0 otherwise. It does not make a letter hidden (<see cref="IsHidden"/>): a letter is hidden
-    ///     for being clipped or off the page only when nothing of it is inside (<see cref="PdfHiddenReason.ClippedOut"/>,
-    ///     <see cref="PdfHiddenReason.OutsideCropBox"/>). Occlusion and soft masks are not part of it.
+    ///     for being clipped or off the page only when nothing of it is inside (<see cref="PdfHiddenReasons.ClippedOut"/>,
+    ///     <see cref="PdfHiddenReasons.OutsideCropBox"/>). Occlusion and soft masks are not part of it.
     /// </remarks>
     public double VisibleFraction { get; internal init; } = 1.0;
 
     /// <summary>
     ///     Gets a value indicating whether the glyph is hidden for any reason (<see cref="HiddenReasons"/> is not
-    ///     <see cref="PdfHiddenReason.None"/>).
+    ///     <see cref="PdfHiddenReasons.None"/>).
     /// </summary>
-    public bool IsHidden => HiddenReasons != PdfHiddenReason.None;
+    public bool IsHidden => HiddenReasons != PdfHiddenReasons.None;
 
     /// <summary>
     ///     Gets a value indicating whether the glyph box lies entirely outside the clipping region
-    ///     (<see cref="PdfHiddenReason.ClippedOut"/>).
+    ///     (<see cref="PdfHiddenReasons.ClippedOut"/>).
     /// </summary>
-    public bool IsClippedOut => (HiddenReasons & PdfHiddenReason.ClippedOut) != 0;
+    public bool IsClippedOut => (HiddenReasons & PdfHiddenReasons.ClippedOut) != 0;
 
     /// <summary>
     ///     Gets a value indicating whether the glyph box lies entirely outside the page's crop box
-    ///     (<see cref="PdfHiddenReason.OutsideCropBox"/>).
+    ///     (<see cref="PdfHiddenReasons.OutsideCropBox"/>).
     /// </summary>
-    public bool IsOutsideCropBox => (HiddenReasons & PdfHiddenReason.OutsideCropBox) != 0;
+    public bool IsOutsideCropBox => (HiddenReasons & PdfHiddenReasons.OutsideCropBox) != 0;
 
     /// <summary>
     ///     Gets a value indicating whether the glyph is in optional content that is off
-    ///     (<see cref="PdfHiddenReason.OptionalContentHidden"/>).
+    ///     (<see cref="PdfHiddenReasons.OptionalContentHidden"/>).
     /// </summary>
-    public bool IsInHiddenOptionalContent => (HiddenReasons & PdfHiddenReason.OptionalContentHidden) != 0;
+    public bool IsOptionalContentHidden => (HiddenReasons & PdfHiddenReasons.OptionalContentHidden) != 0;
 
     /// <summary>
     ///     Gets a value indicating whether the font writes vertically.

@@ -51,8 +51,8 @@ namespace DemaConsulting.PdfKit;
 ///                 exponential interpolation, stitching, or PostScript calculator; <see cref="PdfFunction.LoadAll"/>
 ///                 also a shading's array of functions) into a typed function that
 ///                 <see cref="PdfFunction.Evaluate"/> computes with the domain and range clipping of the standard.
-///                 <see cref="PdfSeparationColorSpace.TintTransformFunction"/> gives the tint transform of a separation
-///                 or DeviceN color space, and <see cref="PdfColorSpaceInfo.TryToAlternate"/> maps a sample to its
+///                 <see cref="PdfSeparationColorSpace.TintTransform"/> gives the tint transform of a separation
+///                 or DeviceN color space, and <see cref="PdfColorSpace.TryToAlternate"/> maps a sample to its
 ///                 alternate space (component values only; no pixels are decoded and no colors are managed).
 ///             </description>
 ///         </item>

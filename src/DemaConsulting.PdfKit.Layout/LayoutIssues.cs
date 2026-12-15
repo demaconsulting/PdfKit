@@ -32,20 +32,20 @@ internal static class LayoutIssues
     internal const string MaxGraphItemsName = "MaxGraphItems";
 
     /// <summary>
-    ///     The single flags of <see cref="PdfHiddenReason"/>, in order, that the tallies iterate.
+    ///     The single flags of <see cref="PdfHiddenReasons"/>, in order, that the tallies iterate.
     /// </summary>
-    private static readonly PdfHiddenReason[] SingleReasons =
+    private static readonly PdfHiddenReasons[] SingleReasons =
     [
-        PdfHiddenReason.InvisibleRenderMode,
-        PdfHiddenReason.Transparent,
-        PdfHiddenReason.ClippedOut,
-        PdfHiddenReason.OutsideCropBox,
-        PdfHiddenReason.OptionalContentHidden,
-        PdfHiddenReason.ZeroSize,
-        PdfHiddenReason.SameColorAsBackground,
-        PdfHiddenReason.Occluded,
-        PdfHiddenReason.SoftMasked,
-        PdfHiddenReason.BelowMinimumSize,
+        PdfHiddenReasons.InvisibleRenderMode,
+        PdfHiddenReasons.Transparent,
+        PdfHiddenReasons.ClippedOut,
+        PdfHiddenReasons.OutsideCropBox,
+        PdfHiddenReasons.OptionalContentHidden,
+        PdfHiddenReasons.ZeroSize,
+        PdfHiddenReasons.SameColorAsBackground,
+        PdfHiddenReasons.Occluded,
+        PdfHiddenReasons.SoftMasked,
+        PdfHiddenReasons.BelowMinimumSize,
     ];
 
     /// <summary>
@@ -147,14 +147,14 @@ internal static class LayoutIssues
     ///     Counts the hidden letters and, per single reason, how many letters have it (a letter counts once per reason).
     /// </summary>
     /// <param name="letters">The letters.</param>
-    /// <returns>The number of hidden letters, and the non-zero count per single <see cref="PdfHiddenReason"/>.</returns>
-    internal static (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) CountHidden(IReadOnlyList<PdfLetter> letters)
+    /// <returns>The number of hidden letters, and the non-zero count per single <see cref="PdfHiddenReasons"/>.</returns>
+    internal static (int Count, IReadOnlyDictionary<PdfHiddenReasons, int> Reasons) CountHidden(IReadOnlyList<PdfLetter> letters)
     {
         var count = 0;
-        var tallies = new Dictionary<PdfHiddenReason, int>();
+        var tallies = new Dictionary<PdfHiddenReasons, int>();
         foreach (var reasons in letters.Select(letter => letter.HiddenReasons))
         {
-            if (reasons == PdfHiddenReason.None)
+            if (reasons == PdfHiddenReasons.None)
             {
                 continue;
             }
@@ -166,7 +166,7 @@ internal static class LayoutIssues
             }
         }
 
-        return (count, new ReadOnlyDictionary<PdfHiddenReason, int>(tallies));
+        return (count, new ReadOnlyDictionary<PdfHiddenReasons, int>(tallies));
     }
 
     /// <summary>
@@ -188,11 +188,11 @@ internal static class LayoutIssues
     internal static PdfIssue HiddenText(
         int pageIndex,
         int count,
-        IReadOnlyDictionary<PdfHiddenReason, int> reasons,
+        IReadOnlyDictionary<PdfHiddenReasons, int> reasons,
         int lettersSeen,
         bool excluded)
     {
-        var invisible = reasons.GetValueOrDefault(PdfHiddenReason.InvisibleRenderMode);
+        var invisible = reasons.GetValueOrDefault(PdfHiddenReasons.InvisibleRenderMode);
         var isTextLayer = PageContentClassifier.IsOcrTextLayer(invisible, lettersSeen);
         var characters = $"{count.ToString(CultureInfo.InvariantCulture)} {(isTextLayer ? "invisible" : "hidden")} character{(count == 1 ? string.Empty : "s")}";
         var message = isTextLayer
@@ -223,18 +223,18 @@ internal static class LayoutIssues
     /// </summary>
     /// <param name="reason">A single reason.</param>
     /// <returns>The description.</returns>
-    private static string DescribeReason(PdfHiddenReason reason) => reason switch
+    private static string DescribeReason(PdfHiddenReasons reason) => reason switch
     {
-        PdfHiddenReason.InvisibleRenderMode => "invisible render mode",
-        PdfHiddenReason.Transparent => "transparent",
-        PdfHiddenReason.ClippedOut => "clipped out",
-        PdfHiddenReason.OutsideCropBox => "outside the crop box",
-        PdfHiddenReason.OptionalContentHidden => "in hidden optional content",
-        PdfHiddenReason.ZeroSize => "zero size",
-        PdfHiddenReason.SameColorAsBackground => "same color as the background",
-        PdfHiddenReason.Occluded => "covered by later content",
-        PdfHiddenReason.SoftMasked => "soft masked",
-        PdfHiddenReason.BelowMinimumSize => "below the minimum size",
+        PdfHiddenReasons.InvisibleRenderMode => "invisible render mode",
+        PdfHiddenReasons.Transparent => "transparent",
+        PdfHiddenReasons.ClippedOut => "clipped out",
+        PdfHiddenReasons.OutsideCropBox => "outside the crop box",
+        PdfHiddenReasons.OptionalContentHidden => "in hidden optional content",
+        PdfHiddenReasons.ZeroSize => "zero size",
+        PdfHiddenReasons.SameColorAsBackground => "same color as the background",
+        PdfHiddenReasons.Occluded => "covered by later content",
+        PdfHiddenReasons.SoftMasked => "soft masked",
+        PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
         _ => reason.ToString(),
     };
 

@@ -47,7 +47,7 @@ public partial class PdfKitLayoutTests
         // Assert: one geometric page with two blocks, their lines, words, bounds, and font
         var page = Assert.Single(layout.Pages);
         Assert.Equal((0, PdfLayoutSource.Geometry), (page.PageIndex, page.Source));
-        Assert.Equal((612.0, 792.0), (page.Width, page.Height));
+        Assert.Equal((612.0, 792.0), (page.DisplayWidth, page.DisplayHeight));
         Assert.Equal(["The quick brown fox\njumps over the dog", "A second paragraph\nends here"], page.Blocks.Select(block => block.Text));
         var first = page.Blocks[0];
         Assert.Equal(2, first.Lines.Count);

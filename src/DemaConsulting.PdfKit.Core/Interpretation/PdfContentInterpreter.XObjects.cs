@@ -89,7 +89,7 @@ public sealed partial class PdfContentInterpreter
             IsTransparencyGroup = setup.Transparency.IsGroup,
             IsIsolated = setup.Transparency.IsIsolated,
             IsKnockout = setup.Transparency.IsKnockout,
-            GroupColorSpace = setup.Transparency.ColorSpace,
+            RawGroupColorSpace = setup.Transparency.ColorSpace,
             IsOptionalContentHidden = hidden,
         };
         RunFormContent(formScope, stream, setup);
@@ -248,9 +248,9 @@ public sealed partial class PdfContentInterpreter
             {
                 FillAlpha = 1.0,
                 StrokeAlpha = 1.0,
-                BlendMode = PdfGraphicsState.Initial.BlendMode,
+                RawBlendMode = PdfGraphicsState.Initial.RawBlendMode,
+                RawSoftMask = null,
                 SoftMask = null,
-                SoftMaskInfo = null,
             };
         }
 

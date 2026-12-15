@@ -117,7 +117,7 @@ catch these; `CommandDispatcher` and `Program` turn them into an `Error:` messag
   `PdfLayoutPage.HiddenGlyphReasonCounts`, `PdfLayoutPage.AnnotationTexts` with `PdfLayoutAnnotationText`,
   `PdfLayoutBlock.IsHidden`, `PdfLayoutBlock.IsEntirelyHidden`,
   `PdfLayoutWord.IsHidden`, and `PdfLayoutDocument.Issues` for the issues and the marks. PdfKitCore also supplies
-  `PdfHiddenTextHandling`, `PdfHiddenReason`, `PdfTextExtractionOptions.HiddenText`, `PdfPageText.HiddenGlyphCount`,
+  `PdfHiddenTextHandling`, `PdfHiddenReasons`, `PdfTextExtractionOptions.HiddenText`, `PdfPageText.HiddenGlyphCount`,
   `PdfAnnotationAppearanceKinds`, and `PdfTextExtractionOptions.AnnotationAppearances`.
 
 #### Callers

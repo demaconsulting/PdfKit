@@ -46,7 +46,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Contract*: `Read(PdfDocument, PdfStructureReadOptions?)` returns the tree; `Read(PdfDocument,
   PdfStructureReadOptions?, CancellationToken)` honors a cancellation token.
   Properties: `Document`, `MarkInfo`
-  (`PdfMarkInfo`: `IsPresent`, `Marked`, `Suspects`, `UserProperties`), `IsPresent`, `IsTagged`, `Dictionary`,
+  (`PdfMarkInfo`: `IsPresent`, `IsMarked`, `HasSuspects`, `HasUserProperties`), `IsPresent`, `IsTagged`, `Dictionary`,
   `Children`, `RoleMap`, `Namespaces`, `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`,
   `Issues`, and `IsUsable`. Methods: `EnumerateElements()`, `GetStandardType(PdfName, PdfStructureNamespace?)`,
   `GetClassAttributes(PdfName)`, `FindById(ReadOnlySpan<byte>)`, `FindById(string)`, and `FindElement` for a page and

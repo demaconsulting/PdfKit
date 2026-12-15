@@ -61,7 +61,7 @@ was read), `BodyFontSize` (letter-weighted mode of the block font sizes, 0 witho
 `IsReadingOrderApproximate`, `Issues` (`IReadOnlyList<PdfIssue>`, never null), `UnmappedGlyphCount`,
 `PrivateUseCount`,
 `HiddenGlyphCount` and `HiddenGlyphReasonCounts` (the extraction's counts of the hidden glyphs, kept or excluded, and
-how many have each single `PdfHiddenReason`; on the structure path copied from `PdfLogicalPage`, for caller letters
+how many have each single `PdfHiddenReasons`; on the structure path copied from `PdfLogicalPage`, for caller letters
 counted from the letters given; default 0 and empty), `AnnotationTexts` (`IReadOnlyList<PdfLayoutAnnotationText>`,
 empty by default; see *Annotation text*),
 `GetText(options)` (block texts joined with blank lines; figures, decorations, and annotation texts

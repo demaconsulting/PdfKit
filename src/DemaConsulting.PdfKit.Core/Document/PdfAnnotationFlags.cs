@@ -11,9 +11,9 @@ namespace DemaConsulting.PdfKit;
 ///     include bits without a named member.
 /// </remarks>
 [Flags]
-[SuppressMessage("Major Code Smell", "S2342:Enumeration types should comply with a naming convention",
-    Justification = "A published public type name; renaming it to the plural would be a breaking API change.")]
-public enum PdfAnnotationFlag
+[SuppressMessage("Major Code Smell", "S2344:Enumeration type names should not have \"Flags\" or \"Enum\" suffixes",
+    Justification = "A flags enumeration has a plural name; ISO 32000-2 calls these values the annotation flags.")]
+public enum PdfAnnotationFlags
 {
     /// <summary>
     ///     No flag is set (also the value when <c>/F</c> is missing or not an integer).

@@ -97,7 +97,7 @@ public sealed partial class PdfTextExtractor
     ///     <para>
     ///         The annotations are taken from <see cref="PdfPage.GetAnnotations()"/> in order. Popups are never read.
     ///         An annotation is skipped, and counted in one summary issue, when its flags include
-    ///         <see cref="PdfAnnotationFlag.Hidden"/> or <see cref="PdfAnnotationFlag.NoView"/>, when its optional
+    ///         <see cref="PdfAnnotationFlags.Hidden"/> or <see cref="PdfAnnotationFlags.NoView"/>, when its optional
     ///         content is off in <see cref="PdfTextExtractionOptions.OptionalContent"/>, or when it has no usable
     ///         appearance (a widget whose field has a text or choice value is reported as
     ///         <see cref="PdfAnnotationTextSource.FormValue"/> instead, and so is a widget whose appearance the form
@@ -202,7 +202,7 @@ public sealed partial class PdfTextExtractor
     private void ExtractAnnotation(PdfAnnotation annotation, PdfContentInterpreter interpreter, CancellationToken cancellationToken)
     {
         // A viewer shows neither a hidden annotation, nor one that is not for viewing, nor one in a layer that is off
-        if ((annotation.Flags & (PdfAnnotationFlag.Hidden | PdfAnnotationFlag.NoView)) != 0)
+        if ((annotation.Flags & (PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView)) != 0)
         {
             _skippedHidden++;
             return;
@@ -342,7 +342,7 @@ public sealed partial class PdfTextExtractor
     /// </returns>
     private static string? GetFormValueText(PdfFormField field)
     {
-        if ((field.Flags & PdfFormFieldFlag.Password) != 0)
+        if ((field.Flags & PdfFormFieldFlags.Password) != 0)
         {
             return null;
         }

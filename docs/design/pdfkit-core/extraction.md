@@ -18,7 +18,7 @@ The subsystem lives in the `Extraction/` source folder; every type is public and
 - **PdfTextExtractor** — the text extraction device (`PdfTextExtractor`), its letters (`PdfLetter`), its result
   (`PdfPageText`), its options (`PdfTextExtractionOptions`), and the diagnostics types both extractors share
   (`PdfIssue` with `PdfIssueKind` and `PdfIssueSeverity`, and the internal
-  `ExtractionIssueMapper`), and the hidden content types (`PdfHiddenReason`, `PdfHiddenTextHandling`, and the internal
+  `ExtractionIssueMapper`), and the hidden content types (`PdfHiddenReasons`, `PdfHiddenTextHandling`, and the internal
   `ExtractionVisibility`, which the image extractor shares).
 - **PdfImageExtractor** — the image listing device (`PdfImageExtractor`), its page images (`PdfPageImage` with
   `PdfPageImageSource`), and its options (`PdfImageExtractionOptions`).
@@ -51,7 +51,7 @@ structure tree is not applied (marked-content `/ActualText` is).
   `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000),
   `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default, `Mark`, `Exclude`), and
   `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has `HiddenReasons` (a
-  `PdfHiddenReason` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, `IsInHiddenOptionalContent`, and
+  `PdfHiddenReasons` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, `IsOptionalContentHidden`, and
   `VisibleFraction`, and `PdfTextExtractionOptions.MinimumVisibleFontSize` (1 point) sets the size below which text is
   `BelowMinimumSize`; `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`.
   `PdfTextExtractionOptions.AnnotationAppearances` (a `PdfAnnotationAppearanceKinds` flags value, `None` by default)
@@ -88,7 +88,7 @@ structure tree is not applied (marked-content `/ActualText` is).
   source, names, dictionary, parameters, masks, decode array, component count, rendering intent, data, placement,
   bounds, location, and marked content, and `Decode()`. `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false)
   and `OptionalContent` (null, viewing). `PdfPageImage` also has `HiddenReasons`, `IsHidden`, `IsClippedOut`,
-  `IsOutsideCropBox`, `IsInHiddenOptionalContent`, and `VisibleFraction` (0 to 1; the same axis-aligned approximation as
+  `IsOutsideCropBox`, `IsOptionalContentHidden`, and `VisibleFraction` (0 to 1; the same axis-aligned approximation as
   `PdfLetter.VisibleFraction`, 1 for an undrawn image); images are always listed, hidden or not.
 - *Constraints*: As for the text extractor; `PdfPageImage.Decode` throws `PdfFormatException` or
   `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues);
@@ -139,7 +139,7 @@ output unchanged.
 **Hidden content.** Text a reader does not see is still returned by every text extractor, which makes it an injection
 vector for programs that read the text (a language model, for example) as well as the normal home of the text layer of
 a scanned page. Each glyph and each drawn image is classified with the same rules (`ExtractionVisibility.Classify`) into
-`PdfHiddenReason` flags from the interpreter's event and the page: `InvisibleRenderMode` (rendering mode 3, or 7 for
+`PdfHiddenReasons` flags from the interpreter's event and the page: `InvisibleRenderMode` (rendering mode 3, or 7 for
 clip only), `Transparent` (alpha 0 of every channel the glyph paints: fill alpha for modes 0 and 4, stroke alpha for 1
 and 5, both for 2 and 6; images use the fill alpha), `ClippedOut` (the glyph or image box is entirely outside the clip
 bounds of its state), `OutsideCropBox` (entirely outside `PdfPage.CropBox`, compared in page space, which is the space

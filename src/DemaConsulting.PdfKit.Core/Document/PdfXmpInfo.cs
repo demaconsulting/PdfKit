@@ -136,12 +136,12 @@ public sealed partial class PdfXmpInfo
     /// <summary>
     ///     Gets the creation date (<c>xmp:CreateDate</c>), or null.
     /// </summary>
-    public DateTimeOffset? CreateDate { get; private set; }
+    public DateTimeOffset? CreationDate { get; private set; }
 
     /// <summary>
     ///     Gets the date of the last modification (<c>xmp:ModifyDate</c>), or null.
     /// </summary>
-    public DateTimeOffset? ModifyDate { get; private set; }
+    public DateTimeOffset? ModificationDate { get; private set; }
 
     /// <summary>
     ///     Gets the name of the product that produced the PDF file (<c>pdf:Producer</c>), or null.

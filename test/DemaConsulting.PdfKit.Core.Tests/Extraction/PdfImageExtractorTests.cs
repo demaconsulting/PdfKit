@@ -44,11 +44,11 @@ public class PdfImageExtractorTests
         Assert.Equal(new PdfObjectId(5, 0), image.ObjectId);
         Assert.NotNull(image.Stream);
         Assert.Equal((2, 2, 8), (image.Width, image.Height, image.BitsPerComponent));
-        Assert.Equal(new PdfName("DeviceRGB"), image.ColorSpace);
+        Assert.Equal(new PdfName("DeviceRGB"), image.RawColorSpace);
         Assert.Equal("DeviceRGB", image.ColorSpaceName!.Value);
         Assert.Equal(["FlateDecode"], image.Filters.Select(filter => filter.Value));
         Assert.Null(image.DecodeParms);
-        Assert.True(image.Interpolate);
+        Assert.True(image.IsInterpolated);
         Assert.False(image.IsImageMask);
         Assert.True(image.IsDrawn);
         Assert.Equal(new PdfMatrix(60, 0, 0, 40, 10, 20), image.Placement);
@@ -144,10 +144,10 @@ public class PdfImageExtractorTests
         // Assert: the page's Indexed space, the form's CalGray space, and the undefined name alone
         Assert.Equal(3, images.Count);
         Assert.Equal("Indexed", images[0].ColorSpaceName!.Value);
-        Assert.IsType<PdfArray>(images[0].ColorSpace);
+        Assert.IsType<PdfArray>(images[0].RawColorSpace);
         Assert.Equal("CalGray", images[1].ColorSpaceName!.Value);
         Assert.Equal(PdfContentScopeKind.Form, images[1].Location!.Value.Scope.Kind);
-        Assert.Null(images[2].ColorSpace);
+        Assert.Null(images[2].RawColorSpace);
         Assert.Equal("CS9", images[2].ColorSpaceName!.Value);
     }
 
@@ -174,11 +174,11 @@ public class PdfImageExtractorTests
         // Assert: the parameters read as the full keys: size, depth, Indexed space over DeviceCMYK, filters, parameters
         Assert.Equal((2, 1, 8), (image.Width, image.Height, image.BitsPerComponent));
         Assert.Equal("Indexed", image.ColorSpaceName!.Value);
-        Assert.Equal("DeviceCMYK", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(image.ColorSpace)[1]).Value);
+        Assert.Equal("DeviceCMYK", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(image.RawColorSpace)[1]).Value);
         Assert.Equal(["ASCIIHexDecode", "FlateDecode"], image.Filters.Select(filter => filter.Value));
         Assert.Equal(2, Assert.IsType<PdfArray>(image.DecodeParms).Count);
         Assert.False(image.IsImageMask);
-        Assert.True(image.Interpolate);
+        Assert.True(image.IsInterpolated);
         Assert.Equal("Perceptual", Assert.IsType<PdfName>(image.Dictionary["Intent"]).Value);
     }
 
@@ -212,7 +212,7 @@ public class PdfImageExtractorTests
         if (key == "CS")
         {
             Assert.Equal(full, image.ColorSpaceName!.Value);
-            Assert.Equal(full, Assert.IsType<PdfName>(image.ColorSpace).Value);
+            Assert.Equal(full, Assert.IsType<PdfName>(image.RawColorSpace).Value);
         }
         else
         {
@@ -294,7 +294,7 @@ public class PdfImageExtractorTests
         Assert.IsType<PdfStream>(images[1].Mask);
         Assert.True(images[2].IsImageMask);
         Assert.Equal(1, images[2].BitsPerComponent);
-        Assert.Null(images[2].ColorSpace);
+        Assert.Null(images[2].RawColorSpace);
         Assert.Null(images[2].ColorSpaceName);
         Assert.Null(images[0].SoftMask!.Dictionary.Get("SMask"));
     }

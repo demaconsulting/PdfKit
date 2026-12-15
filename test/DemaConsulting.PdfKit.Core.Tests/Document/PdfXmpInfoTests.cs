@@ -33,9 +33,9 @@ public class PdfXmpInfoTests
         Assert.Equal(new PdfAIdentification(2, "B", null, null), info.PdfA);
         Assert.Equal("PDF/A-2b", info.PdfA!.ToString());
         Assert.Equal("Writer 9", info.CreatorTool);
-        Assert.Equal(new DateTimeOffset(2024, 3, 5, 10, 20, 30, TimeSpan.FromHours(2)), info.CreateDate);
-        Assert.Equal(TimeSpan.FromHours(2), info.CreateDate!.Value.Offset);
-        Assert.Equal(new DateTimeOffset(2024, 3, 6, 0, 0, 0, TimeSpan.Zero), info.ModifyDate);
+        Assert.Equal(new DateTimeOffset(2024, 3, 5, 10, 20, 30, TimeSpan.FromHours(2)), info.CreationDate);
+        Assert.Equal(TimeSpan.FromHours(2), info.CreationDate!.Value.Offset);
+        Assert.Equal(new DateTimeOffset(2024, 3, 6, 0, 0, 0, TimeSpan.Zero), info.ModificationDate);
         Assert.Equal(("Engine 3", "alpha; beta"), (info.Producer, info.Keywords));
 
         // Assert: what the packet does not have
@@ -71,8 +71,8 @@ public class PdfXmpInfoTests
 
         // Assert: XMP Basic with a fraction and a negative offset, the PDF schema, and the identification
         Assert.Equal("Writer 9", info.CreatorTool);
-        Assert.Equal(new DateTimeOffset(2024, 3, 5, 10, 20, 30, TimeSpan.FromHours(-5)).AddTicks(TimeSpan.TicksPerSecond / 2), info.CreateDate);
-        Assert.Null(info.ModifyDate);
+        Assert.Equal(new DateTimeOffset(2024, 3, 5, 10, 20, 30, TimeSpan.FromHours(-5)).AddTicks(TimeSpan.TicksPerSecond / 2), info.CreationDate);
+        Assert.Null(info.ModificationDate);
         Assert.Equal("Engine 3", info.Producer);
         Assert.Equal(new PdfAIdentification(3, "U", 2012, "1"), info.PdfA);
         Assert.Equal("PDF/A-3u", info.PdfA!.ToString());
@@ -195,8 +195,8 @@ public class PdfXmpInfoTests
         // Assert: absent properties, and a defect for each
         Assert.Null(info.PdfA);
         Assert.Null(info.PdfUaPart);
-        Assert.Null(info.CreateDate);
-        Assert.Null(info.ModifyDate);
+        Assert.Null(info.CreationDate);
+        Assert.Null(info.ModificationDate);
         Assert.Equal(4, info.Issues.Count);
         Assert.All(info.Issues, issue => Assert.Equal(PdfIssueKind.MetadataDefect, issue.Kind));
         Assert.Contains(info.Issues, issue => issue.Message.Contains("pdfuaid:part", StringComparison.Ordinal) && issue.Message.Contains("not an integer", StringComparison.Ordinal));

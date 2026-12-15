@@ -10,7 +10,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Returned by <see cref="PdfPageImage.ColorSpaceInfo"/>, which describes the color space of an image so that
+///         Returned by <see cref="PdfPageImage.ColorSpace"/>, which describes the color space of an image so that
 ///         a decoder does not have to read the raw color space arrays. An instance of this class itself describes a
 ///         color space without parameters: a device space, a pattern, or one that is not known or is damaged (see
 ///         <see cref="PdfColorSpaceFamily.Unknown"/>); read from a name, it carries no further information.
@@ -18,8 +18,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Boundary.</b> PdfKit never decodes pixels or converts colors: the model exposes the parameters and bytes
 ///         that PDF object semantics define, and a decoder applies them. A tint transform is the function object as it
-///         is stored (<see cref="PdfSeparationColorSpace.TintTransform"/>) and as a typed function that can be
-///         evaluated (<see cref="PdfSeparationColorSpace.TintTransformFunction"/>); <see cref="TryToAlternate"/> maps
+///         is stored (<see cref="PdfSeparationColorSpace.RawTintTransform"/>) and as a typed function that can be
+///         evaluated (<see cref="PdfSeparationColorSpace.TintTransform"/>); <see cref="TryToAlternate"/> maps
 ///         the components of one sample to its alternate space, component values only.
 ///     </para>
 ///     <para>
@@ -30,15 +30,15 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="PdfColorSpaceFamily.Unknown"/>. Immutable; the objects it refers to belong to the document.
 ///     </para>
 /// </remarks>
-public class PdfColorSpaceInfo
+public class PdfColorSpace
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PdfColorSpaceInfo"/> class.
+    ///     Initializes a new instance of the <see cref="PdfColorSpace"/> class.
     /// </summary>
     /// <param name="family">The family.</param>
     /// <param name="componentCount">The number of components, or null when the space has none of its own.</param>
     /// <param name="definition">The resolved color space object.</param>
-    internal PdfColorSpaceInfo(PdfColorSpaceFamily family, int? componentCount, PdfObject definition)
+    internal PdfColorSpace(PdfColorSpaceFamily family, int? componentCount, PdfObject definition)
     {
         Family = family;
         ComponentCount = componentCount;
@@ -94,7 +94,7 @@ public class PdfColorSpaceInfo
     ///             <b>Separation and DeviceN</b> (<see cref="PdfSeparationColorSpace"/>): <paramref name="components"/>
     ///             are the tints, one for each colorant (0 to 1, clipped by the function's domain), and
     ///             <paramref name="alternate"/> receives the components of the alternate space from
-    ///             <see cref="PdfSeparationColorSpace.TintTransformFunction"/>. False when the function cannot be
+    ///             <see cref="PdfSeparationColorSpace.TintTransform"/>. False when the function cannot be
     ///             loaded, does not have as many inputs as colorants and as many outputs as the alternate space has
     ///             components, or fails (see <see cref="PdfFunction.Evaluate"/>).
     ///         </description></item>

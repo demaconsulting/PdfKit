@@ -262,7 +262,7 @@ public partial class PdfKitCoreTests
 
         // Assert: only the good tree is usable; the suspect one still claims to be tagged
         Assert.Equal((false, false), (untaggedTree.IsTagged, untaggedTree.IsUsable));
-        Assert.Equal((true, true, false), (suspectTree.IsTagged, suspectTree.MarkInfo.Suspects, suspectTree.IsUsable));
+        Assert.Equal((true, true, false), (suspectTree.IsTagged, suspectTree.MarkInfo.HasSuspects, suspectTree.IsUsable));
         Assert.Equal((true, true), (taggedTree.IsTagged, taggedTree.IsUsable));
 
         // Assert: the logical reading agrees, page by page

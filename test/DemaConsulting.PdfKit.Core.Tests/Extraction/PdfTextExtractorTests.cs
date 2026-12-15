@@ -38,7 +38,7 @@ public class PdfTextExtractorTests
         Assert.Equal("Hi", text.ToString());
         Assert.Equal(2, text.Letters.Count);
         var first = text.Letters[0];
-        Assert.Equal(("H", 72, "TestFont", 10.0, 10.0), (first.Text, first.Code, first.FontName, first.FontSize, first.PointSize));
+        Assert.Equal(("H", 72, "TestFont", 10.0, 10.0), (first.Text, first.CharacterCode, first.FontName, first.FontSize, first.PointSize));
         Assert.Equal((72.0, 700.0), first.Origin);
         Assert.Equal((77.0, 700.0), first.EndPoint);
         Assert.Equal(new PdfRectangle(72, 698, 77, 708), first.Bounds);
@@ -164,7 +164,7 @@ public class PdfTextExtractorTests
         Assert.Equal("a\uFFFDb", defaults.Text);
         Assert.Equal("ab", dropped.Text);
         Assert.Null(defaults.Letters[1].Text);
-        Assert.Equal((7, 7), (defaults.Letters[1].Code, defaults.Letters[1].Cid));
+        Assert.Equal((7, 7), (defaults.Letters[1].CharacterCode, defaults.Letters[1].Cid));
         Assert.Equal("CidFont", defaults.Letters[1].FontName);
     }
 

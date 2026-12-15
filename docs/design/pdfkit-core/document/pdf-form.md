@@ -17,7 +17,7 @@ changes.
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfForm.cs` (the snapshot, the lookups, the widget page
 lookup, and the issue list), `PdfForm.Reader.cs` (the bounded, cycle-safe walk, the inheritance, and the value, option,
 and button-state decoding), `PdfFormField.cs`, `PdfFormWidget.cs`, `PdfFormChoiceOption.cs`, `PdfFormFieldType.cs`, and
-`PdfFormFieldFlag.cs`. `PdfDocument.Form.cs` (the lazy property) belongs to the `PdfDocument` unit. The issue kind
+`PdfFormFieldFlags.cs`. `PdfDocument.Form.cs` (the lazy property) belongs to the `PdfDocument` unit. The issue kind
 `FormDefect` and its factory in `ExtractionIssueMapper` belong to the Extraction subsystem, which owns the issue model.
 The signing library keeps its own `SignatureFieldReader`, which needs the raw signature dictionaries and the field lock
 and DocMDP rules and has security-relevant bounds pinned by its own tests; `PdfFormField.Dictionary` and `ObjectId`
@@ -41,9 +41,9 @@ and DocMDP rules and has security-relevant bounds pinned by its own tests; `PdfF
   `OnState`, `IsChecked`, `ExportValue`, the three captions, and the lazily resolved `PageIndex`, `DisplayRectangle`,
   and `GetAnnotation()`.
 - **PdfFormChoiceOption** (record struct): `ExportValue`, `DisplayValue`. **PdfFormFieldType**: `Unknown`,
-  `PushButton`, `CheckBox`, `RadioButton`, `Text`, `ComboBox`, `ListBox`, `Signature`. **PdfFormFieldFlag** (`uint`
+  `PushButton`, `CheckBox`, `RadioButton`, `Text`, `ComboBox`, `ListBox`, `Signature`. **PdfFormFieldFlags** (`uint`
   flags): the bits of ISO 32000-2 Tables 226 to 234 at their positions; `RichText` and `RadiosInUnison` share a bit. The
-  type is named in the singular, as `PdfAnnotationFlag` is.
+  type is named in the singular, as `PdfAnnotationFlags` is.
 - Bounds (internal constants): a depth of 64 fields, 10,000 fields, 1,000 widgets per field, 200,000 `/Fields` and
   `/Kids` entries examined in all, 10,000 options or selected values, 1 MiB of text per value (also the largest decoded
   value stream), 1,024 characters per partial name and 4,096 per full name, 1,000,000 page annotation entries searched
@@ -95,7 +95,7 @@ there is one, any other name stands for itself. A field's value is a name (or a 
 that value is not `Off`, and, when it has no value, when one of its widgets is checked; its `ExportValue` is the mapped
 value, else the export value of its first checked widget. `Value` of a button is its `ExportValue`.
 
-**Widgets**: the rectangle is read with `PdfRectangle.TryRead` (normalized); `Flags` is `/F` as `PdfAnnotationFlag`; the
+**Widgets**: the rectangle is read with `PdfRectangle.TryRead` (normalized); `Flags` is `/F` as `PdfAnnotationFlags`; the
 captions come from `/MK`. `PageIndex` is resolved on first use: `/P` through `PdfDocument.FindPageIndex`, else one scan
 of the pages' `/Annots` arrays shared by all widgets (a map from annotation dictionary to page index, within 1,000,000
 entries), else null. `DisplayRectangle` maps the rectangle with the page's display transformation; `GetAnnotation` finds

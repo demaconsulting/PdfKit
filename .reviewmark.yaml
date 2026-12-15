@@ -823,7 +823,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfTextAnnotation.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfFreeTextAnnotation.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfTextJustification.cs"     # unit source
-      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlags.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationReviewTests.cs"  # unit tests (review state)
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationAppearanceTests.cs"  # unit tests (appearance)
@@ -870,7 +870,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfFormWidget.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfFormChoiceOption.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldType.cs"         # unit source
-      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldFlag.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldFlags.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfFormTests.cs"      # unit tests
 
   # PdfKitCore-Document-PdfEmbeddedFiles Review (one per unit)
@@ -888,7 +888,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFiles.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFiles.Reader.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFile.cs"          # unit source
-      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileSource.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileSources.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileBuilder.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileOptions.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAssociatedFileRelationship.cs"  # unit source
@@ -1894,7 +1894,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs"  # unit source (shared with images)
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueLog.cs"   # unit source (snapshot issue logs)
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs"  # unit source (shared with images)
-      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReason.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReasons.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextNormalizationTests.cs"  # unit tests (normalization)
@@ -1923,7 +1923,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/ImageDescriber.cs"       # unit source (shared with image events)
       - "src/DemaConsulting.PdfKit.Core/Extraction/ImageInfoSource.cs"      # unit source (image events)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceFamily.cs"  # unit source (typed color spaces)
-      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceInfo.cs"    # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpace.cs"    # unit source (typed color spaces)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIndexedColorSpace.cs"  # unit source (typed color spaces)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIccBasedColorSpace.cs"  # unit source (typed color spaces)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfSeparationColorSpace.cs"  # unit source (typed color spaces)
@@ -1932,7 +1932,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PaintTracker.cs"         # unit source (shared with text)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorHiddenTests.cs"  # unit tests (hidden images)
-      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfColorSpaceInfoTests.cs"  # unit tests (color spaces, masks)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfColorSpaceTests.cs"  # unit tests (color spaces, masks)
 
   # PdfKitCore-Structure Review (one per subsystem)
   - id: PdfKitCore-Structure

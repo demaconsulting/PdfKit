@@ -20,7 +20,7 @@ namespace DemaConsulting.PdfKit;
 ///         Immutable.
 ///     </para>
 /// </remarks>
-public sealed class PdfCalibratedColorSpace : PdfColorSpaceInfo
+public sealed class PdfCalibratedColorSpace : PdfColorSpace
 {
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfCalibratedColorSpace"/> class.

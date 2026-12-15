@@ -40,7 +40,7 @@ namespace DemaConsulting.PdfKit;
 ///             <description>
 ///                 <c>Operation(PdfOperationEvent)</c>: every operation before it is executed, including operators the
 ///                 interpreter does not know, when <see cref="PdfInterpreterOptions.ReportOperations"/> is set (the
-///                 default); <c>OperationExecuted(PdfOperationEvent)</c>: the same operation after it, with the state
+///                 default); <c>AfterOperation(PdfOperationEvent)</c>: the same operation after it, with the state
 ///                 it produced, when the device overrides it.
 ///             </description>
 ///         </item>
@@ -209,11 +209,11 @@ public abstract class PdfContentDevice
     /// <summary>
     ///     Called when the interpreter saves the graphics state: <c>q</c>, including a save beyond
     ///     <see cref="PdfInterpreterOptions.MaxStateDepth"/> that is counted but not stored
-    ///     (<see cref="PdfStateEvent.Stored"/> is false).
+    ///     (<see cref="PdfStateEvent.IsStored"/> is false).
     /// </summary>
     /// <remarks>
     ///     A device that keeps state of its own that follows the graphics state stack pushes it when
-    ///     <see cref="PdfStateEvent.Stored"/> is set. Called after the state is saved. Nothing in the base class
+    ///     <see cref="PdfStateEvent.IsStored"/> is set. Called after the state is saved. Nothing in the base class
     ///     depends on this method, and no override is needed by a device that does not mirror the stack.
     /// </remarks>
     /// <param name="e">The event.</param>
@@ -224,13 +224,13 @@ public abstract class PdfContentDevice
 
     /// <summary>
     ///     Called when the interpreter restores the graphics state: <c>Q</c> (including one that is ignored as
-    ///     unbalanced, or only cancels a save that was not stored, with <see cref="PdfStateEvent.Applied"/> false) and
+    ///     unbalanced, or only cancels a save that was not stored, with <see cref="PdfStateEvent.IsApplied"/> false) and
     ///     the restore of every state a content stream left saved when it ends
     ///     (<see cref="PdfStateEventCause.FrameEnd"/>).
     /// </summary>
     /// <remarks>
     ///     A device that keeps state of its own that follows the graphics state stack pops it when
-    ///     <see cref="PdfStateEvent.Applied"/> is set. Called after the state is restored; the events of the states a
+    ///     <see cref="PdfStateEvent.IsApplied"/> is set. Called after the state is restored; the events of the states a
     ///     content stream left saved come before the <see cref="EndContent"/> of that stream.
     /// </remarks>
     /// <param name="e">The event.</param>
@@ -287,10 +287,10 @@ public abstract class PdfContentDevice
     /// <summary>
     ///     Called for every operation before it is executed, including operators the interpreter does not know, when
     ///     <see cref="PdfInterpreterOptions.ReportOperations"/> is set. <see cref="PdfOperationEvent.State"/> is the
-    ///     state <em>before</em> the operation; override <see cref="OperationExecuted"/> to see the state after it.
+    ///     state <em>before</em> the operation; override <see cref="AfterOperation"/> to see the state after it.
     /// </summary>
     /// <param name="e">The event.</param>
-    public virtual void Operation(in PdfOperationEvent e)
+    public virtual void BeforeOperation(in PdfOperationEvent e)
     {
         // Ignored by default
     }
@@ -301,7 +301,7 @@ public abstract class PdfContentDevice
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         Every operation that <see cref="Operation"/> reported is reported here too, in the same order, after
+    ///         Every operation that <see cref="BeforeOperation"/> reported is reported here too, in the same order, after
     ///         the events the operation caused (a glyph of <c>Tj</c>, a path painted, the issues found). An operation the
     ///         interpreter skipped, because the operator is unknown or its operands do not match, is reported with
     ///         <see cref="PdfOperationEvent.IsExecuted"/> false and the state unchanged. An operation that draws a form
@@ -315,17 +315,17 @@ public abstract class PdfContentDevice
     ///     </para>
     /// </remarks>
     /// <param name="e">The event; <see cref="PdfOperationEvent.State"/> is the state after the operation.</param>
-    public virtual void OperationExecuted(in PdfOperationEvent e)
+    public virtual void AfterOperation(in PdfOperationEvent e)
     {
         // Ignored by default
     }
 
     /// <summary>
-    ///     Gets a value indicating whether the device overrides <see cref="OperationExecuted"/>, decided once per
+    ///     Gets a value indicating whether the device overrides <see cref="AfterOperation"/>, decided once per
     ///     device.
     /// </summary>
     internal bool ObservesExecutedOperations =>
-        _observesExecutedOperations ??= GetType().GetMethod(nameof(OperationExecuted), [typeof(PdfOperationEvent).MakeByRefType()])?.DeclaringType != typeof(PdfContentDevice);
+        _observesExecutedOperations ??= GetType().GetMethod(nameof(AfterOperation), [typeof(PdfOperationEvent).MakeByRefType()])?.DeclaringType != typeof(PdfContentDevice);
 
     /// <summary>
     ///     The cached result of <see cref="ObservesExecutedOperations"/>, or null before it is first needed.

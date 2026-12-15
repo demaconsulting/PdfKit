@@ -264,7 +264,7 @@ string, or unreadable.
 and before the font warnings and the text limit are consulted, is classified with
 `ExtractionVisibility.Classify(state, bounds, event's IsOptionalContentHidden, page crop box, rendering mode, point size 0)`
 and `ExtractionVisibility.ClassifyHeuristic` (below the minimum size, soft masked, and the color of the background from
-the `PaintTracker` the content events feed; see the subsystem design) into `PdfHiddenReason` flags and counted:
+the `PaintTracker` the content events feed; see the subsystem design) into `PdfHiddenReasons` flags and counted:
 `_glyphsSeen`, `_hiddenCount`, and once per reason in `_hiddenReasonCounts`. With `PdfHiddenTextHandling.Exclude` a
 hidden glyph then returns, recorded nowhere but the tallies, and marks the open replacement-text span so that its
 replacement is not written at its end (`ActualTextSpan.ExcludeHidden`); a span in optional content that is off is not

@@ -18,7 +18,7 @@ public readonly record struct PdfPathEvent
     /// <summary>
     ///     Gets a value indicating whether the path is filled with <see cref="PdfGraphicsState.FillColor"/>.
     /// </summary>
-    public bool Fill { get; init; }
+    public bool IsFilled { get; init; }
 
     /// <summary>
     ///     Gets the fill rule: even-odd for the starred operators, nonzero winding otherwise.
@@ -28,13 +28,13 @@ public readonly record struct PdfPathEvent
     /// <summary>
     ///     Gets a value indicating whether the path is stroked with <see cref="PdfGraphicsState.StrokeColor"/>.
     /// </summary>
-    public bool Stroke { get; init; }
+    public bool IsStroked { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether the operator closed the last subpath before painting (<c>s</c>, <c>b</c>,
     ///     <c>b*</c>).
     /// </summary>
-    public bool Close { get; init; }
+    public bool IsClosed { get; init; }
 
     /// <summary>
     ///     Gets where the painting operator is.

@@ -5,7 +5,7 @@ namespace DemaConsulting.PdfKit;
 /// <summary>
 ///     The device color spaces that page content can paint with.
 /// </summary>
-public enum PdfColorSpace
+public enum PdfDeviceColorSpace
 {
     /// <summary>
     ///     DeviceGray: one component, 0 (black) to 1 (white).
@@ -67,7 +67,7 @@ public readonly record struct PdfColor
     /// <param name="c1">The second component, or zero.</param>
     /// <param name="c2">The third component, or zero.</param>
     /// <param name="c3">The fourth component, or zero.</param>
-    private PdfColor(PdfColorSpace space, double c0, double c1, double c2, double c3)
+    private PdfColor(PdfDeviceColorSpace space, double c0, double c1, double c2, double c3)
     {
         Space = space;
         _c0 = c0;
@@ -89,15 +89,15 @@ public readonly record struct PdfColor
     /// <summary>
     ///     Gets the color space of the color.
     /// </summary>
-    public PdfColorSpace Space { get; }
+    public PdfDeviceColorSpace Space { get; }
 
     /// <summary>
     ///     Gets the components of the color: one for gray, three for RGB, four for CMYK, each between 0 and 1.
     /// </summary>
     public IReadOnlyList<double> Components => Space switch
     {
-        PdfColorSpace.DeviceRgb => [_c0, _c1, _c2],
-        PdfColorSpace.DeviceCmyk => [_c0, _c1, _c2, _c3],
+        PdfDeviceColorSpace.DeviceRgb => [_c0, _c1, _c2],
+        PdfDeviceColorSpace.DeviceCmyk => [_c0, _c1, _c2, _c3],
         _ => [_c0],
     };
 
@@ -108,7 +108,7 @@ public readonly record struct PdfColor
     /// <returns>The color.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the level is outside 0 to 1 or not a number.</exception>
     public static PdfColor FromGray(double gray) =>
-        new(PdfColorSpace.DeviceGray, Check(gray, nameof(gray)), 0, 0, 0);
+        new(PdfDeviceColorSpace.DeviceGray, Check(gray, nameof(gray)), 0, 0, 0);
 
     /// <summary>
     ///     Creates a DeviceRGB color from components between 0 and 1.
@@ -119,7 +119,7 @@ public readonly record struct PdfColor
     /// <returns>The color.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a component is outside 0 to 1 or not a number.</exception>
     public static PdfColor FromRgb(double r, double g, double b) =>
-        new(PdfColorSpace.DeviceRgb, Check(r, nameof(r)), Check(g, nameof(g)), Check(b, nameof(b)), 0);
+        new(PdfDeviceColorSpace.DeviceRgb, Check(r, nameof(r)), Check(g, nameof(g)), Check(b, nameof(b)), 0);
 
     /// <summary>
     ///     Creates a DeviceRGB color from 8-bit components, as image and drawing libraries store them.
@@ -133,7 +133,7 @@ public readonly record struct PdfColor
     /// <param name="b">The blue component, 0 to 255.</param>
     /// <returns>The color, each component divided by 255.</returns>
     public static PdfColor FromRgbBytes(byte r, byte g, byte b) =>
-        new(PdfColorSpace.DeviceRgb, r / 255.0, g / 255.0, b / 255.0, 0);
+        new(PdfDeviceColorSpace.DeviceRgb, r / 255.0, g / 255.0, b / 255.0, 0);
 
     /// <summary>
     ///     Creates a DeviceCMYK color.
@@ -145,7 +145,7 @@ public readonly record struct PdfColor
     /// <returns>The color.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a component is outside 0 to 1 or not a number.</exception>
     public static PdfColor FromCmyk(double c, double m, double y, double k) =>
-        new(PdfColorSpace.DeviceCmyk, Check(c, nameof(c)), Check(m, nameof(m)), Check(y, nameof(y)), Check(k, nameof(k)));
+        new(PdfDeviceColorSpace.DeviceCmyk, Check(c, nameof(c)), Check(m, nameof(m)), Check(y, nameof(y)), Check(k, nameof(k)));
 
     /// <summary>
     ///     Returns the color space and components, for diagnostics.

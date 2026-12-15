@@ -63,10 +63,10 @@ public sealed class PdfEmbeddedFile
     }
 
     /// <summary>
-    ///     Gets the places the file was found: one or more of <see cref="PdfEmbeddedFileSource.NameTree"/>,
-    ///     <see cref="PdfEmbeddedFileSource.Annotation"/>, and <see cref="PdfEmbeddedFileSource.Associated"/>.
+    ///     Gets the places the file was found: one or more of <see cref="PdfEmbeddedFileSources.NameTree"/>,
+    ///     <see cref="PdfEmbeddedFileSources.Annotation"/>, and <see cref="PdfEmbeddedFileSources.Associated"/>.
     /// </summary>
-    public PdfEmbeddedFileSource Source { get; internal set; }
+    public PdfEmbeddedFileSources Source { get; internal set; }
 
     /// <summary>
     ///     Gets the file name: the Unicode name (<c>/UF</c>) when there is one, else the name (<c>/F</c>), else the key
@@ -144,13 +144,13 @@ public sealed class PdfEmbeddedFile
     ///     Gets the creation date of the file (<c>/Params /CreationDate</c>), or null when there is none or it cannot
     ///     be parsed.
     /// </summary>
-    public DateTimeOffset? Created { get; internal init; }
+    public DateTimeOffset? CreationDate { get; internal init; }
 
     /// <summary>
     ///     Gets the modification date of the file (<c>/Params /ModDate</c>), or null when there is none or it cannot be
     ///     parsed.
     /// </summary>
-    public DateTimeOffset? Modified { get; internal init; }
+    public DateTimeOffset? ModificationDate { get; internal init; }
 
     /// <summary>
     ///     Gets the checksum the document states (<c>/Params /CheckSum</c>) as lowercase hexadecimal digits, or null

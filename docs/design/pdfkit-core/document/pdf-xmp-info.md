@@ -23,8 +23,8 @@ model.
 #### Data Model
 
 - **PdfXmpInfo** (public sealed partial class, private constructor, created by `Read` and `CreateUnreadable`): the
-  properties `Title`, `Description`, `Rights`, `Creators`, `Subjects`, `Languages`, `Date`, `CreatorTool`, `CreateDate`,
-  `ModifyDate`, `Producer`, `Keywords`, `PdfA`, `PdfUaPart`, and `PdfUaRevision`, with `IsWellFormed`, `IsTruncated`,
+  properties `Title`, `Description`, `Rights`, `Creators`, `Subjects`, `Languages`, `Date`, `CreatorTool`, `CreationDate`,
+  `ModificationDate`, `Producer`, `Keywords`, `PdfA`, `PdfUaPart`, and `PdfUaRevision`, with `IsWellFormed`, `IsTruncated`,
   and `Issues`. The properties have private setters that only the reader uses before the object is returned, so the
   object is immutable and thread-safe apart from the log.
 - **PdfAIdentification** (public sealed record): `Part`, `Conformance`, `Revision`, and `Amendment`, with a `ToString`

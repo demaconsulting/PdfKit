@@ -77,11 +77,11 @@ internal sealed class ContentWriter
     /// <param name="space">The color space.</param>
     /// <returns><c>/DeviceGray</c>, <c>/DeviceRGB</c>, or <c>/DeviceCMYK</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="space"/> is not defined.</exception>
-    public static PdfName GetColorSpaceName(PdfColorSpace space) => space switch
+    public static PdfName GetColorSpaceName(PdfDeviceColorSpace space) => space switch
     {
-        PdfColorSpace.DeviceGray => new PdfName("DeviceGray"),
-        PdfColorSpace.DeviceRgb => new PdfName("DeviceRGB"),
-        PdfColorSpace.DeviceCmyk => new PdfName("DeviceCMYK"),
+        PdfDeviceColorSpace.DeviceGray => new PdfName("DeviceGray"),
+        PdfDeviceColorSpace.DeviceRgb => new PdfName("DeviceRGB"),
+        PdfDeviceColorSpace.DeviceCmyk => new PdfName("DeviceCMYK"),
         _ => throw new ArgumentOutOfRangeException(nameof(space), space, "The color space is not defined."),
     };
 

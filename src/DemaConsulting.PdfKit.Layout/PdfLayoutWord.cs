@@ -47,8 +47,8 @@ public sealed class PdfLayoutWord
 
         // The word is hidden when any measured letter is; with PdfLayoutOptions.HiddenText Mark the letters of a word
         // are all hidden or all visible
-        HiddenReasons = measured.Aggregate(PdfHiddenReason.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
-        IsHidden = HiddenReasons != PdfHiddenReason.None;
+        HiddenReasons = measured.Aggregate(PdfHiddenReasons.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
+        IsHidden = HiddenReasons != PdfHiddenReasons.None;
 
         // The font of the word is the dominant font of its visible glyphs
         Font = PdfFontStatistics.From(glyphs);
@@ -136,9 +136,9 @@ public sealed class PdfLayoutWord
 
     /// <summary>
     ///     Gets the union of the reasons the word's letters are hidden (see <see cref="PdfLetter.HiddenReasons"/>);
-    ///     <see cref="PdfHiddenReason.None"/> when every letter is visible.
+    ///     <see cref="PdfHiddenReasons.None"/> when every letter is visible.
     /// </summary>
-    public PdfHiddenReason HiddenReasons { get; }
+    public PdfHiddenReasons HiddenReasons { get; }
 
     /// <summary>
     ///     Gets the glyphs of the word in the order their text is written, spaces included.

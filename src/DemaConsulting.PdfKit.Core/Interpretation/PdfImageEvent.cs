@@ -135,7 +135,7 @@ public readonly record struct PdfImageEvent
     ///         placement, and the graphics state). A renderer that needs the interpreted image parameters at paint
     ///         time asks here instead of matching the event to <see cref="PdfPageImage"/> values by
     ///         <see cref="ObjectId"/> or <see cref="ResourceName"/>: the returned <see cref="PdfPageImage"/> has the
-    ///         <see cref="PdfPageImage.ColorSpaceInfo"/>, <see cref="PdfPageImage.SoftMaskImage"/>,
+    ///         <see cref="PdfPageImage.ColorSpace"/>, <see cref="PdfPageImage.SoftMaskImage"/>,
     ///         <see cref="PdfPageImage.StencilMaskImage"/>, <see cref="PdfPageImage.ColorKeyMask"/>, and the other
     ///         image parameters, read exactly as the extractor reads them (the <c>/Matte</c> color is that of the soft
     ///         mask: <see cref="PdfPageImage.SoftMaskImage"/> then <see cref="PdfPageImage.Matte"/>).

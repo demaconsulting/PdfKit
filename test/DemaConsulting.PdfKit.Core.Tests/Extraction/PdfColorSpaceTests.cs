@@ -4,8 +4,8 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 
 /// <summary>
-///     Unit tests for the typed image model of the PdfImageExtractor unit: <see cref="PdfPageImage.ColorSpaceInfo"/>
-///     with <see cref="PdfColorSpaceInfo"/> and its subclasses, and the soft mask, stencil mask, color-key mask, and
+///     Unit tests for the typed image model of the PdfImageExtractor unit: <see cref="PdfPageImage.ColorSpace"/>
+///     with <see cref="PdfColorSpace"/> and its subclasses, and the soft mask, stencil mask, color-key mask, and
 ///     matte members of <see cref="PdfPageImage"/>.
 /// </summary>
 /// <remarks>
@@ -13,7 +13,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 ///     inline images with the color spaces and masks of its case, so the expected value of every member is visible in
 ///     the PDF syntax of the test, independent of PdfKit's writer.
 /// </remarks>
-public class PdfColorSpaceInfoTests
+public class PdfColorSpaceTests
 {
     /// <summary>
     ///     The entries of a 1 by 1 image XObject, without its color space.
@@ -25,7 +25,7 @@ public class PdfColorSpaceInfoTests
     ///     color space without a definition has no information.
     /// </summary>
     [Fact]
-    public void PdfPageImage_ColorSpaceInfo_DeviceSpacesAndPattern_FamilyAndComponents()
+    public void PdfPageImage_ColorSpace_DeviceSpacesAndPattern_FamilyAndComponents()
     {
         // Arrange: gray, RGB, and CMYK images, an image naming a pattern, a stencil mask, and an unknown family
         var data = new byte[] { 0, 0, 0, 0 };
@@ -44,18 +44,18 @@ public class PdfColorSpaceInfoTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: families and components, with the definition as found
-        var families = images.Select(image => image.ColorSpaceInfo?.Family).ToArray();
+        var families = images.Select(image => image.ColorSpace?.Family).ToArray();
         Assert.Equal(
             [PdfColorSpaceFamily.DeviceGray, PdfColorSpaceFamily.DeviceRgb, PdfColorSpaceFamily.DeviceCmyk, PdfColorSpaceFamily.Pattern, null, PdfColorSpaceFamily.Unknown],
             families);
-        Assert.Equal([1, 3, 4], images.Take(3).Select(image => image.ColorSpaceInfo!.ComponentCount ?? -1).ToArray());
-        Assert.Null(images[3].ColorSpaceInfo!.ComponentCount);
-        Assert.Null(images[5].ColorSpaceInfo!.ComponentCount);
-        Assert.Equal(new PdfName("DeviceRGB"), images[1].ColorSpaceInfo!.Definition);
-        Assert.IsType<PdfArray>(images[5].ColorSpaceInfo!.Definition);
-        Assert.Same(images[1].ColorSpaceInfo, images[1].ColorSpaceInfo);
-        Assert.Equal("DeviceRgb (components: 3)", images[1].ColorSpaceInfo!.ToString());
-        Assert.Equal("Pattern", images[3].ColorSpaceInfo!.ToString());
+        Assert.Equal([1, 3, 4], images.Take(3).Select(image => image.ColorSpace!.ComponentCount ?? -1).ToArray());
+        Assert.Null(images[3].ColorSpace!.ComponentCount);
+        Assert.Null(images[5].ColorSpace!.ComponentCount);
+        Assert.Equal(new PdfName("DeviceRGB"), images[1].ColorSpace!.Definition);
+        Assert.IsType<PdfArray>(images[5].ColorSpace!.Definition);
+        Assert.Same(images[1].ColorSpace, images[1].ColorSpace);
+        Assert.Equal("DeviceRgb (components: 3)", images[1].ColorSpace!.ToString());
+        Assert.Equal("Pattern", images[3].ColorSpace!.ToString());
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ public class PdfColorSpaceInfoTests
     ///     a (compressed) stream, and that the base can be an ICC-based space.
     /// </summary>
     [Fact]
-    public void PdfPageImage_ColorSpaceInfo_Indexed_BaseHighValueAndLookup()
+    public void PdfPageImage_ColorSpace_Indexed_BaseHighValueAndLookup()
     {
         // Arrange: an indexed space over RGB with a string palette, one over RGB with a Flate palette stream, and one
         // over an ICC-based space
@@ -82,18 +82,18 @@ public class PdfColorSpaceInfoTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: the string palette
-        var text = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpaceInfo);
+        var text = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpace);
         Assert.Equal((PdfColorSpaceFamily.Indexed, 1), (text.Family, text.ComponentCount));
         Assert.Equal(PdfColorSpaceFamily.DeviceRgb, text.Base.Family);
         Assert.Equal(2, text.HighValue);
         Assert.Equal(palette, text.Lookup.ToArray());
 
         // Assert: the stream palette is decoded
-        var stream = Assert.IsType<PdfIndexedColorSpace>(images[1].ColorSpaceInfo);
+        var stream = Assert.IsType<PdfIndexedColorSpace>(images[1].ColorSpace);
         Assert.Equal(palette, stream.Lookup.ToArray());
 
         // Assert: the base can be any color space
-        var icc = Assert.IsType<PdfIndexedColorSpace>(images[2].ColorSpaceInfo);
+        var icc = Assert.IsType<PdfIndexedColorSpace>(images[2].ColorSpace);
         var profile = Assert.IsType<PdfIccBasedColorSpace>(icc.Base);
         Assert.Equal((3, 0), (profile.N, icc.HighValue));
         Assert.Equal(new byte[] { 1, 2, 3 }, icc.Lookup.ToArray());
@@ -104,7 +104,7 @@ public class PdfColorSpaceInfoTests
     ///     decoded profile bytes on request, and that the profile is decoded afresh on each call.
     /// </summary>
     [Fact]
-    public void PdfPageImage_ColorSpaceInfo_IccBased_ComponentsAlternateRangeAndProfile()
+    public void PdfPageImage_ColorSpace_IccBased_ComponentsAlternateRangeAndProfile()
     {
         // Arrange: an ICC-based image with a Flate-compressed profile, an alternate space, and a range; and one whose
         // profile states only its components
@@ -122,7 +122,7 @@ public class PdfColorSpaceInfoTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: the full profile description
-        var icc = Assert.IsType<PdfIccBasedColorSpace>(images[0].ColorSpaceInfo);
+        var icc = Assert.IsType<PdfIccBasedColorSpace>(images[0].ColorSpace);
         Assert.Equal((PdfColorSpaceFamily.IccBased, 3, 3), (icc.Family, icc.ComponentCount, icc.N));
         Assert.Equal(PdfColorSpaceFamily.DeviceRgb, icc.Alternate!.Family);
         Assert.Equal([0.0, 1, 0, 1, 0, 1], icc.Range);
@@ -131,7 +131,7 @@ public class PdfColorSpaceInfoTests
         Assert.Same(icc.Profile, Assert.IsType<PdfStream>(document.Resolve(((PdfArray)icc.Definition)[1])));
 
         // Assert: nothing is invented for a profile without an alternate or a range
-        var plain = Assert.IsType<PdfIccBasedColorSpace>(images[1].ColorSpaceInfo);
+        var plain = Assert.IsType<PdfIccBasedColorSpace>(images[1].ColorSpace);
         Assert.Null(plain.Alternate);
         Assert.Null(plain.Range);
         Assert.Equal(new byte[] { 9 }, plain.GetProfileBytes());
@@ -142,7 +142,7 @@ public class PdfColorSpaceInfoTests
     ///     transform function as stored.
     /// </summary>
     [Fact]
-    public void PdfPageImage_ColorSpaceInfo_SeparationAndDeviceN_ColorantsAlternateAndTint()
+    public void PdfPageImage_ColorSpace_SeparationAndDeviceN_ColorantsAlternateAndTint()
     {
         // Arrange: a separation space with a function dictionary, and a DeviceN space with a function stream
         using var document = ExtractionTestFile.Open(
@@ -157,18 +157,18 @@ public class PdfColorSpaceInfoTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: the separation space
-        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpaceInfo);
+        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpace);
         Assert.Equal((PdfColorSpaceFamily.Separation, 1), (separation.Family, separation.ComponentCount));
         Assert.Equal(["Spot Red 1"], separation.Colorants.Select(name => name.Value));
         Assert.Equal(PdfColorSpaceFamily.DeviceCmyk, separation.Alternate.Family);
-        Assert.Equal(2, Assert.IsType<PdfDictionary>(separation.TintTransform).Get<PdfInteger>("FunctionType")!.Value);
+        Assert.Equal(2, Assert.IsType<PdfDictionary>(separation.RawTintTransform).Get<PdfInteger>("FunctionType")!.Value);
 
         // Assert: the DeviceN space, whose tint transform is a stream
-        var deviceN = Assert.IsType<PdfSeparationColorSpace>(images[1].ColorSpaceInfo);
+        var deviceN = Assert.IsType<PdfSeparationColorSpace>(images[1].ColorSpace);
         Assert.Equal((PdfColorSpaceFamily.DeviceN, 2), (deviceN.Family, deviceN.ComponentCount));
         Assert.Equal(["Cyan", "Black"], deviceN.Colorants.Select(name => name.Value));
         Assert.Equal(PdfColorSpaceFamily.CalGray, deviceN.Alternate.Family);
-        Assert.Equal("{ pop }", System.Text.Encoding.Latin1.GetString(Assert.IsType<PdfStream>(deviceN.TintTransform).GetDecodedData()));
+        Assert.Equal("{ pop }", System.Text.Encoding.Latin1.GetString(Assert.IsType<PdfStream>(deviceN.RawTintTransform).GetDecodedData()));
     }
 
     /// <summary>
@@ -176,7 +176,7 @@ public class PdfColorSpaceInfoTests
     ///     defaults of the specification for absent entries, and only the members that exist for the family.
     /// </summary>
     [Fact]
-    public void PdfPageImage_ColorSpaceInfo_CieBased_ParametersAndDefaults()
+    public void PdfPageImage_ColorSpace_CieBased_ParametersAndDefaults()
     {
         // Arrange: a CalGray space with everything, a CalRGB space with only a white point, and a Lab space with a range
         using var document = ExtractionTestFile.Open(
@@ -191,7 +191,7 @@ public class PdfColorSpaceInfoTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: CalGray
-        var gray = Assert.IsType<PdfCalibratedColorSpace>(images[0].ColorSpaceInfo);
+        var gray = Assert.IsType<PdfCalibratedColorSpace>(images[0].ColorSpace);
         Assert.Equal((PdfColorSpaceFamily.CalGray, 1), (gray.Family, gray.ComponentCount));
         Assert.Equal([0.9505, 1, 1.089], gray.WhitePoint);
         Assert.Equal([0.01, 0.02, 0.03], gray.BlackPoint);
@@ -200,7 +200,7 @@ public class PdfColorSpaceInfoTests
         Assert.Null(gray.Range);
 
         // Assert: CalRGB with the defaults
-        var rgb = Assert.IsType<PdfCalibratedColorSpace>(images[1].ColorSpaceInfo);
+        var rgb = Assert.IsType<PdfCalibratedColorSpace>(images[1].ColorSpace);
         Assert.Equal((PdfColorSpaceFamily.CalRgb, 3), (rgb.Family, rgb.ComponentCount));
         Assert.Equal([0.0, 0, 0], rgb.BlackPoint);
         Assert.Equal([1.0, 1, 1], rgb.Gamma);
@@ -208,7 +208,7 @@ public class PdfColorSpaceInfoTests
         Assert.Null(rgb.Range);
 
         // Assert: Lab
-        var lab = Assert.IsType<PdfCalibratedColorSpace>(images[2].ColorSpaceInfo);
+        var lab = Assert.IsType<PdfCalibratedColorSpace>(images[2].ColorSpace);
         Assert.Equal((PdfColorSpaceFamily.Lab, 3), (lab.Family, lab.ComponentCount));
         Assert.Equal([-128.0, 127, -64, 63], lab.Range);
         Assert.Null(lab.Gamma);
@@ -220,7 +220,7 @@ public class PdfColorSpaceInfoTests
     ///     through the resources of the content that draws it, also where the name is nested in an indexed space.
     /// </summary>
     [Fact]
-    public void PdfPageImage_ColorSpaceInfo_InlineImages_AbbreviationsAndResourceNames()
+    public void PdfPageImage_ColorSpace_InlineImages_AbbreviationsAndResourceNames()
     {
         // Arrange: an abbreviated indexed space, a named space of the page, an indexed space over a named space, and an
         // undefined name
@@ -235,17 +235,17 @@ public class PdfColorSpaceInfoTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: the abbreviations are expanded
-        var indexed = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpaceInfo);
+        var indexed = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpace);
         Assert.Equal(PdfColorSpaceFamily.DeviceRgb, indexed.Base.Family);
         Assert.Equal(6, indexed.Lookup.Length);
 
         // Assert: the resource name and the name nested in an indexed space are resolved
-        Assert.Equal(PdfColorSpaceFamily.Separation, images[1].ColorSpaceInfo!.Family);
-        var nested = Assert.IsType<PdfIndexedColorSpace>(images[2].ColorSpaceInfo);
+        Assert.Equal(PdfColorSpaceFamily.Separation, images[1].ColorSpace!.Family);
+        var nested = Assert.IsType<PdfIndexedColorSpace>(images[2].ColorSpace);
         Assert.Equal(PdfColorSpaceFamily.Separation, nested.Base.Family);
 
         // Assert: an undefined name has no color space
-        Assert.Null(images[3].ColorSpaceInfo);
+        Assert.Null(images[3].ColorSpace);
     }
 
     /// <summary>
@@ -253,7 +253,7 @@ public class PdfColorSpaceInfoTests
     ///     color space that contains itself, a name that names itself, and nesting beyond the depth limit.
     /// </summary>
     [Fact]
-    public void PdfPageImage_ColorSpaceInfo_DamagedAndCyclicSpaces_UnknownWithoutThrowing()
+    public void PdfPageImage_ColorSpace_DamagedAndCyclicSpaces_UnknownWithoutThrowing()
     {
         // Arrange: an indexed space without its palette, a CalRGB space without a white point, an indexed space over
         // itself, an indexed space over a resource name that is itself, a chain of 12 indexed spaces, and an
@@ -275,7 +275,7 @@ public class PdfColorSpaceInfoTests
 
         // Act: list the images and read every color space
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
-        var spaces = images.Select(image => image.ColorSpaceInfo!).ToArray();
+        var spaces = images.Select(image => image.ColorSpace!).ToArray();
 
         // Assert: a damaged definition is unknown, with its definition kept
         Assert.Equal(PdfColorSpaceFamily.Unknown, spaces[0].Family);
@@ -293,7 +293,7 @@ public class PdfColorSpaceInfoTests
 
         // Assert: a deep chain is cut off at the depth limit
         var depth = 0;
-        PdfColorSpaceInfo current = spaces[4];
+        PdfColorSpace current = spaces[4];
         while (current is PdfIndexedColorSpace nested)
         {
             depth++;
@@ -335,7 +335,7 @@ public class PdfColorSpaceInfoTests
         Assert.Equal(PdfPageImageSource.XObject, soft.Source);
         Assert.False(soft.IsDrawn);
         Assert.Equal((2, 2, 4), (soft.Width, soft.Height, soft.BitsPerComponent));
-        Assert.Equal(PdfColorSpaceFamily.DeviceGray, soft.ColorSpaceInfo!.Family);
+        Assert.Equal(PdfColorSpaceFamily.DeviceGray, soft.ColorSpace!.Family);
         Assert.Equal([1.0, 0], soft.DecodeArray);
         Assert.Equal(["FlateDecode"], soft.Filters.Select(filter => filter.Value));
         Assert.Equal([0.5, 0.25, 0], soft.Matte);
@@ -382,7 +382,7 @@ public class PdfColorSpaceInfoTests
         Assert.True(stencil.IsImageMask);
         Assert.Equal(1, stencil.ComponentCount);
         Assert.Equal([1.0, 0], stencil.DecodeArray);
-        Assert.Null(stencil.ColorSpaceInfo);
+        Assert.Null(stencil.ColorSpace);
         Assert.Null(images[0].SoftMaskImage);
         Assert.Null(images[0].ColorKeyMask);
         Assert.IsType<PdfStream>(images[0].Mask);
@@ -467,7 +467,7 @@ public class PdfColorSpaceInfoTests
     ///     Proves that concurrent first reads of the typed color space share one instance.
     /// </summary>
     [Fact]
-    public void PdfPageImage_ColorSpaceInfo_ConcurrentFirstReads_ShareOneInstance()
+    public void PdfPageImage_ColorSpace_ConcurrentFirstReads_ShareOneInstance()
     {
         // Arrange: an indexed image, whose typed color space is read on first use
         using var document = ExtractionTestFile.Open(
@@ -478,8 +478,8 @@ public class PdfColorSpaceInfoTests
         var image = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken)[0];
 
         // Act: read it from many threads at once
-        var results = new PdfColorSpaceInfo?[16];
-        Parallel.For(0, results.Length, index => results[index] = image.ColorSpaceInfo);
+        var results = new PdfColorSpace?[16];
+        Parallel.For(0, results.Length, index => results[index] = image.ColorSpace);
 
         // Assert: every read returns the same instance
         Assert.NotNull(results[0]);
@@ -492,7 +492,7 @@ public class PdfColorSpaceInfoTests
     ///     a supported function.
     /// </summary>
     [Fact]
-    public void PdfPageImage_TintTransformFunction_SeparationDeviceNAndUnloadable_TypedAndShared()
+    public void PdfPageImage_TintTransform_SeparationDeviceNAndUnloadable_TypedAndShared()
     {
         // Arrange: a separation space with a type 2 function, a DeviceN space with a PostScript calculator function,
         // and a separation space whose function type is unknown
@@ -505,37 +505,37 @@ public class PdfColorSpaceInfoTests
                 .Stream(7, $"{Image} /ColorSpace [/Separation /Odd /DeviceGray << /FunctionType 9 /Domain [0 1] >>]", [0])
                 .Stream(20, "/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1]", "{ 1 exch sub exch 1 exch sub exch 0.5 }"u8.ToArray()));
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
-        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpaceInfo);
-        var deviceN = Assert.IsType<PdfSeparationColorSpace>(images[1].ColorSpaceInfo);
-        var unknown = Assert.IsType<PdfSeparationColorSpace>(images[2].ColorSpaceInfo);
+        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpace);
+        var deviceN = Assert.IsType<PdfSeparationColorSpace>(images[1].ColorSpace);
+        var unknown = Assert.IsType<PdfSeparationColorSpace>(images[2].ColorSpace);
 
         // Act: read the typed functions, concurrently for one of them, and evaluate them
         var shared = new PdfFunction?[16];
-        Parallel.For(0, shared.Length, index => shared[index] = separation.TintTransformFunction);
+        Parallel.For(0, shared.Length, index => shared[index] = separation.TintTransform);
         var cmyk = new double[4];
         var rgb = new double[3];
-        var firstEvaluated = separation.TintTransformFunction!.Evaluate([0.75], cmyk);
-        var secondEvaluated = deviceN.TintTransformFunction!.Evaluate([0.25, 0.75], rgb);
+        var firstEvaluated = separation.TintTransform!.Evaluate([0.75], cmyk);
+        var secondEvaluated = deviceN.TintTransform!.Evaluate([0.25, 0.75], rgb);
 
         // Assert: the types, the shared instance, the evaluated alternate components, and the unloadable transform
-        Assert.Equal((2, 1, 4), (separation.TintTransformFunction.FunctionType, separation.TintTransformFunction.InputCount, separation.TintTransformFunction.OutputCount));
+        Assert.Equal((2, 1, 4), (separation.TintTransform.FunctionType, separation.TintTransform.InputCount, separation.TintTransform.OutputCount));
         Assert.All(shared, function => Assert.Same(shared[0], function));
         Assert.True(firstEvaluated);
         Assert.Equal([0.0, 0.75, 0.375, 0.0], cmyk);
         Assert.True(secondEvaluated);
         Assert.Equal([0.75, 0.25, 0.5], rgb);
-        Assert.Equal((2, 3), (deviceN.TintTransformFunction.InputCount, deviceN.TintTransformFunction.OutputCount));
-        Assert.Null(unknown.TintTransformFunction);
-        Assert.Same(separation.TintTransformFunction, separation.TintTransformFunction);
+        Assert.Equal((2, 3), (deviceN.TintTransform.InputCount, deviceN.TintTransform.OutputCount));
+        Assert.Null(unknown.TintTransform);
+        Assert.Same(separation.TintTransform, separation.TintTransform);
     }
 
     /// <summary>
-    ///     Proves that <see cref="PdfColorSpaceInfo.TryToAlternate"/> maps a separation or DeviceN sample through the
+    ///     Proves that <see cref="PdfColorSpace.TryToAlternate"/> maps a separation or DeviceN sample through the
     ///     tint transform, and fails for a transform that does not fit the color space, an unloadable one, or a span that
     ///     is too short.
     /// </summary>
     [Fact]
-    public void PdfColorSpaceInfo_TryToAlternate_SeparationAndDeviceN_TintTransform()
+    public void PdfColorSpace_TryToAlternate_SeparationAndDeviceN_TintTransform()
     {
         // Arrange: a separation space, a DeviceN space of two colorants, a separation space whose function has two
         // inputs, one whose function gives three outputs to a four-component alternate space, and an unloadable one
@@ -550,7 +550,7 @@ public class PdfColorSpaceInfoTests
                 .Stream(9, $"{Image} /ColorSpace [/Separation /Odd /DeviceGray << /FunctionType 9 /Domain [0 1] >>]", [0])
                 .Stream(20, "/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1]", "{ 1 exch sub exch 1 exch sub exch 0.5 }"u8.ToArray()));
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
-        var spaces = images.Select(image => image.ColorSpaceInfo!).ToArray();
+        var spaces = images.Select(image => image.ColorSpace!).ToArray();
         var cmyk = new double[4];
         var rgb = new double[3];
 
@@ -579,12 +579,12 @@ public class PdfColorSpaceInfoTests
     }
 
     /// <summary>
-    ///     Proves that <see cref="PdfColorSpaceInfo.TryToAlternate"/> looks up the palette entry of an indexed space in
+    ///     Proves that <see cref="PdfColorSpace.TryToAlternate"/> looks up the palette entry of an indexed space in
     ///     the base space (rounding and clipping the index, scaling the bytes to the range of the component), copies
     ///     the components of an ICC-based space, and fails for the color spaces that have no alternate.
     /// </summary>
     [Fact]
-    public void PdfColorSpaceInfo_TryToAlternate_IndexedIccBasedAndOthers_LookupCopyOrFalse()
+    public void PdfColorSpace_TryToAlternate_IndexedIccBasedAndOthers_LookupCopyOrFalse()
     {
         // Arrange: an indexed space over RGB, one over Lab, one with a palette that is too short, an ICC-based space,
         // a device space, and a pattern
@@ -600,7 +600,7 @@ public class PdfColorSpaceInfoTests
                 .Stream(10, $"{Image} /ColorSpace /Pattern", [0])
                 .Stream(20, "/N 3", [0]));
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
-        var spaces = images.Select(image => image.ColorSpaceInfo!).ToArray();
+        var spaces = images.Select(image => image.ColorSpace!).ToArray();
         var rgb = new double[3];
 
         // Act / Assert: the entry of the index, rounded, scaled to 0 to 1, and clipped to the palette

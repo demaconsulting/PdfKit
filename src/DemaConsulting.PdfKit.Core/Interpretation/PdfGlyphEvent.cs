@@ -37,7 +37,7 @@ public readonly record struct PdfGlyphEvent
     /// <summary>
     ///     Gets the character code.
     /// </summary>
-    public int Code { get; init; }
+    public int CharacterCode { get; init; }
 
     /// <summary>
     ///     Gets the number of bytes of the code (1 for simple fonts, 1 to 4 for composite fonts).

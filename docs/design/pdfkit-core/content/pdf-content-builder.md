@@ -16,7 +16,7 @@ Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs` (sta
 content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs`, `PdfContentBuilder.Glyphs.cs`,
 `PdfContentBuilder.XObjects.cs`, `PdfContentBuilder.Tagging.cs` (`Tag`, `Artifact`, and the guard),
 `PdfMarkedContentScope.cs`, `PdfArtifactEnums.cs` (`PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`),
-`IContentTarget.cs`, `PdfColor.cs` (with `PdfColorSpace`), `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`,
+`IContentTarget.cs`, `PdfColor.cs` (with `PdfDeviceColorSpace`), `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`,
 `PdfFillRule`, `PdfTextRenderingMode`), `PdfTextItem.cs`, and `PdfContentPlacement.cs`.
 
 #### Data Model
@@ -49,7 +49,7 @@ sequences right after its own sequence was begun (`_depth`), and a disposed flag
 enumeration: `None`, `Top`, `Bottom`, `Left`, `Right`) are public enumerations whose names are the PDF names of the
 `/Type`, `/Subtype`, and `/Attached` entries of an artifact property list (ISO 32000-2 §14.8.2.2.2).
 
-`PdfColor` is a readonly record struct of a `PdfColorSpace` and up to four components held in fields (so equality is by
+`PdfColor` is a readonly record struct of a `PdfDeviceColorSpace` and up to four components held in fields (so equality is by
 value), with factories `FromGray`, `FromRgb` (components 0 to 1), `FromRgbBytes` (8-bit components divided by 255), and
 `FromCmyk`, and `Black` and `White`; the default value is black. `PdfTextItem` is a readonly record struct holding a
 text or an adjustment (`IsText`, `Text`, `Adjustment`), with implicit conversions from `string` and `double` and the

@@ -1239,7 +1239,7 @@ public class PdfDocumentTests
     {
         // Arrange: a document
         using var document = PdfDocument.Create();
-        var group = new PdfTransparencyGroup { Knockout = true };
+        var group = new PdfTransparencyGroup { IsKnockout = true };
 
         // Act: create forms with and without the optional values, and finish one
         var form = document.CreateFormXObject(new PdfRectangle(0, 0, 40, 30), PdfMatrix.Scaling(0.5, 0.5), group);

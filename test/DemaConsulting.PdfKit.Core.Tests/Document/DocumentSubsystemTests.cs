@@ -1206,7 +1206,7 @@ public class DocumentSubsystemTests
         // Assert: the highlight's entries, quadrilateral, popup, and reply
         Assert.Equal("Ann", highlight.Title);
         Assert.Equal("Check", highlight.Contents);
-        Assert.Equal(new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.FromHours(2)), highlight.Modified);
+        Assert.Equal(new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.FromHours(2)), highlight.ModificationDate);
         Assert.Equal(new PdfQuadrilateral((72, 400), (172, 400), (172, 412), (72, 412)), Assert.Single(highlight.QuadPoints));
         Assert.Same(popup, highlight.Popup);
         Assert.Same(highlight, popup.Parent);
@@ -1682,7 +1682,7 @@ public class DocumentSubsystemTests
         // Assert: three files from the three places, in the documented order
         Assert.Equal(["report.txt", "note.bin", "data.csv"], files.Select(file => file.Name).ToArray());
         Assert.Equal(
-            [PdfEmbeddedFileSource.NameTree, PdfEmbeddedFileSource.Annotation, PdfEmbeddedFileSource.Associated],
+            [PdfEmbeddedFileSources.NameTree, PdfEmbeddedFileSources.Annotation, PdfEmbeddedFileSources.Associated],
             files.Select(file => file.Source).ToArray());
         Assert.Equal((1, "Data"), (files[1].PageIndex, files[2].Relationship));
 

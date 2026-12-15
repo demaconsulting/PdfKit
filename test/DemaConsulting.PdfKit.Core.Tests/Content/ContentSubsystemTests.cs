@@ -242,7 +242,7 @@ public class ContentSubsystemTests
             first.ResourceCache,
             new PdfRectangle(0, 0, 100, 50),
             PdfMatrix.Identity,
-            new PdfTransparencyGroup { Isolated = true });
+            new PdfTransparencyGroup { IsIsolated = true });
         form.BeginContent()
             .SetGraphicsState(new PdfExtGState { FillAlpha = 0.4 })
             .SetFillColor(PdfColor.FromRgb(1, 0, 0)).Rectangle(0, 0, 100, 50).Fill()

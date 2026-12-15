@@ -255,8 +255,8 @@ public class PdfContentInterpreterTests
         Assert.Equal((4.0, PdfLineCap.Round, PdfLineJoin.Bevel, 3.0), (state.LineWidth, state.LineCap, state.LineJoin, state.MiterLimit));
         Assert.Equal(new PdfDashPattern([2, 1], 5), state.Dash);
         Assert.Equal(("Saturation", 2.0), (state.RenderingIntent.Value, state.Flatness));
-        Assert.Equal((0.5, 0.25, new PdfName("Multiply")), (state.StrokeAlpha, state.FillAlpha, (PdfName)state.BlendMode));
-        Assert.Null(state.SoftMask);
+        Assert.Equal((0.5, 0.25, new PdfName("Multiply")), (state.StrokeAlpha, state.FillAlpha, (PdfName)state.RawBlendMode));
+        Assert.Null(state.RawSoftMask);
         Assert.Equal((true, false, true), (state.AlphaIsShape, state.TextKnockout, state.StrokeAdjustment));
         Assert.Equal((true, true, 1), (state.StrokeOverprint, state.FillOverprint, state.OverprintMode));
         Assert.Equal(("TestFont", 9.0), (state.Font?.BaseFontName, state.FontSize));
@@ -265,9 +265,9 @@ public class PdfContentInterpreterTests
 
         // Assert: the second dictionary's soft mask, separate fill overprint, and blend mode array; the missing one
         var second = device.Paths[1].State;
-        Assert.IsType<PdfDictionary>(second.SoftMask);
+        Assert.IsType<PdfDictionary>(second.RawSoftMask);
         Assert.Equal((true, false), (second.StrokeOverprint, second.FillOverprint));
-        Assert.IsType<PdfArray>(second.BlendMode);
+        Assert.IsType<PdfArray>(second.RawBlendMode);
         Assert.Equal(4.0, second.LineWidth);
         Assert.Equal([PdfContentIssueKind.MissingResource], device.IssueKinds);
     }
@@ -302,10 +302,10 @@ public class PdfContentInterpreterTests
             device.Paths.Select(path => path.State.FillColor.ToString()));
         Assert.Equal("/CS1 1", device.Paths[1].State.StrokeColor.ToString());
         Assert.Equal(["/DeviceGray 0.5", "/DeviceGray 0.2"], device.Paths.Skip(7).Take(2).Select(path => path.State.StrokeColor.ToString()));
-        Assert.IsType<PdfArray>(device.Paths[0].State.FillColor.ColorSpace);
+        Assert.IsType<PdfArray>(device.Paths[0].State.FillColor.RawColorSpace);
         Assert.Equal("P1", device.Paths[5].State.FillColor.PatternName?.Value);
-        Assert.Equal(new PdfName("Pattern"), device.Paths[5].State.FillColor.ColorSpace);
-        Assert.Null(device.Paths[9].State.FillColor.ColorSpace);
+        Assert.Equal(new PdfName("Pattern"), device.Paths[5].State.FillColor.RawColorSpace);
+        Assert.Null(device.Paths[9].State.FillColor.RawColorSpace);
 
         // Assert: the missing space, then five sc operands in a space the resources do not define (all used, since the
         // component count is not known), and sc without operands
@@ -561,7 +561,7 @@ public class PdfContentInterpreterTests
                 (true, true, true, PdfFillRule.NonZeroWinding),
                 (true, true, true, PdfFillRule.EvenOdd),
             ],
-            device.Paths.Select(path => (path.Fill, path.Stroke, path.Close, path.FillRule)));
+            device.Paths.Select(path => (path.IsFilled, path.IsStroked, path.IsClosed, path.FillRule)));
         Assert.Equal(
             [2, 3, 2, 2, 2, 2, 2, 3, 3],
             device.Paths.Select(path => path.Path.Segments.Count));
@@ -603,7 +603,7 @@ public class PdfContentInterpreterTests
         // Assert: the glyphs advance by 5, with boxes from the descent to the ascent
         Assert.Equal("AB", device.Text);
         var first = device.Glyphs[0];
-        Assert.Equal((65, 1, "A", 10.0, 0.5), (first.Code, first.CodeLength, first.GlyphName, first.FontSize, first.Width));
+        Assert.Equal((65, 1, "A", 10.0, 0.5), (first.CharacterCode, first.CodeLength, first.GlyphName, first.FontSize, first.Width));
         Assert.Equal(new PdfMatrix(10, 0, 0, 10, 100, 200), first.TextRenderingMatrix);
         Assert.Equal((100.0, 200.0), first.Origin);
         Assert.Equal((5.0, 0.0), first.Advance);
@@ -698,7 +698,7 @@ public class PdfContentInterpreterTests
 
         // Assert: the second glyph is 10 to the right, without word spacing
         Assert.Equal([0.0, 10.0], device.Glyphs.Select(glyph => glyph.Origin.X));
-        Assert.Equal((32, 2, 32, 32), (device.Glyphs[0].Code, device.Glyphs[0].CodeLength, device.Glyphs[0].Cid, device.Glyphs[0].GlyphId));
+        Assert.Equal((32, 2, 32, 32), (device.Glyphs[0].CharacterCode, device.Glyphs[0].CodeLength, device.Glyphs[0].Cid, device.Glyphs[0].GlyphId));
     }
 
     /// <summary>
@@ -2324,16 +2324,16 @@ public class PdfContentInterpreterTests
 
         // Assert: the first paint sees the mask at the gs-time CTM, which is the state's CTM then
         var gsTime = new PdfMatrix(0.5, 0, 0, 0.5, 10, 10);
-        Assert.Equal(gsTime, device.Paths[0].State.SoftMaskInfo?.Transform);
+        Assert.Equal(gsTime, device.Paths[0].State.SoftMask?.Transform);
         Assert.Equal(gsTime, device.Paths[0].State.Transform);
 
         // Assert: after the cm the CTM changed to [1 0 0 1 10 10] but the mask keeps the gs-time matrix
         Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), device.Paths[1].State.Transform);
-        Assert.Equal(gsTime, device.Paths[1].State.SoftMaskInfo?.Transform);
-        Assert.Same(device.Paths[0].State.SoftMaskInfo, device.Paths[1].State.SoftMaskInfo);
+        Assert.Equal(gsTime, device.Paths[1].State.SoftMask?.Transform);
+        Assert.Same(device.Paths[0].State.SoftMask, device.Paths[1].State.SoftMask);
 
         // Assert: applying the same dictionary again captures the CTM of that gs, with the same cached entries
-        var again = device.Paths[2].State.SoftMaskInfo;
+        var again = device.Paths[2].State.SoftMask;
         Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), again?.Transform);
         Assert.Same(mask, again?.Group);
         Assert.Same(parameters.Get("SMask"), again?.Dictionary);
@@ -2362,23 +2362,23 @@ public class PdfContentInterpreterTests
         var device = world.Run("/GS gs 0 0 m f /Lum gs 0 0 m f /Odd gs 0 0 m f /Long gs 0 0 m f");
 
         // Assert: the alpha mask
-        var alpha = device.Paths[0].State.SoftMaskInfo!;
+        var alpha = device.Paths[0].State.SoftMask!;
         Assert.Equal(PdfSoftMaskSubtype.Alpha, alpha.Subtype);
         Assert.Same(group, alpha.Group);
         Assert.Equal([0.5, 1.0], alpha.Backdrop);
         Assert.Equal("Identity", Assert.IsType<PdfName>(alpha.TransferFunction).Value);
 
         // Assert: the luminosity mask without a backdrop, with the function dictionary resolved as given
-        var luminosity = device.Paths[1].State.SoftMaskInfo!;
+        var luminosity = device.Paths[1].State.SoftMask!;
         Assert.Equal(PdfSoftMaskSubtype.Luminosity, luminosity.Subtype);
         Assert.Null(luminosity.Backdrop);
         Assert.Equal(2, Assert.IsType<PdfInteger>(Assert.IsType<PdfDictionary>(luminosity.TransferFunction)["FunctionType"]).Value);
 
         // Assert: an unknown subtype and malformed or oversized backdrops are reported as absent without an issue
-        Assert.Equal(PdfSoftMaskSubtype.Unknown, device.Paths[2].State.SoftMaskInfo!.Subtype);
-        Assert.Null(device.Paths[2].State.SoftMaskInfo!.Backdrop);
-        Assert.Null(device.Paths[2].State.SoftMaskInfo!.TransferFunction);
-        Assert.Null(device.Paths[3].State.SoftMaskInfo!.Backdrop);
+        Assert.Equal(PdfSoftMaskSubtype.Unknown, device.Paths[2].State.SoftMask!.Subtype);
+        Assert.Null(device.Paths[2].State.SoftMask!.Backdrop);
+        Assert.Null(device.Paths[2].State.SoftMask!.TransferFunction);
+        Assert.Null(device.Paths[3].State.SoftMask!.Backdrop);
         Assert.Empty(device.Issues);
     }
 
@@ -2397,16 +2397,16 @@ public class PdfContentInterpreterTests
         var device = world.Run("/GS gs 0 0 m f q /Off gs 0 0 m f Q 0 0 m f");
 
         // Assert: set, cleared in both properties, restored in both properties
-        Assert.NotNull(device.Paths[0].State.SoftMaskInfo);
+        Assert.NotNull(device.Paths[0].State.SoftMask);
+        Assert.Null(device.Paths[1].State.RawSoftMask);
         Assert.Null(device.Paths[1].State.SoftMask);
-        Assert.Null(device.Paths[1].State.SoftMaskInfo);
-        Assert.NotNull(device.Paths[2].State.SoftMask);
-        Assert.Same(device.Paths[0].State.SoftMaskInfo, device.Paths[2].State.SoftMaskInfo);
+        Assert.NotNull(device.Paths[2].State.RawSoftMask);
+        Assert.Same(device.Paths[0].State.SoftMask, device.Paths[2].State.SoftMask);
         Assert.Empty(device.Issues);
     }
 
     /// <summary>
-    ///     Proves that <see cref="PdfGraphicsState.SoftMask"/> is unchanged — the raw dictionary of the parameter
+    ///     Proves that <see cref="PdfGraphicsState.RawSoftMask"/> is unchanged — the raw dictionary of the parameter
     ///     dictionary — and is the same instance as <see cref="PdfSoftMask.Dictionary"/>.
     /// </summary>
     [Fact]
@@ -2421,8 +2421,8 @@ public class PdfContentInterpreterTests
 
         // Assert: the raw property is the dictionary of /SMask and the typed value wraps the same instance
         var state = device.Paths[0].State;
-        Assert.Same(parameters.Get("SMask"), state.SoftMask);
-        Assert.Same(state.SoftMask, state.SoftMaskInfo?.Dictionary);
+        Assert.Same(parameters.Get("SMask"), state.RawSoftMask);
+        Assert.Same(state.RawSoftMask, state.SoftMask?.Dictionary);
     }
 
     /// <summary>
@@ -2441,8 +2441,8 @@ public class PdfContentInterpreterTests
         var device = world.Run("/NoG gs 0 0 m f /NoG gs 0 0 m f /BadG gs 0 0 m f /BadG gs");
 
         // Assert: both masks are set without a group; one issue per dictionary
-        Assert.All(device.Paths, path => Assert.Null(path.State.SoftMaskInfo!.Group));
-        Assert.Equal(PdfSoftMaskSubtype.Alpha, device.Paths[0].State.SoftMaskInfo!.Subtype);
+        Assert.All(device.Paths, path => Assert.Null(path.State.SoftMask!.Group));
+        Assert.Equal(PdfSoftMaskSubtype.Alpha, device.Paths[0].State.SoftMask!.Subtype);
         Assert.Equal([PdfContentIssueKind.MissingResource, PdfContentIssueKind.MissingResource], device.IssueKinds);
     }
 
@@ -2480,9 +2480,9 @@ public class PdfContentInterpreterTests
         // Assert: inside the group the parameters are reset to their initial values; /AIS is inherited
         var inside = device.Paths[1].State;
         Assert.Equal((1.0, 1.0), (inside.FillAlpha, inside.StrokeAlpha));
-        Assert.Equal(new PdfName("Normal"), inside.BlendMode);
+        Assert.Equal(new PdfName("Normal"), inside.RawBlendMode);
+        Assert.Null(inside.RawSoftMask);
         Assert.Null(inside.SoftMask);
-        Assert.Null(inside.SoftMaskInfo);
         Assert.True(inside.AlphaIsShape);
         Assert.Equal(new PdfMatrix(2, 0, 0, 2, 0, 0), inside.Transform);
 
@@ -2492,8 +2492,8 @@ public class PdfContentInterpreterTests
         Assert.Equal((1.0, 1.0), (begun.State.FillAlpha, begun.State.StrokeAlpha));
         var invoking = begun.InvokingState!;
         Assert.Equal((0.5, 0.4), (invoking.FillAlpha, invoking.StrokeAlpha));
-        Assert.Equal(new PdfName("Multiply"), invoking.BlendMode);
-        Assert.Same(device.Paths[0].State.SoftMaskInfo, invoking.SoftMaskInfo);
+        Assert.Equal(new PdfName("Multiply"), invoking.RawBlendMode);
+        Assert.Same(device.Paths[0].State.SoftMask, invoking.SoftMask);
         Assert.Equal(PdfMatrix.Identity, invoking.Transform);
         Assert.Equal(invoking, device.ContentEnded[0].InvokingState);
         Assert.Null(device.ContentBegun[0].InvokingState);
@@ -2501,8 +2501,8 @@ public class PdfContentInterpreterTests
         // Assert: after the group the outer state is restored, and the end event reports it
         var after = device.Paths[3].State;
         Assert.Equal((0.5, 0.4), (after.FillAlpha, after.StrokeAlpha));
-        Assert.Equal(new PdfName("Multiply"), after.BlendMode);
-        Assert.Same(device.Paths[0].State.SoftMaskInfo, after.SoftMaskInfo);
+        Assert.Equal(new PdfName("Multiply"), after.RawBlendMode);
+        Assert.Same(device.Paths[0].State.SoftMask, after.SoftMask);
         Assert.Equal(0.5, device.ContentEnded[0].State.FillAlpha);
         Assert.Empty(device.Issues);
     }
@@ -2526,15 +2526,15 @@ public class PdfContentInterpreterTests
         foreach (var path in device.Paths)
         {
             Assert.Equal((0.5, 0.4), (path.State.FillAlpha, path.State.StrokeAlpha));
-            Assert.Equal(new PdfName("Multiply"), path.State.BlendMode);
-            Assert.NotNull(path.State.SoftMaskInfo);
+            Assert.Equal(new PdfName("Multiply"), path.State.RawBlendMode);
+            Assert.NotNull(path.State.SoftMask);
         }
 
         Assert.All(device.ContentBegun.Skip(1), begun =>
         {
             Assert.False(begun.Scope.IsTransparencyGroup);
             Assert.False(begun.Scope.IsIsolated || begun.Scope.IsKnockout);
-            Assert.Null(begun.Scope.GroupColorSpace);
+            Assert.Null(begun.Scope.RawGroupColorSpace);
             Assert.Equal(0.5, begun.InvokingState!.FillAlpha);
         });
     }
@@ -2556,7 +2556,7 @@ public class PdfContentInterpreterTests
         // Assert: the procedure's paint inherits the values, and the scope is not a group
         var state = device.Paths[0].State;
         Assert.Equal((0.5, 0.4), (state.FillAlpha, state.StrokeAlpha));
-        Assert.NotNull(state.SoftMaskInfo);
+        Assert.NotNull(state.SoftMask);
         var begun = device.ContentBegun[1];
         Assert.Equal(PdfContentScopeKind.Type3Glyph, begun.Scope.Kind);
         Assert.False(begun.Scope.IsTransparencyGroup);
@@ -2586,15 +2586,15 @@ public class PdfContentInterpreterTests
         // Assert: the flags and the color space as written; absent entries are false and null
         var full = device.ContentBegun[1].Scope;
         Assert.True(full.IsTransparencyGroup && full.IsIsolated && full.IsKnockout);
-        Assert.IsType<PdfArray>(full.GroupColorSpace);
+        Assert.IsType<PdfArray>(full.RawGroupColorSpace);
         var plain = device.ContentBegun[2].Scope;
         Assert.True(plain.IsTransparencyGroup);
         Assert.False(plain.IsIsolated || plain.IsKnockout);
-        Assert.Null(plain.GroupColorSpace);
+        Assert.Null(plain.RawGroupColorSpace);
         var byReference = device.ContentBegun[3].Scope;
         Assert.True(byReference.IsKnockout);
         Assert.False(byReference.IsIsolated);
-        Assert.Equal("CalGray", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(byReference.GroupColorSpace)[0]).Value);
+        Assert.Equal("CalGray", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(byReference.RawGroupColorSpace)[0]).Value);
 
         // Assert: a form run directly is a group scope without an invoking state
         Assert.True(direct.ContentBegun[0].Scope.IsTransparencyGroup);
@@ -2620,8 +2620,8 @@ public class PdfContentInterpreterTests
         // Assert: with the option off the form sees the invoking values, the scope is still a group, and the invoking
         // state is still reported
         var state = off.Paths[0].State;
-        Assert.Equal((0.5, 0.4, new PdfName("Multiply")), (state.FillAlpha, state.StrokeAlpha, (PdfName)state.BlendMode));
-        Assert.NotNull(state.SoftMaskInfo);
+        Assert.Equal((0.5, 0.4, new PdfName("Multiply")), (state.FillAlpha, state.StrokeAlpha, (PdfName)state.RawBlendMode));
+        Assert.NotNull(state.SoftMask);
         Assert.True(off.ContentBegun[1].Scope.IsTransparencyGroup);
         Assert.Equal(0.5, off.ContentBegun[1].InvokingState!.FillAlpha);
         Assert.Equal(0.5, off.ContentBegun[1].State.FillAlpha);
@@ -2647,12 +2647,12 @@ public class PdfContentInterpreterTests
 
         // Assert: the outer group's paint uses its own 0.25 / Screen, the inner group starts reset, then 0.25 returns
         Assert.Equal([0.25, 1.0, 0.25], device.Paths.Select(path => path.State.FillAlpha));
-        Assert.Equal(["Screen", "Normal", "Screen"], device.Paths.Select(path => ((PdfName)path.State.BlendMode).Value));
+        Assert.Equal(["Screen", "Normal", "Screen"], device.Paths.Select(path => ((PdfName)path.State.RawBlendMode).Value));
 
         // Assert: each group reports the state of its invoker
         Assert.Equal(0.5, device.ContentBegun[1].InvokingState!.FillAlpha);
         Assert.Equal(0.25, device.ContentBegun[2].InvokingState!.FillAlpha);
-        Assert.Equal("Screen", ((PdfName)device.ContentBegun[2].InvokingState!.BlendMode).Value);
+        Assert.Equal("Screen", ((PdfName)device.ContentBegun[2].InvokingState!.RawBlendMode).Value);
         Assert.Empty(device.Issues);
     }
 
@@ -2838,7 +2838,7 @@ public class PdfContentInterpreterTests
         public List<double> EndTranslations { get; } = [];
 
         /// <inheritdoc />
-        public override void Operation(in PdfOperationEvent e)
+        public override void BeforeOperation(in PdfOperationEvent e)
         {
             switch (e.Operation.Operator)
             {
@@ -2866,26 +2866,26 @@ public class PdfContentInterpreterTests
         public override void SaveState(in PdfStateEvent e)
         {
             Events.Add(e);
-            if (e.Stored)
+            if (e.IsStored)
             {
                 _eventStack.Push(_eventTranslation);
             }
 
             CheckDepth(e);
-            Log.Add($"save {e.Depth}{(e.Stored ? " stored" : string.Empty)}");
+            Log.Add($"save {e.Depth}{(e.IsStored ? " stored" : string.Empty)}");
         }
 
         /// <inheritdoc />
         public override void RestoreState(in PdfStateEvent e)
         {
             Events.Add(e);
-            if (e.Applied)
+            if (e.IsApplied)
             {
                 _eventTranslation = _eventStack.Pop();
             }
 
             CheckDepth(e);
-            Log.Add($"restore {e.Depth}{(e.Applied ? " applied" : string.Empty)}{(e.Cause == PdfStateEventCause.FrameEnd ? " frame-end" : string.Empty)}");
+            Log.Add($"restore {e.Depth}{(e.IsApplied ? " applied" : string.Empty)}{(e.Cause == PdfStateEventCause.FrameEnd ? " frame-end" : string.Empty)}");
         }
 
         /// <inheritdoc />
@@ -2933,8 +2933,8 @@ public class PdfContentInterpreterTests
         Assert.Equal([0.0, 5.0, 5.0, 0.0], device.Events.Select(e => e.State.Transform.E));
         Assert.All(device.Events, e => Assert.Equal(PdfStateEventCause.Operator, e.Cause));
         Assert.Equal([0, 2, 3, 4], device.Events.Select(e => e.Location.OperationIndex));
-        Assert.Equal([true, true, false, false], device.Events.Select(e => e.Stored));
-        Assert.Equal([false, false, true, true], device.Events.Select(e => e.Applied));
+        Assert.Equal([true, true, false, false], device.Events.Select(e => e.IsStored));
+        Assert.Equal([false, false, true, true], device.Events.Select(e => e.IsApplied));
         Assert.Equal(0, device.DepthMismatches);
     }
 
@@ -3006,8 +3006,8 @@ public class PdfContentInterpreterTests
         Assert.Equal(44, device.OperationMismatches);
 
         // Assert: 256 saves stored and 44 not; 256 restores applied and 44 not; the depth never exceeds the limit
-        Assert.Equal(256, device.Events.Count(e => e.Stored));
-        Assert.Equal(256, device.Events.Count(e => e.Applied));
+        Assert.Equal(256, device.Events.Count(e => e.IsStored));
+        Assert.Equal(256, device.Events.Count(e => e.IsApplied));
         Assert.Equal(256, device.Events.Max(e => e.Depth));
         Assert.Equal(44, device.Log.Count(line => line == "save 256"));
         Assert.Equal(44, device.Log.Count(line => line == "restore 256"));
@@ -3355,7 +3355,7 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
-    ///     A device that overrides <see cref="PdfContentDevice.OperationExecuted"/> and records, in order, the
+    ///     A device that overrides <see cref="PdfContentDevice.AfterOperation"/> and records, in order, the
     ///     operations before and after they run (with the fill color) and the ends of content runs.
     /// </summary>
     private sealed class ExecutedOperationDevice : PdfContentDevice
@@ -3364,11 +3364,11 @@ public class PdfContentInterpreterTests
         public List<string> Lines { get; } = [];
 
         /// <inheritdoc />
-        public override void Operation(in PdfOperationEvent e) =>
+        public override void BeforeOperation(in PdfOperationEvent e) =>
             Lines.Add($"before {e.Operation.Operator} {e.State.FillColor} {e.IsExecuted}");
 
         /// <inheritdoc />
-        public override void OperationExecuted(in PdfOperationEvent e) =>
+        public override void AfterOperation(in PdfOperationEvent e) =>
             Lines.Add($"after {e.Operation.Operator} {e.State.FillColor} {e.IsExecuted}");
 
         /// <inheritdoc />
@@ -3376,13 +3376,13 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
-    ///     Proves that <c>OperationExecuted</c> reports every operation after it ran, with the state it produced (where
+    ///     Proves that <c>AfterOperation</c> reports every operation after it ran, with the state it produced (where
     ///     <c>Operation</c> has the state before), that skipped operations are reported as not executed with the state
     ///     unchanged, that a <c>Do</c> is reported after the form's content run, and that a device that does not
     ///     override the method is not asked.
     /// </summary>
     [Fact]
-    public void PdfContentInterpreter_Run_OperationExecuted_ReportsResultingStateAfterTheOperation()
+    public void PdfContentInterpreter_Run_AfterOperation_ReportsResultingStateAfterTheOperation()
     {
         // Arrange: a Separation space, a form that sets its own color, and a device that overrides the event
         var world = new ContentTestWorld();

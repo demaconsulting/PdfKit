@@ -152,7 +152,7 @@ public sealed class PdfContentScope
     ///     Gets the group color space (<c>/CS</c>) of the transparency group, resolved; null when absent and for
     ///     scopes that are not transparency groups.
     /// </summary>
-    public PdfObject? GroupColorSpace { get; internal init; }
+    public PdfObject? RawGroupColorSpace { get; internal init; }
 
     /// <summary>
     ///     Gets the resources the content names its resources in, with inheritance applied: the page's resources for a

@@ -24,7 +24,7 @@ given.
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfEmbeddedFiles.cs` (the collection, the bounds, the
 lookup, and the text helpers), `PdfEmbeddedFiles.Reader.cs` (the bounded reader of the name tree, the annotations, the
 associated files, and the file specifications), `PdfEmbeddedFile.cs` (one file and its lazy data),
-`PdfEmbeddedFileSource.cs` (the flags), `PdfPortfolio.cs` (the portfolio description and `PdfPortfolioField`),
+`PdfEmbeddedFileSources.cs` (the flags), `PdfPortfolio.cs` (the portfolio description and `PdfPortfolioField`),
 `PdfEmbeddedFileBuilder.cs` (the writer), `PdfEmbeddedFileOptions.cs` (the descriptive entries and the association),
 and `PdfAssociatedFileRelationship.cs` (the enumeration).
 `PdfDocument.EmbeddedFiles.cs` (the lazy property and the builder property) belongs to the `PdfDocument` unit. The issue
@@ -41,10 +41,10 @@ Extraction subsystem, which owns the issue model, the full-tree read `NameTreeRe
   so the snapshot is immutable apart from the log and thread-safe.
 - **PdfEmbeddedFile** (public sealed class, internal constructor): `Source`, `Name`, `TreeName`, `PageIndex`,
   `Annotation`, `ObjectId`, `FileSpecification`, `Stream`, `Description`, `MediaType`, `Relationship`, `Size`,
-  `EncodedSize`, `Created`, `Modified`, `CheckSum`, `CollectionItem`, `GetBytes()`, `GetBytes(long)`, `OpenRead()`,
+  `EncodedSize`, `CreationDate`, `ModificationDate`, `CheckSum`, `CollectionItem`, `GetBytes()`, `GetBytes(long)`, `OpenRead()`,
   `VerifyCheckSum()`, and `ToString()`. `Source`, `TreeName`, `PageIndex`, and `Annotation` have internal setters
   because a file reached in a second place gains them; the reader sets them before the snapshot is returned.
-- **PdfEmbeddedFileSource** (public `[Flags]` enumeration): `None` (0), `NameTree` (1), `Annotation` (2), and
+- **PdfEmbeddedFileSources** (public `[Flags]` enumeration): `None` (0), `NameTree` (1), `Annotation` (2), and
   `Associated` (4).
 - **PdfPortfolio** (public sealed class, internal `Read`): `Dictionary`, `InitialDocument`, `View`, `Schema`, and
   `SortKeys`. **PdfPortfolioField** (public sealed record): `Key`, `Name`, `FieldType`, `Order`, `IsVisible`,
@@ -58,8 +58,8 @@ Extraction subsystem, which owns the issue model, the full-tree read `NameTreeRe
   `Add(fileName, data, options)`, which returns the reference of the file specification. Internally: the document, the
   `NameTreeEditor` that writes the tree, a dictionary of the file specifications added, by name (ordinal), and a changed
   flag.
-- **PdfEmbeddedFileOptions** (public sealed class with init-only properties): `MediaType`, `Description`, `Created`,
-  `Modified`, `Relationship` (`PdfAssociatedFileRelationship?`), and `AssociatedPage` (`PdfPage?`).
+- **PdfEmbeddedFileOptions** (public sealed class with init-only properties): `MediaType`, `Description`, `CreationDate`,
+  `ModificationDate`, `Relationship` (`PdfAssociatedFileRelationship?`), and `AssociatedPage` (`PdfPage?`).
 - **PdfAssociatedFileRelationship** (public enumeration): `Source`, `Data`, `Alternative`, `Supplement`,
   `EncryptedPayload`, `FormData`, `Schema`, and `Unspecified`; the member name is the name that is written.
 
@@ -147,7 +147,7 @@ Nothing is decoded.
 **Descriptive entries**: `Name` is the decoded name or the tree key. `Description` is `/Desc` as text. `MediaType` is
 the stream's `/Subtype` name (the name object holds the decoded value, so an escaped slash reads as `/` in
 `application/pdf`). `Relationship` is the `/AFRelationship` name. From the stream's `/Params`: `Size` when a
-non-negative integer; `Created` and `Modified` through `PdfDate.TryParse`; `CheckSum` from the string's bytes (at most
+non-negative integer; `CreationDate` and `ModificationDate` through `PdfDate.TryParse`; `CheckSum` from the string's bytes (at most
 1,024) as lowercase hexadecimal digits. An entry that is present but invalid reads as absent with one
 `EmbeddedFileDefect`. `CollectionItem` renders the entries of `/CI` as text: a string, a name, a number, or a nested
 item dictionary (`/P` prefix and `/D` data) at one level.

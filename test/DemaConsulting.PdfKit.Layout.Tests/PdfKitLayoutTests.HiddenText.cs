@@ -76,7 +76,7 @@ public partial class PdfKitLayoutTests
         var page = Assert.Single(marked.Pages);
         Assert.Equal(["Quarterly report"], page.Blocks.Where(block => !block.IsHidden).Select(block => block.Text));
         Assert.Equal(
-            [PdfHiddenReason.SameColorAsBackground, PdfHiddenReason.Occluded],
+            [PdfHiddenReasons.SameColorAsBackground, PdfHiddenReasons.Occluded],
             page.Blocks.Where(block => block.IsHidden).Select(block => block.HiddenReasons).ToArray());
         Assert.Equal(
             "page 1 contains 40 hidden characters (same color as the background: 28, covered by later content: 12)",

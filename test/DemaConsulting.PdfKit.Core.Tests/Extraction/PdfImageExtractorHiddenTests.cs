@@ -33,7 +33,7 @@ public class PdfImageExtractorHiddenTests
 
         // Assert: all are listed and none is hidden
         Assert.Equal(3, images.Count);
-        Assert.All(images, image => Assert.Equal(PdfHiddenReason.None, image.HiddenReasons));
+        Assert.All(images, image => Assert.Equal(PdfHiddenReasons.None, image.HiddenReasons));
         Assert.All(images, image => Assert.False(image.IsHidden));
         Assert.True(images[0].IsDrawn);
         Assert.False(images[1].IsDrawn);
@@ -54,8 +54,8 @@ public class PdfImageExtractorHiddenTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: the first two are hidden by optional content; the last is not
-        Assert.Equal([true, true, false], images.Select(image => image.IsInHiddenOptionalContent).ToArray());
-        Assert.Equal(PdfHiddenReason.OptionalContentHidden, images[0].HiddenReasons);
+        Assert.Equal([true, true, false], images.Select(image => image.IsOptionalContentHidden).ToArray());
+        Assert.Equal(PdfHiddenReasons.OptionalContentHidden, images[0].HiddenReasons);
         Assert.Equal([true, true, false], images.Select(image => image.IsHidden).ToArray());
     }
 
@@ -81,7 +81,7 @@ public class PdfImageExtractorHiddenTests
             TestContext.Current.CancellationToken));
 
         // Assert: hidden when viewing only
-        Assert.True(viewing.IsInHiddenOptionalContent);
+        Assert.True(viewing.IsOptionalContentHidden);
         Assert.False(printing.IsHidden);
     }
 
@@ -99,8 +99,8 @@ public class PdfImageExtractorHiddenTests
 
         // Assert: only the first is clipped out
         Assert.Equal([true, false], images.Select(image => image.IsClippedOut).ToArray());
-        Assert.Equal(PdfHiddenReason.ClippedOut, images[0].HiddenReasons);
-        Assert.Equal(PdfHiddenReason.None, images[1].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.ClippedOut, images[0].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.None, images[1].HiddenReasons);
     }
 
     /// <summary>
@@ -119,7 +119,7 @@ public class PdfImageExtractorHiddenTests
 
         // Assert: only the last is outside
         Assert.Equal([false, false, true], images.Select(image => image.IsOutsideCropBox).ToArray());
-        Assert.Equal(PdfHiddenReason.OutsideCropBox, images[2].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.OutsideCropBox, images[2].HiddenReasons);
     }
 
     /// <summary>
@@ -186,7 +186,7 @@ public class PdfImageExtractorHiddenTests
 
         // Assert: transparent, zero-sized, visible
         Assert.Equal(
-            [PdfHiddenReason.Transparent, PdfHiddenReason.ZeroSize, PdfHiddenReason.None],
+            [PdfHiddenReasons.Transparent, PdfHiddenReasons.ZeroSize, PdfHiddenReasons.None],
             images.Select(image => image.HiddenReasons).ToArray());
     }
 
@@ -219,9 +219,9 @@ public class PdfImageExtractorHiddenTests
         // Assert: images 1 and 2 are occluded; the others are not; the second read gives the same
         Assert.Equal(
             [true, true, false, false, false, false, false, false],
-            images.Select(image => image.HiddenReasons.HasFlag(PdfHiddenReason.Occluded)).ToArray());
+            images.Select(image => image.HiddenReasons.HasFlag(PdfHiddenReasons.Occluded)).ToArray());
         Assert.Equal(images.Select(image => image.HiddenReasons).ToArray(), again.Select(image => image.HiddenReasons).ToArray());
-        Assert.Equal(PdfHiddenReason.Occluded, images[0].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.Occluded, images[0].HiddenReasons);
     }
 
     /// <summary>
@@ -247,7 +247,7 @@ public class PdfImageExtractorHiddenTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Assert: only the first image is occluded; the cover of the second was past the cap and is missed
-        Assert.Equal([PdfHiddenReason.Occluded, PdfHiddenReason.None], images.Select(image => image.HiddenReasons).ToArray());
+        Assert.Equal([PdfHiddenReasons.Occluded, PdfHiddenReasons.None], images.Select(image => image.HiddenReasons).ToArray());
     }
 
     /// <summary>

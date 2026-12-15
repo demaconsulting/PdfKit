@@ -1,7 +1,23 @@
 #nullable enable
 *REMOVED*DemaConsulting.PdfKit.Objects.PdfStream.GetDecodedData(DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver = null) -> byte[]!
 *REMOVED*DemaConsulting.PdfKit.Objects.PdfStream.GetDecodedData(DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver, long maxBytes) -> byte[]!
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotation.CreationDateText.get -> string?
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotation.Flags.get -> DemaConsulting.PdfKit.PdfAnnotationFlag
 *REMOVED*DemaConsulting.PdfKit.PdfAnnotation.GetAppearance(DemaConsulting.PdfKit.PdfAppearanceKind kind, out string? problem) -> DemaConsulting.PdfKit.PdfAppearance?
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotation.Modified.get -> System.DateTimeOffset?
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotation.ModifiedText.get -> string?
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.Hidden = 2 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.Invisible = 1 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.Locked = 128 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.LockedContents = 512 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.None = 0 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.NoRotate = 16 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.NoView = 32 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.NoZoom = 8 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.Print = 4 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.ReadOnly = 64 -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationFlag.ToggleNoView = 256 -> DemaConsulting.PdfKit.PdfAnnotationFlag
 *REMOVED*DemaConsulting.PdfKit.PdfAnnotationIssue
 *REMOVED*DemaConsulting.PdfKit.PdfAnnotationIssue.Index.get -> int
 *REMOVED*DemaConsulting.PdfKit.PdfAnnotationIssue.Index.init -> void
@@ -10,6 +26,25 @@
 *REMOVED*DemaConsulting.PdfKit.PdfAnnotationIssue.ObjectId.get -> DemaConsulting.PdfKit.Objects.PdfObjectId?
 *REMOVED*DemaConsulting.PdfKit.PdfAnnotationIssue.ObjectId.init -> void
 *REMOVED*DemaConsulting.PdfKit.PdfAnnotationIssue.PdfAnnotationIssue(int Index, DemaConsulting.PdfKit.Objects.PdfObjectId? ObjectId, string! Message) -> void
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationReviewState.Date.get -> System.DateTimeOffset?
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationReviewState.Marked.get -> bool?
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationReviewState.MarkedDate.get -> System.DateTimeOffset?
+*REMOVED*DemaConsulting.PdfKit.PdfAnnotationReviewState.ReviewDate.get -> System.DateTimeOffset?
+*REMOVED*DemaConsulting.PdfKit.PdfCharacterCode.Code.get -> int
+*REMOVED*DemaConsulting.PdfKit.PdfCharacterCode.Code.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfCharacterCode.PdfCharacterCode(int Code, int Length) -> void
+*REMOVED*DemaConsulting.PdfKit.PdfColor.Space.get -> DemaConsulting.PdfKit.PdfColorSpace
+*REMOVED*DemaConsulting.PdfKit.PdfColorSpace.DeviceCmyk = 2 -> DemaConsulting.PdfKit.PdfColorSpace
+*REMOVED*DemaConsulting.PdfKit.PdfColorSpace.DeviceGray = 0 -> DemaConsulting.PdfKit.PdfColorSpace
+*REMOVED*DemaConsulting.PdfKit.PdfColorSpace.DeviceRgb = 1 -> DemaConsulting.PdfKit.PdfColorSpace
+*REMOVED*DemaConsulting.PdfKit.PdfColorSpaceInfo
+*REMOVED*DemaConsulting.PdfKit.PdfColorSpaceInfo.AlternateComponentCount.get -> int?
+*REMOVED*DemaConsulting.PdfKit.PdfColorSpaceInfo.ComponentCount.get -> int?
+*REMOVED*DemaConsulting.PdfKit.PdfColorSpaceInfo.Definition.get -> DemaConsulting.PdfKit.Objects.PdfObject!
+*REMOVED*DemaConsulting.PdfKit.PdfColorSpaceInfo.Family.get -> DemaConsulting.PdfKit.PdfColorSpaceFamily
+*REMOVED*DemaConsulting.PdfKit.PdfColorSpaceInfo.TryToAlternate(System.ReadOnlySpan<double> components, System.Span<double> alternate) -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfColorState.ColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
+*REMOVED*DemaConsulting.PdfKit.PdfColorState.ColorSpace.init -> void
 *REMOVED*DemaConsulting.PdfKit.PdfContentInterpreter.PdfContentInterpreter(DemaConsulting.PdfKit.PdfContentDevice! device, DemaConsulting.PdfKit.PdfInterpreterOptions? options = null) -> void
 *REMOVED*DemaConsulting.PdfKit.PdfContentInterpreter.PdfContentInterpreter(DemaConsulting.PdfKit.PdfContentDevice! device, DemaConsulting.PdfKit.PdfInterpreterOptions? options, DemaConsulting.PdfKit.PdfInterpreterCache! cache) -> void
 *REMOVED*DemaConsulting.PdfKit.PdfContentInterpreter.Run(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfMatrix initialTransform, System.Threading.CancellationToken cancellationToken) -> void
@@ -19,6 +54,7 @@
 *REMOVED*DemaConsulting.PdfKit.PdfContentInterpreter.Run(System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>! operations, DemaConsulting.PdfKit.Objects.PdfDictionary? resources, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix initialTransform) -> void
 *REMOVED*DemaConsulting.PdfKit.PdfContentInterpreter.RunForm(DemaConsulting.PdfKit.Objects.PdfStream! form, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix initialTransform, System.Threading.CancellationToken cancellationToken) -> void
 *REMOVED*DemaConsulting.PdfKit.PdfContentInterpreter.RunForm(DemaConsulting.PdfKit.Objects.PdfStream! form, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix initialTransform) -> void
+*REMOVED*DemaConsulting.PdfKit.PdfContentScope.GroupColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
 *REMOVED*DemaConsulting.PdfKit.PdfDocument.AppendDocument(DemaConsulting.PdfKit.PdfDocument! source, DemaConsulting.PdfKit.PdfImportOptions! options) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPage!>!
 *REMOVED*DemaConsulting.PdfKit.PdfDocument.AppendDocument(DemaConsulting.PdfKit.PdfDocument! source) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPage!>!
 *REMOVED*DemaConsulting.PdfKit.PdfDocument.ImportPages(DemaConsulting.PdfKit.PdfDocument! source, System.Collections.Generic.IEnumerable<int>! sourcePageIndexes, DemaConsulting.PdfKit.PdfImportOptions! options) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPage!>!
@@ -28,10 +64,22 @@
 *REMOVED*DemaConsulting.PdfKit.PdfDocument.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
 *REMOVED*DemaConsulting.PdfKit.PdfDocument.ValidatePages() -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
 *REMOVED*DemaConsulting.PdfKit.PdfDocumentFont.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFile.Created.get -> System.DateTimeOffset?
 *REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFile.GetBytes() -> byte[]!
 *REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFile.GetBytes(long maxBytes) -> byte[]!
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFile.Modified.get -> System.DateTimeOffset?
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFile.Source.get -> DemaConsulting.PdfKit.PdfEmbeddedFileSource
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileOptions.Created.get -> System.DateTimeOffset?
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileOptions.Created.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileOptions.Modified.get -> System.DateTimeOffset?
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileOptions.Modified.init -> void
 *REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileOptions.PdfEmbeddedFileOptions() -> void
 *REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFiles.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileSource
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileSource.Annotation = 2 -> DemaConsulting.PdfKit.PdfEmbeddedFileSource
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileSource.Associated = 4 -> DemaConsulting.PdfKit.PdfEmbeddedFileSource
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileSource.NameTree = 1 -> DemaConsulting.PdfKit.PdfEmbeddedFileSource
+*REMOVED*DemaConsulting.PdfKit.PdfEmbeddedFileSource.None = 0 -> DemaConsulting.PdfKit.PdfEmbeddedFileSource
 *REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue
 *REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Code.get -> string!
 *REMOVED*DemaConsulting.PdfKit.PdfExtractionIssue.Code.init -> void
@@ -91,10 +139,65 @@
 *REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueSeverity.Information = 0 -> DemaConsulting.PdfKit.PdfExtractionIssueSeverity
 *REMOVED*DemaConsulting.PdfKit.PdfExtractionIssueSeverity.Warning = 1 -> DemaConsulting.PdfKit.PdfExtractionIssueSeverity
 *REMOVED*DemaConsulting.PdfKit.PdfForm.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfFormField.Flags.get -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.Comb = 16777216 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.Combo = 131072 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.CommitOnSelChange = 67108864 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.DoNotScroll = 8388608 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.DoNotSpellCheck = 4194304 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.Edit = 262144 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.FileSelect = 1048576 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.Multiline = 4096 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.MultiSelect = 2097152 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.NoExport = 4 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.None = 0 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.NoToggleToOff = 16384 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.Password = 8192 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.PushButton = 65536 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.Radio = 32768 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.RadiosInUnison = 33554432 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.ReadOnly = 1 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.Required = 2 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.RichText = 33554432 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormFieldFlag.Sort = 524288 -> DemaConsulting.PdfKit.PdfFormFieldFlag
+*REMOVED*DemaConsulting.PdfKit.PdfFormWidget.Flags.get -> DemaConsulting.PdfKit.PdfAnnotationFlag
+*REMOVED*DemaConsulting.PdfKit.PdfGlyphEvent.Code.get -> int
+*REMOVED*DemaConsulting.PdfKit.PdfGlyphEvent.Code.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfGraphicsState.BlendMode.get -> DemaConsulting.PdfKit.Objects.PdfObject!
+*REMOVED*DemaConsulting.PdfKit.PdfGraphicsState.BlendMode.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfGraphicsState.SoftMask.get -> DemaConsulting.PdfKit.Objects.PdfObject?
+*REMOVED*DemaConsulting.PdfKit.PdfGraphicsState.SoftMaskInfo.get -> DemaConsulting.PdfKit.PdfSoftMask?
+*REMOVED*DemaConsulting.PdfKit.PdfGraphicsState.SoftMaskInfo.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.BelowMinimumSize = 512 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.ClippedOut = 4 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.InvisibleRenderMode = 1 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.None = 0 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.Occluded = 128 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.OptionalContentHidden = 16 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.OutsideCropBox = 8 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.SameColorAsBackground = 64 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.SoftMasked = 256 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.Transparent = 2 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfHiddenReason.ZeroSize = 32 -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfIccBasedColorSpace.Alternate.get -> DemaConsulting.PdfKit.PdfColorSpaceInfo?
 *REMOVED*DemaConsulting.PdfKit.PdfImageExtractor.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
 *REMOVED*DemaConsulting.PdfKit.PdfImportOptions.PdfImportOptions() -> void
+*REMOVED*DemaConsulting.PdfKit.PdfIndexedColorSpace.Base.get -> DemaConsulting.PdfKit.PdfColorSpaceInfo!
+*REMOVED*DemaConsulting.PdfKit.PdfLetter.Code.get -> int
+*REMOVED*DemaConsulting.PdfKit.PdfLetter.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReason
 *REMOVED*DemaConsulting.PdfKit.PdfLetter.IsIn(DemaConsulting.PdfKit.PdfRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfLetter.IsInHiddenOptionalContent.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfLogicalPage.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReason, int>!
 *REMOVED*DemaConsulting.PdfKit.PdfLogicalPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.Marked.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.Marked.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.PdfMarkInfo(bool IsPresent, bool Marked, bool Suspects, bool UserProperties) -> void
+*REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.Suspects.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.Suspects.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.UserProperties.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.UserProperties.init -> void
 *REMOVED*DemaConsulting.PdfKit.PdfOptionalContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
 *REMOVED*DemaConsulting.PdfKit.PdfOutline.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
 *REMOVED*DemaConsulting.PdfKit.PdfOutlineBuilder.ReplaceExisting.get -> bool
@@ -111,13 +214,32 @@
 *REMOVED*DemaConsulting.PdfKit.PdfPage.GetContentOperations(out System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentIssue!>! issues) -> System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!
 *REMOVED*DemaConsulting.PdfKit.PdfPage.GetContentStreams(out System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>! issues) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Objects.PdfStream!>!
 *REMOVED*DemaConsulting.PdfKit.PdfPage.ToDisplay(DemaConsulting.PdfKit.PdfRectangle rectangle) -> DemaConsulting.PdfKit.PdfDisplayRectangle
+*REMOVED*DemaConsulting.PdfKit.PdfPageImage.ColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
+*REMOVED*DemaConsulting.PdfKit.PdfPageImage.ColorSpaceInfo.get -> DemaConsulting.PdfKit.PdfColorSpaceInfo?
 *REMOVED*DemaConsulting.PdfKit.PdfPageImage.GetJbig2GlobalsBytes() -> byte[]?
 *REMOVED*DemaConsulting.PdfKit.PdfPageImage.GetJbig2GlobalsBytes(long maxBytes) -> byte[]?
+*REMOVED*DemaConsulting.PdfKit.PdfPageImage.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReason
+*REMOVED*DemaConsulting.PdfKit.PdfPageImage.Interpolate.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfPageImage.IsInHiddenOptionalContent.get -> bool
 *REMOVED*DemaConsulting.PdfKit.PdfPageLabels.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
 *REMOVED*DemaConsulting.PdfKit.PdfPageText.GetLettersIn(DemaConsulting.PdfKit.PdfRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
 *REMOVED*DemaConsulting.PdfKit.PdfPageText.GetTextIn(DemaConsulting.PdfKit.PdfRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
+*REMOVED*DemaConsulting.PdfKit.PdfPageText.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReason, int>!
 *REMOVED*DemaConsulting.PdfKit.PdfPageText.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfPathEvent.Close.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfPathEvent.Close.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfPathEvent.Fill.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfPathEvent.Fill.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfPathEvent.Stroke.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfPathEvent.Stroke.init -> void
 *REMOVED*DemaConsulting.PdfKit.PdfSaveOptions.PdfSaveOptions() -> void
+*REMOVED*DemaConsulting.PdfKit.PdfSeparationColorSpace.Alternate.get -> DemaConsulting.PdfKit.PdfColorSpaceInfo!
+*REMOVED*DemaConsulting.PdfKit.PdfSeparationColorSpace.TintTransform.get -> DemaConsulting.PdfKit.Objects.PdfObject!
+*REMOVED*DemaConsulting.PdfKit.PdfSeparationColorSpace.TintTransformFunction.get -> DemaConsulting.PdfKit.PdfFunction?
+*REMOVED*DemaConsulting.PdfKit.PdfStateEvent.Applied.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfStateEvent.Applied.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfStateEvent.Stored.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfStateEvent.Stored.init -> void
 *REMOVED*DemaConsulting.PdfKit.PdfStructureBuilder.Language.get -> string?
 *REMOVED*DemaConsulting.PdfKit.PdfStructureBuilder.Language.set -> void
 *REMOVED*DemaConsulting.PdfKit.PdfStructureContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
@@ -146,7 +268,15 @@
 *REMOVED*DemaConsulting.PdfKit.PdfStructureIssueKind.SharedElement = 1 -> DemaConsulting.PdfKit.PdfStructureIssueKind
 *REMOVED*DemaConsulting.PdfKit.PdfStructureIssueKind.UnresolvedObject = 9 -> DemaConsulting.PdfKit.PdfStructureIssueKind
 *REMOVED*DemaConsulting.PdfKit.PdfStructureTree.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfStructureIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfTransparencyGroup.ColorSpace.get -> DemaConsulting.PdfKit.PdfColorSpace?
+*REMOVED*DemaConsulting.PdfKit.PdfTransparencyGroup.Isolated.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfTransparencyGroup.Isolated.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfTransparencyGroup.Knockout.get -> bool
+*REMOVED*DemaConsulting.PdfKit.PdfTransparencyGroup.Knockout.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfXmpInfo.CreateDate.get -> System.DateTimeOffset?
 *REMOVED*DemaConsulting.PdfKit.PdfXmpInfo.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfXmpInfo.ModifyDate.get -> System.DateTimeOffset?
+*REMOVED*override DemaConsulting.PdfKit.PdfColorSpaceInfo.ToString() -> string!
 *REMOVED*static DemaConsulting.PdfKit.PdfContentParser.Parse(System.ReadOnlyMemory<byte> content, out System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentIssue!>! issues) -> System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!
 *REMOVED*static DemaConsulting.PdfKit.PdfDocument.Open(byte[]! data, string? password = null) -> DemaConsulting.PdfKit.PdfDocument!
 *REMOVED*static DemaConsulting.PdfKit.PdfDocument.Open(byte[]! data, string? password, DemaConsulting.PdfKit.PdfOpenOptions! options) -> DemaConsulting.PdfKit.PdfDocument!
@@ -176,6 +306,8 @@
 *REMOVED*static DemaConsulting.PdfKit.PdfTextExtractor.Extract(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfTextExtractionOptions? options, System.Threading.CancellationToken cancellationToken) -> DemaConsulting.PdfKit.PdfPageText!
 *REMOVED*static DemaConsulting.PdfKit.PdfTextExtractor.ExtractAnnotationAppearances(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfTextExtractionOptions? options = null) -> DemaConsulting.PdfKit.PdfPageText!
 *REMOVED*static DemaConsulting.PdfKit.PdfTextExtractor.ExtractAnnotationAppearances(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfTextExtractionOptions? options, System.Threading.CancellationToken cancellationToken) -> DemaConsulting.PdfKit.PdfPageText!
+*REMOVED*virtual DemaConsulting.PdfKit.PdfContentDevice.Operation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
+*REMOVED*virtual DemaConsulting.PdfKit.PdfContentDevice.OperationExecuted(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
 const DemaConsulting.PdfKit.PdfErrorCodes.AnnotationDefect = "annotation.defect" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FontCMapUnavailable = "font.cmap-unavailable" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatPredictorRowSize = "format.predictor-row-size" -> string!
@@ -246,7 +378,38 @@ DemaConsulting.PdfKit.IPdfIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSe
 DemaConsulting.PdfKit.Objects.PdfStream.GetDecodedData(DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver = null, long? maxBytes = null) -> byte[]!
 DemaConsulting.PdfKit.PdfAIssue.Code.get -> string!
 DemaConsulting.PdfKit.PdfAIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfAnnotation.Flags.get -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotation.ModificationDate.get -> System.DateTimeOffset?
+DemaConsulting.PdfKit.PdfAnnotation.RawCreationDate.get -> string?
+DemaConsulting.PdfKit.PdfAnnotation.RawModificationDate.get -> string?
 DemaConsulting.PdfKit.PdfAnnotation.ReadAppearance(DemaConsulting.PdfKit.PdfAppearanceKind kind = DemaConsulting.PdfKit.PdfAppearanceKind.Normal) -> DemaConsulting.PdfKit.PdfReadResult<DemaConsulting.PdfKit.PdfAppearance?, DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.Hidden = 2 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.Invisible = 1 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.Locked = 128 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.LockedContents = 512 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.None = 0 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.NoRotate = 16 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.NoView = 32 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.NoZoom = 8 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.Print = 4 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.ReadOnly = 64 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationFlags.ToggleNoView = 256 -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfAnnotationReviewState.ChangeTime.get -> System.DateTimeOffset?
+DemaConsulting.PdfKit.PdfAnnotationReviewState.IsMarked.get -> bool?
+DemaConsulting.PdfKit.PdfAnnotationReviewState.MarkedTime.get -> System.DateTimeOffset?
+DemaConsulting.PdfKit.PdfAnnotationReviewState.ReviewTime.get -> System.DateTimeOffset?
+DemaConsulting.PdfKit.PdfCharacterCode.CharacterCode.get -> int
+DemaConsulting.PdfKit.PdfCharacterCode.CharacterCode.init -> void
+DemaConsulting.PdfKit.PdfCharacterCode.PdfCharacterCode(int CharacterCode, int Length) -> void
+DemaConsulting.PdfKit.PdfColor.Space.get -> DemaConsulting.PdfKit.PdfDeviceColorSpace
+DemaConsulting.PdfKit.PdfColorSpace.AlternateComponentCount.get -> int?
+DemaConsulting.PdfKit.PdfColorSpace.ComponentCount.get -> int?
+DemaConsulting.PdfKit.PdfColorSpace.Definition.get -> DemaConsulting.PdfKit.Objects.PdfObject!
+DemaConsulting.PdfKit.PdfColorSpace.Family.get -> DemaConsulting.PdfKit.PdfColorSpaceFamily
+DemaConsulting.PdfKit.PdfColorSpace.TryToAlternate(System.ReadOnlySpan<double> components, System.Span<double> alternate) -> bool
+DemaConsulting.PdfKit.PdfColorState.RawColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
+DemaConsulting.PdfKit.PdfColorState.RawColorSpace.init -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.PdfContentInterpreter(DemaConsulting.PdfKit.PdfContentDevice! device, DemaConsulting.PdfKit.PdfInterpreterOptions? options = null, DemaConsulting.PdfKit.PdfInterpreterCache? cache = null) -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.Run(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.Run(System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>! operations, DemaConsulting.PdfKit.Objects.PdfDictionary? resources, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
@@ -255,18 +418,79 @@ DemaConsulting.PdfKit.PdfContentInterpreter.Statistics.get -> DemaConsulting.Pdf
 DemaConsulting.PdfKit.PdfContentIssue.ObjectId.get -> DemaConsulting.PdfKit.Objects.PdfObjectId?
 DemaConsulting.PdfKit.PdfContentIssue.PageIndex.get -> int?
 DemaConsulting.PdfKit.PdfContentIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfContentScope.RawGroupColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
+DemaConsulting.PdfKit.PdfDeviceColorSpace
+DemaConsulting.PdfKit.PdfDeviceColorSpace.DeviceCmyk = 2 -> DemaConsulting.PdfKit.PdfDeviceColorSpace
+DemaConsulting.PdfKit.PdfDeviceColorSpace.DeviceGray = 0 -> DemaConsulting.PdfKit.PdfDeviceColorSpace
+DemaConsulting.PdfKit.PdfDeviceColorSpace.DeviceRgb = 1 -> DemaConsulting.PdfKit.PdfDeviceColorSpace
 DemaConsulting.PdfKit.PdfDocument.AppendDocument(DemaConsulting.PdfKit.PdfDocument! source, DemaConsulting.PdfKit.PdfImportOptions? options = null) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPage!>!
 DemaConsulting.PdfKit.PdfDocument.ImportPages(DemaConsulting.PdfKit.PdfDocument! source, System.Collections.Generic.IEnumerable<int>! sourcePageIndexes, DemaConsulting.PdfKit.PdfImportOptions? options = null) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPage!>!
 DemaConsulting.PdfKit.PdfDocument.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfDocument.Language.set -> void
 DemaConsulting.PdfKit.PdfDocument.ValidatePages() -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfDocumentFont.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfEmbeddedFile.CreationDate.get -> System.DateTimeOffset?
 DemaConsulting.PdfKit.PdfEmbeddedFile.GetBytes(long? maxBytes = null) -> byte[]!
+DemaConsulting.PdfKit.PdfEmbeddedFile.ModificationDate.get -> System.DateTimeOffset?
+DemaConsulting.PdfKit.PdfEmbeddedFile.Source.get -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
+DemaConsulting.PdfKit.PdfEmbeddedFileOptions.CreationDate.get -> System.DateTimeOffset?
+DemaConsulting.PdfKit.PdfEmbeddedFileOptions.CreationDate.init -> void
+DemaConsulting.PdfKit.PdfEmbeddedFileOptions.ModificationDate.get -> System.DateTimeOffset?
+DemaConsulting.PdfKit.PdfEmbeddedFileOptions.ModificationDate.init -> void
 DemaConsulting.PdfKit.PdfEmbeddedFiles.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfEmbeddedFileSources
+DemaConsulting.PdfKit.PdfEmbeddedFileSources.Annotation = 2 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
+DemaConsulting.PdfKit.PdfEmbeddedFileSources.Associated = 4 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
+DemaConsulting.PdfKit.PdfEmbeddedFileSources.NameTree = 1 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
+DemaConsulting.PdfKit.PdfEmbeddedFileSources.None = 0 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
 DemaConsulting.PdfKit.PdfForm.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfFormField.Flags.get -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.Comb = 16777216 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.Combo = 131072 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.CommitOnSelChange = 67108864 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.DoNotScroll = 8388608 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.DoNotSpellCheck = 4194304 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.Edit = 262144 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.FileSelect = 1048576 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.Multiline = 4096 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.MultiSelect = 2097152 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.NoExport = 4 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.None = 0 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.NoToggleToOff = 16384 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.Password = 8192 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.PushButton = 65536 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.Radio = 32768 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.RadiosInUnison = 33554432 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.ReadOnly = 1 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.Required = 2 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.RichText = 33554432 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormFieldFlags.Sort = 524288 -> DemaConsulting.PdfKit.PdfFormFieldFlags
+DemaConsulting.PdfKit.PdfFormWidget.Flags.get -> DemaConsulting.PdfKit.PdfAnnotationFlags
+DemaConsulting.PdfKit.PdfGlyphEvent.CharacterCode.get -> int
+DemaConsulting.PdfKit.PdfGlyphEvent.CharacterCode.init -> void
+DemaConsulting.PdfKit.PdfGraphicsState.RawBlendMode.get -> DemaConsulting.PdfKit.Objects.PdfObject!
+DemaConsulting.PdfKit.PdfGraphicsState.RawBlendMode.init -> void
+DemaConsulting.PdfKit.PdfGraphicsState.RawSoftMask.get -> DemaConsulting.PdfKit.Objects.PdfObject?
+DemaConsulting.PdfKit.PdfGraphicsState.RawSoftMask.init -> void
+DemaConsulting.PdfKit.PdfGraphicsState.SoftMask.get -> DemaConsulting.PdfKit.PdfSoftMask?
+DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.BelowMinimumSize = 512 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.ClippedOut = 4 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.InvisibleRenderMode = 1 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.None = 0 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.Occluded = 128 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.OptionalContentHidden = 16 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.OutsideCropBox = 8 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.SameColorAsBackground = 64 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.SoftMasked = 256 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.Transparent = 2 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.ZeroSize = 32 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfIccBasedColorSpace.Alternate.get -> DemaConsulting.PdfKit.PdfColorSpace?
 DemaConsulting.PdfKit.PdfImageExtractor.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfImportOptions.InsertIndex.get -> int?
 DemaConsulting.PdfKit.PdfImportOptions.InsertIndex.init -> void
+DemaConsulting.PdfKit.PdfIndexedColorSpace.Base.get -> DemaConsulting.PdfKit.PdfColorSpace!
 DemaConsulting.PdfKit.PdfInterpreterBudget
 DemaConsulting.PdfKit.PdfInterpreterBudget.Consumed.get -> DemaConsulting.PdfKit.PdfRunStatistics
 DemaConsulting.PdfKit.PdfInterpreterBudget.Limits.get -> DemaConsulting.PdfKit.PdfRunStatistics
@@ -334,7 +558,18 @@ DemaConsulting.PdfKit.PdfIssueSeverity
 DemaConsulting.PdfKit.PdfIssueSeverity.Error = 2 -> DemaConsulting.PdfKit.PdfIssueSeverity
 DemaConsulting.PdfKit.PdfIssueSeverity.Information = 0 -> DemaConsulting.PdfKit.PdfIssueSeverity
 DemaConsulting.PdfKit.PdfIssueSeverity.Warning = 1 -> DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfLetter.CharacterCode.get -> int
+DemaConsulting.PdfKit.PdfLetter.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfLetter.IsOptionalContentHidden.get -> bool
+DemaConsulting.PdfKit.PdfLogicalPage.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReasons, int>!
 DemaConsulting.PdfKit.PdfLogicalPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfMarkInfo.HasSuspects.get -> bool
+DemaConsulting.PdfKit.PdfMarkInfo.HasSuspects.init -> void
+DemaConsulting.PdfKit.PdfMarkInfo.HasUserProperties.get -> bool
+DemaConsulting.PdfKit.PdfMarkInfo.HasUserProperties.init -> void
+DemaConsulting.PdfKit.PdfMarkInfo.IsMarked.get -> bool
+DemaConsulting.PdfKit.PdfMarkInfo.IsMarked.init -> void
+DemaConsulting.PdfKit.PdfMarkInfo.PdfMarkInfo(bool IsPresent, bool IsMarked, bool HasSuspects, bool HasUserProperties) -> void
 DemaConsulting.PdfKit.PdfOptionalContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfOutline.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfOutlineBuilder.Replace() -> void
@@ -346,9 +581,21 @@ DemaConsulting.PdfKit.PdfPage.GetContentOperations(long? maxBytes = null) -> Sys
 DemaConsulting.PdfKit.PdfPage.ReadAnnotations() -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfAnnotation!>!, DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfPage.ReadContentOperations(long? maxBytes = null) -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!, DemaConsulting.PdfKit.PdfContentIssue!>!
 DemaConsulting.PdfKit.PdfPage.ReadContentStreams() -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Objects.PdfStream!>!, DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfPageImage.ColorSpace.get -> DemaConsulting.PdfKit.PdfColorSpace?
 DemaConsulting.PdfKit.PdfPageImage.GetJbig2GlobalsBytes(long? maxBytes = null) -> byte[]?
+DemaConsulting.PdfKit.PdfPageImage.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfPageImage.IsInterpolated.get -> bool
+DemaConsulting.PdfKit.PdfPageImage.IsOptionalContentHidden.get -> bool
+DemaConsulting.PdfKit.PdfPageImage.RawColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
 DemaConsulting.PdfKit.PdfPageLabels.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfPageText.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReasons, int>!
 DemaConsulting.PdfKit.PdfPageText.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfPathEvent.IsClosed.get -> bool
+DemaConsulting.PdfKit.PdfPathEvent.IsClosed.init -> void
+DemaConsulting.PdfKit.PdfPathEvent.IsFilled.get -> bool
+DemaConsulting.PdfKit.PdfPathEvent.IsFilled.init -> void
+DemaConsulting.PdfKit.PdfPathEvent.IsStroked.get -> bool
+DemaConsulting.PdfKit.PdfPathEvent.IsStroked.init -> void
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Issues.get -> System.Collections.Generic.IReadOnlyList<TIssue>!
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Issues.init -> void
@@ -374,6 +621,13 @@ DemaConsulting.PdfKit.PdfRunStatistics.PdfRunStatistics() -> void
 DemaConsulting.PdfKit.PdfRunStatistics.PdfRunStatistics(long ContentBytes, long ContentValues, long FontBytes, long Operations, long Glyphs, long Images, long Shadings, long PathSegments) -> void
 DemaConsulting.PdfKit.PdfRunStatistics.Shadings.get -> long
 DemaConsulting.PdfKit.PdfRunStatistics.Shadings.init -> void
+DemaConsulting.PdfKit.PdfSeparationColorSpace.Alternate.get -> DemaConsulting.PdfKit.PdfColorSpace!
+DemaConsulting.PdfKit.PdfSeparationColorSpace.RawTintTransform.get -> DemaConsulting.PdfKit.Objects.PdfObject!
+DemaConsulting.PdfKit.PdfSeparationColorSpace.TintTransform.get -> DemaConsulting.PdfKit.PdfFunction?
+DemaConsulting.PdfKit.PdfStateEvent.IsApplied.get -> bool
+DemaConsulting.PdfKit.PdfStateEvent.IsApplied.init -> void
+DemaConsulting.PdfKit.PdfStateEvent.IsStored.get -> bool
+DemaConsulting.PdfKit.PdfStateEvent.IsStored.init -> void
 DemaConsulting.PdfKit.PdfStructureContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfStructureElementBuilder.BoundingBox.get -> DemaConsulting.PdfKit.PdfRectangle?
 DemaConsulting.PdfKit.PdfStructureElementBuilder.BoundingBox.set -> void
@@ -386,9 +640,17 @@ DemaConsulting.PdfKit.PdfStructureElementBuilder.TableScope.set -> void
 DemaConsulting.PdfKit.PdfStructureElementBuilder.TableSummary.get -> string?
 DemaConsulting.PdfKit.PdfStructureElementBuilder.TableSummary.set -> void
 DemaConsulting.PdfKit.PdfStructureTree.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfTransparencyGroup.ColorSpace.get -> DemaConsulting.PdfKit.PdfDeviceColorSpace?
+DemaConsulting.PdfKit.PdfTransparencyGroup.IsIsolated.get -> bool
+DemaConsulting.PdfKit.PdfTransparencyGroup.IsIsolated.init -> void
+DemaConsulting.PdfKit.PdfTransparencyGroup.IsKnockout.get -> bool
+DemaConsulting.PdfKit.PdfTransparencyGroup.IsKnockout.init -> void
 DemaConsulting.PdfKit.PdfUaIssue.Code.get -> string!
 DemaConsulting.PdfKit.PdfUaIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfXmpInfo.CreationDate.get -> System.DateTimeOffset?
 DemaConsulting.PdfKit.PdfXmpInfo.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfXmpInfo.ModificationDate.get -> System.DateTimeOffset?
+override DemaConsulting.PdfKit.PdfColorSpace.ToString() -> string!
 static DemaConsulting.PdfKit.PdfContentParser.ParseWithIssues(System.ReadOnlyMemory<byte> content) -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!, DemaConsulting.PdfKit.PdfContentIssue!>!
 static DemaConsulting.PdfKit.PdfDocument.Open(string! path, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
 static DemaConsulting.PdfKit.PdfDocument.Open(System.IO.Stream! stream, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
@@ -407,3 +669,5 @@ static DemaConsulting.PdfKit.PdfStructureContent.LinkExtracted(DemaConsulting.Pd
 static DemaConsulting.PdfKit.PdfStructureTree.Read(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.PdfStructureReadOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfStructureTree!
 static DemaConsulting.PdfKit.PdfTextExtractor.Extract(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfTextExtractionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfPageText!
 static DemaConsulting.PdfKit.PdfTextExtractor.ExtractAnnotationAppearances(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfTextExtractionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfPageText!
+virtual DemaConsulting.PdfKit.PdfContentDevice.AfterOperation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
+virtual DemaConsulting.PdfKit.PdfContentDevice.BeforeOperation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void

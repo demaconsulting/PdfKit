@@ -22,11 +22,9 @@ missing; shared by `PdfContentScope.GetResource` and the interpreter).
 `PdfContentDevice` (public abstract class) holds only a stop request: the internal `IsStopRequested`, set by the
 protected `RequestStop` and cleared by the internal `ClearStopRequest` when a run begins. Its methods `BeginContent`,
 `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`,
-`MarkPoint`, `Operation`, `OperationExecuted`, `SaveState`, and `RestoreState` take their events by `in` reference;
-`ReportIssue` takes a `PdfContentIssue`. The two state methods and `OperationExecuted`, like every method, do nothing
-by default; they were added after 0.1.0-beta.1
-as virtual methods, so existing devices keep compiling and linking (a derived class that already declared members of
-these exact names would hide them, which no device in this repository does). The interpreter calls `OperationExecuted`
+`MarkPoint`, `BeforeOperation`, `AfterOperation`, `SaveState`, and `RestoreState` take their events by `in` reference;
+`ReportIssue` takes a `PdfContentIssue`. Like every method, the two state methods, `BeforeOperation`, and `AfterOperation`
+do nothing by default and are virtual, so a derived class overrides only the events it needs. The interpreter calls `AfterOperation`
 only for a device that overrides it: `ObservesExecutedOperations` (internal) looks the override up once per device
 (`GetType().GetMethod`, compared with the declaring type) and caches the answer, so a device without the override costs
 one flag test per operation and no event is built.
@@ -42,7 +40,7 @@ The events are `readonly record struct`s with `init` properties (value equality;
   `FontSize`, `Width`, `TextRenderingMatrix`, `Origin` and `Advance` (`(double X, double Y)`), `Quad`
   (`PdfQuadrilateral`), `Bounds`, `RenderingMode`, `IsInvisible` (derived: mode 3), `IsVertical`, `IsType3`,
   `IndexInOperation`.
-- `PdfPathEvent`: `Path`, `Fill`, `FillRule`, `Stroke`, `Close`.
+- `PdfPathEvent`: `Path`, `IsFilled`, `FillRule`, `IsStroked`, `IsClosed`.
 - `PdfClipEvent`: `Path`, `FillRule`, `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, `Text`), and `Glyphs`
   (`IReadOnlyList<PdfGlyphEvent>?`: the glyph events of a text clip in the order shown, null for the other kinds).
 - `PdfImageEvent`: `Stream`, `Operation`, `Dictionary`, `ResourceName`, `ObjectId`, `EncodedData`, `Placement`,
@@ -51,18 +49,18 @@ The events are `readonly record struct`s with `init` properties (value equality;
   resources), set by the interpreter, which cost nothing per event.
 - `PdfShadingEvent`: `Shading`, `ResourceName`.
 - `PdfMarkedContentEvent`: `Tag`, `Properties`, `PropertiesName`, `Mcid`.
-- `PdfOperationEvent`: `Operation`, `IsKnown`, `IsExecuted` (true only in `OperationExecuted`, when the operation ran);
-  `State` and `MarkedContent` are those before the operation in `Operation` and after it in `OperationExecuted`.
+- `PdfOperationEvent`: `Operation`, `IsKnown`, `IsExecuted` (true only in `AfterOperation`, when the operation ran);
+  `State` and `MarkedContent` are those before the operation in `BeforeOperation` and after it in `AfterOperation`.
 - `PdfStateEvent`: `State` (the state in effect after the event), `Depth` (the number of stored states after the event),
-  `Stored` (a save pushed its state), `Applied` (a restore popped a stored state), and `Cause` (`PdfStateEventCause`:
-  `Operator` = 0, `FrameEnd` = 1). `Stored` is false for restores and `Applied` is false for saves, so a device mirrors
+  `IsStored` (a save pushed its state), `IsApplied` (a restore popped a stored state), and `Cause` (`PdfStateEventCause`:
+  `Operator` = 0, `FrameEnd` = 1). `IsStored` is false for restores and `IsApplied` is false for saves, so a device mirrors
   the stack with one rule: push when a save is stored, pop when a restore is applied.
 
 `PdfContentScope` (public sealed class, internal constructor): `Kind` (`PdfContentScopeKind`: `Page`, `Form`,
 `Type3Glyph`, `Operations`), `Parent`, `InvokingOperationIndex` (-1 for the root), `Depth` (0 for the root),
 `ResourceName`, `ObjectId`, `Stream`, the init-only `Page` and `Font`, the transparency group properties
 `IsTransparencyGroup` (the page's or form's `/Group` has the subtype `/Transparency`), `IsIsolated` (`/I`),
-`IsKnockout` (`/K`), and `GroupColorSpace` (the resolved `/CS`; false and null when the scope is not a group or the
+`IsKnockout` (`/K`), and `RawGroupColorSpace` (the resolved `/CS`; false and null when the scope is not a group or the
 entry is absent), set by the interpreter with internal `init` accessors, and the content's resources: `Resources` (the
 effective `PdfDictionary?` with inheritance applied, set by the constructor) and `Resolver` (the `IPdfObjectResolver` of
 the document; a scope created without one, as tests do, uses a private resolver of direct objects only, `NoReferences`).

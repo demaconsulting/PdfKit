@@ -218,9 +218,9 @@ public partial class PdfKitCoreTests
         // words' with its space; 6 in the off layer, 'layer ' with its space; 7 clipped), with no issue
         Assert.Equal("scanned wordsVisible layer clipped", included.Text);
         Assert.Equal(13 + 6 + 7, included.HiddenGlyphCount);
-        Assert.Equal(13, included.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
-        Assert.Equal(6, included.HiddenGlyphReasonCounts[PdfHiddenReason.OptionalContentHidden]);
-        Assert.Equal(7, included.HiddenGlyphReasonCounts[PdfHiddenReason.ClippedOut]);
+        Assert.Equal(13, included.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
+        Assert.Equal(6, included.HiddenGlyphReasonCounts[PdfHiddenReasons.OptionalContentHidden]);
+        Assert.Equal(7, included.HiddenGlyphReasonCounts[PdfHiddenReasons.ClippedOut]);
         Assert.Empty(included.Issues);
 
         // Assert: marking keeps the text and says the page has a text layer; excluding keeps only what is visible
@@ -259,9 +259,9 @@ public partial class PdfKitCoreTests
         // Assert: by default everything is extracted and counted per reason, with no issue
         Assert.Equal(["Heading", "white words", "covered", "tiny", "Band"], HiddenTextWords.Where(word => included.Text.Contains(word, StringComparison.Ordinal)));
         Assert.Equal(33, included.Text.Length);
-        Assert.Equal(11, included.HiddenGlyphReasonCounts[PdfHiddenReason.SameColorAsBackground]);
-        Assert.Equal(7, included.HiddenGlyphReasonCounts[PdfHiddenReason.Occluded]);
-        Assert.Equal(4, included.HiddenGlyphReasonCounts[PdfHiddenReason.BelowMinimumSize]);
+        Assert.Equal(11, included.HiddenGlyphReasonCounts[PdfHiddenReasons.SameColorAsBackground]);
+        Assert.Equal(7, included.HiddenGlyphReasonCounts[PdfHiddenReasons.Occluded]);
+        Assert.Equal(4, included.HiddenGlyphReasonCounts[PdfHiddenReasons.BelowMinimumSize]);
         Assert.Equal(22, included.HiddenGlyphCount);
         Assert.Empty(included.Issues);
 

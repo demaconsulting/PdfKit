@@ -49,7 +49,7 @@ consumer needs a single `using` directive for the common types. It contains twen
 - **PdfDate** — the parser and formatter of PDF date strings.
 - **PdfAnnotation** — the typed, read-only annotations of a page (`PdfAnnotation`, `PdfLinkAnnotation`,
   `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`), the review state of an
-  annotation (`PdfAnnotationReviewState`), their flags (`PdfAnnotationFlag`), the defects found reading them (`PdfIssue`
+  annotation (`PdfAnnotationReviewState`), their flags (`PdfAnnotationFlags`), the defects found reading them (`PdfIssue`
   of kind `AnnotationDefect`), and the appearance an annotation shows (`PdfAppearance`, `PdfAppearanceKind`): the
   selected appearance stream mapped into the annotation's rectangle.
 - **PdfOptionalContent** — the optional content (layers) of a document (`PdfOptionalContent`,
@@ -60,11 +60,11 @@ consumer needs a single `using` directive for the common types. It contains twen
   (`PdfDocument.OptionalContent`) and annotations (`PdfAnnotation.IsOptionalContentVisible`) give it to consumers; the
   interpreter and the extractors use it to find hidden content.
 - **PdfForm** — the interactive form (AcroForm) of a document (`PdfForm`, `PdfFormField`, `PdfFormWidget`,
-  `PdfFormChoiceOption`, `PdfFormFieldType`, `PdfFormFieldFlag`): the field tree with inherited attributes, the values
+  `PdfFormChoiceOption`, `PdfFormFieldType`, `PdfFormFieldFlags`): the field tree with inherited attributes, the values
   of text, choice, and button fields, and the widgets with their pages. The document (`PdfDocument.Form`) gives it to
   consumers.
 - **PdfEmbeddedFiles** — the files embedded in a document (`PdfEmbeddedFiles`, `PdfEmbeddedFile`,
-  `PdfEmbeddedFileSource`, `PdfPortfolio`, `PdfPortfolioField`): the name-tree attachments, file attachment
+  `PdfEmbeddedFileSources`, `PdfPortfolio`, `PdfPortfolioField`): the name-tree attachments, file attachment
   annotations, and associated files, each with its name, descriptive entries, and lazily decoded data, and the portfolio
   description. The document (`PdfDocument.EmbeddedFiles`) gives it to consumers. The unit also embeds files
   (`PdfEmbeddedFileBuilder`, `PdfEmbeddedFileOptions`, `PdfAssociatedFileRelationship`), given by
@@ -218,7 +218,7 @@ the document reports.
 - *Type*: Public classes with internal constructors (`PdfAnnotation` and its subclasses `PdfLinkAnnotation`,
   `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`; `PdfAction` and its
   subclasses `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`; the sealed
-  `PdfDestination`), the enumerations `PdfAnnotationFlag` and `PdfDestinationKind`, and the issues that
+  `PdfDestination`), the enumerations `PdfAnnotationFlags` and `PdfDestinationKind`, and the issues that
   `PdfPage.ReadAnnotations` reports as `PdfIssue` values.
 - *Role*: Provider, consumed by applications.
 - *Contract*: Immutable snapshots taken when `GetAnnotations` runs: common, markup, and type-specific entries;
@@ -253,7 +253,7 @@ the document reports.
 
 - *Type*: The sealed public classes `PdfForm` (created only by `PdfDocument.Form`), `PdfFormField`, and
   `PdfFormWidget`, the record struct `PdfFormChoiceOption`, and the enumerations `PdfFormFieldType` and
-  `PdfFormFieldFlag`.
+  `PdfFormFieldFlags`.
 - *Role*: Provider, consumed by applications.
 - *Contract*: A snapshot of `/AcroForm` read on first access: every field node depth first with its walked parent,
   children, and full name, its type and flags, the attributes it inherits (`/FT`, `/Ff`, `/V`, `/DV`, `/DA`, `/Q`,
@@ -270,7 +270,7 @@ the document reports.
 
 - *Type*: The sealed public classes `PdfEmbeddedFiles` (created only by `PdfDocument.EmbeddedFiles`),
   `PdfEmbeddedFile`, and `PdfPortfolio`, the record `PdfPortfolioField`, and the flags enumeration
-  `PdfEmbeddedFileSource`; and for writing the sealed public classes `PdfEmbeddedFileBuilder` (created only by
+  `PdfEmbeddedFileSources`; and for writing the sealed public classes `PdfEmbeddedFileBuilder` (created only by
   `PdfDocument.EmbeddedFileBuilder`) and `PdfEmbeddedFileOptions` and the enumeration `PdfAssociatedFileRelationship`.
 - *Role*: Provider, consumed by applications.
 - *Contract*: A snapshot read on first access: the files of the catalog's `/Names /EmbeddedFiles` name tree, of file

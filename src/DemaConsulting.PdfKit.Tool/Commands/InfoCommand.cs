@@ -342,9 +342,9 @@ internal static class InfoCommand
             }
 
             var places = new List<string>();
-            AddPlace(places, files.Count(file => file.Source.HasFlag(PdfEmbeddedFileSource.Annotation)), "attachment annotation", "attachment annotations");
-            AddPlace(places, files.Count(file => file.Source.HasFlag(PdfEmbeddedFileSource.NameTree)), "in the name tree", "in the name tree");
-            AddPlace(places, files.Count(file => file.Source.HasFlag(PdfEmbeddedFileSource.Associated)), "associated", "associated");
+            AddPlace(places, files.Count(file => file.Source.HasFlag(PdfEmbeddedFileSources.Annotation)), "attachment annotation", "attachment annotations");
+            AddPlace(places, files.Count(file => file.Source.HasFlag(PdfEmbeddedFileSources.NameTree)), "in the name tree", "in the name tree");
+            AddPlace(places, files.Count(file => file.Source.HasFlag(PdfEmbeddedFileSources.Associated)), "associated", "associated");
             var detail = places.Count == 0 ? string.Empty : $" ({string.Join(", ", places)})";
             var incomplete = files.IsTruncated ? ", incomplete" : string.Empty;
             context.WriteLine($"Embedded files: {files.Count}{detail}, portfolio {(files.Portfolio is null ? "no" : "yes")}{incomplete}");

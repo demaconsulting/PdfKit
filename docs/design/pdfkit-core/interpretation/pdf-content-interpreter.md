@@ -145,11 +145,11 @@ reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` (th
 reports the parser's issues with their location on the content's first execution in the run, executes the operations
 until the end or the stop, ends marked content left open (reporting it unless the run stopped), and restores the frame's
 leftover saves one by one, innermost first, reporting each as a `RestoreState` event of cause `FrameEnd`
-(`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `Operation`, reports unknown
+(`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `BeforeOperation`, reports unknown
 operators outside compatibility sections, applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose
 used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family (`TryExecute` holds
 the checks and the dispatch and returns whether the operation ran); then, for a device that overrides
-`OperationExecuted` and when `ReportOperations` is set, it reports the operation again with the resulting state and
+`AfterOperation` and when `ReportOperations` is set, it reports the operation again with the resulting state and
 `IsExecuted`, also for skipped operations and after the nested content run of `Do`; an operation that throws, or that
 the operation limit refuses, is not reported. `TryCountOperation` and `TryCountWork` (the elements of a dash array and
 the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`, `TryCountShading`, and
@@ -188,7 +188,7 @@ code finer than the kind (`text.no-font`, `content.no-current-point`). `PdfConte
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
 `Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. Each of them then calls
-`RaiseStateEvent`, which builds the `PdfStateEvent` (`State`, `Depth` = `_savedStates.Count`, `Stored`, `Applied`,
+`RaiseStateEvent`, which builds the `PdfStateEvent` (`State`, `Depth` = `_savedStates.Count`, `IsStored`, `IsApplied`,
 `Cause`, the current location, and the frame's marked content) and calls `SaveState` or `RestoreState` on the device,
 also when `ReportOperations` is off (see the state event table of the subsystem design). `cm` multiplies M × CTM
 with `TextPositioner.TryMultiply`. `J` and `j` accept 0, 1, and 2; `d` needs an array of at most `MaxDashLength`
@@ -203,8 +203,8 @@ line entries (a `/D` array of more than `MaxDashLength` elements is reported and
 reported once as `MissingResource`, since the cache makes the report once per dictionary), `/BC` (an array of at most 32
 numbers, else null), and `/TR` (resolved and kept as written, `/Identity` included). The `PdfSoftMask` itself is
 created each time `gs` applies the dictionary (`ExtGStateEffect.Apply` → `CreateSoftMask`), because it carries
-`_state.Transform`, the CTM at the `gs` operator; the cached parts are shared. `SoftMask` (the raw dictionary) and
-`SoftMaskInfo` are always set together (`SoftMask` is the instance `SoftMaskInfo.Dictionary` holds) and cleared
+`_state.Transform`, the CTM at the `gs` operator; the cached parts are shared. `RawSoftMask` (the raw dictionary) and
+`SoftMask` are always set together (`RawSoftMask` is the instance `SoftMask.Dictionary` holds) and cleared
 together by `/SMask /None`; both are saved and restored with the state. The matrix is that of the content that ran
 `gs`, in the coordinate system of the run (the initial transformation included), so a consumer maps the mask group with
 `RunForm(mask.Group, resolver, mask.Transform)`.
@@ -282,9 +282,9 @@ are untouched — and the same dictionary reported for every execution. `sh` rep
 **Transparency groups**: `ReadFormSetup` reads the `/Group` dictionary once per form and run (`ReadTransparencyGroup`,
 also used for the page): a dictionary whose `/S` is `/Transparency` is a group, with `/I` and `/K` (false unless the
 boolean true) and the resolved `/CS`; any other subtype, or no `/Group`, is not a group. The scope holds the result
-(`IsTransparencyGroup`, `IsIsolated`, `IsKnockout`, `GroupColorSpace`). When `RunNested` starts a scope that is a group
+(`IsTransparencyGroup`, `IsIsolated`, `IsKnockout`, `RawGroupColorSpace`). When `RunNested` starts a scope that is a group
 and `ResetGroupTransparency` is set, the state the content starts from has `FillAlpha` and `StrokeAlpha` 1, `BlendMode`
-`/Normal`, and no `SoftMask` or `SoftMaskInfo` (ISO 32000-2 §11.6.6); the state before the reset is the `InvokingState`
+`/Normal`, and no `SoftMask` (ISO 32000-2 §11.6.6); the state before the reset is the `InvokingState`
 of the scope event (set for every nested run, null for the run's root scope, whose state starts from the initial one
 anyway) and is what is restored when the content ends. The alpha source flag (`/AIS`) and text knockout (`/TK`) are not
 reset: §11.6.6 lists only the blend mode, the alpha constants, and the soft mask as initialized at the start of a group,

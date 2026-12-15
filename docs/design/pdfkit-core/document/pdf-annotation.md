@@ -21,16 +21,16 @@ reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the
 `PdfAnnotation.Review.cs` (the replies and the review state), `PdfAnnotationReviewState.cs`,
 `PdfAppearance.cs`, `PdfAppearanceKind.cs`, `PdfLinkAnnotation.cs`, `PdfTextMarkupAnnotation.cs`,
 `PdfPopupAnnotation.cs`, `PdfTextAnnotation.cs`, `PdfFreeTextAnnotation.cs`, `PdfTextJustification.cs`,
-and `PdfAnnotationFlag.cs`. The defects found while reading are `PdfIssue` values created by `ExtractionIssueMapper`.
+and `PdfAnnotationFlags.cs`. The defects found while reading are `PdfIssue` values created by `ExtractionIssueMapper`.
 
 #### Data Model
 
 - **PdfAnnotation** (public class, internal constructor): `Subtype` (`PdfName?`), `Dictionary`, `ObjectId`
   (`PdfObjectId?`, when the `/Annots` entry is a reference), `Index` (position in `/Annots`), `Rectangle`
-  (`PdfRectangle`, normalized), `DisplayRectangle` (`PdfDisplayRectangle`), `Contents`, `Name` (`/NM`), `ModifiedText`
-  (`/M` as written) and `Modified` (`DateTimeOffset?` from `PdfDate.TryParse`), `Flags` (`PdfAnnotationFlag`),
+  (`PdfRectangle`, normalized), `DisplayRectangle` (`PdfDisplayRectangle`), `Contents`, `Name` (`/NM`), `RawModificationDate`
+  (`/M` as written) and `ModificationDate` (`DateTimeOffset?` from `PdfDate.TryParse`), `Flags` (`PdfAnnotationFlags`),
   `IsMarkup`, `Title` (`/T`), `Subject` (`/Subj`), `PopupId`, `InReplyToId` (`/IRT`), `ReplyType` (`/RT`),
-  `CreationDateText` (`/CreationDate` as written) and `CreationDate` (`DateTimeOffset?` from `PdfDate.TryParse`), and
+  `RawCreationDate` (`/CreationDate` as written) and `CreationDate` (`DateTimeOffset?` from `PdfDate.TryParse`), and
   the linked `Popup` (`PdfPopupAnnotation?`), `InReplyTo` (`PdfAnnotation?`), and `Replies`
   (`IReadOnlyList<PdfAnnotation>`, the inverse of `InReplyTo`, in `/Annots` order), set once when the page is read, and
   `GetReviewState()`. All values
@@ -45,9 +45,9 @@ and `PdfAnnotationFlag.cs`. The defects found while reading are `PdfIssue` value
   4 MiB as UTF-8 or as UTF-16 with a byte order mark), `Intent` (`/IT`), and `Justification` (`PdfTextJustification`
   from `/Q`: `Left` by default and for an out-of-range value, `Center`, `Right`).
 - **PdfAnnotationReviewState** (public sealed class, internal constructor): `ReviewState`, `ReviewAuthor`,
-  `ReviewDate`, `Marked` (`bool?`), `MarkedAuthor`, `MarkedDate`, `Author` and `Date` (of the most recent change of
+  `ReviewTime`, `IsMarked` (`bool?`), `MarkedAuthor`, `MarkedTime`, `Author` and `ChangeTime` (of the most recent change of
   either model), `HasState`, and the constants `None`, `Accepted`, `Rejected`, `Cancelled`, and `Completed`. Immutable.
-- **PdfAnnotationFlag** (`[Flags]` enum): `None`, `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`,
+- **PdfAnnotationFlags** (`[Flags]` enum): `None`, `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`,
   `ReadOnly`, `Locked`, `ToggleNoView`, `LockedContents` (bits 1 to 10 of ISO 32000-2 Table 167); undefined bits are
   kept.
 - **Annotation issues** are `PdfIssue` values (no type of their own): kind `AnnotationDefect`, code `annotation.defect`,

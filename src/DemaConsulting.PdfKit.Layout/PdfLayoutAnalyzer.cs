@@ -569,8 +569,8 @@ public static class PdfLayoutAnalyzer
         {
             PageIndex = page.Index,
             Source = PdfLayoutSource.Structure,
-            Width = page.DisplayWidth,
-            Height = page.DisplayHeight,
+            DisplayWidth = page.DisplayWidth,
+            DisplayHeight = page.DisplayHeight,
             Decorations = result.Decorations,
             ContentKind = PageContentClassifier.Classify(
                 result.Items,
@@ -717,8 +717,8 @@ public static class PdfLayoutAnalyzer
         {
             PageIndex = page.Index,
             Source = PdfLayoutSource.Geometry,
-            Width = page.DisplayWidth,
-            Height = page.DisplayHeight,
+            DisplayWidth = page.DisplayWidth,
+            DisplayHeight = page.DisplayHeight,
             Decorations = decorations,
             ContentKind = PageContentClassifier.Classify(items, decorations, prepared.HiddenGlyphCount, prepared.HiddenGlyphReasonCounts, imageCoverage),
             Columns = columns,
@@ -760,7 +760,7 @@ public static class PdfLayoutAnalyzer
         bool IsTruncated,
         IReadOnlyList<PdfIssue> Issues,
         int UnmappedGlyphCount,
-        (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) Hidden,
+        (int Count, IReadOnlyDictionary<PdfHiddenReasons, int> Reasons) Hidden,
         int PrivateUseCount = 0,
         PageRulings? Rulings = null);
 
@@ -792,7 +792,7 @@ public static class PdfLayoutAnalyzer
         IReadOnlyList<PdfIssue> Issues,
         int UnmappedGlyphCount,
         int HiddenGlyphCount,
-        IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts,
+        IReadOnlyDictionary<PdfHiddenReasons, int> HiddenGlyphReasonCounts,
         IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts,
         int PrivateUseCount = 0,
         IReadOnlyList<RegionPlan>? Regions = null);

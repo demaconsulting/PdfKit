@@ -7,7 +7,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The type is named in the singular (like <see cref="PdfAnnotationFlag"/>); a field's combined flags are in
+///         A field's combined flags (like those of <see cref="PdfAnnotationFlags"/>) are in
 ///         <see cref="PdfFormField.Flags"/>.
 ///     </para>
 ///     <para>
@@ -19,9 +19,9 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 /// </remarks>
 [Flags]
-[SuppressMessage("Major Code Smell", "S2342:Enumeration types should comply with a naming convention",
-    Justification = "A published public type name; renaming it to the plural would be a breaking API change.")]
-public enum PdfFormFieldFlag : uint
+[SuppressMessage("Major Code Smell", "S2344:Enumeration type names should not have \"Flags\" or \"Enum\" suffixes",
+    Justification = "A flags enumeration has a plural name; ISO 32000-2 calls these values the field flags.")]
+public enum PdfFormFieldFlags : uint
 {
     /// <summary>
     ///     No flag is set (also the value when <c>/Ff</c> is missing or not an integer).

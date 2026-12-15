@@ -5,7 +5,7 @@
 # - Define requirements for the PdfEmbeddedFiles unit of the Document subsystem: the snapshot of the files embedded in a
 #   document (name tree, file attachment annotations, associated files) with their names, descriptive entries, and
 #   lazily decoded data, and the portfolio description, read within bounds and without failing on damage
-#   (PdfEmbeddedFiles, PdfEmbeddedFile, PdfEmbeddedFileSource, PdfPortfolio, and PdfPortfolioField)
+#   (PdfEmbeddedFiles, PdfEmbeddedFile, PdfEmbeddedFileSources, PdfPortfolio, and PdfPortfolioField)
 
 sections:
   - title: PdfKitCore Requirements

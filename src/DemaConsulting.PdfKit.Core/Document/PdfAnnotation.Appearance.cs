@@ -45,7 +45,7 @@ public partial class PdfAnnotation
     ///         matrix followed by that fit is the map from the form's space to the page
     ///         (<see cref="PdfAppearance.FormToPageMatrix"/>). A bounding box or rectangle without area, a missing or
     ///         invalid <c>/BBox</c>, and coordinates that overflow make the appearance unusable instead of dividing by
-    ///         zero. <see cref="PdfAnnotationFlag.NoRotate"/> and <see cref="PdfAnnotationFlag.NoZoom"/> are not
+    ///         zero. <see cref="PdfAnnotationFlags.NoRotate"/> and <see cref="PdfAnnotationFlags.NoZoom"/> are not
     ///         applied.
     ///     </para>
     ///     <para>

@@ -3,7 +3,7 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     Reads color space objects into the typed <see cref="PdfColorSpaceInfo"/> model, resolving color space names
+///     Reads color space objects into the typed <see cref="PdfColorSpace"/> model, resolving color space names
 ///     through a resource dictionary.
 /// </summary>
 /// <remarks>
@@ -60,7 +60,7 @@ internal sealed class ColorSpaceReader
     /// <param name="colorSpace">The color space object (a name or an array), or null.</param>
     /// <returns>The typed color space; null when <paramref name="colorSpace"/> is null.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public PdfColorSpaceInfo? Read(PdfObject? colorSpace) =>
+    public PdfColorSpace? Read(PdfObject? colorSpace) =>
         colorSpace is null ? null : ReadSpace(colorSpace, 0);
 
     /// <summary>
@@ -69,7 +69,7 @@ internal sealed class ColorSpaceReader
     /// <param name="value">The color space object, possibly a reference.</param>
     /// <param name="depth">The nesting depth of the color space.</param>
     /// <returns>The typed color space.</returns>
-    private PdfColorSpaceInfo ReadSpace(PdfObject value, int depth)
+    private PdfColorSpace ReadSpace(PdfObject value, int depth)
     {
         // A missing or unreadable object, and nesting beyond the limit, give an unknown space
         var resolved = Resolve(value);
@@ -97,7 +97,7 @@ internal sealed class ColorSpaceReader
     /// <param name="name">The name.</param>
     /// <param name="depth">The nesting depth of the color space.</param>
     /// <returns>The typed color space.</returns>
-    private PdfColorSpaceInfo ReadName(PdfName name, int depth)
+    private PdfColorSpace ReadName(PdfName name, int depth)
     {
         var device = ReadDeviceName(name);
         if (device is not null)
@@ -107,7 +107,7 @@ internal sealed class ColorSpaceReader
 
         if (name.Value == "Pattern")
         {
-            return new PdfColorSpaceInfo(PdfColorSpaceFamily.Pattern, null, name);
+            return new PdfColorSpace(PdfColorSpaceFamily.Pattern, null, name);
         }
 
         // Any other name must be defined by the resources
@@ -120,11 +120,11 @@ internal sealed class ColorSpaceReader
     /// </summary>
     /// <param name="name">The name.</param>
     /// <returns>The device space; null when the name is not <c>/DeviceGray</c>, <c>/DeviceRGB</c>, or <c>/DeviceCMYK</c>.</returns>
-    private static PdfColorSpaceInfo? ReadDeviceName(PdfName name) => name.Value switch
+    private static PdfColorSpace? ReadDeviceName(PdfName name) => name.Value switch
     {
-        "DeviceGray" => new PdfColorSpaceInfo(PdfColorSpaceFamily.DeviceGray, 1, name),
-        "DeviceRGB" => new PdfColorSpaceInfo(PdfColorSpaceFamily.DeviceRgb, 3, name),
-        "DeviceCMYK" => new PdfColorSpaceInfo(PdfColorSpaceFamily.DeviceCmyk, 4, name),
+        "DeviceGray" => new PdfColorSpace(PdfColorSpaceFamily.DeviceGray, 1, name),
+        "DeviceRGB" => new PdfColorSpace(PdfColorSpaceFamily.DeviceRgb, 3, name),
+        "DeviceCMYK" => new PdfColorSpace(PdfColorSpaceFamily.DeviceCmyk, 4, name),
         _ => null,
     };
 
@@ -135,7 +135,7 @@ internal sealed class ColorSpaceReader
     /// <param name="array">The array.</param>
     /// <param name="depth">The nesting depth of the color space.</param>
     /// <returns>The typed color space.</returns>
-    private PdfColorSpaceInfo ReadArray(PdfName family, PdfArray array, int depth)
+    private PdfColorSpace ReadArray(PdfName family, PdfArray array, int depth)
     {
         // An array that is being read already contains itself
         if (!_open.Add(array))
@@ -152,7 +152,7 @@ internal sealed class ColorSpaceReader
                 "Separation" => ReadSeparation(array, depth),
                 "DeviceN" => ReadDeviceN(array, depth),
                 "CalGray" or "CalRGB" or "Lab" => ReadCalibrated(family.Value, array),
-                "Pattern" => new PdfColorSpaceInfo(PdfColorSpaceFamily.Pattern, null, array),
+                "Pattern" => new PdfColorSpace(PdfColorSpaceFamily.Pattern, null, array),
                 _ => ReadDeviceName(family),
             };
             return result ?? Unknown(array);
@@ -169,7 +169,7 @@ internal sealed class ColorSpaceReader
     /// <param name="array">The array.</param>
     /// <param name="depth">The nesting depth of the color space.</param>
     /// <returns>The color space; null when the highest index or the palette is missing or unusable.</returns>
-    private PdfColorSpaceInfo? ReadIndexed(PdfArray array, int depth)
+    private PdfColorSpace? ReadIndexed(PdfArray array, int depth)
     {
         if (array.Count < 4 || Resolve(array[2]) is not PdfInteger { Value: >= 0 and <= 255 } highValue)
         {
@@ -216,7 +216,7 @@ internal sealed class ColorSpaceReader
     /// <param name="array">The array.</param>
     /// <param name="depth">The nesting depth of the color space.</param>
     /// <returns>The color space; null when the profile stream or its <c>/N</c> is missing or unusable.</returns>
-    private PdfColorSpaceInfo? ReadIccBased(PdfArray array, int depth)
+    private PdfColorSpace? ReadIccBased(PdfArray array, int depth)
     {
         if (array.Count < 2 ||
             Resolve(array[1]) is not PdfStream profile ||
@@ -242,7 +242,7 @@ internal sealed class ColorSpaceReader
     /// <param name="array">The array.</param>
     /// <param name="depth">The nesting depth of the color space.</param>
     /// <returns>The color space; null when the name or the tint transform is missing or unusable.</returns>
-    private PdfColorSpaceInfo? ReadSeparation(PdfArray array, int depth) =>
+    private PdfColorSpace? ReadSeparation(PdfArray array, int depth) =>
         array.Count >= 4 && Resolve(array[1]) is PdfName colorant
             ? CreateSeparation(PdfColorSpaceFamily.Separation, array, [colorant], depth)
             : null;
@@ -253,7 +253,7 @@ internal sealed class ColorSpaceReader
     /// <param name="array">The array.</param>
     /// <param name="depth">The nesting depth of the color space.</param>
     /// <returns>The color space; null when the names or the tint transform is missing or unusable.</returns>
-    private PdfColorSpaceInfo? ReadDeviceN(PdfArray array, int depth)
+    private PdfColorSpace? ReadDeviceN(PdfArray array, int depth)
     {
         if (array.Count < 4 || Resolve(array[1]) is not PdfArray { Count: > 0 } entries)
         {
@@ -289,7 +289,7 @@ internal sealed class ColorSpaceReader
     /// <param name="family">The family name.</param>
     /// <param name="array">The array.</param>
     /// <returns>The color space; null when the dictionary or its required <c>/WhitePoint</c> is missing or unusable.</returns>
-    private PdfColorSpaceInfo? ReadCalibrated(string family, PdfArray array)
+    private PdfColorSpace? ReadCalibrated(string family, PdfArray array)
     {
         if (array.Count < 2 ||
             Resolve(array[1]) is not PdfDictionary dictionary ||
@@ -357,7 +357,7 @@ internal sealed class ColorSpaceReader
     /// </summary>
     /// <param name="definition">The object as found.</param>
     /// <returns>The color space of family <see cref="PdfColorSpaceFamily.Unknown"/>.</returns>
-    private static PdfColorSpaceInfo Unknown(PdfObject definition) =>
+    private static PdfColorSpace Unknown(PdfObject definition) =>
         new(PdfColorSpaceFamily.Unknown, null, definition);
 
     /// <summary>

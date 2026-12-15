@@ -125,6 +125,6 @@ absent.
 
 #### Callers
 
-- **PdfSeparationColorSpace** (the *PdfImageExtractor* unit) — `TintTransformFunction` and
-  `PdfColorSpaceInfo.TryToAlternate`.
+- **PdfSeparationColorSpace** (the *PdfImageExtractor* unit) — `TintTransform` and
+  `PdfColorSpace.TryToAlternate`.
 - Applications — shadings, transfer functions, and any other function.

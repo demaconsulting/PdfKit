@@ -5,7 +5,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 
 /// <summary>
 ///     Unit tests for the PdfAnnotation unit: <see cref="PdfAnnotation"/>, <see cref="PdfLinkAnnotation"/>,
-///     <see cref="PdfTextMarkupAnnotation"/>, <see cref="PdfPopupAnnotation"/>, <see cref="PdfAnnotationFlag"/>, and
+///     <see cref="PdfTextMarkupAnnotation"/>, <see cref="PdfPopupAnnotation"/>, <see cref="PdfAnnotationFlags"/>, and
 ///     <see cref="PdfIssue"/> of kind <see cref="PdfIssueKind.AnnotationDefect"/>.
 /// </summary>
 /// <remarks>
@@ -43,9 +43,9 @@ public class PdfAnnotationTests
         Assert.Equal(new PdfRectangle(100, 600, 200, 620), annotation.Rectangle);
         Assert.Equal("Check this – please", annotation.Contents);
         Assert.Equal("note-1", annotation.Name);
-        Assert.Equal("D:20240102030405Z", annotation.ModifiedText);
-        Assert.Equal(new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero), annotation.Modified);
-        Assert.Equal(PdfAnnotationFlag.Print | PdfAnnotationFlag.Locked, annotation.Flags);
+        Assert.Equal("D:20240102030405Z", annotation.RawModificationDate);
+        Assert.Equal(new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero), annotation.ModificationDate);
+        Assert.Equal(PdfAnnotationFlags.Print | PdfAnnotationFlags.Locked, annotation.Flags);
         Assert.True(annotation.IsMarkup);
         Assert.Equal("Reviewer", annotation.Title);
         Assert.Equal("Comment", annotation.Subject);
@@ -74,11 +74,11 @@ public class PdfAnnotationTests
         var annotation = AnnotationTestFile.SingleAnnotation(document);
 
         // Assert: the raw date only, and nulls and no flags for the wrong types
-        Assert.Equal("yesterday", annotation.ModifiedText);
-        Assert.Null(annotation.Modified);
+        Assert.Equal("yesterday", annotation.RawModificationDate);
+        Assert.Null(annotation.ModificationDate);
         Assert.Null(annotation.Contents);
         Assert.Null(annotation.Title);
-        Assert.Equal(PdfAnnotationFlag.None, annotation.Flags);
+        Assert.Equal(PdfAnnotationFlags.None, annotation.Flags);
     }
 
     /// <summary>
@@ -103,7 +103,7 @@ public class PdfAnnotationTests
         var flags = AnnotationTestFile.SingleAnnotation(document).Flags;
 
         // Assert: the bits as written
-        Assert.Equal((PdfAnnotationFlag)expected, flags);
+        Assert.Equal((PdfAnnotationFlags)expected, flags);
     }
 
     /// <summary>

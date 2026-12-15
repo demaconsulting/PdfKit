@@ -93,7 +93,7 @@ internal sealed class ExtractionColors
     /// <summary>
     ///     The color spaces read so far, by identity of the object.
     /// </summary>
-    private readonly Dictionary<PdfObject, PdfColorSpaceInfo> _spaces = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfObject, PdfColorSpace> _spaces = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     ///     The color state resolved last.
@@ -123,7 +123,7 @@ internal sealed class ExtractionColors
             return _lastColor;
         }
 
-        var color = state.ColorSpace is { } space ? FromSpace(GetSpace(space), state.GetValues(), 0) : default;
+        var color = state.RawColorSpace is { } space ? FromSpace(GetSpace(space), state.GetValues(), 0) : default;
         _lastState = state;
         _lastColor = color;
         return color;
@@ -134,7 +134,7 @@ internal sealed class ExtractionColors
     /// </summary>
     /// <param name="space">The color space object.</param>
     /// <returns>The typed color space.</returns>
-    private PdfColorSpaceInfo GetSpace(PdfObject space)
+    private PdfColorSpace GetSpace(PdfObject space)
     {
         if (_spaces.TryGetValue(space, out var known))
         {
@@ -146,7 +146,7 @@ internal sealed class ExtractionColors
             _spaces.Clear();
         }
 
-        var info = _reader.Read(space) ?? new PdfColorSpaceInfo(PdfColorSpaceFamily.Unknown, null, space);
+        var info = _reader.Read(space) ?? new PdfColorSpace(PdfColorSpaceFamily.Unknown, null, space);
         _spaces[space] = info;
         return info;
     }
@@ -158,7 +158,7 @@ internal sealed class ExtractionColors
     /// <param name="values">The components.</param>
     /// <param name="depth">The nesting depth: an indexed space's base is reduced at depth 1.</param>
     /// <returns>The reduced color.</returns>
-    private static ResolvedColor FromSpace(PdfColorSpaceInfo info, double[] values, int depth) => info.Family switch
+    private static ResolvedColor FromSpace(PdfColorSpace info, double[] values, int depth) => info.Family switch
     {
         PdfColorSpaceFamily.DeviceGray or PdfColorSpaceFamily.CalGray => FromComponents(1, values),
         PdfColorSpaceFamily.DeviceRgb or PdfColorSpaceFamily.CalRgb => FromComponents(3, values),

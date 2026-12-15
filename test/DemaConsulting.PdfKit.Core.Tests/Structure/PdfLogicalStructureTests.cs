@@ -122,7 +122,7 @@ public class PdfLogicalStructureTests
 
         // Assert: page 1 counts two glyphs hidden by render mode; page 2 has none
         Assert.Equal(2, structure.Pages[0].HiddenGlyphCount);
-        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
         Assert.Equal(0, structure.Pages[1].HiddenGlyphCount);
         Assert.Empty(structure.Pages[1].HiddenGlyphReasonCounts);
     }

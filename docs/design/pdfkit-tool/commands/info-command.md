@@ -130,7 +130,7 @@ unreadable signature structure does not fail the command.
   `Encryption` with `PdfEncryptionInfo`), `PdfStructureTree.Read`, `PdfDocument.OptionalContent` with
   `PdfOptionalContent.Groups`, `IsOn`, and `PdfOptionalContentContext`, `PdfDocument.Form` with `PdfForm`
   (`TerminalFields`, `FilledFieldCount`, `SignedFieldCount`, `NeedAppearances`, `IsTruncated`), and the
-  `Language`, `PageLabels` (`PdfPageLabels`), `EmbeddedFiles` (`PdfEmbeddedFiles`, `PdfEmbeddedFileSource`), and
+  `Language`, `PageLabels` (`PdfPageLabels`), `EmbeddedFiles` (`PdfEmbeddedFiles`, `PdfEmbeddedFileSources`), and
   `GetXmpInfo()` (`PdfXmpInfo`, `PdfAIdentification`) members of `PdfDocument`.
 - **PdfKitSigning** — `PdfSignatureVerifier.Verify` and `PdfVerificationOptions`.
 - **.NET BCL** — `System.Linq` and `CultureInfo`.

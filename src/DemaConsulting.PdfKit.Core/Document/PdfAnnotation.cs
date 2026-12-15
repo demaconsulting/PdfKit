@@ -30,7 +30,7 @@ namespace DemaConsulting.PdfKit;
 ///         Reading never throws for malformed data. An entry of <c>/Annots</c> that is not a dictionary, has no valid
 ///         <c>/Rect</c> (four finite numbers), or cannot be loaded is skipped and reported as a
 ///         <see cref="PdfIssueKind.AnnotationDefect"/> issue (see <see cref="PdfPage.ReadAnnotations"/>); other entries that are missing, of the wrong type, or cannot be loaded
-///         read as <see langword="null"/> (or <see cref="PdfAnnotationFlag.None"/>, or an empty list). An instance is
+///         read as <see langword="null"/> (or <see cref="PdfAnnotationFlags.None"/>, or an empty list). An instance is
 ///         an immutable snapshot of the annotation when it was read and is thread-safe; <see cref="Dictionary"/> is the
 ///         document's own mutable dictionary. Instances are created only by the library.
 ///     </para>
@@ -149,8 +149,8 @@ public partial class PdfAnnotation
         // Common entries
         Contents = source.ReadText(PdfName.Contents);
         Name = source.ReadText(UniqueNameKey);
-        ModifiedText = source.ReadText(ModifiedKey);
-        Modified = PdfDate.TryParse(ModifiedText, out var modified) ? modified : null;
+        RawModificationDate = source.ReadText(ModifiedKey);
+        ModificationDate = PdfDate.TryParse(RawModificationDate, out var modified) ? modified : null;
         Flags = ReadFlags(source.Resolve(FlagsKey));
 
         // Markup entries; the relationships are references to other annotations
@@ -159,8 +159,8 @@ public partial class PdfAnnotation
         PopupId = (source.Dictionary.Get(PopupKey) as PdfReference)?.Id;
         InReplyToId = (source.Dictionary.Get(InReplyToKey) as PdfReference)?.Id;
         ReplyType = source.Resolve(ReplyTypeKey) as PdfName;
-        CreationDateText = source.ReadText(CreationDateKey);
-        CreationDate = PdfDate.TryParse(CreationDateText, out var created) ? created : null;
+        RawCreationDate = source.ReadText(CreationDateKey);
+        CreationDate = PdfDate.TryParse(RawCreationDate, out var created) ? created : null;
 
         // Optional content: the entry as stored, and the document that evaluates it
         OptionalContent = source.Dictionary.Get(OptionalContentKey);
@@ -214,18 +214,18 @@ public partial class PdfAnnotation
     ///     Gets the modification date as written (<c>/M</c>), which may be a date string or free text; or
     ///     <see langword="null"/>.
     /// </summary>
-    public string? ModifiedText { get; }
+    public string? RawModificationDate { get; }
 
     /// <summary>
-    ///     Gets the modification date parsed from <see cref="ModifiedText"/>, or <see langword="null"/> when it is
+    ///     Gets the modification date parsed from <see cref="RawModificationDate"/>, or <see langword="null"/> when it is
     ///     missing or not a PDF date.
     /// </summary>
-    public DateTimeOffset? Modified { get; }
+    public DateTimeOffset? ModificationDate { get; }
 
     /// <summary>
     ///     Gets the annotation flags (<c>/F</c>).
     /// </summary>
-    public PdfAnnotationFlag Flags { get; }
+    public PdfAnnotationFlags Flags { get; }
 
     /// <summary>
     ///     Gets a value indicating whether the subtype is a markup annotation type (ISO 32000-2 §12.5.6.2), such as a
@@ -274,10 +274,10 @@ public partial class PdfAnnotation
     ///     Gets the creation date of a markup annotation as written (<c>/CreationDate</c>), which may be a date string
     ///     or free text; or <see langword="null"/>.
     /// </summary>
-    public string? CreationDateText { get; }
+    public string? RawCreationDate { get; }
 
     /// <summary>
-    ///     Gets the creation date of a markup annotation parsed from <see cref="CreationDateText"/>, or
+    ///     Gets the creation date of a markup annotation parsed from <see cref="RawCreationDate"/>, or
     ///     <see langword="null"/> when it is missing or not a PDF date.
     /// </summary>
     public DateTimeOffset? CreationDate { get; }
@@ -507,11 +507,11 @@ public partial class PdfAnnotation
     ///     Reads the flags, keeping undefined bits; an unsigned 32-bit value is accepted.
     /// </summary>
     /// <param name="value">The resolved <c>/F</c> value.</param>
-    /// <returns>The flags; <see cref="PdfAnnotationFlag.None"/> when missing, not an integer, or out of range.</returns>
-    private static PdfAnnotationFlag ReadFlags(PdfObject? value) =>
+    /// <returns>The flags; <see cref="PdfAnnotationFlags.None"/> when missing, not an integer, or out of range.</returns>
+    private static PdfAnnotationFlags ReadFlags(PdfObject? value) =>
         value is PdfInteger { Value: >= int.MinValue and <= uint.MaxValue } flags
-            ? (PdfAnnotationFlag)unchecked((int)flags.Value)
-            : PdfAnnotationFlag.None;
+            ? (PdfAnnotationFlags)unchecked((int)flags.Value)
+            : PdfAnnotationFlags.None;
 
     /// <summary>
     ///     Reads eight numbers of an array.

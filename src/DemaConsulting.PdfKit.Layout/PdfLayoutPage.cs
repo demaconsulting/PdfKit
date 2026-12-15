@@ -142,12 +142,12 @@ public sealed partial class PdfLayoutPage
     /// <summary>
     ///     Gets the width of the page as displayed, in points.
     /// </summary>
-    public double Width { get; internal init; }
+    public double DisplayWidth { get; internal init; }
 
     /// <summary>
     ///     Gets the height of the page as displayed, in points.
     /// </summary>
-    public double Height { get; internal init; }
+    public double DisplayHeight { get; internal init; }
 
     /// <summary>
     ///     Gets the body of the page: its text blocks and figures in reading order, without the decorations
@@ -314,10 +314,10 @@ public sealed partial class PdfLayoutPage
     public int HiddenGlyphCount { get; internal init; }
 
     /// <summary>
-    ///     Gets how many of the page's hidden letters have each single <see cref="PdfHiddenReason"/>; a letter with
+    ///     Gets how many of the page's hidden letters have each single <see cref="PdfHiddenReasons"/>; a letter with
     ///     several reasons counts once for each, and reasons nobody has are absent. Never null.
     /// </summary>
-    public IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts { get; internal init; } = new Dictionary<PdfHiddenReason, int>();
+    public IReadOnlyDictionary<PdfHiddenReasons, int> HiddenGlyphReasonCounts { get; internal init; } = new Dictionary<PdfHiddenReasons, int>();
 
     /// <summary>
     ///     Gets a value indicating whether the reading order is approximate because the page has more items than the
@@ -337,7 +337,7 @@ public sealed partial class PdfLayoutPage
     ///     <list type="bullet">
     ///         <item><description>
     ///             <see cref="PdfLayoutContentKind.OcrLayer"/>: at least half of the letters seen are hidden by the invisible
-    ///             rendering mode (<see cref="PdfHiddenReason.InvisibleRenderMode"/>), and at least one is. This is the
+    ///             rendering mode (<see cref="PdfHiddenReasons.InvisibleRenderMode"/>), and at least one is. This is the
     ///             rule behind the "likely an OCR text layer" wording of the hidden text issue (kind
     ///             <see cref="PdfIssueKind.HiddenText"/>), which is still reported as before. The letters seen are
     ///             those of the body, the decorations, and the figures, and the hidden letters left out of the layout by

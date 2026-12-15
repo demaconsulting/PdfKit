@@ -131,12 +131,12 @@ internal sealed class RulingCollector : PdfContentDevice
     /// <inheritdoc/>
     public override void PaintPath(in PdfPathEvent e)
     {
-        if (e.IsOptionalContentHidden || e.State.IsClipEmpty || (!e.Fill && !e.Stroke))
+        if (e.IsOptionalContentHidden || e.State.IsClipEmpty || (!e.IsFilled && !e.IsStroked))
         {
             return;
         }
 
-        var thickness = e.Stroke ? StrokeThickness(e.State) : 0.0;
+        var thickness = e.IsStroked ? StrokeThickness(e.State) : 0.0;
         var current = (X: 0.0, Y: 0.0);
         var start = current;
         foreach (var segment in e.Path.Segments)
@@ -153,11 +153,11 @@ internal sealed class RulingCollector : PdfContentDevice
                     break;
                 case PdfPathSegmentKind.LineTo:
                     var target = Display(segment.Point1);
-                    AddStroke(e.Stroke, current, target, thickness);
+                    AddStroke(e.IsStroked, current, target, thickness);
                     current = target;
                     break;
                 case PdfPathSegmentKind.ClosePath:
-                    AddStroke(e.Stroke, current, start, thickness);
+                    AddStroke(e.IsStroked, current, start, thickness);
                     current = start;
                     break;
                 case PdfPathSegmentKind.CurveTo:
@@ -238,7 +238,7 @@ internal sealed class RulingCollector : PdfContentDevice
         }
 
         var (width, height) = (right - left, bottom - top);
-        if (e.Stroke)
+        if (e.IsStroked)
         {
             AddStroke(true, (left, top), (right, top), thickness);
             AddStroke(true, (left, bottom), (right, bottom), thickness);

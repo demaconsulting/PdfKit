@@ -184,7 +184,7 @@ public partial class PdfKitCoreTests
             {
                 foreach (var code in font!.ReadCodes(shown.Bytes.Span))
                 {
-                    text.Append(font.GetUnicode(code.Code) ?? Rune.ReplacementChar.ToString());
+                    text.Append(font.GetUnicode(code.CharacterCode) ?? Rune.ReplacementChar.ToString());
                 }
             }
         }
@@ -372,7 +372,7 @@ public partial class PdfKitCoreTests
         public override void ShowGlyph(in PdfGlyphEvent e) => Text.Append(e.Unicode);
 
         /// <inheritdoc />
-        public override void Operation(in PdfOperationEvent e) =>
+        public override void BeforeOperation(in PdfOperationEvent e) =>
             Operators.Add($"{e.Operation.Operator}@{string.Join('.', e.Location.GetPath())}");
     }
 
@@ -1066,7 +1066,7 @@ public partial class PdfKitCoreTests
 
         // Act: list the image, convert a full and an empty tint, and load the function array
         var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
-        var space = Assert.IsType<PdfSeparationColorSpace>(image.ColorSpaceInfo);
+        var space = Assert.IsType<PdfSeparationColorSpace>(image.ColorSpace);
         var full = new double[4];
         var none = new double[4];
         var fullConverted = space.TryToAlternate([1.0], full);

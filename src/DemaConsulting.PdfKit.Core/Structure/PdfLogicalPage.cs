@@ -94,7 +94,7 @@ public sealed class PdfLogicalPage
     ///     Gets the number of hidden glyphs per single reason (see <see cref="PdfPageText.HiddenGlyphReasonCounts"/>);
     ///     empty when no glyph is hidden. Never null.
     /// </summary>
-    public IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts { get; }
+    public IReadOnlyDictionary<PdfHiddenReasons, int> HiddenGlyphReasonCounts { get; }
 
     /// <summary>
     ///     Gets the page's artifacts; empty unless <see cref="PdfLogicalReadingOptions.IncludeArtifacts"/>.

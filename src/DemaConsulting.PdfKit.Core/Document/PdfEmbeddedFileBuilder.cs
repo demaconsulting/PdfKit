@@ -345,12 +345,12 @@ public sealed class PdfEmbeddedFileBuilder
     private static PdfStream CreateStream(ReadOnlySpan<byte> data, PdfEmbeddedFileOptions options)
     {
         var parameters = new PdfDictionary { [PdfName.Size] = new PdfInteger(data.Length) };
-        if (options.Created is { } created)
+        if (options.CreationDate is { } created)
         {
             parameters[PdfName.CreationDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(created)));
         }
 
-        if (options.Modified is { } modified)
+        if (options.ModificationDate is { } modified)
         {
             parameters[PdfName.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
         }

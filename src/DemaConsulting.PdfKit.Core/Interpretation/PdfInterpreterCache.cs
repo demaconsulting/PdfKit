@@ -53,7 +53,7 @@ namespace DemaConsulting.PdfKit;
 ///     {
 ///         public override void PaintPath(in PdfPathEvent e)
 ///         {
-///             if (e.State.SoftMaskInfo is { Group: { } group } mask)
+///             if (e.State.SoftMask is { Group: { } group } mask)
 ///             {
 ///                 // The mask group is a fresh run; its fonts come from the cache when the page already loaded them
 ///                 var maskDevice = new MaskGroupDevice();

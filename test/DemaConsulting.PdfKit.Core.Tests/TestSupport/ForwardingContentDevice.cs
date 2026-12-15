@@ -26,7 +26,7 @@ internal sealed class ForwardingContentDevice(CancellationTokenSource? source = 
     public int OperationCount { get; private set; }
 
     /// <inheritdoc />
-    public override void Operation(in PdfOperationEvent e)
+    public override void BeforeOperation(in PdfOperationEvent e)
     {
         OperationCount++;
         if (OperationCount == cancelAfterOperations)

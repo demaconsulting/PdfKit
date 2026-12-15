@@ -2155,7 +2155,7 @@ public partial class PdfKitCoreTests
         var page = document.AddPage(PdfPageSize.A5);
         var form = document.CreateFormXObject(
             new PdfRectangle(0, 0, 100, 100),
-            group: new PdfTransparencyGroup { ColorSpace = PdfColorSpace.DeviceRgb, Isolated = true });
+            group: new PdfTransparencyGroup { ColorSpace = PdfDeviceColorSpace.DeviceRgb, IsIsolated = true });
         form.BeginContent().SetFillColor(PdfColor.FromRgb(0, 1, 0)).Circle(50, 50, 50).Fill().Finish();
 
         // Act: draw with a translucent multiply state, then the group form, and save

@@ -7,7 +7,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 
 /// <summary>
 ///     Unit tests for the PdfForm unit: <see cref="PdfForm"/>, <see cref="PdfFormField"/>, <see cref="PdfFormWidget"/>,
-///     <see cref="PdfFormChoiceOption"/>, <see cref="PdfFormFieldType"/>, <see cref="PdfFormFieldFlag"/>, and the form
+///     <see cref="PdfFormChoiceOption"/>, <see cref="PdfFormFieldType"/>, <see cref="PdfFormFieldFlags"/>, and the form
 ///     member of <see cref="PdfDocument"/>.
 /// </summary>
 /// <remarks>
@@ -226,7 +226,7 @@ public class PdfFormTests
     public void PdfForm_Flags_Decoded_AllDefinedBits()
     {
         // Arrange: a field with every defined flag, one with a negative value, one with an out-of-range value
-        var all = Enum.GetValues<PdfFormFieldFlag>().Aggregate(PdfFormFieldFlag.None, (combined, flag) => combined | flag);
+        var all = Enum.GetValues<PdfFormFieldFlags>().Aggregate(PdfFormFieldFlags.None, (combined, flag) => combined | flag);
         using var document = FormTestFile.OpenRoots(
         [
             $"<< /T (all) /FT /Tx /Ff {((uint)all).ToString(CultureInfo.InvariantCulture)} >>",
@@ -240,14 +240,14 @@ public class PdfFormTests
         var fields = document.Form!.Fields;
 
         // Assert: the defined bits are at the positions of the standard
-        Assert.Equal(1u << 12, (uint)PdfFormFieldFlag.Multiline);
-        Assert.Equal(1u << 15, (uint)PdfFormFieldFlag.Radio);
-        Assert.Equal(1u << 26, (uint)PdfFormFieldFlag.CommitOnSelChange);
+        Assert.Equal(1u << 12, (uint)PdfFormFieldFlags.Multiline);
+        Assert.Equal(1u << 15, (uint)PdfFormFieldFlags.Radio);
+        Assert.Equal(1u << 26, (uint)PdfFormFieldFlags.CommitOnSelChange);
         Assert.Equal(all, fields[0].Flags);
-        Assert.Equal((PdfFormFieldFlag)uint.MaxValue, fields[1].Flags);
-        Assert.Equal((PdfFormFieldFlag)0x80000000u, fields[2].Flags);
-        Assert.Equal(PdfFormFieldFlag.None, fields[3].Flags);
-        Assert.Equal(PdfFormFieldFlag.ReadOnly | PdfFormFieldFlag.Required | PdfFormFieldFlag.Multiline | PdfFormFieldFlag.Password, fields[4].Flags);
+        Assert.Equal((PdfFormFieldFlags)uint.MaxValue, fields[1].Flags);
+        Assert.Equal((PdfFormFieldFlags)0x80000000u, fields[2].Flags);
+        Assert.Equal(PdfFormFieldFlags.None, fields[3].Flags);
+        Assert.Equal(PdfFormFieldFlags.ReadOnly | PdfFormFieldFlags.Required | PdfFormFieldFlags.Multiline | PdfFormFieldFlags.Password, fields[4].Flags);
     }
 
     /// <summary>
@@ -267,9 +267,9 @@ public class PdfFormTests
         var fields = document.Form!.Fields;
 
         // Assert: one bit, two names
-        Assert.Equal(PdfFormFieldFlag.RichText, PdfFormFieldFlag.RadiosInUnison);
-        Assert.True(fields[0].Flags.HasFlag(PdfFormFieldFlag.RichText));
-        Assert.True(fields[1].Flags.HasFlag(PdfFormFieldFlag.RadiosInUnison));
+        Assert.Equal(PdfFormFieldFlags.RichText, PdfFormFieldFlags.RadiosInUnison);
+        Assert.True(fields[0].Flags.HasFlag(PdfFormFieldFlags.RichText));
+        Assert.True(fields[1].Flags.HasFlag(PdfFormFieldFlags.RadiosInUnison));
         Assert.Equal(PdfFormFieldType.RadioButton, fields[1].FieldType);
     }
 
@@ -298,7 +298,7 @@ public class PdfFormTests
 
         // Assert: everything comes from the parent
         Assert.Equal(PdfFormFieldType.Text, kid.FieldType);
-        Assert.Equal(PdfFormFieldFlag.Multiline, kid.Flags);
+        Assert.Equal(PdfFormFieldFlags.Multiline, kid.Flags);
         Assert.Equal("inherited", kid.Value);
         Assert.Equal("default", kid.DefaultValue);
         Assert.Equal("/Helv 10 Tf 0 g", kid.DefaultAppearance);
@@ -331,7 +331,7 @@ public class PdfFormTests
 
         // Assert: its own entries win; the default appearance it does not have is the parent's
         Assert.Equal(PdfFormFieldType.ListBox, kid.FieldType);
-        Assert.Equal(PdfFormFieldFlag.None, kid.Flags);
+        Assert.Equal(PdfFormFieldFlags.None, kid.Flags);
         Assert.Equal(["own"], kid.SelectedValues);
         Assert.Equal(2, kid.Quadding);
         Assert.Equal("parent da", kid.DefaultAppearance);
@@ -451,7 +451,7 @@ public class PdfFormTests
 
         // Assert: export values in order, their display texts, and the options
         Assert.Equal(PdfFormFieldType.ListBox, field.FieldType);
-        Assert.True(field.Flags.HasFlag(PdfFormFieldFlag.MultiSelect));
+        Assert.True(field.Flags.HasFlag(PdfFormFieldFlags.MultiSelect));
         Assert.Equal(["r", "Blue", "Purple"], field.SelectedValues);
         Assert.Equal(["Red", "Blue", "Purple"], field.SelectedDisplayValues);
         Assert.Equal(
@@ -675,7 +675,7 @@ public class PdfFormTests
         Assert.Equal(1, widget.PageIndex);
         Assert.Equal(new PdfRectangle(100, 700, 200, 720), widget.Rectangle);
         Assert.Equal(new PdfDisplayRectangle(100, 72, 100, 20), widget.DisplayRectangle);
-        Assert.Equal(PdfAnnotationFlag.Print, widget.Flags);
+        Assert.Equal(PdfAnnotationFlags.Print, widget.Flags);
         Assert.Equal(("Go", "Over", "Down"), (widget.NormalCaption, widget.RolloverCaption, widget.AlternateCaption));
         Assert.Same(field, widget.Field);
         Assert.Equal(PdfFormFieldType.PushButton, field.FieldType);
@@ -1131,7 +1131,7 @@ public class PdfFormTests
         Assert.Null(field.Value);
         Assert.False(field.HasValue);
         Assert.Null(field.MaxLength);
-        Assert.Equal(PdfFormFieldFlag.None, field.Flags);
+        Assert.Equal(PdfFormFieldFlags.None, field.Flags);
         Assert.Empty(field.Options);
 
         // Assert: one defect each for the three bad roots, the value, and the kids

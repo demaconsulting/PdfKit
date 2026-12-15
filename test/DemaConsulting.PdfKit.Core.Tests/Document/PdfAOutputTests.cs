@@ -187,8 +187,8 @@ public class PdfAOutputTests
         Assert.Equal("DemaConsulting.PdfKit", document.Info.Producer);
         Assert.Equal("DemaConsulting.PdfKit", xmp.Producer);
         Assert.NotNull(document.Info.CreationDate);
-        Assert.Equal(document.Info.CreationDate, xmp.CreateDate);
-        Assert.Equal(document.Info.ModificationDate, xmp.ModifyDate);
+        Assert.Equal(document.Info.CreationDate, xmp.CreationDate);
+        Assert.Equal(document.Info.ModificationDate, xmp.ModificationDate);
 
         // Assert: the output intent and its profile
         Assert.Equal(("GTS_PDFA1", "sRGB IEC61966-2.1"), (((PdfName)intent["S"]).Value, ((PdfString)intent["OutputConditionIdentifier"]).ToText()));
@@ -274,7 +274,7 @@ public class PdfAOutputTests
 
         // Assert: synchronized values, kept properties, and the single existing output intent
         Assert.Equal(("New title", "About things", "a, b", "Writer"), (xmp.Title, xmp.Description, xmp.Keywords, xmp.CreatorTool));
-        Assert.Equal(created, xmp.CreateDate);
+        Assert.Equal(created, xmp.CreationDate);
         Assert.Contains("2026-02-03T04:05:06-05:00", text);
         Assert.Contains("xmp:Rating=\"4\"", text);
         Assert.Contains("dc:format=\"application/pdf\"", text);
@@ -329,7 +329,7 @@ public class PdfAOutputTests
         Assert.DoesNotContain("Author", text);
         Assert.DoesNotContain("Subject", text);
         Assert.Equal("Producer", xmp.Producer);
-        Assert.NotNull(xmp.CreateDate);
+        Assert.NotNull(xmp.CreationDate);
     }
 
     /// <summary>
@@ -391,9 +391,9 @@ public class PdfAOutputTests
         // Assert
         Assert.Equal(2, associated.Count);
         Assert.Equal(("Unspecified", "application/octet-stream"), (files["notes.txt"].Relationship, files["notes.txt"].MediaType));
-        Assert.NotNull(files["notes.txt"].Modified);
+        Assert.NotNull(files["notes.txt"].ModificationDate);
         Assert.Equal(("Source", "text/markdown"), (files["source.md"].Relationship, files["source.md"].MediaType));
-        Assert.All(files.Values, file => Assert.True(file.Source.HasFlag(PdfEmbeddedFileSource.Associated)));
+        Assert.All(files.Values, file => Assert.True(file.Source.HasFlag(PdfEmbeddedFileSources.Associated)));
         Assert.Empty(PdfAChecker.Check(document));
     }
 

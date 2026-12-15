@@ -127,7 +127,7 @@ public class StructureSubsystemTests
 
         // Assert: the hidden glyphs of page 1 with their reason, and none on page 2
         Assert.Equal(2, structure.Pages[0].HiddenGlyphCount);
-        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
         Assert.Equal(0, structure.Pages[1].HiddenGlyphCount);
     }
 
@@ -259,7 +259,7 @@ public class StructureSubsystemTests
         var elements = tree.Children[0].Elements.ToList();
 
         // Assert: the tree, each element's content, the artifact, and the untagged page number
-        Assert.True(tree.MarkInfo.Marked);
+        Assert.True(tree.MarkInfo.IsMarked);
         Assert.Equal(["H1", "P", "Figure"], elements.Select(element => element.Type.Value));
         Assert.Equal("Intro", content.GetText(elements[0]));
         Assert.Equal("Body", content.GetText(elements[1]));

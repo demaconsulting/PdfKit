@@ -100,7 +100,7 @@ forms start with the transparency of the invoking content reset (added after 0.1
 
 - *Type*: Public abstract class with virtual methods that do nothing by default.
 - *Role*: Consumer interface implemented by applications: `BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`,
-  `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `Operation`,
+  `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `BeforeOperation`, `AfterOperation`,
   `SaveState`, and `RestoreState`, each taking its event by `in` reference, and `ReportIssue` taking a
   `PdfContentIssue` whose `Location` is set.
 - *Constraints*: Called on the running thread in content order; an exception from a device method ends the run.
@@ -139,7 +139,7 @@ cannot be decoded or parsed runs as empty content with an `UnreadableContent` is
 **Execution.** One `ExecutionFrame` per running content stream holds what is not graphics state: its scope,
 operations, resources, resolver, path builder, text positioner, text object flag, pending clip, glyph boxes for text
 clips, marked-content stack and its base, compatibility depth, and the counters of saves and sequences beyond the
-limits. For each operation the interpreter counts it against `MaxOperations`, reports it to `Operation`, looks it up in
+limits. For each operation the interpreter counts it against `MaxOperations`, reports it to `BeforeOperation`, looks it up in
 `OperatorTable`, applies the operand rules (extra leading operands ignored, missing or mistyped ones skip the
 operation), and dispatches by operator family to the partial file of that family. Unknown operators are passed through
 and reported outside `BX`/`EX`.
@@ -156,10 +156,10 @@ tells what it did. `Depth` is the size of the stored stack after the event (shar
 includes the invoking content's saved states); `State` is the state in effect after the event (for a restore that popped
 a state, the restored one; for a frame-end restore, the saved state popped, which the interpreter also makes the current
 state, so after the unwinding of a run's root content the state of its `EndContent` is the state before the first
-unbalanced `q`; otherwise the unchanged state). The mirroring rule for a device: push when a save is `Stored`, pop when
-a restore is `Applied`, ignore the rest.
+unbalanced `q`; otherwise the unchanged state). The mirroring rule for a device: push when a save is `IsStored`, pop when
+a restore is `IsApplied`, ignore the rest.
 
-| Case | Event | `Stored` | `Applied` | `Depth` |
+| Case | Event | `IsStored` | `IsApplied` | `Depth` |
 | --- | --- | --- | --- | --- |
 | `q` within `MaxStateDepth` | `SaveState` | true | false | grows by 1 |
 | `q` beyond `MaxStateDepth` (counted in `Frame.ExcessSaves`) | `SaveState` | false | false | unchanged |
@@ -237,10 +237,10 @@ on the state, the glyphs a text clip collects, and the text advance are always d
 Approximations: marked content nested deeper than `MaxStateDepth` is not tracked, so its optional content is not
 evaluated; the optional content of annotation appearance streams is not run by the interpreter.
 
-**Soft masks and transparency groups.** A soft mask set by `gs` is a `PdfSoftMask` (`PdfGraphicsState.SoftMaskInfo`)
+**Soft masks and transparency groups.** A soft mask set by `gs` is a `PdfSoftMask` (`PdfGraphicsState.SoftMask`)
 with the CTM of the `gs` operator, because the mask is evaluated in the coordinate system current when it was set and
-later `cm` operators change `PdfGraphicsState.Transform`; the raw `SoftMask` dictionary stays as it was in
-`0.1.0-beta.1`. A form whose `/Group` has the subtype `/Transparency` starts with fill and stroke alpha 1, blend mode
+later `cm` operators change `PdfGraphicsState.Transform`; the raw dictionary is `PdfGraphicsState.RawSoftMask`.
+A form whose `/Group` has the subtype `/Transparency` starts with fill and stroke alpha 1, blend mode
 `/Normal`, and no soft mask (ISO 32000-2 §11.6.6), because a renderer composites the group as a whole with the
 invoking values; the scope event of every nested content run carries the invoking state, and the scope the group's
 flags and color space. `PdfInterpreterOptions.ResetGroupTransparency` turns the reset off.

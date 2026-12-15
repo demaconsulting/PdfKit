@@ -20,7 +20,7 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/> and
 ///         <see cref="FitMatrix"/> as the initial transformation: the interpreter applies the form's
 ///         <c>/Matrix</c> itself, so the glyphs land in <see cref="Rectangle"/> on the page. The annotation flags
-///         <see cref="PdfAnnotationFlag.NoRotate"/> and <see cref="PdfAnnotationFlag.NoZoom"/> are not applied: they
+///         <see cref="PdfAnnotationFlags.NoRotate"/> and <see cref="PdfAnnotationFlags.NoZoom"/> are not applied: they
 ///         describe where a viewer anchors the annotation, which a static page space does not have.
 ///     </para>
 ///     <para>

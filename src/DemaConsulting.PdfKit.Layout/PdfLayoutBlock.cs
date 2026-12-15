@@ -47,7 +47,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
 
         // Hidden letters: all letters are counted, the explicit spaces do not decide whether the block is visible
         HiddenLetterCount = Glyphs.Count(glyph => glyph.IsHidden);
-        HiddenReasons = Glyphs.Aggregate(PdfHiddenReason.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
+        HiddenReasons = Glyphs.Aggregate(PdfHiddenReasons.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
         var measured = Glyphs.Where(glyph => !glyph.IsWhitespace).ToList();
         IsEntirelyHidden = HiddenLetterCount > 0 && (measured.Count == 0 || measured.All(glyph => glyph.IsHidden));
 
@@ -81,9 +81,9 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
 
     /// <summary>
     ///     Gets the union of the reasons the block's letters are hidden (see <see cref="PdfLetter.HiddenReasons"/>);
-    ///     <see cref="PdfHiddenReason.None"/> when every letter is visible.
+    ///     <see cref="PdfHiddenReasons.None"/> when every letter is visible.
     /// </summary>
-    public PdfHiddenReason HiddenReasons { get; }
+    public PdfHiddenReasons HiddenReasons { get; }
 
     /// <summary>
     ///     Gets a value indicating whether the block has at least one letter that a reader cannot see.

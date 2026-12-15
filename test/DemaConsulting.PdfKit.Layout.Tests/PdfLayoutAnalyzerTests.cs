@@ -295,7 +295,7 @@ public class PdfLayoutAnalyzerTests
         var page = layout.Pages[0];
 
         // Assert: the display size, the body sizes, the items by kind, and the texts
-        Assert.Equal((792.0, 612.0), (page.Width, page.Height));
+        Assert.Equal((792.0, 612.0), (page.DisplayWidth, page.DisplayHeight));
         Assert.Equal((Size, Size), (page.BodyFontSize, layout.BodyFontSize));
         Assert.Equal(page.Items.OfType<PdfLayoutBlock>(), page.Blocks);
         Assert.Equal(page.Items.OfType<PdfLayoutFigure>(), page.Figures);
@@ -410,12 +410,12 @@ public class PdfLayoutAnalyzerTests
 
         // Assert: the glyphs are counted on the page and the document with their reason, and the blocks say which is hidden
         Assert.Equal((19, 19), (page.HiddenGlyphCount, layout.HiddenGlyphCount));
-        Assert.Equal(19, page.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Equal(19, page.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
         Assert.Single(page.HiddenGlyphReasonCounts);
         Assert.Equal([false, true], page.Blocks.Select(block => block.IsHidden));
         Assert.Equal([false, true], page.Blocks.Select(block => block.IsEntirelyHidden));
         Assert.Equal([0, 19], page.Blocks.Select(block => block.HiddenLetterCount));
-        Assert.Equal([PdfHiddenReason.None, PdfHiddenReason.InvisibleRenderMode], page.Blocks.Select(block => block.HiddenReasons));
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.InvisibleRenderMode], page.Blocks.Select(block => block.HiddenReasons));
         Assert.Equal([false, true], page.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.IsHidden).Distinct());
     }
 
@@ -439,7 +439,7 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal([false, true], markedPage.Blocks.Select(block => block.IsEntirelyHidden));
         Assert.Equal(["Visible", "words", "Secret", "instructions"], markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.Text));
         Assert.Equal([false, false, true, true], markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.IsHidden));
-        Assert.All(markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Where(word => word.IsHidden), word => Assert.Equal(PdfHiddenReason.InvisibleRenderMode, word.HiddenReasons));
+        Assert.All(markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Where(word => word.IsHidden), word => Assert.Equal(PdfHiddenReasons.InvisibleRenderMode, word.HiddenReasons));
 
         // Assert: the issue names the page and the number of invisible characters and the likely cause, with the count
         var issue = Assert.Single(markedPage.Issues, entry => entry.Kind == PdfIssueKind.HiddenText);
@@ -520,7 +520,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: Mark flags the second paragraph's block and reports the issue
         Assert.Equal(PdfLayoutSource.Structure, marked.Source);
         Assert.Equal([false, true], marked.Blocks.Select(block => block.IsEntirelyHidden));
-        Assert.Equal(19, marked.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Equal(19, marked.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
         Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", Assert.Single(marked.Issues, issue => issue.Kind == PdfIssueKind.HiddenText).Message);
 
         // Assert: Exclude removes the text, with and without caller-supplied content options
@@ -552,7 +552,7 @@ public class PdfLayoutAnalyzerTests
 
         // Assert: the layer is read by default but counted as hidden with its reason
         Assert.Equal(("Layer text\n\nNormal text", 10), (included.GetText(), included.HiddenGlyphCount));
-        Assert.Equal(10, included.HiddenGlyphReasonCounts[PdfHiddenReason.OptionalContentHidden]);
+        Assert.Equal(10, included.HiddenGlyphReasonCounts[PdfHiddenReasons.OptionalContentHidden]);
 
         // Assert: excluded, only the normal text remains; with the layer on, nothing is hidden
         Assert.Equal(("Normal text", 10), (excluded.GetText(), excluded.HiddenGlyphCount));

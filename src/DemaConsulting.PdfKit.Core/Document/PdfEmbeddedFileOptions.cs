@@ -7,8 +7,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         Every property is optional. The values are what <see cref="PdfEmbeddedFile"/> reads back:
 ///         <see cref="MediaType"/> as <see cref="PdfEmbeddedFile.MediaType"/>, <see cref="Description"/> as
-///         <see cref="PdfEmbeddedFile.Description"/>, <see cref="Created"/> and <see cref="Modified"/> as
-///         <see cref="PdfEmbeddedFile.Created"/> and <see cref="PdfEmbeddedFile.Modified"/>, and
+///         <see cref="PdfEmbeddedFile.Description"/>, <see cref="CreationDate"/> and <see cref="ModificationDate"/> as
+///         <see cref="PdfEmbeddedFile.CreationDate"/> and <see cref="PdfEmbeddedFile.ModificationDate"/>, and
 ///         <see cref="Relationship"/> as <see cref="PdfEmbeddedFile.Relationship"/>.
 ///     </para>
 ///     <para>
@@ -16,7 +16,7 @@ namespace DemaConsulting.PdfKit;
 ///         file specification gets <c>/AFRelationship</c> and is also listed in the <c>/AF</c> array of the catalog, or of
 ///         <see cref="AssociatedPage"/> when one is given. PDF/A-3 requires each embedded file to be associated, and an
 ///         embedded file stream to have a <c>/Subtype</c> and a modification date, so give <see cref="MediaType"/> and
-///         <see cref="Modified"/> for such files. An immutable record, thread-safe to read; use <see langword="with"/> to change a copy.
+///         <see cref="ModificationDate"/> for such files. An immutable record, thread-safe to read; use <see langword="with"/> to change a copy.
 ///     </para>
 /// </remarks>
 public sealed record PdfEmbeddedFileOptions
@@ -41,13 +41,13 @@ public sealed record PdfEmbeddedFileOptions
     ///     Gets the creation date of the file (<c>/Params /CreationDate</c>); <see langword="null"/> for none. Fractions of
     ///     a second are dropped.
     /// </summary>
-    public DateTimeOffset? Created { get; init; }
+    public DateTimeOffset? CreationDate { get; init; }
 
     /// <summary>
     ///     Gets the modification date of the file (<c>/Params /ModDate</c>); <see langword="null"/> for none. Fractions of
     ///     a second are dropped.
     /// </summary>
-    public DateTimeOffset? Modified { get; init; }
+    public DateTimeOffset? ModificationDate { get; init; }
 
     /// <summary>
     ///     Gets the relationship of the file to the document or page, which makes it an associated file;

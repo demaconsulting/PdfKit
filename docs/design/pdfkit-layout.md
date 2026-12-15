@@ -72,7 +72,7 @@ The system exposes the following public API to external consumers (namespace `De
   `PdfGeometricRegionOptions`, `PdfWordOptions`, `PdfLineOptions`, `PdfBlockOptions`, `PdfFigureOptions`,
   `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions` (`LineBreaks`, `Dehyphenate`,
   `ExpandLigatures`, `UnicodeNormalization`); `PdfLineOptions` also takes `DetectBaselineShift`, `ScriptMaxSizeRatio`,
-  and `ScriptMinShiftRatio`; the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReason`, and
+  and `ScriptMinShiftRatio`; the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReasons`, and
   `PdfOptionalContentContext`, and the annotation types `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
   belong to PdfKitCore
 - **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,

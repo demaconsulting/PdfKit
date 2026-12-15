@@ -50,7 +50,7 @@ public class PdfEmbeddedFilesTests
         // Assert: tree order, names, keys, sources, and stream identifiers
         Assert.Equal(["a.txt", "b.txt", "c.txt"], files.Select(file => file.Name).ToArray());
         Assert.Equal(["a.txt", "b.txt", "c.txt"], files.Select(file => file.TreeName).ToArray());
-        Assert.All(files, file => Assert.Equal(PdfEmbeddedFileSource.NameTree, file.Source));
+        Assert.All(files, file => Assert.Equal(PdfEmbeddedFileSources.NameTree, file.Source));
         Assert.Equal(new PdfObjectId(21, 0), files[1].ObjectId);
         Assert.Equal(3, files.Count);
         Assert.Same(files[2], files.Find("c.txt"));
@@ -112,7 +112,7 @@ public class PdfEmbeddedFilesTests
 
         // Assert: one file from the annotation, tied to page index 1 and the annotation's dictionary
         var file = Assert.Single(files);
-        Assert.Equal(PdfEmbeddedFileSource.Annotation, file.Source);
+        Assert.Equal(PdfEmbeddedFileSources.Annotation, file.Source);
         Assert.Equal(1, file.PageIndex);
         Assert.Null(file.TreeName);
         Assert.Same(annotations[1].Dictionary, file.Annotation!.Dictionary);
@@ -144,10 +144,10 @@ public class PdfEmbeddedFilesTests
 
         // Assert: two files; the first has both places and no page, the second is the page's
         Assert.Equal(2, files.Count);
-        Assert.Equal(PdfEmbeddedFileSource.NameTree | PdfEmbeddedFileSource.Associated, files[0].Source);
+        Assert.Equal(PdfEmbeddedFileSources.NameTree | PdfEmbeddedFileSources.Associated, files[0].Source);
         Assert.Null(files[0].PageIndex);
         Assert.Equal("Data", files[0].Relationship);
-        Assert.Equal(PdfEmbeddedFileSource.Associated, files[1].Source);
+        Assert.Equal(PdfEmbeddedFileSources.Associated, files[1].Source);
         Assert.Equal(0, files[1].PageIndex);
         Assert.Equal("Supplement", files[1].Relationship);
         Assert.Equal("page.csv", files[1].Name);
@@ -184,8 +184,8 @@ public class PdfEmbeddedFilesTests
         Assert.Equal("Source", file.Relationship);
         Assert.Equal(11, file.Size);
         Assert.Equal(11, file.EncodedSize);
-        Assert.Equal(new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero), file.Created);
-        Assert.Equal(new DateTimeOffset(2025, 6, 7, 8, 9, 10, TimeSpan.FromHours(2)), file.Modified);
+        Assert.Equal(new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero), file.CreationDate);
+        Assert.Equal(new DateTimeOffset(2025, 6, 7, 8, 9, 10, TimeSpan.FromHours(2)), file.ModificationDate);
         Assert.Equal("5eb63bbbe01eeed093cb22bb8f5acdc3", file.CheckSum);
         Assert.Equal("a.pdf (11 bytes)", file.ToString());
         Assert.Equal(
@@ -461,7 +461,7 @@ public class PdfEmbeddedFilesTests
         var file = Assert.Single(files);
 
         // Assert: the properties are absent and each damage is reported once
-        Assert.Equal((null, null, null, null), (file.Created, file.Modified, file.Size, file.CheckSum));
+        Assert.Equal((null, null, null, null), (file.CreationDate, file.ModificationDate, file.Size, file.CheckSum));
         Assert.Equal(4, files.Issues.Count);
         Assert.All(files.Issues, issue => Assert.Equal(PdfIssueKind.EmbeddedFileDefect, issue.Kind));
         Assert.Null(file.VerifyCheckSum());
