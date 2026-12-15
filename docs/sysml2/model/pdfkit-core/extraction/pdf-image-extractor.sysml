@@ -25,7 +25,7 @@ package PdfKitCore_PdfImageExtractor {
                 "src/DemaConsulting.PdfKit.Core/Extraction/ImageDescriber.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/ImageInfoSource.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceFamily.cs",
-                "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceInfo.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpace.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfIndexedColorSpace.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfIccBasedColorSpace.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfSeparationColorSpace.cs",
@@ -36,7 +36,7 @@ package PdfKitCore_PdfImageExtractor {
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorHiddenTests.cs",
-                "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfColorSpaceInfoTests.cs"
+                "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfColorSpaceTests.cs"
             );
             designFiles = ("docs/design/pdfkit-core/extraction/pdf-image-extractor.md");
             verificationFiles = ("docs/verification/pdfkit-core/extraction/pdf-image-extractor.md");

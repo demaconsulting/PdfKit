@@ -63,7 +63,7 @@ public sealed partial class PdfOutline : IReadOnlyList<PdfOutlineItem>
     /// <summary>
     ///     The issues found while reading.
     /// </summary>
-    private readonly ExtractionIssueLog _log = new(ExtractionIssueMapper.CreateMetadataDefect, "outline");
+    private readonly IssueLog _log = new(IssueFactory.CreateMetadataDefect, "outline");
 
     /// <summary>
     ///     The top-level items; complete when the reader returns.

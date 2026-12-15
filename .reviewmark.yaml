@@ -698,9 +698,9 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-page.md"                  # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.Links.cs"            # unit source
-      - "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs"             # unit source
-      - "src/DemaConsulting.PdfKit.Core/Document/PdfQuadrilateral.cs"         # unit source
-      - "src/DemaConsulting.PdfKit.Core/Document/PdfDisplayRectangle.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/PdfRectangle.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/PdfQuadrilateral.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/PdfDisplayRectangle.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PageContentTarget.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs"      # unit tests
@@ -1591,7 +1591,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfMarkedContentScope.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfArtifactEnums.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/IContentTarget.cs"          # unit source
-      - "src/DemaConsulting.PdfKit.Core/Content/PdfColor.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/PdfColor.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfGraphicsEnums.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfTextItem.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentPlacement.cs"     # unit source
@@ -1610,7 +1610,7 @@ reviews:
       - "docs/reqstream/pdfkit-core/content/pdf-matrix.yaml"                # unit requirements
       - "docs/design/pdfkit-core/content/pdf-matrix.md"                     # unit design
       - "docs/verification/pdfkit-core/content/pdf-matrix.md"               # unit verification
-      - "src/DemaConsulting.PdfKit.Core/Content/PdfMatrix.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/PdfMatrix.cs"               # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfMatrixTests.cs"   # unit tests
 
   # PdfKitCore-Content-ContentWriter Review (one per unit)
@@ -1760,6 +1760,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterOptions.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterCache.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterBudget.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/BudgetCounter.cs"  # unit source (shared with the filters)
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfRunStatistics.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/OperatorTable.cs"      # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterTests.cs"  # unit tests
@@ -1888,11 +1889,12 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextNormalizer.cs"      # unit source (normalization)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfUnicodeNormalization.cs"  # unit source (normalization)
-      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIssue.cs"   # unit source
-      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIssueKind.cs"  # unit source
-      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIssueSeverity.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/PdfIssue.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/PdfIssueKind.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/PdfIssueSeverity.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs"  # unit source (shared with images)
-      - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueLog.cs"   # unit source (snapshot issue logs)
+      - "src/DemaConsulting.PdfKit.Core/Foundation/IssueLog.cs"   # unit source (snapshot issue logs)
+      - "src/DemaConsulting.PdfKit.Core/Foundation/IssueFactory.cs"  # unit source (issue construction)
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs"  # unit source (shared with images)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReasons.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"  # unit source
@@ -1902,7 +1904,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorPaintedHiddenTests.cs"  # unit tests (painted)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs"  # unit tests (regions)
-      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/ExtractionIssueLogTests.cs"  # unit tests (issue log)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/IssueLogTests.cs"  # unit tests (issue log)
 
   # PdfKitCore-Extraction-PdfImageExtractor Review (one per unit)
   - id: PdfKitCore-Extraction-PdfImageExtractor
@@ -1964,6 +1966,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Structure/PdfMarkInfo.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureReadOptions.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Structure/StructureIssueKind.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/StructureIssueMapper.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfStructureTreeTests.cs"  # unit tests
 
   # PdfKitCore-Structure-PdfStructureElement Review (one per unit)

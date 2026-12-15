@@ -414,7 +414,7 @@ internal sealed class StructureTreeReader
     {
         if (_issues.Count < MaxIssues)
         {
-            _issues.Add(ExtractionIssueMapper.FromStructure(kind, objectId, message, _options));
+            _issues.Add(StructureIssueMapper.FromStructure(kind, objectId, message, _options));
         }
     }
 

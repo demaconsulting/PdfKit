@@ -85,8 +85,28 @@ public partial class PdfAnnotation
     public PdfReadResult<PdfAppearance?, PdfIssue> ReadAppearance(PdfAppearanceKind kind = PdfAppearanceKind.Normal)
     {
         var appearance = SelectAppearance(kind, out var problem);
-        IReadOnlyList<PdfIssue> issues = problem is null ? [] : [ExtractionIssueMapper.CreateAnnotationDefect(null, this, problem)];
+        IReadOnlyList<PdfIssue> issues = problem is null ? [] : [CreateDefect(null, problem)];
         return new PdfReadResult<PdfAppearance?, PdfIssue>(appearance, issues);
+    }
+
+    /// <summary>
+    ///     Creates the issue for an appearance of this annotation that cannot be used or run.
+    /// </summary>
+    /// <param name="pageIndex">The zero-based index of the page, or null when the caller does not know it.</param>
+    /// <param name="problem">What is wrong with its appearance.</param>
+    /// <returns>An <see cref="PdfIssueKind.AnnotationAppearance"/> warning that names the annotation.</returns>
+    internal PdfIssue CreateDefect(int? pageIndex, string problem)
+    {
+        var index = Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return new PdfIssue(
+            PdfIssueKind.AnnotationAppearance,
+            PdfIssueSeverity.Warning,
+            $"{Subtype?.Value ?? "untyped"} annotation {index}: {problem}")
+        {
+            PageIndex = pageIndex,
+            ObjectId = ObjectId,
+            Context = IssueFactory.CreateContext("annotationIndex", index),
+        };
     }
 
     /// <summary>

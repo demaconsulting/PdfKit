@@ -4,16 +4,16 @@ namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 ///     Unit tests for the issue log that read-only snapshots (embedded files, page labels, XMP) share with the
 ///     extraction issue model.
 /// </summary>
-public class ExtractionIssueLogTests
+public class IssueLogTests
 {
     /// <summary>
     ///     Proves that a message is kept once, in the order found, and that a limit sets the truncated flag.
     /// </summary>
     [Fact]
-    public void ExtractionIssueLog_Add_DuplicateMessages_KeptOnceInOrder()
+    public void IssueLog_Add_DuplicateMessages_KeptOnceInOrder()
     {
         // Arrange: a log of embedded file defects
-        var log = new ExtractionIssueLog(ExtractionIssueMapper.CreateEmbeddedFileDefect, "embedded file");
+        var log = new IssueLog(IssueFactory.CreateEmbeddedFileDefect, "embedded file");
 
         // Act: add two defects, one of them twice, and a limit
         log.AddDefect("first");
@@ -37,10 +37,10 @@ public class ExtractionIssueLogTests
     ///     that is still kept.
     /// </summary>
     [Fact]
-    public void ExtractionIssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept()
+    public void IssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept()
     {
         // Arrange: a log of metadata defects
-        var log = new ExtractionIssueLog(ExtractionIssueMapper.CreateMetadataDefect, "metadata");
+        var log = new IssueLog(IssueFactory.CreateMetadataDefect, "metadata");
 
         // Act: add 150 distinct defects, then a limit
         for (var index = 0; index < 150; index++)
@@ -52,9 +52,9 @@ public class ExtractionIssueLogTests
         var issues = log.Snapshot();
 
         // Assert: 100 defects, the "more than" defect, and the limit
-        Assert.Equal(ExtractionIssueLog.MaxIssues + 2, issues.Count);
-        Assert.Contains("More than 100 metadata issues", issues[ExtractionIssueLog.MaxIssues].Message, StringComparison.Ordinal);
-        Assert.All(issues.Take(ExtractionIssueLog.MaxIssues + 1), issue => Assert.Equal(PdfIssueKind.MetadataDefect, issue.Kind));
+        Assert.Equal(IssueLog.MaxIssues + 2, issues.Count);
+        Assert.Contains("More than 100 metadata issues", issues[IssueLog.MaxIssues].Message, StringComparison.Ordinal);
+        Assert.All(issues.Take(IssueLog.MaxIssues + 1), issue => Assert.Equal(PdfIssueKind.MetadataDefect, issue.Kind));
         Assert.Equal(PdfIssueKind.LimitReached, issues[^1].Kind);
     }
 
@@ -63,10 +63,10 @@ public class ExtractionIssueLogTests
     ///     issue kinds create warnings of their kind.
     /// </summary>
     [Fact]
-    public void ExtractionIssueLog_Snapshot_IsCopy_AndFactoriesCreateKinds()
+    public void IssueLog_Snapshot_IsCopy_AndFactoriesCreateKinds()
     {
         // Arrange: a log of image defects with one defect
-        var log = new ExtractionIssueLog(ExtractionIssueMapper.CreateImageDefect, "image");
+        var log = new IssueLog(ExtractionIssueMapper.CreateImageDefect, "image");
         log.AddDefect("one");
         var snapshot = log.Snapshot();
 
@@ -78,7 +78,7 @@ public class ExtractionIssueLogTests
         Assert.Equal(2, log.Snapshot().Count);
         Assert.Equal(
             (PdfIssueKind.EmbeddedFileDefect, PdfIssueKind.MetadataDefect, PdfIssueKind.ImageDefect),
-            (ExtractionIssueMapper.CreateEmbeddedFileDefect("a").Kind, ExtractionIssueMapper.CreateMetadataDefect("b").Kind, ExtractionIssueMapper.CreateImageDefect("c").Kind));
+            (IssueFactory.CreateEmbeddedFileDefect("a").Kind, IssueFactory.CreateMetadataDefect("b").Kind, ExtractionIssueMapper.CreateImageDefect("c").Kind));
         Assert.Equal(PdfIssueSeverity.Warning, ExtractionIssueMapper.CreateImageDefect("c").Severity);
         Assert.Equal(20, (int)PdfIssueKind.EmbeddedFileDefect);
         Assert.Equal(21, (int)PdfIssueKind.MetadataDefect);

@@ -17,7 +17,7 @@ page of the document, which a tagged document attaches to the structure of its l
 concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfPage.Links.cs`,
-`Document/PdfRectangle.cs`, `Document/PdfQuadrilateral.cs`, `Document/PdfDisplayRectangle.cs`,
+`Foundation/PdfRectangle.cs`, `Foundation/PdfQuadrilateral.cs`, `Foundation/PdfDisplayRectangle.cs`,
 `Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`.
 
 #### Data Model

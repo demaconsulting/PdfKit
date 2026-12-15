@@ -804,7 +804,7 @@ internal static class FilterPipeline
         /// <summary>
         ///     The counter of a shared budget that every charge is also taken from, or null.
         /// </summary>
-        private readonly PdfInterpreterBudget.Counter? _shared;
+        private readonly BudgetCounter? _shared;
 
         /// <summary>
         ///     Initializes a new instance of the <see cref="DecodeBudget"/> class with nothing charged.
@@ -812,7 +812,7 @@ internal static class FilterPipeline
         /// <param name="limit">The largest number of bytes that may be charged; not negative.</param>
         /// <param name="shared">The counter of a shared budget that charges are also taken from, or null.</param>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="limit"/> is negative.</exception>
-        public DecodeBudget(long limit, PdfInterpreterBudget.Counter? shared = null)
+        public DecodeBudget(long limit, BudgetCounter? shared = null)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(limit);
             Limit = limit;

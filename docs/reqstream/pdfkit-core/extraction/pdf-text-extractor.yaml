@@ -592,6 +592,6 @@ sections:
                   limits the way the form does; one tested log keeps their rules identical, and explicit values keep
                   the published enumeration stable for consumers.
                 tests:
-                  - ExtractionIssueLog_Add_DuplicateMessages_KeptOnceInOrder
-                  - ExtractionIssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept
-                  - ExtractionIssueLog_Snapshot_IsCopy_AndFactoriesCreateKinds
+                  - IssueLog_Add_DuplicateMessages_KeptOnceInOrder
+                  - IssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept
+                  - IssueLog_Snapshot_IsCopy_AndFactoriesCreateKinds

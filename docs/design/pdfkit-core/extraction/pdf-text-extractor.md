@@ -24,7 +24,7 @@ annotation pass), `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextExtractionOptions.cs
 `PdfUnicodeNormalization.cs`, `PdfAnnotationAppearanceKinds.cs`,
 `PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `PdfIssue.cs`, `PdfIssueKind.cs`,
 `PdfIssueSeverity.cs`, `ExtractionIssueMapper.cs` (shared with the image extractor), and
-`ExtractionIssueLog.cs` (the thread-safe, bounded issue list of the snapshots of document data).
+`IssueLog.cs` (the thread-safe, bounded issue list of the snapshots of document data).
 
 #### Data Model
 
@@ -101,7 +101,7 @@ created as a warning by a `CreateXxxDefect` factory of `ExtractionIssueMapper`; 
 of a repaired file that disagree on `/Encrypt`, reported by `PdfDocument.Issues`); consumers must tolerate values they
 do not know. `PdfIssueSeverity` has `Information`, `Warning`, and `Error`.
 
-**ExtractionIssueLog** (internal sealed class, thread-safe, added after `0.1.0-beta.1`): the issue list of the
+**IssueLog** (internal sealed class, thread-safe, added after `0.1.0-beta.1`): the issue list of the
 snapshots of document data (`PdfEmbeddedFiles`, and the later page labels and metadata), constructed with the factory
 of its defect kind and the noun of its "more than" message. `AddDefect` and `AddLimit` record an issue once per
 distinct message; at most 100 defects (`MaxIssues`) are kept, followed by one defect that says later ones are not

@@ -928,7 +928,7 @@ public sealed partial class PdfContentInterpreter
     /// <param name="limitName">The name of the <see cref="PdfInterpreterOptions"/> property that sets the limit.</param>
     /// <param name="what">What is counted, as the end of the sentence "More than <i>limit</i> …".</param>
     /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
-    private bool TryCount(ref long counter, long amount, long limit, PdfInterpreterBudget.Counter? shared, string limitName, string what)
+    private bool TryCount(ref long counter, long amount, long limit, BudgetCounter? shared, string limitName, string what)
     {
         // Once stopped, nothing more is done or reported; a device that asks to stop ends the run without an issue
         if (_stopped)

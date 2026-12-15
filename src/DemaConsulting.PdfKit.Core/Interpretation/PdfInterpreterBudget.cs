@@ -37,7 +37,7 @@ public sealed class PdfInterpreterBudget
     /// <summary>
     ///     The counters, in the order of <see cref="PdfRunStatistics"/>.
     /// </summary>
-    private readonly Counter[] _counters;
+    private readonly BudgetCounter[] _counters;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfInterpreterBudget"/> class with the limits of the options
@@ -83,14 +83,14 @@ public sealed class PdfInterpreterBudget
     {
         _counters =
         [
-            new Counter(maxContentBytes),
-            new Counter(maxContentValues),
-            new Counter(maxFontBytes),
-            new Counter(maxOperations),
-            new Counter(maxGlyphs),
-            new Counter(maxImages),
-            new Counter(maxShadings),
-            new Counter(maxPathSegments),
+            new BudgetCounter(maxContentBytes),
+            new BudgetCounter(maxContentValues),
+            new BudgetCounter(maxFontBytes),
+            new BudgetCounter(maxOperations),
+            new BudgetCounter(maxGlyphs),
+            new BudgetCounter(maxImages),
+            new BudgetCounter(maxShadings),
+            new BudgetCounter(maxPathSegments),
         ];
     }
 
@@ -112,49 +112,49 @@ public sealed class PdfInterpreterBudget
     /// <summary>
     ///     Gets the counter of the content bytes.
     /// </summary>
-    internal Counter ContentBytes => _counters[0];
+    internal BudgetCounter ContentBytes => _counters[0];
 
     /// <summary>
     ///     Gets the counter of the parsed content value units.
     /// </summary>
-    internal Counter ContentValues => _counters[1];
+    internal BudgetCounter ContentValues => _counters[1];
 
     /// <summary>
     ///     Gets the counter of the font bytes.
     /// </summary>
-    internal Counter FontBytes => _counters[2];
+    internal BudgetCounter FontBytes => _counters[2];
 
     /// <summary>
     ///     Gets the counter of the operations.
     /// </summary>
-    internal Counter Operations => _counters[3];
+    internal BudgetCounter Operations => _counters[3];
 
     /// <summary>
     ///     Gets the counter of the glyphs.
     /// </summary>
-    internal Counter Glyphs => _counters[4];
+    internal BudgetCounter Glyphs => _counters[4];
 
     /// <summary>
     ///     Gets the counter of the images.
     /// </summary>
-    internal Counter Images => _counters[5];
+    internal BudgetCounter Images => _counters[5];
 
     /// <summary>
     ///     Gets the counter of the shadings.
     /// </summary>
-    internal Counter Shadings => _counters[6];
+    internal BudgetCounter Shadings => _counters[6];
 
     /// <summary>
     ///     Gets the counter of the path segments.
     /// </summary>
-    internal Counter PathSegments => _counters[7];
+    internal BudgetCounter PathSegments => _counters[7];
 
     /// <summary>
     ///     Reads one value of every counter into a statistics value.
     /// </summary>
     /// <param name="selector">Selects the value of a counter.</param>
     /// <returns>The values.</returns>
-    private PdfRunStatistics Read(Func<Counter, long> selector) =>
+    private PdfRunStatistics Read(Func<BudgetCounter, long> selector) =>
         new(
             selector(_counters[0]),
             selector(_counters[1]),
@@ -164,82 +164,4 @@ public sealed class PdfInterpreterBudget
             selector(_counters[5]),
             selector(_counters[6]),
             selector(_counters[7]));
-
-    /// <summary>
-    ///     One limit of the budget: a total that is taken from atomically.
-    /// </summary>
-    internal sealed class Counter
-    {
-        /// <summary>
-        ///     What is left of the total.
-        /// </summary>
-        private long _remaining;
-
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="Counter"/> class.
-        /// </summary>
-        /// <param name="total">The total; not negative.</param>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="total"/> is negative.</exception>
-        public Counter(long total)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(total);
-            Total = total;
-            _remaining = total;
-        }
-
-        /// <summary>
-        ///     Gets the total.
-        /// </summary>
-        public long Total { get; }
-
-        /// <summary>
-        ///     Gets what is left.
-        /// </summary>
-        public long Remaining => Volatile.Read(ref _remaining);
-
-        /// <summary>
-        ///     Gets what has been taken.
-        /// </summary>
-        public long Consumed => Total - Remaining;
-
-        /// <summary>
-        ///     Takes an amount if all of it is left.
-        /// </summary>
-        /// <param name="amount">The amount; not negative.</param>
-        /// <returns><see langword="true"/> when the amount was taken; <see langword="false"/> when too little is left, and nothing is taken.</returns>
-        public bool TryTake(long amount)
-        {
-            while (true)
-            {
-                var current = Volatile.Read(ref _remaining);
-                if (amount > current)
-                {
-                    return false;
-                }
-
-                if (Interlocked.CompareExchange(ref _remaining, current - amount, current) == current)
-                {
-                    return true;
-                }
-            }
-        }
-
-        /// <summary>
-        ///     Takes an amount, or what is left when that is less.
-        /// </summary>
-        /// <param name="amount">The amount; not negative.</param>
-        /// <returns>The amount taken.</returns>
-        public long TakeUpTo(long amount)
-        {
-            while (true)
-            {
-                var current = Volatile.Read(ref _remaining);
-                var taken = Math.Min(amount, current);
-                if (Interlocked.CompareExchange(ref _remaining, current - taken, current) == current)
-                {
-                    return taken;
-                }
-            }
-        }
-    }
 }

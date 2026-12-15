@@ -469,7 +469,7 @@ public sealed partial class PdfForm
     ///     Records a defect of the form.
     /// </summary>
     /// <param name="message">The description; a message already recorded is not recorded again.</param>
-    private void AddIssue(string message) => Record(ExtractionIssueMapper.CreateFormDefect(message));
+    private void AddIssue(string message) => Record(IssueFactory.CreateFormDefect(message));
 
     /// <summary>
     ///     Records that a limit cut the reading short.
@@ -480,7 +480,7 @@ public sealed partial class PdfForm
     private void AddLimitIssue(string message, string limitName, long limitValue)
     {
         IsTruncated = true;
-        Record(ExtractionIssueMapper.CreateLimitReached(message, limitName, limitValue, null, null));
+        Record(IssueFactory.CreateLimitReached(message, limitName, limitValue, null, null));
     }
 
     /// <summary>
@@ -504,7 +504,7 @@ public sealed partial class PdfForm
             if (_issues.Count >= MaxIssues && !isLimit)
             {
                 _issuesFull = true;
-                _issues.Add(ExtractionIssueMapper.CreateFormDefect($"More than {MaxIssues} form issues were found; later ones are not recorded."));
+                _issues.Add(IssueFactory.CreateFormDefect($"More than {MaxIssues} form issues were found; later ones are not recorded."));
                 return;
             }
 

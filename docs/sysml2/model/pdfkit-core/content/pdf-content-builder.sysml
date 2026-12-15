@@ -33,7 +33,7 @@ package PdfKitCore_PdfContentBuilder {
                 "src/DemaConsulting.PdfKit.Core/Content/PdfMarkedContentScope.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfArtifactEnums.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/IContentTarget.cs",
-                "src/DemaConsulting.PdfKit.Core/Content/PdfColor.cs",
+                "src/DemaConsulting.PdfKit.Core/Foundation/PdfColor.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfGraphicsEnums.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfTextItem.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentPlacement.cs"

@@ -656,7 +656,7 @@ public sealed partial class PdfPage
         {
             PageIndex = Index,
             ObjectId = id,
-            Context = ExtractionIssueMapper.CreateContext("entry", index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            Context = IssueFactory.CreateContext("entry", index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         };
     }
 

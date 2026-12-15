@@ -18,7 +18,7 @@ namespace DemaConsulting.PdfKit;
 /// </remarks>
 /// <param name="createDefect">Creates the defect issue of the log's kind from a message; must not be null.</param>
 /// <param name="subject">The plural noun the "more than" message uses, such as <c>embedded file</c>; must not be null.</param>
-internal sealed class ExtractionIssueLog(Func<string, PdfIssue> createDefect, string subject)
+internal sealed class IssueLog(Func<string, PdfIssue> createDefect, string subject)
 {
     /// <summary>
     ///     The largest number of defects kept; later ones are replaced by one defect that says so.
@@ -83,7 +83,7 @@ internal sealed class ExtractionIssueLog(Func<string, PdfIssue> createDefect, st
             _truncated = true;
         }
 
-        Add(ExtractionIssueMapper.CreateLimitReached(message, limitName, limitValue, null, null));
+        Add(IssueFactory.CreateLimitReached(message, limitName, limitValue, null, null));
     }
 
     /// <summary>

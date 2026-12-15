@@ -905,7 +905,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             // The first time the text limit cuts the page short, say which limit it was (always kept: it explains
             // the truncation)
             AddIssue(
-                ExtractionIssueMapper.CreateLimitReached(
+                IssueFactory.CreateLimitReached(
                     $"The text of the page exceeds the limit of {_options.MaxTextLength} UTF-16 code units (MaxTextLength); the rest of the page is not extracted.",
                     nameof(PdfTextExtractionOptions.MaxTextLength),
                     _options.MaxTextLength,

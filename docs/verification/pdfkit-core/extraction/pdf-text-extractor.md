@@ -589,10 +589,10 @@ page-space bounds and quadrilaterals of the letters give the same text. This sce
 gap of 5 points, and "Next" on the next line give "Hello World Next" for the whole page, and a region over the end of
 "World" gives "rld". This scenario is tested by `PdfPageText_GetTextIn_GapsAndLineBreaks_InsertSpaces`.
 
-**ExtractionIssueLog_Add_DuplicateMessages_KeptOnceInOrder**,
-**ExtractionIssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept**,
-**ExtractionIssueLog_Snapshot_IsCopy_AndFactoriesCreateKinds** (boundary): a log of embedded file defects keeps a
+**IssueLog_Add_DuplicateMessages_KeptOnceInOrder**,
+**IssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept**,
+**IssueLog_Snapshot_IsCopy_AndFactoriesCreateKinds** (boundary): a log of embedded file defects keeps a
 repeated message once in order and sets its truncated flag only when a limit is reported; 150 distinct defects keep 100,
 then the defect that says more were found, and a limit reported afterwards is still kept; a snapshot taken before a
 later addition is unchanged, and the factories of the three new kinds give warnings of their kinds with the values 20,
-21, and 22. These scenarios are tested by the tests of the same names in `Extraction/ExtractionIssueLogTests.cs`.
+21, and 22. These scenarios are tested by the tests of the same names in `Extraction/IssueLogTests.cs`.

@@ -332,7 +332,7 @@ public partial class PdfAnnotation
         var annots = NameTreeReader.TryResolve(entry, resolver);
         if (annots is null && entry is not null)
         {
-            found.Add(ExtractionIssueMapper.CreateAnnotationEntryDefect(page.Index, null, (entry as PdfReference)?.Id, "The /Annots array cannot be loaded; no annotations are read."));
+            found.Add(IssueFactory.CreateAnnotationEntryDefect(page.Index, null, (entry as PdfReference)?.Id, "The /Annots array cannot be loaded; no annotations are read."));
             return Result([], found);
         }
 
@@ -340,7 +340,7 @@ public partial class PdfAnnotation
         {
             if (annots is not null and not PdfNull)
             {
-                found.Add(ExtractionIssueMapper.CreateAnnotationEntryDefect(page.Index, null, (entry as PdfReference)?.Id, "/Annots is not an array; no annotations are read."));
+                found.Add(IssueFactory.CreateAnnotationEntryDefect(page.Index, null, (entry as PdfReference)?.Id, "/Annots is not an array; no annotations are read."));
             }
 
             return Result([], found);
@@ -357,7 +357,7 @@ public partial class PdfAnnotation
             }
             else
             {
-                found.Add(ExtractionIssueMapper.CreateAnnotationEntryDefect(page.Index, index, (array[index] as PdfReference)?.Id, problem));
+                found.Add(IssueFactory.CreateAnnotationEntryDefect(page.Index, index, (array[index] as PdfReference)?.Id, problem));
             }
         }
 

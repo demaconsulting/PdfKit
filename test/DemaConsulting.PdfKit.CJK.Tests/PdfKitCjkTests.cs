@@ -6,7 +6,7 @@ namespace DemaConsulting.PdfKit.CJK.Tests;
 ///     System tests of the PdfKitCjk system: CJK text that Core could not decode without the package is extracted from
 ///     synthetic documents that name a predefined CMap and carry no ToUnicode map.
 /// </summary>
-public class PdfKitCjkTests
+public partial class PdfKitCjkTests
 {
     /// <summary>
     ///     Text with every kind of Japanese character: kanji, hiragana, katakana, and Latin letters and digits.

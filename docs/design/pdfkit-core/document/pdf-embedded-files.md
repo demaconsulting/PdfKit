@@ -28,7 +28,7 @@ associated files, and the file specifications), `PdfEmbeddedFile.cs` (one file a
 `PdfEmbeddedFileBuilder.cs` (the writer), `PdfEmbeddedFileOptions.cs` (the descriptive entries and the association),
 and `PdfAssociatedFileRelationship.cs` (the enumeration).
 `PdfDocument.EmbeddedFiles.cs` (the lazy property and the builder property) belongs to the `PdfDocument` unit. The issue
-kind `EmbeddedFileDefect`, its factory in `ExtractionIssueMapper`, and the shared `ExtractionIssueLog` belong to the
+kind `EmbeddedFileDefect`, its factory in `ExtractionIssueMapper`, and the shared `IssueLog` belong to the
 Extraction subsystem, which owns the issue model, the full-tree read `NameTreeReader.ReadAll` to the
 `NameTreeReader` unit, and the tree writing (`NameTreeEditor`, `TreeNodePool`) to the `TreeWriter` unit.
 
@@ -37,7 +37,7 @@ Extraction subsystem, which owns the issue model, the full-tree read `NameTreeRe
 - **PdfEmbeddedFiles** (public sealed partial class implementing `IReadOnlyList<PdfEmbeddedFile>`, private constructors,
   created by `Read`): the list, `Count`, the indexer, `Find`, `Portfolio`, `IsTruncated`, and `Issues` (a snapshot of
   the log). Private state: the document (the resolver), the files by embedded file stream (compared by reference), the
-  `ExtractionIssueLog`, and a flag that the file limit was reached. The list is complete when the constructor returns,
+  `IssueLog`, and a flag that the file limit was reached. The list is complete when the constructor returns,
   so the snapshot is immutable apart from the log and thread-safe.
 - **PdfEmbeddedFile** (public sealed class, internal constructor): `Source`, `Name`, `TreeName`, `PageIndex`,
   `Annotation`, `ObjectId`, `FileSpecification`, `Stream`, `Description`, `MediaType`, `Relationship`, `Size`,
@@ -52,7 +52,7 @@ Extraction subsystem, which owns the issue model, the full-tree read `NameTreeRe
 - Bounds (internal constants): the name tree limits of `NameTreeReader` (32 levels, 1,048,576 entries), 10,000 files,
   1,000,000 page annotation entries scanned, 1,000 entries per `/AF` array, 4,096 characters per name or key, 65,536
   characters per description or collection value, 1,000 portfolio schema fields, 100 portfolio sort keys, 100 collection
-  item entries per file, 1,024 bytes of checksum, and 100 defect issues (in `ExtractionIssueLog`).
+  item entries per file, 1,024 bytes of checksum, and 100 defect issues (in `IssueLog`).
 - **PdfEmbeddedFileBuilder** (public sealed class, internal constructor, created by `PdfDocument.EmbeddedFileBuilder`):
   `Count`, `Names` (the names added through the builder, unordered), `Contains(fileName)`, and
   `Add(fileName, data, options)`, which returns the reference of the file specification. Internally: the document, the
@@ -221,7 +221,7 @@ stream, and it writes `/F` in ASCII with underscores for other characters, the f
   **PdfDocument** — `Pages`, `Catalog`, `AddObject`, and the tracker's `Set` (through the pool).
 - **PdfStream** (*Objects* subsystem) — creating the compressed embedded file stream;
   `System.Security.Cryptography.MD5` (part of .NET) — the checksum.
-- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
+- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `IssueLog` (Extraction
   subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
   `PdfDocument.Issues` and `PdfForm`).
 

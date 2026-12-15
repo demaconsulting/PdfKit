@@ -59,7 +59,7 @@ public sealed partial class PdfXmpInfo
     /// <summary>
     ///     The issues found while reading.
     /// </summary>
-    private readonly ExtractionIssueLog _log = new(ExtractionIssueMapper.CreateMetadataDefect, "XMP");
+    private readonly IssueLog _log = new(IssueFactory.CreateMetadataDefect, "XMP");
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfXmpInfo"/> class without properties.

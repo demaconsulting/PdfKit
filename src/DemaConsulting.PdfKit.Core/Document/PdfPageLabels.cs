@@ -86,7 +86,7 @@ public sealed partial class PdfPageLabels : IReadOnlyList<PdfPageLabelRange>
     /// <summary>
     ///     The issues found while reading.
     /// </summary>
-    private readonly ExtractionIssueLog _log = new(ExtractionIssueMapper.CreateMetadataDefect, "page label");
+    private readonly IssueLog _log = new(IssueFactory.CreateMetadataDefect, "page label");
 
     /// <summary>
     ///     Guards <see cref="_reverse"/>.

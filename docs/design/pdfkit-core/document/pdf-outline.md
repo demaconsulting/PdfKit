@@ -23,7 +23,7 @@ Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfOutline.cs` (the 
 `PdfOutlineItemStyles.cs` (the enumeration), `PdfOutlineBuilder.cs` (the writer of the tree), and
 `PdfOutlineItemBuilder.cs` (an item being built). `PdfDocument.Outline.cs` (the lazy property and the builder property)
 belongs to the `PdfDocument` unit. The issue kind `MetadataDefect`, its factory in `ExtractionIssueMapper`, and the
-shared `ExtractionIssueLog` belong to the Extraction subsystem, which owns the issue model; `PdfAction`,
+shared `IssueLog` belong to the Extraction subsystem, which owns the issue model; `PdfAction`,
 `PdfDestination`, and the destination writer `PdfDestinationTarget` belong to the `PdfAction` unit and are reused
 unchanged.
 
@@ -40,7 +40,7 @@ unchanged.
 - **PdfOutlineItemStyles** (public `[Flags]` enumeration): `None` (0), `Italic` (1), and `Bold` (2); undefined bits are
   dropped.
 - Bounds (internal constants): 100,000 items, 64 levels, 4,096 characters per title, and 100 defect issues (in
-  `ExtractionIssueLog`).
+  `IssueLog`).
 - **PdfOutlineBuilder** (public sealed class, internal constructor, created by `PdfDocument.OutlineBuilder`): `Items`
   (the top-level `PdfOutlineItemBuilder` objects), `Count` (the items at every level), `ReplacesExisting`, `Replace()`,
   and `Add(title, destination, isOpen, style)`. Internally it holds the document and the two callbacks that add and
@@ -155,7 +155,7 @@ appended after the last item that could be reached by reference.
 - **Objects subsystem** — `PdfDictionary`, `PdfName`, `PdfString`, `PdfInteger`, `PdfNumber`, `PdfArray`,
   `IPdfObjectResolver`; **PdfException** — the damage it tolerates; **PdfDocument** — resolves references, destinations,
   and pages.
-- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
+- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `IssueLog` (Extraction
   subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
   `PdfPageLabels`).
 

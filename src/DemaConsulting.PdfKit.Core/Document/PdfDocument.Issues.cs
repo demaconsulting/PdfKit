@@ -255,7 +255,7 @@ public sealed partial class PdfDocument
                 "The trailers of the file disagree on /Encrypt; the newest trailer naming the root decides, so the document is read as " +
                 (store.IsEncrypted ? "encrypted." : "unencrypted."))
             {
-                Context = ExtractionIssueMapper.CreateContext(("encrypt", store.IsEncrypted ? "applied" : "ignored")),
+                Context = IssueFactory.CreateContext(("encrypt", store.IsEncrypted ? "applied" : "ignored")),
             });
         }
 
@@ -288,7 +288,7 @@ public sealed partial class PdfDocument
             $"Object {replacement.Id} at offset {replacement.EarlierOffset} was defined again at offset {replacement.LaterOffset}; the later definition replaces it.")
         {
             ObjectId = replacement.Id,
-            Context = ExtractionIssueMapper.CreateContext(
+            Context = IssueFactory.CreateContext(
                 ("earlierOffset", replacement.EarlierOffset.ToString(CultureInfo.InvariantCulture)),
                 ("laterOffset", replacement.LaterOffset.ToString(CultureInfo.InvariantCulture))),
         };

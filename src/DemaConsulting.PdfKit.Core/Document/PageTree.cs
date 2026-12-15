@@ -275,7 +275,7 @@ internal static class PageTree
                     $"A page tree node ({Describe(id)}) is reached a second time (a cycle, or a node listed more than once) and is skipped.")
                 {
                     ObjectId = id,
-                    Context = ExtractionIssueMapper.CreateContext("parent", Describe(_path.Count > 0 ? _path[^1].Id : null)),
+                    Context = IssueFactory.CreateContext("parent", Describe(_path.Count > 0 ? _path[^1].Id : null)),
                 });
                 return;
             }
@@ -373,7 +373,7 @@ internal static class PageTree
                 {
                     ObjectId = id,
                     Count = notDictionaries + loadFailures,
-                    Context = ExtractionIssueMapper.CreateContext(
+                    Context = IssueFactory.CreateContext(
                         ("notDictionary", notDictionaries.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                         ("loadFailed", loadFailures.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                         ("firstKidIndex", firstIndex.ToString(System.Globalization.CultureInfo.InvariantCulture))),

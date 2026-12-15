@@ -143,7 +143,7 @@ public sealed partial class PdfTextExtractor
             if (++examined > MaxAnnotations)
             {
                 AddIssue(
-                    ExtractionIssueMapper.CreateLimitReached(
+                    IssueFactory.CreateLimitReached(
                         $"The page has more than {MaxAnnotations} annotations to extract; the rest are not extracted.",
                         nameof(MaxAnnotations),
                         MaxAnnotations,
@@ -280,7 +280,7 @@ public sealed partial class PdfTextExtractor
         }
         catch (PdfException exception)
         {
-            AddIssue(ExtractionIssueMapper.CreateAnnotationDefect(_page.Index, annotation, $"The appearance cannot be run ({exception.Message})."), always: false);
+            AddIssue(annotation.CreateDefect(_page.Index, $"The appearance cannot be run ({exception.Message})."), always: false);
         }
         finally
         {

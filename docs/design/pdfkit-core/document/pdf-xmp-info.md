@@ -17,7 +17,7 @@ Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfXmpInfo.cs` (the 
 `PdfXmpInfo.Reader.cs` (the reader of a parsed packet), `PdfAIdentification.cs` (the PDF/A record), and `XmpDate.cs`
 (the date parser). `PdfDocument.Metadata.cs` (the `GetXmpInfo` method, which decodes and parses the stream with the
 existing helpers) belongs to the `PdfDocument` unit. The issue kind `MetadataDefect`, its factory in
-`ExtractionIssueMapper`, and the shared `ExtractionIssueLog` belong to the Extraction subsystem, which owns the issue
+`ExtractionIssueMapper`, and the shared `IssueLog` belong to the Extraction subsystem, which owns the issue
 model.
 
 #### Data Model
@@ -31,7 +31,7 @@ model.
   that gives the short name such as `PDF/A-2b`.
 - **XmpDate** (internal static class): `TryParse` of the XMP date forms.
 - Bounds (internal constants): 1,000 `rdf:Description` elements, 1,000 `rdf:li` items per property, 65,536 characters
-  per value, and 100 defect issues (in `ExtractionIssueLog`). The decoded size of the stream is already limited by the
+  per value, and 100 defect issues (in `IssueLog`). The decoded size of the stream is already limited by the
   stream decoder.
 
 #### Key Methods
@@ -91,7 +91,7 @@ sequence gives only its first date.
 - **PdfEmbeddedFiles** — the shared `Truncate` and `Shorten` text helpers.
 - **System.Xml.Linq** (consumed, part of .NET) — `XDocument`, `XElement`, and `XNamespace`.
 - **PdfException** — the damage it tolerates.
-- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
+- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `IssueLog` (Extraction
   subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for `PdfForm`
   and `PdfEmbeddedFiles`).
 

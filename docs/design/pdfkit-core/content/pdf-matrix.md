@@ -8,7 +8,7 @@ The `PdfMatrix` unit is the public transformation matrix `[a b c d e f]` of ISO 
 responsibility is to represent, create, combine, and apply affine transformations with PDF's row-vector convention, as
 the operand of `cm` and `Tm` and the `/Matrix` of a form XObject.
 
-Source file: `src/DemaConsulting.PdfKit.Core/Content/PdfMatrix.cs`.
+Source file: `src/DemaConsulting.PdfKit.Core/Foundation/PdfMatrix.cs`.
 
 #### Data Model
 

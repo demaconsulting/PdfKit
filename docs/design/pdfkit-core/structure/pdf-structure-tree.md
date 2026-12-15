@@ -30,7 +30,7 @@ Invariants: `IsPresent` equals `Dictionary is not null`; `IsTagged` implies `IsP
 The defects of the tree are `PdfIssue` values (there is no type of their own). The reader's internal
 `StructureIssueKind` (`CyclicElement`, `SharedElement`, `DepthExceeded`, `NodeLimitReached`, `InvalidKid`,
 `MissingType`, `RoleMapCycle`, `MissingPage`, `InvalidAttribute`, `UnresolvedObject`) is mapped by
-`ExtractionIssueMapper.FromStructure`: `NodeLimitReached` and `DepthExceeded` become `LimitReached` warnings with the
+`StructureIssueMapper.FromStructure`: `NodeLimitReached` and `DepthExceeded` become `LimitReached` warnings with the
 code `limit.exceeded` that name `MaxNodes` or `MaxDepth` and carry the value of the options; `SharedElement` and
 `CyclicElement` become `StructureDefect` information; every other kind becomes a `StructureDefect` warning. Each kind
 has its own code (`structure.cyclic-element`, `structure.shared-element`, `structure.invalid-kid`,

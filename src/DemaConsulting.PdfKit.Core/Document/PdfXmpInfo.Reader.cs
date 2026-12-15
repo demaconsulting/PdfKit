@@ -109,7 +109,7 @@ public sealed partial class PdfXmpInfo
         /// <summary>
         ///     Gets the log of the information being filled.
         /// </summary>
-        private ExtractionIssueLog Log => _info._log;
+        private IssueLog Log => _info._log;
 
         /// <summary>
         ///     Reads every supported property into the information.

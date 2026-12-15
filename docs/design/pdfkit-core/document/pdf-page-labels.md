@@ -21,7 +21,7 @@ formatting), `PdfPageLabels.Reader.cs` (the reader of the number tree), `PdfPage
 ranges and their conversion to the pairs of the tree), `PdfPageLabelRange.cs` (the record), and
 `PdfPageLabelStyle.cs` (the enumeration). `PdfDocument.PageLabels.cs` (the lazy property, the document-level lookups,
 and `SetPageLabels` and `RemovePageLabels`) belongs to the `PdfDocument` unit, and `PdfPage.Label` to the `PdfPage`
-unit. The issue kind `MetadataDefect`, its factory in `ExtractionIssueMapper`, and the shared `ExtractionIssueLog`
+unit. The issue kind `MetadataDefect`, its factory in `ExtractionIssueMapper`, and the shared `IssueLog`
 belong to the Extraction subsystem, which owns the issue model, the full-tree read `NumberTreeReader.ReadAll` to the
 `NumberTreeReader` unit, and the tree writing (`TreeWriter`, `TreeNodePool`) to the `TreeWriter` unit.
 
@@ -30,14 +30,14 @@ belong to the Extraction subsystem, which owns the issue model, the full-tree re
 - **PdfPageLabels** (public sealed partial class implementing `IReadOnlyList<PdfPageLabelRange>`, private constructor,
   created by `Read`): the list, `Count`, the indexer, `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and `Issues` (a
   snapshot of the log). Private state: the document (which gives the page count), the ranges ordered by start page, the
-  `ExtractionIssueLog`, and the lazily built reverse lookup with the page count it was built for, guarded by a lock. The
+  `IssueLog`, and the lazily built reverse lookup with the page count it was built for, guarded by a lock. The
   ranges are complete when the constructor returns, so the snapshot is immutable apart from the log and the cache.
 - **PdfPageLabelRange** (public sealed record): `StartPageIndex`, `Style`, `Prefix` (null when none), and `FirstNumber`.
 - **PdfPageLabelStyle** (public enumeration): `None` (0), `DecimalArabic` (1), `UpperRoman` (2), `LowerRoman` (3),
   `UpperLetters` (4), and `LowerLetters` (5), for an absent `/S` and for `/S` values `D`, `R`, `r`, `A`, and `a`.
 - Bounds (internal constants): the number tree limits of `NumberTreeReader` (32 levels, 1,048,576 entries), 100,000
   ranges, 1,024 characters per prefix, and 1,024 characters per Roman or letter numeral (a larger one is written in
-  decimal digits), and 100 defect issues (in `ExtractionIssueLog`).
+  decimal digits), and 100 defect issues (in `IssueLog`).
 
 Invariants: the ranges are ordered by start page, every start page is in `0` to `int.MaxValue`, and every first number
 is at least 1.
@@ -129,7 +129,7 @@ number.
 - **PdfForm** — the shared `ReadEntry` helper; **PdfEmbeddedFiles** — the shared `Truncate` text helper.
 - **Objects subsystem** — `PdfDictionary`, `PdfName`, `PdfString`, `PdfInteger`, `IPdfObjectResolver`;
   **PdfException** — the damage it tolerates; **PdfDocument** — the page count.
-- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `ExtractionIssueLog` (Extraction
+- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `IssueLog` (Extraction
   subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
   `PdfForm` and `PdfEmbeddedFiles`).
 

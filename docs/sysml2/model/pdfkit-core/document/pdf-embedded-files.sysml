@@ -21,7 +21,7 @@ package PdfKitCore_PdfEmbeddedFiles {
                 "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFiles.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFiles.Reader.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFile.cs",
-                "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileSource.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileSources.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPortfolio.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileBuilder.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileOptions.cs",

@@ -36,6 +36,7 @@ package PdfKitCore_PdfContentInterpreter {
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterOptions.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterCache.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterBudget.cs",
+                "src/DemaConsulting.PdfKit.Core/Foundation/BudgetCounter.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfRunStatistics.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/OperatorTable.cs"
             );

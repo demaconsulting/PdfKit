@@ -68,7 +68,7 @@ public sealed partial class PdfOutline
     /// </summary>
     /// <param name="log">The log that receives the defects and limits.</param>
     /// <param name="document">The document that resolves references, destinations, and actions.</param>
-    private sealed class ItemReader(ExtractionIssueLog log, PdfDocument document)
+    private sealed class ItemReader(IssueLog log, PdfDocument document)
     {
         /// <summary>
         ///     The dictionaries met, by identity (the document caches its objects), so that an item is read once.

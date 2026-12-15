@@ -34,13 +34,14 @@ package PdfKitCore_PdfTextExtractor {
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationAppearanceKinds.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationText.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationTextSource.cs",
-                "src/DemaConsulting.PdfKit.Core/Extraction/PdfIssue.cs",
-                "src/DemaConsulting.PdfKit.Core/Extraction/PdfIssueKind.cs",
-                "src/DemaConsulting.PdfKit.Core/Extraction/PdfIssueSeverity.cs",
+                "src/DemaConsulting.PdfKit.Core/Foundation/PdfIssue.cs",
+                "src/DemaConsulting.PdfKit.Core/Foundation/PdfIssueKind.cs",
+                "src/DemaConsulting.PdfKit.Core/Foundation/PdfIssueSeverity.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs",
-                "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueLog.cs",
+                "src/DemaConsulting.PdfKit.Core/Foundation/IssueLog.cs",
+                "src/DemaConsulting.PdfKit.Core/Foundation/IssueFactory.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs",
-                "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReason.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReasons.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"
             );
             testFiles = (
