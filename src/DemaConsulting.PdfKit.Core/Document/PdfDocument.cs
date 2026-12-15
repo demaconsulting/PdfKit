@@ -511,7 +511,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
     [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
         Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
-    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters amongst its public overloads",
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters among its public overloads",
         Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
     public static PdfDocument Open(Stream stream, string? password = null, PdfOpenOptions? options = null)
     {
@@ -549,7 +549,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
     [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
         Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
-    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters amongst its public overloads",
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters among its public overloads",
         Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
     public static PdfDocument Open(string path, string? password = null, PdfOpenOptions? options = null)
     {
@@ -577,7 +577,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
     [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
         Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
-    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters amongst its public overloads",
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters among its public overloads",
         Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
     public static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null, PdfOpenOptions? options = null)
     {

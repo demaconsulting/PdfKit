@@ -67,8 +67,8 @@ sections:
         tags: [system]
         justification: |
           Large files are often already in a MemoryStream; copying them doubles the memory. The default
-          behavior keeps its contract (the stream may be reused at once), so sharing is an explicit opt-in with documented
-          ownership.
+          behavior keeps its contract (the stream may be reused at once), so sharing is an explicit opt-in with
+          documented ownership.
         children:
           - PdfKitCore-PdfDocument-OpenSharedBuffer
         tests:

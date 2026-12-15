@@ -403,9 +403,9 @@ The system exposes the following public API to external consumers:
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |
-| `PdfDocument.Open(Stream, string?, PdfOpenOptions?)` | Inbound | PDF bytes from the stream's position | Readable stream; left open |
-| `PdfDocument.Open(string, string?, PdfOpenOptions?)` | Inbound | PDF file on disk | Non-empty path; file closed on return |
-| `PdfDocument.Open(ReadOnlyMemory<byte>, string?, PdfOpenOptions?)` (a `byte[]` converts) | Inbound | PDF file bytes | Not copied; must not change |
+| `PdfDocument.Open(Stream, ...)` | Inbound | PDF bytes from the stream's position | Readable stream; left open |
+| `PdfDocument.Open(string, ...)` | Inbound | PDF file on disk | Non-empty path; file closed on return |
+| `PdfDocument.Open(ReadOnlyMemory<byte>, ...)` | Inbound | PDF file bytes | Not copied; must not change |
 | `PdfDocument` members | Outbound | Object model, pages, information, revisions | Not thread-safe; disposable |
 | `PdfDocument.Save`, `ToArray` | Outbound | PDF file bytes; `PdfSaveResult` | Writable stream; left open |
 | `PdfPage.GetContentData()` | Outbound | Decoded content bytes | Document not disposed |

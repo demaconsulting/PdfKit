@@ -7226,18 +7226,28 @@ the API boundary. A property is validated when it is set: a value outside its do
 `ArgumentOutOfRangeException` (or `ArgumentNullException`) from the `init` accessor, so a bad value is reported where it
 is written. Combinations of properties that depend on each other are checked when the options are used.
 
-| Old API | New API |
-| --- | --- |
-| `PdfSaveOptions`, `PdfImportOptions`, `PdfEmbeddedFileOptions`, `PdfSignatureOptions`, `PdfDocumentTimestampOptions`, `PdfVerificationOptions` as classes | `sealed record` types (use `with`; reference types such as a signer or a chain policy are compared by reference); each has a `Default` |
-| `new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFormDepth = -1 })` throws from the constructor | `new PdfInterpreterOptions { MaxFormDepth = -1 }` throws `ArgumentOutOfRangeException` when it is built |
-| `new PdfTextExtractor(page, options)` or `PdfTextExtractor.Extract` throws for invalid text options | the options throw when the invalid value is set (`UnmappedCharacter = null` is an `ArgumentNullException`) |
-| `PdfStructureTree.Read`, `PdfLogicalStructure.Read` throw for invalid options | `PdfStructureReadOptions`, `PdfLogicalReadingOptions` throw when the value is set |
-| `PdfSignatureOptions`, `PdfDocumentTimestampOptions`, `PdfVerificationOptions` throw `ArgumentException` when used | `ArgumentOutOfRangeException` when the scalar is set (the appearance and the field lock are still checked when signing) |
-| `PdfSaveOptions` with an undefined mode or format, or null tracked objects, throws `ArgumentException` when saving | throws when the value is set |
-| `new PdfLayoutOptions { HiddenText = x }` | `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = x } }` |
-| `new PdfLayoutOptions { OptionalContent = x }` | `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { OptionalContent = x } }` |
-| `new PdfLayoutOptions { AnnotationAppearances = x }` | `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { AnnotationAppearances = x } }` |
-| `new PdfWordOptions { ApplyActualText = x }`, `{ UnmappedCharacter = x }` | `PdfLayoutOptions.Text` with `ApplyActualText` or `UnmappedCharacter` |
+- `PdfSaveOptions`, `PdfImportOptions`, `PdfEmbeddedFileOptions`, `PdfSignatureOptions`, `PdfDocumentTimestampOptions`,
+  `PdfVerificationOptions` as classes → `sealed record` types (use `with`; reference types such as a signer or a chain
+  policy are compared by reference); each has a `Default`
+- `new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFormDepth = -1 })` throws from the constructor →
+  `new PdfInterpreterOptions { MaxFormDepth = -1 }` throws `ArgumentOutOfRangeException` when it is built
+- `new PdfTextExtractor(page, options)` or `PdfTextExtractor.Extract` throws for invalid text options → the options
+  throw when the invalid value is set (`UnmappedCharacter = null` is an `ArgumentNullException`)
+- `PdfStructureTree.Read`, `PdfLogicalStructure.Read` throw for invalid options → `PdfStructureReadOptions`,
+  `PdfLogicalReadingOptions` throw when the value is set
+- `PdfSignatureOptions`, `PdfDocumentTimestampOptions`, `PdfVerificationOptions` throw `ArgumentException` when used →
+  `ArgumentOutOfRangeException` when the scalar is set (the appearance and the field lock are still checked when
+  signing)
+- `PdfSaveOptions` with an undefined mode or format, or null tracked objects, throws `ArgumentException` when saving →
+  throws when the value is set
+- `new PdfLayoutOptions { HiddenText = x }` →
+  `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = x } }`
+- `new PdfLayoutOptions { OptionalContent = x }` →
+  `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { OptionalContent = x } }`
+- `new PdfLayoutOptions { AnnotationAppearances = x }` →
+  `new PdfLayoutOptions { Text = new PdfTextExtractionOptions { AnnotationAppearances = x } }`
+- `new PdfWordOptions { ApplyActualText = x }`, `{ UnmappedCharacter = x }` → `PdfLayoutOptions.Text` with
+  `ApplyActualText` or `UnmappedCharacter`
 
 The layout no longer has a precedence rule between its own settings and those of `Text`: `PdfLayoutOptions.Text` is the
 one place for the text rules of the layout. The step options of the layout (`PdfWordOptions`, `PdfLineOptions`,
@@ -7250,22 +7260,24 @@ explicit `Finish()`; the document-feature builders (`OutlineBuilder`, `NamedDest
 `StructureBuilder`) are completed implicitly, and again when something is added, before a save or before the matching
 read model is read; and the scoped builders (`PdfStructureElementBuilder`, `PdfMarkedContentScope`) are disposed to end.
 
-| Old API | New API |
-| --- | --- |
-| `document.OutlineBuilder.ReplaceExisting = true;` | `document.OutlineBuilder.Replace();` before the first save (`ReplacesExisting` reads it) |
-| `element.SetTableSummary("x")`, `SetListNumbering(x)`, `SetPlacement(x)`, `SetTableScope(x)`, `SetBoundingBox(x)` | `element.TableSummary = "x"`, `ListNumbering = x`, `Placement = x`, `TableScope = x`, `BoundingBox = x` (read back; `null` removes the attribute; `SetTableSummary(null)` threw, the property accepts it) |
-| `document.StructureBuilder.Language = "en"` | `document.Language = "en"` (the document language is settable) |
+- `document.OutlineBuilder.ReplaceExisting = true;` → `document.OutlineBuilder.Replace();` before the first save
+  (`ReplacesExisting` reads it)
+- `element.SetTableSummary("x")`, `SetListNumbering(x)`, `SetPlacement(x)`, `SetTableScope(x)`, `SetBoundingBox(x)` →
+  `element.TableSummary = "x"`, `ListNumbering = x`, `Placement = x`, `TableScope = x`, `BoundingBox = x` (read back;
+  `null` removes the attribute; `SetTableSummary(null)` threw, the property accepts it)
+- `document.StructureBuilder.Language = "en"` → `document.Language = "en"` (the document language is settable)
 
-## Render-wide Budgets
+## Interpreter Budgets and Statistics
 
 New in this release; nothing is removed. A renderer that counted what its nested interpreters consumed itself, by
 decoding and parsing the content and fonts a second time, can use the exact figures of the library instead.
 
-| Old approach | New API |
-| --- | --- |
-| Hand each nested interpreter `PdfInterpreterOptions` reduced by the amount consumed so far | Give every interpreter `new PdfInterpreterOptions { SharedBudget = budget }` with one `new PdfInterpreterBudget(limits)` |
-| Re-decode content and font streams and re-derive the parsed value units to count them | `PdfContentInterpreter.Statistics` after the run, or `budget.Consumed` |
-| Count a font once per render yourself | A font is charged once to the budget when it is loaded into the shared `PdfInterpreterCache` |
+- Hand each nested interpreter `PdfInterpreterOptions` reduced by the amount consumed so far → Give every interpreter
+  `new PdfInterpreterOptions { SharedBudget = budget }` with one `new PdfInterpreterBudget(limits)`
+- Re-decode content and font streams and re-derive the parsed value units to count them →
+  `PdfContentInterpreter.Statistics` after the run, or `budget.Consumed`
+- Count a font once per render yourself → A font is charged once to the budget when it is loaded into the shared
+  `PdfInterpreterCache`
 
 The counts of the per-run limits are now those of the work done: the operation, glyph, image, shading, and path segment
 that would exceed a limit is not counted (it was before, which only the issue text could show).
@@ -7276,28 +7288,48 @@ A method that had an overload only to take a `CancellationToken` or a default no
 optional parameter, so the call text of most programs is unchanged (a program that compiled before recompiles; code that
 binds a method group, a delegate, or reflection to a specific overload must be updated).
 
-| Old API | New API |
-| --- | --- |
-| `Run(page)`, `Run(page, matrix)`, `Run(page, matrix, token)` of `PdfContentInterpreter` | `Run(page, matrix = null, token = default)`; a `null` matrix is the identity |
-| `Run(operations, resources, resolver, matrix[, token])`, `RunForm(form, resolver, matrix[, token])` | the same with `PdfMatrix? matrix = null` and a trailing optional token |
-| `new PdfContentInterpreter(device, options, cache)` | one constructor, `cache` optional (`null` gives the interpreter its own) |
-| `PdfTextExtractor.Extract(page[, options][, token])`, `ExtractAnnotationAppearances` | one method with optional `options` and token |
-| `PdfImageExtractor.Extract`, `PdfStructureTree.Read`, `PdfStructureContent.Link`, `PdfLogicalStructure.Read` and `ReadPage`, `PdfLayoutAnalyzer.Analyze`, `AnalyzePage`, `AnalyzeLetters` | one method each with optional `options` and token |
-| `PdfStructureContent.Link(tree, page, text, images, annotations)` | `PdfStructureContent.LinkExtracted(tree, page, text, images, annotations[, token])` |
-| `PdfDocument.Open(byte[] data, ...)` | `Open(ReadOnlyMemory<byte> data, ...)` (the array converts; a `null` array is empty data and throws `PdfFormatException`, not `ArgumentNullException`) |
-| `PdfDocument.Open(x, password, options)` with options required | `Open(x, password = null, options = null)`; `null` options are `PdfOpenOptions.Default` |
-| `document.ImportPages(source, indexes, insertIndex[, options])` | `ImportPages(source, indexes, new PdfImportOptions { InsertIndex = insertIndex })` |
-| `ImportPages(source, indexes, options)`, `AppendDocument(source, options)` with options required | `null` options are `PdfImportOptions.Default`; `AppendDocument` ignores `InsertIndex` |
-| `page.AddLinkAnnotation(rect, "https://...", ...)` | `page.AddLinkAnnotation(rect, new Uri("https://..."), ...)` (`new Uri(text, UriKind.RelativeOrAbsolute)` for a variable) |
-| `page.AddLinkAnnotation(rect, targetPage, left, top, ...)` | `page.AddLinkAnnotation(rect, PdfDestinationTarget.Position(targetPage, left, top), ...)`, or `PdfDestinationTarget.Fit(targetPage)` |
-| `page.AddNamedDestinationLink(rect, name, ...)` | `page.AddLinkAnnotation(rect, PdfDestinationTarget.Named(name), ...)` |
-| `page.GetContentData()`, `GetContentData(maxBytes)` | `GetContentData(long? maxBytes = null)` |
-| `stream.GetDecodedData(resolver)`, `GetDecodedData(resolver, maxBytes)` | `GetDecodedData(resolver = null, long? maxBytes = null)` |
-| `embeddedFile.GetBytes()`, `GetBytes(maxBytes)`; `pageImage.GetJbig2GlobalsBytes()`, `GetJbig2GlobalsBytes(maxBytes)` | one method with `long? maxBytes = null` |
-| `page.GetContentOperations()`, `GetContentOperations(maxBytes)` | `GetContentOperations(long? maxBytes = null)` |
-| `PdfEmbeddedFont.Load(byte[])`, `PdfImage.FromJpeg(byte[])`, `PdfImage.FromPng(byte[])` | the `ReadOnlySpan<byte>` method (the array converts; a `null` array is empty data and throws `PdfFormatException`) |
-| `GetLettersIn(PdfRectangle)`, `GetTextIn(PdfRectangle)` of `PdfPageText`, `PdfLetter.IsIn(PdfRectangle)`, `PdfLayoutPage.GetWordsIn(PdfRectangle)` and `GetTextIn(PdfRectangle)`, `PdfPage.ToDisplay(PdfRectangle)` | the `PdfQuadrilateral` method; a `PdfRectangle` converts implicitly (`PdfQuadrilateral.FromRectangle` gives the same value) |
-| `Func<...> f = PdfDocument.Open;` (a method group over a specific overload) | a lambda that calls `Open` with the arguments you mean |
+- `Run(page)`, `Run(page, matrix)`, `Run(page, matrix, token)` of `PdfContentInterpreter` →
+  `Run(page, matrix = null, token = default)`; a `null` matrix is the identity
+- `Run(operations, resources, resolver, matrix[, token])`, `RunForm(form, resolver, matrix[, token])` → the same with
+  `PdfMatrix? matrix = null` and a trailing optional token
+- `new PdfContentInterpreter(device, options, cache)` → one constructor, `cache` optional (`null` gives the interpreter
+  its own)
+- `PdfTextExtractor.Extract(page[, options][, token])`, `ExtractAnnotationAppearances` → one method with optional
+  `options` and token
+- `PdfImageExtractor.Extract`, `PdfStructureTree.Read`, `PdfStructureContent.Link`, `PdfLogicalStructure.Read` and
+  `ReadPage`, `PdfLayoutAnalyzer.Analyze`, `AnalyzePage`, `AnalyzeLetters` → one method each with optional `options` and
+  token
+- `PdfStructureContent.Link(tree, page, text, images, annotations)` →
+  `PdfStructureContent.LinkExtracted(tree, page, text, images, annotations[, token])`
+- `PdfDocument.Open(byte[] data, ...)` → `Open(ReadOnlyMemory<byte> data, ...)` (the array converts; a `null` array is
+  empty data and throws `PdfFormatException`, not `ArgumentNullException`)
+- `PdfDocument.Open(x, password, options)` with options required → `Open(x, password = null, options = null)`; `null`
+  options are `PdfOpenOptions.Default`
+- `document.ImportPages(source, indexes, insertIndex[, options])` →
+  `ImportPages(source, indexes, new PdfImportOptions { InsertIndex = insertIndex })`
+- `ImportPages(source, indexes, options)`, `AppendDocument(source, options)` with options required → `null` options are
+  `PdfImportOptions.Default`; `AppendDocument` ignores `InsertIndex`
+- `page.AddLinkAnnotation(rect, "https://...", ...)` → `page.AddLinkAnnotation(rect, new Uri("https://..."), ...)`
+  (`new Uri(text, UriKind.RelativeOrAbsolute)` for a variable)
+- `page.AddLinkAnnotation(rect, targetPage, left, top, ...)` →
+  `page.AddLinkAnnotation(rect, PdfDestinationTarget.Position(targetPage, left, top), ...)`, or
+  `PdfDestinationTarget.Fit(targetPage)`
+- `page.AddNamedDestinationLink(rect, name, ...)` →
+  `page.AddLinkAnnotation(rect, PdfDestinationTarget.Named(name), ...)`
+- `page.GetContentData()`, `GetContentData(maxBytes)` → `GetContentData(long? maxBytes = null)`
+- `stream.GetDecodedData(resolver)`, `GetDecodedData(resolver, maxBytes)` →
+  `GetDecodedData(resolver = null, long? maxBytes = null)`
+- `embeddedFile.GetBytes()`, `GetBytes(maxBytes)`; `pageImage.GetJbig2GlobalsBytes()`, `GetJbig2GlobalsBytes(maxBytes)`
+  → one method with `long? maxBytes = null`
+- `page.GetContentOperations()`, `GetContentOperations(maxBytes)` → `GetContentOperations(long? maxBytes = null)`
+- `PdfEmbeddedFont.Load(byte[])`, `PdfImage.FromJpeg(byte[])`, `PdfImage.FromPng(byte[])` → the `ReadOnlySpan<byte>`
+  method (the array converts; a `null` array is empty data and throws `PdfFormatException`)
+- `GetLettersIn(PdfRectangle)`, `GetTextIn(PdfRectangle)` of `PdfPageText`, `PdfLetter.IsIn(PdfRectangle)`,
+  `PdfLayoutPage.GetWordsIn(PdfRectangle)` and `GetTextIn(PdfRectangle)`, `PdfPage.ToDisplay(PdfRectangle)` → the
+  `PdfQuadrilateral` method; a `PdfRectangle` converts implicitly (`PdfQuadrilateral.FromRectangle` gives the same
+  value)
+- `Func<...> f = PdfDocument.Open;` (a method group over a specific overload) → a lambda that calls `Open` with the
+  arguments you mean
 
 The analyzer rules RS0026 and RS0027 are enforced for the libraries. The sets that cannot satisfy them because their
 members differ in the type of their first parameter (`PdfDocument.Open`, `PdfPage.AddLinkAnnotation`,
