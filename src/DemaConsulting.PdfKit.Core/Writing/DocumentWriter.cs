@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
+using DemaConsulting.PdfKit.Security;
 
 namespace DemaConsulting.PdfKit.Writing;
 
@@ -24,10 +26,14 @@ namespace DemaConsulting.PdfKit.Writing;
 ///         may differ between .NET versions).
 ///     </para>
 ///     <para>
-///         Encrypted documents are refused unless the caller asks for a decrypted copy, so that protection is
-///         never removed by accident; writing encryption is not supported. The written file has no
-///         <c>/Encrypt</c>, so no stream is written with a <c>/Crypt</c> filter, whether it comes from a
-///         decrypted copy or was imported from an encrypted document, and whether the filter is named directly or
+///         Encrypted documents are refused unless the caller asks for a decrypted copy
+///         (<see cref="PdfSaveOptions.RemoveEncryption"/>) or for new protection (<see cref="PdfSaveOptions.Encryption"/>),
+///         so that protection is never removed by accident. The objects are held decrypted, so no stored crypt filter is
+///         written: a decrypted copy has no <c>/Encrypt</c>, and an encrypted copy is encrypted as it is written, with
+///         the encryption dictionary as the object after the plan's objects, its reference in the trailer, and a
+///         permanent file identifier that is known before the first object (a random one when the document has none).
+///         No stored crypt filter is written, whether it comes from the source document or was imported from an
+///         encrypted one, and whether the filter is named directly or
 ///         through an indirect <c>/Filter</c> or <c>/DecodeParms</c>; an object that only such a removed entry
 ///         referred to is not written. The document's objects are never changed.
 ///         The class is stateless; one call must not run concurrently with changes to the document.
@@ -65,24 +71,47 @@ internal static class DocumentWriter
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
 
-        // Never strip protection unless asked to
-        if (input.IsEncrypted && !options.RemoveEncryption)
+        // Never strip protection unless asked to: a decrypted copy needs RemoveEncryption, a new protection replaces it
+        if (input.IsEncrypted && !options.RemoveEncryption && options.Encryption is null)
         {
             throw new PdfUnsupportedFeatureException(
                 "Saving an encrypted document would remove its encryption; set RemoveEncryption to write a " +
-                "decrypted copy.")
+                "decrypted copy, or Encryption to protect the copy again.")
             {
                 Code = PdfErrorCodes.EncryptionUnsupportedWrite,
             };
         }
 
         // Decide what is written and under which identities before writing anything; the serializer writes
-        // no crypt filters, following indirect filter entries through the document, because the written file
-        // has no /Encrypt
+        // no stored crypt filters, following indirect filter entries through the document, because the objects
+        // are held decrypted
         var tracked = new HashSet<PdfObject>(options.TrackedObjects, ReferenceEqualityComparer.Instance);
         var plan = Plan(input, tracked);
-        var settings = new SerializerSettings(options.CompressStreams, plan.Remap, options.TrackedObjects, input.Resolver);
         var useStream = options.CrossReferenceFormat == PdfCrossReferenceFormat.Stream;
+
+        // An encrypted file needs its identifier before the first object is written (the keys of revisions 2 to 4
+        // depend on it), and its encryption dictionary is the object after the plan's objects
+        var existingId = ReadExistingId(input);
+        var nextNumber = plan.Objects.Count + 1;
+        PdfDictionary? encryptionDictionary = null;
+        PdfObjectId? encryptionId = null;
+        StandardSecurityHandler? encryptor = null;
+        if (options.Encryption is { } encryption)
+        {
+            existingId = EnsurePermanentId(existingId, out var permanentId);
+            encryptionId = new PdfObjectId(nextNumber++, 0);
+            encryptionDictionary = StandardEncryptionWriter.CreateDictionary(encryption, permanentId);
+
+            // Reading the dictionary back with the owner password derives the file key and proves it can be read
+            encryptor = StandardSecurityHandler.Create(
+                encryptionDictionary,
+                permanentId,
+                string.IsNullOrEmpty(encryption.OwnerPassword) ? encryption.UserPassword : encryption.OwnerPassword,
+                input.Resolver,
+                encryptionId);
+        }
+
+        var settings = new SerializerSettings(options.CompressStreams, plan.Remap, options.TrackedObjects, input.Resolver, encryptor);
 
         using var pdf = new PdfOutput(output);
         var serializer = new ObjectSerializer(pdf, settings);
@@ -93,10 +122,17 @@ internal static class DocumentWriter
         pdf.WriteAscii(string.Create(CultureInfo.InvariantCulture, $"%PDF-{version.Major}.{Math.Max(version.Minor, 0)}\n"));
         pdf.Write([(byte)'%', 0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n']);
 
-        // Body: direct objects, then object streams holding the packed ones
+        // Body: the encryption dictionary, direct objects, then object streams holding the packed ones
         var entries = new List<(int Number, CrossReferenceEntry Entry)>();
         var offsets = new Dictionary<PdfObjectId, long>();
         var packed = new List<(PdfObjectId Id, PdfObject Value)>();
+        if (encryptionId is { } dictionaryId)
+        {
+            var dictionaryOffset = serializer.WriteIndirectObject(dictionaryId, encryptionDictionary!);
+            offsets[dictionaryId] = dictionaryOffset;
+            entries.Add((dictionaryId.Number, CrossReferenceEntry.InUse(dictionaryOffset, 0)));
+        }
+
         foreach (var (newId, value) in plan.Objects)
         {
             if (options.UseObjectStreams && plan.Packable.Contains(newId))
@@ -110,7 +146,6 @@ internal static class DocumentWriter
             entries.Add((newId.Number, CrossReferenceEntry.InUse(offset, 0)));
         }
 
-        var nextNumber = plan.Objects.Count + 1;
         foreach (var chunk in packed.Chunk(ObjectStreamWriter.MaxObjectsPerStream))
         {
             var streamId = new PdfObjectId(nextNumber++, 0);
@@ -125,11 +160,17 @@ internal static class DocumentWriter
         }
 
         // Trailer from the digest of everything written so far, then the section and the end of the file; its
-        // references already hold the written identities, so it is written without the remap
+        // references already hold the written identities, so it is written without the remap, and nothing in it
+        // is encrypted (the identifier and the section stay in the clear)
         var xrefNumber = nextNumber;
         var size = useStream ? xrefNumber + 1 : xrefNumber;
-        var trailer = TrailerBuilder.BuildFull(plan.Root, plan.Info, size, ReadExistingId(input), pdf.GetHash());
-        var trailerSerializer = new ObjectSerializer(pdf, settings with { Remap = null });
+        var trailer = TrailerBuilder.BuildFull(plan.Root, plan.Info, size, existingId, pdf.GetHash());
+        if (encryptionId is { } encryptDictionaryId)
+        {
+            trailer.Add(PdfNames.Encrypt, new PdfReference(encryptDictionaryId));
+        }
+
+        var trailerSerializer = new ObjectSerializer(pdf, settings with { Remap = null, Encryptor = null });
         var xrefOffset = useStream
             ? CrossReferenceWriter.WriteStream(trailerSerializer, xrefNumber, entries, trailer, 0, options.CompressStreams, includeFreeListHead: true)
             : CrossReferenceWriter.WriteTable(trailerSerializer, entries, trailer, includeFreeListHead: true);
@@ -400,6 +441,28 @@ internal static class DocumentWriter
     /// <exception cref="PdfFormatException">Thrown when a referenced identifier cannot be read.</exception>
     private static PdfArray? ReadExistingId(FullSaveInput input) =>
         input.Trailer.Get<PdfArray>(PdfNames.ID, input.Resolver);
+
+    /// <summary>
+    ///     Makes sure the file identifier has a permanent part that is known before anything is written, because the
+    ///     keys of revisions 2 to 4 are derived from it.
+    /// </summary>
+    /// <param name="existingId">The source identifier, or <see langword="null"/>.</param>
+    /// <param name="permanentId">Receives the bytes of the permanent part.</param>
+    /// <returns>
+    ///     The source identifier when it is a valid pair of strings; otherwise a new pair whose permanent part is
+    ///     random.
+    /// </returns>
+    private static PdfArray EnsurePermanentId(PdfArray? existingId, out byte[] permanentId)
+    {
+        if (existingId is { Count: 2 } && existingId[0] is PdfString first && existingId[1] is PdfString)
+        {
+            permanentId = first.Bytes.ToArray();
+            return existingId;
+        }
+
+        permanentId = RandomNumberGenerator.GetBytes(TrailerBuilder.IdentifierLength);
+        return [new PdfString(permanentId, PdfStringFormat.Hexadecimal), new PdfString(permanentId, PdfStringFormat.Hexadecimal)];
+    }
 
     /// <summary>
     ///     The objects a full save writes and the identities it writes them with.

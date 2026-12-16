@@ -401,6 +401,7 @@
 *REMOVED*virtual DemaConsulting.PdfKit.PdfContentDevice.Operation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
 *REMOVED*virtual DemaConsulting.PdfKit.PdfContentDevice.OperationExecuted(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
 const DemaConsulting.PdfKit.PdfErrorCodes.AnnotationDefect = "annotation.defect" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.EncryptionPdfAForbidden = "encryption.pdfa-forbidden" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportCorruptData = "export.corrupt-data" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportDecodeArray = "export.decode-array" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportFilterChain = "export.filter-chain" -> string!
@@ -562,6 +563,22 @@ DemaConsulting.PdfKit.PdfEmbeddedFileSources.Annotation = 2 -> DemaConsulting.Pd
 DemaConsulting.PdfKit.PdfEmbeddedFileSources.Associated = 4 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
 DemaConsulting.PdfKit.PdfEmbeddedFileSources.NameTree = 1 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
 DemaConsulting.PdfKit.PdfEmbeddedFileSources.None = 0 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
+DemaConsulting.PdfKit.PdfEncryptionOptions
+DemaConsulting.PdfKit.PdfEncryptionOptions.EncryptMetadata.get -> bool
+DemaConsulting.PdfKit.PdfEncryptionOptions.EncryptMetadata.init -> void
+DemaConsulting.PdfKit.PdfEncryptionOptions.OwnerPassword.get -> string?
+DemaConsulting.PdfKit.PdfEncryptionOptions.OwnerPassword.init -> void
+DemaConsulting.PdfKit.PdfEncryptionOptions.Permissions.get -> DemaConsulting.PdfKit.PdfPermissions
+DemaConsulting.PdfKit.PdfEncryptionOptions.Permissions.init -> void
+DemaConsulting.PdfKit.PdfEncryptionOptions.Scheme.get -> DemaConsulting.PdfKit.PdfEncryptionScheme
+DemaConsulting.PdfKit.PdfEncryptionOptions.Scheme.init -> void
+DemaConsulting.PdfKit.PdfEncryptionOptions.UserPassword.get -> string!
+DemaConsulting.PdfKit.PdfEncryptionOptions.UserPassword.init -> void
+DemaConsulting.PdfKit.PdfEncryptionScheme
+DemaConsulting.PdfKit.PdfEncryptionScheme.Aes128 = 1 -> DemaConsulting.PdfKit.PdfEncryptionScheme
+DemaConsulting.PdfKit.PdfEncryptionScheme.Aes256 = 0 -> DemaConsulting.PdfKit.PdfEncryptionScheme
+DemaConsulting.PdfKit.PdfEncryptionScheme.LegacyRc4Key128 = 2 -> DemaConsulting.PdfKit.PdfEncryptionScheme
+DemaConsulting.PdfKit.PdfEncryptionScheme.LegacyRc4Key40 = 3 -> DemaConsulting.PdfKit.PdfEncryptionScheme
 DemaConsulting.PdfKit.PdfExportedImage
 DemaConsulting.PdfKit.PdfExportedImage.Data.get -> System.ReadOnlyMemory<byte>
 DemaConsulting.PdfKit.PdfExportedImage.Data.init -> void
@@ -741,6 +758,7 @@ DemaConsulting.PdfKit.PdfPathSegment.Point1.get -> DemaConsulting.PdfKit.PdfPoin
 DemaConsulting.PdfKit.PdfPathSegment.Point2.get -> DemaConsulting.PdfKit.PdfPoint
 DemaConsulting.PdfKit.PdfPathSegment.Point3.get -> DemaConsulting.PdfKit.PdfPoint
 DemaConsulting.PdfKit.PdfPathSegment.Point4.get -> DemaConsulting.PdfKit.PdfPoint
+DemaConsulting.PdfKit.PdfPermissions.All = DemaConsulting.PdfKit.PdfPermissions.Print | DemaConsulting.PdfKit.PdfPermissions.Modify | DemaConsulting.PdfKit.PdfPermissions.Copy | DemaConsulting.PdfKit.PdfPermissions.Annotate | DemaConsulting.PdfKit.PdfPermissions.FillForms | DemaConsulting.PdfKit.PdfPermissions.AccessibilityExtract | DemaConsulting.PdfKit.PdfPermissions.Assemble | DemaConsulting.PdfKit.PdfPermissions.HighQualityPrint -> DemaConsulting.PdfKit.PdfPermissions
 DemaConsulting.PdfKit.PdfPoint
 DemaConsulting.PdfKit.PdfPoint.PdfPoint() -> void
 DemaConsulting.PdfKit.PdfPoint.PdfPoint(double X, double Y) -> void
@@ -779,6 +797,8 @@ DemaConsulting.PdfKit.PdfRunStatistics.PdfRunStatistics() -> void
 DemaConsulting.PdfKit.PdfRunStatistics.PdfRunStatistics(long ContentBytes, long ContentValues, long FontBytes, long Operations, long Glyphs, long Images, long Shadings, long PathSegments) -> void
 DemaConsulting.PdfKit.PdfRunStatistics.Shadings.get -> long
 DemaConsulting.PdfKit.PdfRunStatistics.Shadings.init -> void
+DemaConsulting.PdfKit.PdfSaveOptions.Encryption.get -> DemaConsulting.PdfKit.PdfEncryptionOptions?
+DemaConsulting.PdfKit.PdfSaveOptions.Encryption.init -> void
 DemaConsulting.PdfKit.PdfSeparationColorSpace.Alternate.get -> DemaConsulting.PdfKit.PdfColorSpace!
 DemaConsulting.PdfKit.PdfSeparationColorSpace.RawTintTransform.get -> DemaConsulting.PdfKit.Objects.PdfObject!
 DemaConsulting.PdfKit.PdfSeparationColorSpace.TintTransform.get -> DemaConsulting.PdfKit.PdfFunction?
@@ -829,6 +849,10 @@ static DemaConsulting.PdfKit.PdfContentParser.Parse(DemaConsulting.PdfKit.Object
 static DemaConsulting.PdfKit.PdfContentParser.Parse(DemaConsulting.PdfKit.Objects.PdfStream! stream, DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!
 static DemaConsulting.PdfKit.PdfContentParser.Parse(System.ReadOnlyMemory<byte> content) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!
 static DemaConsulting.PdfKit.PdfContentParser.ParseWithIssues(System.ReadOnlyMemory<byte> content) -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!, DemaConsulting.PdfKit.PdfContentIssue!>!
+static DemaConsulting.PdfKit.PdfEncryptionOptions.Aes128(string! userPassword, string? ownerPassword = null, DemaConsulting.PdfKit.PdfPermissions permissions = DemaConsulting.PdfKit.PdfPermissions.All, bool encryptMetadata = true) -> DemaConsulting.PdfKit.PdfEncryptionOptions!
+static DemaConsulting.PdfKit.PdfEncryptionOptions.Aes256(string! userPassword, string? ownerPassword = null, DemaConsulting.PdfKit.PdfPermissions permissions = DemaConsulting.PdfKit.PdfPermissions.All, bool encryptMetadata = true) -> DemaConsulting.PdfKit.PdfEncryptionOptions!
+static DemaConsulting.PdfKit.PdfEncryptionOptions.LegacyRc4Key128(string! userPassword, string? ownerPassword = null, DemaConsulting.PdfKit.PdfPermissions permissions = DemaConsulting.PdfKit.PdfPermissions.All) -> DemaConsulting.PdfKit.PdfEncryptionOptions!
+static DemaConsulting.PdfKit.PdfEncryptionOptions.LegacyRc4Key40(string! userPassword, string? ownerPassword = null, DemaConsulting.PdfKit.PdfPermissions permissions = DemaConsulting.PdfKit.PdfPermissions.All) -> DemaConsulting.PdfKit.PdfEncryptionOptions!
 static DemaConsulting.PdfKit.PdfImage.FromJpeg2000(System.IO.Stream! stream) -> DemaConsulting.PdfKit.PdfImage!
 static DemaConsulting.PdfKit.PdfImage.FromJpeg2000(System.ReadOnlySpan<byte> data) -> DemaConsulting.PdfKit.PdfImage!
 static DemaConsulting.PdfKit.PdfImage.FromTiff(System.IO.Stream! stream) -> DemaConsulting.PdfKit.PdfImage!

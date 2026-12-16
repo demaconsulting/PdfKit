@@ -98,9 +98,10 @@ not software items, and have no verification design here.
     - **CrossReferenceReader (Unit)** — cross-reference tables, streams, hybrid files, and updates
     - **ObjectStreamReader (Unit)** — objects stored in object streams
     - **CrossReferenceRepair (Unit)** — rebuilds damaged cross-reference data by scanning
-  - **Security (Subsystem)** — decryption of encrypted documents
+  - **Security (Subsystem)** — decryption and encryption of documents
     - **StandardSecurityHandler (Unit)** — password authentication and decryption
     - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
+    - **StandardEncryptionWriter (Unit)** — the encryption dictionary and options of an encrypted save
     - **Rc4 (Unit)** — RC4 stream cipher
   - **Writing (Subsystem)** — serializing objects and writing PDF files
     - **ObjectSerializer (Unit)** — PDF syntax for every object type, and the positioned, hashed output

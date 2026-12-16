@@ -63,16 +63,21 @@ below 5E-11 become `0.0`; the result always reads back as a real.
 **WriteName(PdfName name)**: writes `/` and each byte, escaping bytes outside `0x21`–`0x7E`, the delimiters
 `()<>[]{}/%`, and `#` as `#XX` with uppercase digits. A NUL byte cannot be expressed and is refused.
 
-**WriteString(PdfString text)**: honors `Format`. Hexadecimal strings are uppercase digit pairs in `<>`. Literal
-strings escape `\`, `(`, and `)`, write CR and LF as `\r` and `\n` (readers normalize raw line breaks in literals),
-and write every other byte raw, so binary strings survive.
+**WriteString(PdfString text)**: inside an object of an encrypted save the stored bytes are encrypted first
+(`EncryptString`, with the written identity), unless the string is the direct `/Contents` of a signature dictionary
+(`WriteDictionaryBody` asks `IsSignatureDictionary` once per dictionary that has a direct `/Contents` string); the
+syntax is the same either way. Honors `Format`. Hexadecimal strings are uppercase digit pairs in `<>`. Literal strings
+escape `\`, `(`, and `)`, write CR and LF as `\r` and `\n` (readers normalize raw line breaks in literals), and write
+every other byte raw, so binary strings survive.
 
 **WriteReference(PdfReference reference)**: with a remap, a target found in it is written with its new identity and
 any other target as `null`; without a remap the identity is written unchanged.
 
 **WriteIndirectObject(PdfObjectId id, PdfObject value)**: writes `n g obj`, a line feed, the value (a stream through
-`WriteStream`), a line feed, and `endobj` with a line feed; returns the header offset. The identity is written as
-given (it is already the written identity).
+`WriteStream`), a line feed, and `endobj` with a line feed; returns the header offset. The identity is written as given
+(it is already the written identity). When the settings have an encryptor (`StandardSecurityHandler`), the identity also
+selects the key of the object's strings and stream data, except for the encryption dictionary (`EncryptDictionaryId`),
+which stays in the clear.
 
 **TryGetWrittenFilterEntries(PdfDictionary dictionary, IPdfObjectResolver? resolver, out PdfObject? filter, out
 PdfObject? parameters)** (static): the single rule for what a stream's `/Filter` and `/DecodeParms` look like on
@@ -83,19 +88,27 @@ the entries as they will be written, so an object that only a removed entry refe
 
 **WriteStream(PdfStream stream)** (private): `TryGetWrittenFilterEntries` computes the `/Filter` and `/DecodeParms` to
 write without the crypt filters, following indirect entries through `Settings.Resolver`, and when it removed any, an
-override omits or replaces each entry in its stored position; a changed entry is written inline as a direct value
-(an indirect filter array naming `/Crypt` becomes a direct array without it), while entries without a crypt filter,
-references included, are written as they are. This happens for every stream of every save: PdfKit never writes
-encryption, so no written file has an `/Encrypt` that could define a crypt filter, and the stream data is already
-decrypted by the reader, which keeps `/Crypt` in `/Filter` and passes it through when decoding. Then,
-when `ShouldCompress` (compression on, no `/Filter` and no `/DecodeParms` as written, and not `/Type /Metadata`) the
-data is encoded with `FlateFilter.Encode` and `/Filter /FlateDecode` is written. The dictionary is written with
-`/Length` replaced in place (or appended) by a direct integer equal to the data written; these overrides exist only
-in the output, and an override without a value omits its entry. Then `stream`, a line feed, the data, a line feed,
-and `endstream`.
+override omits or replaces each entry in its stored position; a changed entry is written inline as a direct value (an
+indirect filter array naming `/Crypt` becomes a direct array without it), while entries without a crypt filter,
+references included, are written as they are. This happens for every stream of every save: PdfKit never writes a stored
+crypt filter, because no written file has the encryption dictionary of the source and the stream data is already
+decrypted by the reader, which keeps `/Crypt` in `/Filter` and passes it through when decoding. Then, when
+`ShouldCompress` (compression on, no `/Filter` and no `/DecodeParms` as written, and not `/Type /Metadata`) the data is
+encoded with `FlateFilter.Encode` and `/Filter /FlateDecode` is written. The dictionary is written with `/Length`
+replaced in place (or appended) by a direct integer equal to the data written; these overrides exist only in the output,
+and an override without a value omits its entry. Then `stream`, a line feed, the data, a line feed, and `endstream`.
+
+**WriteStream encryption** (private, inside `WriteStream`): after compression, for an object of an encrypted save, a
+metadata stream that the document leaves unencrypted (`IsMetadataLeftInClear`) is written with `/Filter` and
+`/DecodeParms` that put the `/Crypt` filter with the parameters `<< /Type /CryptFilterDecodeParms /Name /Identity >>` in
+front of the filters it has (`WithIdentityCryptFilter`: no filter gives the name and the dictionary, a name or an array
+gives arrays in which the parameters stay aligned with their filters, a missing parameter is `null`, and entries given
+as references are followed through the resolver); any other stream has its data encrypted (`EncryptStreamData`). The
+`/Length` is then the encrypted length.
 
 **ToBytes(PdfObject value, SerializerSettings settings)** (static): serializes a direct value into a new array through
-a temporary output, with tracking disabled (bytes inside a compressed object stream cannot be patched).
+a temporary output, with tracking disabled (bytes inside a compressed object stream cannot be patched) and without an
+encryptor (the object stream that holds the bytes is encrypted as a whole).
 
 **PdfOutput.Write / WriteByte / WriteAscii**: append bytes, add them to the running hash, and advance `Position`.
 **StartHash** starts (or restarts) a SHA-256 hash; **GetHash** returns it and stops hashing. **Flush** passes the
@@ -121,6 +134,7 @@ buffer to the stream and flushes the stream; the stream is never closed.
 - **FilterPipeline** — `TryRemoveCryptFilters`, the rule that removes crypt filters with their aligned decode
   parameters (see *Filters*).
 - **ObjectParser** — the `MaxNestingDepth` limit (see *Parsing*).
+- **StandardSecurityHandler** — encrypts strings and stream data, and decides the exemptions (see *Security*).
 - **.NET BCL** — `IncrementalHash` (SHA-256) and `Stream`.
 
 #### Callers

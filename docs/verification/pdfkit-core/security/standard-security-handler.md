@@ -30,6 +30,9 @@ N/A - standard test environment.
   tolerated.
 - Unsupported handlers, versions, revisions, and methods throw `PdfUnsupportedFeatureException`; malformed
   dictionaries throw `PdfFormatException`; unsigned `/P` is read as signed.
+- What the handler encrypts for writing (strings and stream data, with a random initialization vector for AES) it
+  decrypts; the cipher of a written stream follows its type (cross-reference streams and unencrypted metadata stay in
+  the clear, even when the stored dictionary names a crypt filter); signature dictionaries are recognized.
 
 #### Test Scenarios
 
@@ -173,6 +176,23 @@ owner, user, empty user, empty user, and owner. This scenario is tested by
 **StandardSecurityHandler_Info_Permissions_DecodesFlagsAndRawValue** (boundary): print, copy, and high-quality print
 written signed and as an unsigned number decode to the same flags and the same negative raw value. This scenario is
 tested by `StandardSecurityHandler_Info_Permissions_DecodesFlagsAndRawValue`.
+
+**StandardSecurityHandler_Encrypt_StringsAndStreams_RoundTripThroughDecrypt**: for handlers of RC4-40, RC4-128, AES-128,
+and AES-256 dictionaries written by `StandardEncryptionWriter`, a string and stream data are encrypted (not equal to the
+plain text), decrypt to it, the AES output is the initialization vector plus whole padded blocks and differs between two
+calls, the RC4 output has the plain length, and the per-object schemes decrypt another object's data differently. This
+scenario is tested by `StandardSecurityHandler_Encrypt_StringsAndStreams_RoundTripThroughDecrypt`.
+
+**StandardSecurityHandler_EncryptStreamData_ByStreamType_ClearOrEncrypted**: with and without metadata encryption, the
+cross-reference stream and the unencrypted metadata are returned as they are and reported by `IsMetadataLeftInClear`,
+while other streams, encrypted metadata, and a stream whose stored dictionary names the identity crypt filter are
+encrypted; null arguments are refused. This scenario is tested by
+`StandardSecurityHandler_EncryptStreamData_ByStreamType_ClearOrEncrypted`.
+
+**StandardSecurityHandler_IsSignatureDictionary_SignatureAndOthers_RecognizedByTypeOrByteRange**: a dictionary of type
+`/Sig`, and one with a direct hexadecimal `/Contents` and a `/ByteRange`, are signature dictionaries; one with a
+`/Contents` string alone is not. This scenario is tested by
+`StandardSecurityHandler_IsSignatureDictionary_SignatureAndOthers_RecognizedByTypeOrByteRange`.
 
 **StandardSecurityHandler_Info_EncryptMetadataFalseAndSubFilter_AreReported**: `/EncryptMetadata false` and a
 `/SubFilter` name are reported. This scenario is tested by

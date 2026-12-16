@@ -115,10 +115,11 @@ here.
     - **CrossReferenceReader (Unit)** — cross-reference tables, streams, hybrid files, and updates
     - **ObjectStreamReader (Unit)** — objects stored in object streams
     - **CrossReferenceRepair (Unit)** — rebuilds damaged cross-reference data by scanning
-  - **Security (Subsystem)** — decryption of encrypted documents
+  - **Security (Subsystem)** — decryption and encryption of documents
     - **StandardSecurityHandler (Unit)** — password authentication and decryption
     - **PdfEncryptionInfo (Unit)** — public description of a document's encryption, permissions, and credential
     - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
+    - **StandardEncryptionWriter (Unit)** — the encryption dictionary and options of an encrypted save
     - **Rc4 (Unit)** — RC4 stream cipher
   - **Functions (Subsystem)** — PDF functions (sampled, exponential, stitching, and PostScript calculator), loaded and
     evaluated
@@ -400,7 +401,8 @@ src/
 │   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, RepairReplacement.cs, and their
 │   │                               data types)
 │   ├── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
-│   │                               Rc4.cs, PdfEncryptionInfo.cs, PdfEncryptionEnums.cs)
+│   │                               StandardEncryptionWriter.cs, PdfEncryptionOptions.cs, Rc4.cs,
+│   │                               PdfEncryptionInfo.cs, PdfEncryptionEnums.cs)
 │   ├── Functions/                — Functions subsystem (PdfFunction.cs, FunctionLoader.cs, PdfSampledFunction.cs,
 │   │                               PdfExponentialFunction.cs, PdfStitchingFunction.cs, PostScriptFunction.cs,
 │   │                               PostScriptCompiler.cs, PostScriptInstruction.cs)

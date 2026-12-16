@@ -446,6 +446,56 @@ internal sealed class StandardSecurityHandler
     }
 
     /// <summary>
+    ///     Encrypts the bytes of one string of an indirect object that is being written.
+    /// </summary>
+    /// <remarks>
+    ///     The writing counterpart of <see cref="DecryptString"/>: the same per-object key, and for AES a new random
+    ///     16-byte initialization vector in front of the PKCS #7 padded ciphertext.
+    /// </remarks>
+    /// <param name="id">The identifier of the indirect object as it is written, which selects the per-object key.</param>
+    /// <param name="data">The plain bytes.</param>
+    /// <returns>A new array holding the encrypted bytes (a copy when strings are not encrypted).</returns>
+    public byte[] EncryptString(PdfObjectId id, ReadOnlySpan<byte> data) => Encrypt(StringMethod, id, data);
+
+    /// <summary>
+    ///     Encrypts the data of one stream of an indirect object that is being written, using the crypt filter of its
+    ///     type.
+    /// </summary>
+    /// <remarks>
+    ///     The writing counterpart of <see cref="DecryptStreamData"/>. A writer does not keep the crypt filters of the
+    ///     stream it writes, so the cipher follows from the type alone: none for a cross-reference stream and for a
+    ///     metadata stream when <see cref="EncryptMetadata"/> is false, <c>/EFF</c> for an embedded file, and
+    ///     <c>/StmF</c> otherwise. The data is the stream data as it is written (after compression).
+    /// </remarks>
+    /// <param name="id">The identifier of the stream object as it is written.</param>
+    /// <param name="dictionary">The stream dictionary; must not be null.</param>
+    /// <param name="data">The stream data as it is written.</param>
+    /// <returns>The encrypted data; <paramref name="data"/> itself when no cipher applies.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dictionary"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when <c>/Type</c> is an indirect reference and no resolver was given.</exception>
+    public ReadOnlyMemory<byte> EncryptStreamData(PdfObjectId id, PdfDictionary dictionary, ReadOnlyMemory<byte> data)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+
+        var method = SelectDefaultStreamMethod(dictionary);
+        return method == CryptFilterMethod.None ? data : Encrypt(method, id, data.Span);
+    }
+
+    /// <summary>
+    ///     Determines whether a stream is a metadata stream that this document leaves in the clear, which a writer
+    ///     marks with the <c>/Identity</c> crypt filter.
+    /// </summary>
+    /// <param name="dictionary">The stream dictionary; must not be null.</param>
+    /// <returns><see langword="true"/> for a <c>/Type /Metadata</c> stream when <see cref="EncryptMetadata"/> is false.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dictionary"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when <c>/Type</c> is an indirect reference and no resolver was given.</exception>
+    public bool IsMetadataLeftInClear(PdfDictionary dictionary)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+        return !EncryptMetadata && IsType(dictionary, PdfNames.Metadata);
+    }
+
+    /// <summary>
     ///     Decrypts one value of an object, recursing into arrays, dictionaries, and streams.
     /// </summary>
     /// <param name="id">The identifier of the indirect object.</param>
@@ -554,8 +604,22 @@ internal sealed class StandardSecurityHandler
             return LookUpCryptFilter(filterName);
         }
 
-        // Metadata may be left in the clear; embedded files have their own filter
-        if (!EncryptMetadata && IsType(dictionary, PdfNames.Metadata))
+        return SelectDefaultStreamMethod(dictionary);
+    }
+
+    /// <summary>
+    ///     Chooses the cipher for a stream's data from its type alone, ignoring any <c>/Crypt</c> filter.
+    /// </summary>
+    /// <remarks>
+    ///     The rule of a writer, which never keeps the crypt filters of the stream it writes (it adds its own
+    ///     identity filter to a metadata stream it leaves in the clear), and the fallback of a reader.
+    /// </remarks>
+    /// <param name="dictionary">The stream dictionary.</param>
+    /// <returns>The cipher to apply.</returns>
+    private CryptFilterMethod SelectDefaultStreamMethod(PdfDictionary dictionary)
+    {
+        // A cross-reference stream is in the clear; metadata may be too; embedded files have their own filter
+        if (IsType(dictionary, PdfNames.XRef) || (!EncryptMetadata && IsType(dictionary, PdfNames.Metadata)))
         {
             return CryptFilterMethod.None;
         }
@@ -631,6 +695,41 @@ internal sealed class StandardSecurityHandler
         CryptFilterMethod.AesV3 => DecryptAes(_fileKey, data),
         _ => data.ToArray(),
     };
+
+    /// <summary>
+    ///     Encrypts bytes with a cipher, deriving the per-object key where the cipher needs one.
+    /// </summary>
+    /// <param name="method">The cipher.</param>
+    /// <param name="id">The identifier of the object that holds the bytes.</param>
+    /// <param name="data">The plain bytes.</param>
+    /// <returns>A new array holding the encrypted bytes; for AES the initialization vector comes first.</returns>
+    private byte[] Encrypt(CryptFilterMethod method, PdfObjectId id, ReadOnlySpan<byte> data) => method switch
+    {
+        CryptFilterMethod.Rc4 => Rc4.Transform(StandardKeyDerivation.ComputeObjectKey(_fileKey, id, aes: false), data),
+        CryptFilterMethod.AesV2 => EncryptAes(StandardKeyDerivation.ComputeObjectKey(_fileKey, id, aes: true), data),
+        CryptFilterMethod.AesV3 => EncryptAes(_fileKey, data),
+        _ => data.ToArray(),
+    };
+
+    /// <summary>
+    ///     Encrypts data with AES in CBC mode and PKCS #7 padding, with a new random initialization vector in front.
+    /// </summary>
+    /// <param name="key">The AES key (16 or 32 bytes).</param>
+    /// <param name="data">The plain bytes.</param>
+    /// <returns>The 16-byte initialization vector followed by the encrypted blocks.</returns>
+    private static byte[] EncryptAes(byte[] key, ReadOnlySpan<byte> data)
+    {
+        using var aes = Aes.Create();
+        aes.Key = key;
+
+        // A fresh initialization vector for every string and stream, as the standard requires
+        var iv = RandomNumberGenerator.GetBytes(AesBlockLength);
+        var encrypted = aes.EncryptCbc(data, iv, PaddingMode.PKCS7);
+        var result = new byte[AesBlockLength + encrypted.Length];
+        iv.CopyTo(result, 0);
+        encrypted.CopyTo(result, AesBlockLength);
+        return result;
+    }
 
     /// <summary>
     ///     Decrypts AES-CBC data that starts with its 16-byte initialization vector, tolerating damage.
@@ -868,7 +967,7 @@ internal sealed class StandardSecurityHandler
     ///     Thrown when <c>/Type</c> or the needed <c>/ByteRange</c> is an indirect reference and no resolver was
     ///     given.
     /// </exception>
-    private bool IsSignatureDictionary(PdfDictionary dictionary) =>
+    public bool IsSignatureDictionary(PdfDictionary dictionary) =>
         IsType(dictionary, SigName) ||
         IsType(dictionary, DocTimeStampName) ||
         (dictionary.Get(PdfNames.Contents) is PdfString &&

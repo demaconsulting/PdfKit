@@ -923,6 +923,119 @@ public class StandardSecurityHandlerTests
         Assert.Equal("Example.SubFilter", info.SubFilter);
     }
     /// <summary>
+    ///     Proves that what the handler encrypts for writing, the same handler decrypts, for every cipher, with a new
+    ///     random initialization vector for each AES value, and that the encrypted bytes differ from the plain text.
+    /// </summary>
+    /// <param name="scheme">The scheme whose dictionary the handler is created from.</param>
+    /// <param name="method">The expected cipher.</param>
+    [Theory]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key40, PdfCryptMethod.Rc4)]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key128, PdfCryptMethod.Rc4)]
+    [InlineData(PdfEncryptionScheme.Aes128, PdfCryptMethod.AesV2)]
+    [InlineData(PdfEncryptionScheme.Aes256, PdfCryptMethod.AesV3)]
+    public void StandardSecurityHandler_Encrypt_StringsAndStreams_RoundTripThroughDecrypt(PdfEncryptionScheme scheme, PdfCryptMethod method)
+    {
+        // Arrange: a handler for a written dictionary
+        var options = new PdfEncryptionOptions { Scheme = scheme, UserPassword = "user", OwnerPassword = "owner" };
+        var dictionary = StandardEncryptionWriter.CreateDictionary(options, PdfTestEncryptor.DocumentId);
+        var handler = StandardSecurityHandler.Create(dictionary, PdfTestEncryptor.DocumentId, "owner");
+        var id = new PdfObjectId(7, 0);
+        var stream = new PdfDictionary { { PdfNames.Length, new PdfInteger(0) } };
+
+        // Act
+        var text = handler.EncryptString(id, PlainText);
+        var again = handler.EncryptString(id, PlainText);
+        var data = handler.EncryptStreamData(id, stream, PlainText);
+
+        // Assert: encrypted, readable again, and random for AES (the initialization vector) and the same for RC4
+        Assert.Equal(method, handler.Info.StringMethod);
+        Assert.NotEqual(PlainText, text);
+        Assert.Equal(PlainText, handler.DecryptString(id, text));
+        Assert.Equal(PlainText, handler.DecryptStreamData(id, stream, data).ToArray());
+        if (method == PdfCryptMethod.Rc4)
+        {
+            Assert.Equal(PlainText.Length, text.Length);
+            Assert.Equal(text, again);
+        }
+        else
+        {
+            Assert.Equal(16 + ((PlainText.Length / 16) + 1) * 16, text.Length);
+            Assert.NotEqual(text, again);
+        }
+
+        // Assert: another object decrypts differently for the per-object key schemes, and the empty string works
+        Assert.Equal(Array.Empty<byte>(), handler.DecryptString(id, handler.EncryptString(id, [])));
+        if (method != PdfCryptMethod.AesV3)
+        {
+            Assert.NotEqual(PlainText, handler.DecryptString(new PdfObjectId(8, 0), text));
+        }
+    }
+
+    /// <summary>
+    ///     Proves that the stream encryption follows the type of the stream: nothing for a cross-reference stream and
+    ///     for metadata that the document leaves in the clear, which is marked as such, and encryption for the rest
+    ///     even when the stored dictionary names a crypt filter, because a writer does not keep it.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_EncryptStreamData_ByStreamType_ClearOrEncrypted()
+    {
+        // Arrange: handlers for AES-256 with and without metadata encryption
+        var clear = StandardSecurityHandler.Create(
+            StandardEncryptionWriter.CreateDictionary(PdfEncryptionOptions.Aes256("pw", encryptMetadata: false), PdfTestEncryptor.DocumentId),
+            PdfTestEncryptor.DocumentId,
+            "pw");
+        var encrypted = StandardSecurityHandler.Create(
+            StandardEncryptionWriter.CreateDictionary(PdfEncryptionOptions.Aes256("pw"), PdfTestEncryptor.DocumentId),
+            PdfTestEncryptor.DocumentId,
+            "pw");
+        var id = new PdfObjectId(5, 0);
+        var xref = new PdfDictionary { { PdfNames.Type, PdfNames.XRef } };
+        var metadata = new PdfDictionary { { PdfNames.Type, PdfNames.Metadata } };
+        var named = new PdfDictionary
+        {
+            { PdfNames.Filter, new PdfArray([new PdfName("Crypt")]) },
+            { PdfNames.DecodeParms, new PdfArray([new PdfDictionary { { "Name", new PdfName("Identity") } }]) },
+        };
+
+        // Act and assert: the cross-reference stream and the metadata that is left in the clear are returned as they are
+        Assert.Equal(PlainText, clear.EncryptStreamData(id, xref, PlainText).ToArray());
+        Assert.Equal(PlainText, clear.EncryptStreamData(id, metadata, PlainText).ToArray());
+        Assert.True(clear.IsMetadataLeftInClear(metadata));
+        Assert.False(clear.IsMetadataLeftInClear(xref));
+        Assert.False(encrypted.IsMetadataLeftInClear(metadata));
+
+        // Assert: everything else is encrypted, an explicit crypt filter in the stored dictionary included
+        Assert.NotEqual(PlainText, encrypted.EncryptStreamData(id, metadata, PlainText).ToArray());
+        Assert.NotEqual(PlainText, clear.EncryptStreamData(id, new PdfDictionary(), PlainText).ToArray());
+        Assert.NotEqual(PlainText, clear.EncryptStreamData(id, named, PlainText).ToArray());
+        Assert.Equal(PlainText, clear.EncryptStreamData(id, xref, PlainText).ToArray());
+        Assert.Throws<ArgumentNullException>(() => clear.EncryptStreamData(id, null!, PlainText));
+        Assert.Throws<ArgumentNullException>(() => clear.IsMetadataLeftInClear(null!));
+    }
+
+    /// <summary>
+    ///     Proves that a signature dictionary is recognized for the writer, which leaves its contents in the clear.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_IsSignatureDictionary_SignatureAndOthers_RecognizedByTypeOrByteRange()
+    {
+        // Arrange
+        var handler = StandardSecurityHandler.Create(
+            StandardEncryptionWriter.CreateDictionary(PdfEncryptionOptions.Aes256("pw"), PdfTestEncryptor.DocumentId),
+            PdfTestEncryptor.DocumentId,
+            "pw");
+
+        // Act and assert
+        Assert.True(handler.IsSignatureDictionary(new PdfDictionary { { PdfNames.Type, new PdfName("Sig") } }));
+        Assert.True(handler.IsSignatureDictionary(new PdfDictionary
+        {
+            { "Contents", new PdfString(new byte[4], PdfStringFormat.Hexadecimal) },
+            { "ByteRange", new PdfArray([new PdfInteger(0), new PdfInteger(1)]) },
+        }));
+        Assert.False(handler.IsSignatureDictionary(new PdfDictionary { { "Contents", new PdfString(new byte[4]) } }));
+    }
+
+    /// <summary>
     ///     Encrypts the plain text as a hexadecimal string of an object.
     /// </summary>
     /// <param name="encryptor">The encryptor.</param>

@@ -113,13 +113,30 @@ sections:
                   followed through the save's resolver, keeping the remaining filters and parameters aligned, without
                   changing the stream's dictionary in memory.
                 justification: |
-                  PdfKit never writes encryption and holds stream data in the clear, so no written file has an
-                  encryption dictionary that could define a crypt filter, and crypt filters must not be written; the
+                  PdfKit holds stream data in the clear, so a stored crypt filter would name one that the written
+                  file does not define (the only crypt filter a save writes is the identity filter of metadata that it
+                  leaves unencrypted, see the encryption requirement); the
                   decode parameters are matched to filters by position (ISO 32000-2 §7.4.10). A file may give them
                   as indirect objects, so a crypt filter named through a reference must not be written either.
                 tests:
                   - ObjectSerializer_WriteIndirectObject_CryptFilteredStream_WritesWithoutCryptFilters
                   - ObjectSerializer_WriteIndirectObject_IndirectCryptFilterEntries_WritesWithoutCryptFilters
+
+              - id: PdfKitCore-ObjectSerializer-Encryption
+                title: >-
+                  The ObjectSerializer unit shall, when it has an encryptor, encrypt the strings of each indirect object
+                  and the data of each stream under the object's written identity after compression, with the
+                  encrypted length as /Length, keeping the string syntax, leave the encryption dictionary, the bodies
+                  packed into object streams, the trailer, and the contents of a signature dictionary in the clear,
+                  and write a metadata stream that the document leaves unencrypted with the /Identity crypt filter in
+                  front of its filters and its decode parameters aligned, without changing the objects in memory.
+                justification: |
+                  The serializer is the one place where bytes are produced, so encryption is applied where the
+                  final stream data and the written identity are known; each exemption is one the standard makes.
+                tests:
+                  - ObjectSerializer_WriteIndirectObject_WithEncryptor_EncryptsStringsAndStreamData
+                  - ObjectSerializer_WriteIndirectObject_WithEncryptor_SignatureContentsStayInClear
+                  - ObjectSerializer_WriteIndirectObject_WithEncryptorAndClearMetadata_PutsIdentityCryptFilterFirst
 
               - id: PdfKitCore-ObjectSerializer-Unwritable
                 title: >-

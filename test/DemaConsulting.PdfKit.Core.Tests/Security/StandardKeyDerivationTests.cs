@@ -423,6 +423,62 @@ public class StandardKeyDerivationTests
     }
 
     /// <summary>
+    ///     Proves that the writing algorithms of revisions 5 and 6 are the inverse of the reading ones: the <c>/U</c>,
+    ///     <c>/UE</c>, <c>/O</c>, and <c>/OE</c> values unwrap the file key with the right password only, with random
+    ///     salts, and the argument lengths are checked.
+    /// </summary>
+    /// <param name="revision">The revision, 5 or 6.</param>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void StandardKeyDerivation_ComputeUnicodePasswordValues_ReadBackByFileKeyAlgorithms(int revision)
+    {
+        // Arrange: a file key and passwords
+        var fileKey = Enumerable.Range(0, 32).Select(i => (byte)(0x70 + i)).ToArray();
+        var user = StandardKeyDerivation.EncodeUnicodePassword("user");
+        var owner = StandardKeyDerivation.EncodeUnicodePassword("owner");
+
+        // Act: the user values, then the owner values that take the user value into the hash
+        var (userValue, userKey) = StandardKeyDerivation.ComputeUnicodePasswordValues(user, fileKey, [], revision);
+        var (ownerValue, ownerKey) = StandardKeyDerivation.ComputeUnicodePasswordValues(owner, fileKey, userValue, revision);
+        var (otherValue, _) = StandardKeyDerivation.ComputeUnicodePasswordValues(user, fileKey, [], revision);
+
+        // Assert: the sizes, the unwrapped keys, the refusal of the wrong passwords, and the random salts
+        Assert.Equal([48, 32, 48, 32], [userValue.Length, userKey.Length, ownerValue.Length, ownerKey.Length]);
+        Assert.Equal(fileKey, StandardKeyDerivation.TryComputeFileKeyFromUserPassword(user, userValue, userKey, revision));
+        Assert.Equal(fileKey, StandardKeyDerivation.TryComputeFileKeyFromOwnerPassword(owner, ownerValue, ownerKey, userValue, revision));
+        Assert.Null(StandardKeyDerivation.TryComputeFileKeyFromUserPassword(owner, userValue, userKey, revision));
+        Assert.Null(StandardKeyDerivation.TryComputeFileKeyFromOwnerPassword(user, ownerValue, ownerKey, userValue, revision));
+        Assert.NotEqual(userValue, otherValue);
+        Assert.Throws<ArgumentException>(() => StandardKeyDerivation.ComputeUnicodePasswordValues(user, new byte[31], [], revision));
+        Assert.Throws<ArgumentException>(() => StandardKeyDerivation.ComputeUnicodePasswordValues(owner, fileKey, new byte[47], revision));
+        Assert.Throws<ArgumentOutOfRangeException>(() => StandardKeyDerivation.ComputeUnicodePasswordValues(user, fileKey, [], 4));
+    }
+
+    /// <summary>
+    ///     Proves that the <c>/Perms</c> value is a block of the permissions, the metadata flag, <c>adb</c>, and random
+    ///     bytes, encrypted with AES-256 in ECB mode, and that two values for the same inputs differ in their random bytes.
+    /// </summary>
+    [Fact]
+    public void StandardKeyDerivation_ComputePermsValue_DecryptsToPermissionsBlock()
+    {
+        // Arrange and act
+        var fileKey = Enumerable.Range(0, 32).Select(i => (byte)(0x10 + i)).ToArray();
+        var first = StandardKeyDerivation.ComputePermsValue(-3904, encryptMetadata: false, fileKey);
+        var second = StandardKeyDerivation.ComputePermsValue(-3904, encryptMetadata: false, fileKey);
+        using var aes = System.Security.Cryptography.Aes.Create();
+        aes.Key = fileKey;
+        var block = aes.DecryptEcb(first, System.Security.Cryptography.PaddingMode.None);
+
+        // Assert
+        Assert.Equal(16, first.Length);
+        Assert.Equal(BitConverter.GetBytes(-3904), block[..4]);
+        Assert.Equal([0xFF, 0xFF, 0xFF, 0xFF, (byte)'F', (byte)'a', (byte)'d', (byte)'b'], block[4..12]);
+        Assert.NotEqual(first, second);
+        Assert.Throws<ArgumentException>(() => StandardKeyDerivation.ComputePermsValue(0, true, new byte[16]));
+    }
+
+    /// <summary>
     ///     Reads the bytes of a string entry of an encryption dictionary.
     /// </summary>
     /// <param name="dictionary">The dictionary.</param>

@@ -100,3 +100,17 @@ sections:
                   - StandardKeyDerivation_TryComputeFileKey_PypdfFixtures_AuthenticatesBothPasswords
                   - StandardKeyDerivation_ComputeHash_Revision5_IsSha256
                   - StandardKeyDerivation_InvalidArguments_ThrowArgumentExceptions
+
+              - id: PdfKitCore-StandardKeyDerivation-UnicodeValues
+                title: >-
+                  The StandardKeyDerivation unit shall compute, for a revision 5 or 6 password and the file key, the
+                  user or owner value (hash, validation salt, and key salt, with random salts) and the encrypted key
+                  value that wraps the file key, and the /Perms value (permissions, metadata flag, the letters adb,
+                  and random bytes, encrypted with AES-256 in ECB mode), so that the validation of the unit accepts
+                  exactly the right password.
+                justification: |
+                  ISO 32000-2 Algorithms 8, 9, and 10 are the writing counterpart of Algorithms 2.A and 2.B; a writer
+                  of AES-256 documents needs them, and reading them back with the checks of the unit proves them.
+                tests:
+                  - StandardKeyDerivation_ComputeUnicodePasswordValues_ReadBackByFileKeyAlgorithms
+                  - StandardKeyDerivation_ComputePermsValue_DecryptsToPermissionsBlock

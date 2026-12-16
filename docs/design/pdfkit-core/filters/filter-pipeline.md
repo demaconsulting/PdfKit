@@ -110,8 +110,8 @@ without its crypt filters.
   references.
 - *Why here*: the pipeline is the unit that interprets `/Filter` and `/DecodeParms` pairs and owns the `Crypt`
   filter kind, so the writers and the page importer share one rule. Stream data is always held decrypted (the reader
-  decrypts on load and keeps `/Crypt` in the dictionary), and PdfKit never writes encryption, so a crypt filter
-  leaving PdfKit would name a filter that the written file does not define.
+  decrypts on load and keeps `/Crypt` in the dictionary), and a save writes its own encryption dictionary, so a stored
+  crypt filter leaving PdfKit would name a filter that the written file does not define.
 
 **ReadInteger(parms, key, defaultValue, resolver)**: returns the default for missing parameters or a `null` value,
 otherwise a number truncated to an integer; any other value, or a number outside the `int` range, is malformed.

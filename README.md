@@ -29,7 +29,8 @@ The diagram below shows how an application calls the libraries and how a user or
 
 - 📄 **Reading**: Open PDFs from a path, stream, or memory, even encrypted or damaged ones, and list the damage
   tolerated as issues
-- ✍️ **Writing**: Create documents, edit pages and objects, save in full or incrementally
+- ✍️ **Writing**: Create documents, edit pages and objects, save in full or incrementally, and encrypt on save (AES-256
+  and AES-128; legacy RC4 for compatibility only)
 - 🧬 **Raw Object Graph**: The catalog, trailer, objects, revisions, and saved byte positions are public and documented,
   with a stated contract, for everything that has no typed model (replace a stream, edit the catalog, slice the document
   as it was signed)

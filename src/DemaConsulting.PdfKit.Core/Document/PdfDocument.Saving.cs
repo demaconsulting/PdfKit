@@ -49,8 +49,11 @@ public sealed partial class PdfDocument
     ///     byte, or a stream written as a direct value).
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when the document is encrypted and either an incremental save is requested or a full save is
-    ///     requested without <see cref="PdfSaveOptions.RemoveEncryption"/>; writing encryption is not supported.
+    ///     Thrown when the document is encrypted and either an incremental save is requested (not supported; the code is
+    ///     <see cref="PdfErrorCodes.EncryptionUnsupportedWrite"/>) or a full save is requested with neither
+    ///     <see cref="PdfSaveOptions.RemoveEncryption"/> nor <see cref="PdfSaveOptions.Encryption"/>; and when
+    ///     <see cref="PdfSaveOptions.Encryption"/> is combined with PDF/A (<see cref="EnablePdfA(PdfAConformance)"/>),
+    ///     which forbids encryption (<see cref="PdfErrorCodes.EncryptionPdfAForbidden"/>).
     /// </exception>
     /// <exception cref="PdfFormatException">Thrown when an object that must be written cannot be read from the file.</exception>
     /// <exception cref="IOException">Thrown when writing to the stream fails.</exception>
@@ -75,6 +78,16 @@ public sealed partial class PdfDocument
         if (options.Mode == PdfSaveMode.Incremental)
         {
             return SaveIncremental(output, options);
+        }
+
+        // PDF/A forbids encryption, so the combination would write a file that cannot conform
+        if (options.Encryption is not null && _pdfA is not null)
+        {
+            throw new PdfUnsupportedFeatureException(
+                "PDF/A forbids encryption; save the document without PdfSaveOptions.Encryption, or do not enable PDF/A.")
+            {
+                Code = PdfErrorCodes.EncryptionPdfAForbidden,
+            };
         }
 
         // Write the embedded fonts' programs, widths, and ToUnicode maps for the glyphs shown so far
@@ -153,7 +166,7 @@ public sealed partial class PdfDocument
         if (store.IsEncrypted)
         {
             throw new PdfUnsupportedFeatureException(
-                "Incremental updates of encrypted documents are not supported, because writing encryption is not supported.")
+                "Incremental updates of encrypted documents are not supported; save in full, with PdfSaveOptions.Encryption to protect the copy again.")
             {
                 Code = PdfErrorCodes.EncryptionUnsupportedWrite,
             };

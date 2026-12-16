@@ -4,29 +4,34 @@
 
 ### Overview
 
-The `Security` subsystem decrypts encrypted documents. A document encrypted with the PDF Standard security handler
-(ISO 32000-2 §7.6) stores every string and stream of its file body encrypted under a key derived from a password; the
-encryption dictionary, named by the trailer's `/Encrypt` entry, describes the algorithm and holds the values that
-authenticate the password. The subsystem authenticates a password against that dictionary and decrypts strings and
-stream data so that the rest of PdfKit sees plain objects.
+The `Security` subsystem decrypts and, for a save that asks for it, encrypts documents. A document encrypted with the
+PDF Standard security handler (ISO 32000-2 §7.6) stores every string and stream of its file body encrypted under a key
+derived from a password; the encryption dictionary, named by the trailer's `/Encrypt` entry, describes the algorithm and
+holds the values that authenticate the password. The subsystem authenticates a password against that dictionary and
+decrypts strings and stream data so that the rest of PdfKit sees plain objects.
 
 The subsystem lives in the internal `DemaConsulting.PdfKit.Security` namespace and the `Security/` source folder. It
-contains four units:
+contains five units:
 
 - **StandardSecurityHandler** — reads the encryption dictionary, authenticates the password, selects the crypt filter
   for each string and stream, and decrypts them. It is the subsystem's entry point.
 - **StandardKeyDerivation** — the password encodings, key derivations, and password checks of the standard
   (Algorithms 1 to 7, 2.A, and 2.B) as pure functions over bytes.
+- **StandardEncryptionWriter** — the encryption dictionary of an encrypted save and the public `PdfEncryptionOptions`
+  that select the scheme, passwords, permissions, and metadata encryption.
 - **Rc4** — the RC4 stream cipher, which .NET does not provide.
 - **PdfEncryptionInfo** — the public, immutable description of the encryption of an opened document (handler,
   algorithm, key length, crypt filters, permissions, and the credential that opened it) with its public enumerations;
-  the one unit of the subsystem that is public, in the `DemaConsulting.PdfKit` namespace.
+  public, in the `DemaConsulting.PdfKit` namespace, like the options of `StandardEncryptionWriter`.
 
 Supported: the Standard security handler with revisions 2 to 6 — RC4 with 40-bit to 128-bit keys (`/V` 1, 2, and 4),
 AES-128 (`/V 4`, `/AESV2`), and AES-256 (`/V 5`, `/AESV3`, revisions 5 and 6) — with user and owner passwords, named
 crypt filters, `/Identity`, per-stream `/Crypt` filters, and `/EncryptMetadata false`. Not supported: the public-key
-security handlers and any other handler, and encryption on write (a later step). AES and the SHA-2 and MD5 hashes come
-from the .NET base class library; the subsystem has no package dependencies.
+security handlers and any other handler. Encryption on write (full saves only) uses the same algorithms in the writing
+direction: AES-256 (revision 6), AES-128 (revision 4), and, for compatibility only, RC4 with 128-bit and 40-bit keys;
+the `StandardSecurityHandler` encrypts strings and stream data with `EncryptString` and `EncryptStreamData`, driven by
+the Writing subsystem's serializer. AES and the SHA-2 and MD5 hashes come from the .NET base class library; the
+subsystem has no package dependencies.
 
 ### Interfaces
 
@@ -64,6 +69,34 @@ from the .NET base class library; the subsystem has no package dependencies.
   user password, or the empty user password. Keys, password data, and the `/O`, `/U`, `/OE`, `/UE`, and `/Perms` values
   are not exposed, and creating the description does not change decryption.
 - *Constraints*: Immutable and thread-safe.
+
+**StandardSecurityHandler.EncryptString**, **EncryptStreamData**, **IsMetadataLeftInClear**, and
+**IsSignatureDictionary**: encrypt values for a save.
+
+- *Type*: In-process internal instance methods, `EncryptString(PdfObjectId id, ReadOnlySpan<byte> data)`,
+  `EncryptStreamData(PdfObjectId id, PdfDictionary dictionary, ReadOnlyMemory<byte> data)`,
+  `IsMetadataLeftInClear(PdfDictionary dictionary)`, and `IsSignatureDictionary(PdfDictionary dictionary)`.
+- *Role*: Provider, consumed by the object serializer of the Writing subsystem while it writes each indirect object of
+  an encrypted save. The handler for a save is created with `Create` from the dictionary of `StandardEncryptionWriter`
+  and the owner password, which also checks what was written.
+- *Contract*: `EncryptString` and `EncryptStreamData` apply the cipher of the string and stream crypt filters with the
+  per-object key (or the file key for AES-256) and, for AES, a new random 16-byte initialization vector and PKCS #7
+  padding. The cipher of a stream follows its type alone (a written stream never keeps its stored crypt filter): none
+  for a cross-reference stream and for metadata when `/EncryptMetadata` is false, `/EFF` for an embedded file, otherwise
+  `/StmF`. `IsMetadataLeftInClear` tells the serializer to mark such a stream with the `/Identity` crypt filter.
+  `IsSignatureDictionary` is the reader's rule, shared: a signature's `/Contents` is not encrypted.
+- *Constraints*: Thread-safe for concurrent calls on distinct values; the identifier must be the object's written
+  identifier.
+
+**PdfEncryptionOptions** and **PdfSaveOptions.Encryption**: choose the encryption of a save (public).
+
+- *Type*: Public sealed record `PdfEncryptionOptions` (`Scheme`, `UserPassword`, `OwnerPassword`, `Permissions`,
+  `EncryptMetadata`, and the factories `Aes256`, `Aes128`, `LegacyRc4Key128`, and `LegacyRc4Key40`) and the property
+  `PdfEncryptionOptions? Encryption` of `PdfSaveOptions`.
+- *Role*: Provider, consumed by applications and by `DocumentWriter`.
+- *Contract*: See the *StandardEncryptionWriter* unit; the properties validate when set, and `ToString` never shows a
+  password.
+- *Constraints*: Immutable and thread-safe; legacy schemes are documented as insecure.
 
 **Object model** (consumed): `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `PdfStream`, `PdfInteger`,
 `PdfReal`, `PdfBoolean`, `PdfNull`, `PdfReference`, `PdfObjectId`, and `IPdfObjectResolver` to read the encryption

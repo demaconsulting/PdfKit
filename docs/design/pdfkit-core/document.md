@@ -9,15 +9,15 @@ decrypts its objects on demand, and presents the document as consumers think of 
 list of pages with their geometry, resources, and content, the document information, and the revisions of the file. It
 records the objects the caller adds and replaces, finds the loaded objects the caller edited, edits the page list and
 imports pages from other documents, saves the document in full or as an incremental update, reads and writes the XMP
-metadata, lists each page's annotations with their links resolved in the document, adds link annotations to pages,
-reads the optional content (layers) of the document and evaluates whether content in a layer is visible,
-reads the interactive form (fields, values, and widgets) of the document,
-reads the files embedded in the document (attachments, file attachment annotations, and associated files),
-reads the page labels, the language, and a typed view of the XMP metadata of the document,
-and completes the structure of a tagged document whenever it is saved. Everything else in the
-library serves it: the `Parsing` subsystem reads the cross-reference data and the objects, the `Filters` subsystem
-decodes and encodes streams, the `Security` subsystem decrypts encrypted documents, the `Writing` subsystem writes the
-saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
+metadata, lists each page's annotations with their links resolved in the document, adds link annotations to pages, reads
+the optional content (layers) of the document and evaluates whether content in a layer is visible, reads the interactive
+form (fields, values, and widgets) of the document, reads the files embedded in the document (attachments, file
+attachment annotations, and associated files), reads the page labels, the language, and a typed view of the XMP metadata
+of the document, and completes the structure of a tagged document whenever it is saved. Everything else in the library
+serves it: the `Parsing` subsystem reads the cross-reference data and the objects, the `Filters` subsystem decodes and
+encodes streams, the `Security` subsystem decrypts encrypted documents and builds the encryption of a saved one, the
+`Writing` subsystem writes the saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange
+values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
 consumer needs a single `using` directive for the common types. It contains twenty-three units:
@@ -171,10 +171,11 @@ instances, and the positions reported by saves are already shaped for them.
   in memory. After `Dispose` every member throws `ObjectDisposedException`. `StructureBuilder` creates the builder of
   tagged structure on first access; every save then completes the structure it wrote, and refuses (with
   `InvalidOperationException`) while an element is open or a tagged form is not finished or painted.
-- *Constraints*: Not thread-safe. Lazy access throws `PdfFormatException` (or `PdfUnsupportedFeatureException`) when
-  an object it needs cannot be read. Saving refuses incremental saves of created and repaired documents
-  (`InvalidOperationException`) and encrypted documents, and full saves of encrypted documents without
-  `RemoveEncryption` (`PdfUnsupportedFeatureException`).
+- *Constraints*: Not thread-safe. Lazy access throws `PdfFormatException` (or `PdfUnsupportedFeatureException`) when an
+  object it needs cannot be read. Saving refuses incremental saves of created and repaired documents
+  (`InvalidOperationException`) and encrypted documents, full saves of encrypted documents with neither
+  `RemoveEncryption` nor `Encryption`, and a save with `Encryption` of a PDF/A document
+  (`PdfUnsupportedFeatureException`).
 
 **Document-level issues**: what the document tolerated.
 
@@ -352,7 +353,8 @@ the values the document reports.
   before every save; `PdfAChecker.Check` returns the common PDF/A-3 problems found (empty when none, which does not mean
   conformance).
 - *Constraints*: A conformance level that is not defined is refused; an encrypted document cannot be saved without
-  removing the encryption; the checker never throws for damaged metadata or objects; additive.
+  removing or replacing the encryption, and PDF/A output cannot be encrypted; the checker never throws for damaged
+  metadata or objects; additive.
 
 **System.Xml and System.Xml.Linq** (consumed, part of .NET): `XmlReader` with prohibited DTD processing and no
 resolver, `XmlWriter`, and `XDocument` for the XMP metadata.

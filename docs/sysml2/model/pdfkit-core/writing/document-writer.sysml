@@ -13,16 +13,21 @@ package PdfKitCore_DocumentWriter {
     private import PdfKitCore_PdfDictionary::*;
     private import PdfKitCore_PdfStream::*;
     private import PdfKitCore_PdfException::*;
+    private import PdfKitCore_StandardEncryptionWriter::*;
+    private import PdfKitCore_StandardSecurityHandler::*;
 
     part def DocumentWriter {
-        doc /* Performs a full save: writes the objects reachable from the catalog and the document information (held as an object or directly in the trailer) as a complete new file, renumbered densely, with a classic table or a cross-reference stream and optional object streams, refusing encrypted documents unless a decrypted copy is requested and writing no crypt filters. */
+        doc /* Performs a full save: writes the objects reachable from the catalog and the document information (held as an object or directly in the trailer) as a complete new file, renumbered densely, with a classic table or a cross-reference stream and optional object streams, refusing encrypted documents unless a decrypted copy or new encryption is requested, writing no stored crypt filters, and, on request, writing the encryption dictionary and an identifier known before the first object and encrypting every object through the serializer. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Writing/DocumentWriter.cs",
                 "src/DemaConsulting.PdfKit.Core/Writing/FullSaveInput.cs"
             );
-            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Writing/DocumentWriterTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Core.Tests/Writing/DocumentWriterTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Writing/DocumentWriterEncryptionTests.cs"
+            );
             designFiles = ("docs/design/pdfkit-core/writing/document-writer.md");
             verificationFiles = ("docs/verification/pdfkit-core/writing/document-writer.md");
             requirementFiles = ("docs/reqstream/pdfkit-core/writing/document-writer.yaml");
@@ -52,6 +57,10 @@ package PdfKitCore_DocumentWriter {
     dependency DocumentWriter to PdfArray;
     dependency DocumentWriter to PdfDictionary;
     dependency DocumentWriter to PdfStream;
+
+    // Builds the encryption dictionary and the handler that encrypts the objects of an encrypted save
+    dependency DocumentWriter to StandardEncryptionWriter;
+    dependency DocumentWriter to StandardSecurityHandler;
 
     // Reports a missing catalog and refuses encrypted documents
     dependency DocumentWriter to PdfException;

@@ -249,13 +249,15 @@ sections:
               - id: PdfKitCore-PdfDocument-SaveRefusals
                 title: >-
                   The PdfDocument unit shall refuse an incremental save of a created or repaired document as an invalid
-                  operation and of an encrypted document as an unsupported feature, and shall write an encrypted
-                  document in full only as a requested decrypted copy.
+                  operation and of an encrypted document as an unsupported feature, shall write an encrypted
+                  document in full only as a requested decrypted copy or protected anew, and shall refuse to save a
+                  PDF/A document with encryption as an unsupported feature with its own code.
                 justification: |
-                  A created document has no original bytes, a repaired document's offsets are unreliable, and PdfKit
-                  cannot write encryption.
+                  A created document has no original bytes, a repaired document's offsets are unreliable, an update
+                  cannot encrypt its new objects, and PDF/A forbids encryption.
                 tests:
                   - PdfDocument_Save_Refusals_ThrowDocumentedExceptions
+                  - DocumentWriter_Write_InvalidCombinations_AreRefused
 
               - id: PdfKitCore-PdfDocument-CompleteFonts
                 title: >-

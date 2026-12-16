@@ -374,7 +374,8 @@ catalog's `/Metadata` is not a stream; otherwise decodes the stream with `GetDec
   invalid options; `InvalidOperationException` for an incremental save of a created or repaired document, for an
   incremental update that would need an object number or `/Size` past `int.MaxValue`, and for objects that cannot be
   written;
-  `PdfUnsupportedFeatureException` for encrypted documents (incremental, or full without `RemoveEncryption`);
+  `PdfUnsupportedFeatureException` for encrypted documents (incremental, or full with neither `RemoveEncryption` nor
+  `Encryption`) and for `Encryption` on a PDF/A document (`encryption.pdfa-forbidden`, checked first in `Save`);
   `PdfFormatException` for objects that cannot be read; `IOException` from the stream or file. A save also throws the
   `InvalidOperationException` of `PdfStructureBuilder.Complete` for a structure with an open element or a tagged form
   that is not finished or not painted exactly once directly on a page.

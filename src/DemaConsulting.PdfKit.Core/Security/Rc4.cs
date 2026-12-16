@@ -6,7 +6,8 @@ namespace DemaConsulting.PdfKit.Security;
 /// <remarks>
 ///     <para>
 ///         RC4 is cryptographically broken and .NET does not provide it, but documents encrypted with security
-///         handler revisions 2 to 4 (ISO 32000-2 §7.6.3 and §7.6.4) can only be read with it: the cipher is
+///         handler revisions 2 to 4 (ISO 32000-2 §7.6.3 and §7.6.4) can only be read, and legacy files for
+///         compatibility written, with it: the cipher is
 ///         mandated by the file format, not chosen by PdfKit. The class implements the classic key-scheduling
 ///         and pseudo-random generation algorithms. RC4 is symmetric, so the same transform encrypts and
 ///         decrypts.

@@ -918,6 +918,76 @@ if (!encryption.Permissions.HasFlag(PdfPermissions.Copy))
 - `Credential` (`PdfEncryptionCredential`): `EmptyUserPassword`, `UserPassword`, or `OwnerPassword`, whichever
   authenticated. No keys or password data are exposed.
 
+### Encrypting Documents
+
+A full save writes an encrypted file when `PdfSaveOptions.Encryption` is set. The options type is
+`PdfEncryptionOptions`, created with one factory per scheme and changed with `with`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+
+// AES-256: the user password opens the file; the owner password opens it without restrictions
+var options = new PdfSaveOptions
+{
+    Encryption = PdfEncryptionOptions.Aes256(
+        userPassword: "read-only-password",
+        ownerPassword: "long-random-owner-password",
+        permissions: PdfPermissions.Print | PdfPermissions.AccessibilityExtract),
+};
+document.Save("report-protected.pdf", options);
+
+// The file opens with either password; PdfKit reports the permissions and does not enforce them
+using var protectedCopy = PdfDocument.Open("report-protected.pdf", "read-only-password");
+Console.WriteLine(protectedCopy.Encryption!.Algorithm);   // Aes256
+
+// A file that anyone can open but whose metadata search tools can read without a password
+var open = PdfEncryptionOptions.Aes256(userPassword: "", ownerPassword: "owner", encryptMetadata: false);
+```
+
+- **Schemes** (`PdfEncryptionScheme`, the `Scheme` property): `Aes256` (the default and the choice for new files:
+  AES-256, `/V` 5, `/R` 6, with the SHA-256, SHA-384, and SHA-512 password hash of ISO 32000-2), `Aes128` (`/V` 4, `/R`
+  4, for readers that predate AES-256), and the **legacy** schemes `LegacyRc4Key128` (`/V` 2, `/R` 3) and
+  `LegacyRc4Key40` (`/V` 1, `/R` 2).
+- **Security guidance.** Use `Aes256`. RC4 and the MD5-based key derivation of revisions 2 to 4 are cryptographically
+  broken, and a 40-bit key can be searched exhaustively in seconds, so a file written with `LegacyRc4Key40` or
+  `LegacyRc4Key128` gives no real protection; they exist for compatibility with very old readers and for building test
+  fixtures. `Aes128` encrypts with AES but derives its keys from the passwords with MD5. Whatever the scheme, the
+  protection is only as strong as the passwords: choose long, random passwords, give the owner password a value that is
+  different from the user password (when it is `null` or empty, the user password is also the owner password, and an
+  empty user password means that everyone can open the file), do not hard-code or log passwords (the `ToString` of the
+  options shows whether a password is set, never its value), and remember that the permissions are advice that
+  conforming readers follow, not enforcement.
+- **Passwords.** `UserPassword` (empty by default) opens the file; `OwnerPassword` opens it without the restrictions of
+  `Permissions`. For `Aes256` a password is any text (normalized and cut at 127 UTF-8 bytes). For the other schemes it
+  is written in PDFDocEncoding and only its first 32 bytes count; a character PDFDocEncoding cannot represent makes the
+  save throw `ArgumentException`.
+- **Permissions.** `Permissions` (`PdfPermissions`, `All` by default) are the operations that the user password allows.
+  PdfKit sets the reserved bits of `/P` as the standard requires: bits 1 and 2 clear, bits 7, 8, and 13 to 32 set.
+- **Metadata.** `EncryptMetadata` (`true` by default) says whether the XMP metadata streams are encrypted. With `false`
+  (AES schemes only; `ArgumentException` for RC4) they stay readable without a password and are marked with the
+  `/Identity` crypt filter, as the standard requires.
+- **What is encrypted.** Every string and stream, with a random 16-byte initialization vector for each AES string and
+  stream (and a per-object key for the schemes before AES-256). The encryption dictionary, the trailer's `/ID`,
+  cross-reference streams, and the `/Contents` of a signature dictionary stay in the clear. A document without `/ID`
+  gets a random one (the keys of the schemes before AES-256 depend on it). The `AES256` file key and every salt are
+  random, so two saves of the same document differ.
+- **Object streams.** With `UseObjectStreams` the objects are not encrypted one by one; the object streams are
+  encrypted, as the standard says.
+- **Replacing protection.** Saving an already encrypted document with `Encryption` writes a copy protected anew (its
+  objects are held decrypted); without `Encryption` and without `RemoveEncryption` the save is refused.
+- **Refusals.** `Encryption` applies to full saves only and cannot be combined with `RemoveEncryption`
+  (`ArgumentException`). An incremental save of an encrypted document is refused with
+  `PdfUnsupportedFeatureException` (`encryption.unsupported-write`). A document for which `EnablePdfA` was called cannot
+  be saved with `Encryption`, because PDF/A forbids encryption (`PdfUnsupportedFeatureException`,
+  `encryption.pdfa-forbidden`).
+- **Signing.** A signature covers exact bytes, so saving a signed document in full with `Encryption` changes the bytes
+  and invalidates its signatures, and the signing library does not sign encrypted documents (see *Digital Signatures*).
+
+The `pdfkit` tool has a `decrypt` command and no `encrypt` command; encrypt in code, where the passwords come from a
+secret store rather than from a command line.
+
 ## Revisions and Repair
 
 A PDF file is changed by appending incremental updates. `Revisions` lists the original file and each update, oldest
@@ -2987,7 +3057,8 @@ embedded without a relationship become associated files with the relationship `U
 (`PdfEmbeddedFont`; the standard 14 fonts are not embedded and are not allowed), tag the content for level A, do not use
 what PDF/A-3 forbids (encryption, JavaScript, LZW streams, external content, and others; transparency is allowed in
 PDF/A-3), and let the checker find what you missed. An encrypted document cannot be saved as it is
-(`PdfSaveOptions.RemoveEncryption` writes a decrypted copy).
+(`PdfSaveOptions.RemoveEncryption` writes a decrypted copy), and saving with `PdfSaveOptions.Encryption` is refused
+after `EnablePdfA` (`encryption.pdfa-forbidden`).
 
 `PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind`, `Code`, `Severity`, and `Message`). It reports a
 missing or wrong identification, a missing or invalid output intent and profile, schemas without an extension schema
@@ -5324,8 +5395,8 @@ own when you use them. Prefer a typed model when there is one; use the raw layer
 6. **Signed files.** Editing an object of a signed revision, then saving, invalidates the signature unless the
    certification level allows the change; `PdfSignatureVerifier` reports it. Use an incremental save to keep the signed
    bytes.
-7. **Encryption.** An encrypted document is saved in full only as a decrypted copy (`RemoveEncryption`), never as an
-   incremental update.
+7. **Encryption.** An encrypted document is saved in full only as a decrypted copy (`RemoveEncryption`) or protected
+   anew (`Encryption`), never as an incremental update.
 
 ### Replacing a Stream
 
@@ -5676,8 +5747,11 @@ new. `PdfSaveOptions` selects the form of the output:
   `true` by default. Streams that already have a filter are never re-encoded, and the document in memory is not
   changed.
 - `RemoveEncryption`: writes a decrypted copy of an encrypted document; `false` by default, and saving an encrypted
-  document is then refused. The copy has no encryption at all: streams that named a crypt filter are written without
-  it. No saved file, full or incremental, ever names a crypt filter.
+  document is then refused (unless `Encryption` is set). The copy has no encryption at all: streams that named a crypt
+  filter are written without it.
+- `Encryption`: a `PdfEncryptionOptions` that encrypts the written file with the Standard security handler; `null` (no
+  encryption) by default (see *Encrypting Documents*). A stored crypt filter is never written; the only crypt filter a
+  saved file names is the `/Identity` filter of metadata that `EncryptMetadata = false` leaves in the clear.
 - `TrackedObjects`: values whose written positions the result reports (see *Incremental Updates*); empty by default.
 
 ```csharp
@@ -5704,9 +5778,9 @@ File.WriteAllBytes("unprotected.pdf", secret.ToArray(new PdfSaveOptions { Remove
 
 The `Stream` format needs PDF 1.5, so the header version is raised for it. Invalid combinations of options throw
 `ArgumentException` before anything is written: object streams with a `Table`, or `CrossReferenceFormat`,
-`UseObjectStreams`, or `RemoveEncryption` changed for an incremental save. Writing encryption is not supported, so an
-encrypted document is saved in full only as a decrypted copy, and only when `RemoveEncryption` asks for it; otherwise
-the save throws `PdfUnsupportedFeatureException`.
+`UseObjectStreams`, `RemoveEncryption`, or `Encryption` changed for an incremental save, and `RemoveEncryption` together
+with `Encryption`. An encrypted document is saved in full only as a decrypted copy (`RemoveEncryption`) or protected
+anew (`Encryption`); otherwise the save throws `PdfUnsupportedFeatureException`.
 
 ## Incremental Updates
 
@@ -5733,11 +5807,12 @@ Console.WriteLine($"{updated.Revisions.Count} revisions");
 An incremental update has these rules:
 
 - **Refusals.** It needs the original file and trustworthy cross-reference data. A created document and a repaired
-  document (`IsRepaired`, which can also become `true` while objects load) throw `InvalidOperationException`: save
-  them in full. An encrypted document throws `PdfUnsupportedFeatureException`, because writing encryption is not
-  supported. A file that already uses the largest object number (`int.MaxValue`, 2,147,483,647) leaves no number for
-  new objects: `AddObject` and an update that would need an object number or a `/Size` past it throw
-  `InvalidOperationException`; save such a document in full, which renumbers the objects.
+  document (`IsRepaired`, which can also become `true` while objects load) throw `InvalidOperationException`: save them
+  in full. An encrypted document throws `PdfUnsupportedFeatureException`, because an update would have to encrypt its
+  new objects, which is not supported; save in full with `Encryption` instead. A file that already uses the largest
+  object number (`int.MaxValue`, 2,147,483,647) leaves no number for new objects: `AddObject` and an update that would
+  need an object number or a `/Size` past it throw `InvalidOperationException`; save such a document in full, which
+  renumbers the objects.
 - **No changes, no update.** When nothing changed, the output is the original file unchanged and
   `HasNewRevision` is `false`. Changes to the trailer alone, without a changed object, are not written.
 - **One update per opened document.** Saving does not turn the document in memory into the saved file. A second
@@ -5824,9 +5899,10 @@ and returns the bytes of the signed file.
 
 The document passed in is never changed: the signer copies it first (pending edits of an opened document become an
 update of their own, before the signature's), then signs the copy. A document created in memory is saved in full and
-signed as revision 1. Encrypted documents cannot be signed, because PdfKit does not write encryption; they throw
-`PdfUnsupportedFeatureException`. A repaired document throws `InvalidOperationException`, because its byte offsets are
-not reliable: save it in full, open the saved file, and sign that.
+signed as revision 1. Encrypted documents cannot be signed, because signing appends an incremental update, which is not
+supported for encrypted documents; they throw `PdfUnsupportedFeatureException`. A repaired document throws
+`InvalidOperationException`, because its byte offsets are not reliable: save it in full, open the saved file, and sign
+that.
 
 ### Signature Options
 
@@ -6269,10 +6345,10 @@ All PDF errors derive from `PdfException`:
 - `PdfFormatException`: the data is not a readable PDF document, an object cannot be read, or the data given to
   `PdfImage.FromJpeg` or `FromPng` is not a valid image. `Offset` is the byte position of the problem when it is known.
 - `PdfPasswordException`: the document is encrypted and the password is wrong or missing.
-- `PdfUnsupportedFeatureException`: the document uses a feature PdfKit does not support, such as public-key
-  encryption, an unknown filter, or an image filter in `GetDecodedData`, an image uses one (see *Images*), or an
-  operation needs something PdfKit does not support, such as writing encryption or editing a page tree with direct
-  nodes.
+- `PdfUnsupportedFeatureException`: the document uses a feature PdfKit does not support, such as public-key encryption,
+  an unknown filter, or an image filter in `GetDecodedData`, an image uses one (see *Images*), or an operation needs
+  something PdfKit does not support, such as an incremental update of an encrypted document or editing a page tree with
+  direct nodes.
 
 `Open` throws for problems found while opening the document. Because objects are loaded on demand, a problem in a
 later object is thrown by the member that needs it, for example `Pages` for a damaged page tree or
@@ -6384,7 +6460,8 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `encryption.unsupported-handler` | `PdfUnsupportedFeatureException` | A handler other than Standard. |
 | `encryption.unsupported-version` | `PdfUnsupportedFeatureException` | A `/V` and `/R` that are not supported. |
 | `encryption.unsupported-method` | `PdfUnsupportedFeatureException` | A crypt filter method not supported. |
-| `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Writing an encrypted document. |
+| `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Incremental or plain save of an encrypted file. |
+| `encryption.pdfa-forbidden` | `PdfUnsupportedFeatureException` | A save with `Encryption` of a PDF/A document. |
 | `feature.unsupported` | `PdfUnsupportedFeatureException` | The default for an unsupported feature. |
 | `filter.unsupported` | `PdfUnsupportedFeatureException` | A stream filter PdfKit does not decode or encode. |
 | `image.unsupported` | `PdfUnsupportedFeatureException` | Unsupported image coding, such as an unknown PNG chunk. |
@@ -6405,8 +6482,8 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `export.unknown-size` | `TryExportFile` reason | The row count of a CCITT image is unknown. |
 | `export.unsupported-ccitt` | `TryExportFile` reason | CCITT data a TIFF cannot describe. |
 | `export.invalid-data` | `TryExportFile` reason | Malformed parameters or data. |
-| `export.corrupt-data` | `TryExportFile` reason | Truncated, invalid, or checksum-damaged Flate data, or an invalid row filter type. |
-| `export.length-mismatch` | `TryExportFile` reason | Intact Flate data that inflates to the wrong number of bytes for the image. |
+| `export.corrupt-data` | `TryExportFile` reason | Truncated or damaged Flate data, or an invalid row filter type. |
+| `export.length-mismatch` | `TryExportFile` reason | Intact Flate data of the wrong size for the image. |
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
@@ -6442,7 +6519,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `page.access-failure` | `PdfIssue` | The pages cannot be accessed as they should be. |
 | `page-tree.cycle` | `PdfIssue` | A page tree node reached a second time. |
 | `page-tree.skipped-node` | `PdfIssue` | Page tree kids that are not readable dictionaries. |
-| `pages.none-recoverable` | `PdfIssue` | The page tree declared or listed pages and none could be recovered (`Error`). |
+| `pages.none-recoverable` | `PdfIssue` | The page tree declared or listed pages; none were recovered (`Error`). |
 | `structure.defect` | `PdfIssue` | A defect of the logical structure tree. |
 | `optional-content.defect` | `PdfIssue` | A defect of the optional content. |
 | `form.defect` | `PdfIssue` | A defect of the interactive form. |
@@ -6541,6 +6618,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `EncryptionUnsupportedVersion` | `encryption.unsupported-version` |
 | `EncryptionUnsupportedMethod` | `encryption.unsupported-method` |
 | `EncryptionUnsupportedWrite` | `encryption.unsupported-write` |
+| `EncryptionPdfAForbidden` | `encryption.pdfa-forbidden` |
 | `FeatureUnsupported` | `feature.unsupported` |
 | `FilterUnsupported` | `filter.unsupported` |
 | `ImageUnsupported` | `image.unsupported` |
@@ -6892,6 +6970,8 @@ Instances are immutable.
 - `bool UseObjectStreams`: packs objects into object streams; needs `Stream`; full saves only.
 - `bool CompressStreams`: Flate-compresses unfiltered streams; `true` by default.
 - `bool RemoveEncryption`: allows a decrypted copy of an encrypted document; full saves only.
+- `PdfEncryptionOptions? Encryption`: encrypts the written file (see *Encrypting Documents*); `null` by default; full
+  saves only.
 - `IReadOnlyCollection<PdfObject> TrackedObjects`: values whose written positions are reported.
 
 `public sealed class PdfSaveResult`: what a save wrote.

@@ -57,6 +57,7 @@ input-files:
   - docs/verification/pdfkit-core/security/standard-security-handler.md
   - docs/verification/pdfkit-core/security/pdf-encryption-info.md
   - docs/verification/pdfkit-core/security/standard-key-derivation.md
+  - docs/verification/pdfkit-core/security/standard-encryption-writer.md
   - docs/verification/pdfkit-core/security/rc4.md
   - docs/verification/pdfkit-core/writing.md
   - docs/verification/pdfkit-core/writing/object-serializer.md

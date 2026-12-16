@@ -594,17 +594,33 @@ sections:
 
       - id: PdfKitCore-SaveEncrypted
         title: >-
-          The library shall refuse to save an encrypted document unless a decrypted full copy is requested, and
-          shall always refuse incremental saves of encrypted documents.
+          The library shall refuse to save an encrypted document unless a decrypted full copy or new encryption is
+          requested, and shall always refuse incremental saves of encrypted documents.
         tags: [system]
         justification: |
-          PdfKit does not write encryption; silently writing an unprotected copy would remove protection by
-          accident, while an explicit request lets owners produce an unencrypted copy.
+          Silently writing an unprotected copy would remove protection by accident, while an explicit request lets
+          owners produce an unencrypted copy or protect it anew.
         children:
           - PdfKitCore-Writing-Encryption
           - PdfKitCore-Document-SaveRefusals
         tests:
           - PdfKitCore_SaveEncrypted_EncryptedDocument_RefusedUnlessDecryptedCopy
+
+      - id: PdfKitCore-SaveEncryption
+        title: >-
+          The library shall save a document encrypted with the Standard security handler on request, with AES-256,
+          AES-128, or (legacy, insecure, for compatibility and test fixtures) RC4 with a 128-bit or 40-bit key, a user
+          password, an owner password, permissions, and a choice whether the metadata is encrypted, such that the
+          file opens with PdfKit with each password and the strings and streams read as they were.
+        tags: [system]
+        justification: |
+          Applications that save protected documents, and test suites that need encrypted fixtures, would otherwise
+          assemble encrypted files by hand; the writing algorithms are the inverse of the ones that read.
+        children:
+          - PdfKitCore-Security-WriteEncryption
+          - PdfKitCore-Writing-EncryptedSave
+        tests:
+          - PdfKitCore_SaveEncryption_EachScheme_ReadsBackWithPasswords
 
       - id: PdfKitCore-WrittenPositions
         title: >-
@@ -1028,9 +1044,9 @@ sections:
         title: >-
           The library shall export an image of a page as a JPEG, JPEG 2000, PNG, or TIFF file, with its compressed data
           unchanged inside the file, when the data needs no decoding (JPEG, JPEG 2000, and CCITT data, and Flate data
-          with PNG predictors), and otherwise refuse with a stable reason code so that the caller can use a decoder;
-          the correspondence between the files and the image dictionaries is one table for this export and for the
-          creation of images from files.
+          with PNG predictors, once proved complete and of the right size), and otherwise refuse with a stable
+          reason code so that the caller can use a decoder; the correspondence between the files and the image
+          dictionaries is one table for this export and for the creation of images from files.
         tags: [system]
         justification: |
           Consumers that write the embedded images of a document to files should not need a pixel decoder for the
@@ -1038,6 +1054,7 @@ sections:
           reason code says when a decoder is needed.
         children:
           - PdfKitCore-Extraction-ImageExport
+          - PdfKitCore-Filters-Inspect
           - PdfKitCore-Images-ContainerMapping
         tests:
           - PdfKitCore_ExportImages_EmbeddedImages_FilesWithUnchangedData

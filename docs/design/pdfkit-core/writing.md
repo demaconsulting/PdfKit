@@ -28,9 +28,11 @@ namespace; the public option and result types are in the root namespace `DemaCon
 - **PdfSaveOptions** — the public save options (with the `PdfSaveMode` and `PdfCrossReferenceFormat` enumerations).
 - **PdfSaveResult** — the public report of what a save wrote (with `PdfByteRange`).
 
-The writers work over explicit inputs rather than a document, so they can be tested without one and the subsystem
-does not depend on the *Document* subsystem; the document assembles the inputs and decides which objects changed.
-The subsystem does not encrypt: writing encryption is out of scope.
+The writers work over explicit inputs rather than a document, so they can be tested without one and the subsystem does
+not depend on the *Document* subsystem; the document assembles the inputs and decides which objects changed. The
+subsystem encrypts only in a full save, on request (`PdfSaveOptions.Encryption`): the serializer encrypts the strings
+and stream data of every object except the encryption dictionary as it writes them, and an incremental update is refused
+for an encrypted document.
 
 ### Interfaces
 
@@ -75,26 +77,28 @@ The subsystem does not encrypt: writing encryption is out of scope.
   `Write(Stream output, IncrementalSaveInput input, PdfSaveOptions options)`.
 - *Role*: Provider, consumed by `PdfDocument` (see *Document*).
 - *Contract*: `FullSaveInput` carries a resolver for the current objects, the in-memory trailer, the version, and
-  whether the source is encrypted. `IncrementalSaveInput` carries the original bytes, the physical offset and kind of
-  its newest section, its offset base, the newest trailer as held in memory, the previous size, the changed
-  objects, and a resolver for the current objects. Both return a `PdfSaveResult`. The output stream must be writable,
-  need not be seekable, and is left open.
-- *Constraints*: Options are validated before any byte is written (`ArgumentException`). Encrypted documents are
-  refused with `PdfUnsupportedFeatureException` (a full save allows a decrypted copy on request). No save writes a
-  `/Crypt` filter: every stream of a full save or an incremental update, including the streams of a decrypted copy
-  and of pages imported from an encrypted document, is written without crypt filters, including filters and decode
-  parameters given as indirect references, which are followed through the input's resolver; a full save does not
-  write an object that only a removed filter entry referred to. A missing catalog or an unreadable reachable object
-  is reported as `PdfFormatException`; objects that cannot be written as `InvalidOperationException`.
+  whether the source is encrypted; the encryption to write comes from the options. `IncrementalSaveInput` carries the
+  original bytes, the physical offset and kind of its newest section, its offset base, the newest trailer as held in
+  memory, the previous size, the changed objects, and a resolver for the current objects. Both return a `PdfSaveResult`.
+  The output stream must be writable, need not be seekable, and is left open.
+- *Constraints*: Options are validated before any byte is written (`ArgumentException`). Encrypted documents are refused
+  with `PdfUnsupportedFeatureException` (a full save allows a decrypted copy, or new encryption, on request; an
+  incremental save never). A full save with `Encryption` writes an encryption dictionary and encrypts every string and
+  stream except what the standard leaves in the clear. No save writes a stored `/Crypt` filter (the one crypt filter a
+  save writes is the `/Identity` filter of metadata it leaves unencrypted): every stream of a full save or an
+  incremental update, including the streams of a decrypted copy and of pages imported from an encrypted document, is
+  written without crypt filters, including filters and decode parameters given as indirect references, which are
+  followed through the input's resolver; a full save does not write an object that only a removed filter entry referred
+  to. A missing catalog or an unreadable reachable object is reported as `PdfFormatException`; objects that cannot be
+  written as `InvalidOperationException`.
 
 **PdfSaveOptions**, **PdfSaveResult**, **PdfByteRange**: The public types.
 
 - *Type*: In-process .NET public types in the root namespace.
 - *Role*: Provider, used by applications through `PdfDocument`.
 - *Contract*: `PdfSaveOptions` selects `Mode` (full or incremental), `CrossReferenceFormat`, `UseObjectStreams`,
-  `CompressStreams`, `RemoveEncryption`, and `TrackedObjects`. `PdfSaveResult` reports `Length`, `StartOffset`,
-  `CrossReferenceOffset`, `HasNewRevision`, and `GetPositions(trackedObject)` as
-  `PdfByteRange` values.
+  `CompressStreams`, `RemoveEncryption`, `Encryption`, and `TrackedObjects`. `PdfSaveResult` reports `Length`,
+  `StartOffset`, `CrossReferenceOffset`, `HasNewRevision`, and `GetPositions(trackedObject)` as `PdfByteRange` values.
 - *Constraints*: Immutable once created and thread-safe. `PdfSaveResult`, `PdfByteRange`, and
   `PdfSaveOptions.TrackedObjects` are public API for signing and other tools that patch the saved bytes.
 
@@ -105,14 +109,14 @@ nesting the reader refuses.
 
 ### Design
 
-A file is written front to back through one `PdfOutput`, so no stream needs to be seekable and every offset is
-simply the output position at the moment a structure starts, counted from the first byte written, which is the start
-of the file. Both save operations follow the same pattern: write the
-leading bytes, then each object through `ObjectSerializer.WriteIndirectObject`, collecting the returned offsets as
-`CrossReferenceEntry` values; then ask `TrailerBuilder` for the trailer (with a digest of the written content, from
-`PdfOutput.GetHash`), write the section with `CrossReferenceWriter`, and end the revision with `WriteEnd`. Both
-validate the options and refuse encrypted documents before writing the first byte, and an incremental update whose
-`/Size` would exceed `int.MaxValue` is refused at the same point, so these errors never leave a partial file behind.
+A file is written front to back through one `PdfOutput`, so no stream needs to be seekable and every offset is simply
+the output position at the moment a structure starts, counted from the first byte written, which is the start of the
+file. Both save operations follow the same pattern: write the leading bytes, then each object through
+`ObjectSerializer.WriteIndirectObject`, collecting the returned offsets as `CrossReferenceEntry` values; then ask
+`TrailerBuilder` for the trailer (with a digest of the written content, from `PdfOutput.GetHash`), write the section
+with `CrossReferenceWriter`, and end the revision with `WriteEnd`. Both validate the options and refuse encrypted
+documents (that ask for nothing) before writing the first byte, and an incremental update whose `/Size` would exceed
+`int.MaxValue` is refused at the same point, so these errors never leave a partial file behind.
 
 `DocumentWriter` first plans the save: a breadth-first walk from `/Root`, then `/Info`, follows every reference in
 serialization order (except a stream's `/Length`, which the serializer writes directly) and assigns new numbers 1..N in
@@ -133,12 +137,13 @@ An update without changes writes nothing after the original.
 
 The serializer is the single place that knows PDF syntax, so objects written directly, packed into object streams
 (through `ToBytes`), or carried in a cross-reference stream dictionary all look the same. Its output is deterministic:
-reals never use an exponent, names and strings are escaped by fixed rules, and dictionaries keep their insertion
-order. It never changes the objects it writes: a stream's `/Length`, the `/Filter` of a stream compressed on output,
-and the removal of crypt filters exist only in the written bytes. Crypt filters are removed from every stream of every
-save, because PdfKit never writes encryption and holds stream data decrypted, so a written crypt filter would name one
-that the file does not define. A `/Filter` or `/DecodeParms` given as an indirect reference is followed through the
-save's resolver (the document), and when it names a crypt filter the remaining entries are written inline.
+reals never use an exponent, names and strings are escaped by fixed rules, and dictionaries keep their insertion order.
+It never changes the objects it writes: a stream's `/Length`, the `/Filter` of a stream compressed on output, and the
+removal of crypt filters exist only in the written bytes. Crypt filters are removed from every stream of every save,
+because PdfKit holds stream data decrypted, so a stored crypt filter would name one that the file does not define (the
+one crypt filter a save writes is the `/Identity` filter that it adds to metadata it leaves unencrypted). A `/Filter` or
+`/DecodeParms` given as an indirect reference is followed through the save's resolver (the document), and when it names
+a crypt filter the remaining entries are written inline.
 
 References are written through an optional remap. A full save renumbers objects densely and passes the map of old to
 new identities; a reference whose target is not in the map — a free, missing, or unreachable object — is written as

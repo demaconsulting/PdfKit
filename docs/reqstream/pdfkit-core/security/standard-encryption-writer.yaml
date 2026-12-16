@@ -1,0 +1,71 @@
+---
+# StandardEncryptionWriter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the StandardEncryptionWriter unit of the Security subsystem: the encryption dictionary
+#   that a full save writes for the Standard security handler, and the public options that select it
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Security Subsystem Requirements
+        sections:
+          - title: StandardEncryptionWriter Unit Requirements
+            requirements:
+              - id: PdfKitCore-StandardEncryptionWriter-Legacy
+                title: >-
+                  The StandardEncryptionWriter unit shall write the encryption dictionary of the RC4 40-bit
+                  (revision 2), RC4 128-bit (revision 3), and AES-128 (revision 4) schemes with the /O value of
+                  Algorithm 3, the file key of Algorithm 2 (including the metadata marker), the /U value of Algorithm
+                  4 or 5 completed to 32 bytes, the owner password defaulting to the user password, and, for AES-128,
+                  the /StdCF crypt filter with the /AESV2 method.
+                justification: |
+                  A reader derives the file key and checks both passwords from these values, so each must equal what
+                  other writers produce for the same inputs; the independent test encryptor computes them with its
+                  own code.
+                tests:
+                  - StandardEncryptionWriter_CreateDictionary_LegacySchemes_MatchIndependentEncryptor
+                  - StandardEncryptionWriter_CreateDictionary_Aes128WithoutMetadataEncryption_MatchesIndependentEncryptor
+                  - StandardEncryptionWriter_CreateDictionary_NoOwnerPassword_UsesUserPassword
+
+              - id: PdfKitCore-StandardEncryptionWriter-Aes256
+                title: >-
+                  The StandardEncryptionWriter unit shall write the encryption dictionary of the AES-256 scheme
+                  (revision 6) with a random file key, the /U, /UE, /O, and /OE values of Algorithms 8 and 9 with random
+                  salts over the Algorithm 2.B hash, the /Perms value of Algorithm 10, and the /StdCF crypt filter
+                  with the /AESV3 method, so that the user and the owner password each open it and no other password
+                  does.
+                justification: |
+                  The file key protects the whole document and must be random; the values wrap it under each
+                  password, and a reader validates the password with the salts and the hash.
+                tests:
+                  - StandardEncryptionWriter_CreateDictionary_Aes256_ReadsBackWithBothPasswords
+                  - StandardEncryptionWriter_CreateDictionary_Aes256_PermsDecryptsToPermissionsBlock
+                  - StandardEncryptionWriter_CreateDictionary_Aes256Twice_DiffersInRandomValues
+
+              - id: PdfKitCore-StandardEncryptionWriter-Permissions
+                title: >-
+                  The StandardEncryptionWriter unit shall write the permission flags as the signed /P value with the
+                  reserved bits as the standard requires: bits 1 and 2 clear, bits 7, 8, and 13 to 32 set, and only
+                  the defined flags in the other bits.
+                justification: |
+                  Readers reject or misread a /P value whose reserved bits are wrong, and flags the standard does not
+                  define must not leak into it.
+                tests:
+                  - StandardEncryptionWriter_ToPermissionsWord_Flags_SetReservedBits
+
+              - id: PdfKitCore-StandardEncryptionWriter-Options
+                title: >-
+                  The StandardEncryptionWriter unit shall provide public encryption options (scheme, user and owner
+                  password, permissions, and metadata encryption) that validate their properties when set, are
+                  created through one factory per scheme, never show a password in their text form, and refuse
+                  metadata left in the clear for an RC4 scheme and passwords that PDFDocEncoding cannot represent for
+                  the schemes before AES-256.
+                justification: |
+                  The options are the public surface of writing encryption; passwords must not reach logs, and an
+                  unencodable password would silently produce a file that its own password does not open.
+                tests:
+                  - PdfEncryptionOptions_DefaultsAndFactories_SetProperties
+                  - PdfEncryptionOptions_InvalidValues_ThrowWhenSet
+                  - PdfEncryptionOptions_ToString_ShowsSettingsWithoutPasswords
+                  - StandardEncryptionWriter_CreateDictionary_UnencodablePassword_ThrowsExceptOnAes256

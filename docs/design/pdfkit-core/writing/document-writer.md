@@ -35,24 +35,32 @@ The unit is a static class; a call keeps its state in local variables.
 **Write(Stream output, FullSaveInput input, PdfSaveOptions options)**: writes the full save.
 
 - *Algorithm*:
-  1. Validate the options; refuse an encrypted input unless `RemoveEncryption` is set. Nothing is written yet.
-  2. Plan the save (see `Plan`), and create the serializer with the plan's remap, the compression choice, the
-     tracked values, and the input's resolver. The settings do not depend on encryption: the serializer writes every
-     stream without crypt filters, whether it belongs to a decrypted copy or was imported from an encrypted document,
-     and whether the filter is named directly or through an indirect `/Filter` or `/DecodeParms` (followed through
-     the resolver), because the written file never has an `/Encrypt`.
-  3. Start the digest and write the header `%PDF-x.y` (the version, raised to 1.5 for a cross-reference stream) and
+  1. Validate the options; refuse an encrypted input unless `RemoveEncryption` or `Encryption` is set. Nothing is
+     written yet.
+  2. Plan the save (see `Plan`). When `Encryption` is set: make the permanent file identifier (the source's, or a new
+     random pair, `EnsurePermanentId`); give the encryption dictionary the number after the plan's objects; create the
+     dictionary (`StandardEncryptionWriter.CreateDictionary`, from the options and the permanent identifier); and create
+     the handler with `StandardSecurityHandler.Create`, with the owner password (the user password when there is none),
+     which derives the file key from the dictionary and so proves that it reads back.
+  3. Create the serializer with the plan's remap, the compression choice, the tracked values, the input's resolver, and
+     the handler. The serializer writes every stored stream without crypt filters, whether it belongs to a decrypted
+     copy or was imported from an encrypted document, and whether the filter is named directly or through an indirect
+     `/Filter` or `/DecodeParms` (followed through the resolver), because the objects are held decrypted; with a
+     handler it encrypts as it writes.
+  4. Start the digest and write the header `%PDF-x.y` (the version, raised to 1.5 for a cross-reference stream) and
      the binary comment line `%âãÏÓ`.
-  4. Write each planned object with its new identity, unless object streams are on and it is packable; collect an
-     in-use entry per object.
-  5. Pack the remaining objects into object streams of at most 100 (`ObjectStreamWriter`), numbered after the body
-     objects, with their bodies from `ObjectSerializer.ToBytes`; collect a compressed entry per packed object.
-  6. Build the trailer with `TrailerBuilder.BuildFull` from the written `/Root` reference, the written `/Info`
+  5. Write the encryption dictionary first, when there is one (the serializer keeps it in the clear), then each planned
+     object with its new identity, unless object streams are on and it is packable; collect an in-use entry per
+     object.
+  6. Pack the remaining objects into object streams of at most 100 (`ObjectStreamWriter`), numbered after the body
+     objects, with their bodies from `ObjectSerializer.ToBytes` (which never encrypts: an object stream is encrypted as
+     a whole when it is written); collect a compressed entry per packed object.
+  7. Build the trailer with `TrailerBuilder.BuildFull` from the written `/Root` reference, the written `/Info`
      reference when information was written, `/Size` (one past the highest number, counting a cross-reference
-     stream), the source `/ID`, and the digest of everything written so far.
-  7. Write a classic table or a cross-reference stream (numbered last) with the free-list head, then the end lines.
+     stream), the identifier, and the digest of everything written so far; add `/Encrypt` when encrypting.
+  8. Write a classic table or a cross-reference stream (numbered last) with the free-list head, then the end lines.
      The trailer already holds written identities, so it is written by a second serializer over the same output
-     with the same settings but no remap.
+     with the same settings but no remap and no handler: the identifier and the section stay in the clear.
 - *Postconditions*: the output holds one complete revision; the document's objects are unchanged. The result reports
   the total length, a start offset of 0, the section offset, the header offset of every directly written object, the
   remap, and the tracked positions.
@@ -83,7 +91,9 @@ never names a crypt filter even in an unreferenced object.
 
 - `ArgumentNullException` for null arguments; `ArgumentException` for invalid options or a stream that is not
   writable — before any byte is written.
-- `PdfUnsupportedFeatureException` for an encrypted input without `RemoveEncryption`, before any byte is written.
+- `PdfUnsupportedFeatureException` for an encrypted input with neither `RemoveEncryption` nor `Encryption` (code
+  `encryption.unsupported-write`), before any byte is written. (`PdfDocument.Save` refuses `Encryption` for a PDF/A
+  document with `encryption.pdfa-forbidden` before it calls the writer.)
 - `PdfFormatException` when `/Root` is not a reference or the catalog does not exist, and propagated unchanged when
   the resolver cannot read a reachable object or a stream's indirect filter entry: a full save never drops content
   silently.
@@ -97,6 +107,8 @@ never names a crypt filter even in an unreferenced object.
 - **CrossReferenceWriter** — writes the section and the end lines; **CrossReferenceReader** — the
   `CrossReferenceEntry` value type (see *Parsing*).
 - **ObjectStreamWriter** — packs objects into object streams.
+- **StandardEncryptionWriter** and **StandardSecurityHandler** (Security subsystem) — the encryption dictionary and the
+  handler that derives the keys and encrypts (see *Security*).
 - **TrailerBuilder** — builds the trailer and the file identifier.
 - **PdfSaveOptions** and **PdfSaveResult** — the options and the report.
 - **PdfObject**, **PdfName**, **PdfArray**, **PdfDictionary**, **PdfStream** — reading the objects to plan the save.

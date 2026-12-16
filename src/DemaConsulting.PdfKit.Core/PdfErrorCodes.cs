@@ -156,9 +156,19 @@ public static class PdfErrorCodes
     public const string EncryptionUnsupportedMethod = "encryption.unsupported-method";
 
     /// <summary>
-    ///     Saving, updating, or signing an encrypted document is not supported, because writing encryption is not.
+    ///     Updating or signing an encrypted document incrementally is not supported, because an update appends to the
+    ///     original file and would have to encrypt its new objects; a full save of an encrypted document that asks for
+    ///     neither a decrypted copy (<see cref="PdfSaveOptions.RemoveEncryption"/>) nor new protection
+    ///     (<see cref="PdfSaveOptions.Encryption"/>) is refused with it too, so that protection is never removed by
+    ///     accident.
     /// </summary>
     public const string EncryptionUnsupportedWrite = "encryption.unsupported-write";
+
+    /// <summary>
+    ///     A save asked for encryption (<see cref="PdfSaveOptions.Encryption"/>) of a document that is written for
+    ///     PDF/A, which forbids encryption.
+    /// </summary>
+    public const string EncryptionPdfAForbidden = "encryption.pdfa-forbidden";
 
     /// <summary>
     ///     The file uses a feature that PdfKit does not support and no more specific code describes (the default of

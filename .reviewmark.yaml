@@ -531,6 +531,22 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Security/StandardKeyDerivation.cs"   # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Security/StandardKeyDerivationTests.cs"  # unit tests
 
+  # PdfKitCore-Security-StandardEncryptionWriter Review (one per unit)
+  - id: PdfKitCore-Security-StandardEncryptionWriter
+    title: Review that PdfKitCore Security StandardEncryptionWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/security.md"
+      - "docs/reqstream/pdfkit-core/security.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security/standard-encryption-writer.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/security/standard-encryption-writer.md"       # unit design
+      - "docs/verification/pdfkit-core/security/standard-encryption-writer.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Security/StandardEncryptionWriter.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Security/PdfEncryptionOptions.cs"      # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/StandardEncryptionWriterTests.cs"  # unit tests
+
   # PdfKitCore-Security-Rc4 Review (one per unit)
   - id: PdfKitCore-Security-Rc4
     title: Review that PdfKitCore Security Rc4 Implementation is Correct
@@ -1176,6 +1192,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Writing/DocumentWriter.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Core/Writing/FullSaveInput.cs"               # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Writing/DocumentWriterTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/DocumentWriterEncryptionTests.cs"  # unit tests
 
   # PdfKitCore-Writing-IncrementalWriter Review (one per unit)
   - id: PdfKitCore-Writing-IncrementalWriter
