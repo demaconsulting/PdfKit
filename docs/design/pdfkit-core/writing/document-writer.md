@@ -50,8 +50,9 @@ The unit is a static class; a call keeps its state in local variables.
   4. Start the digest and write the header `%PDF-x.y` (the version, raised to 1.5 for a cross-reference stream) and
      the binary comment line `%âãÏÓ`.
   5. Write the encryption dictionary first, when there is one (the serializer keeps it in the clear), then each planned
-     object with its new identity, unless object streams are on and it is packable; collect an in-use entry per
-     object.
+     object with its new identity, unless object streams are on and it is packable (under encryption a signature or
+     document time-stamp dictionary is never packed, as its `/Contents` must stay in the clear); collect an in-use
+     entry per object.
   6. Pack the remaining objects into object streams of at most 100 (`ObjectStreamWriter`), numbered after the body
      objects, with their bodies from `ObjectSerializer.ToBytes` (which never encrypts: an object stream is encrypted as
      a whole when it is written); collect a compressed entry per packed object.

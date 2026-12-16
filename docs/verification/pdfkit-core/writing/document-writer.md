@@ -98,7 +98,8 @@ password is saved with AES-256 and a new password; the copy opens only with the 
 scenario is tested by `DocumentWriter_Write_EncryptedDocumentWithNewEncryption_ReplacesProtection`.
 
 **DocumentWriter_Write_SignatureContents_StaysInClear**: a signature dictionary's hexadecimal contents appear unchanged
-in the file and read back, while its reason string is encrypted. This scenario is tested by
+in the file and read back, while its reason string is encrypted, with and without object streams (the signature
+dictionary is then written directly, not packed into an encrypted object stream). This scenario is tested by
 `DocumentWriter_Write_SignatureContents_StaysInClear`.
 
 **DocumentWriter_Write_LongLegacyPassword_OnlyFirst32BytesCount** (boundary): an AES-128 file with a 40-character

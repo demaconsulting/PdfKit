@@ -66,8 +66,8 @@ are refused. This scenario is tested by
 `StandardEncryptionWriter_CreateDictionary_UnencodablePassword_ThrowsExceptOnAes256`.
 
 **PdfEncryptionOptions_DefaultsAndFactories_SetProperties**: the defaults (AES-256, no password, every permission,
-encrypted metadata) and the four factories set their properties, and equal options are equal. This scenario is tested by
-`PdfEncryptionOptions_DefaultsAndFactories_SetProperties`.
+encrypted metadata), exposed as `Default`, and the four factories set their properties, and equal options are equal.
+This scenario is tested by `PdfEncryptionOptions_DefaultsAndFactories_SetProperties`.
 
 **PdfEncryptionOptions_InvalidValues_ThrowWhenSet** (error path): an undefined scheme, a null user password, and a
 permission bit that is not a flag are refused when set, also through the factories. This scenario is tested by

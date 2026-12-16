@@ -23,7 +23,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Security/StandardEncryptionWriter.
   `Aes128`, `LegacyRc4Key128`, and `LegacyRc4Key40` create the options for a scheme, and `Validate` (internal, called
   when the save options are validated) checks that metadata is left in the clear only with an AES scheme and that the
   passwords of the schemes before AES-256 have only characters PDFDocEncoding can represent. `ToString` omits the
-  passwords. There is no `Default`: encryption has no neutral value, and a null `PdfSaveOptions.Encryption` means no
+  passwords. `Default` is the AES-256 options with empty passwords (the file opens without a password, so it is not
+  protected until a password is set); a null `PdfSaveOptions.Encryption` still means no
   encryption.
 - **PdfEncryptionScheme** (public enumeration): `Aes256` (`/V` 5, `/R` 6), `Aes128` (`/V` 4, `/R` 4), and the legacy,
   insecure `LegacyRc4Key128` (`/V` 2, `/R` 3) and `LegacyRc4Key40` (`/V` 1, `/R` 2).

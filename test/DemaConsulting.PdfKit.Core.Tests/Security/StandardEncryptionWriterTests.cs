@@ -223,7 +223,7 @@ public class StandardEncryptionWriterTests
     public void PdfEncryptionOptions_DefaultsAndFactories_SetProperties()
     {
         // Act
-        var defaults = new PdfEncryptionOptions();
+        var defaults = PdfEncryptionOptions.Default;
         var aes256 = PdfEncryptionOptions.Aes256("u", "o", PdfPermissions.Copy, encryptMetadata: false);
         var aes128 = PdfEncryptionOptions.Aes128("u", "o", PdfPermissions.Copy, encryptMetadata: false);
         var rc4 = PdfEncryptionOptions.LegacyRc4Key128("u", "o", PdfPermissions.Copy);
@@ -235,6 +235,9 @@ public class StandardEncryptionWriterTests
         Assert.Equal((PdfEncryptionScheme.Aes128, false), (aes128.Scheme, aes128.EncryptMetadata));
         Assert.Equal((PdfEncryptionScheme.LegacyRc4Key128, true), (rc4.Scheme, rc4.EncryptMetadata));
         Assert.Equal((PdfEncryptionScheme.LegacyRc4Key40, true), (rc440.Scheme, rc440.EncryptMetadata));
+        Assert.Equal(new PdfEncryptionOptions(), defaults);
+        Assert.Same(defaults, PdfEncryptionOptions.Default);
+        Assert.Null(new PdfSaveOptions().Encryption);
         Assert.Equal(aes256, PdfEncryptionOptions.Aes256("u", "o", PdfPermissions.Copy, encryptMetadata: false));
         Assert.NotEqual(aes256, aes256 with { UserPassword = "other" });
     }

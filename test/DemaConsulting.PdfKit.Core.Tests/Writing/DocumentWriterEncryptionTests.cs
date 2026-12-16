@@ -307,10 +307,14 @@ public partial class DocumentWriterTests
 
     /// <summary>
     ///     Proves that the <c>/Contents</c> of a signature dictionary stays in the clear in an encrypted file, while
-    ///     the other strings of the dictionary are encrypted.
+    ///     the other strings of the dictionary are encrypted, also when the file packs objects into object streams
+    ///     (a signature dictionary is then written directly, because a packed object is encrypted with its stream).
     /// </summary>
-    [Fact]
-    public void DocumentWriter_Write_SignatureContents_StaysInClear()
+    /// <param name="useObjectStreams">Whether the file packs objects into encrypted object streams.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DocumentWriter_Write_SignatureContents_StaysInClear(bool useObjectStreams)
     {
         // Arrange: a signature dictionary with a recognizable contents string and a reason string
         using var document = CreateSecretDocument();
@@ -324,7 +328,12 @@ public partial class DocumentWriterTests
         });
 
         // Act
-        var bytes = document.ToArray(new PdfSaveOptions { Encryption = PdfEncryptionOptions.Aes256("pw") });
+        var bytes = document.ToArray(new PdfSaveOptions
+        {
+            Encryption = PdfEncryptionOptions.Aes256("pw"),
+            CrossReferenceFormat = useObjectStreams ? PdfCrossReferenceFormat.Stream : PdfCrossReferenceFormat.Table,
+            UseObjectStreams = useObjectStreams,
+        });
         using var open = PdfDocument.Open(bytes, "pw");
 
         // Assert: the hexadecimal contents appear in the file as they are; the reason does not, and reads back

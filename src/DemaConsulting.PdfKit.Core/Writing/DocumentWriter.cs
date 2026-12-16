@@ -135,7 +135,10 @@ internal static class DocumentWriter
 
         foreach (var (newId, value) in plan.Objects)
         {
-            if (options.UseObjectStreams && plan.Packable.Contains(newId))
+            // A signature dictionary keeps its /Contents in the clear, but a packed object is encrypted with its
+            // object stream, so under encryption it is written directly
+            if (options.UseObjectStreams && plan.Packable.Contains(newId) &&
+                !(encryptor is not null && value is PdfDictionary dictionary && encryptor.IsSignatureDictionary(dictionary)))
             {
                 packed.Add((newId, value));
                 continue;

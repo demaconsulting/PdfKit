@@ -54,7 +54,8 @@ The diagram below shows how an application calls the libraries and how a user or
   `pdfkit info` and `pdfkit text --annotations` commands
 - 💬 **Review Annotations**: Add sticky notes, free text, highlights, underlines, strike-outs, and squiggly underlines
   with authors, dates, replies, review states, popups, and generated appearance streams, as typed objects that the
-  readers read back, in tagged and PDF/A documents and in incremental updates
+  readers read back, in tagged documents, in PDF/A documents when the PDF/A restrictions of the user guide are met
+  (no state changes, which are hidden, and an embedded font for free text), and in incremental updates
 - 📎 **Embedded Files**: List the attachments, file attachment annotations, and associated files of a document, with
   names, media types, dates, relationships, and portfolio descriptions, and extract their data safely within size
   limits

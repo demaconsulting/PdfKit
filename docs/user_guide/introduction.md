@@ -947,6 +947,9 @@ Console.WriteLine(protectedCopy.Encryption!.Algorithm);   // Aes256
 var open = PdfEncryptionOptions.Aes256(userPassword: "", ownerPassword: "owner", encryptMetadata: false);
 ```
 
+- **Defaults.** `PdfEncryptionOptions.Default` is AES-256 with empty passwords and every permission: the file is
+  encrypted but anyone can open it, so set a password with `with` before relying on it. A `null`
+  `PdfSaveOptions.Encryption` (the default of the save options) writes no encryption.
 - **Schemes** (`PdfEncryptionScheme`, the `Scheme` property): `Aes256` (the default and the choice for new files:
   AES-256, `/V` 5, `/R` 6, with the SHA-256, SHA-384, and SHA-512 password hash of ISO 32000-2), `Aes128` (`/V` 4, `/R`
   4, for readers that predate AES-256), and the **legacy** schemes `LegacyRc4Key128` (`/V` 2, `/R` 3) and

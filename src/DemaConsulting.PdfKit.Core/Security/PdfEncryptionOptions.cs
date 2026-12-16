@@ -12,8 +12,9 @@ namespace DemaConsulting.PdfKit;
 ///         Set <see cref="PdfSaveOptions.Encryption"/> to encrypt the strings and streams of the saved file; the document
 ///         in memory is not changed, and the file opens with PdfKit (<see cref="PdfDocument.Open(string, string?, PdfOpenOptions?)"/>
 ///         with a password) and every other PDF reader. Create the options with <see cref="Aes256"/> (the choice for new
-///         files), <see cref="Aes128"/>, or the legacy schemes, and change a copy with <see langword="with"/>. There is
-///         no <c>Default</c>: encryption has no neutral value, because the passwords are a decision of the caller, and
+///         files), <see cref="Aes128"/>, or the legacy schemes, and change a copy with <see langword="with"/>.
+///         <see cref="Default"/> is AES-256 with empty passwords, which encrypts the file but lets everyone open it, so
+///         it protects nothing until a password is set; encryption is never implied, because
 ///         <see langword="null"/> in <see cref="PdfSaveOptions.Encryption"/> means that the file is not encrypted.
 ///     </para>
 ///     <para>
@@ -52,6 +53,13 @@ namespace DemaConsulting.PdfKit;
 /// </remarks>
 public sealed record PdfEncryptionOptions
 {
+    /// <summary>
+    ///     Gets the default options: <see cref="PdfEncryptionScheme.Aes256"/> with empty passwords, every permission, and
+    ///     encrypted metadata. The file opens without a password, so it is not protected until a password is set with
+    ///     <see langword="with"/>; a <see langword="null"/> <see cref="PdfSaveOptions.Encryption"/> still means no encryption.
+    /// </summary>
+    public static PdfEncryptionOptions Default { get; } = new();
+
     /// <summary>
     ///     The value of <see cref="Scheme"/>.
     /// </summary>
