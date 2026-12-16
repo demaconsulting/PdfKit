@@ -397,7 +397,8 @@ sections:
                   given place, and a review-state change (a hidden note with /State and /StateModel that replies to the
                   annotation), so that the readers report the annotation replied to, the reply type, the popup, the
                   replies, and the latest review state, and refuse before adding anything an annotation to reply to that
-                  is not on the page, a group without a target, and a state that is not a state of its model or has no
+                  is not on the page (including one of another document), a group without a target, and a state that is
+                  not a state of its model or has no
                   target.
                 justification: |
                   Review threads and decisions are how reviewers work; the typed readers resolve them, so the writers
@@ -405,6 +406,7 @@ sections:
                 tests:
                   - PdfPage_AddTextAnnotation_Reply_RoundTripsInReplyToAndReplyType
                   - PdfPage_AddTextAnnotation_InvalidReplyTarget_Throws
+                  - PdfPage_AddTextAnnotation_ReplyTargetOfOtherDocument_Throws
                   - PdfPage_AddTextAnnotation_StateReplies_RoundTripThroughGetReviewState
                   - PdfPage_AddTextAnnotation_InvalidState_Throws
                   - PdfPage_AddTextAnnotation_Popup_RoundTripsParentLink

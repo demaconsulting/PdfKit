@@ -96,11 +96,6 @@ internal sealed class ObjectSerializer
     private static readonly byte[] HexDigits = "0123456789ABCDEF"u8.ToArray();
 
     /// <summary>
-    ///     The <c>/Type</c> value of XMP metadata streams, which are never compressed on output.
-    /// </summary>
-    private static readonly PdfName MetadataType = PdfNames.Metadata;
-
-    /// <summary>
     ///     The containers currently being written, used to detect a container that contains itself.
     /// </summary>
     private readonly HashSet<PdfObject> _inProgress = new(ReferenceEqualityComparer.Instance);
@@ -596,13 +591,18 @@ internal sealed class ObjectSerializer
             hasParameters = parameters is not null;
         }
 
-        // Compress unfiltered streams when asked, except XMP metadata, which stays searchable
+        // Compress unfiltered streams when asked, except XMP metadata, which stays searchable; the filter entries
+        // as finally written are kept, because the identity crypt filter below is put in front of them
         var data = stream.EncodedData;
+        var writtenFilter = filter;
+        var writtenParameters = parameters;
         if (ShouldCompress(stream.Dictionary, hasFilter, hasParameters))
         {
             data = FlateFilter.Encode(data.Span);
             overrides.RemoveAll(entry => entry.Key == PdfNames.Filter);
             overrides.Add(new(PdfNames.Filter, PdfNames.FlateDecode));
+            writtenFilter = PdfNames.FlateDecode;
+            writtenParameters = null;
         }
 
         // Encrypt what is written, after compression; a metadata stream the document leaves in the clear is marked
@@ -612,7 +612,8 @@ internal sealed class ObjectSerializer
             var encryptor = Settings.Encryptor!;
             if (encryptor.IsMetadataLeftInClear(stream.Dictionary))
             {
-                var (identityFilter, identityParameters) = WithIdentityCryptFilter(filter, parameters, Settings.Resolver);
+                // The entries as finally written: stored (or crypt-free) entries, or the compression filter
+                var (identityFilter, identityParameters) = WithIdentityCryptFilter(writtenFilter, writtenParameters, Settings.Resolver);
                 overrides.RemoveAll(entry => entry.Key == PdfNames.Filter || entry.Key == PdfNames.DecodeParms);
                 overrides.Add(new(PdfNames.Filter, identityFilter));
                 overrides.Add(new(PdfNames.DecodeParms, identityParameters));
@@ -711,7 +712,7 @@ internal sealed class ObjectSerializer
         Settings.CompressStreams &&
         !hasFilter &&
         !hasParameters &&
-        !(dictionary.Get(PdfNames.Type) is PdfName type && type == MetadataType);
+        !StandardSecurityHandler.IsMetadataStream(dictionary, Settings.Resolver);
 
     /// <summary>
     ///     Writes a name with its leading slash, escaping bytes that are not regular printable characters.

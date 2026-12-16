@@ -492,7 +492,36 @@ internal sealed class StandardSecurityHandler
     public bool IsMetadataLeftInClear(PdfDictionary dictionary)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
-        return !EncryptMetadata && IsType(dictionary, PdfNames.Metadata);
+        return !EncryptMetadata && IsMetadataStream(dictionary, _resolver);
+    }
+
+    /// <summary>
+    ///     Determines whether a stream dictionary describes an XMP metadata stream (ISO 32000-2 §14.3.2):
+    ///     <c>/Type</c> is <c>/Metadata</c> and <c>/Subtype</c>, when present, is <c>/XML</c>. Either entry may be an
+    ///     indirect reference, which is followed through the resolver.
+    /// </summary>
+    /// <remarks>
+    ///     The single rule for "is a metadata stream", shared by the writer (which does not compress it and leaves it
+    ///     in the clear when the metadata is not encrypted) and the handler, so that both always agree. An entry that is
+    ///     a reference which cannot be followed because there is no resolver does not match.
+    /// </remarks>
+    /// <param name="dictionary">The stream dictionary; must not be null.</param>
+    /// <param name="resolver">The resolver for indirect entries; may be null.</param>
+    /// <returns><see langword="true"/> for a metadata stream; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dictionary"/> is null.</exception>
+    public static bool IsMetadataStream(PdfDictionary dictionary, IPdfObjectResolver? resolver)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+
+        var type = dictionary.Get(PdfNames.Type);
+        var subtype = dictionary.Get(PdfNames.Subtype);
+        if (resolver is null && (type is PdfReference || subtype is PdfReference))
+        {
+            return false;
+        }
+
+        return Resolve(type, resolver) is PdfName actualType && actualType == PdfNames.Metadata &&
+               (subtype is null || Resolve(subtype, resolver) is PdfName { Value: "XML" });
     }
 
     /// <summary>
@@ -619,7 +648,7 @@ internal sealed class StandardSecurityHandler
     private CryptFilterMethod SelectDefaultStreamMethod(PdfDictionary dictionary)
     {
         // A cross-reference stream is in the clear; metadata may be too; embedded files have their own filter
-        if (IsType(dictionary, PdfNames.XRef) || (!EncryptMetadata && IsType(dictionary, PdfNames.Metadata)))
+        if (IsType(dictionary, PdfNames.XRef) || (!EncryptMetadata && IsMetadataStream(dictionary, _resolver)))
         {
             return CryptFilterMethod.None;
         }

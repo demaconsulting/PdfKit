@@ -66,4 +66,5 @@ methods by the scenarios of the *PdfPage* unit (`PdfPage_AddTextAnnotation_Appea
 `PdfPage_AddHighlightAnnotation_Appearance_UsesMultiplyBlendAndOpacity`,
 `PdfPage_AddFreeTextAnnotation_Appearance_ShowsWrappedTextInEmbeddedFont`,
 `PdfPage_AddTextAnnotation_Popup_RoundTripsParentLink`, `PdfPage_AddTextAnnotation_InvalidReplyTarget_Throws`,
+`PdfPage_AddTextAnnotation_ReplyTargetOfOtherDocument_Throws`,
 `PdfPage_AddTextAnnotation_InvalidState_Throws`, and `PdfPage_AddAnnotation_InvalidArguments_Throw`).

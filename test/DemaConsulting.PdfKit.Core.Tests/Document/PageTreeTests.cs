@@ -616,6 +616,31 @@ public class PageTreeTests
     }
 
     /// <summary>
+    ///     Proves that the terminal <see cref="PdfIssueKind.PagesNotRecoverable"/> error is recorded even when the
+    ///     issue cap was reached by earlier issues, and no page could be recovered.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_ManyIssuesAndNoPage_StillRecordsPagesNotRecoverable()
+    {
+        // Arrange: an empty node listed 150 times, so that 149 kids are reached a second time and no page exists
+        var resolver = new TestObjectResolver();
+        var empty = resolver.Add(10, Node());
+        var root = Node(Enumerable.Repeat((PdfObject)empty, 150).ToArray());
+        var issues = new List<PdfIssue>();
+
+        // Act: walk the tree
+        var pages = PageTree.Build(Catalog(resolver, root), resolver, issues);
+
+        // Assert: the cap and its limit issue are kept, and the page loss is reported after them
+        Assert.Empty(pages);
+        Assert.Equal(PageTree.MaxIssues, issues.Count(item => item.Kind == PdfIssueKind.PageTreeCycle));
+        Assert.Single(issues, item => item.Kind == PdfIssueKind.IssueLimitReached);
+        var lost = Assert.Single(issues, item => item.Kind == PdfIssueKind.PagesNotRecoverable);
+        Assert.Equal(PdfIssueSeverity.Error, lost.Severity);
+        Assert.Same(lost, issues[^1]);
+    }
+
+    /// <summary>
     ///     Proves that the tolerant walk reads an intact tree like the strict walk and records nothing.
     /// </summary>
     [Fact]

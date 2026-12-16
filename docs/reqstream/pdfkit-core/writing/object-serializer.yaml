@@ -129,7 +129,8 @@ sections:
                   encrypted length as /Length, keeping the string syntax, leave the encryption dictionary, the bodies
                   packed into object streams, the trailer, and the contents of a signature dictionary in the clear,
                   and write a metadata stream that the document leaves unencrypted with the /Identity crypt filter in
-                  front of its filters and its decode parameters aligned, without changing the objects in memory.
+                  front of its filters (as finally written) and its decode parameters aligned, without changing the
+                  objects in memory.
                 justification: |
                   The serializer is the one place where bytes are produced, so encryption is applied where the
                   final stream data and the written identity are known; each exemption is one the standard makes.
@@ -137,6 +138,7 @@ sections:
                   - ObjectSerializer_WriteIndirectObject_WithEncryptor_EncryptsStringsAndStreamData
                   - ObjectSerializer_WriteIndirectObject_WithEncryptor_SignatureContentsStayInClear
                   - ObjectSerializer_WriteIndirectObject_WithEncryptorAndClearMetadata_PutsIdentityCryptFilterFirst
+                  - ObjectSerializer_WriteIndirectObject_IndirectMetadataTypeWithCompression_StaysUncompressedWithIdentityFilter
 
               - id: PdfKitCore-ObjectSerializer-Unwritable
                 title: >-

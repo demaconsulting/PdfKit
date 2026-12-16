@@ -171,6 +171,12 @@ internal sealed class ReviewAnnotationWriter(PdfPage page, PdfMarkupAnnotationOp
             return;
         }
 
+        // Object numbers are scoped to a document, so the target must be read from this page's document
+        if (!target.IsOwnedBy(page.Resolver, page.Document))
+        {
+            throw new ArgumentException("The annotation to reply to belongs to a different document.");
+        }
+
         var id = target.ObjectId ?? throw new ArgumentException("The annotation to reply to is not an indirect object.");
         if (page.Resolver.Resolve(page.Dictionary.Get(PdfNames.Annots)) is not PdfArray annotations ||
             !annotations.Any(item => item is PdfReference listed && listed.Id == id))

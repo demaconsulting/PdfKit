@@ -95,12 +95,15 @@ sections:
               - id: PdfKitCore-StandardSecurityHandler-EncryptMetadata
                 title: >-
                   The StandardSecurityHandler unit shall leave metadata streams in the clear when a version 4 or 5
-                  dictionary states that metadata is not encrypted.
+                  dictionary states that metadata is not encrypted, recognizing a metadata stream by its /Type (and its
+                  /Subtype when present), given directly or as an indirect reference, with one rule for the reader and
+                  the writer.
                 justification: |
                   ISO 32000-2 §7.6.4 lets documents keep their XMP metadata readable for indexing; decrypting it
                   anyway would corrupt it.
                 tests:
                   - StandardSecurityHandler_DecryptObject_EncryptMetadataFalse_LeavesMetadataInClear
+                  - StandardSecurityHandler_IsMetadataStream_DirectAndIndirectEntries_RecognizedConsistently
 
               - id: PdfKitCore-StandardSecurityHandler-ExemptObjects
                 title: >-

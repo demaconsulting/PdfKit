@@ -92,8 +92,11 @@ with the file key, and for AES a new random 16-byte initialization vector in fro
 (`None` for `/Type /XRef` and for `/Type /Metadata` when metadata is not encrypted, `/EFF` for `/Type /EmbeddedFile`,
 otherwise `/StmF`) and ignores a stored `/Crypt` filter, because a written stream no longer names it.
 `IsMetadataLeftInClear` is the same metadata condition, for the serializer to mark the stream with the identity crypt
-filter. `IsSignatureDictionary` is the reader's rule, public to the serializer, so that a signature's `/Contents` is
-exempt in both directions.
+filter. The metadata test is the public static **IsMetadataStream(dictionary, resolver)** (`/Type` resolves to
+`/Metadata`, and `/Subtype`, when present, to `/XML`; either may be a reference, followed through the resolver, and a
+reference with no resolver does not match), shared by `SelectDefaultStreamMethod`, `IsMetadataLeftInClear`, and the
+serializer's decision whether to compress, so that they always agree. `IsSignatureDictionary` is the reader's rule,
+public to the serializer, so that a signature's `/Contents` is exempt in both directions.
 
 #### Error Handling
 

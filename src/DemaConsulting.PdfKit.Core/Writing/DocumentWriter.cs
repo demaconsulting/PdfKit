@@ -47,6 +47,51 @@ internal static class DocumentWriter
     private static readonly Version CrossReferenceStreamVersion = new(1, 5);
 
     /// <summary>
+    ///     Gets the lowest PDF version that supports the encryption scheme (ISO 32000-2 §7.6.2, Table 20 and
+    ///     Table 21; the revision is in <c>/R</c>): RC4 with a 40-bit key (<c>/V</c> 1, <c>/R</c> 2) is PDF 1.1; RC4
+    ///     with a 128-bit key (<c>/V</c> 2, <c>/R</c> 3) is PDF 1.4; the crypt filter dictionaries of
+    ///     <c>/V</c> 4 (<c>/R</c> 4, AESV2) are PDF 1.6; and <c>/V</c> 5 with <c>/R</c> 6 (AESV3) is PDF 2.0.
+    /// </summary>
+    /// <param name="scheme">The encryption scheme.</param>
+    /// <returns>The minimum version.</returns>
+    internal static Version GetMinimumVersion(PdfEncryptionScheme scheme) => scheme switch
+    {
+        PdfEncryptionScheme.Aes256 => new Version(2, 0),
+        PdfEncryptionScheme.Aes128 => new Version(1, 6),
+        PdfEncryptionScheme.LegacyRc4Key128 => new Version(1, 4),
+        _ => new Version(1, 1),
+    };
+
+    /// <summary>
+    ///     Chooses the version to write in the header: the greatest of the document's version, the version that
+    ///     supports cross-reference streams and object streams when they are written, and the version the encryption
+    ///     scheme requires.
+    /// </summary>
+    /// <param name="documentVersion">The version of the document.</param>
+    /// <param name="needsStreams">Whether a cross-reference stream or object streams are written.</param>
+    /// <param name="encryption">The encryption to apply, or <see langword="null"/>.</param>
+    /// <returns>The version to write.</returns>
+    internal static Version ChooseHeaderVersion(Version documentVersion, bool needsStreams, PdfEncryptionOptions? encryption)
+    {
+        var version = documentVersion;
+        if (needsStreams && version < CrossReferenceStreamVersion)
+        {
+            version = CrossReferenceStreamVersion;
+        }
+
+        if (encryption is not null)
+        {
+            var required = GetMinimumVersion(encryption.Scheme);
+            if (version < required)
+            {
+                version = required;
+            }
+        }
+
+        return version;
+    }
+
+    /// <summary>
     ///     Writes a full save of a document.
     /// </summary>
     /// <param name="output">The writable stream to write to; need not be seekable; left open.</param>
@@ -118,7 +163,7 @@ internal static class DocumentWriter
 
         // Header with a binary comment line, so transfer tools treat the file as binary
         pdf.StartHash();
-        var version = useStream && input.Version < CrossReferenceStreamVersion ? CrossReferenceStreamVersion : input.Version;
+        var version = ChooseHeaderVersion(input.Version, useStream || options.UseObjectStreams, options.Encryption);
         pdf.WriteAscii(string.Create(CultureInfo.InvariantCulture, $"%PDF-{version.Major}.{Math.Max(version.Minor, 0)}\n"));
         pdf.Write([(byte)'%', 0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n']);
 

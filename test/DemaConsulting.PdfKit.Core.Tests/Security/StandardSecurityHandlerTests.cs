@@ -1014,6 +1014,34 @@ public class StandardSecurityHandlerTests
     }
 
     /// <summary>
+    ///     Proves that a metadata stream is recognized by its <c>/Type</c> and, when present, its <c>/Subtype</c>, given
+    ///     directly or through references, and that a reference without a resolver does not match.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_IsMetadataStream_DirectAndIndirectEntries_RecognizedConsistently()
+    {
+        // Arrange: a resolver that holds the type and the subtype names
+        var resolver = new TestObjectResolver();
+        var type = resolver.Add(30, PdfNames.Metadata);
+        var subtype = resolver.Add(31, new PdfName("XML"));
+        var direct = new PdfDictionary { { PdfNames.Type, PdfNames.Metadata } };
+        var indirectType = new PdfDictionary { { PdfNames.Type, type }, { PdfNames.Subtype, new PdfName("XML") } };
+        var indirectBoth = new PdfDictionary { { PdfNames.Type, type }, { PdfNames.Subtype, subtype } };
+        var otherSubtype = new PdfDictionary { { PdfNames.Type, PdfNames.Metadata }, { PdfNames.Subtype, new PdfName("Image") } };
+        var otherType = new PdfDictionary { { PdfNames.Type, PdfNames.XRef } };
+
+        // Act and assert
+        Assert.True(StandardSecurityHandler.IsMetadataStream(direct, null));
+        Assert.True(StandardSecurityHandler.IsMetadataStream(indirectType, resolver));
+        Assert.True(StandardSecurityHandler.IsMetadataStream(indirectBoth, resolver));
+        Assert.False(StandardSecurityHandler.IsMetadataStream(indirectType, null));
+        Assert.False(StandardSecurityHandler.IsMetadataStream(otherSubtype, resolver));
+        Assert.False(StandardSecurityHandler.IsMetadataStream(otherType, resolver));
+        Assert.False(StandardSecurityHandler.IsMetadataStream(new PdfDictionary(), resolver));
+        Assert.Throws<ArgumentNullException>(() => StandardSecurityHandler.IsMetadataStream(null!, resolver));
+    }
+
+    /// <summary>
     ///     Proves that a signature dictionary is recognized for the writer, which leaves its contents in the clear.
     /// </summary>
     [Fact]

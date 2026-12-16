@@ -336,8 +336,9 @@ axis-aligned `PdfRectangle` of the four corners.
   null, empty, or too long name, before anything is added.
 - `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` from the review members for a null
   text or list, no quadrilateral or one without an area, a rectangle without an area, an annotation to reply to that is
-  not an indirect annotation of the page, a group without a target, and a state that is not a state of its model or has
-  no annotation to reply to; the values of the options are refused when the options are created
+  not an indirect annotation of the page (an annotation of another page or document is refused: `IsOwnedBy` compares the
+  document, because object numbers are scoped to one), a group without a target, and a state that is not a state of its
+  model or has no annotation to reply to; the values of the options are refused when the options are created
   (`ArgumentOutOfRangeException`, `ArgumentNullException`). All are raised before anything is added.
   `InvalidOperationException` for a page without a document; `ObjectDisposedException` after the document is disposed.
 

@@ -100,7 +100,9 @@ internal static class PageTree
     ///         (<see cref="PdfIssueKind.LimitReached"/>, limit name <c>PageTreeDepth</c>), and a missing root,
     ///         or one that cannot be loaded, gives no pages (<see cref="PdfIssueKind.PageAccessFailure"/>). At most
     ///         <see cref="MaxIssues"/> issues are recorded, followed by one
-    ///         <see cref="PdfIssueKind.IssueLimitReached"/>, so a hostile tree cannot flood the list.
+    ///         <see cref="PdfIssueKind.IssueLimitReached"/>, so a hostile tree cannot flood the list; the one terminal
+    ///         <see cref="PdfIssueKind.PagesNotRecoverable"/> error, which reports that no page could be read, is
+    ///         always recorded in addition, so it is never lost to the limit.
     ///     </para>
     ///     <para>
     ///         The page editor needs the strict walk, so this one is separate; the strict one is unchanged.
@@ -147,13 +149,14 @@ internal static class PageTree
                 rootId);
         }
 
-        // A tree that declared or listed pages and yielded none is a lost document, not an empty one
+        // A tree that declared or listed pages and yielded none is a lost document, not an empty one; this
+        // diagnostic is recorded even when the issue limit was reached
         if (root is not null && walk.Pages.Count == 0)
         {
             var declared = ReadDeclaredCount(root, resolver);
             if (declared > 0 || walk.KidCount > 0)
             {
-                walk.Report(new PdfIssue(
+                walk.ReportTerminal(new PdfIssue(
                     PdfIssueKind.PagesNotRecoverable,
                     PdfIssueSeverity.Error,
                     $"No page could be recovered from the page tree ({Walk.Describe(rootId)}), which declares {(declared is { } count ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "no")} pages and lists {walk.KidCount} kids.")
@@ -301,6 +304,14 @@ internal static class PageTree
             _issueCount++;
             issues.Add(issue);
         }
+
+        /// <summary>
+        ///     Records the terminal issue of a tolerant walk, which reports the loss of every page: it is always
+        ///     recorded, even after <see cref="MaxIssues"/> issues, because the issues past the limit are dropped
+        ///     and this one is what tells the caller the document has no readable page.
+        /// </summary>
+        /// <param name="issue">The issue.</param>
+        public void ReportTerminal(PdfIssue issue) => issues?.Add(issue);
 
         /// <summary>
         ///     Visits a node: records a page, or visits the kids of a <c>/Pages</c> node.

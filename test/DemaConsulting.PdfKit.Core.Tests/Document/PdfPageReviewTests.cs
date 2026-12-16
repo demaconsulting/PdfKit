@@ -235,6 +235,32 @@ public class PdfPageReviewTests
     }
 
     /// <summary>
+    ///     Proves that an annotation of another document is refused as a reply target, even when its object
+    ///     identifier equals that of an annotation of the page, and that nothing is added.
+    /// </summary>
+    [Fact]
+    public void PdfPage_AddTextAnnotation_ReplyTargetOfOtherDocument_Throws()
+    {
+        // Arrange: two documents whose first annotation has the same object identifier
+        using var document = AnnotationTestFile.CreateDocument(1);
+        using var other = AnnotationTestFile.CreateDocument(1);
+        var page = document.Pages[0];
+        var rectangle = new PdfRectangle(0, 0, 10, 10);
+        var own = page.AddTextAnnotation(rectangle);
+        var foreign = other.Pages[0].AddTextAnnotation(rectangle);
+        Assert.Equal(own.ObjectId, foreign.ObjectId);
+        var objectCount = document.ToArray().Length;
+
+        // Act and assert: the same-numbered foreign annotation is refused, the page's own annotation is accepted
+        var exception = Assert.Throws<ArgumentException>(() => page.AddTextAnnotation(rectangle, null, new PdfTextAnnotationOptions { Markup = new PdfMarkupAnnotationOptions { InReplyTo = foreign } }));
+        Assert.Contains("different document", exception.Message, StringComparison.Ordinal);
+        Assert.Single(Assert.IsType<PdfArray>(page.Dictionary["Annots"]));
+        Assert.Equal(objectCount, document.ToArray().Length);
+        var reply = page.AddTextAnnotation(rectangle, null, new PdfTextAnnotationOptions { Markup = new PdfMarkupAnnotationOptions { InReplyTo = own } });
+        Assert.Equal(own.ObjectId, reply.InReplyToId);
+    }
+
+    /// <summary>
     ///     Proves that an annotation to reply to that is not an indirect annotation of the page, and a group without a
     ///     target, are refused before anything is added.
     /// </summary>

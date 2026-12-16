@@ -79,6 +79,12 @@ opens with it as the owner. This scenario is tested by
 clear and the stream has the `/Crypt` filter with `/Name /Identity` exactly when it is not encrypted, and the document
 reads the packet either way. This scenario is tested by `DocumentWriter_Write_EncryptMetadata_ControlsMetadataStream`.
 
+**DocumentWriter_Write_Encryption_RaisesHeaderVersionToSchemeMinimum** (boundary): AES-256 writes `%PDF-2.0` from a 1.7
+or 1.3 document, AES-128 `%PDF-1.6` from 1.3 (with or without a cross-reference stream) and keeps 1.7, RC4-128 raises
+1.2 to 1.4 (1.5 with a cross-reference stream) and keeps 1.7, and RC4-40 raises 1.0 to 1.1 and keeps 1.3; each file
+reads back with that header version. This scenario is tested by
+`DocumentWriter_Write_Encryption_RaisesHeaderVersionToSchemeMinimum`.
+
 **DocumentWriter_Write_FilteredMetadataInClear_IdentityFilterInFront** (boundary): a Flate-compressed metadata stream
 with decode parameters, left in the clear, is written with `[/Crypt /FlateDecode]` and parameters that lead with the
 identity dictionary, and still reads. This scenario is tested by

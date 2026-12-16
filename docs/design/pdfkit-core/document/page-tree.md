@@ -62,13 +62,14 @@ stay as they are, because page editing must not rewrite a tree it cannot walk. T
 4. A catalog without a `/Pages` dictionary, or a root that cannot be loaded, gives no pages and one
    `PageAccessFailure` issue.
 5. At most `MaxIssues` (100) issues are recorded, then one `IssueLimitReached` issue with the limit name
-   `PageTreeIssues`; later ones are dropped.
+   `PageTreeIssues`; later ones are dropped, except the terminal error of rule 7, which is always recorded.
 6. An inheritable attribute (`/Resources`, `/MediaBox`, `/CropBox`, `/Rotate`) of a node that cannot be loaded
    (`PdfException`) is read as absent, so the page keeps the inherited or default value instead of being dropped by
    the per-kid handling of rule 2; one `PageAccessFailure` warning per attribute names the entry and the node.
 7. When the walk of a readable root recovers no page, and either the root declares a `/Count` above zero
    (`ReadDeclaredCount`) or any node listed kids (counted as entries of every `/Kids` array visited), one
-   `PagesNotRecoverable` error is recorded last: `ObjectId` of the root, `Count` the declared count (null when absent),
+   `PagesNotRecoverable` error is recorded last (directly, outside the cap of rule 5, so that it is never dropped
+   after the issue limit): `ObjectId` of the root, `Count` the declared count (null when absent),
    and the context keys `declaredCount` and `kidCount`. A tree with an empty `/Kids` and a count of zero or none is an
    empty document and records nothing; a missing or unreadable root is the `PageAccessFailure` of rule 4.
 

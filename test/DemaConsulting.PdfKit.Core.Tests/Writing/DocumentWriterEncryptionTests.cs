@@ -205,6 +205,53 @@ public partial class DocumentWriterTests
     }
 
     /// <summary>
+    ///     Proves that the header version is raised to the minimum version of the encryption scheme (ISO 32000-2
+    ///     Tables 20 and 21), to the cross-reference stream version when that is higher, and never lowered.
+    /// </summary>
+    /// <param name="scheme">The scheme.</param>
+    /// <param name="sourceMajor">The major part of the document's version.</param>
+    /// <param name="sourceMinor">The minor part of the document's version.</param>
+    /// <param name="useStreams">Whether a cross-reference stream is written.</param>
+    /// <param name="expected">The expected header line.</param>
+    [Theory]
+    [InlineData(PdfEncryptionScheme.Aes256, 1, 7, false, "%PDF-2.0")]
+    [InlineData(PdfEncryptionScheme.Aes256, 1, 3, true, "%PDF-2.0")]
+    [InlineData(PdfEncryptionScheme.Aes256, 2, 0, false, "%PDF-2.0")]
+    [InlineData(PdfEncryptionScheme.Aes128, 1, 3, false, "%PDF-1.6")]
+    [InlineData(PdfEncryptionScheme.Aes128, 1, 3, true, "%PDF-1.6")]
+    [InlineData(PdfEncryptionScheme.Aes128, 1, 7, false, "%PDF-1.7")]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key128, 1, 2, false, "%PDF-1.4")]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key128, 1, 2, true, "%PDF-1.5")]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key128, 1, 7, false, "%PDF-1.7")]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key40, 1, 0, false, "%PDF-1.1")]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key40, 1, 3, false, "%PDF-1.3")]
+    public void DocumentWriter_Write_Encryption_RaisesHeaderVersionToSchemeMinimum(
+        PdfEncryptionScheme scheme,
+        int sourceMajor,
+        int sourceMinor,
+        bool useStreams,
+        string expected)
+    {
+        // Arrange: a document of the given version, saved with the scheme
+        using var document = CreateSecretDocument();
+        document.Version = new Version(sourceMajor, sourceMinor);
+        var options = new PdfSaveOptions
+        {
+            Encryption = new PdfEncryptionOptions { Scheme = scheme, UserPassword = "pw" },
+            CrossReferenceFormat = useStreams ? PdfCrossReferenceFormat.Stream : PdfCrossReferenceFormat.Table,
+        };
+
+        // Act
+        var bytes = document.ToArray(options);
+        using var open = PdfDocument.Open(bytes, "pw");
+
+        // Assert: the header is the greatest of the three versions, and the file reads back with it
+        Assert.StartsWith(expected, Encoding.Latin1.GetString(bytes, 0, 8), StringComparison.Ordinal);
+        Assert.Equal(Version.Parse(expected["%PDF-".Length..]), open.HeaderVersion);
+        Assert.Equal(Secret, open.Resolve<PdfString>(open.Catalog["Note"])!.ToText());
+    }
+
+    /// <summary>
     ///     Proves that the encryption dictionary, the trailer, and the identifier are written as the standard
     ///     describes: an unencrypted indirect dictionary named by the trailer, the reserved bits of <c>/P</c>, the
     ///     crypt filters of the AES schemes, and a permanent identifier that the document did not have.

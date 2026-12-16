@@ -21,7 +21,7 @@ sections:
                   PDF date strings with the creation date defaulting to the time of the call, the page, the author, the
                   subject, the text, the color of the options or of the default of the annotation type, and an opacity
                   entry only below 1), and check that an annotation to reply to is an indirect annotation of the page
-                  before it writes the reply entries.
+                  of the same document before it writes the reply entries.
                 justification: |
                   The entries are the contract between the writer and the typed readers; one place that writes them
                   keeps
@@ -30,6 +30,7 @@ sections:
                   - ReviewAnnotationWriter_CreateMarkup_CommonEntries_WrittenWithDefaults
                   - PdfPage_AddTextAnnotation_AllOptions_RoundTripsThroughTypedReader
                   - PdfPage_AddTextAnnotation_InvalidReplyTarget_Throws
+                  - PdfPage_AddTextAnnotation_ReplyTargetOfOtherDocument_Throws
 
               - id: PdfKitCore-ReviewAnnotationWriter-Popup
                 title: >-

@@ -85,6 +85,12 @@ stay as they are while the stream decrypts. This scenario is tested by
 unchanged while a content stream decrypts. This scenario is tested by
 `StandardSecurityHandler_DecryptObject_EncryptMetadataFalse_LeavesMetadataInClear`.
 
+**StandardSecurityHandler_IsMetadataStream_DirectAndIndirectEntries_RecognizedConsistently** (boundary, error path): a
+direct `/Type /Metadata`, and one whose type and subtype are references, are metadata; a reference without a resolver, a
+subtype other than `/XML`, another type, and an empty dictionary are not; a null dictionary is an
+`ArgumentNullException`. This scenario is tested by
+`StandardSecurityHandler_IsMetadataStream_DirectAndIndirectEntries_RecognizedConsistently`.
+
 **StandardSecurityHandler_DecryptObject_EmbeddedFileFilter_DecryptsOnlyEmbeddedFiles**: with `/StmF /Identity` and
 `/EFF` naming the AES filter, only the embedded file stream decrypts. This scenario is tested by
 `StandardSecurityHandler_DecryptObject_EmbeddedFileFilter_DecryptsOnlyEmbeddedFiles`.

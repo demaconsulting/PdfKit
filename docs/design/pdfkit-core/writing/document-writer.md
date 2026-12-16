@@ -47,8 +47,12 @@ The unit is a static class; a call keeps its state in local variables.
      copy or was imported from an encrypted document, and whether the filter is named directly or through an indirect
      `/Filter` or `/DecodeParms` (followed through the resolver), because the objects are held decrypted; with a
      handler it encrypts as it writes.
-  4. Start the digest and write the header `%PDF-x.y` (the version, raised to 1.5 for a cross-reference stream) and
-     the binary comment line `%âãÏÓ`.
+  4. Start the digest and write the header `%PDF-x.y` and the binary comment line `%âãÏÓ`. The version is the greatest
+     of the document's version, 1.5 when a cross-reference stream or object streams are written, and the minimum version
+     of the encryption scheme (`ChooseHeaderVersion`, `GetMinimumVersion`; ISO 32000-2 §7.6.2, Tables 20 and 21): RC4
+     with a 40-bit key (`/V` 1, `/R` 2) 1.1, RC4 with a 128-bit key (`/V` 2, `/R` 3) 1.4, AES-128 (`/V` 4, `/R` 4,
+     `/AESV2`) 1.6, and AES-256 (`/V` 5, `/R` 6, `/AESV3`) 2.0. The writer changes only the header; a catalog `/Version`
+     that is later than it is kept.
   5. Write the encryption dictionary first, when there is one (the serializer keeps it in the clear), then each planned
      object with its new identity, unless object streams are on and it is packable (under encryption a signature or
      document time-stamp dictionary is never packed, as its `/Contents` must stay in the clear); collect an in-use

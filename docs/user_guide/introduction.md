@@ -5910,11 +5910,12 @@ using var secret = PdfDocument.Open("protected.pdf", "owner-password");
 File.WriteAllBytes("unprotected.pdf", secret.ToArray(new PdfSaveOptions { RemoveEncryption = true }));
 ```
 
-The `Stream` format needs PDF 1.5, so the header version is raised for it. Invalid combinations of options throw
-`ArgumentException` before anything is written: object streams with a `Table`, or `CrossReferenceFormat`,
-`UseObjectStreams`, `RemoveEncryption`, or `Encryption` changed for an incremental save, and `RemoveEncryption` together
-with `Encryption`. An encrypted document is saved in full only as a decrypted copy (`RemoveEncryption`) or protected
-anew (`Encryption`); otherwise the save throws `PdfUnsupportedFeatureException`.
+The `Stream` format needs PDF 1.5, so the header version is raised for it; encryption raises it too, to the minimum
+version of the scheme (1.1 for `LegacyRc4Key40`, 1.4 for `LegacyRc4Key128`, 1.6 for `Aes128`, and 2.0 for `Aes256`).
+Invalid combinations of options throw `ArgumentException` before anything is written: object streams with a `Table`, or
+`CrossReferenceFormat`, `UseObjectStreams`, `RemoveEncryption`, or `Encryption` changed for an incremental save, and
+`RemoveEncryption` together with `Encryption`. An encrypted document is saved in full only as a decrypted copy
+(`RemoveEncryption`) or protected anew (`Encryption`); otherwise the save throws `PdfUnsupportedFeatureException`.
 
 ## Incremental Updates
 

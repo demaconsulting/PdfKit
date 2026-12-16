@@ -391,6 +391,11 @@ without an object identity, and a group without a target throw `ArgumentExceptio
 annotation and the document unchanged. This scenario is tested by
 `PdfPage_AddTextAnnotation_InvalidReplyTarget_Throws`.
 
+**PdfPage_AddTextAnnotation_ReplyTargetOfOtherDocument_Throws** (error path): an annotation of another document whose
+object identifier equals that of an annotation of the page is refused with `ArgumentException` (object numbers are
+scoped to a document), the page and the document are unchanged, and a reply to the page's own annotation is written.
+This scenario is tested by `PdfPage_AddTextAnnotation_ReplyTargetOfOtherDocument_Throws`.
+
 **PdfPage_AddTextAnnotation_StateReplies_RoundTripThroughGetReviewState**: a comment gets four state changes (Accepted
 and Completed of the Review model at later days, Marked, and an earlier Rejected added last): the state changes are
 hidden and printable with their state and model, and `GetReviewState` of the comment reads back `Completed` by the

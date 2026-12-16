@@ -93,7 +93,9 @@ indirect filter array naming `/Crypt` becomes a direct array without it), while 
 references included, are written as they are. This happens for every stream of every save: PdfKit never writes a stored
 crypt filter, because no written file has the encryption dictionary of the source and the stream data is already
 decrypted by the reader, which keeps `/Crypt` in `/Filter` and passes it through when decoding. Then, when
-`ShouldCompress` (compression on, no `/Filter` and no `/DecodeParms` as written, and not `/Type /Metadata`) the data is
+`ShouldCompress` (compression on, no `/Filter` and no `/DecodeParms` as written, and not a metadata stream as decided by
+`StandardSecurityHandler.IsMetadataStream`: `/Type /Metadata`, with `/Subtype /XML` when present, either entry followed
+when it is a reference) the data is
 encoded with `FlateFilter.Encode` and `/Filter /FlateDecode` is written. The dictionary is written with `/Length`
 replaced in place (or appended) by a direct integer equal to the data written; these overrides exist only in the output,
 and an override without a value omits its entry. Then `stream`, a line feed, the data, a line feed, and `endstream`.
@@ -101,7 +103,8 @@ and an override without a value omits its entry. Then `stream`, a line feed, the
 **WriteStream encryption** (private, inside `WriteStream`): after compression, for an object of an encrypted save, a
 metadata stream that the document leaves unencrypted (`IsMetadataLeftInClear`) is written with `/Filter` and
 `/DecodeParms` that put the `/Crypt` filter with the parameters `<< /Type /CryptFilterDecodeParms /Name /Identity >>` in
-front of the filters it has (`WithIdentityCryptFilter`: no filter gives the name and the dictionary, a name or an array
+front of the filters as finally written (the stored entries without crypt filters, or `/FlateDecode` when the data was
+compressed; `WithIdentityCryptFilter`: no filter gives the name and the dictionary, a name or an array
 gives arrays in which the parameters stay aligned with their filters, a missing parameter is `null`, and entries given
 as references are followed through the resolver); any other stream has its data encrypted (`EncryptStreamData`). The
 `/Length` is then the encrypted length.

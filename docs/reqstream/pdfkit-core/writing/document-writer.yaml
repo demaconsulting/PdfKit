@@ -100,7 +100,9 @@ sections:
                   cross-reference streams and the trailer in the clear), leave metadata streams in the clear marked
                   with the identity crypt filter when so requested, leave signature contents in the clear, and write a
                   file that opens with the user password, the owner password, and, for an empty user password, no
-                  password, for every scheme.
+                  password, for every scheme, under a header version that is at least the minimum version of the scheme
+                  (1.1 for RC4 with a 40-bit key, 1.4 for RC4 with a 128-bit key, 1.6 for AES-128, and 2.0 for
+                  AES-256).
                 justification: |
                   The standard fixes what is encrypted and what is not; a reader must be able to authenticate and
                   decrypt every object, with the keys of the schemes before AES-256 depending on the identifier.
@@ -109,6 +111,7 @@ sections:
                   - DocumentWriter_Write_EmptyUserPassword_OpensWithoutPassword
                   - DocumentWriter_Write_NoOwnerPassword_UserPasswordIsOwnerPassword
                   - DocumentWriter_Write_EncryptMetadata_ControlsMetadataStream
+                  - DocumentWriter_Write_Encryption_RaisesHeaderVersionToSchemeMinimum
                   - DocumentWriter_Write_FilteredMetadataInClear_IdentityFilterInFront
                   - DocumentWriter_Write_EncryptionDictionary_HasStandardEntries
                   - DocumentWriter_Write_TwoSaves_KeepIdentifierAndDifferInRandomValues

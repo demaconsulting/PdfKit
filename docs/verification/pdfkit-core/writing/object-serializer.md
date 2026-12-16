@@ -114,6 +114,12 @@ references to a filter and its parameters, and a stored `/Crypt` filter are writ
 where there is none), and the stored crypt filter replaced. This scenario is tested by
 `ObjectSerializer_WriteIndirectObject_WithEncryptorAndClearMetadata_PutsIdentityCryptFilterFirst`.
 
+**ObjectSerializer_WriteIndirectObject_IndirectMetadataTypeWithCompression_StaysUncompressedWithIdentityFilter**
+(boundary): with compression on and a handler that leaves metadata in the clear, a metadata stream whose `/Type` and
+`/Subtype` are references is not compressed and is written with only `/Crypt` and the identity parameters, while an
+ordinary stream is compressed and encrypted. This scenario is tested by
+`ObjectSerializer_WriteIndirectObject_IndirectMetadataTypeWithCompression_StaysUncompressedWithIdentityFilter`.
+
 **ObjectSerializer_WriteValue_UnwritableObjects_ThrowsInvalidOperationException** (error path): a self-containing
 array, 65 nested arrays, a stream nested as a direct value, and a name with a NUL byte are refused. This scenario is
 tested by `ObjectSerializer_WriteValue_UnwritableObjects_ThrowsInvalidOperationException`.
