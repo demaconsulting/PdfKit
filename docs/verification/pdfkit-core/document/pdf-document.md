@@ -404,9 +404,24 @@ and has no lost-page issue; a new document declares 0, then 2 after two pages ar
 is tested by `PdfDocument_DeclaredPageCount_IntactAndEditedDocuments_FollowsRoot`.
 
 **PdfDocument_DeclaredPageCount_DisposedOrNoPageTree_ThrowsOrIsNull** (error path): a catalog without a page tree has a
-null declared count and no lost-page issue (its failure is the `PageAccessFailure`); a disposed document throws
+null declared count and, next to its `PageAccessFailure`, the lost-page error; a disposed document throws
 `ObjectDisposedException`. This scenario is tested by
 `PdfDocument_DeclaredPageCount_DisposedOrNoPageTree_ThrowsOrIsNull`.
+
+**PdfDocument_Issues_FileCutBeforePageTree_ReportsNoneRecoverableWithNullDeclaredCount** (error path): a text file cut
+just before its page tree object (the catalog is readable, `/Pages` leads nowhere) is repaired, has no pages, a null
+`DeclaredPageCount`, a `PageAccessFailure` issue, and one `PagesNotRecoverable` error with no count. This scenario is
+tested by `PdfDocument_Issues_FileCutBeforePageTree_ReportsNoneRecoverableWithNullDeclaredCount`.
+
+**PdfDocument_Issues_EveryCutOfTextFile_ZeroPagesAlwaysReportNoneRecoverable** (boundary, error path): a text file cut
+to every length from 0 to one byte short of its size; every cut that opens and has no pages has exactly one
+`pages.none-recoverable` error, with a null declared count when the page access failed, and every cut with a page has
+none. This scenario is tested by `PdfDocument_Issues_EveryCutOfTextFile_ZeroPagesAlwaysReportNoneRecoverable`.
+
+**PdfDocument_Issues_DamagedDocuments_MessagesReadCleanly**: the issue messages of files with damaged contents, no
+page tree, a dangling kid, a repaired duplicate object, and the text file cut at every third length all start with a
+capital letter, end with a period, have no doubled space and no placeholder left in them, and repeat no phrase of three
+words. This scenario is tested by `PdfDocument_Issues_DamagedDocuments_MessagesReadCleanly`.
 
 **PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject**: a file without cross-reference data that
 defines object 3 twice reports one `ReplacedObject` issue with the object and the two offsets. This scenario is tested

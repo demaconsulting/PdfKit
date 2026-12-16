@@ -6,7 +6,7 @@ using DemaConsulting.PdfKit.Images;
 namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 
 /// <summary>
-///     Unit tests for the ImageFileExporter unit: <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/>
+///     Unit tests for the ImageFileExporter unit: <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/>
 ///     and <see cref="PdfExportedImage"/>.
 /// </summary>
 /// <remarks>
@@ -486,7 +486,7 @@ public class ImageFileExporterTests
         var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken));
 
         // Act
-        var ok = image.TryExportFile(out var file, out var reason);
+        var ok = image.TryExportFile(out var file, out var reason, TestContext.Current.CancellationToken);
 
         // Assert: length 9 from /Rows, and 72 pixels per inch for want of a placement
         Assert.True(ok);
@@ -541,7 +541,7 @@ public class ImageFileExporterTests
         var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
 
         // Act
-        var ok = image.TryExportFile(out var file, out var reason);
+        var ok = image.TryExportFile(out var file, out var reason, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(ok);
@@ -634,6 +634,57 @@ public class ImageFileExporterTests
         Assert.NotNull(file);
         Assert.Null(damagedFile);
         Assert.Equal(PdfErrorCodes.ExportCorruptData, damagedReason);
+    }
+
+    /// <summary>
+    ///     Proves that an export with a token that is already canceled throws <see cref="OperationCanceledException"/>
+    ///     instead of returning a refusal, for Flate data and for a container that needs no inflation, and that the
+    ///     same image exports when the token is not canceled.
+    /// </summary>
+    [Fact]
+    public void ImageFileExporter_TryExportFile_PreCanceledToken_ThrowsOperationCanceledException()
+    {
+        // Arrange: a valid Flate image and an image that needs a decoder, exported with a token that is already canceled
+        var entries = Png("/DeviceGray", 8, 1);
+
+        // Act / Assert: the canceled export throws, the live one exports
+        Assert.ThrowsAny<OperationCanceledException>(() => Export(entries, FlateData, canceled: true));
+        Assert.ThrowsAny<OperationCanceledException>(() => Export("/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /LZWDecode", [0], canceled: true));
+        var (file, reason) = Export(entries, FlateData);
+        Assert.NotNull(file);
+        Assert.Null(reason);
+    }
+
+    /// <summary>
+    ///     Proves that a token that is canceled while a large stream is being inflated stops the validation with
+    ///     <see cref="OperationCanceledException"/> long before the stream has been inflated, instead of the export
+    ///     inflating all of it.
+    /// </summary>
+    [Fact]
+    public void ImageFileExporter_TryExportFile_CanceledWhileInflating_ThrowsOperationCanceledException()
+    {
+        // Arrange: 8 192 rows of 8 192 gray samples (64 MiB when inflated, 64 chunks) that compress to a few kilobytes
+        const int width = 8192;
+        const int height = 8192;
+        var data = TestEncoders.ZlibCompress(new byte[height * (width + 1)]);
+        var entries = $"/Width {width} /Height {height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Columns {width} >>";
+        using var document = ExtractionTestFile.Open(
+            "q 72 0 0 36 0 0 cm /Im0 Do Q",
+            "/XObject << /Im0 5 0 R >>",
+            objects: builder => builder.Stream(5, "/Type /XObject /Subtype /Image " + entries, data));
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
+        using var source = new CancellationTokenSource();
+
+        // Act: the export validates the data on this thread while the clock cancels the token; inflating 64 MiB takes
+        // far longer than the delay
+        source.CancelAfter(TimeSpan.FromMilliseconds(1));
+        var exception = Record.Exception(() => image.TryExportFile(out _, out _, source.Token));
+
+        // Assert: the export was stopped, and the intact data exports with a token that stays live
+        Assert.IsAssignableFrom<OperationCanceledException>(exception);
+        Assert.True(image.TryExportFile(out var file, out var reason, TestContext.Current.CancellationToken));
+        Assert.NotNull(file);
+        Assert.Null(reason);
     }
 
     /// <summary>
@@ -785,8 +836,9 @@ public class ImageFileExporterTests
     /// <param name="entries">The image dictionary entries, without type and subtype.</param>
     /// <param name="data">The stream data.</param>
     /// <param name="extra">Adds further objects from number 6 on, or null.</param>
+    /// <param name="canceled">Whether the export gets a token that is already canceled; otherwise the token of the test.</param>
     /// <returns>The file or the reason.</returns>
-    private static (PdfExportedImage? File, string? Reason) Export(string entries, byte[] data, Action<PdfTestFileBuilder>? extra = null)
+    private static (PdfExportedImage? File, string? Reason) Export(string entries, byte[] data, Action<PdfTestFileBuilder>? extra = null, bool canceled = false)
     {
         using var document = ExtractionTestFile.Open(
             "q 72 0 0 36 0 0 cm /Im0 Do Q",
@@ -797,7 +849,13 @@ public class ImageFileExporterTests
                 extra?.Invoke(builder);
             });
         var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
-        var ok = image.TryExportFile(out var file, out var reason);
+        using var source = new CancellationTokenSource();
+        if (canceled)
+        {
+            source.Cancel();
+        }
+
+        var ok = image.TryExportFile(out var file, out var reason, canceled ? source.Token : TestContext.Current.CancellationToken);
         Assert.Equal(ok, file is not null);
         Assert.Equal(!ok, reason is not null);
         return (file, reason);

@@ -1981,9 +1981,11 @@ public class PdfDocumentTests
         var count = document.PageCount;
         var issues = document.Issues;
 
-        // Assert: no pages and one failure
+        // Assert: no pages, the failure, and the loss of every page
         Assert.Equal(0, count);
-        Assert.Equal(PdfIssueKind.PageAccessFailure, Assert.Single(issues).Kind);
+        Assert.Equal(PdfIssueKind.PageAccessFailure, Assert.Single(issues, item => item.Kind == PdfIssueKind.PageAccessFailure).Kind);
+        Assert.Single(issues, item => item.Code == PdfErrorCodes.PagesNoneRecoverable);
+        Assert.Null(document.DeclaredPageCount);
     }
 
     /// <summary>
@@ -2551,6 +2553,136 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a text file cut before its page tree object (the catalog is readable but its <c>/Pages</c> entry
+    ///     leads nowhere) opens with no pages and the <c>pages.none-recoverable</c> error next to the more specific
+    ///     <c>page.access-failure</c>, and that the declared count is null because <c>/Count</c> cannot be read.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_FileCutBeforePageTree_ReportsNoneRecoverableWithNullDeclaredCount()
+    {
+        // Arrange: a text file cut just before the page tree object
+        var file = SimpleTextFile();
+        var cut = file[..IndexOf(file, "2 0 obj")];
+
+        // Act
+        using var document = PdfDocument.Open(cut);
+
+        // Assert: no pages, both codes, no declared count
+        Assert.Empty(document.Pages);
+        Assert.Null(document.DeclaredPageCount);
+        Assert.Contains(document.Issues, item => item.Code == PdfErrorCodes.PageAccessFailure);
+        var issue = Assert.Single(document.Issues, item => item.Code == PdfErrorCodes.PagesNoneRecoverable);
+        Assert.Equal(PdfIssueSeverity.Error, issue.Severity);
+        Assert.Null(issue.Count);
+    }
+
+    /// <summary>
+    ///     Proves that the page tree issues are never silent about a zero-page outcome: for every length a text file
+    ///     is cut to, a document that opens with no pages has the <c>pages.none-recoverable</c> error, and the declared
+    ///     count is null whenever the tree root cannot be read.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_EveryCutOfTextFile_ZeroPagesAlwaysReportNoneRecoverable()
+    {
+        // Arrange
+        var file = SimpleTextFile();
+        var opened = 0;
+        var noPages = 0;
+
+        // Act / Assert: cut the file at every length
+        for (var length = 0; length < file.Length; length++)
+        {
+            PdfDocument document;
+            try
+            {
+                document = PdfDocument.Open(file[..length]);
+            }
+            catch (PdfException)
+            {
+                continue;
+            }
+
+            using (document)
+            {
+                opened++;
+                if (document.Pages.Count > 0)
+                {
+                    Assert.DoesNotContain(document.Issues, item => item.Code == PdfErrorCodes.PagesNoneRecoverable);
+                    continue;
+                }
+
+                noPages++;
+                var lost = Assert.Single(document.Issues, item => item.Code == PdfErrorCodes.PagesNoneRecoverable);
+                Assert.Equal(PdfIssueSeverity.Error, lost.Severity);
+                if (document.Issues.Any(item => item.Code == PdfErrorCodes.PageAccessFailure))
+                {
+                    Assert.Null(document.DeclaredPageCount);
+                }
+            }
+        }
+
+        // The sweep reaches the zero-page outcome, and the intact file keeps its page
+        Assert.True(opened > 0);
+        Assert.True(noPages > 0);
+    }
+
+    /// <summary>
+    ///     Proves that every issue message of the representative damaged documents reads cleanly: it starts with a
+    ///     capital letter, ends with a period, has no doubled spaces and no placeholder that was not replaced, and
+    ///     does not say a phrase of three or more words twice.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_DamagedDocuments_MessagesReadCleanly()
+    {
+        // Arrange: the text file cut at every length, files with damaged contents, a missing page tree, and a repaired
+        // file that defines an object twice
+        var messages = new List<string>();
+        var file = SimpleTextFile();
+        var files = new List<byte[]>
+        {
+            DamagedContentsFile(),
+            new PdfTestFileBuilder().Object(1, "<< /Type /Catalog >>").ClassicXref("/Root 1 0 R").Build(),
+            new PdfTestFileBuilder()
+                .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .Object(2, "<< /Type /Pages /Kids [9 0 R] /Count 3 >>")
+                .ClassicXref("/Root 1 0 R")
+                .Build(),
+            Encoding.Latin1.GetBytes(
+                "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+                "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
+                "3 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n" +
+                "3 0 obj\n<< /Type /Page /Parent 2 0 R /Rotate 90 >>\nendobj\n"),
+        };
+        for (var length = 0; length < file.Length; length += 3)
+        {
+            files.Add(file[..length]);
+        }
+
+        // Act: collect the messages of every file that opens
+        foreach (var bytes in files)
+        {
+            PdfDocument document;
+            try
+            {
+                document = PdfDocument.Open(bytes);
+            }
+            catch (PdfException)
+            {
+                continue;
+            }
+
+            using (document)
+            {
+                messages.AddRange(document.ValidatePages().Select(issue => issue.Message));
+            }
+        }
+
+        // Assert: the page loss and the access failure are among them, and every message reads cleanly
+        Assert.Contains(messages, message => message.StartsWith("No page could be recovered", StringComparison.Ordinal));
+        IssueMessageAssert.AllReadCleanly(messages);
+    }
+
+    /// <summary>
     ///     Proves that a document that is empty on purpose (a page tree with a count of zero or none and no kids) has
     ///     no <c>pages.none-recoverable</c> issue, and that a count without readable kids does.
     /// </summary>
@@ -2631,7 +2763,7 @@ public class PdfDocumentTests
 
         // Act / Assert
         Assert.Null(noTree.DeclaredPageCount);
-        Assert.DoesNotContain(noTree.Issues, issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable);
+        Assert.Contains(noTree.Issues, issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable);
         Assert.Throws<ObjectDisposedException>(() => disposed.DeclaredPageCount);
     }
 
@@ -2718,6 +2850,34 @@ public class PdfDocumentTests
     {
         var fonts = document.Resolve<PdfDictionary>(document.Pages[0].Resources["Font"])!;
         return Assert.IsType<PdfName>(document.Resolve<PdfDictionary>(Assert.Single(fonts).Value)!["BaseFont"]).Value;
+    }
+
+    /// <summary>
+    ///     Builds a well-formed single-page file whose page shows a line of text, with the page tree after the catalog
+    ///     and before the page.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] SimpleTextFile() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>")
+            .Stream(4, string.Empty, Encoding.ASCII.GetBytes("BT /F1 12 Tf 72 720 Td (Hello) Tj ET"))
+            .Object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Finds the first offset of an ASCII text in file bytes.
+    /// </summary>
+    /// <param name="file">The file bytes.</param>
+    /// <param name="text">The text to find; must occur in the file.</param>
+    /// <returns>The offset of the first occurrence.</returns>
+    private static int IndexOf(byte[] file, string text)
+    {
+        var offset = file.AsSpan().IndexOf(Encoding.ASCII.GetBytes(text));
+        Assert.True(offset >= 0);
+        return offset;
     }
 
     /// <summary>

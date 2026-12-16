@@ -100,7 +100,8 @@ structure tree is not applied (marked-content `/ActualText` is).
 
 **PdfPageImage.TryExportFile**: the lossless export of an extracted image to a file.
 
-- *Type*: Public instance method `bool TryExportFile(out PdfExportedImage? file, out string? reason)` of `PdfPageImage`
+- *Type*: Public instance method `bool TryExportFile(out PdfExportedImage? file, out string? reason, CancellationToken
+  cancellationToken = default)` of `PdfPageImage`
   (a partial class); `PdfExportedImage` is a public sealed record with `Data` (`ReadOnlyMemory<byte>`), `MediaType`,
   and `Extension`.
 - *Role*: Provider, consumed by applications that write embedded images to files (for example DocDown).
@@ -108,7 +109,8 @@ structure tree is not applied (marked-content `/ActualText` is).
   and otherwise false with the `PdfErrorCodes.Export*` constant of the reason. The container mapping is documented in
   *ImageContainerMap* (Images subsystem) and in the user guide.
 - *Constraints*: Never throws for malformed data (`export.invalid-data`); `ObjectDisposedException` when the document is
-  disposed and a reference must be resolved. Thread safety as `PdfPageImage` (immutable; not thread-safe while the
+  disposed and a reference must be resolved; `OperationCanceledException` when the token is canceled (a canceled call
+  is never a refusal reason). Thread safety as `PdfPageImage` (immutable; not thread-safe while the
   document changes).
 
 **Consumed interfaces**:

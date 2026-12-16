@@ -107,8 +107,15 @@ stack nearly exhausted is pruned at the root with the limit recorded and nothing
 `PageTree_BuildTolerant_StackNearlyExhausted_PrunesAndRecordsLimit`.
 
 **PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure** (error path): a catalog without `/Pages`, one whose
-`/Pages` is a number, and one whose `/Pages` cannot be loaded each give no pages and one `PageAccessFailure` error.
-This scenario is tested by `PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure`.
+`/Pages` is a number, and one whose `/Pages` cannot be loaded each give no pages, one `PageAccessFailure` error, and
+the `PagesNotRecoverable` error with no count. This scenario is tested by
+`PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure`.
+
+**PageTree_BuildTolerant_DamagedTrees_MessagesReadCleanly**: the issue messages of a catalog without a root, a root that
+cannot be loaded, a tree with a cycle, skipped kids, an unreadable attribute, a depth beyond the limit, and more issues
+than the cap all start with a capital letter, end with a period, have no doubled space and no placeholder left in them,
+and repeat no phrase of three words. This scenario is tested by
+`PageTree_BuildTolerant_DamagedTrees_MessagesReadCleanly`.
 
 **PageTree_BuildTolerant_ManyIssues_CappedWithLimitIssue** (boundary): a page listed 151 times gives 100 cycle issues
 and an `IssueLimitReached` issue naming `PageTreeIssues`. This scenario is tested by

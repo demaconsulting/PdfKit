@@ -107,6 +107,13 @@ internal static class IssueFactory
     }
 
     /// <summary>
+    ///     Prepares the message of an exception to be embedded in a sentence of an issue.
+    /// </summary>
+    /// <param name="message">The exception message.</param>
+    /// <returns>The message trimmed, without a final period, so that it can continue or end a sentence.</returns>
+    internal static string Cause(string message) => message.Trim().TrimEnd('.');
+
+    /// <summary>
     ///     Creates a context with one entry.
     /// </summary>
     /// <param name="key">The key.</param>

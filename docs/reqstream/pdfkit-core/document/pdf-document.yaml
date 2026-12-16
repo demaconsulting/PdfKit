@@ -493,19 +493,37 @@ sections:
 
               - id: PdfKitCore-PdfDocument-PageLoss
                 title: >-
-                  The PdfDocument unit shall record an error issue with the code pages.none-recoverable when the page
-                  tree declared pages (a /Count above zero) or listed kids and no page could be recovered, and none for
-                  a tree that is empty on purpose, and shall expose the root's declared /Count as DeclaredPageCount
-                  (null when it is absent, invalid, or unreadable), without a switch that makes opening throw.
+                  The PdfDocument unit shall record an error issue with the code pages.none-recoverable whenever no
+                  page could be recovered, whether the page tree declared pages (a /Count above zero) or listed kids, or
+                  the catalog, the /Pages root, or the tree walk could not be read, and none for a tree that is empty
+                  on purpose (a readable root with a count of zero or none and no kids), and shall expose the root's
+                  declared /Count as DeclaredPageCount (null when it is absent, invalid, or unreadable, as it is when
+                  the root cannot be read), without a switch that makes opening throw.
                 justification: |
                   A document that lost every page is a different situation from one that has none, and a consumer
                   cannot tell them apart without comparing /Count itself; a file cut to a few hundred bytes keeps its
-                  page tree but not its pages and opened with only a warning about skipped kids.
+                  page tree but not its pages and opened with only a warning about skipped kids, and a file cut before
+                  its page tree opened with only page.access-failure, so a consumer had to match both codes.
                 tests:
                   - PdfDocument_Issues_TruncatedFileLosesEveryPage_ReportsNoneRecoverable
+                  - PdfDocument_Issues_FileCutBeforePageTree_ReportsNoneRecoverableWithNullDeclaredCount
+                  - PdfDocument_Issues_EveryCutOfTextFile_ZeroPagesAlwaysReportNoneRecoverable
+                  - PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure
                   - PdfDocument_Issues_EmptyOrUnrecoverableTree_ReportsOnlyLostPages
                   - PdfDocument_DeclaredPageCount_IntactAndEditedDocuments_FollowsRoot
                   - PdfDocument_DeclaredPageCount_DisposedOrNoPageTree_ThrowsOrIsNull
+
+              - id: PdfKitCore-PdfDocument-IssueMessages
+                title: >-
+                  The PdfDocument unit shall word every issue message it records as a clean sentence: it starts with a
+                  capital letter, ends with a period, has no doubled space, no placeholder that was not replaced, and
+                  no phrase of three or more words that it says twice.
+                justification: |
+                  Consumers quote the messages to users in their notes; a message that repeats part of its own text
+                  (the page access failure said that the document had no pages after saying the catalog had no
+                  /Pages) reads as a defect of the library.
+                tests:
+                  - PdfDocument_Issues_DamagedDocuments_MessagesReadCleanly
 
               - id: PdfKitCore-PdfDocument-ValidatePages
                 title: >-

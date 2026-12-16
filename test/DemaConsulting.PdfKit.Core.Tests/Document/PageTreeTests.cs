@@ -525,7 +525,8 @@ public class PageTreeTests
         // Assert: nothing is thrown; the tree is pruned at the root and the limit is recorded
         Assert.Null(failure);
         Assert.Empty(pages!);
-        Assert.Equal("PageTreeDepth", Assert.Single(issues).LimitName);
+        Assert.Equal("PageTreeDepth", Assert.Single(issues, item => item.Kind == PdfIssueKind.LimitReached).LimitName);
+        Assert.Single(issues, item => item.Kind == PdfIssueKind.PagesNotRecoverable);
     }
 
     /// <summary>
@@ -548,11 +549,14 @@ public class PageTreeTests
             var issues = new List<PdfIssue>();
             var pages = PageTree.Build(catalog, resolver, issues);
 
-            // Assert: no pages and one failure
+            // Assert: no pages, the failure, and the loss of every page with no declared count
             Assert.Empty(pages);
-            var issue = Assert.Single(issues);
-            Assert.Equal(PdfIssueKind.PageAccessFailure, issue.Kind);
+            var issue = Assert.Single(issues, item => item.Kind == PdfIssueKind.PageAccessFailure);
             Assert.Equal(PdfIssueSeverity.Error, issue.Severity);
+            var lost = Assert.Single(issues, item => item.Kind == PdfIssueKind.PagesNotRecoverable);
+            Assert.Equal(PdfIssueSeverity.Error, lost.Severity);
+            Assert.Null(lost.Count);
+            Assert.Equal(2, issues.Count);
         }
     }
 
@@ -638,6 +642,47 @@ public class PageTreeTests
         var lost = Assert.Single(issues, item => item.Kind == PdfIssueKind.PagesNotRecoverable);
         Assert.Equal(PdfIssueSeverity.Error, lost.Severity);
         Assert.Same(lost, issues[^1]);
+    }
+
+    /// <summary>
+    ///     Proves that every issue message of the tolerant walk reads cleanly (a capital letter, a final period, no
+    ///     doubled space, no placeholder left in it, no repeated phrase) for each kind of damage the walk reports.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_DamagedTrees_MessagesReadCleanly()
+    {
+        // Arrange: a catalog without a root, one whose root is a reference cycle, a tree with a cycle, skipped kids, an
+        // unreadable attribute, and a depth beyond the limit, and a tree whose issues exceed the cap
+        var resolver = new TestObjectResolver();
+        resolver.Add(30, new PdfReference(31, 0));
+        resolver.Add(31, new PdfReference(30, 0));
+        var catalogs = new List<PdfDictionary>
+        {
+            new() { [PdfNames.Type] = PdfNames.Catalog },
+            new() { [PdfNames.Type] = PdfNames.Catalog, [PdfNames.Pages] = new PdfReference(30, 0) },
+            Catalog(resolver, Node(new PdfInteger(7), new PdfReference(99, 0), new PdfReference(30, 0))),
+            Catalog(resolver, Node(Enumerable.Repeat((PdfObject)Page(resolver, 10), 151).ToArray())),
+            Catalog(resolver, Chain(resolver, PageTree.MaxDepth + 1)),
+        };
+        var unreadable = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.MediaBox] = new PdfReference(30, 0),
+        };
+        catalogs.Add(Catalog(resolver, Node(resolver.Add(40, unreadable))));
+        var messages = new List<string>();
+
+        // Act: walk each tree
+        foreach (var catalog in catalogs)
+        {
+            var issues = new List<PdfIssue>();
+            _ = PageTree.Build(catalog, resolver, issues);
+            messages.AddRange(issues.Select(issue => issue.Message));
+        }
+
+        // Assert
+        IssueMessageAssert.AllReadCleanly(messages);
+        Assert.Contains(messages, message => message.StartsWith("The page tree cannot be read", StringComparison.Ordinal));
     }
 
     /// <summary>

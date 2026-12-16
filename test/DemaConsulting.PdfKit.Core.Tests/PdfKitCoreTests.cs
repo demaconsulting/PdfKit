@@ -2017,7 +2017,7 @@ public partial class PdfKitCoreTests
 
         // Act: export every image of the page
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
-        var results = images.Select(image => (Ok: image.TryExportFile(out var file, out var reason), File: file, Reason: reason)).ToArray();
+        var results = images.Select(image => (Ok: image.TryExportFile(out var file, out var reason, TestContext.Current.CancellationToken), File: file, Reason: reason)).ToArray();
 
         // Assert: the file types, and the compressed data inside each unchanged
         Assert.Equal([".png", ".jpg", ".jp2", ".tif"], results.Take(4).Select(result => result.File!.Extension));

@@ -222,7 +222,7 @@ public class ImagesSubsystemTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
         var files = images.Select(image =>
         {
-            Assert.True(image.TryExportFile(out var file, out var reason), reason);
+            Assert.True(image.TryExportFile(out var file, out var reason, TestContext.Current.CancellationToken), reason);
             return file;
         }).ToArray();
 
@@ -283,7 +283,7 @@ public class ImagesSubsystemTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
         var files = images.Select(image =>
         {
-            Assert.True(image.TryExportFile(out var file, out var reason), reason);
+            Assert.True(image.TryExportFile(out var file, out var reason, TestContext.Current.CancellationToken), reason);
             return file;
         }).ToArray();
 

@@ -107,9 +107,13 @@ It keeps the issues of the walk and never throws for a damaged tree: a missing o
 and a `PageAccessFailure` issue (a catalog that cannot be read at all is caught as a `PdfException` and reported the
 same way). The strict walk stays for page editing, so a structural edit of a damaged tree still throws. **PageCount** is
 `Pages.Count`. **DeclaredPageCount** is the root's `/Count` (`PageTree.ReadDeclaredCount`) read on first access and
-kept until an edit discards the page list; null when absent, invalid, or unreadable. When the tolerant walk recovers no
-page although the root declared a count above zero or listed kids, it adds a `PagesNotRecoverable` error issue (code
-`pages.none-recoverable`); there is no option that turns this into an exception.
+kept until an edit discards the page list; null when absent, invalid, or unreadable, and so null whenever the root
+itself cannot be read. When the tolerant walk recovers no page, it adds a `PagesNotRecoverable` error issue (code
+`pages.none-recoverable`) unless the document is empty on purpose (a readable root with a count of zero or none and no
+kids): that holds whether the root declared a count above zero or listed kids, or the page access failed (a catalog
+without a readable `/Pages` root, an exception during the walk, or a catalog that cannot be read at all, where
+`WalkPageTree` adds the issue itself with `PageTree.CreateNotRecoverableIssue`); there is no option that turns this
+into an exception.
 
 **Issues**: builds the page list first (so the tree issues are complete; after a page operation the tree is walked again
 for them), then returns a new list holding the tree issues, the content issues of `ValidatePages` when it has run, and
