@@ -101,8 +101,9 @@ internal static class PageTree
     ///         or one that cannot be loaded, gives no pages (<see cref="PdfIssueKind.PageAccessFailure"/>). At most
     ///         <see cref="MaxIssues"/> issues are recorded, followed by one
     ///         <see cref="PdfIssueKind.IssueLimitReached"/>, so a hostile tree cannot flood the list; the one terminal
-    ///         <see cref="PdfIssueKind.PagesNotRecoverable"/> error, which reports that no page could be read, is
-    ///         always recorded in addition, so it is never lost to the limit.
+    ///         <see cref="PdfIssueKind.PagesNotRecoverable"/> error, which reports that no page could be read (the tree
+    ///         declared or listed pages, or the page access failed; a readable tree that is empty on purpose has none),
+    ///         is always recorded in addition, so it is never lost to the limit.
     ///     </para>
     ///     <para>
     ///         The page editor needs the strict walk, so this one is separate; the strict one is unchanged.
@@ -123,6 +124,7 @@ internal static class PageTree
         var rootEntry = catalog.Get(PdfNames.Pages);
         var rootId = (rootEntry as PdfReference)?.Id;
         PdfDictionary? root = null;
+        var accessFailed = false;
         try
         {
             root = resolver.Resolve(rootEntry) as PdfDictionary;
@@ -132,45 +134,61 @@ internal static class PageTree
             }
             else
             {
+                accessFailed = true;
                 walk.Report(
                     PdfIssueKind.PageAccessFailure,
                     PdfIssueSeverity.Error,
-                    "The document catalog has no /Pages dictionary, so the document has no pages.",
+                    "The /Pages entry of the document catalog is missing or does not lead to a dictionary, so no page can be found.",
                     rootId);
             }
         }
         catch (PdfException exception)
         {
             // A damaged root or root-level node ends the walk; the pages found before it are kept
+            accessFailed = true;
             walk.Report(
                 PdfIssueKind.PageAccessFailure,
                 PdfIssueSeverity.Error,
-                $"The page tree cannot be read: {exception.Message}",
+                $"The page tree cannot be read: {IssueFactory.Cause(exception.Message)}.",
                 rootId);
         }
 
-        // A tree that declared or listed pages and yielded none is a lost document, not an empty one; this
-        // diagnostic is recorded even when the issue limit was reached
-        if (root is not null && walk.Pages.Count == 0)
+        // A tree that yielded no page is a lost document unless it is empty on purpose (a readable root that
+        // declares no pages and lists none); this diagnostic is recorded even when the issue limit was reached
+        if (walk.Pages.Count == 0)
         {
-            var declared = ReadDeclaredCount(root, resolver);
-            if (declared > 0 || walk.KidCount > 0)
+            var declared = root is null ? null : ReadDeclaredCount(root, resolver);
+            var countDamaged = root is not null && declared is null && root.Get(PdfNames.Count) is not null and not PdfNull;
+            if (accessFailed || walk.WasPruned || declared > 0 || countDamaged || walk.KidCount > 0)
             {
-                walk.ReportTerminal(new PdfIssue(
-                    PdfIssueKind.PagesNotRecoverable,
-                    PdfIssueSeverity.Error,
-                    $"No page could be recovered from the page tree ({Walk.Describe(rootId)}), which declares {(declared is { } count ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "no")} pages and lists {walk.KidCount} kids.")
-                {
-                    ObjectId = rootId,
-                    Count = declared,
-                    Context = IssueFactory.CreateContext(
-                        ("declaredCount", declared is { } value ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "absent"),
-                        ("kidCount", walk.KidCount.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-                });
+                walk.ReportTerminal(CreateNotRecoverableIssue(rootId, declared, walk.KidCount));
             }
         }
 
         return walk.Pages.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     Creates the error that reports that no page of a document could be recovered.
+    /// </summary>
+    /// <param name="rootId">The identifier of the root of the page tree, or <see langword="null"/> when it is direct or unknown.</param>
+    /// <param name="declared">The page count the root declares, or <see langword="null"/> when it cannot be read.</param>
+    /// <param name="kidCount">The number of kid entries of the nodes visited.</param>
+    /// <returns>A <see cref="PdfIssueKind.PagesNotRecoverable"/> error.</returns>
+    internal static PdfIssue CreateNotRecoverableIssue(PdfObjectId? rootId, int? declared, int kidCount)
+    {
+        var declaredText = declared is { } count ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "absent";
+        var kidText = kidCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var where = rootId is { } id ? $" (object {id})" : string.Empty;
+        return new PdfIssue(
+            PdfIssueKind.PagesNotRecoverable,
+            PdfIssueSeverity.Error,
+            $"No page could be recovered from the page tree{where}; the declared page count is {declaredText} and the number of kids listed is {kidText}.")
+        {
+            ObjectId = rootId,
+            Count = declared,
+            Context = IssueFactory.CreateContext(("declaredCount", declaredText), ("kidCount", kidText)),
+        };
     }
 
     /// <summary>
@@ -259,6 +277,11 @@ internal static class PageTree
         ///     Gets the number of kid entries of all the nodes visited, whether or not they led to a page.
         /// </summary>
         public int KidCount { get; private set; }
+
+        /// <summary>
+        ///     Gets a value indicating whether a branch was pruned because of the depth or stack limit.
+        /// </summary>
+        public bool WasPruned { get; private set; }
 
         /// <summary>
         ///     Records an issue of a tolerant walk; past <see cref="MaxIssues"/>, records the limit once and drops
@@ -432,7 +455,7 @@ internal static class PageTree
                 Report(new PdfIssue(
                     PdfIssueKind.SkippedPageTreeNode,
                     PdfIssueSeverity.Warning,
-                    $"{notDictionaries + loadFailures} kids of the page tree node ({Describe(id)}) are skipped: {notDictionaries} are not dictionaries and {loadFailures} cannot be loaded.")
+                    $"The page tree node ({Describe(id)}) has {notDictionaries + loadFailures} skipped {(notDictionaries + loadFailures == 1 ? "kid" : "kids")}: {notDictionaries} with a value that is not a dictionary and {loadFailures} that could not be loaded.")
                 {
                     ObjectId = id,
                     Count = notDictionaries + loadFailures,
@@ -449,13 +472,16 @@ internal static class PageTree
         /// </summary>
         /// <param name="id">The identifier of the node where the branch was cut, or <see langword="null"/>.</param>
         /// <param name="message">The message.</param>
-        private void ReportDepth(PdfObjectId? id, string message) =>
+        private void ReportDepth(PdfObjectId? id, string message)
+        {
+            WasPruned = true;
             Report(new PdfIssue(PdfIssueKind.LimitReached, PdfIssueSeverity.Error, message)
             {
                 ObjectId = id,
                 LimitName = "PageTreeDepth",
                 LimitValue = MaxDepth,
             });
+        }
 
         /// <summary>
         ///     Describes a node for a message.
@@ -515,7 +541,7 @@ internal static class PageTree
                 Report(
                     PdfIssueKind.PageAccessFailure,
                     PdfIssueSeverity.Warning,
-                    $"The {name} entry of the page tree node ({Describe(id)}) cannot be loaded ({exception.Message}); the inherited or default value is used.",
+                    $"The {name} entry of the page tree node ({Describe(id)}) cannot be loaded ({IssueFactory.Cause(exception.Message)}); the inherited or default value is used.",
                     id);
                 return inherited;
             }

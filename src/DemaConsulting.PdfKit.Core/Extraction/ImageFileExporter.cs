@@ -69,17 +69,20 @@ internal static class ImageFileExporter
     /// <param name="image">The image.</param>
     /// <param name="file">The file when the image needs no decoding; otherwise null.</param>
     /// <param name="reason">The <see cref="PdfErrorCodes"/> constant of the refusal; null when a file was made.</param>
+    /// <param name="cancellationToken">The token that stops the validation of Flate data.</param>
     /// <returns><see langword="true"/> when a file was made.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     public static bool TryExport(
         PdfPageImage image,
         [NotNullWhen(true)] out PdfExportedImage? file,
-        [NotNullWhen(false)] out string? reason)
+        [NotNullWhen(false)] out string? reason,
+        CancellationToken cancellationToken = default)
     {
         Outcome outcome;
         try
         {
-            outcome = Export(image);
+            outcome = Export(image, cancellationToken);
         }
         catch (PdfException)
         {
@@ -96,9 +99,11 @@ internal static class ImageFileExporter
     ///     Decides which container the image maps to and writes it.
     /// </summary>
     /// <param name="image">The image.</param>
+    /// <param name="cancellationToken">The token that stops the validation of Flate data.</param>
     /// <returns>The file or the reason it cannot be made.</returns>
-    private static Outcome Export(PdfPageImage image)
+    private static Outcome Export(PdfPageImage image, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         // Masks and transparency stored apart from the stream would be lost by a file
         if (image.IsImageMask)
         {
@@ -136,7 +141,7 @@ internal static class ImageFileExporter
 
         return names[ascii] switch
         {
-            "FlateDecode" => ExportPng(image, ascii),
+            "FlateDecode" => ExportPng(image, ascii, cancellationToken),
             "DCTDecode" => ExportJpeg(image, ascii),
             "JPXDecode" => ExportJpeg2000(image, ascii),
             "CCITTFaxDecode" => ExportTiff(image, ascii),
@@ -331,8 +336,9 @@ internal static class ImageFileExporter
     /// </summary>
     /// <param name="image">The image, whose last filter is <c>FlateDecode</c>.</param>
     /// <param name="filterIndex">The position of the filter, after the ASCII filters.</param>
+    /// <param name="cancellationToken">The token that stops the validation of the data.</param>
     /// <returns>The file or the reason.</returns>
-    private static Outcome ExportPng(PdfPageImage image, int filterIndex)
+    private static Outcome ExportPng(PdfPageImage image, int filterIndex, CancellationToken cancellationToken)
     {
         var parameters = GetParameters(image, filterIndex);
         var resolver = image.Resolver;
@@ -393,7 +399,7 @@ internal static class ImageFileExporter
         // The file is a byte-faithful container, so the data must be what a PNG decoder can read: inflate it once,
         // keeping nothing, and check the framing, the checksum, the length, and the row filter types
         var rowBytes = PngDataValidator.GetRowBytes(columns, colors, predictorDepth);
-        switch (PngDataValidator.Validate(data.Span, image.Height, rowBytes))
+        switch (PngDataValidator.Validate(data.Span, image.Height, rowBytes, cancellationToken))
         {
             case PngDataVerdict.Corrupt:
                 return Outcome.Fail(PdfErrorCodes.ExportCorruptData);

@@ -63,8 +63,9 @@ public sealed partial class PdfDocument
     ///                 <see cref="PdfIssueKind.LimitReached"/> (limit name <c>PageTreeDepth</c>),
     ///                 <see cref="PdfIssueKind.PageAccessFailure"/>, and
     ///                 <see cref="PdfIssueKind.PagesNotRecoverable"/> (an <see cref="PdfIssueSeverity.Error"/>, code
-    ///                 <see cref="PdfErrorCodes.PagesNoneRecoverable"/>, when the tree declared or listed pages and none
-    ///                 could be recovered; see also <see cref="DeclaredPageCount"/>);
+    ///                 <see cref="PdfErrorCodes.PagesNoneRecoverable"/>, whenever no page could be recovered although
+    ///                 the document is not empty on purpose: the tree declared or listed pages, or the catalog, the
+    ///                 <c>/Pages</c> root, or the walk could not be read; see also <see cref="DeclaredPageCount"/>);
     ///             </description>
     ///         </item>
     ///         <item>
@@ -139,13 +140,15 @@ public sealed partial class PdfDocument
     ///     <para>
     ///         <see cref="Pages"/> never trusts <c>/Count</c>: it holds the pages that could be read. Compare the two to
     ///         tell a document that has no pages (a declared count of zero, or none) from one that lost them
-    ///         (<c>DeclaredPageCount &gt; Pages.Count</c>). When no page can be recovered although the tree declared
-    ///         or listed some, <see cref="Issues"/> also has an <see cref="PdfIssueSeverity.Error"/> issue with the
-    ///         code <see cref="PdfErrorCodes.PagesNoneRecoverable"/>, so a caller that only needs the yes-or-no answer
-    ///         looks for that code.
+    ///         (<c>DeclaredPageCount &gt; Pages.Count</c>). When no page can be recovered, <see cref="Issues"/> also has an
+    ///         <see cref="PdfIssueSeverity.Error"/> issue with the code <see cref="PdfErrorCodes.PagesNoneRecoverable"/>
+    ///         (unless the tree is readable and empty on purpose), whether the tree declared or listed pages or could not
+    ///         be read at all, so a caller that only needs the yes-or-no answer looks for that code.
     ///     </para>
     ///     <para>
-    ///         The value is read once and kept, like <see cref="Pages"/>, and read again after an edit that replaces
+    ///         The value is <see langword="null"/> whenever the root of the page tree cannot be read (the catalog has no
+    ///         readable <c>/Pages</c> dictionary): the count is then unknown, not zero. The value is read once and kept,
+    ///         like <see cref="Pages"/>, and read again after an edit that replaces
     ///         objects or changes the page tree. The property never throws for damage.
     ///     </para>
     /// </remarks>
@@ -265,7 +268,8 @@ public sealed partial class PdfDocument
             issues.Add(new PdfIssue(
                 PdfIssueKind.PageAccessFailure,
                 PdfIssueSeverity.Error,
-                $"The page tree cannot be read: {exception.Message}"));
+                $"The page tree cannot be read: {IssueFactory.Cause(exception.Message)}."));
+            issues.Add(PageTree.CreateNotRecoverableIssue(null, null, 0));
             pages = [];
         }
 
@@ -335,7 +339,7 @@ public sealed partial class PdfDocument
             issues.Add(new PdfIssue(
                 PdfIssueKind.ReplacedObject,
                 PdfIssueSeverity.Warning,
-                $"{store.UnrecordedReplacements} more objects were defined again; the later definitions replace the earlier ones.")
+                $"The file defines {store.UnrecordedReplacements} more objects again; the later definitions replace the earlier ones.")
             {
                 Count = store.UnrecordedReplacements,
             });

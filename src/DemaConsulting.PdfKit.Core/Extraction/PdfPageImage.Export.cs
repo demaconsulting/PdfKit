@@ -102,8 +102,21 @@ public sealed partial class PdfPageImage
     ///     The stable <see cref="PdfErrorCodes"/> constant (<c>export.*</c>) that says why no file was made; null when
     ///     the method returns <see langword="true"/>.
     /// </param>
+    /// <param name="cancellationToken">
+    ///     A token that stops the validation of Flate data, which inflates the whole stream; it is checked at least once
+    ///     for every megabyte of inflated data. The other containers are made without reading the data, so they finish
+    ///     at once.
+    /// </param>
     /// <returns><see langword="true"/> when a file was made; <see langword="false"/> when the image needs a decoder.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public bool TryExportFile([NotNullWhen(true)] out PdfExportedImage? file, [NotNullWhen(false)] out string? reason) =>
-        ImageFileExporter.TryExport(this, out file, out reason);
+    /// <exception cref="OperationCanceledException">
+    ///     Thrown when <paramref name="cancellationToken"/> is canceled: like every other method that takes a token, this
+    ///     <c>Try</c> method reports cancellation by throwing, never by returning <see langword="false"/> (which only
+    ///     means that the image needs a decoder), so a canceled call sets neither a file nor a reason.
+    /// </exception>
+    public bool TryExportFile(
+        [NotNullWhen(true)] out PdfExportedImage? file,
+        [NotNullWhen(false)] out string? reason,
+        CancellationToken cancellationToken = default) =>
+        ImageFileExporter.TryExport(this, out file, out reason, cancellationToken);
 }

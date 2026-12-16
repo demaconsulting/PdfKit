@@ -60,6 +60,19 @@ back-references across the 1 MiB decode chunks is exported, and the same data wi
 an ASCII hex filter is `export.corrupt-data`. This scenario is tested by
 `ImageFileExporter_TryExportFile_DamagedFlateDataBehindAsciiFilter_Corrupt`.
 
+**ImageFileExporter_TryExportFile_PreCanceledToken_ThrowsOperationCanceledException** (error path): an image exported
+with a token that is already canceled throws `OperationCanceledException`, for Flate data and for an image that needs a
+decoder, instead of returning a refusal reason; the same image with a live token exports. This scenario is tested by
+`ImageFileExporter_TryExportFile_PreCanceledToken_ThrowsOperationCanceledException`.
+
+**ImageFileExporter_TryExportFile_CanceledWhileInflating_ThrowsOperationCanceledException** (boundary, error path): a
+64 MiB stream (8 192 rows of 8 192 gray samples that compress to a few kilobytes) is validated with a token that a
+test hook on the validating sink cancels after the second chunk of output (the sink calls the hook after its
+cancellation check of each chunk, so the test does not depend on timing); the validation throws
+`OperationCanceledException` at the third chunk, after exactly two chunks of the 64, and the same data validates with a
+live token. This scenario is tested by
+`ImageFileExporter_TryExportFile_CanceledWhileInflating_ThrowsOperationCanceledException`.
+
 **ImageFileExporter_TryExportFile_IndexedPalette_PlteExtendedAndGrayBasePadded**: an RGB palette and a gray palette of
 three entries at 2 bits give four `PLTE` entries, the gray ones as RGB, the fourth black. This scenario is tested by
 `ImageFileExporter_TryExportFile_IndexedPalette_PlteExtendedAndGrayBasePadded`.

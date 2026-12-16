@@ -407,6 +407,7 @@ sections:
               - PdfKitCore-ImageFileExporter-Tiff
               - PdfKitCore-ImageFileExporter-FilterChain
               - PdfKitCore-ImageFileExporter-PngValidation
+              - PdfKitCore-ImageFileExporter-Cancellation
               - PdfKitCore-ImageFileExporter-Refusals
             tests:
               - ExtractionSubsystem_ImageExport_BuiltImages_FilesOrReasons

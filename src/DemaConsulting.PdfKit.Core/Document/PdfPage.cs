@@ -570,7 +570,7 @@ public sealed partial class PdfPage
         }
         catch (PdfException exception) when (problems is not null && tolerateLoadFailures)
         {
-            problems.Add(CreateContentsIssue(entry, 0, $"cannot be loaded ({exception.Message}) and is skipped"));
+            problems.Add(CreateContentsIssue(entry, 0, $"cannot be loaded ({IssueFactory.Cause(exception.Message)}) and is skipped"));
             return streams;
         }
 
@@ -628,7 +628,7 @@ public sealed partial class PdfPage
         }
         catch (PdfException exception) when (problems is not null && tolerateLoadFailures)
         {
-            problems.Add(CreateContentsIssue(entry, index, $"cannot be loaded ({exception.Message}) and is skipped"));
+            problems.Add(CreateContentsIssue(entry, index, $"cannot be loaded ({IssueFactory.Cause(exception.Message)}) and is skipped"));
             return;
         }
 

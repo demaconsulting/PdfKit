@@ -47,10 +47,21 @@ internal static class PngDataValidator
     /// <param name="zlib">The zlib stream, as it would be the <c>IDAT</c> data.</param>
     /// <param name="rows">The number of rows of the image.</param>
     /// <param name="rowBytes">The number of bytes of a row without its filter-type byte.</param>
+    /// <param name="cancellationToken">The token that stops the inflation; checked for every chunk of output.</param>
+    /// <param name="onChunk">
+    ///     A test seam that is called after the cancellation check of each chunk of output, with the number of chunks
+    ///     checked so far; <see langword="null"/> in production.
+    /// </param>
     /// <returns>The verdict.</returns>
-    public static PngDataVerdict Validate(ReadOnlySpan<byte> zlib, long rows, long rowBytes)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
+    public static PngDataVerdict Validate(
+        ReadOnlySpan<byte> zlib,
+        long rows,
+        long rowBytes,
+        CancellationToken cancellationToken,
+        Action<int>? onChunk = null)
     {
-        var sink = new ValidatingSink(rowBytes + 1);
+        var sink = new ValidatingSink(rowBytes + 1, cancellationToken, onChunk);
         FlateInspection inspection;
         try
         {
@@ -111,6 +122,22 @@ internal static class PngDataValidator
         private readonly long _rowLength;
 
         /// <summary>
+        ///     The token that stops the inflation.
+        /// </summary>
+        private readonly CancellationToken _cancellationToken;
+
+        /// <summary>
+        ///     The test seam that is called after the cancellation check of each chunk; <see langword="null"/> in
+        ///     production.
+        /// </summary>
+        private readonly Action<int>? _onChunk;
+
+        /// <summary>
+        ///     The number of chunks that passed the cancellation check.
+        /// </summary>
+        private int _chunks;
+
+        /// <summary>
         ///     The first Adler-32 sum (a byte sum), starting at 1.
         /// </summary>
         private uint _sumA = 1;
@@ -129,7 +156,14 @@ internal static class PngDataValidator
         ///     Initializes a new instance of the <see cref="ValidatingSink"/> class.
         /// </summary>
         /// <param name="rowLength">The length of a row with its filter-type byte; at least 1.</param>
-        public ValidatingSink(long rowLength) => _rowLength = rowLength;
+        /// <param name="cancellationToken">The token that stops the inflation.</param>
+        /// <param name="onChunk">The test seam called after the cancellation check of each chunk, or <see langword="null"/>.</param>
+        public ValidatingSink(long rowLength, CancellationToken cancellationToken, Action<int>? onChunk)
+        {
+            _rowLength = rowLength;
+            _cancellationToken = cancellationToken;
+            _onChunk = onChunk;
+        }
 
         /// <summary>
         ///     Gets the Adler-32 checksum of the bytes consumed so far.
@@ -142,8 +176,11 @@ internal static class PngDataValidator
         public bool HasInvalidFilterType { get; private set; }
 
         /// <inheritdoc />
+        /// <exception cref="OperationCanceledException">Thrown when the token is canceled; the decoder delivers one chunk at a time.</exception>
         public void Consume(ReadOnlySpan<byte> bytes)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
+            _onChunk?.Invoke(++_chunks);
             CheckFilterTypes(bytes);
             Accumulate(bytes);
         }

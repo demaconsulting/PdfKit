@@ -367,7 +367,7 @@ public class ExtractionSubsystemTests
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
         // Act
-        var results = images.Select(image => (Ok: image.TryExportFile(out var file, out var reason), File: file, Reason: reason)).ToArray();
+        var results = images.Select(image => (Ok: image.TryExportFile(out var file, out var reason, TestContext.Current.CancellationToken), File: file, Reason: reason)).ToArray();
 
         // Assert: the PNG and the JPEG with the original data inside; the others with the reason a decoder is needed
         Assert.True(results[0].Ok);

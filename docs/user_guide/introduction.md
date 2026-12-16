@@ -1051,9 +1051,11 @@ The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do n
   `PageTreeDepth` and `LimitValue`.
 - `PageAccessFailure`: the catalog has no page tree, or the tree or a node cannot be loaded; the pages read so far are
   kept.
-- `PagesNotRecoverable` (code `pages.none-recoverable`, severity `Error`): the page tree declared pages (`/Count` above
-  zero) or listed kids, but no page could be recovered, so the document lost every page it had. See *Telling a Lost
-  Document from an Empty One* below.
+- `PagesNotRecoverable` (code `pages.none-recoverable`, severity `Error`): no page could be recovered although the
+  document is not empty on purpose: the page tree declared pages (`/Count` above zero) or listed kids, or the page
+  access failed (the catalog or the `/Pages` root cannot be read, or the walk failed before it found a page), so the
+  document lost every page it had. It is recorded next to the more specific issue (such as `PageAccessFailure`) and is
+  never dropped by the issue limit. See *Telling a Lost Document from an Empty One* below.
 - `InvalidPageContents`: a `/Contents` entry is a dangling reference, not a stream, or cannot be loaded; reported by
   `ValidatePages`. Typed members: `PageIndex` and `ObjectId`; context `entry`.
 - `ReplacedObject`: a repaired file defines an object more than once, and the later definition replaces the earlier.
@@ -1076,17 +1078,23 @@ facts in typed form.
 
 A document whose page tree had pages and lost all of them opens without an exception: `Pages.Count` is 0, the file is
 usually `IsRepaired`, and the skipped kids are only `Warning` issues (a file cut to a few hundred bytes keeps its page
-tree but not its pages). That differs from a document that is empty on purpose. `PdfDocument` therefore tells the two
-apart in two ways:
+tree but not its pages). A file cut before its page tree object, or one whose catalog or `/Pages` root cannot be read,
+has no pages either, with a `PageAccessFailure` issue. That differs from a document that is empty on purpose.
+`PdfDocument` therefore tells the two apart in two ways:
 
-- **The issue.** When the walk recovers no page although the root declared a `/Count` above zero or any node listed a
-  kid, `Issues` has an `Error` issue of kind `PagesNotRecoverable` with the code `pages.none-recoverable`. Its `Count`
-  is the declared count (null when `/Count` is absent or invalid), `ObjectId` is the page tree root, and the context
-  keys `declaredCount` (a number or `absent`) and `kidCount` give what the tree said. An empty tree (`/Kids []` and a
+- **The issue.** Whenever no page is recovered, `Issues` has an `Error` issue of kind `PagesNotRecoverable` with the
+  code `pages.none-recoverable`, unless the document is empty on purpose (a readable root whose `/Count` is zero, absent
+  or null, with no kids). That covers a root that declared a `/Count` above zero, a `/Count` that is present but invalid
+  or unreadable, a root that listed a kid, and every page access failure (an unreadable catalog, a missing or unreadable
+  `/Pages` root, or a walk that failed), so this one code identifies every document without a recoverable page and a
+  consumer does not have to match `page.access-failure` as well. Its `Count` is the declared count (null when `/Count`
+  is absent, invalid, or unreadable), `ObjectId` is the page tree root when it is known, and the context keys
+  `declaredCount` (a number or `absent`) and `kidCount` give what the tree said. A readable empty tree (`/Kids []` and a
   count of zero or none, as `PdfDocument.Create` writes) has no such issue.
 - **The declared count.** `PdfDocument.DeclaredPageCount` is the root's `/Count` as a non-negative `int`, or `null` when
-  it is absent, not an integer, negative, or unreadable. `Pages` never trusts `/Count`, so a `DeclaredPageCount` above
-  `Pages.Count` shows that pages were lost even when some remain.
+  it is absent, not an integer, negative, or unreadable, which includes every case where the root itself cannot be read
+  (the count is then unknown, not zero). `Pages` never trusts `/Count`, so a `DeclaredPageCount` above `Pages.Count`
+  shows that pages were lost even when some remain.
 
 ```csharp
 using var document = PdfDocument.Open(bytes);
@@ -4970,16 +4978,19 @@ if (document.Version < needed)
 `false` with a reason code, so you can fall back to an imaging library such as CanvasNet.
 
 ```csharp
-foreach (var image in PdfImageExtractor.Extract(page))
+void ExportImages(PdfPage page, CancellationToken cancellationToken)
 {
-    if (image.TryExportFile(out var file, out var reason))
+    foreach (var image in PdfImageExtractor.Extract(page))
     {
-        File.WriteAllBytes($"image{file.Extension}", file.Data.ToArray());   // file.MediaType: image/png, ...
-    }
-    else
-    {
-        // reason is a PdfErrorCodes.Export* constant, for example "export.soft-mask":
-        // decode the image with your imaging library instead
+        if (image.TryExportFile(out var file, out var reason, cancellationToken))
+        {
+            File.WriteAllBytes($"image{file.Extension}", file.Data.ToArray());   // file.MediaType: image/png, ...
+        }
+        else
+        {
+            // reason is a PdfErrorCodes.Export* constant, for example "export.soft-mask":
+            // decode the image with your imaging library instead
+        }
     }
 }
 ```
@@ -5027,6 +5038,13 @@ type returns `export.corrupt-data`; a stream that inflates cleanly to another si
 Fall back to a decoder for both, which can still show the rows it can read. Validation costs one inflate of the data;
 there is no switch to skip it. The data of JPEG, JPEG 2000, and CCITT images is not decoded, so damage inside it is not
 detected there; viewers show such an image damaged.
+
+**Cancellation.** `TryExportFile` takes a trailing optional `CancellationToken`. The inflation that validates Flate data
+checks it for every megabyte of output, so a large image can be abandoned; the other containers are made without
+reading the data and finish at once. Like the other methods that take a token, a `Try` method reports cancellation by
+throwing `OperationCanceledException`, never by returning `false` (which only means that the image needs a decoder), so
+catch it where you cancel. The token was added after `0.1.0-beta.9` to the same method (no overload pair): callers
+recompile unchanged, but code compiled against the earlier signature has to be rebuilt.
 
 The exported PNG has the producer's exact compressed data, with no decoder size limit, and is much faster than decoding
 and encoding the picture again. How often real files take this path depends on their producers, because some write Flate
@@ -6654,7 +6672,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `page.access-failure` | `PdfIssue` | The pages cannot be accessed as they should be. |
 | `page-tree.cycle` | `PdfIssue` | A page tree node reached a second time. |
 | `page-tree.skipped-node` | `PdfIssue` | Page tree kids that are not readable dictionaries. |
-| `pages.none-recoverable` | `PdfIssue` | The page tree declared or listed pages; none were recovered (`Error`). |
+| `pages.none-recoverable` | `PdfIssue` | No page was recovered from a document that is not empty (`Error`). |
 | `structure.defect` | `PdfIssue` | A defect of the logical structure tree. |
 | `optional-content.defect` | `PdfIssue` | A defect of the optional content. |
 | `form.defect` | `PdfIssue` | A defect of the interactive form. |
@@ -7528,9 +7546,11 @@ annotation, embedded file, metadata, image, and trailer kinds listed under *The 
 `Filters`, `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `IsInterpolated`, `DecodeArray` (`IReadOnlyList<double>?`,
 the usable `/Decode` numbers as stored), `ComponentCount` (`int?`), `Intent` (`PdfName?`), `EncodedData`, `IsDrawn`,
 `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, `Mcid`, and
-`PdfStreamDecodeResult Decode()`. `bool TryExportFile(out PdfExportedImage? file, out string? reason)` wraps the
-compressed data of an image in a standard file container without decoding the pixels (see *Images*): it never throws for
-malformed data, and `reason` is the stable `export.*` code (a `PdfErrorCodes` constant) that says why no file was made.
+`PdfStreamDecodeResult Decode()`.
+`bool TryExportFile(out PdfExportedImage? file, out string? reason, CancellationToken cancellationToken = default)`
+wraps the compressed data of an image in a standard file container without decoding the pixels (see *Images*): it never
+throws for malformed data (it throws `OperationCanceledException` when the token is canceled), and `reason` is the
+stable `export.*` code (a `PdfErrorCodes` constant) that says why no file was made.
 
 `public sealed record PdfExportedImage(ReadOnlyMemory<byte> Data, string MediaType, string Extension)`: the file that
 `TryExportFile` made. `Data` is the complete file (it may share memory with the document, so do not modify it),
@@ -8235,6 +8255,10 @@ The ten members that carried `[Experimental("PDFKIT0001")]` are ordinary public 
   `RunForm(form, resolver, initialTransform = null, inheritedResources = null, cancellationToken = default)`. A call
   that passed the token as the fourth argument names it now:
   `RunForm(form, document, matrix, cancellationToken: token)`.
+- `PdfPageImage.TryExportFile(out file, out reason)` → `TryExportFile(out file, out reason, cancellationToken =
+  default)`. Source that calls it with two arguments compiles unchanged, but the method has a new signature in the
+  metadata, so a binary compiled against the earlier one must be rebuilt (it throws `MissingMethodException`
+  otherwise). A canceled token throws `OperationCanceledException` (see *Exporting Embedded Images to Files*).
 
 ## New APIs
 

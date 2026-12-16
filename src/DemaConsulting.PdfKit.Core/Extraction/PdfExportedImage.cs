@@ -1,7 +1,7 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     A complete image file that <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> made from
+///     A complete image file that <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> made from
 ///     an embedded image without decoding its pixels.
 /// </summary>
 /// <remarks>

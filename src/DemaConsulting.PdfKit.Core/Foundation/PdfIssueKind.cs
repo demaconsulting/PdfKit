@@ -218,10 +218,15 @@ public enum PdfIssueKind
     AnnotationDefect = 25,
 
     /// <summary>
-    ///     The page tree declared pages (a <c>/Count</c> above zero) or listed kids, but no page could be recovered
-    ///     from it: the document has lost every page it had, which is different from a document that has none (an
-    ///     empty tree has neither a count nor kids). Severity is <see cref="PdfIssueSeverity.Error"/>.
-    ///     <see cref="PdfIssue.Count"/> is the declared count (null when <c>/Count</c> is absent or invalid), and
+    ///     No page could be recovered from a document that is not empty on purpose: the page tree declared pages (a
+    ///     <c>/Count</c> above zero) or listed kids, or the page access failed (the catalog or the <c>/Pages</c> root
+    ///     cannot be read, or the walk failed before it found a page, which is also reported as
+    ///     <see cref="PageAccessFailure"/>). The document has lost every page it had, which is different from a document
+    ///     that has none (a readable empty tree has neither a count nor kids). Severity is
+    ///     <see cref="PdfIssueSeverity.Error"/>, and the issue is recorded even when the issue limit of the page tree
+    ///     was reached.
+    ///     <see cref="PdfIssue.Count"/> is the declared count (null when <c>/Count</c> is absent, invalid, or
+    ///     unreadable, as it is when the root cannot be read), and
     ///     <see cref="PdfIssue.Context"/> has the keys <c>declaredCount</c> (a number, or <c>absent</c>) and
     ///     <c>kidCount</c> (the number of kid entries the walk found). The kids that were skipped are reported as
     ///     <see cref="SkippedPageTreeNode"/> issues alongside. Reported in <see cref="PdfDocument.Issues"/>;

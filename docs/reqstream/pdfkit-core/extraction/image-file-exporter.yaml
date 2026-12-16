@@ -49,6 +49,19 @@ sections:
                   - ImageFileExporter_TryExportFile_MultiChunkFlateData_Validated
                   - ImageFileExporter_TryExportFile_DamagedFlateDataBehindAsciiFilter_Corrupt
 
+              - id: PdfKitCore-ImageFileExporter-Cancellation
+                title: >-
+                  The ImageFileExporter unit shall take a trailing optional CancellationToken, check it before the
+                  export and for every chunk the validation inflates, and report cancellation by throwing
+                  OperationCanceledException rather than by a refusal reason.
+                justification: |
+                  The validation inflates the whole stream, which takes long for a large image; an export has to be
+                  stoppable like text and layout extraction, and a canceled call must not look like an image that
+                  needs a decoder.
+                tests:
+                  - ImageFileExporter_TryExportFile_PreCanceledToken_ThrowsOperationCanceledException
+                  - ImageFileExporter_TryExportFile_CanceledWhileInflating_ThrowsOperationCanceledException
+
               - id: PdfKitCore-ImageFileExporter-Transparency
                 title: >-
                   The ImageFileExporter unit shall export a color key mask of a PNG-exportable image as a tRNS chunk

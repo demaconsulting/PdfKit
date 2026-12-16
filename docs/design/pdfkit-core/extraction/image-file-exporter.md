@@ -31,9 +31,10 @@ The exporter is a stateless static class.
 
 #### Key Methods
 
-**TryExport(image, out file, out reason)**: runs `Export`; a `PdfException` (a damaged filter entry, parameter, ASCII
-filter data, or profile) is the reason `export.invalid-data`. A disposed document is a caller mistake and throws
-`ObjectDisposedException`.
+**TryExport(image, out file, out reason, cancellationToken = default)**: checks the token (a canceled token throws
+before anything is read), then runs `Export`; a `PdfException` (a damaged filter entry, parameter, ASCII filter data, or
+profile) is the reason `export.invalid-data`. `OperationCanceledException` is not a `PdfException` and propagates. A
+disposed document is a caller mistake and throws `ObjectDisposedException`.
 
 **Export**: in order: a stencil mask is `export.image-mask`; a soft mask image is `export.soft-mask`; an explicit mask
 stream is `export.mask`. The filter names are made canonical (abbreviations expanded). Leading `ASCIIHexDecode` and
@@ -63,7 +64,8 @@ followed by other bytes, or a row's filter type is above 4; `export.length-misma
 inflated to a number of bytes other than `Height × (1 + ceil(...))` (or beyond the limit); the length is judged before
 the filter types, which only have meaning for a stream of whole rows. A valid stream becomes the `IDAT` data unchanged.
 No row filter is reversed and no sample is read: this is validation, not pixel processing. There is no option to skip
-it. The palette is
+it. The token is checked before the export starts and by the sink for every chunk (1 MiB) of inflated output, so a
+canceled export stops within one chunk and throws `OperationCanceledException`. The palette is
 extended with black to 2^depth entries, as `PdfImage.FromPng` does, and the profile is compressed with the library's
 zlib encoder (profile data, not pixel data).
 
@@ -91,7 +93,9 @@ implausible value (outside 1 to 100 000).
 #### Error Handling
 
 Never throws for data: every refusal is one of the `PdfErrorCodes.Export*` codes (the catalog is in the user guide).
-`ObjectDisposedException` when the document is disposed and a reference must be resolved. The Flate data of a PNG
+`ObjectDisposedException` when the document is disposed and a reference must be resolved. `OperationCanceledException`
+when the token is canceled, as with the other methods that take a token: cancellation is reported by throwing, never by
+a refusal code. The Flate data of a PNG
 export is validated (see `ExportPng`); the data of JPEG, JPEG 2000, and CCITT images is not decoded, so damage inside
 it is not detected there and viewers show such an image damaged.
 

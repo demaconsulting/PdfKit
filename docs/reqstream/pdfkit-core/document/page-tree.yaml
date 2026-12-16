@@ -101,9 +101,10 @@ sections:
                   extraction issues, nodes reached a second time, kids that are skipped (once per parent, with their
                   count), branches pruned at the depth or stack limit, a missing root or one that cannot be loaded, and
                   an inheritable attribute that cannot be loaded (the page keeps the inherited or default value), and,
-                  as an error, a tree that declared pages or listed kids but yielded no page (not an empty tree),
-                  recording at most 100 issues and then one that says so (the page-loss error is always recorded in
-                  addition), and that reads an intact tree exactly as the
+                  as an error, a tree that yielded no page although it declared pages, listed kids, or could not be
+                  read (not a tree that is empty on purpose), recording at most 100 issues and then one that says so
+                  (the page-loss error is always recorded in addition), with messages that read as clean sentences,
+                  and that reads an intact tree exactly as the
                   strict walk does.
                 justification: |
                   A reader that must not fail on damaged files still has to tell the caller that pages were lost;
@@ -119,6 +120,7 @@ sections:
                   - PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure
                   - PageTree_BuildTolerant_ManyIssues_CappedWithLimitIssue
                   - PageTree_BuildTolerant_ManyIssuesAndNoPage_StillRecordsPagesNotRecoverable
+                  - PageTree_BuildTolerant_DamagedTrees_MessagesReadCleanly
                   - PageTree_BuildTolerant_IntactTree_SamePagesAndNoIssues
                   - PageTree_BuildTolerant_NullArgument_ThrowsArgumentNullException
                   - PageTree_ReadDeclaredCount_ValidAndInvalidEntries_ReturnsCountOrNull
