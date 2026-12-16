@@ -47,10 +47,10 @@ and an absent owner password, give a revision 6 dictionary of the documented siz
 decrypts what the other handler encrypted, and that a wrong password refuses. This scenario is tested by
 `StandardEncryptionWriter_CreateDictionary_Aes256_ReadsBackWithBothPasswords`.
 
-**StandardEncryptionWriter_CreateDictionary_Aes256_PermsDecryptsToPermissionsBlock**: with and without metadata
+**StandardEncryptionWriter_CreateDictionary_Aes256_PermsDecryptsToPermissions**: with and without metadata
 encryption, `/Perms` decrypts (AES-256 ECB, file key unwrapped from `/UE`) to the permissions word, four 0xFF bytes,
 `T` or `F`, and `adb`. This scenario is tested by
-`StandardEncryptionWriter_CreateDictionary_Aes256_PermsDecryptsToPermissionsBlock`.
+`StandardEncryptionWriter_CreateDictionary_Aes256_PermsDecryptsToPermissions`.
 
 **StandardEncryptionWriter_CreateDictionary_Aes256Twice_DiffersInRandomValues**: two dictionaries for the same options
 differ in `/U`, `/UE`, and `/O`, and both authenticate. This scenario is tested by

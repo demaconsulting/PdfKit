@@ -40,7 +40,7 @@ sections:
                   password, and a reader validates the password with the salts and the hash.
                 tests:
                   - StandardEncryptionWriter_CreateDictionary_Aes256_ReadsBackWithBothPasswords
-                  - StandardEncryptionWriter_CreateDictionary_Aes256_PermsDecryptsToPermissionsBlock
+                  - StandardEncryptionWriter_CreateDictionary_Aes256_PermsDecryptsToPermissions
                   - StandardEncryptionWriter_CreateDictionary_Aes256Twice_DiffersInRandomValues
 
               - id: PdfKitCore-StandardEncryptionWriter-Permissions
