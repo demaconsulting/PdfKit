@@ -1818,6 +1818,22 @@ sections:
         tests:
           - PdfKitCore_StructureWriting_HeadingsListFigureLink_RoundTrip
 
+      - id: PdfKitCore-ReviewAnnotationWriting
+        title: >-
+          The library shall add review annotations to a page (notes with replies and review states, free text, and
+          highlight, underline, strikeout, and squiggly underline markups, each with author, dates, color, popup, and a
+          generated appearance stream), so that the typed readers read back every value, the replies, and the review
+          state after the document is saved and reopened, and so that a tagged PDF/UA document with such annotations
+          passes the PDF/UA checker.
+        tags: [system]
+        justification: |
+          Applications that review documents, and tools that convert comments, write annotations with the library that
+          reads them instead of assembling dictionaries, and accessible documents must stay accessible.
+        children:
+          - PdfKitCore-Document-ReviewAnnotationWriting
+        tests:
+          - PdfKitCore_ReviewAnnotations_TaggedReviewThread_ReadBackAndPassPdfUaChecker
+
       - id: PdfKitCore-TaggedBookkeeping
         title: >-
           The library shall write the bookkeeping that makes a document valid Tagged PDF every time the document is

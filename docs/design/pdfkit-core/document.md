@@ -101,6 +101,10 @@ consumer needs a single `using` directive for the common types. It contains twen
 - **PdfNamedDestinationBuilder** — registers named destinations (`PdfDocument.NamedDestinationBuilder`) and writes them
   into the catalog's `/Names /Dests` name tree, merged with the names the document has; links that lead to a name are
   added by `PdfPage.AddLinkAnnotation` with `PdfDestinationTarget.Named`.
+- **ReviewAnnotationWriter** — writes the review annotations `PdfPage` adds (notes and review-state changes, free text,
+  and highlight, underline, strikeout, and squiggly markups): the annotation dictionaries with their common markup
+  entries, replies, and popups, the generated appearance streams, the wrapping of free text, and the options records
+  (`PdfMarkupAnnotationOptions`, `PdfTextAnnotationOptions`, `PdfFreeTextAnnotationOptions`).
 
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
 which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the

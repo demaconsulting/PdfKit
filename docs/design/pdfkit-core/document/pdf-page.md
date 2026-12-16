@@ -13,10 +13,13 @@ keeps its corners in their own order (the outline of a rotated glyph or placed i
 rectangle in the page's top-left-origin display space, and `PdfPageSize`, the common paper sizes. The page also gives
 its display transformation, which maps page space to the space of the page as a viewer shows it, lists its annotations
 (read by the *PdfAnnotation* unit), and adds link annotations that open a URI or go to a page of the document, which a
-tagged document attaches to the structure of its link text. The content concatenation logic was extracted from the
+tagged document attaches to the structure of its link text, and review annotations (notes, free text, and text markups
+with replies, review states, and popups), whose entries and appearance streams the *ReviewAnnotationWriter* unit builds.
+The content concatenation logic was extracted from the
 CanvasNet content-stream reader (same owner, MIT).
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfPage.Links.cs`,
+`Document/PdfPage.Review.cs`,
 `Foundation/PdfPoint.cs`, `Foundation/PdfRectangle.cs`, `Foundation/PdfQuadrilateral.cs`,
 `Foundation/PdfDisplayRectangle.cs`,
 `Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`. The geometry types are in the `Foundation` folder
@@ -39,7 +42,9 @@ resolver that is already disposed gives 1.0; it is not inheritable), so that it 
 disposed. The internal `Resolver` property exposes the resolver to
 content interpretation, which follows the references of the page's resources. Invariant: `CropBox` is the declared
 crop box limited to `MediaBox`, or `MediaBox`. The link members, in the partial file `PdfPage.Links.cs`, add one
-constant, `PrintFlag` (4, bit 3 of an annotation's `/F`), and no state.
+constant, `PrintFlag` (4, bit 3 of an annotation's `/F`), and no state. The review members, in the partial file
+`PdfPage.Review.cs`, add three static colors, the defaults of a note and a highlight (yellow), an underline (green), and
+a strikeout and a squiggly underline (red), and no state.
 
 `PageContentTarget` is an internal sealed class implementing `IContentTarget` (Content subsystem) for one builder: it
 holds the page, the placement, the cache, and the `ResourceRegistry` over the page's own resources, created on first
@@ -256,7 +261,36 @@ order top left, top right, bottom left, bottom right, which is the order viewers
 new indirect object, and its reference is appended to the page's `/Annots` array, in place when `/Annots` is an array
 or resolves to one (so an indirect array of the page is updated, not copied), else a new direct array replaces the
 entry. The reference is returned so that the caller can add it to a structure element
-(`PdfStructureElementBuilder.AddAnnotation`).
+(`PdfStructureElementBuilder.AddAnnotation`). The append is `AppendAnnotation(annotation, out index)` (internal), which
+the review members share: it adds the dictionary through the tracker, appends the reference as described, and gives the
+position of the annotation in `/Annots`.
+
+**AddTextAnnotation(rectangle, contents, options)**: replaces a null `options` with the defaults and checks the options
+that depend on one another (`PdfTextAnnotationOptions.Validate`: a state needs the annotation it replies to and a state
+of its model, a model needs a state, and `PdfMarkupAnnotationOptions.Validate`: a group needs its target), requires a
+rectangle with an area (`RequireArea`) and the page's document and tracker (`RequireReviewDocument`), and has a
+*ReviewAnnotationWriter* create the common markup entries with the flags print, no zoom, and no rotate (print and hidden
+for a state change) and the default color yellow. It adds `/Name` (the icon), `/Open`, and for a state change `/State`
+and `/StateModel` as text strings, draws the icon appearance (`ReviewAppearance.CreateIcon`), has the writer add the
+annotation with its appearance and popup, and returns the typed snapshot `PdfAnnotation.ReadAdded` reads from the new
+entries of `/Annots`, cast to `PdfTextAnnotation`.
+
+**AddFreeTextAnnotation(rectangle, contents, options)**: refuses a null text, checks the markup options and the
+rectangle as for a note, and writes the common entries with the print flag and no default color (the color of the
+options is the background), `/IT /FreeText`, `/Q` (the justification), `/DA` (`/F1 size Tf` and the text color with
+`g`, `rg`, or `k`, from `GetDefaultAppearance`; the appearance form names its font `F1` because it uses one), and
+`/BS` with the border width. The appearance is drawn by `FreeTextAppearance.Create`. It returns a
+`PdfFreeTextAnnotation`.
+
+**AddHighlightAnnotation**, **AddUnderlineAnnotation**, **AddStrikeOutAnnotation**, and **AddSquigglyAnnotation**
+(quadPoints, contents, options): each calls `AddTextMarkup` with its subtype and default color. **AddTextMarkup**
+(private) refuses null quadrilaterals and an empty list (`ArgumentException`), takes the bounds of the quadrilaterals as
+the rectangle (`GetBounds`, which must have an area), writes the common entries with the print flag, `/QuadPoints`
+(four points of each quadrilateral in the order top left, top right, bottom left, bottom right), and the appearance of
+`ReviewAppearance.CreateMarkup`, and returns the `PdfTextMarkupAnnotation`.
+
+A document that is to conform to PDF/UA adds the returned annotation to an `Annot` structure element; one that is to
+conform to PDF/A uses an embedded font for free text. Both are the caller's, as the checkers verify.
 
 **PdfDisplayRectangle(x, y, width, height)**: throws `ArgumentOutOfRangeException` for a value that is not finite or a
 negative size. **FromPoints** (internal): the bounds of four points. **TryCreate(transform, quadrilateral, out
@@ -300,6 +334,12 @@ axis-aligned `PdfRectangle` of the four corners.
   `InvalidOperationException` for a page without a tracker; `ObjectDisposedException` after the document is disposed
   (the tracker is closed). `PdfDestinationTarget.Named` throws `ArgumentNullException` and `ArgumentException` for a
   null, empty, or too long name, before anything is added.
+- `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` from the review members for a null
+  text or list, no quadrilateral or one without an area, a rectangle without an area, an annotation to reply to that is
+  not an indirect annotation of the page, a group without a target, and a state that is not a state of its model or has
+  no annotation to reply to; the values of the options are refused when the options are created
+  (`ArgumentOutOfRangeException`, `ArgumentNullException`). All are raised before anything is added.
+  `InvalidOperationException` for a page without a document; `ObjectDisposedException` after the document is disposed.
 
 A page from before a structural edit of its document is out of date (its index and inherited values describe the old
 tree); the document's page list is rebuilt after every such edit. The dictionaries the page returns are the
@@ -308,7 +348,8 @@ document's own mutable objects. Not thread-safe.
 #### Dependencies
 
 - **PdfStream** — decoding, `MaxDecodedBytes` (the value of the content limit), and `Create` for new content.
-- **ChangeTracker** — adds the new content streams and the new link annotations to the document.
+- **ChangeTracker** — adds the new content streams, the new link annotations, and the review annotations to the
+  document.
 - **PdfContentParser** and **PdfContentOperation** (Content subsystem) — parse the joined content into operations and
   serialize edited operations.
 - **PdfContentBuilder**, **ResourceRegistry** (with `DocumentResourceCache`), and the `IContentTarget` contract
@@ -320,7 +361,9 @@ document's own mutable objects. Not thread-safe.
   transformation.
 - **PdfException** — `PdfFormatException`.
 - **PdfAnnotation** — reads the page's annotations (`GetAnnotations`, `ReadAnnotations`); skipped entries are reported
-  as `AnnotationDefect` issues.
+  as `AnnotationDefect` issues. `ReadAdded` gives the typed snapshot of an annotation just added.
+- **ReviewAnnotationWriter** unit — the annotation dictionaries, popups, and appearance streams of the review members,
+  with the options records.
 - **PdfDocument** — the owning document (`Document`) passed to the annotation reader and compared with a link
   target's document.
 - **PdfTextExtractor** (Extraction subsystem) — owns `PdfIssue`, its kinds and severities, and the issue
@@ -333,8 +376,9 @@ document's own mutable objects. Not thread-safe.
   pages; applications use them.
 - **PdfAnnotation** — reads the page's dictionary, resolver, document, and display transformation, and so reads back
   the link annotations the page wrote.
-- **PdfStructureElementBuilder** (StructureWriting subsystem) — receives the reference `AddLinkAnnotation` returns, to
-  attach the annotation to the structure element of its link text; applications call `AddLinkAnnotation`.
+- **PdfStructureElementBuilder** (StructureWriting subsystem) — receives the reference `AddLinkAnnotation` returns, or
+  the annotation a review member returns, to attach it to the structure element of its text; applications call the
+  `Add...Annotation` members.
 - **PdfContentBuilder** (Content subsystem) — through `PageContentTarget`, registers resources and stores content.
 - **PdfFont** and **PdfFormXObject** (Fonts and Content subsystems) — use `PdfRectangle` for bounding boxes.
 - **PageEditor** and **ObjectImporter** — read the pages' dictionaries and ancestors, and write rectangles.

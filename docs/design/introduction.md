@@ -90,6 +90,8 @@ here.
     - **PdfAction (Unit)** — link actions and destinations resolved to pages, and the description of a destination to
       write
     - **PdfNamedDestinationBuilder (Unit)** — named destinations registered and written into the destinations name tree
+    - **ReviewAnnotationWriter (Unit)** — review annotations (notes, free text, text markups) with replies, review
+      states, popups, and generated appearance streams
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
     - **TreeWriter (Unit)** — balanced number tree and name tree writing, and name tree editing
@@ -393,6 +395,9 @@ src/
 │   │                               PdfAIssueKind.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, PdfDestinationTarget.cs,
 │   │                               PdfNamedDestinationBuilder.cs, NameTreeReader.cs, NumberTreeReader.cs,
+│   │                               ReviewAnnotationWriter.cs, ReviewAppearance.cs, FreeTextAppearance.cs,
+│   │                               PdfMarkupAnnotationOptions.cs, PdfTextAnnotationOptions.cs,
+│   │                               PdfFreeTextAnnotationOptions.cs, PdfAnnotationReplyType.cs, PdfPage.Review.cs,
 │   │                               TreeWriter.cs, TreeNodePool.cs, NameTreeEditor.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs, PdfNames.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)

@@ -860,6 +860,65 @@ static DemaConsulting.PdfKit.PdfImage.FromTiff(System.ReadOnlySpan<byte> data) -
 static DemaConsulting.PdfKit.PdfDocument.Open(string! path, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
 static DemaConsulting.PdfKit.PdfDocument.Open(System.IO.Stream! stream, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
 static DemaConsulting.PdfKit.PdfDocument.Open(System.ReadOnlyMemory<byte> data, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
+DemaConsulting.PdfKit.PdfAnnotationReplyType
+DemaConsulting.PdfKit.PdfAnnotationReplyType.Group = 1 -> DemaConsulting.PdfKit.PdfAnnotationReplyType
+DemaConsulting.PdfKit.PdfAnnotationReplyType.Reply = 0 -> DemaConsulting.PdfKit.PdfAnnotationReplyType
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.BorderWidth.get -> double
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.BorderWidth.init -> void
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.Font.get -> DemaConsulting.PdfKit.PdfFont!
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.Font.init -> void
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.FontSize.get -> double
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.FontSize.init -> void
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.Justification.get -> DemaConsulting.PdfKit.PdfTextJustification
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.Justification.init -> void
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.Markup.get -> DemaConsulting.PdfKit.PdfMarkupAnnotationOptions!
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.Markup.init -> void
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.TextColor.get -> DemaConsulting.PdfKit.PdfColor
+DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.TextColor.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Author.get -> string?
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Author.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Color.get -> DemaConsulting.PdfKit.PdfColor?
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Color.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.CreationDate.get -> System.DateTimeOffset?
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.CreationDate.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.IncludePopup.get -> bool
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.IncludePopup.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.InReplyTo.get -> DemaConsulting.PdfKit.PdfAnnotation?
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.InReplyTo.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.ModificationDate.get -> System.DateTimeOffset?
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.ModificationDate.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Name.get -> string?
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Name.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Opacity.get -> double
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Opacity.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.PopupRectangle.get -> DemaConsulting.PdfKit.PdfRectangle?
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.PopupRectangle.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.ReplyType.get -> DemaConsulting.PdfKit.PdfAnnotationReplyType
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.ReplyType.init -> void
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Subject.get -> string?
+DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Subject.init -> void
+DemaConsulting.PdfKit.PdfPage.AddFreeTextAnnotation(DemaConsulting.PdfKit.PdfRectangle rectangle, string! contents, DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions? options = null) -> DemaConsulting.PdfKit.PdfFreeTextAnnotation!
+DemaConsulting.PdfKit.PdfPage.AddHighlightAnnotation(System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfQuadrilateral>! quadPoints, string? contents = null, DemaConsulting.PdfKit.PdfMarkupAnnotationOptions? options = null) -> DemaConsulting.PdfKit.PdfTextMarkupAnnotation!
+DemaConsulting.PdfKit.PdfPage.AddSquigglyAnnotation(System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfQuadrilateral>! quadPoints, string? contents = null, DemaConsulting.PdfKit.PdfMarkupAnnotationOptions? options = null) -> DemaConsulting.PdfKit.PdfTextMarkupAnnotation!
+DemaConsulting.PdfKit.PdfPage.AddStrikeOutAnnotation(System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfQuadrilateral>! quadPoints, string? contents = null, DemaConsulting.PdfKit.PdfMarkupAnnotationOptions? options = null) -> DemaConsulting.PdfKit.PdfTextMarkupAnnotation!
+DemaConsulting.PdfKit.PdfPage.AddTextAnnotation(DemaConsulting.PdfKit.PdfRectangle rectangle, string? contents = null, DemaConsulting.PdfKit.PdfTextAnnotationOptions? options = null) -> DemaConsulting.PdfKit.PdfTextAnnotation!
+DemaConsulting.PdfKit.PdfPage.AddUnderlineAnnotation(System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfQuadrilateral>! quadPoints, string? contents = null, DemaConsulting.PdfKit.PdfMarkupAnnotationOptions? options = null) -> DemaConsulting.PdfKit.PdfTextMarkupAnnotation!
+DemaConsulting.PdfKit.PdfTextAnnotationOptions
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.Icon.get -> string!
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.Icon.init -> void
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.IsOpen.get -> bool
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.IsOpen.init -> void
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.Markup.get -> DemaConsulting.PdfKit.PdfMarkupAnnotationOptions!
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.Markup.init -> void
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.State.get -> string?
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.State.init -> void
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.StateModel.get -> string?
+DemaConsulting.PdfKit.PdfTextAnnotationOptions.StateModel.init -> void
+static DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.Default.get -> DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions!
+static DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Default.get -> DemaConsulting.PdfKit.PdfMarkupAnnotationOptions!
+static DemaConsulting.PdfKit.PdfTextAnnotationOptions.Default.get -> DemaConsulting.PdfKit.PdfTextAnnotationOptions!
 static DemaConsulting.PdfKit.PdfEmbeddedFileOptions.Default.get -> DemaConsulting.PdfKit.PdfEmbeddedFileOptions!
 static DemaConsulting.PdfKit.PdfFunction.Load(DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.Objects.PdfObject? function) -> DemaConsulting.PdfKit.PdfFunction!
 static DemaConsulting.PdfKit.PdfFunction.LoadAll(DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.Objects.PdfObject? functions) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfFunction!>!

@@ -25,6 +25,7 @@ package PdfKitCore_PdfAnnotation {
                 "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.Appearance.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.Review.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.Added.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationReviewState.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfAppearance.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfAppearanceKind.cs",

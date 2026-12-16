@@ -5,8 +5,8 @@
 # - Define requirements for the PdfPage unit of the Document subsystem: one page with its dictionary, effective
 #   geometry (PdfRectangle), resources, and content streams, the page-space quadrilateral (PdfQuadrilateral), the point
 #   value (PdfPoint), and the
-#   display transformation with its display rectangle (PdfDisplayRectangle), the list of its annotations, and link
-#   annotations to a URI or a page
+#   display transformation with its display rectangle (PdfDisplayRectangle), the list of its annotations, link
+#   annotations to a URI or a page, and review annotations (notes, free text, text markups, replies, review states)
 
 sections:
   - title: PdfKitCore Requirements
@@ -342,6 +342,101 @@ sections:
                   tagged document attach the annotation to the structure of its link text, as for the other links.
                 tests:
                   - PdfPage_AddLinkAnnotation_NamedDestination_WritesGoToActionWithNameString
+
+              - id: PdfKitCore-PdfPage-ReviewNotes
+                title: >-
+                  The PdfPage unit shall add a note (a text annotation) to the page as a new indirect object appended to
+                  /Annots, with the given rectangle and text, the author, subject, creation and modification dates,
+                  unique name, color, opacity, icon name, open state, the page, the print, no-zoom, and no-rotate flags,
+                  and a normal appearance stream that draws the icon, with defaults for what the options leave out (a
+                  creation date of the time of the call, a generated name, a yellow note icon), and return the typed
+                  annotation, so that the typed reader reads back every value that was written.
+                justification: |
+                  Review tools write sticky notes; the dictionary layout, the date format, and the appearance rules are
+                  what every consumer would otherwise have to know.
+                tests:
+                  - PdfPage_AddTextAnnotation_AllOptions_RoundTripsThroughTypedReader
+                  - PdfPage_AddTextAnnotation_Defaults_UseNowGeneratedNameAndYellow
+                  - PdfPage_AddTextAnnotation_Appearance_IsFormWithParseableIcon
+
+              - id: PdfKitCore-PdfPage-ReviewFreeText
+                title: >-
+                  The PdfPage unit shall add a free text annotation with the given rectangle and text, a default
+                  appearance string and justification written from the typed font size, text color, and justification
+                  of the options, a border width, an optional background color, the entries of the other review
+                  annotations, and a normal appearance stream that shows the text in the font of the options, wrapped to
+                  the box and aligned as asked, and return the typed annotation.
+                justification: |
+                  Callers choose a font, a size, and a color, not the syntax of a default appearance string; the
+                  appearance stream is what viewers that do not regenerate it show, so it must exist and hold the text.
+                tests:
+                  - PdfPage_AddFreeTextAnnotation_AllOptions_RoundTripsThroughTypedReader
+                  - PdfPage_AddFreeTextAnnotation_Defaults_WriteGrayAppearanceString
+                  - PdfPage_AddFreeTextAnnotation_Appearance_ShowsWrappedTextInEmbeddedFont
+
+              - id: PdfKitCore-PdfPage-ReviewTextMarkup
+                title: >-
+                  The PdfPage unit shall add highlight, underline, strikeout, and squiggly underline annotations over
+                  given quadrilaterals, with the quadrilaterals written as /QuadPoints in the order viewers use, their
+                  bounds as the rectangle, a color that defaults by kind, and a normal appearance stream (a filled
+                  Multiply blend with the opacity for a highlight, and stroked lines or a zigzag along the
+                  quadrilaterals for the others), appended to /Annots after the annotations the page has, and return
+                  the typed annotation.
+                justification: |
+                  Text markup is the most common review annotation; the marked text and the areas must read back, and a
+                  highlight must not hide the text it marks.
+                tests:
+                  - PdfPage_AddTextMarkupAnnotation_EachKind_RoundTripsQuadPointsAndAppearance
+                  - PdfPage_AddHighlightAnnotation_Appearance_UsesMultiplyBlendAndOpacity
+                  - PdfPage_AddTextAnnotation_ExistingAnnots_AppendsInOrder
+
+              - id: PdfKitCore-PdfPage-ReviewReplies
+                title: >-
+                  The PdfPage unit shall write a reply or a grouped annotation (/IRT and /RT) to an annotation of the
+                  page that is an indirect object, a popup with a back link to its annotation at the default or the
+                  given place, and a review-state change (a hidden note with /State and /StateModel that replies to the
+                  annotation), so that the readers report the annotation replied to, the reply type, the popup, the
+                  replies, and the latest review state, and refuse before adding anything an annotation to reply to that
+                  is not on the page, a group without a target, and a state that is not a state of its model or has no
+                  target.
+                justification: |
+                  Review threads and decisions are how reviewers work; the typed readers resolve them, so the writers
+                  must produce what they resolve and refuse what would dangle.
+                tests:
+                  - PdfPage_AddTextAnnotation_Reply_RoundTripsInReplyToAndReplyType
+                  - PdfPage_AddTextAnnotation_InvalidReplyTarget_Throws
+                  - PdfPage_AddTextAnnotation_StateReplies_RoundTripThroughGetReviewState
+                  - PdfPage_AddTextAnnotation_InvalidState_Throws
+                  - PdfPage_AddTextAnnotation_Popup_RoundTripsParentLink
+
+              - id: PdfKitCore-PdfPage-ReviewConformance
+                title: >-
+                  The PdfPage unit shall write review annotations that a tagged PDF/UA document can attach to its
+                  structure (the returned annotation with its text as the description) and that a PDF/A document accepts
+                  (the print flag and an appearance stream, with an embedded font for free text), and write them to a
+                  document that was opened, in an incremental update that keeps the original bytes, so that the PDF/UA
+                  checker and the PDF/A checker report nothing for such a document and still report an annotation that
+                  was not attached or has no description.
+                justification: |
+                  Review annotations are added to compliance documents; the builders must not make a conforming document
+                  non-conforming, and must not hide the requirements the caller has to meet.
+                tests:
+                  - PdfPage_AddAnnotation_TaggedDocument_PassesPdfUaChecker
+                  - PdfPage_AddAnnotation_UntaggedAnnotation_IsReportedByPdfUaChecker
+                  - PdfPage_AddAnnotation_PdfADocument_PassesPdfAChecker
+                  - PdfPage_AddTextAnnotation_IncrementalSave_AppendsRevisionWithAnnotations
+
+              - id: PdfKitCore-PdfPage-ReviewArguments
+                title: >-
+                  The PdfPage unit shall refuse a null or empty list of quadrilaterals, a null text for free text, a
+                  rectangle or bounds without an area, and values of the options that are out of range (an opacity
+                  outside 0 to 1, an undefined reply type or justification, a font size that is not above zero, a
+                  negative border width, and a null markup, font, or icon), without adding anything.
+                justification: |
+                  Invalid input must fail where it is given, not as an unreadable annotation.
+                tests:
+                  - PdfPage_AddAnnotation_InvalidArguments_Throw
+
               - id: PdfKitCore-PdfPage-Label
                 title: >-
                   The PdfPage unit shall give the label of the page as a viewer shows it, looked up in the document's

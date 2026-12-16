@@ -61,10 +61,14 @@ are:
   and the cancellation scenario uses a token that is cancelled before the call, so neither depends on timing; the
   deterministic cancellation of a run in progress is verified by the unit and subsystem tests.
 - **Metadata and annotations**: XMP metadata in a hand-written cross-reference stream file and set on built documents
-  (saved in full and incrementally), and annotations and links added as low-level objects (PdfKit writes no
-  annotations) to built documents with text, saved, and reopened; expected values are the entries written, the page
-  indexes of the targets, and display rectangles compared with the extracted letters. The tests reside in
-  `PdfKitCoreTests.Annotations.cs`.
+  (saved in full and incrementally), and annotations and links added as low-level objects (the writer of review
+  annotations has its own scenario below) to built documents with text, saved, and reopened; expected values are the
+  entries written, the page indexes of the targets, and display rectangles compared with the extracted letters. The
+  tests reside in `PdfKitCoreTests.Annotations.cs`.
+- **Review annotations**: a tagged, PDF/UA-identified one-page document with a paragraph in an embedded font, to which a
+  note with a popup, a reply, free text, and the four text markups are added through the public page methods, saved,
+  and reopened; expected values are the entries written, the word the markups mark (taken from the saved text), and the
+  empty report of the PDF/UA checker. The test resides in `PdfKitCoreTests.ReviewAnnotations.cs`.
 - **Optional content, clips, and hidden content**: hand-written one-page files from the `OptionalContentTestFile` helper
   (written in PDF syntax by the independent `PdfTestFileBuilder`, so each entry is visible in the test), opened with
   `PdfDocument`: a layered file with three layers and two configurations, a page with layers, forms, and images, a page
@@ -1123,6 +1127,17 @@ to the name `chapter-1` (tagged with its annotation reference), a chapter page w
 the chapter page at (72, 760), and an outline item that names it. Saves, reopens, and asserts that the link's
 destination has the name, page index 1, and the position (72, 760), that the outline item leads to page 1, that the link
 annotation maps back to its link element, and that the PDF/UA checker reports nothing.
+
+### Review Annotations: Tagged Review Thread Reads Back and Passes the PDF/UA Checker
+
+**Test**: `PdfKitCore_ReviewAnnotations_TaggedReviewThread_ReadBackAndPassPdfUaChecker`
+
+Creates a tagged, PDF/UA-identified page with the paragraph "Reviewed text" in an embedded font, takes the letters of
+the first word from a saved copy, and adds a `Comment` note with a popup, a reply to it, a centered free text annotation
+in the embedded font, and a highlight, underline, strikeout, and squiggly underline over the word, each by a named
+author with a fixed creation date and each attached to an `Annot` structure element. Saves and reopens, and asserts the
+note's text, author, icon, and date, its popup, its one reply, the free text's author and justification, the four markup
+subtypes in order, that each markup marks the text "Reviewed", and that the PDF/UA checker reports nothing.
 
 ### Page Labels Writing: Front Matter, Body, and Appendix Read Back and Replaced Incrementally
 

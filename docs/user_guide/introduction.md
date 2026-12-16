@@ -74,6 +74,7 @@ This user guide covers:
   devices of the application's own
 - Reading the logical structure and reading order of tagged documents
 - Writing tagged documents: the structure tree, tagged content, artifacts, links, and the PDF/UA helpers
+- Adding review annotations: notes, free text, and text markups with replies, review states, and popups
 - Analyzing the layout of pages: words, lines, blocks, columns, figures, headers and footers, and reading order
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Signing documents, adding timestamps, and verifying signatures with the signing library
@@ -2687,8 +2688,9 @@ skipped, and `ReadAnnotations()` returns each skipped entry as a `PdfIssue` of k
 key `annotationIndex`, and, when the entry is a dictionary with a `/Subtype` name, that name without the slash in the
 context key `annotationSubtype` (so that a skipped comment can be told from a skipped link):
 `var (annotations, issues) = page.ReadAnnotations();`. `GetAnnotations()` returns the annotations
-alone. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
-create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
+alone. The annotations are a snapshot: read them again after changing the page's `/Annots`. To create review
+annotations, see *Adding Review Annotations*; links are added with `AddLinkAnnotation` (see *Named Destinations and
+Links to Them*), and any other annotation as an object added to the page's `/Annots` array (see *Editing Objects*).
 
 ### Review Comments and Their State
 
@@ -2774,6 +2776,135 @@ new PdfContentInterpreter(extractor).RunForm(appearance.Stream, document, appear
 A bounding box or rectangle without area, a missing or invalid `/BBox`, and values that overflow make the appearance
 unusable (`null` with a `problem`), never a division by zero. The `NoRotate` and `NoZoom` flags describe how a viewer
 anchors an annotation and are not applied.
+
+## Adding Review Annotations
+
+A page adds the annotations of a review: sticky notes, free text, and the four text markups (highlight, underline,
+strike-out, and squiggly underline). Each `Add...Annotation` method writes the annotation dictionary, its appearance
+stream (so that every viewer shows it, and PDF/A is satisfied), the print flag, the creation and modification dates, a
+unique name, and the page, and returns the same typed object that `GetAnnotations` reads back, so that nothing needs
+the dictionary layout, `/QuadPoints`, or `/Popup` wiring. What the methods do not take as parameters goes in an options
+record, `PdfTextAnnotationOptions`, `PdfFreeTextAnnotationOptions`, or, for the markups,
+`PdfMarkupAnnotationOptions`, whose `Markup` property holds the entries every markup annotation has:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("draft.pdf");
+var page = document.Pages[0];
+
+// A comment, and the author's answer to it, as a thread
+var comment = page.AddTextAnnotation(
+    new PdfRectangle(72, 700, 92, 720),
+    "Please use the term \"shall\".",
+    new PdfTextAnnotationOptions { Markup = new PdfMarkupAnnotationOptions { Author = "Reviewer A", IncludePopup = true } });
+var answer = page.AddTextAnnotation(
+    new PdfRectangle(72, 700, 92, 720),
+    "Done.",
+    new PdfTextAnnotationOptions { Markup = new PdfMarkupAnnotationOptions { Author = "Author", InReplyTo = comment } });
+
+// The decision about the comment: a hidden reply with a review state
+page.AddTextAnnotation(
+    comment.Rectangle,
+    null,
+    new PdfTextAnnotationOptions { State = "Accepted", Markup = new PdfMarkupAnnotationOptions { Author = "Lead", InReplyTo = comment } });
+
+document.Save("reviewed.pdf");
+```
+
+After the page is read again, `comment.GetReviewState()` is `Accepted` by `Lead`, and `comment.Replies` lists the answer
+and the state change (see *Review Comments and Their State*); the returned object is a snapshot, so the replies and
+states added later are not in it. `Add...Annotation` returns the annotation to pass as `InReplyTo`; an annotation read
+from the same page, with `GetAnnotations`, works as well, but one that has no object of its own (written directly in
+`/Annots`), or of another page, is refused with an `ArgumentException`. `ReplyType = PdfAnnotationReplyType.Group`
+groups the annotation with the one it refers to, instead of replying to it.
+
+The options give `Author`, `Subject`, `CreationDate` (the time of the call by default), `ModificationDate`, `Name` (a
+generated unique name by default), `Color`, and `Opacity`. The icon of a note is `Icon` (`Note`, the default, and every
+name other than `Comment` draw a page with a folded corner; `Comment` draws a speech bubble), and `IsOpen` says whether
+a viewer shows it open. `IncludePopup` adds a popup window at the default place (right of the annotation), or at the
+`PopupRectangle` you give, linked both ways to the annotation. The states of a review (`State`) are `None`,
+`Accepted`, `Rejected`, `Cancelled`, and `Completed` of the `Review` model (the default) and `Marked` and `Unmarked` of
+the `Marked` model (which `StateModel` can name); a state needs the annotation it refers to, and is refused when it does
+not belong to its model. A state change is hidden, as it is not a note that is drawn, and PDF/A forbids hidden
+annotations: a PDF/A document does not record states.
+
+Free text takes its font, size, and color as typed values, never as a default appearance string; PdfKit writes the
+string (`/F1 12 Tf 0 g`) and the appearance stream, which draws the background (the `Markup.Color`, none by default),
+the border (`BorderWidth`, 1 by default, 0 for none), and the text wrapped to the width of the box at spaces and line
+feeds, aligned by `Justification`, and clipped to the box:
+
+```csharp
+var font = PdfEmbeddedFont.Load("fonts/OpenSans-Regular.ttf");
+var remark = page.AddFreeTextAnnotation(
+    PdfRectangle.FromSize(72, 560, 220, 60),
+    "Moved to chapter 4.\nSee the new table.",
+    new PdfFreeTextAnnotationOptions
+    {
+        Font = font,
+        FontSize = 10,
+        TextColor = PdfColor.FromRgb(0.7, 0, 0),
+        Justification = PdfTextJustification.Center,
+        Markup = new PdfMarkupAnnotationOptions { Author = "Reviewer A", Color = PdfColor.FromGray(0.95) },
+    });
+```
+
+The default font is Helvetica. A document that must conform to PDF/A or PDF/UA needs an embedded font (the standards
+require every font program to be embedded), and the standard fonts are reported by `PdfAChecker` as not embedded. The
+wrapping is simple: no hyphenation, no shaping, and no rich text.
+
+The text markups take the quadrilaterals of the marked text, one for each line or run, such as the `Quad` of the
+extracted letters, and mark the text they cover when they are read back with `GetMarkedText`:
+
+```csharp
+var text = PdfTextExtractor.Extract(page);
+var firstWord = text.Letters.Take("Reviewed".Length).Select(letter => letter.Quad).ToList();
+
+var highlight = page.AddHighlightAnnotation(firstWord, "Check this word", new PdfMarkupAnnotationOptions { Author = "Reviewer A" });
+page.AddStrikeOutAnnotation(firstWord, "Delete");
+
+Console.WriteLine(highlight.GetMarkedText(text)); // Reviewed
+```
+
+The quadrilaterals are written in the order viewers use (`/QuadPoints`: top left, top right, bottom left, bottom right),
+and their bounds are the rectangle of the annotation, so they must cover an area. The default colors are yellow for a
+highlight, green for an underline, and red for a strike-out and a squiggly underline. A highlight is drawn with the
+Multiply blend mode, so that the text below stays readable; it needs transparency, which PDF/A-1 does not have. The
+lines of the other markups follow the quadrilaterals, so rotated text is marked correctly.
+
+### Tagged and Archival Documents
+
+For PDF/UA, every annotation but a popup must be part of the structure and have a description. Give the annotation a
+`contents` text and add the returned annotation to an `Annot` structure element with
+`AddAnnotation(page, annotation)`; the builder accepts the typed annotation as well as a reference:
+
+```csharp
+var note = page.AddTextAnnotation(new PdfRectangle(72, 650, 92, 670), "Please clarify");
+using var holder = document.StructureBuilder.BeginElement(PdfStandardStructureType.Annot);
+holder.AddAnnotation(page, note);
+```
+
+`PdfUaChecker` still reports an annotation that is not in the structure and a note without text, as it does for a link;
+the builders write what the checker needs (the print flag, the appearance stream, and `/Contents`), not what only the
+structure can say. PDF/A requires the print flag and an appearance stream for every annotation, which every method
+writes, an embedded font for free text, and no hidden annotation.
+
+### Saving the Annotations of an Opened Document
+
+The annotations are new objects of the document, so they are written by both kinds of save. With
+`PdfSaveMode.Incremental`, the original bytes stay unchanged and the annotations are added as a new revision, which is
+how a review is appended to a document that was signed or distributed:
+
+```csharp
+using var document = PdfDocument.Open("distributed.pdf");
+document.Pages[0].AddTextAnnotation(new PdfRectangle(72, 700, 92, 720), "A late remark");
+document.Save("distributed-reviewed.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
+The methods throw `ArgumentNullException` and `ArgumentException` before anything is added for a null text or list, no
+quadrilaterals, an area that has no width or height, and an annotation to reply to that is not on the page, and
+`InvalidOperationException` for a page that does not belong to a document; the values of an options record (an opacity
+outside 0 to 1, a font size that is not above zero, an undefined `ReplyType`) are refused when the record is created.
 
 ## Reading Forms
 
@@ -6897,6 +7028,10 @@ new.
   PdfDestinationTarget destination, string? contents = null, IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: add a
   link annotation that opens a URI or goes to a destination (a page with a view, or a named destination, see *Named
   Destinations and Links to Them*), and return its reference (see *Writing Tagged PDF*).
+- `PdfTextAnnotation AddTextAnnotation(...)`, `PdfFreeTextAnnotation AddFreeTextAnnotation(...)`, and
+  `PdfTextMarkupAnnotation AddHighlightAnnotation(...)`, `AddUnderlineAnnotation(...)`, `AddStrikeOutAnnotation(...)`,
+  and `AddSquigglyAnnotation(...)`: add notes, free text, and text markups with replies, review states, and popups,
+  and return them as typed annotations (see *Adding Review Annotations*).
 
 `public enum PdfContentPlacement`: `Append` or `Replace`.
 
@@ -7464,6 +7599,21 @@ with the identity matrix).
   `Author`, `ChangeTime`, and `HasState`).
 
 A skipped `/Annots` entry is a `PdfIssue` of kind `AnnotationDefect` (see *The Issue Model*).
+
+`PdfPage` adds review annotations and returns them as these classes (see *Adding Review Annotations*):
+
+- `PdfTextAnnotation AddTextAnnotation(PdfRectangle rectangle, string? contents = null, PdfTextAnnotationOptions?
+  options = null)`, `PdfFreeTextAnnotation AddFreeTextAnnotation(PdfRectangle rectangle, string contents,
+  PdfFreeTextAnnotationOptions? options = null)`, and `PdfTextMarkupAnnotation AddHighlightAnnotation`,
+  `AddUnderlineAnnotation`, `AddStrikeOutAnnotation`, and `AddSquigglyAnnotation(IEnumerable<PdfQuadrilateral>
+  quadPoints, string? contents = null, PdfMarkupAnnotationOptions? options = null)`.
+- `public sealed record PdfMarkupAnnotationOptions`: `static Default`, `Author`, `Subject`, `CreationDate`,
+  `ModificationDate`, `Name`, `Color` (`PdfColor?`), `Opacity` (0 to 1), `InReplyTo` (a `PdfAnnotation` of the page),
+  `ReplyType` (`PdfAnnotationReplyType`: `Reply` or `Group`), `IncludePopup`, and `PopupRectangle`.
+- `public sealed record PdfTextAnnotationOptions`: `static Default`, `Markup` (the options above), `Icon` (`Note` by
+  default), `IsOpen`, `State`, and `StateModel`.
+- `public sealed record PdfFreeTextAnnotationOptions`: `static Default`, `Markup`, `Font` (`PdfFont`, Helvetica by
+  default), `FontSize` (12), `TextColor` (black), `Justification`, and `BorderWidth` (1).
 
 ### PdfForm, PdfFormField, and PdfFormWidget
 

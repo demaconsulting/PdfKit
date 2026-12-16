@@ -52,6 +52,9 @@ The diagram below shows how an application calls the libraries and how a user or
 - 📝 **Forms and Annotation Appearances**: Read form fields, values, and widgets; select annotation appearances; and
   extract the text of filled forms, free text, and stamps on request, labeled by field, in Core, Layout, and the
   `pdfkit info` and `pdfkit text --annotations` commands
+- 💬 **Review Annotations**: Add sticky notes, free text, highlights, underlines, strike-outs, and squiggly underlines
+  with authors, dates, replies, review states, popups, and generated appearance streams, as typed objects that the
+  readers read back, in tagged and PDF/A documents and in incremental updates
 - 📎 **Embedded Files**: List the attachments, file attachment annotations, and associated files of a document, with
   names, media types, dates, relationships, and portfolio descriptions, and extract their data safely within size
   limits
