@@ -302,6 +302,7 @@ reviews:
       - "docs/design/pdfkit-core/filters/flate-filter.md"                   # unit design
       - "docs/verification/pdfkit-core/filters/flate-filter.md"             # unit verification
       - "src/DemaConsulting.PdfKit.Core/Filters/FlateFilter.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Filters/FlateInspection.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Filters/FlateFilterTests.cs"  # unit tests
 
   # PdfKitCore-Filters-Predictor Review (one per unit)
@@ -392,6 +393,7 @@ reviews:
       - "docs/design/pdfkit-core/filters/decode-output.md"                  # unit design
       - "docs/verification/pdfkit-core/filters/decode-output.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Core/Filters/DecodeOutput.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Filters/IDecodeSink.cs"             # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Filters/DecodeOutputTests.cs"  # unit tests
 
   # PdfKitCore-Parsing Review (one per subsystem)
@@ -1988,6 +1990,8 @@ reviews:
       - "docs/design/pdfkit-core/extraction/image-file-exporter.md"         # unit design
       - "docs/verification/pdfkit-core/extraction/image-file-exporter.md"   # unit verification
       - "src/DemaConsulting.PdfKit.Core/Extraction/ImageFileExporter.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PngDataValidator.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PngDataVerdict.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExportedImage.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.Export.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/ImageFileExporterTests.cs"  # unit tests

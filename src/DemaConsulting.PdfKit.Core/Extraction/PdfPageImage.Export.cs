@@ -84,8 +84,17 @@ public sealed partial class PdfPageImage
     ///         predictor, LZW, run length, and JBIG2 (<see cref="PdfErrorCodes.ExportNeedsDecode"/>), other color
     ///         spaces such as CMYK, Lab, Separation, and DeviceN (<see cref="PdfErrorCodes.ExportUnsupportedColorSpace"/>),
     ///         unsupported bit depths (<see cref="PdfErrorCodes.ExportUnsupportedBitDepth"/>), and malformed data
-    ///         (<see cref="PdfErrorCodes.ExportInvalidData"/>). The compressed data is not inflated, so damage inside it
-    ///         is not detected; viewers show such an image damaged.
+    ///         (<see cref="PdfErrorCodes.ExportInvalidData"/>).
+    ///     </para>
+    ///     <para>
+    ///         The data of a JPEG, JPEG 2000, or CCITT image is not inflated or decoded, so damage inside it is not
+    ///         detected; viewers show such an image damaged. The Flate data of a PNG export is validated: it is
+    ///         inflated once, without keeping the output and within the decoded-size limit, and the export is refused
+    ///         with <see cref="PdfErrorCodes.ExportCorruptData"/> when the zlib stream is truncated, invalid, or fails
+    ///         its Adler-32 checksum, has bytes after its end, or has a row whose filter-type byte is above 4, and with
+    ///         <see cref="PdfErrorCodes.ExportLengthMismatch"/> when it inflates cleanly to a size other than
+    ///         <c>Height × (1 + ceil(Width × Colors × BitsPerComponent / 8))</c>. A file that is made therefore holds
+    ///         a PNG data stream a decoder can read to the end.
     ///     </para>
     /// </remarks>
     /// <param name="file">The file; null when the method returns <see langword="false"/>.</param>

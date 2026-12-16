@@ -109,6 +109,90 @@ public class DecodeOutputTests
     }
 
     /// <summary>
+    ///     Proves that an output with a sink hands every byte to the sink in order, past several chunk boundaries and
+    ///     with back-references that reach across them, without keeping the output, and refuses <c>ToArray</c>.
+    /// </summary>
+    [Fact]
+    public void DecodeOutput_Flush_WithSink_DeliversAllBytesInOrderWithoutRetention()
+    {
+        // Arrange: the same mixture of blocks and farthest copies as the reference test, mirrored in a plain list
+        var reference = new List<byte>();
+        var sink = new CollectingSink();
+        using var output = new DecodeOutput("TestDecode", int.MaxValue, 0, sink);
+        var block = new byte[60_000];
+
+        // Act
+        for (var round = 0; round < 45; round++)
+        {
+            for (var i = 0; i < block.Length; i++)
+            {
+                block[i] = (byte)(i + round);
+            }
+
+            output.Write(block);
+            reference.AddRange(block);
+            for (var copy = 0; copy < 20; copy++)
+            {
+                output.Copy(32768, 258);
+                for (var i = 0; i < 258; i++)
+                {
+                    reference.Add(reference[^32768]);
+                }
+            }
+        }
+
+        var deliveredBeforeFlush = sink.Bytes.Count;
+        output.Flush();
+
+        // Assert: complete and in order, delivered in pieces of at most one chunk before the last flush
+        Assert.True(reference.Count > 2 * DecodeOutput.ChunkBytes);
+        Assert.True(deliveredBeforeFlush >= DecodeOutput.ChunkBytes);
+        Assert.True(sink.MaxPiece <= DecodeOutput.ChunkBytes);
+        Assert.True(reference.ToArray().AsSpan().SequenceEqual(sink.Bytes.ToArray()));
+        Assert.Throws<InvalidOperationException>(output.ToArray);
+    }
+
+    /// <summary>
+    ///     Proves that flushing an output without a sink does nothing.
+    /// </summary>
+    [Fact]
+    public void DecodeOutput_Flush_WithoutSink_KeepsOutput()
+    {
+        // Arrange
+        using var output = new DecodeOutput("TestDecode", 100, 0);
+        output.Write("abc"u8);
+
+        // Act
+        output.Flush();
+
+        // Assert
+        Assert.Equal("abc", System.Text.Encoding.ASCII.GetString(output.ToArray()));
+    }
+
+    /// <summary>
+    ///     A sink that collects what it is given and the size of the largest piece.
+    /// </summary>
+    private sealed class CollectingSink : IDecodeSink
+    {
+        /// <summary>
+        ///     Gets the bytes received so far.
+        /// </summary>
+        public List<byte> Bytes { get; } = [];
+
+        /// <summary>
+        ///     Gets the length of the largest piece received.
+        /// </summary>
+        public int MaxPiece { get; private set; }
+
+        /// <inheritdoc />
+        public void Consume(ReadOnlySpan<byte> bytes)
+        {
+            Bytes.AddRange(bytes.ToArray());
+            MaxPiece = Math.Max(MaxPiece, bytes.Length);
+        }
+    }
+
+    /// <summary>
     ///     Proves that disposing returns the buffers and may be repeated.
     /// </summary>
     [Fact]

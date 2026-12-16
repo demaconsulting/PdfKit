@@ -388,4 +388,48 @@ public class FiltersSubsystemTests
         Assert.True(result.IsComplete);
         Assert.Equal(Content, result.Data.ToArray());
     }
+
+    /// <summary>
+    ///     Proves that a zlib stream larger than one decode chunk is inspected without keeping its output: the sink
+    ///     receives every byte in order, the framing is reported, and the stored checksum is the Adler-32 of the data.
+    /// </summary>
+    [Fact]
+    public void FiltersSubsystem_InspectFlate_MultiChunkStream_FeedsSinkAndReportsFraming()
+    {
+        // Arrange: 2.5 MiB of repeating sample data, compressed by the platform
+        var original = new byte[(5 * (1 << 20)) / 2];
+        var sample = TestEncoders.CreateSampleData(40_000);
+        for (var offset = 0; offset < original.Length; offset += sample.Length)
+        {
+            sample.AsSpan(0, Math.Min(sample.Length, original.Length - offset)).CopyTo(original.AsSpan(offset));
+        }
+
+        var compressed = TestEncoders.ZlibCompress(original);
+        var sink = new CollectingSink();
+
+        // Act
+        var result = FlateFilter.Inspect(compressed, original.Length, sink);
+
+        // Assert: complete, the length and checksum of the original, and every byte delivered in order
+        Assert.True(result.IsComplete);
+        Assert.True(result.HasChecksum);
+        Assert.Equal(original.LongLength, result.Length);
+        Assert.Equal(0, result.TrailingBytes);
+        Assert.True(original.AsSpan().SequenceEqual(sink.Bytes.ToArray()));
+        Assert.Throws<PdfFormatException>(() => FlateFilter.Inspect(compressed, original.Length - 1, new CollectingSink()));
+    }
+
+    /// <summary>
+    ///     A sink that collects what it is given.
+    /// </summary>
+    private sealed class CollectingSink : IDecodeSink
+    {
+        /// <summary>
+        ///     Gets the bytes received so far.
+        /// </summary>
+        public List<byte> Bytes { get; } = [];
+
+        /// <inheritdoc />
+        public void Consume(ReadOnlySpan<byte> bytes) => Bytes.AddRange(bytes.ToArray());
+    }
 }

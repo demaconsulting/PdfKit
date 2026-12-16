@@ -75,3 +75,17 @@ sections:
                 tests:
                   - FlateFilter_Encode_VariousData_RoundTripsThroughDecode
                   - FlateFilter_Encode_CompressibleData_WritesSmallerZlibStream
+
+              - id: PdfKitCore-FlateFilter-Inspect
+                title: >-
+                  The FlateFilter unit shall inflate a zlib stream into a sink without keeping the output, and report
+                  whether it has a valid header without a preset dictionary, ends with its final block, carries a
+                  checksum, has bytes after the checksum, and how many bytes it inflated to, within the output limit.
+                justification: |
+                  Data that is exported unchanged (a PNG made from predicted Flate data) must be proved readable
+                  without decoding pixels: this needs the strict reading of the stream that the tolerant decoder
+                  hides, and no allocation that grows with the output.
+                tests:
+                  - FlateFilter_Inspect_CompleteStream_ReportsChecksumAndLength
+                  - FlateFilter_Inspect_DamagedStreams_ReportEachFraming
+                  - FlateFilter_Inspect_OutputBeyondLimit_ThrowsPdfFormatException

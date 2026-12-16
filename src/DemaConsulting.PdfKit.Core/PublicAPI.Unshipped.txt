@@ -401,10 +401,12 @@
 *REMOVED*virtual DemaConsulting.PdfKit.PdfContentDevice.Operation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
 *REMOVED*virtual DemaConsulting.PdfKit.PdfContentDevice.OperationExecuted(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
 const DemaConsulting.PdfKit.PdfErrorCodes.AnnotationDefect = "annotation.defect" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportCorruptData = "export.corrupt-data" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportDecodeArray = "export.decode-array" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportFilterChain = "export.filter-chain" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportImageMask = "export.image-mask" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportInvalidData = "export.invalid-data" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportLengthMismatch = "export.length-mismatch" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportMask = "export.mask" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportNeedsDecode = "export.needs-decode" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportParameterMismatch = "export.parameter-mismatch" -> string!

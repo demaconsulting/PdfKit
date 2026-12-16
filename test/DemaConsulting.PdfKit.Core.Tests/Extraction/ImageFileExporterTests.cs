@@ -18,9 +18,9 @@ namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 public class ImageFileExporterTests
 {
     /// <summary>
-    ///     The stream data of the Flate images: a valid zlib stream; nothing inflates it.
+    ///     The stream data of the 4 × 3 gray 8-bit images: a valid zlib stream of three rows with their filter types.
     /// </summary>
-    private static readonly byte[] FlateData = TestEncoders.ZlibCompress(TestEncoders.CreateSampleData(200));
+    private static readonly byte[] FlateData = Rows(1, 8);
 
     /// <summary>
     ///     A palette of four RGB entries: black, red, green, and blue.
@@ -55,7 +55,8 @@ public class ImageFileExporterTests
         int colorType)
     {
         // Arrange and act: export a 4 × 3 image
-        var (file, reason) = Export(Png(colorSpace, bitsPerComponent, colors), FlateData);
+        var data = Rows(colors, bitsPerComponent);
+        var (file, reason) = Export(Png(colorSpace, bitsPerComponent, colors), data);
 
         // Assert: a PNG with the header values and the stream as IDAT data
         Assert.Null(reason);
@@ -63,34 +64,39 @@ public class ImageFileExporterTests
         Assert.Equal(("image/png", ".png"), (file.MediaType, file.Extension));
         var chunks = ReadChunks(file.Data.ToArray());
         Assert.Equal((4, 3, bitsPerComponent, colorType), ReadHeader(chunks));
-        Assert.Equal(FlateData, TestPngWriter.ReadImageData(file.Data.ToArray()));
+        Assert.Equal(data, TestPngWriter.ReadImageData(file.Data.ToArray()));
         Assert.Equal("IEND", chunks[^1].Type);
 
         // Assert: PdfKit's reader, which checks every CRC and the chunk order, accepts it and returns the same data
         var info = PngReader.Read(file.Data.Span);
         Assert.Equal((4, 3, colorType, bitsPerComponent, colors), (info.Width, info.Height, info.ColorType, info.BitDepth, info.Colors));
-        Assert.Equal(FlateData, info.ImageData);
+        Assert.Equal(data, info.ImageData);
     }
 
     /// <summary>
-    ///     Proves that a Flate stream is split into chunks of at most 64 KiB whose data joins to the stream.
+    ///     Proves that a Flate stream is split into chunks of at most 64 KiB whose data joins to the stream, and that a
+    ///     stream larger than one decode chunk is validated without being held in memory.
     /// </summary>
     [Fact]
     public void ImageFileExporter_TryExportFile_LargeStream_SplitIntoImageDataChunks()
     {
-        // Arrange: an incompressible 200 000-byte payload behind a zlib header
-        var data = new byte[200_000];
-        new Random(7).NextBytes(data);
-        data[0] = 0x78;
-        data[1] = 0x9C;
+        // Arrange: 40 000 rows of a 4-pixel gray image, 200 000 bytes of incompressible samples in stored blocks
+        var raw = new byte[200_000];
+        new Random(7).NextBytes(raw);
+        for (var row = 0; row < 40_000; row++)
+        {
+            raw[row * 5] = (byte)(row % 5);
+        }
+
+        var data = TestEncoders.ZlibCompress(raw, CompressionLevel.NoCompression);
 
         // Act
-        var (file, reason) = Export(Png("/DeviceGray", 8, 1), data);
+        var (file, reason) = Export("/Width 4 /Height 40000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Columns 4 >>", data);
 
-        // Assert: four IDAT chunks (3 × 65 536 + 3 392) that join to the stream
+        // Assert: four IDAT chunks (3 × 65 536 + the rest) that join to the stream
         Assert.Null(reason);
         var sizes = ReadChunks(file!.Data.ToArray()).Where(chunk => chunk.Type == "IDAT").Select(chunk => chunk.Data.Length).ToArray();
-        Assert.Equal([65536, 65536, 65536, 3392], sizes);
+        Assert.Equal([65536, 65536, 65536, data.Length - (3 * 65536)], sizes);
         Assert.Equal(data, TestPngWriter.ReadImageData(file.Data.ToArray()));
     }
 
@@ -102,8 +108,8 @@ public class ImageFileExporterTests
     public void ImageFileExporter_TryExportFile_IndexedPalette_PlteExtendedAndGrayBasePadded()
     {
         // Act: an RGB palette of three entries at 2 bits, and a gray palette of three entries at 2 bits
-        var (rgb, _) = Export(Png("[/Indexed /DeviceRGB 2 <010203 040506 070809>]", 2, 1), FlateData);
-        var (gray, _) = Export(Png("[/Indexed /DeviceGray 2 <10 80 FF>]", 2, 1), FlateData);
+        var (rgb, _) = Export(Png("[/Indexed /DeviceRGB 2 <010203 040506 070809>]", 2, 1), Rows(1, 2));
+        var (gray, _) = Export(Png("[/Indexed /DeviceGray 2 <10 80 FF>]", 2, 1), Rows(1, 2));
 
         // Assert: four entries each; the fourth is black
         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0], ReadChunks(rgb!.Data.ToArray()).Single(chunk => chunk.Type == "PLTE").Data);
@@ -136,13 +142,14 @@ public class ImageFileExporterTests
         byte[]? expected)
     {
         // Act
-        var (file, reason) = Export(Png(colorSpace, bitsPerComponent, colors, $"/Mask {mask}"), FlateData);
+        var data = Rows(colors, bitsPerComponent);
+        var (file, reason) = Export(Png(colorSpace, bitsPerComponent, colors, $"/Mask {mask}"), data);
 
         // Assert
         Assert.Null(reason);
         var transparency = ReadChunks(file!.Data.ToArray()).Where(chunk => chunk.Type == "tRNS").Select(chunk => chunk.Data).SingleOrDefault();
         Assert.Equal(expected, transparency);
-        Assert.Equal(FlateData, PngReader.Read(file.Data.Span).ImageData);
+        Assert.Equal(data, PngReader.Read(file.Data.Span).ImageData);
     }
 
     /// <summary>
@@ -163,7 +170,7 @@ public class ImageFileExporterTests
         // Act
         var (file, reason) = Export(
             Png("[/ICCBased 6 0 R]", 8, components),
-            FlateData,
+            Rows(components, 8),
             builder => builder.Stream(6, $"/N {components} /Filter /FlateDecode", TestEncoders.ZlibCompress(profile)));
 
         // Assert: PNG color type, and an iCCP chunk named ICC with compression method 0 whose data inflates to the profile
@@ -540,6 +547,171 @@ public class ImageFileExporterTests
         Assert.True(ok);
         Assert.Null(reason);
         Assert.Equal(FlateData, TestPngWriter.ReadImageData(file!.Data.ToArray()));
+    }
+
+    /// <summary>
+    ///     Proves that a Flate stream that is a complete zlib stream of exactly the rows of the image, with valid
+    ///     filter types, is exported, and that damage in the compressed data is refused with <c>export.corrupt-data</c>
+    ///     or <c>export.length-mismatch</c> rather than written into a PNG that no decoder can read.
+    /// </summary>
+    /// <param name="damage">The damage to the 8 × 8 RGB image data.</param>
+    /// <param name="expected">The expected reason, or null when the image is exported.</param>
+    [Theory]
+    [InlineData("none", null)]
+    [InlineData("truncated", PdfErrorCodes.ExportCorruptData)]
+    [InlineData("header-only", PdfErrorCodes.ExportCorruptData)]
+    [InlineData("checksum", PdfErrorCodes.ExportCorruptData)]
+    [InlineData("missing-checksum", PdfErrorCodes.ExportCorruptData)]
+    [InlineData("trailing", PdfErrorCodes.ExportCorruptData)]
+    [InlineData("filter-type", PdfErrorCodes.ExportCorruptData)]
+    [InlineData("deflate-data", PdfErrorCodes.ExportCorruptData)]
+    [InlineData("short", PdfErrorCodes.ExportLengthMismatch)]
+    [InlineData("long", PdfErrorCodes.ExportLengthMismatch)]
+    [InlineData("partial-row", PdfErrorCodes.ExportLengthMismatch)]
+    public void ImageFileExporter_TryExportFile_DamagedFlateData_CorruptOrLengthMismatch(string damage, string? expected)
+    {
+        // Arrange: the repro of the issue, an 8 × 8 DeviceRGB image with predictor 15 (25 bytes per row)
+        var rows = CreateRows(8, 8, 3, 8);
+        var data = damage switch
+        {
+            "none" => TestEncoders.ZlibCompress(rows),
+            "truncated" => TestEncoders.ZlibCompress(rows)[..(TestEncoders.ZlibCompress(rows).Length / 2)],
+            "header-only" => [0x78, 0x9C],
+            "checksum" => FlipLastByte(TestEncoders.ZlibCompress(rows)),
+            "missing-checksum" => TestEncoders.ZlibCompress(rows)[..^2],
+            "trailing" => [.. TestEncoders.ZlibCompress(rows), 0x0A],
+            "filter-type" => TestEncoders.ZlibCompress(SetByte(rows, 3 * 25, 5)),
+            "deflate-data" => TestEncoders.ZlibCompress(rows, CompressionLevel.NoCompression).Select((value, index) => index == 3 ? (byte)(value ^ 0xFF) : value).ToArray(),
+            "short" => TestEncoders.ZlibCompress(rows[..(7 * 25)]),
+            "long" => TestEncoders.ZlibCompress([.. rows, .. rows[..25]]),
+            "partial-row" => TestEncoders.ZlibCompress(rows[..^3]),
+            _ => throw new ArgumentOutOfRangeException(nameof(damage)),
+        };
+        const string entries = "/Width 8 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode " +
+                               "/DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns 8 >>";
+
+        // Act
+        var (file, reason) = Export(entries, data);
+
+        // Assert: a file only for intact data, otherwise the reason and no file
+        Assert.Equal(expected, reason);
+        Assert.Equal(expected is null, file is not null);
+        if (file is not null)
+        {
+            Assert.Equal(data, TestPngWriter.ReadImageData(file.Data.ToArray()));
+        }
+    }
+
+    /// <summary>
+    ///     Proves that data that inflates to more than one decode chunk (1 MiB), with back-references that cross the
+    ///     chunk boundaries, passes validation: the checksum is computed over every byte, so a wrong window or a
+    ///     dropped chunk would fail it.
+    /// </summary>
+    [Fact]
+    public void ImageFileExporter_TryExportFile_MultiChunkFlateData_Validated()
+    {
+        // Arrange: 3 100 rows of 1 024 gray samples (3.1 MiB) built from a repeating pattern with a long period
+        const int width = 1024;
+        const int height = 3100;
+        var pattern = TestEncoders.CreateSampleData(40_000);
+        var raw = new byte[height * (width + 1)];
+        for (var row = 0; row < height; row++)
+        {
+            raw[row * (width + 1)] = (byte)(row % 5);
+            Array.Copy(pattern, (row * 997) % (pattern.Length - width), raw, (row * (width + 1)) + 1, width);
+        }
+
+        var data = TestEncoders.ZlibCompress(raw);
+        var damaged = FlipLastByte(data);
+        var entries = $"/Width {width} /Height {height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Columns {width} >>";
+
+        // Act
+        var (file, reason) = Export(entries, data);
+        var (damagedFile, damagedReason) = Export(entries, damaged);
+
+        // Assert
+        Assert.Null(reason);
+        Assert.NotNull(file);
+        Assert.Null(damagedFile);
+        Assert.Equal(PdfErrorCodes.ExportCorruptData, damagedReason);
+    }
+
+    /// <summary>
+    ///     Proves that the validation reads ASCII-filtered data after the ASCII filters are removed, so that the
+    ///     refusal of damaged data does not depend on how the stream is wrapped.
+    /// </summary>
+    [Fact]
+    public void ImageFileExporter_TryExportFile_DamagedFlateDataBehindAsciiFilter_Corrupt()
+    {
+        // Arrange: the 4 × 3 gray data with a damaged checksum, in ASCII hex
+        var damaged = FlipLastByte(FlateData);
+        var hex = Encoding.ASCII.GetBytes(Convert.ToHexString(damaged) + ">");
+
+        // Act
+        var (file, reason) = Export(Png("/DeviceGray", 8, 1, filter: "[/ASCIIHexDecode /FlateDecode]"), hex);
+
+        // Assert
+        Assert.Null(file);
+        Assert.Equal(PdfErrorCodes.ExportCorruptData, reason);
+    }
+
+    /// <summary>
+    ///     Creates the filtered rows of a predicted image: a filter-type byte (0 to 4) and sample bytes per row.
+    /// </summary>
+    /// <param name="width">The number of pixels per row.</param>
+    /// <param name="height">The number of rows.</param>
+    /// <param name="colors">The number of samples per pixel.</param>
+    /// <param name="bitsPerComponent">The number of bits per sample.</param>
+    /// <returns>The rows, uncompressed.</returns>
+    private static byte[] CreateRows(int width, int height, int colors, int bitsPerComponent)
+    {
+        var rowLength = 1 + (((width * colors * bitsPerComponent) + 7) / 8);
+        var rows = new byte[height * rowLength];
+        for (var row = 0; row < height; row++)
+        {
+            rows[row * rowLength] = (byte)(row % 5);
+            for (var column = 1; column < rowLength; column++)
+            {
+                rows[(row * rowLength) + column] = (byte)((row * 31) + (column * 7) + 1);
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    ///     Creates the zlib data of the 4 × 3 image of <see cref="Png"/>.
+    /// </summary>
+    /// <param name="colors">The number of samples per pixel.</param>
+    /// <param name="bitsPerComponent">The number of bits per sample.</param>
+    /// <returns>The zlib stream.</returns>
+    private static byte[] Rows(int colors, int bitsPerComponent) =>
+        TestEncoders.ZlibCompress(CreateRows(4, 3, colors, bitsPerComponent));
+
+    /// <summary>
+    ///     Copies data with its last byte changed.
+    /// </summary>
+    /// <param name="data">The data.</param>
+    /// <returns>The copy, whose last byte is inverted.</returns>
+    private static byte[] FlipLastByte(byte[] data)
+    {
+        var copy = (byte[])data.Clone();
+        copy[^1] ^= 0xFF;
+        return copy;
+    }
+
+    /// <summary>
+    ///     Copies data with one byte set.
+    /// </summary>
+    /// <param name="data">The data.</param>
+    /// <param name="index">The position.</param>
+    /// <param name="value">The new value.</param>
+    /// <returns>The copy.</returns>
+    private static byte[] SetByte(byte[] data, int index, byte value)
+    {
+        var copy = (byte[])data.Clone();
+        copy[index] = value;
+        return copy;
     }
 
     /// <summary>

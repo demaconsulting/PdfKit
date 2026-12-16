@@ -31,6 +31,8 @@ N/A - standard test environment.
 - Removing the crypt filters leaves filters and aligned parameters that still decode the data.
 - An unknown filter is reported as `PdfUnsupportedFeatureException`; malformed text and parameters as
   `PdfFormatException`.
+- A zlib stream larger than one decode chunk is inspected into a sink that receives every byte in order, with its
+  framing and length reported.
 - Data encoded for each encodable filter, and for chains of them, decodes through a matching stream dictionary to the
   original data.
 
@@ -88,6 +90,11 @@ filter name is reported as unsupported. This scenario is tested by
 **FiltersSubsystem_InvalidData_MalformedAsciiAndParameters_ThrowsPdfFormatException** (error path): text that is not
 hexadecimal and an undefined predictor value are reported as malformed. This scenario is tested by
 `FiltersSubsystem_InvalidData_MalformedAsciiAndParameters_ThrowsPdfFormatException`.
+
+**FiltersSubsystem_InspectFlate_MultiChunkStream_FeedsSinkAndReportsFraming**: a 2.5 MiB repeating pattern compressed by
+the platform is inspected through `FlateFilter.Inspect`: the stream is complete with its checksum, no trailing bytes,
+the exact length, every byte reaches the sink in order, and a limit one byte short is refused. This scenario is tested
+by `FiltersSubsystem_InspectFlate_MultiChunkStream_FeedsSinkAndReportsFraming`.
 
 **FiltersSubsystem_Encode_EncodableFiltersAndChains_DecodeToOriginalData**: content is encoded through the pipeline
 for each of `FlateDecode`, `ASCIIHexDecode`, and `ASCII85Decode`, for an abbreviated two-filter chain, and for a

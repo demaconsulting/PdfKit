@@ -33,6 +33,22 @@ sections:
                   - ImageFileExporter_TryExportFile_IccBased_ProfileChunk
                   - ImageFileExporter_TryExportFile_InlineImage_Exported
 
+              - id: PdfKitCore-ImageFileExporter-PngValidation
+                title: >-
+                  The ImageFileExporter unit shall refuse a FlateDecode PNG export with export.corrupt-data when the
+                  zlib stream is truncated, invalid, fails its Adler-32 checksum, has bytes after its checksum, or has
+                  a row whose filter-type byte is above 4, and with export.length-mismatch when the stream inflates
+                  cleanly to a number of bytes other than Height x (1 + ceil(Columns x Colors x BitsPerComponent / 8)),
+                  inflating the data once into a discarding sink within the decoded-size limit.
+                justification: |
+                  The export is byte-faithful, so a file that is returned must be one a PNG decoder can read to the
+                  end; every consumer would otherwise repeat the zlib and PNG framing checks, and a damaged image
+                  would be reported as a success.
+                tests:
+                  - ImageFileExporter_TryExportFile_DamagedFlateData_CorruptOrLengthMismatch
+                  - ImageFileExporter_TryExportFile_MultiChunkFlateData_Validated
+                  - ImageFileExporter_TryExportFile_DamagedFlateDataBehindAsciiFilter_Corrupt
+
               - id: PdfKitCore-ImageFileExporter-Transparency
                 title: >-
                   The ImageFileExporter unit shall export a color key mask of a PNG-exportable image as a tRNS chunk

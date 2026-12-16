@@ -9,7 +9,8 @@ The `DecodeOutput` unit is the bounded output buffer of the expanding decoding f
 while keeping the memory allocated near the number of bytes produced, so that a decompression bomb stopped by the
 limit costs about the limit once, not a multiple of it.
 
-Source file: `src/DemaConsulting.PdfKit.Core/Filters/DecodeOutput.cs`.
+Source files: `src/DemaConsulting.PdfKit.Core/Filters/DecodeOutput.cs` and
+`src/DemaConsulting.PdfKit.Core/Filters/IDecodeSink.cs` (the receiver of the output of an inspecting decode).
 
 #### Data Model
 
@@ -44,6 +45,12 @@ into it in order. It is the only allocation that grows with the output.
 **Dispose()**: returns every rented array to the bounded pool (the pool keeps its share and drops the rest); it may be
 called more than once. The decoders call it in a `using` declaration, so the arrays are returned on success and on
 failure alike.
+
+**Sink mode** (the optional `IDecodeSink` constructor argument): the buffer inspects its output instead of keeping it.
+When the single array is full (1 MiB), the bytes after the window are given to `IDecodeSink.Consume`, the last 32 KiB
+move to the start of the same array, and writing continues, so no chunk list grows and memory stays at one array.
+**Flush()** gives the sink the bytes not yet delivered (the decoder calls it once after the last write). `ToArray`
+throws `InvalidOperationException` in this mode, because the output is not kept.
 
 #### Design Properties
 

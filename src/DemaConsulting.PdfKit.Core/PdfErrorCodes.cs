@@ -302,6 +302,22 @@ public static class PdfErrorCodes
     public const string ExportInvalidData = "export.invalid-data";
 
     /// <summary>
+    ///     The compressed data of a Flate image with a PNG predictor is damaged: the zlib stream is truncated, invalid,
+    ///     or fails its Adler-32 checksum, has bytes after its end, or a row starts with a filter-type byte above 4; the
+    ///     reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives, so that the
+    ///     caller can fall back to a decoder.
+    /// </summary>
+    public const string ExportCorruptData = "export.corrupt-data";
+
+    /// <summary>
+    ///     The compressed data of a Flate image with a PNG predictor is an intact zlib stream that inflates to a
+    ///     different number of bytes than the rows of the image need (<c>Height × (1 + ceil(Width × Colors ×
+    ///     BitsPerComponent / 8))</c>); the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportLengthMismatch = "export.length-mismatch";
+
+    /// <summary>
     ///     A font format or font outline type that PdfKit does not support (web fonts, CFF2, bitmap-only fonts).
     /// </summary>
     public const string FontUnsupported = "font.unsupported";

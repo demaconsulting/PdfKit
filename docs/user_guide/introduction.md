@@ -4779,9 +4779,19 @@ Everything else needs a decoder and returns `false`: Flate without a predictor, 
 Lab, Separation, DeviceN, soft masks, and non-default `/Decode` arrays. The reason is a stable code of `PdfErrorCodes`:
 `export.image-mask`, `export.soft-mask`, `export.mask`, `export.decode-array`, `export.unsupported-color-space`,
 `export.unsupported-bit-depth`, `export.filter-chain`, `export.needs-decode`, `export.parameter-mismatch`,
-`export.unknown-size`, `export.unsupported-ccitt`, and `export.invalid-data` (see the error-code catalog).
-`TryExportFile` never throws for malformed data. The compressed data is not inflated, so damage inside it is not
-detected; viewers show such an image damaged.
+`export.unknown-size`, `export.unsupported-ccitt`, `export.invalid-data`, `export.corrupt-data`, and
+`export.length-mismatch` (see the error-code catalog). `TryExportFile` never throws for malformed data.
+
+**Damaged Flate data is detected.** A file that `TryExportFile` returns for a Flate image is one a PNG decoder can read
+to the end. Before it returns a PNG, the method inflates the Flate data once, in memory-bounded pieces and without
+keeping the output (it is validation, not pixel processing, and it respects the decoded-size limit), and checks the
+zlib header, that the deflate data ends with its final block, the Adler-32 checksum, that no bytes follow the
+checksum, that the inflated length is exactly `Height × (1 + ceil(Width × Colors × BitsPerComponent / 8))`, and that
+the filter-type byte of every row is 0 to 4. A stream that is truncated, invalid, or fails the checksum or a filter
+type returns `export.corrupt-data`; a stream that inflates cleanly to another size returns `export.length-mismatch`.
+Fall back to a decoder for both, which can still show the rows it can read. Validation costs one inflate of the data;
+there is no switch to skip it. The data of JPEG, JPEG 2000, and CCITT images is not decoded, so damage inside it is not
+detected there; viewers show such an image damaged.
 
 The exported PNG has the producer's exact compressed data, with no decoder size limit, and is much faster than decoding
 and encoding the picture again. How often real files take this path depends on their producers, because some write Flate
@@ -6365,6 +6375,8 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `export.unknown-size` | `TryExportFile` reason | The row count of a CCITT image is unknown. |
 | `export.unsupported-ccitt` | `TryExportFile` reason | CCITT data a TIFF cannot describe. |
 | `export.invalid-data` | `TryExportFile` reason | Malformed parameters or data. |
+| `export.corrupt-data` | `TryExportFile` reason | Truncated, invalid, or checksum-damaged Flate data, or an invalid row filter type. |
+| `export.length-mismatch` | `TryExportFile` reason | Intact Flate data that inflates to the wrong number of bytes for the image. |
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
@@ -6518,6 +6530,8 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `ExportUnknownSize` | `export.unknown-size` |
 | `ExportUnsupportedCcitt` | `export.unsupported-ccitt` |
 | `ExportInvalidData` | `export.invalid-data` |
+| `ExportCorruptData` | `export.corrupt-data` |
+| `ExportLengthMismatch` | `export.length-mismatch` |
 | `FontUnsupported` | `font.unsupported` |
 | `PageTreeUnsupported` | `page-tree.unsupported` |
 | `FontProgramInvalid` | `font.program-invalid` |

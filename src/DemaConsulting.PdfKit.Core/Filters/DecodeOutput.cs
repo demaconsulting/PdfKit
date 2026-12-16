@@ -78,6 +78,11 @@ internal sealed class DecodeOutput : IDisposable
     private readonly long _maxBytes;
 
     /// <summary>
+    ///     The receiver of the output when the buffer only inspects it; null when the output is kept.
+    /// </summary>
+    private readonly IDecodeSink? _sink;
+
+    /// <summary>
     ///     The rented array being written; empty after <see cref="Dispose"/>.
     /// </summary>
     private byte[] _buffer;
@@ -98,10 +103,15 @@ internal sealed class DecodeOutput : IDisposable
     /// <param name="filterName">The filter name for the limit error, such as <c>FlateDecode</c>.</param>
     /// <param name="maxBytes">The output limit, already validated by the caller (between zero and the maximum array length).</param>
     /// <param name="expectedBytes">A hint for the first capacity, such as a multiple of the input length; clamped to a sane range.</param>
-    public DecodeOutput(string filterName, long maxBytes, long expectedBytes)
+    /// <param name="sink">
+    ///     When given, the output is passed to the sink piece by piece and not retained (apart from the window of
+    ///     the last 32 KiB), so that <see cref="ToArray"/> is not available; call <see cref="Flush"/> after the last write.
+    /// </param>
+    public DecodeOutput(string filterName, long maxBytes, long expectedBytes, IDecodeSink? sink = null)
     {
         _filterName = filterName;
         _maxBytes = maxBytes;
+        _sink = sink;
         _buffer = Pool.Rent((int)Math.Clamp(expectedBytes, MinimumCapacity, ChunkBytes));
     }
 
@@ -193,8 +203,14 @@ internal sealed class DecodeOutput : IDisposable
     ///     Returns the bytes written so far.
     /// </summary>
     /// <returns>A new array holding exactly <see cref="Count"/> bytes (the only allocation that grows with the output).</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the buffer passes its output to a sink.</exception>
     public byte[] ToArray()
     {
+        if (_sink is not null)
+        {
+            throw new InvalidOperationException("A buffer with a sink does not keep its output.");
+        }
+
         // Allocate the exact result once and copy the chunks into it in order
         var result = GC.AllocateUninitializedArray<byte>(Count);
         var position = 0;
@@ -206,6 +222,21 @@ internal sealed class DecodeOutput : IDisposable
 
         _buffer.AsSpan(_start, _used - _start).CopyTo(result.AsSpan(position));
         return result;
+    }
+
+    /// <summary>
+    ///     Passes the bytes not yet delivered to the sink.
+    /// </summary>
+    /// <remarks>Does nothing when the buffer has no sink. Call it once, after the last write.</remarks>
+    public void Flush()
+    {
+        if (_sink is null)
+        {
+            return;
+        }
+
+        _sink.Consume(_buffer.AsSpan(_start, _used - _start));
+        _start = _used;
     }
 
     /// <summary>
@@ -259,7 +290,30 @@ internal sealed class DecodeOutput : IDisposable
             return;
         }
 
-        StartChunk();
+        if (_sink is null)
+        {
+            StartChunk();
+        }
+        else
+        {
+            DrainChunk(_sink);
+        }
+    }
+
+    /// <summary>
+    ///     Delivers the full chunk to the sink and reuses the same array, which restarts with the window of the last
+    ///     bytes of output.
+    /// </summary>
+    /// <param name="sink">The receiver.</param>
+    private void DrainChunk(IDecodeSink sink)
+    {
+        sink.Consume(_buffer.AsSpan(_start, _used - _start));
+        var window = Math.Min(Count, WindowBytes);
+
+        // The spans may overlap; Span.CopyTo copies as if through a temporary buffer
+        _buffer.AsSpan(_used - window, window).CopyTo(_buffer);
+        _start = window;
+        _used = window;
     }
 
     /// <summary>

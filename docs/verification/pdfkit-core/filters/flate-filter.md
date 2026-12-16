@@ -22,6 +22,8 @@ N/A - standard test environment.
 - Truncated and corrupt data yield exactly the data decoded before the damage.
 - Output of exactly the limit is accepted; one byte more is refused with `PdfFormatException`.
 - Encoded data of any size decodes back exactly, and is a valid zlib stream for the platform decompressor.
+- `Inspect` reports the header, completeness, checksum, trailing bytes, and length of intact and damaged streams, and
+  enforces the output limit.
 
 #### Test Scenarios
 
@@ -68,6 +70,20 @@ rather than inflating everything first. This scenario is tested by
 
 **FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException** (error path): a negative limit is rejected.
 This scenario is tested by `FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException`.
+
+**FlateFilter_Inspect_CompleteStream_ReportsChecksumAndLength**: 100,000 bytes compressed with no compression, the
+smallest size, and the optimal level (stored, fixed, and dynamic blocks) are inspected: the stream is complete, the
+stored checksum equals an independent Adler-32 of the data, nothing follows it, the length is exact, and the sink
+received the original bytes. This scenario is tested by `FlateFilter_Inspect_CompleteStream_ReportsChecksumAndLength`.
+
+**FlateFilter_Inspect_DamagedStreams_ReportEachFraming** (error path): raw deflate data and a preset dictionary have no
+valid header; a stream cut in half is incomplete; a stream without its checksum is complete without a checksum; two
+bytes after the checksum are counted; empty data has no header. This scenario is tested by
+`FlateFilter_Inspect_DamagedStreams_ReportEachFraming`.
+
+**FlateFilter_Inspect_OutputBeyondLimit_ThrowsPdfFormatException** (boundary, error path): 10,000 bytes of zeros are
+inspected with a limit of 9,999 (refused with `limit.decoded-size`) and 10,000 (accepted); a negative limit is
+rejected. This scenario is tested by `FlateFilter_Inspect_OutputBeyondLimit_ThrowsPdfFormatException`.
 
 **FlateFilter_Encode_VariousData_RoundTripsThroughDecode** (boundary): empty data, one byte, 100 KiB of seeded random
 data, and highly compressible text each encode and decode back exactly. This scenario is tested by

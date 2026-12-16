@@ -393,7 +393,8 @@ sections:
               The Extraction subsystem shall make a complete JPEG, JPEG 2000, PNG, or TIFF file from an extracted image
               whose compressed data needs no decoding, with the stream data unchanged inside the file, together with
               its media type and file extension, and refuse every other image with a stable export.* reason code, so
-              that a caller can fall back to a decoder.
+              that a caller can fall back to a decoder; the Flate data of a PNG export is validated first, so that a
+              file that is returned is never one that no decoder can read.
             justification: |
               Moving an image from a document to a file without touching a pixel preserves the producer's exact data,
               avoids decoders and their size limits, and is much faster; the reason code tells the caller why a
@@ -405,6 +406,7 @@ sections:
               - PdfKitCore-ImageFileExporter-Jpeg2000
               - PdfKitCore-ImageFileExporter-Tiff
               - PdfKitCore-ImageFileExporter-FilterChain
+              - PdfKitCore-ImageFileExporter-PngValidation
               - PdfKitCore-ImageFileExporter-Refusals
             tests:
               - ExtractionSubsystem_ImageExport_BuiltImages_FilesOrReasons

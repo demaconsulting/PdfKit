@@ -57,3 +57,15 @@ sections:
                   per-size cap returns that memory.
                 tests:
                   - DecodeOutput_Dispose_LargeDecode_RetainsOnlyBoundedChunks
+
+              - id: PdfKitCore-DecodeOutput-Sink
+                title: >-
+                  The DecodeOutput unit shall, when given a sink, deliver every output byte to the sink in order in
+                  pieces of at most one chunk and keep only the back-reference window, so that inspecting a large
+                  output allocates nothing that grows with it.
+                justification: |
+                  Validating data that is exported unchanged needs the bytes of the inflated stream once, not the
+                  stream as a whole.
+                tests:
+                  - DecodeOutput_Flush_WithSink_DeliversAllBytesInOrderWithoutRetention
+                  - DecodeOutput_Flush_WithoutSink_KeepsOutput
