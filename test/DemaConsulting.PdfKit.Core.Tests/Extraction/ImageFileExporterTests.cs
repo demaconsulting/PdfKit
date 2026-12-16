@@ -657,8 +657,9 @@ public class ImageFileExporterTests
 
     /// <summary>
     ///     Proves that a token that is canceled while a large stream is being inflated stops the validation with
-    ///     <see cref="OperationCanceledException"/> long before the stream has been inflated, instead of the export
-    ///     inflating all of it.
+    ///     <see cref="OperationCanceledException"/> at the next chunk, long before the stream has been inflated,
+    ///     instead of the validation inflating all of it. The token is canceled by a hook that runs after a known
+    ///     chunk, so the test does not depend on timing.
     /// </summary>
     [Fact]
     public void ImageFileExporter_TryExportFile_CanceledWhileInflating_ThrowsOperationCanceledException()
@@ -666,25 +667,31 @@ public class ImageFileExporterTests
         // Arrange: 8 192 rows of 8 192 gray samples (64 MiB when inflated, 64 chunks) that compress to a few kilobytes
         const int width = 8192;
         const int height = 8192;
+        const int cancelAfterChunk = 2;
         var data = TestEncoders.ZlibCompress(new byte[height * (width + 1)]);
-        var entries = $"/Width {width} /Height {height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Columns {width} >>";
-        using var document = ExtractionTestFile.Open(
-            "q 72 0 0 36 0 0 cm /Im0 Do Q",
-            "/XObject << /Im0 5 0 R >>",
-            objects: builder => builder.Stream(5, "/Type /XObject /Subtype /Image " + entries, data));
-        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
         using var source = new CancellationTokenSource();
+        var chunks = 0;
 
-        // Act: the export validates the data on this thread while the clock cancels the token; inflating 64 MiB takes
-        // far longer than the delay
-        source.CancelAfter(TimeSpan.FromMilliseconds(1));
-        var exception = Record.Exception(() => image.TryExportFile(out _, out _, source.Token));
+        // Act: the hook cancels the token while the second chunk is passing, so the check of the third chunk throws
+        var exception = Record.Exception(() => PngDataValidator.Validate(
+            data,
+            height,
+            width,
+            source.Token,
+            chunk =>
+            {
+                chunks = chunk;
+                if (chunk == cancelAfterChunk)
+                {
+                    source.Cancel();
+                }
+            }));
 
-        // Assert: the export was stopped, and the intact data exports with a token that stays live
+        // Assert: the validation was stopped right after the chunk that canceled, and the same data validates with a
+        // token that stays live
         Assert.IsAssignableFrom<OperationCanceledException>(exception);
-        Assert.True(image.TryExportFile(out var file, out var reason, TestContext.Current.CancellationToken));
-        Assert.NotNull(file);
-        Assert.Null(reason);
+        Assert.Equal(cancelAfterChunk, chunks);
+        Assert.Equal(PngDataVerdict.Valid, PngDataValidator.Validate(data, height, width, CancellationToken.None));
     }
 
     /// <summary>

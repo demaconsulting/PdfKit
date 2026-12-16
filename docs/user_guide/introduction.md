@@ -4977,16 +4977,19 @@ if (document.Version < needed)
 `false` with a reason code, so you can fall back to an imaging library such as CanvasNet.
 
 ```csharp
-foreach (var image in PdfImageExtractor.Extract(page))
+void ExportImages(PdfPage page, CancellationToken cancellationToken)
 {
-    if (image.TryExportFile(out var file, out var reason, cancellationToken))
+    foreach (var image in PdfImageExtractor.Extract(page))
     {
-        File.WriteAllBytes($"image{file.Extension}", file.Data.ToArray());   // file.MediaType: image/png, ...
-    }
-    else
-    {
-        // reason is a PdfErrorCodes.Export* constant, for example "export.soft-mask":
-        // decode the image with your imaging library instead
+        if (image.TryExportFile(out var file, out var reason, cancellationToken))
+        {
+            File.WriteAllBytes($"image{file.Extension}", file.Data.ToArray());   // file.MediaType: image/png, ...
+        }
+        else
+        {
+            // reason is a PdfErrorCodes.Export* constant, for example "export.soft-mask":
+            // decode the image with your imaging library instead
+        }
     }
 }
 ```
@@ -8251,6 +8254,10 @@ The ten members that carried `[Experimental("PDFKIT0001")]` are ordinary public 
   `RunForm(form, resolver, initialTransform = null, inheritedResources = null, cancellationToken = default)`. A call
   that passed the token as the fourth argument names it now:
   `RunForm(form, document, matrix, cancellationToken: token)`.
+- `PdfPageImage.TryExportFile(out file, out reason)` → `TryExportFile(out file, out reason, cancellationToken =
+  default)`. Source that calls it with two arguments compiles unchanged, but the method has a new signature in the
+  metadata, so a binary compiled against the earlier one must be rebuilt (it throws `MissingMethodException`
+  otherwise). A canceled token throws `OperationCanceledException` (see *Exporting Embedded Images to Files*).
 
 ## New APIs
 

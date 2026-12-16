@@ -31,9 +31,10 @@ The exporter is a stateless static class.
 
 #### Key Methods
 
-**TryExport(image, out file, out reason)**: runs `Export`; a `PdfException` (a damaged filter entry, parameter, ASCII
-filter data, or profile) is the reason `export.invalid-data`. A disposed document is a caller mistake and throws
-`ObjectDisposedException`.
+**TryExport(image, out file, out reason, cancellationToken = default)**: checks the token (a canceled token throws
+before anything is read), then runs `Export`; a `PdfException` (a damaged filter entry, parameter, ASCII filter data, or
+profile) is the reason `export.invalid-data`. `OperationCanceledException` is not a `PdfException` and propagates. A
+disposed document is a caller mistake and throws `ObjectDisposedException`.
 
 **Export**: in order: a stencil mask is `export.image-mask`; a soft mask image is `export.soft-mask`; an explicit mask
 stream is `export.mask`. The filter names are made canonical (abbreviations expanded). Leading `ASCIIHexDecode` and

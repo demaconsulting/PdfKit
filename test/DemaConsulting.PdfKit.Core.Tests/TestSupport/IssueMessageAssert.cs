@@ -7,7 +7,8 @@ namespace DemaConsulting.PdfKit.Core.Tests.TestSupport;
 /// </summary>
 /// <remarks>
 ///     A message is a sentence: it starts with a capital letter, ends with a period, has no doubled spaces, no
-///     placeholder that was never replaced, and no run of three or more words that it says twice.
+///     placeholder that was never replaced, and no run of three or more words that it says twice within one clause
+///     (or a whole clause that it says twice).
 /// </remarks>
 internal static partial class IssueMessageAssert
 {
@@ -46,25 +47,51 @@ internal static partial class IssueMessageAssert
     }
 
     /// <summary>
-    ///     Finds a phrase of three or more words that a message contains twice.
+    ///     Finds a phrase of three or more words that one clause of a message says twice, or a clause that the
+    ///     message repeats whole. A phrase that two different clauses share is legitimate wording, not a duplicate.
     /// </summary>
     /// <param name="message">The message.</param>
     /// <returns>The first repeated phrase, or <see langword="null"/> when there is none.</returns>
     private static string? FindRepeatedPhrase(string message)
     {
-        var words = Word().Matches(message).Select(match => match.Value.ToLowerInvariant()).ToArray();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (var index = 0; index + PhraseLength <= words.Length; index++)
+        var clauses = Clause().Split(message)
+            .Select(clause => Word().Matches(clause).Select(match => match.Value.ToLowerInvariant()).ToArray())
+            .Where(words => words.Length > 0)
+            .ToArray();
+
+        // A clause of at least a phrase's length that appears twice
+        var wholeClauses = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var words in clauses.Where(words => words.Length >= PhraseLength))
         {
-            var phrase = string.Join(' ', words, index, PhraseLength);
-            if (!seen.Add(phrase))
+            if (!wholeClauses.Add(string.Join(' ', words)))
             {
-                return $"{phrase} (in: {message})";
+                return $"{string.Join(' ', words)} (in: {message})";
+            }
+        }
+
+        // A phrase that repeats inside one clause
+        foreach (var words in clauses)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (var index = 0; index + PhraseLength <= words.Length; index++)
+            {
+                var phrase = string.Join(' ', words, index, PhraseLength);
+                if (!seen.Add(phrase))
+                {
+                    return $"{phrase} (in: {message})";
+                }
             }
         }
 
         return null;
     }
+
+    /// <summary>
+    ///     Matches the punctuation that separates the clauses of a message.
+    /// </summary>
+    /// <returns>The expression.</returns>
+    [GeneratedRegex(@"[.;:,!?()\u2013\u2014]")]
+    private static partial Regex Clause();
 
     /// <summary>
     ///     Matches a placeholder of a composite format string that was never replaced.
