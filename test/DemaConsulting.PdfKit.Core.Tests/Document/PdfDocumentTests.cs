@@ -2701,6 +2701,10 @@ public class PdfDocumentTests
     [InlineData("/Kids [9 0 R] /Count (x)", null, true)]
     [InlineData("/Kids [9 0 R] /Count 99999999999", null, true)]
     [InlineData("/Kids [2 0 R] /Count 1", 1, true)]
+    [InlineData("/Count -1", null, true)]
+    [InlineData("/Kids [] /Count (x)", null, true)]
+    [InlineData("/Kids [] /Count 8 0 R", null, true)]
+    [InlineData("/Kids [] /Count null", null, false)]
     public void PdfDocument_Issues_EmptyOrUnrecoverableTree_ReportsOnlyLostPages(string treeEntries, int? expectedCount, bool expectedIssue)
     {
         // Arrange: a document whose page tree has no readable page

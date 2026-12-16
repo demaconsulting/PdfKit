@@ -1083,13 +1083,14 @@ has no pages either, with a `PageAccessFailure` issue. That differs from a docum
 `PdfDocument` therefore tells the two apart in two ways:
 
 - **The issue.** Whenever no page is recovered, `Issues` has an `Error` issue of kind `PagesNotRecoverable` with the
-  code `pages.none-recoverable`, unless the document is empty on purpose. That covers a root that declared a `/Count`
-  above zero or listed a kid, and every page access failure (an unreadable catalog, a missing or unreadable `/Pages`
-  root, or a walk that failed), so this one code identifies every document without a recoverable page and a consumer
-  does not have to match `page.access-failure` as well. Its `Count` is the declared count (null when `/Count` is absent,
-  invalid, or unreadable), `ObjectId` is the page tree root when it is known, and the context keys `declaredCount` (a
-  number or `absent`) and `kidCount` give what the tree said. A readable empty tree (`/Kids []` and a count of zero or
-  none, as `PdfDocument.Create` writes) has no such issue.
+  code `pages.none-recoverable`, unless the document is empty on purpose (a readable root whose `/Count` is zero, absent
+  or null, with no kids). That covers a root that declared a `/Count` above zero, a `/Count` that is present but invalid
+  or unreadable, a root that listed a kid, and every page access failure (an unreadable catalog, a missing or unreadable
+  `/Pages` root, or a walk that failed), so this one code identifies every document without a recoverable page and a
+  consumer does not have to match `page.access-failure` as well. Its `Count` is the declared count (null when `/Count`
+  is absent, invalid, or unreadable), `ObjectId` is the page tree root when it is known, and the context keys
+  `declaredCount` (a number or `absent`) and `kidCount` give what the tree said. A readable empty tree (`/Kids []` and a
+  count of zero or none, as `PdfDocument.Create` writes) has no such issue.
 - **The declared count.** `PdfDocument.DeclaredPageCount` is the root's `/Count` as a non-negative `int`, or `null` when
   it is absent, not an integer, negative, or unreadable, which includes every case where the root itself cannot be read
   (the count is then unknown, not zero). `Pages` never trusts `/Count`, so a `DeclaredPageCount` above `Pages.Count`

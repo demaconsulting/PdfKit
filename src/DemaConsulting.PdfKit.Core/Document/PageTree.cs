@@ -158,7 +158,8 @@ internal static class PageTree
         if (walk.Pages.Count == 0)
         {
             var declared = root is null ? null : ReadDeclaredCount(root, resolver);
-            if (accessFailed || walk.WasPruned || declared > 0 || walk.KidCount > 0)
+            var countDamaged = root is not null && declared is null && root.Get(PdfNames.Count) is not null and not PdfNull;
+            if (accessFailed || walk.WasPruned || declared > 0 || countDamaged || walk.KidCount > 0)
             {
                 walk.ReportTerminal(CreateNotRecoverableIssue(rootId, declared, walk.KidCount));
             }
@@ -454,7 +455,7 @@ internal static class PageTree
                 Report(new PdfIssue(
                     PdfIssueKind.SkippedPageTreeNode,
                     PdfIssueSeverity.Warning,
-                    $"The page tree node ({Describe(id)}) has {notDictionaries + loadFailures} skipped {(notDictionaries + loadFailures == 1 ? "kid" : "kids")}: {notDictionaries} not dictionaries and {loadFailures} that cannot be loaded.")
+                    $"The page tree node ({Describe(id)}) has {notDictionaries + loadFailures} skipped {(notDictionaries + loadFailures == 1 ? "kid" : "kids")}: {notDictionaries} with a value that is not a dictionary and {loadFailures} that could not be loaded.")
                 {
                     ObjectId = id,
                     Count = notDictionaries + loadFailures,
