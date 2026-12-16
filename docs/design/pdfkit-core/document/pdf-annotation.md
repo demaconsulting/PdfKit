@@ -18,7 +18,8 @@ their appearance streams, not in the page content — can be rendered or extract
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAnnotation.cs` (the base class, the internal page
 reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the appearance selection and mapping),
-`PdfAnnotation.Review.cs` (the replies and the review state), `PdfAnnotationReviewState.cs`,
+`PdfAnnotation.Review.cs` (the replies and the review state), `PdfAnnotation.Added.cs` (the snapshot of an annotation
+the page has just added), `PdfAnnotationReviewState.cs`,
 `PdfAppearance.cs`, `PdfAppearanceKind.cs`, `PdfLinkAnnotation.cs`, `PdfTextMarkupAnnotation.cs`,
 `PdfPopupAnnotation.cs`, `PdfTextAnnotation.cs`, `PdfFreeTextAnnotation.cs`, `PdfTextJustification.cs`,
 and `PdfAnnotationFlags.cs`. The defects found while reading are `PdfIssue` values created by
@@ -152,6 +153,12 @@ have a `SourceAnnotation`, which are annotation appearances and not the page's o
 same whether or not the page was extracted with annotations. The text is joined as `PdfPageText.GetTextIn` does. A null
 text or an undefined rule throws.
 
+**ReadAdded(page, added, inReplyTo)** (internal, in `PdfAnnotation.Added.cs`; called by the review members of
+`PdfPage`): reads the one or two entries of `/Annots` that were just appended (the annotation and its popup) with
+`ReadEntry`, so the typed class for the subtype is chosen as for a page read, sets `InReplyTo` to the annotation the
+caller gave and `Popup` to the new popup (with `SetParent`), and throws `InvalidOperationException` when an entry cannot
+be read. It does not touch the `Replies` of the annotation replied to; see *ReviewAnnotationWriter*.
+
 #### Error Handling
 
 Malformed data never throws: entries that cannot be used are skipped and reported as `AnnotationDefect` issues, other
@@ -183,6 +190,6 @@ geometry that overflows is a problem); it throws `ArgumentOutOfRangeException` f
 
 #### Callers
 
-- **PdfPage** — `GetAnnotations` delegates to `ReadPage`.
+- **PdfPage** — `GetAnnotations` delegates to `ReadPage`; the review members call `ReadAdded`.
 - **PdfTextExtractor** — runs `GetAppearance` for each annotation whose text is extracted.
 - Applications — read the annotations and their targets; renderers and converters place appearance streams.

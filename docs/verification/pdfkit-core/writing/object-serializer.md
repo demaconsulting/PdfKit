@@ -21,6 +21,10 @@ N/A - standard test environment.
   objects in memory.
 - Crypt filters are always left out with the decode parameters at their positions, the other filters and parameters
   are kept aligned, and the objects in memory are unchanged.
+- With an encryptor, the strings and stream data of an object are encrypted under its written identity (the stream
+  length is the encrypted length, string syntax is kept), the encryption dictionary, packed bodies, and signature
+  contents stay in the clear, and metadata left unencrypted is marked with the identity crypt filter in every filter
+  shape.
 - Unwritable objects are refused with `InvalidOperationException`.
 - Positions, tracked placeholders, and the digest cover exactly the expected bytes.
 
@@ -90,6 +94,31 @@ either entry; a stream with references to `[/Crypt /FlateDecode]` and `[<<crypt>
 direct `[/FlateDecode]` and `[<<Predictor 12>>]`; neither names `Crypt` or `StdCF`; a stream whose indirect entries
 name no crypt filter is written with the same references; and the dictionaries in memory never change. This scenario
 is tested by `ObjectSerializer_WriteIndirectObject_IndirectCryptFilterEntries_WritesWithoutCryptFilters`.
+
+**ObjectSerializer_WriteIndirectObject_WithEncryptor_EncryptsStringsAndStreamData**: with a handler for object 4, a
+literal and a hexadecimal string and a stream with a string in its dictionary are written encrypted (no secret text in
+the output, the hexadecimal syntax kept, the strings and the stream data decrypt with the handler, `/Length` is the
+encrypted length); the same dictionary written as the encryption dictionary object (object 9) and packed with `ToBytes`
+is in the clear; the values in memory are unchanged. This scenario is tested by
+`ObjectSerializer_WriteIndirectObject_WithEncryptor_EncryptsStringsAndStreamData`.
+
+**ObjectSerializer_WriteIndirectObject_WithEncryptor_SignatureContentsStayInClear**: the hexadecimal `/Contents` of a
+dictionary with `/Type /Sig`, and of one with a byte range, stay in the clear (the other string of the first is
+encrypted), and an ordinary dictionary's `/Contents` is encrypted. This scenario is tested by
+`ObjectSerializer_WriteIndirectObject_WithEncryptor_SignatureContentsStayInClear`.
+
+**ObjectSerializer_WriteIndirectObject_WithEncryptorAndClearMetadata_PutsIdentityCryptFilterFirst** (boundary): metadata
+streams with no filter, a filter name, a name with parameters, a two-element array with one parameter dictionary,
+references to a filter and its parameters, and a stored `/Crypt` filter are written unencrypted with `/Crypt` first and
+`<< /Type /CryptFilterDecodeParms /Name /Identity >>` first in `/DecodeParms`, the other parameters aligned (`null`
+where there is none), and the stored crypt filter replaced. This scenario is tested by
+`ObjectSerializer_WriteIndirectObject_WithEncryptorAndClearMetadata_PutsIdentityCryptFilterFirst`.
+
+**ObjectSerializer_WriteIndirectObject_IndirectMetadataTypeWithCompression_StaysUncompressedWithIdentityFilter**
+(boundary): with compression on and a handler that leaves metadata in the clear, a metadata stream whose `/Type` and
+`/Subtype` are references is not compressed and is written with only `/Crypt` and the identity parameters, while an
+ordinary stream is compressed and encrypted. This scenario is tested by
+`ObjectSerializer_WriteIndirectObject_IndirectMetadataTypeWithCompression_StaysUncompressedWithIdentityFilter`.
 
 **ObjectSerializer_WriteValue_UnwritableObjects_ThrowsInvalidOperationException** (error path): a self-containing
 array, 65 nested arrays, a stream nested as a direct value, and a name with a NUL byte are refused. This scenario is

@@ -127,7 +127,7 @@ public sealed partial class PdfPage
         string? contents,
         IReadOnlyList<PdfQuadrilateral>? quadPoints)
     {
-        var tracker = RequireTracker();
+        _ = RequireTracker();
         var annotation = new PdfDictionary
         {
             [PdfNames.Type] = new PdfName("Annot"),
@@ -151,15 +151,30 @@ public sealed partial class PdfPage
             }).SelectMany(point => new PdfObject[] { new PdfReal(point.X), new PdfReal(point.Y) }));
         }
 
-        var reference = tracker.Add(annotation);
+        return AppendAnnotation(annotation, out _);
+    }
+
+    /// <summary>
+    ///     Adds an annotation dictionary to the document as a new indirect object and appends it to the page's
+    ///     <c>/Annots</c> array, creating the array when the page has none.
+    /// </summary>
+    /// <param name="annotation">The annotation dictionary.</param>
+    /// <param name="index">Receives the position of the annotation in <c>/Annots</c>.</param>
+    /// <returns>The reference to the annotation.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the page does not belong to a document.</exception>
+    internal PdfReference AppendAnnotation(PdfDictionary annotation, out int index)
+    {
+        var reference = RequireTracker().Add(annotation);
         var existing = Dictionary.Get(PdfNames.Annots);
         if (existing is not null && _resolver.Resolve(existing) is PdfArray annotations)
         {
             annotations.Add(reference);
+            index = annotations.Count - 1;
         }
         else
         {
             Dictionary[PdfNames.Annots] = new PdfArray([reference]);
+            index = 0;
         }
 
         return reference;

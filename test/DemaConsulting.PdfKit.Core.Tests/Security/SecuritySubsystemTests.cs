@@ -305,6 +305,48 @@ public class SecuritySubsystemTests
         Assert.Equal(PdfEncryptionAlgorithm.Aes256, aes256Info.Algorithm);
         Assert.Equal(PdfEncryptionCredential.OwnerPassword, aes256Info.Credential);
     }
+
+    /// <summary>
+    ///     Proves that the dictionary and the handler of a written encryption work together for every scheme: both
+    ///     passwords authenticate through the trailer, and what the handler of one password encrypts, the handler of
+    ///     the other decrypts, for strings and streams, with a cross-reference stream left in the clear.
+    /// </summary>
+    /// <param name="scheme">The scheme.</param>
+    [Theory]
+    [InlineData(PdfEncryptionScheme.Aes256)]
+    [InlineData(PdfEncryptionScheme.Aes128)]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key128)]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key40)]
+    public void SecuritySubsystem_WriteEncryption_AllSchemes_DictionaryAuthenticatesAndRoundTrips(PdfEncryptionScheme scheme)
+    {
+        // Arrange: the written dictionary in a trailer with the identifier it was derived from
+        var options = new PdfEncryptionOptions { Scheme = scheme, UserPassword = "user", OwnerPassword = "owner" };
+        var resolver = new TestObjectResolver();
+        var trailer = new PdfDictionary
+        {
+            { "Encrypt", resolver.Add(50, StandardEncryptionWriter.CreateDictionary(options, PdfTestEncryptor.DocumentId)) },
+            { "ID", new PdfArray([new PdfString(PdfTestEncryptor.DocumentId), new PdfString(PdfTestEncryptor.DocumentId)]) },
+        };
+        var id = new PdfObjectId(12, 0);
+        var plain = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
+
+        // Act: authenticate with each password, and encrypt with the owner's handler
+        var owner = StandardSecurityHandler.FromTrailer(trailer, "owner", resolver)!;
+        var user = StandardSecurityHandler.FromTrailer(trailer, "user", resolver)!;
+        var text = owner.EncryptString(id, plain);
+        var data = owner.EncryptStreamData(id, new PdfDictionary(), plain);
+        var xref = owner.EncryptStreamData(id, new PdfDictionary { { PdfNames.Type, PdfNames.XRef } }, plain);
+
+        // Assert: the credentials, the round trip through the other handler, and the stream left in the clear
+        Assert.True(owner.IsOwnerAuthenticated);
+        Assert.False(user.IsOwnerAuthenticated);
+        Assert.NotEqual(plain, text);
+        Assert.Equal(plain, user.DecryptString(id, text));
+        Assert.Equal(plain, user.DecryptStreamData(id, new PdfDictionary(), data).ToArray());
+        Assert.Equal(plain, xref.ToArray());
+        Assert.Throws<PdfPasswordException>(() => StandardSecurityHandler.FromTrailer(trailer, "wrong", resolver));
+    }
+
     /// <summary>
     ///     Builds a trailer whose <c>/Encrypt</c> refers to the encryptor's dictionary as object 50.
     /// </summary>

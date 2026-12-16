@@ -26,6 +26,8 @@ N/A - standard test environment.
   `/EncryptMetadata false`; Algorithm 6 accepts only the right key.
 - The pypdf revision 2 to 4 values authenticate the user password and recover it with the owner password.
 - Algorithm 1 object keys (RC4 and AES-128) decrypt independently encrypted data.
+- The writing counterparts of revision 5 and 6 (`/U`, `/UE`, `/O`, `/OE`, and `/Perms`) are read back by the checks of
+  the unit with the right password only, use random salts, and `/Perms` decrypts to the permissions block.
 - Revision 5 and 6 file keys are recovered from both passwords, for the encryptor and for every pypdf fixture,
   including the empty and the non-ASCII password; a wrong password yields none.
 - Invalid arguments throw `ArgumentException` or `ArgumentOutOfRangeException`.
@@ -101,6 +103,17 @@ is tested by `StandardKeyDerivation_TryComputeFileKey_PypdfFixtures_Authenticate
 
 **StandardKeyDerivation_ComputeHash_Revision5_IsSha256**: the revision 5 hash equals .NET SHA-256 of the inputs. This
 scenario is tested by `StandardKeyDerivation_ComputeHash_Revision5_IsSha256`.
+
+**StandardKeyDerivation_ComputeUnicodePasswordValues_ReadBackByFileKeyAlgorithms**: for revisions 5 and 6, the user
+and owner values and encrypted keys have the sizes 48 and 32, unwrap the file key with their own password through
+`TryComputeFileKeyFromUserPassword` and `TryComputeFileKeyFromOwnerPassword` and not with the other, differ between two
+calls (random salts), and wrong key and value lengths and a revision other than 5 or 6 are rejected. This scenario is
+tested by `StandardKeyDerivation_ComputeUnicodePasswordValues_ReadBackByFileKeyAlgorithms`.
+
+**StandardKeyDerivation_ComputePermsValue_DecryptsToPermissionsBlock**: `/Perms` is 16 bytes that decrypt with the file
+key in AES-256 ECB mode to the permissions word, four 0xFF bytes, the metadata flag, and `adb`, two values differ in
+their random bytes, and a 16-byte key is rejected. This scenario is tested by
+`StandardKeyDerivation_ComputePermsValue_DecryptsToPermissionsBlock`.
 
 **StandardKeyDerivation_InvalidArguments_ThrowArgumentExceptions** (error path): wrong revisions, key lengths, and
 value lengths are rejected. This scenario is tested by `StandardKeyDerivation_InvalidArguments_ThrowArgumentExceptions`.

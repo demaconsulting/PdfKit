@@ -33,6 +33,8 @@ N/A - standard test environment. Files are written to memory streams.
 - An incremental update keeps the original bytes and adds a revision that reads back with the changes.
 - Encrypted documents and invalid options are refused before anything is written; a decrypted copy names no crypt
   filter.
+- A full save with encryption writes an encryption dictionary and encrypted strings and streams (also in encrypted
+  object streams) that the Security subsystem decrypts to the original values.
 - No full save or incremental update of an unencrypted document names a crypt filter, and the streams still decode.
 
 ### Test Scenarios
@@ -89,6 +91,12 @@ decrypted full copy has no `/Encrypt`. This scenario is tested by
 streams name a crypt filter alone (with its parameters) and before Flate has no `/Crypt` filter and no decode
 parameters, and both streams decode to their content. This scenario is tested by
 `WritingSubsystem_Encryption_DecryptedCopy_WritesStreamsWithoutCryptFilters`.
+
+**WritingSubsystem_Encryption_EncryptedSave_DecryptsWithSecurityHandler**: a document state with a string and a content
+stream is saved with AES-256, a cross-reference stream, and object streams; the Parsing subsystem reads the file, the
+Security subsystem authenticates the user password against the written encryption dictionary, the catalog read from the
+decrypted object stream holds its string, the content stream decrypts to the original, and the secret text is not in the
+file. This scenario is tested by `WritingSubsystem_Encryption_EncryptedSave_DecryptsWithSecurityHandler`.
 
 **WritingSubsystem_NoCryptFilters_FullAndIncrementalSaves_WriteStreamsWithoutCryptFilters**: an unencrypted document
 state whose streams name a crypt filter alone (with its parameters) and before Flate (with aligned parameters), as

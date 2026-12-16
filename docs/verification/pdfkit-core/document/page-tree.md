@@ -114,6 +114,16 @@ This scenario is tested by `PageTree_BuildTolerant_MissingRoot_RecordsPageAccess
 and an `IssueLimitReached` issue naming `PageTreeIssues`. This scenario is tested by
 `PageTree_BuildTolerant_ManyIssues_CappedWithLimitIssue`.
 
+**PageTree_BuildTolerant_ManyIssuesAndNoPage_StillRecordsPagesNotRecoverable** (boundary, error path): an empty node
+listed 150 times gives 100 cycle issues, the `IssueLimitReached` issue, and then, last, the `PagesNotRecoverable` error,
+which the cap does not drop. This scenario is tested by
+`PageTree_BuildTolerant_ManyIssuesAndNoPage_StillRecordsPagesNotRecoverable`.
+
+**PageTree_ReadDeclaredCount_ValidAndInvalidEntries_ReturnsCountOrNull** (boundary, error path): counts of 5, 0, and an
+indirect 7 are returned; an absent entry, -1, 1.5, `long.MaxValue`, and a reference cycle give null; a null root is an
+`ArgumentNullException`. This scenario is tested by
+`PageTree_ReadDeclaredCount_ValidAndInvalidEntries_ReturnsCountOrNull`.
+
 **PageTree_BuildTolerant_IntactTree_SamePagesAndNoIssues**: an intact nested tree gives the same pages as the strict
 walk and no issues. This scenario is tested by `PageTree_BuildTolerant_IntactTree_SamePagesAndNoIssues`.
 

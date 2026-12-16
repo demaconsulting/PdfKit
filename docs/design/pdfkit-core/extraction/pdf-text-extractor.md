@@ -99,7 +99,8 @@ original `PdfContentIssueKind` or of the structure tree's own defect kind). `Pdf
 enumeration with explicit values that are never renumbered: `Other` (0), `ContentSyntax` (1), `ContentOperation` (2),
 `MissingResource` (3), `FontDefect` (4), `UnreadableStream` (5), `RecursiveContent` (6), `LimitReached` (7),
 `IssueLimitReached` (8), `UnmappedGlyphs` (9), `StructureDefect` (10), and the document-level kinds `PageTreeCycle`
-(11), `SkippedPageTreeNode` (12), `InvalidPageContents` (13), `ReplacedObject` (14), and `PageAccessFailure` (15), which
+(11), `SkippedPageTreeNode` (12), `InvalidPageContents` (13), `ReplacedObject` (14), `PageAccessFailure` (15), and
+`PagesNotRecoverable` (26, a page tree that declared or listed pages and yielded none), which
 `PdfDocument.Issues`, `PdfDocument.ValidatePages`, and `PdfPage.ReadContentStreams` report (see the *Document*
 subsystem); then `HiddenText` (16), `OptionalContent` (17), `FormDefect` (18), `AnnotationAppearance` (19, the summary
 or a defect of annotation text extraction), `EmbeddedFileDefect` (20, a defect of the embedded files), `MetadataDefect`

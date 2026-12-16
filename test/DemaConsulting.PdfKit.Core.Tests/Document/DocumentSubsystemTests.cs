@@ -1946,4 +1946,48 @@ public class DocumentSubsystemTests
         Assert.Empty(PdfAChecker.Check(document));
         Assert.Empty(PdfUaChecker.Check(document));
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem writes review annotations end to end: a highlight over the letters of a
+    ///     word extracted from the page marks the same word when it is read back, a note with a reply and a review state
+    ///     resolves through the reader, and annotations added to the saved file by an incremental update keep the
+    ///     original bytes and read back with the earlier ones.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ReviewAnnotations_HighlightNoteAndStates_ReadBackAndAppendedIncrementally()
+    {
+        // Arrange: a page with a line of text, and a highlight over its first word, from the extracted letters
+        using var built = PdfDocument.Create();
+        var page = built.AddPage(PdfPageSize.A4);
+        page.BeginContent().BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Reviewed text here").EndText().Finish();
+        var text = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var word = text.Letters.Take("Reviewed".Length).Select(letter => letter.Quad).ToList();
+        var highlight = page.AddHighlightAnnotation(word, "Check this word", new PdfMarkupAnnotationOptions { Author = "Reviewer", IncludePopup = true });
+        var note = page.AddTextAnnotation(new PdfRectangle(72, 720, 92, 740), "Which word?", new PdfTextAnnotationOptions { Markup = new PdfMarkupAnnotationOptions { Author = "Reviewer", InReplyTo = highlight } });
+        var original = built.ToArray();
+
+        // Act: reopen, accept the highlight in an incremental update, and read both revisions
+        using var opened = PdfDocument.Open(original);
+        var target = opened.Pages[0].GetAnnotations()[0];
+        opened.Pages[0].AddTextAnnotation(
+            target.Rectangle,
+            null,
+            new PdfTextAnnotationOptions { State = "Accepted", Markup = new PdfMarkupAnnotationOptions { Author = "Author", InReplyTo = target } });
+        var updated = opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var reopened = PdfDocument.Open(updated);
+        var annotations = reopened.Pages[0].GetAnnotations();
+        var reread = Assert.IsType<PdfTextMarkupAnnotation>(annotations[0]);
+
+        // Assert: the marked word, the popup, the thread, the review state, and the original bytes
+        Assert.Equal("Reviewed", reread.GetMarkedText(PdfTextExtractor.Extract(reopened.Pages[0], null, TestContext.Current.CancellationToken)));
+        Assert.Equal("Reviewed", highlight.GetMarkedText(text));
+        Assert.Equal("Check this word", reread.Contents);
+        Assert.IsType<PdfPopupAnnotation>(reread.Popup);
+        Assert.Equal(["Which word?", null], reread.Replies.Select(reply => reply.Contents));
+        Assert.Equal("Accepted", reread.GetReviewState().ReviewState);
+        Assert.Equal("Author", reread.GetReviewState().ReviewAuthor);
+        Assert.Equal(note.Contents, annotations.OfType<PdfTextAnnotation>().First(item => item.State is null).Contents);
+        Assert.Equal(2, reopened.Revisions.Count);
+        Assert.True(updated.AsSpan().StartsWith(original));
+    }
 }

@@ -36,6 +36,9 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
   rotated box as its bounds.
 - Every page of a file with mixed boxes and rotations, one of them cropped and rotated by editing and saved, maps its
   crop box to the display rectangle from the origin with its displayed size.
+- Review annotations added to a page read back through the typed readers (the marked text of a highlight, its popup, the
+  replies, and the review state) and are appended to an opened document by an incremental update that keeps the original
+  bytes.
 - Content built on a page is appended isolated in `q` and `Q` or replaces the old content, gives a page that inherits
   its resources its own resources without changing the inherited ones, and a form created by the document is saved once
   for every page that paints it.
@@ -380,6 +383,14 @@ keeps the child of `First`, and has no outline issues; the replaced file lists o
 second document registers 70 names. The reopened update resolves the link to page index 1 and the outline item to page
 index 0, and the 70 names are written as a tree with `/Kids` whose every name is found by the document's lookup. This
 scenario is tested by `DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline`.
+
+**DocumentSubsystem_ReviewAnnotations_HighlightNoteAndStates_ReadBackAndAppendedIncrementally**: a page with the line
+"Reviewed text here" gets a highlight with a popup over the letters of the word "Reviewed" (the quadrilaterals of the
+extracted letters) and a note that replies to it; the saved file is reopened and an `Accepted` state change by another
+author is added in an incremental update. The reopened update has two revisions and starts with the original bytes; the
+highlight marks the text "Reviewed" in the new page and in the page it was added to, has its popup, lists the note and
+the state change as replies, and resolves the review state `Accepted` by the author of the change. This scenario is
+tested by `DocumentSubsystem_ReviewAnnotations_HighlightNoteAndStates_ReadBackAndAppendedIncrementally`.
 
 **DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels**: a hand-written six-page file labeled
 `i`, `ii`, `1` to `4` has its labels replaced by uppercase Roman numerals from the first page and decimal labels with

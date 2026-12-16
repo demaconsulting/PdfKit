@@ -36,6 +36,7 @@ includes:
   - docs/reqstream/pdfkit-core/security/standard-security-handler.yaml
   - docs/reqstream/pdfkit-core/security/pdf-encryption-info.yaml
   - docs/reqstream/pdfkit-core/security/standard-key-derivation.yaml
+  - docs/reqstream/pdfkit-core/security/standard-encryption-writer.yaml
   - docs/reqstream/pdfkit-core/security/rc4.yaml
   - docs/reqstream/pdfkit-core/functions.yaml
   - docs/reqstream/pdfkit-core/functions/pdf-function.yaml
@@ -63,6 +64,7 @@ includes:
   - docs/reqstream/pdfkit-core/document/pdf-xmp-info.yaml
   - docs/reqstream/pdfkit-core/document/pdf-action.yaml
   - docs/reqstream/pdfkit-core/document/pdf-named-destination-builder.yaml
+  - docs/reqstream/pdfkit-core/document/review-annotation-writer.yaml
   - docs/reqstream/pdfkit-core/document/name-tree-reader.yaml
   - docs/reqstream/pdfkit-core/document/number-tree-reader.yaml
   - docs/reqstream/pdfkit-core/document/tree-writer.yaml

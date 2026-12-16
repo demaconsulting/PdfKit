@@ -296,7 +296,9 @@ codestream (unchanged), `FlateDecode` with a PNG predictor to a PNG (the stream 
 rewritten as `PLTE`, an ICC profile recompressed as `iCCP`, a color key as `tRNS`), and `CCITTFaxDecode` to a TIFF with
 one strip (unchanged). Everything else, or an image whose parameters do not match its dictionary, is a reason code the
 caller maps to a fallback decoder. The mapping table is the one of `ImageContainerMap`, shared with the import
-factories. The compressed data is never inflated, so a damaged stream is exported as damaged.
+factories. The compressed data of a JPEG, JPEG 2000, or CCITT image is never decoded, so damage inside it is not
+detected; the Flate data of a PNG is inflated once into a discarding sink (no pixel is read) and a truncated, damaged,
+or wrongly sized stream is refused with `export.corrupt-data` or `export.length-mismatch`.
 
 ```mermaid
 flowchart LR

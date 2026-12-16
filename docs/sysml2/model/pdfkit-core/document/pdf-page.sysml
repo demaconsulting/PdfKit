@@ -16,12 +16,13 @@ package PdfKitCore_PdfPage {
     private import PdfKitCore_PdfPageLabels::*;
 
     part def PdfPage {
-        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 64 MiB default limit that the caller can change, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, the display transformation from page space to the top-left-origin space of the cropped and rotated page with the display size and the display rectangle of page-space shapes, the standard paper sizes, the page's user unit and the display transformation scaled by it on request, the content streams reported with the entries it skips as issues, and the list of its annotations read through its owning document with the entries skipped, and link annotations that open an ASCII URI or go to a page of the same document, with a description, quadrilateral areas, no border, and the print flag, appended to its annotations array and returned as a reference for the structure of a tagged document, and its page label as a viewer shows it, asked of its owning document at each read with the decimal page number as the fallback. */
+        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 64 MiB default limit that the caller can change, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, the display transformation from page space to the top-left-origin space of the cropped and rotated page with the display size and the display rectangle of page-space shapes, the standard paper sizes, the page's user unit and the display transformation scaled by it on request, the content streams reported with the entries it skips as issues, and the list of its annotations read through its owning document with the entries skipped, and link annotations that open an ASCII URI or go to a page of the same document, with a description, quadrilateral areas, no border, and the print flag, appended to its annotations array and returned as a reference for the structure of a tagged document, and review annotations (notes with replies and review states, free text, and highlight, underline, strikeout, and squiggly underline markups with popups and appearance streams) returned as typed annotations, and its page label as a viewer shows it, asked of its owning document at each read with the decimal page number as the fallback. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPage.Links.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfPage.Review.cs",
                 "src/DemaConsulting.PdfKit.Core/Foundation/PdfPoint.cs",
                 "src/DemaConsulting.PdfKit.Core/Foundation/PdfRectangle.cs",
                 "src/DemaConsulting.PdfKit.Core/Foundation/PdfQuadrilateral.cs",
@@ -32,6 +33,7 @@ package PdfKitCore_PdfPage {
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLinkTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageReviewTests.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/Foundation/PdfPointTests.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/Foundation/PdfRectangleTests.cs"
             );
@@ -63,6 +65,9 @@ package PdfKitCore_PdfPage {
 
     // Lists its annotations (PdfAnnotation imports PdfPage, so the qualified name is used here)
     dependency PdfPage to PdfKitCore_PdfAnnotation::PdfAnnotation;
+
+    // Writes the dictionaries and appearance streams of its review annotations (ReviewAnnotationWriter imports PdfPage, so the qualified name is used here)
+    dependency PdfPage to PdfKitCore_ReviewAnnotationWriter::ReviewAnnotationWriter;
 
     // Keeps the owning document, through which annotations resolve destinations (PdfDocument imports PdfPage, so the qualified name is used here)
     dependency PdfPage to PdfKitCore_PdfDocument::PdfDocument;

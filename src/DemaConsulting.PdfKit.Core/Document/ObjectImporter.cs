@@ -55,7 +55,7 @@ namespace DemaConsulting.PdfKit;
 ///         <item><description>
 ///             Streams lose their <c>/Crypt</c> filters and the decode parameters that belong to them, keeping the
 ///             other filters and parameters aligned: the data is held decrypted, and the target cannot define a
-///             crypt filter because PdfKit never writes encryption. A <c>/Filter</c> or <c>/DecodeParms</c> given
+///             crypt filter of the source encryption. A <c>/Filter</c> or <c>/DecodeParms</c> given
 ///             as an indirect reference is followed in the source, and an object only a removed entry referred to
 ///             is not copied.
 ///         </description></item>

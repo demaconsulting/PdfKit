@@ -100,7 +100,9 @@ internal static class PageTree
     ///         (<see cref="PdfIssueKind.LimitReached"/>, limit name <c>PageTreeDepth</c>), and a missing root,
     ///         or one that cannot be loaded, gives no pages (<see cref="PdfIssueKind.PageAccessFailure"/>). At most
     ///         <see cref="MaxIssues"/> issues are recorded, followed by one
-    ///         <see cref="PdfIssueKind.IssueLimitReached"/>, so a hostile tree cannot flood the list.
+    ///         <see cref="PdfIssueKind.IssueLimitReached"/>, so a hostile tree cannot flood the list; the one terminal
+    ///         <see cref="PdfIssueKind.PagesNotRecoverable"/> error, which reports that no page could be read, is
+    ///         always recorded in addition, so it is never lost to the limit.
     ///     </para>
     ///     <para>
     ///         The page editor needs the strict walk, so this one is separate; the strict one is unchanged.
@@ -120,9 +122,11 @@ internal static class PageTree
         var walk = new Walk(resolver, issues);
         var rootEntry = catalog.Get(PdfNames.Pages);
         var rootId = (rootEntry as PdfReference)?.Id;
+        PdfDictionary? root = null;
         try
         {
-            if (resolver.Resolve(rootEntry) is PdfDictionary root)
+            root = resolver.Resolve(rootEntry) as PdfDictionary;
+            if (root is not null)
             {
                 walk.Visit(root, rootId, new Inherited(null, null, null, 0), depth: 0);
             }
@@ -145,7 +149,52 @@ internal static class PageTree
                 rootId);
         }
 
+        // A tree that declared or listed pages and yielded none is a lost document, not an empty one; this
+        // diagnostic is recorded even when the issue limit was reached
+        if (root is not null && walk.Pages.Count == 0)
+        {
+            var declared = ReadDeclaredCount(root, resolver);
+            if (declared > 0 || walk.KidCount > 0)
+            {
+                walk.ReportTerminal(new PdfIssue(
+                    PdfIssueKind.PagesNotRecoverable,
+                    PdfIssueSeverity.Error,
+                    $"No page could be recovered from the page tree ({Walk.Describe(rootId)}), which declares {(declared is { } count ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "no")} pages and lists {walk.KidCount} kids.")
+                {
+                    ObjectId = rootId,
+                    Count = declared,
+                    Context = IssueFactory.CreateContext(
+                        ("declaredCount", declared is { } value ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "absent"),
+                        ("kidCount", walk.KidCount.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+                });
+            }
+        }
+
         return walk.Pages.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     Reads the page count that the root of the page tree declares.
+    /// </summary>
+    /// <param name="root">The root node of the page tree.</param>
+    /// <param name="resolver">The resolver that loads objects; must not be null.</param>
+    /// <returns>
+    ///     The value of <c>/Count</c>, or <see langword="null"/> when it is absent, not an integer in the range of
+    ///     <see cref="int"/>, negative, or cannot be loaded.
+    /// </returns>
+    public static int? ReadDeclaredCount(PdfDictionary root, IPdfObjectResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(resolver);
+        try
+        {
+            return resolver.Resolve(root.Get(PdfNames.Count)) is PdfInteger { Value: >= 0 and <= int.MaxValue } count ? (int)count.Value : null;
+        }
+        catch (PdfException)
+        {
+            // A /Count that cannot be loaded is as good as absent
+            return null;
+        }
     }
 
     /// <summary>
@@ -207,6 +256,11 @@ internal static class PageTree
         public List<PdfPage> Pages { get; } = [];
 
         /// <summary>
+        ///     Gets the number of kid entries of all the nodes visited, whether or not they led to a page.
+        /// </summary>
+        public int KidCount { get; private set; }
+
+        /// <summary>
         ///     Records an issue of a tolerant walk; past <see cref="MaxIssues"/>, records the limit once and drops
         ///     the rest.
         /// </summary>
@@ -250,6 +304,14 @@ internal static class PageTree
             _issueCount++;
             issues.Add(issue);
         }
+
+        /// <summary>
+        ///     Records the terminal issue of a tolerant walk, which reports the loss of every page: it is always
+        ///     recorded, even after <see cref="MaxIssues"/> issues, because the issues past the limit are dropped
+        ///     and this one is what tells the caller the document has no readable page.
+        /// </summary>
+        /// <param name="issue">The issue.</param>
+        public void ReportTerminal(PdfIssue issue) => issues?.Add(issue);
 
         /// <summary>
         ///     Visits a node: records a page, or visits the kids of a <c>/Pages</c> node.
@@ -335,6 +397,7 @@ internal static class PageTree
         /// <param name="depth">The depth of the node.</param>
         private void VisitKids(PdfArray kids, PdfObjectId? id, Inherited current, int depth)
         {
+            KidCount += kids.Count;
             var notDictionaries = 0;
             var loadFailures = 0;
             var firstIndex = -1;
@@ -399,7 +462,7 @@ internal static class PageTree
         /// </summary>
         /// <param name="id">The node's identifier, or <see langword="null"/> when it is direct or unknown.</param>
         /// <returns>The identifier as <c>object 5 0</c>, or <c>a direct object</c>.</returns>
-        private static string Describe(PdfObjectId? id) => id is { } value ? $"object {value}" : "a direct object";
+        internal static string Describe(PdfObjectId? id) => id is { } value ? $"object {value}" : "a direct object";
 
         /// <summary>
         ///     Combines a node's inheritable attributes with those of its parent.

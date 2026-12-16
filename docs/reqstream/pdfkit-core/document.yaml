@@ -696,6 +696,32 @@ sections:
             tests:
               - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
 
+          - id: PdfKitCore-Document-ReviewAnnotationWriting
+            title: >-
+              The Document subsystem shall add review annotations to a page (notes, free text, and highlight, underline,
+              strikeout, and squiggly underline markups) with their author, dates, color, text, replies, review states,
+              popups, and generated appearance streams, return them as the typed annotations the readers produce, let a
+              tagged document attach them to its structure, and write them in a full save and in an incremental update
+              of an opened document, so that the typed readers read back what was written, including the text a markup
+              marks and the review state of a thread.
+            justification: |
+              Review tools and converters create annotations with the library that reads them, so that no consumer needs
+              the dictionary layout, the popup wiring, or the appearance rules.
+            children:
+              - PdfKitCore-PdfPage-ReviewNotes
+              - PdfKitCore-PdfPage-ReviewFreeText
+              - PdfKitCore-PdfPage-ReviewTextMarkup
+              - PdfKitCore-PdfPage-ReviewReplies
+              - PdfKitCore-PdfPage-ReviewConformance
+              - PdfKitCore-PdfPage-ReviewArguments
+              - PdfKitCore-ReviewAnnotationWriter-CommonEntries
+              - PdfKitCore-ReviewAnnotationWriter-Popup
+              - PdfKitCore-ReviewAnnotationWriter-Appearances
+              - PdfKitCore-ReviewAnnotationWriter-Wrap
+              - PdfKitCore-ReviewAnnotationWriter-Options
+            tests:
+              - DocumentSubsystem_ReviewAnnotations_HighlightNoteAndStates_ReadBackAndAppendedIncrementally
+
           - id: PdfKitCore-Document-StructureOnSave
             title: >-
               The Document subsystem shall give the builder of tagged structure of a document and complete the
@@ -714,13 +740,15 @@ sections:
           - id: PdfKitCore-Document-Diagnostics
             title: >-
               The Document subsystem shall report the damage it tolerates while reading a document (a damaged page
-              tree, page content entries that are not streams, and objects a repaired file defines more than once) as
-              extraction issues, without making the page list throw, and give the page's user unit.
+              tree, a page tree that declared or listed pages and yielded none, page content entries that are not
+              streams, and objects a repaired file defines more than once) as extraction issues, without making the page
+              list throw, give the page count the page tree declares, and give the page's user unit.
             justification: |
               A reader that repairs and tolerates damage must let the caller tell a clean document from one that lost
               pages, content, or objects, and the physical page size depends on the user unit.
             children:
               - PdfKitCore-PdfDocument-Issues
+              - PdfKitCore-PdfDocument-PageLoss
               - PdfKitCore-PdfDocument-ValidatePages
               - PdfKitCore-PdfDocument-OpenOptions
               - PdfKitCore-PdfDocument-OpenLimits

@@ -29,7 +29,8 @@ The diagram below shows how an application calls the libraries and how a user or
 
 - 📄 **Reading**: Open PDFs from a path, stream, or memory, even encrypted or damaged ones, and list the damage
   tolerated as issues
-- ✍️ **Writing**: Create documents, edit pages and objects, save in full or incrementally
+- ✍️ **Writing**: Create documents, edit pages and objects, save in full or incrementally, and encrypt on save (AES-256
+  and AES-128; legacy RC4 for compatibility only)
 - 🧬 **Raw Object Graph**: The catalog, trailer, objects, revisions, and saved byte positions are public and documented,
   with a stated contract, for everything that has no typed model (replace a stream, edit the catalog, slice the document
   as it was signed)
@@ -51,6 +52,10 @@ The diagram below shows how an application calls the libraries and how a user or
 - 📝 **Forms and Annotation Appearances**: Read form fields, values, and widgets; select annotation appearances; and
   extract the text of filled forms, free text, and stamps on request, labeled by field, in Core, Layout, and the
   `pdfkit info` and `pdfkit text --annotations` commands
+- 💬 **Review Annotations**: Add sticky notes, free text, highlights, underlines, strike-outs, and squiggly underlines
+  with authors, dates, replies, review states, popups, and generated appearance streams, as typed objects that the
+  readers read back, in tagged documents, in PDF/A documents when the PDF/A restrictions of the user guide are met
+  (no state changes, which are hidden, and an embedded font for free text), and in incremental updates
 - 📎 **Embedded Files**: List the attachments, file attachment annotations, and associated files of a document, with
   names, media types, dates, relationships, and portfolio descriptions, and extract their data safely within size
   limits

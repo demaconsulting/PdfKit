@@ -2,6 +2,7 @@ using System.Text;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
+using DemaConsulting.PdfKit.Security;
 using DemaConsulting.PdfKit.Writing;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Writing;
@@ -424,6 +425,54 @@ public class WritingSubsystemTests
         Assert.IsType<PdfUnsupportedFeatureException>(incrementalError);
         Assert.Equal(0, refusedLength);
         Assert.False(new ParsedPdf(memory.ToArray()).Trailer.ContainsKey(PdfNames.Encrypt));
+    }
+
+    /// <summary>
+    ///     Proves that a full save with encryption writes an encryption dictionary and encrypted strings and streams
+    ///     (also inside encrypted object streams) that the Security subsystem decrypts to the original values.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_Encryption_EncryptedSave_DecryptsWithSecurityHandler()
+    {
+        // Arrange: a catalog with a string and a Flate-less stream, in a document state saved with object streams
+        var content = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
+        var resolver = new TestObjectResolver();
+        var stream = resolver.Add(3, new PdfStream(new PdfDictionary(), content));
+        resolver.Add(1, new PdfDictionary { { PdfNames.Type, PdfNames.Catalog }, { "Note", PdfString.FromText("secret note") }, { "Content", stream } });
+        var trailer = new PdfDictionary { { PdfNames.Root, new PdfReference(1, 0) } };
+        var input = new FullSaveInput(resolver, trailer, new Version(1, 7), false);
+        var options = new PdfSaveOptions
+        {
+            CrossReferenceFormat = PdfCrossReferenceFormat.Stream,
+            UseObjectStreams = true,
+            CompressStreams = false,
+            Encryption = PdfEncryptionOptions.Aes256("user", "owner"),
+        };
+
+        // Act: write it, read the file with the Parsing subsystem, and authenticate with the Security subsystem
+        using var memory = new MemoryStream();
+        DocumentWriter.Write(memory, input, options);
+        var parsed = new ParsedPdf(memory.ToArray());
+        var encryptReference = Assert.IsType<PdfReference>(parsed.Trailer[PdfNames.Encrypt]);
+        var encryptDictionary = Assert.IsType<PdfDictionary>(parsed.GetObject(encryptReference.Id));
+        var handler = StandardSecurityHandler.Create(encryptDictionary, ((PdfString)((PdfArray)parsed.Trailer[PdfNames.ID])[0]).Bytes.Span, "user", parsed, encryptReference.Id);
+
+        // Assert: the catalog is packed in an object stream, which is the encrypted object; decrypting that stream
+        // gives the catalog with its string in the clear (the strings of packed objects are not encrypted one by one)
+        var entry = parsed.Table.Entries[1];
+        Assert.Equal(CrossReferenceEntryType.Compressed, entry.Type);
+        var containerId = new PdfObjectId(entry.StreamNumber, 0);
+        var container = Assert.IsType<PdfStream>(parsed.GetObject(containerId));
+        var plainContainer = new PdfStream(container.Dictionary, handler.DecryptStreamData(containerId, container.Dictionary, container.EncodedData));
+        var catalog = Assert.IsType<PdfDictionary>(new ObjectStreamReader(containerId, plainContainer, parsed).ReadObject(entry.StreamIndex, 1));
+        Assert.Equal("secret note", ((PdfString)catalog["Note"]).ToText());
+
+        // Assert: the content stream is encrypted in the file and decrypts to the original; nothing secret is in the clear
+        var contentId = Assert.IsType<PdfReference>(catalog["Content"]).Id;
+        var contentStream = Assert.IsType<PdfStream>(parsed.GetObject(contentId));
+        Assert.NotEqual(content, contentStream.EncodedData.ToArray());
+        Assert.Equal(content, handler.DecryptStreamData(contentId, contentStream.Dictionary, contentStream.EncodedData).ToArray());
+        Assert.DoesNotContain("secret note", Encoding.Latin1.GetString(memory.ToArray()), StringComparison.Ordinal); Assert.False(handler.IsOwnerAuthenticated);
     }
 
     /// <summary>

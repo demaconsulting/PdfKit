@@ -341,6 +341,113 @@ public class FlateFilterTests
     }
 
     /// <summary>
+    ///     Proves that Inspect reports a complete stream with its stored checksum and the inflated length, and feeds
+    ///     the inflated bytes to the sink, for stored, fixed, and dynamic blocks.
+    /// </summary>
+    /// <param name="level">The compression level, which selects the block types.</param>
+    [Theory]
+    [InlineData(CompressionLevel.NoCompression)]
+    [InlineData(CompressionLevel.SmallestSize)]
+    [InlineData(CompressionLevel.Optimal)]
+    public void FlateFilter_Inspect_CompleteStream_ReportsChecksumAndLength(CompressionLevel level)
+    {
+        // Arrange
+        var original = TestEncoders.CreateSampleData(100_000);
+        var compressed = TestEncoders.ZlibCompress(original, level);
+        var sink = new CollectingSink();
+
+        // Act
+        var result = FlateFilter.Inspect(compressed, Array.MaxLength, sink);
+
+        // Assert: complete, the big-endian Adler-32 of the data, nothing after it
+        Assert.True(result.HasHeader);
+        Assert.True(result.IsComplete);
+        Assert.True(result.HasChecksum);
+        Assert.Equal(0, result.TrailingBytes);
+        Assert.Equal(original.Length, result.Length);
+        Assert.Equal(original, sink.Bytes.ToArray());
+        Assert.Equal(Adler32(original), result.Checksum);
+    }
+
+    /// <summary>
+    ///     Proves that Inspect distinguishes a missing header, truncated data, a missing checksum, bytes after the
+    ///     checksum, and a preset dictionary, without throwing for damage.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Inspect_DamagedStreams_ReportEachFraming()
+    {
+        // Arrange
+        var compressed = TestEncoders.ZlibCompress(TestEncoders.CreateSampleData(5_000));
+
+        // Act
+        var raw = FlateFilter.Inspect(TestEncoders.DeflateCompress(TestEncoders.CreateSampleData(100)), 1000, new CollectingSink());
+        var presetDictionary = FlateFilter.Inspect([0x78, 0xBB, 0, 0, 0, 1, 3, 0], 1000, new CollectingSink());
+        var truncated = FlateFilter.Inspect(compressed[..(compressed.Length / 2)], Array.MaxLength, new CollectingSink());
+        var noChecksum = FlateFilter.Inspect(compressed[..^2], Array.MaxLength, new CollectingSink());
+        var trailing = FlateFilter.Inspect([.. compressed, 1, 2], Array.MaxLength, new CollectingSink());
+        var empty = FlateFilter.Inspect([], Array.MaxLength, new CollectingSink());
+
+        // Assert
+        Assert.False(raw.HasHeader);
+        Assert.False(presetDictionary.HasHeader);
+        Assert.True(truncated.HasHeader);
+        Assert.False(truncated.IsComplete);
+        Assert.True(noChecksum.IsComplete);
+        Assert.False(noChecksum.HasChecksum);
+        Assert.True(trailing.HasChecksum);
+        Assert.Equal(2, trailing.TrailingBytes);
+        Assert.False(empty.HasHeader);
+    }
+
+    /// <summary>
+    ///     Proves that Inspect enforces the output limit, like the tolerant decoder.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Inspect_OutputBeyondLimit_ThrowsPdfFormatException()
+    {
+        // Arrange
+        var compressed = TestEncoders.ZlibCompress(new byte[10_000]);
+
+        // Act and assert: the limit is exact
+        var error = Assert.Throws<PdfFormatException>(() => FlateFilter.Inspect(compressed, 9_999, new CollectingSink()));
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, error.Code);
+        Assert.Equal(10_000, FlateFilter.Inspect(compressed, 10_000, new CollectingSink()).Length);
+        Assert.Throws<ArgumentOutOfRangeException>(() => FlateFilter.Inspect(compressed, -1, new CollectingSink()));
+    }
+
+    /// <summary>
+    ///     Computes the Adler-32 checksum of data (RFC 1950) with the textbook loop.
+    /// </summary>
+    /// <param name="data">The data.</param>
+    /// <returns>The checksum.</returns>
+    private static uint Adler32(byte[] data)
+    {
+        uint a = 1;
+        uint b = 0;
+        foreach (var value in data)
+        {
+            a = (a + value) % 65521;
+            b = (b + a) % 65521;
+        }
+
+        return (b << 16) | a;
+    }
+
+    /// <summary>
+    ///     A sink that collects the bytes it is given.
+    /// </summary>
+    private sealed class CollectingSink : IDecodeSink
+    {
+        /// <summary>
+        ///     Gets the bytes received so far.
+        /// </summary>
+        public List<byte> Bytes { get; } = [];
+
+        /// <inheritdoc />
+        public void Consume(ReadOnlySpan<byte> bytes) => Bytes.AddRange(bytes.ToArray());
+    }
+
+    /// <summary>
     ///     Creates repeatable pseudo-random data that does not compress.
     /// </summary>
     /// <param name="length">The number of bytes.</param>

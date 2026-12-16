@@ -95,12 +95,15 @@ sections:
               - id: PdfKitCore-StandardSecurityHandler-EncryptMetadata
                 title: >-
                   The StandardSecurityHandler unit shall leave metadata streams in the clear when a version 4 or 5
-                  dictionary states that metadata is not encrypted.
+                  dictionary states that metadata is not encrypted, recognizing a metadata stream by its /Type (and its
+                  /Subtype when present), given directly or as an indirect reference, with one rule for the reader and
+                  the writer.
                 justification: |
                   ISO 32000-2 §7.6.4 lets documents keep their XMP metadata readable for indexing; decrypting it
                   anyway would corrupt it.
                 tests:
                   - StandardSecurityHandler_DecryptObject_EncryptMetadataFalse_LeavesMetadataInClear
+                  - StandardSecurityHandler_IsMetadataStream_DirectAndIndirectEntries_RecognizedConsistently
 
               - id: PdfKitCore-StandardSecurityHandler-ExemptObjects
                 title: >-
@@ -205,3 +208,20 @@ sections:
                   - StandardSecurityHandler_Info_Credentials_ReportsOwnerUserAndEmptyUser
                   - StandardSecurityHandler_Info_Permissions_DecodesFlagsAndRawValue
                   - StandardSecurityHandler_Info_EncryptMetadataFalseAndSubFilter_AreReported
+
+              - id: PdfKitCore-StandardSecurityHandler-Encryption
+                title: >-
+                  The StandardSecurityHandler unit shall encrypt the strings and stream data of an object that is being
+                  written with the cipher of the string and stream crypt filters (a new random initialization vector
+                  for every AES value), choose the cipher of a stream from its type alone (none for a cross-reference
+                  stream and for metadata left in the clear, the embedded file filter for an embedded file), tell the
+                  writer which metadata streams stay in the clear, and recognize signature dictionaries whose contents
+                  stay in the clear.
+                justification: |
+                  A writer must encrypt exactly what a reader decrypts, so the handler that decrypts is also the one
+                  that encrypts, with the same exemptions; a stored crypt filter of an imported stream must not decide
+                  the cipher, because the written stream no longer names it.
+                tests:
+                  - StandardSecurityHandler_Encrypt_StringsAndStreams_RoundTripThroughDecrypt
+                  - StandardSecurityHandler_EncryptStreamData_ByStreamType_ClearOrEncrypted
+                  - StandardSecurityHandler_IsSignatureDictionary_SignatureAndOthers_RecognizedByTypeOrByteRange

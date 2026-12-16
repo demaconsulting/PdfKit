@@ -249,13 +249,15 @@ sections:
               - id: PdfKitCore-PdfDocument-SaveRefusals
                 title: >-
                   The PdfDocument unit shall refuse an incremental save of a created or repaired document as an invalid
-                  operation and of an encrypted document as an unsupported feature, and shall write an encrypted
-                  document in full only as a requested decrypted copy.
+                  operation and of an encrypted document as an unsupported feature, shall write an encrypted
+                  document in full only as a requested decrypted copy or protected anew, and shall refuse to save a
+                  PDF/A document with encryption as an unsupported feature with its own code.
                 justification: |
-                  A created document has no original bytes, a repaired document's offsets are unreliable, and PdfKit
-                  cannot write encryption.
+                  A created document has no original bytes, a repaired document's offsets are unreliable, an update
+                  cannot encrypt its new objects, and PDF/A forbids encryption.
                 tests:
                   - PdfDocument_Save_Refusals_ThrowDocumentedExceptions
+                  - DocumentWriter_Write_InvalidCombinations_AreRefused
 
               - id: PdfKitCore-PdfDocument-CompleteFonts
                 title: >-
@@ -488,6 +490,22 @@ sections:
                   - PdfDocument_Issues_AfterPageEdit_WalksTreeAgain
                   - PdfDocument_Issues_Disposed_ThrowsObjectDisposedException
                   - PdfIssueKind_DocumentKinds_HaveExplicitValues
+
+              - id: PdfKitCore-PdfDocument-PageLoss
+                title: >-
+                  The PdfDocument unit shall record an error issue with the code pages.none-recoverable when the page
+                  tree declared pages (a /Count above zero) or listed kids and no page could be recovered, and none for
+                  a tree that is empty on purpose, and shall expose the root's declared /Count as DeclaredPageCount
+                  (null when it is absent, invalid, or unreadable), without a switch that makes opening throw.
+                justification: |
+                  A document that lost every page is a different situation from one that has none, and a consumer
+                  cannot tell them apart without comparing /Count itself; a file cut to a few hundred bytes keeps its
+                  page tree but not its pages and opened with only a warning about skipped kids.
+                tests:
+                  - PdfDocument_Issues_TruncatedFileLosesEveryPage_ReportsNoneRecoverable
+                  - PdfDocument_Issues_EmptyOrUnrecoverableTree_ReportsOnlyLostPages
+                  - PdfDocument_DeclaredPageCount_IntactAndEditedDocuments_FollowsRoot
+                  - PdfDocument_DeclaredPageCount_DisposedOrNoPageTree_ThrowsOrIsNull
 
               - id: PdfKitCore-PdfDocument-ValidatePages
                 title: >-

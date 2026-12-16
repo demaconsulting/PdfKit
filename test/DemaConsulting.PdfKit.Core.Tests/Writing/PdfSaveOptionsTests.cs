@@ -39,6 +39,9 @@ public class PdfSaveOptionsTests
             new() { CrossReferenceFormat = PdfCrossReferenceFormat.Stream, UseObjectStreams = true },
             new() { CrossReferenceFormat = PdfCrossReferenceFormat.Stream, CompressStreams = false, RemoveEncryption = true },
             new() { Mode = PdfSaveMode.Incremental, CompressStreams = false, TrackedObjects = [new PdfInteger(0)] },
+            new() { CrossReferenceFormat = PdfCrossReferenceFormat.Stream, UseObjectStreams = true, Encryption = PdfEncryptionOptions.Aes256("pw") },
+            new() { Encryption = new PdfEncryptionOptions { Scheme = PdfEncryptionScheme.Aes128, UserPassword = "pw", EncryptMetadata = false } },
+            new() { Encryption = PdfEncryptionOptions.LegacyRc4Key40("pw") },
         ];
 
         // Act / Assert: none throws
@@ -57,6 +60,11 @@ public class PdfSaveOptionsTests
             new() { UseObjectStreams = true },
             new() { Mode = PdfSaveMode.Incremental, CrossReferenceFormat = PdfCrossReferenceFormat.Stream },
             new() { Mode = PdfSaveMode.Incremental, RemoveEncryption = true },
+            new() { Mode = PdfSaveMode.Incremental, Encryption = PdfEncryptionOptions.Aes256("pw") },
+            new() { RemoveEncryption = true, Encryption = PdfEncryptionOptions.Aes256("pw") },
+            new() { Encryption = new PdfEncryptionOptions { Scheme = PdfEncryptionScheme.LegacyRc4Key40, EncryptMetadata = false } },
+            new() { Encryption = PdfEncryptionOptions.Aes128("\u65E5") },
+            new() { Encryption = PdfEncryptionOptions.LegacyRc4Key128("pw", "\u65E5") },
         ];
 
         // Act / Assert: each combination is refused when the options are used, and each single value that is undefined

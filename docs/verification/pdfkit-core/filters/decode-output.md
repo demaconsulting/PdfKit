@@ -16,6 +16,7 @@ N/A - standard test environment.
 - Bytes written singly, as spans, in place, and by back-reference come back in order, including output that spans more
   than two chunks with back-references at the largest distance.
 - Output of exactly the limit is accepted and one byte more is refused with `PdfFormatException`.
+- With a sink, every output byte reaches the sink in order, including across chunk boundaries.
 - Disposing twice does not throw.
 - After a 64 MiB decode the pool has kept at most about 16 MiB: a repeat allocates the rest anew.
 
@@ -36,6 +37,14 @@ tested by `DecodeOutput_Copy_AcrossChunkBoundaries_MatchesReference`.
 **DecodeOutput_Write_AtAndBeyondLimit_AcceptsLimitAndRefusesMore** (error path): four bytes with a limit of four are
 kept, one more byte and a reservation of one byte are refused, and the error names the filter and the limit. This
 scenario is tested by `DecodeOutput_Write_AtAndBeyondLimit_AcceptsLimitAndRefusesMore`.
+
+**DecodeOutput_Flush_WithSink_DeliversAllBytesInOrderWithoutRetention** (boundary): the 45 blocks and long-distance
+copies of the chunk-boundary scenario go to a sink: it receives exactly the reference bytes in order, in pieces of at
+most one chunk with a delivery before the final flush, and `ToArray` is refused. This scenario is tested by
+`DecodeOutput_Flush_WithSink_DeliversAllBytesInOrderWithoutRetention`.
+
+**DecodeOutput_Flush_WithoutSink_KeepsOutput**: flushing an output without a sink changes nothing. This scenario is
+tested by `DecodeOutput_Flush_WithoutSink_KeepsOutput`.
 
 **DecodeOutput_Dispose_CalledTwice_DoesNotThrow** (boundary): an output holding 60,000 bytes is disposed twice. This
 scenario is tested by `DecodeOutput_Dispose_CalledTwice_DoesNotThrow`.

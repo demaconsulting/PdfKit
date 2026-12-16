@@ -90,6 +90,8 @@ here.
     - **PdfAction (Unit)** — link actions and destinations resolved to pages, and the description of a destination to
       write
     - **PdfNamedDestinationBuilder (Unit)** — named destinations registered and written into the destinations name tree
+    - **ReviewAnnotationWriter (Unit)** — review annotations (notes, free text, text markups) with replies, review
+      states, popups, and generated appearance streams
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
     - **TreeWriter (Unit)** — balanced number tree and name tree writing, and name tree editing
@@ -115,10 +117,11 @@ here.
     - **CrossReferenceReader (Unit)** — cross-reference tables, streams, hybrid files, and updates
     - **ObjectStreamReader (Unit)** — objects stored in object streams
     - **CrossReferenceRepair (Unit)** — rebuilds damaged cross-reference data by scanning
-  - **Security (Subsystem)** — decryption of encrypted documents
+  - **Security (Subsystem)** — decryption and encryption of documents
     - **StandardSecurityHandler (Unit)** — password authentication and decryption
     - **PdfEncryptionInfo (Unit)** — public description of a document's encryption, permissions, and credential
     - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
+    - **StandardEncryptionWriter (Unit)** — the encryption dictionary and options of an encrypted save
     - **Rc4 (Unit)** — RC4 stream cipher
   - **Functions (Subsystem)** — PDF functions (sampled, exponential, stitching, and PostScript calculator), loaded and
     evaluated
@@ -392,6 +395,9 @@ src/
 │   │                               PdfAIssueKind.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, PdfDestinationTarget.cs,
 │   │                               PdfNamedDestinationBuilder.cs, NameTreeReader.cs, NumberTreeReader.cs,
+│   │                               ReviewAnnotationWriter.cs, ReviewAppearance.cs, FreeTextAppearance.cs,
+│   │                               PdfMarkupAnnotationOptions.cs, PdfTextAnnotationOptions.cs,
+│   │                               PdfFreeTextAnnotationOptions.cs, PdfAnnotationReplyType.cs, PdfPage.Review.cs,
 │   │                               TreeWriter.cs, TreeNodePool.cs, NameTreeEditor.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs, PdfNames.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
@@ -400,7 +406,8 @@ src/
 │   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, RepairReplacement.cs, and their
 │   │                               data types)
 │   ├── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
-│   │                               Rc4.cs, PdfEncryptionInfo.cs, PdfEncryptionEnums.cs)
+│   │                               StandardEncryptionWriter.cs, PdfEncryptionOptions.cs, Rc4.cs,
+│   │                               PdfEncryptionInfo.cs, PdfEncryptionEnums.cs)
 │   ├── Functions/                — Functions subsystem (PdfFunction.cs, FunctionLoader.cs, PdfSampledFunction.cs,
 │   │                               PdfExponentialFunction.cs, PdfStitchingFunction.cs, PostScriptFunction.cs,
 │   │                               PostScriptCompiler.cs, PostScriptInstruction.cs)

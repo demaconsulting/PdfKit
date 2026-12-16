@@ -24,7 +24,7 @@ namespace DemaConsulting.PdfKit.Writing;
 ///         original. Object streams are never used in an update, and an update whose cross-reference stream number
 ///         or <c>/Size</c> would exceed <see cref="int.MaxValue"/> (an original using object number
 ///         <see cref="int.MaxValue"/>) is refused before anything is written. Encrypted documents are refused because
-///         writing encryption is not supported. For the same reason the new and changed streams are written
+///         an update would have to encrypt its new objects, which is not supported (a full save can encrypt). The new and changed streams are written
 ///         without <c>/Crypt</c> filters, such as those of pages imported from an encrypted document, following
 ///         a <c>/Filter</c> or <c>/DecodeParms</c> given as an indirect reference through the input's resolver. An
 ///         unchanged object that only a removed entry referred to stays in the original bytes, which are never

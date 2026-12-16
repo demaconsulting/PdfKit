@@ -83,13 +83,53 @@ sections:
 
               - id: PdfKitCore-DocumentWriter-Encryption
                 title: >-
-                  The DocumentWriter unit shall refuse to save an encrypted document unless a decrypted copy is
-                  requested, and shall write the copy without an encryption entry.
+                  The DocumentWriter unit shall refuse to save an encrypted document unless a decrypted copy or new
+                  encryption is requested, and shall write the decrypted copy without an encryption entry.
                 justification: |
-                  Writing encryption is not supported, so a full save of an encrypted document removes its protection;
-                  that must be the caller's explicit choice.
+                  A full save of an encrypted document that asked for nothing would remove its protection; that must
+                  be the caller's explicit choice.
                 tests:
                   - DocumentWriter_Write_EncryptedInput_RequiresRemoveEncryption
+
+              - id: PdfKitCore-DocumentWriter-EncryptedSave
+                title: >-
+                  The DocumentWriter unit shall, when encryption is requested, write the encryption dictionary as an
+                  unencrypted indirect object that the trailer names, write a file identifier whose permanent part
+                  exists before the first object (the source's or a random one), encrypt the strings and streams of
+                  every object under its written identity (also packed in encrypted object streams, with
+                  cross-reference streams and the trailer in the clear), leave metadata streams in the clear marked
+                  with the identity crypt filter when so requested, leave signature contents in the clear, and write a
+                  file that opens with the user password, the owner password, and, for an empty user password, no
+                  password, for every scheme, under a header version that is at least the minimum version of the scheme
+                  (1.1 for RC4 with a 40-bit key, 1.4 for RC4 with a 128-bit key, 1.6 for AES-128, and 2.0 for
+                  AES-256).
+                justification: |
+                  The standard fixes what is encrypted and what is not; a reader must be able to authenticate and
+                  decrypt every object, with the keys of the schemes before AES-256 depending on the identifier.
+                tests:
+                  - DocumentWriter_Write_EachScheme_ReadsBackWithUserAndOwnerPassword
+                  - DocumentWriter_Write_EmptyUserPassword_OpensWithoutPassword
+                  - DocumentWriter_Write_NoOwnerPassword_UserPasswordIsOwnerPassword
+                  - DocumentWriter_Write_EncryptMetadata_ControlsMetadataStream
+                  - DocumentWriter_Write_Encryption_RaisesHeaderVersionToSchemeMinimum
+                  - DocumentWriter_Write_FilteredMetadataInClear_IdentityFilterInFront
+                  - DocumentWriter_Write_EncryptionDictionary_HasStandardEntries
+                  - DocumentWriter_Write_TwoSaves_KeepIdentifierAndDifferInRandomValues
+                  - DocumentWriter_Write_EncryptedDocumentWithNewEncryption_ReplacesProtection
+                  - DocumentWriter_Write_SignatureContents_StaysInClear
+                  - DocumentWriter_Write_LongLegacyPassword_OnlyFirst32BytesCount
+
+              - id: PdfKitCore-DocumentWriter-EncryptionRefusals
+                title: >-
+                  The DocumentWriter unit shall refuse encryption together with an incremental save, with the removal
+                  of encryption, with metadata left in the clear for an RC4 scheme, and with a password that
+                  PDFDocEncoding cannot represent for the schemes before AES-256, and a save with encryption of a
+                  document written for PDF/A, before anything is written.
+                justification: |
+                  These combinations cannot produce what the caller asked for (an update appends to the original, PDF/A
+                  forbids encryption), and refusing before the first byte never leaves a partial file.
+                tests:
+                  - DocumentWriter_Write_InvalidCombinations_AreRefused
 
               - id: PdfKitCore-DocumentWriter-DecryptedStreams
                 title: >-

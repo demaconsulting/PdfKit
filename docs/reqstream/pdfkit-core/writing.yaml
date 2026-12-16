@@ -161,13 +161,12 @@ sections:
 
           - id: PdfKitCore-Writing-Encryption
             title: >-
-              The Writing subsystem shall refuse to save an encrypted document unless a decrypted full copy is
-              requested, shall write that copy without encryption or crypt filters, and shall always refuse an
-              incremental update of an encrypted document.
+              The Writing subsystem shall refuse to save an encrypted document unless a decrypted full copy or new
+              encryption is requested, shall write the decrypted copy without encryption or crypt filters, and shall
+              always refuse an incremental update of an encrypted document.
             justification: |
-              Writing encryption is not supported, so saving an encrypted document would silently remove its
-              protection; that must only happen when the caller asks for it, and an update cannot be mixed into an
-              encrypted file.
+              Saving an encrypted document would silently remove its protection; that must only happen when the
+              caller asks for it, and an update cannot be mixed into an encrypted file.
             children:
               - PdfKitCore-DocumentWriter-Encryption
               - PdfKitCore-IncrementalWriter-Refusals
@@ -177,6 +176,22 @@ sections:
               - WritingSubsystem_Encryption_EncryptedDocument_RefusedUnlessDecryptedCopy
               - WritingSubsystem_Encryption_DecryptedCopy_WritesStreamsWithoutCryptFilters
 
+          - id: PdfKitCore-Writing-EncryptedSave
+            title: >-
+              The Writing subsystem shall, in a full save that asks for encryption, write the encryption dictionary and
+              every string and stream encrypted as the Standard security handler defines, so that the written file
+              opens with the passwords that were chosen, and shall refuse encryption for an incremental save and for
+              invalid combinations before it writes anything.
+            justification: |
+              Encryption is applied while the objects are serialized, where the final stream data and the written
+              identities are known; a file that does not authenticate with its passwords would lock its owner out.
+            children:
+              - PdfKitCore-DocumentWriter-EncryptedSave
+              - PdfKitCore-DocumentWriter-EncryptionRefusals
+              - PdfKitCore-ObjectSerializer-Encryption
+              - PdfKitCore-PdfSaveOptions-InvalidCombination
+            tests:
+              - WritingSubsystem_Encryption_EncryptedSave_DecryptsWithSecurityHandler
           - id: PdfKitCore-Writing-NoCryptFilters
             title: >-
               The Writing subsystem shall write every stream of a full save and of an incremental update without its

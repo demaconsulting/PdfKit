@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 
 namespace DemaConsulting.PdfKit.Filters;
@@ -60,6 +61,16 @@ internal static class FlateFilter
     private const int ZlibPresetDictionaryIdLength = 4;
 
     /// <summary>
+    ///     The length of the two-byte zlib header.
+    /// </summary>
+    private const int ZlibHeaderLength = 2;
+
+    /// <summary>
+    ///     The length of the Adler-32 checksum that ends a zlib stream.
+    /// </summary>
+    private const int ZlibChecksumLength = 4;
+
+    /// <summary>
     ///     Decodes Flate-compressed data, tolerating a missing header, a bad checksum, truncation, and
     ///     corruption.
     /// </summary>
@@ -90,6 +101,56 @@ internal static class FlateFilter
         var inflater = new Inflater(data[start..], output);
         inflater.Run();
         return output.ToArray();
+    }
+
+    /// <summary>
+    ///     Inflates a zlib stream into a sink without keeping the output, and reports how the stream is framed.
+    /// </summary>
+    /// <remarks>
+    ///     Unlike <see cref="Decode"/>, which is tolerant, this is the strict reading of RFC 1950: the caller
+    ///     decides from the result whether the header, the end of the deflate data, the stored Adler-32 checksum, and
+    ///     the length are right. The sink sees every decoded byte, so it can compute the checksum itself (the
+    ///     stored one is only reported, because the platform decoders differ in whether they verify it). Memory use
+    ///     is bounded by one chunk of <see cref="DecodeOutput"/> however large the output is; the output limit still
+    ///     applies.
+    /// </remarks>
+    /// <param name="data">The zlib stream.</param>
+    /// <param name="maxOutputBytes">The largest number of bytes the output may have; between zero and the maximum array length.</param>
+    /// <param name="sink">The receiver of the decoded bytes.</param>
+    /// <returns>The framing of the stream.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="maxOutputBytes"/> is negative or larger than the maximum array length.
+    /// </exception>
+    /// <exception cref="PdfFormatException">Thrown when the decoded output would exceed <paramref name="maxOutputBytes"/>.</exception>
+    public static FlateInspection Inspect(ReadOnlySpan<byte> data, long maxOutputBytes, IDecodeSink sink)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxOutputBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxOutputBytes, Array.MaxLength);
+
+        // A preset dictionary or a missing header is not a stream a PNG decoder reads
+        if (GetDeflateStart(data) != ZlibHeaderLength)
+        {
+            return new FlateInspection(false, false, 0, false, 0, 0);
+        }
+
+        using var output = new DecodeOutput("FlateDecode", maxOutputBytes, data.Length * 4L, sink);
+        var inflater = new Inflater(data[ZlibHeaderLength..], output);
+        inflater.Run();
+        output.Flush();
+        if (!inflater.IsComplete)
+        {
+            return new FlateInspection(true, false, 0, false, 0, output.Count);
+        }
+
+        // The checksum follows the deflate data, big-endian
+        var rest = data[(ZlibHeaderLength + inflater.Position)..];
+        if (rest.Length < ZlibChecksumLength)
+        {
+            return new FlateInspection(true, true, 0, false, 0, output.Count);
+        }
+
+        var checksum = BinaryPrimitives.ReadUInt32BigEndian(rest);
+        return new FlateInspection(true, true, checksum, true, rest.Length - ZlibChecksumLength, output.Count);
     }
 
     /// <summary>
@@ -349,6 +410,17 @@ internal static class FlateFilter
         }
 
         /// <summary>
+        ///     Gets a value indicating whether the final block ended without truncation or corruption.
+        /// </summary>
+        public bool IsComplete { get; private set; }
+
+        /// <summary>
+        ///     Gets the position after the last input byte the decoder consumed; after a complete stream, where the
+        ///     checksum starts.
+        /// </summary>
+        public readonly int Position => _position;
+
+        /// <summary>
         ///     Decodes blocks until the final block ends, the input runs out, or invalid data is found.
         /// </summary>
         /// <exception cref="PdfFormatException">Thrown when the output limit would be exceeded.</exception>
@@ -375,6 +447,7 @@ internal static class FlateFilter
                 // Stop after the final block (ignoring any trailing checksum) or at truncation or corruption
                 if (!completed || isFinal == 1)
                 {
+                    IsComplete = completed;
                     return;
                 }
             }

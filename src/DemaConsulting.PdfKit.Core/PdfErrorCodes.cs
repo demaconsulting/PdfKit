@@ -156,9 +156,19 @@ public static class PdfErrorCodes
     public const string EncryptionUnsupportedMethod = "encryption.unsupported-method";
 
     /// <summary>
-    ///     Saving, updating, or signing an encrypted document is not supported, because writing encryption is not.
+    ///     Updating or signing an encrypted document incrementally is not supported, because an update appends to the
+    ///     original file and would have to encrypt its new objects; a full save of an encrypted document that asks for
+    ///     neither a decrypted copy (<see cref="PdfSaveOptions.RemoveEncryption"/>) nor new protection
+    ///     (<see cref="PdfSaveOptions.Encryption"/>) is refused with it too, so that protection is never removed by
+    ///     accident.
     /// </summary>
     public const string EncryptionUnsupportedWrite = "encryption.unsupported-write";
+
+    /// <summary>
+    ///     A save asked for encryption (<see cref="PdfSaveOptions.Encryption"/>) of a document that is written for
+    ///     PDF/A, which forbids encryption.
+    /// </summary>
+    public const string EncryptionPdfAForbidden = "encryption.pdfa-forbidden";
 
     /// <summary>
     ///     The file uses a feature that PdfKit does not support and no more specific code describes (the default of
@@ -300,6 +310,22 @@ public static class PdfErrorCodes
     ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
     /// </summary>
     public const string ExportInvalidData = "export.invalid-data";
+
+    /// <summary>
+    ///     The compressed data of a Flate image with a PNG predictor is damaged: the zlib stream is truncated, invalid,
+    ///     or fails its Adler-32 checksum, has bytes after its end, or a row starts with a filter-type byte above 4; the
+    ///     reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives, so that the
+    ///     caller can fall back to a decoder.
+    /// </summary>
+    public const string ExportCorruptData = "export.corrupt-data";
+
+    /// <summary>
+    ///     The compressed data of a Flate image with a PNG predictor is an intact zlib stream that inflates to a
+    ///     different number of bytes than the rows of the image need (<c>Height × (1 + ceil(Width × Colors ×
+    ///     BitsPerComponent / 8))</c>); the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportLengthMismatch = "export.length-mismatch";
 
     /// <summary>
     ///     A font format or font outline type that PdfKit does not support (web fonts, CFF2, bitmap-only fonts).
@@ -483,6 +509,12 @@ public static class PdfErrorCodes
     ///     Page tree kids that are skipped because they are not readable dictionaries (a document issue).
     /// </summary>
     public const string PageTreeSkippedNode = "page-tree.skipped-node";
+
+    /// <summary>
+    ///     The page tree declared or listed pages but none could be recovered (a document issue of severity
+    ///     <see cref="PdfIssueSeverity.Error"/>; see <see cref="PdfIssueKind.PagesNotRecoverable"/>).
+    /// </summary>
+    public const string PagesNoneRecoverable = "pages.none-recoverable";
 
     /// <summary>
     ///     A defect of the document's logical structure tree (an extraction issue).

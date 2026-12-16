@@ -4,10 +4,13 @@ package PdfKitCore_FlateFilter {
     private import PdfKitCore_DecodeOutput::*;
 
     part def FlateFilter {
-        doc /* Tolerant decoder for FlateDecode (zlib/deflate) data that returns the data decoded before truncation or corruption, ignores the checksum, and bounds the output size; also compresses data into zlib streams for writing. */
+        doc /* Tolerant decoder for FlateDecode (zlib/deflate) data that returns the data decoded before truncation or corruption, ignores the checksum, and bounds the output size; a strict inspection that inflates a zlib stream into a sink and reports its header, completeness, checksum, and length; also compresses data into zlib streams for writing. */
 
         metadata info : SoftwareInfo {
-            sourceFiles = ("src/DemaConsulting.PdfKit.Core/Filters/FlateFilter.cs");
+            sourceFiles = (
+                "src/DemaConsulting.PdfKit.Core/Filters/FlateFilter.cs",
+                "src/DemaConsulting.PdfKit.Core/Filters/FlateInspection.cs"
+            );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Filters/FlateFilterTests.cs");
             designFiles = ("docs/design/pdfkit-core/filters/flate-filter.md");
             verificationFiles = ("docs/verification/pdfkit-core/filters/flate-filter.md");

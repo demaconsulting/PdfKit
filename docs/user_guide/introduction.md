@@ -74,6 +74,7 @@ This user guide covers:
   devices of the application's own
 - Reading the logical structure and reading order of tagged documents
 - Writing tagged documents: the structure tree, tagged content, artifacts, links, and the PDF/UA helpers
+- Adding review annotations: notes, free text, and text markups with replies, review states, and popups
 - Analyzing the layout of pages: words, lines, blocks, columns, figures, headers and footers, and reading order
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Signing documents, adding timestamps, and verifying signatures with the signing library
@@ -918,6 +919,79 @@ if (!encryption.Permissions.HasFlag(PdfPermissions.Copy))
 - `Credential` (`PdfEncryptionCredential`): `EmptyUserPassword`, `UserPassword`, or `OwnerPassword`, whichever
   authenticated. No keys or password data are exposed.
 
+### Encrypting Documents
+
+A full save writes an encrypted file when `PdfSaveOptions.Encryption` is set. The options type is
+`PdfEncryptionOptions`, created with one factory per scheme and changed with `with`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+
+// AES-256: the user password opens the file; the owner password opens it without restrictions
+var options = new PdfSaveOptions
+{
+    Encryption = PdfEncryptionOptions.Aes256(
+        userPassword: "read-only-password",
+        ownerPassword: "long-random-owner-password",
+        permissions: PdfPermissions.Print | PdfPermissions.AccessibilityExtract),
+};
+document.Save("report-protected.pdf", options);
+
+// The file opens with either password; PdfKit reports the permissions and does not enforce them
+using var protectedCopy = PdfDocument.Open("report-protected.pdf", "read-only-password");
+Console.WriteLine(protectedCopy.Encryption!.Algorithm);   // Aes256
+
+// A file that anyone can open but whose metadata search tools can read without a password
+var open = PdfEncryptionOptions.Aes256(userPassword: "", ownerPassword: "owner", encryptMetadata: false);
+```
+
+- **Defaults.** `PdfEncryptionOptions.Default` is AES-256 with empty passwords and every permission: the file is
+  encrypted but anyone can open it, so set a password with `with` before relying on it. A `null`
+  `PdfSaveOptions.Encryption` (the default of the save options) writes no encryption.
+- **Schemes** (`PdfEncryptionScheme`, the `Scheme` property): `Aes256` (the default and the choice for new files:
+  AES-256, `/V` 5, `/R` 6, with the SHA-256, SHA-384, and SHA-512 password hash of ISO 32000-2), `Aes128` (`/V` 4, `/R`
+  4, for readers that predate AES-256), and the **legacy** schemes `LegacyRc4Key128` (`/V` 2, `/R` 3) and
+  `LegacyRc4Key40` (`/V` 1, `/R` 2).
+- **Security guidance.** Use `Aes256`. RC4 and the MD5-based key derivation of revisions 2 to 4 are cryptographically
+  broken, and a 40-bit key can be searched exhaustively in seconds, so a file written with `LegacyRc4Key40` or
+  `LegacyRc4Key128` gives no real protection; they exist for compatibility with very old readers and for building test
+  fixtures. `Aes128` encrypts with AES but derives its keys from the passwords with MD5. Whatever the scheme, the
+  protection is only as strong as the passwords: choose long, random passwords, give the owner password a value that is
+  different from the user password (when it is `null` or empty, the user password is also the owner password, and an
+  empty user password means that everyone can open the file), do not hard-code or log passwords (the `ToString` of the
+  options shows whether a password is set, never its value), and remember that the permissions are advice that
+  conforming readers follow, not enforcement.
+- **Passwords.** `UserPassword` (empty by default) opens the file; `OwnerPassword` opens it without the restrictions of
+  `Permissions`. For `Aes256` a password is any text (normalized and cut at 127 UTF-8 bytes). For the other schemes it
+  is written in PDFDocEncoding and only its first 32 bytes count; a character PDFDocEncoding cannot represent makes the
+  save throw `ArgumentException`.
+- **Permissions.** `Permissions` (`PdfPermissions`, `All` by default) are the operations that the user password allows.
+  PdfKit sets the reserved bits of `/P` as the standard requires: bits 1 and 2 clear, bits 7, 8, and 13 to 32 set.
+- **Metadata.** `EncryptMetadata` (`true` by default) says whether the XMP metadata streams are encrypted. With `false`
+  (AES schemes only; `ArgumentException` for RC4) they stay readable without a password and are marked with the
+  `/Identity` crypt filter, as the standard requires.
+- **What is encrypted.** Every string and stream, with a random 16-byte initialization vector for each AES string and
+  stream (and a per-object key for the schemes before AES-256). The encryption dictionary, the trailer's `/ID`,
+  cross-reference streams, and the `/Contents` of a signature dictionary stay in the clear. A document without `/ID`
+  gets a random one (the keys of the schemes before AES-256 depend on it). The `AES256` file key and every salt are
+  random, so two saves of the same document differ.
+- **Object streams.** With `UseObjectStreams` the objects are not encrypted one by one; the object streams are
+  encrypted, as the standard says.
+- **Replacing protection.** Saving an already encrypted document with `Encryption` writes a copy protected anew (its
+  objects are held decrypted); without `Encryption` and without `RemoveEncryption` the save is refused.
+- **Refusals.** `Encryption` applies to full saves only and cannot be combined with `RemoveEncryption`
+  (`ArgumentException`). An incremental save of an encrypted document is refused with
+  `PdfUnsupportedFeatureException` (`encryption.unsupported-write`). A document for which `EnablePdfA` was called cannot
+  be saved with `Encryption`, because PDF/A forbids encryption (`PdfUnsupportedFeatureException`,
+  `encryption.pdfa-forbidden`).
+- **Signing.** A signature covers exact bytes, so saving a signed document in full with `Encryption` changes the bytes
+  and invalidates its signatures, and the signing library does not sign encrypted documents (see *Digital Signatures*).
+
+The `pdfkit` tool has a `decrypt` command and no `encrypt` command; encrypt in code, where the passwords come from a
+secret store rather than from a command line.
+
 ## Revisions and Repair
 
 A PDF file is changed by appending incremental updates. `Revisions` lists the original file and each update, oldest
@@ -977,6 +1051,9 @@ The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do n
   `PageTreeDepth` and `LimitValue`.
 - `PageAccessFailure`: the catalog has no page tree, or the tree or a node cannot be loaded; the pages read so far are
   kept.
+- `PagesNotRecoverable` (code `pages.none-recoverable`, severity `Error`): the page tree declared pages (`/Count` above
+  zero) or listed kids, but no page could be recovered, so the document lost every page it had. See *Telling a Lost
+  Document from an Empty One* below.
 - `InvalidPageContents`: a `/Contents` entry is a dangling reference, not a stream, or cannot be loaded; reported by
   `ValidatePages`. Typed members: `PageIndex` and `ObjectId`; context `entry`.
 - `ReplacedObject`: a repaired file defines an object more than once, and the later definition replaces the earlier.
@@ -994,6 +1071,33 @@ object (`SetObject`) or editing the pages discards the result. `PdfPage.ReadCont
 for one page (its `Issues`), and `PdfContentInterpreter.Run(page)` reports each skipped `/Contents` entry as an
 `UnreadableContent` issue. The `RepairNotes` of the object store stay internal; the `ReplacedObject` issues carry their
 facts in typed form.
+
+#### Telling a Lost Document from an Empty One
+
+A document whose page tree had pages and lost all of them opens without an exception: `Pages.Count` is 0, the file is
+usually `IsRepaired`, and the skipped kids are only `Warning` issues (a file cut to a few hundred bytes keeps its page
+tree but not its pages). That differs from a document that is empty on purpose. `PdfDocument` therefore tells the two
+apart in two ways:
+
+- **The issue.** When the walk recovers no page although the root declared a `/Count` above zero or any node listed a
+  kid, `Issues` has an `Error` issue of kind `PagesNotRecoverable` with the code `pages.none-recoverable`. Its `Count`
+  is the declared count (null when `/Count` is absent or invalid), `ObjectId` is the page tree root, and the context
+  keys `declaredCount` (a number or `absent`) and `kidCount` give what the tree said. An empty tree (`/Kids []` and a
+  count of zero or none, as `PdfDocument.Create` writes) has no such issue.
+- **The declared count.** `PdfDocument.DeclaredPageCount` is the root's `/Count` as a non-negative `int`, or `null` when
+  it is absent, not an integer, negative, or unreadable. `Pages` never trusts `/Count`, so a `DeclaredPageCount` above
+  `Pages.Count` shows that pages were lost even when some remain.
+
+```csharp
+using var document = PdfDocument.Open(bytes);
+if (document.Pages.Count == 0 && document.Issues.Any(issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable))
+{
+    return Unreadable("no page could be recovered");   // a lost document, not an empty one
+}
+```
+
+Opening never throws for this case, and there is no option that makes it throw: a caller that must refuse such a
+document checks the issue, as shown.
 
 ## Extracting Text
 
@@ -2587,8 +2691,9 @@ skipped, and `ReadAnnotations()` returns each skipped entry as a `PdfIssue` of k
 key `annotationIndex`, and, when the entry is a dictionary with a `/Subtype` name, that name without the slash in the
 context key `annotationSubtype` (so that a skipped comment can be told from a skipped link):
 `var (annotations, issues) = page.ReadAnnotations();`. `GetAnnotations()` returns the annotations
-alone. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
-create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
+alone. The annotations are a snapshot: read them again after changing the page's `/Annots`. To create review
+annotations, see *Adding Review Annotations*; links are added with `AddLinkAnnotation` (see *Named Destinations and
+Links to Them*), and any other annotation as an object added to the page's `/Annots` array (see *Editing Objects*).
 
 ### Review Comments and Their State
 
@@ -2674,6 +2779,135 @@ new PdfContentInterpreter(extractor).RunForm(appearance.Stream, document, appear
 A bounding box or rectangle without area, a missing or invalid `/BBox`, and values that overflow make the appearance
 unusable (`null` with a `problem`), never a division by zero. The `NoRotate` and `NoZoom` flags describe how a viewer
 anchors an annotation and are not applied.
+
+## Adding Review Annotations
+
+A page adds the annotations of a review: sticky notes, free text, and the four text markups (highlight, underline,
+strike-out, and squiggly underline). Each `Add...Annotation` method writes the annotation dictionary, its appearance
+stream (so that every viewer shows it, and PDF/A is satisfied), the print flag, the creation and modification dates, a
+unique name, and the page, and returns the same typed object that `GetAnnotations` reads back, so that nothing needs
+the dictionary layout, `/QuadPoints`, or `/Popup` wiring. What the methods do not take as parameters goes in an options
+record, `PdfTextAnnotationOptions`, `PdfFreeTextAnnotationOptions`, or, for the markups,
+`PdfMarkupAnnotationOptions`, whose `Markup` property holds the entries every markup annotation has:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("draft.pdf");
+var page = document.Pages[0];
+
+// A comment, and the author's answer to it, as a thread
+var comment = page.AddTextAnnotation(
+    new PdfRectangle(72, 700, 92, 720),
+    "Please use the term \"shall\".",
+    new PdfTextAnnotationOptions { Markup = new PdfMarkupAnnotationOptions { Author = "Reviewer A", IncludePopup = true } });
+var answer = page.AddTextAnnotation(
+    new PdfRectangle(72, 700, 92, 720),
+    "Done.",
+    new PdfTextAnnotationOptions { Markup = new PdfMarkupAnnotationOptions { Author = "Author", InReplyTo = comment } });
+
+// The decision about the comment: a hidden reply with a review state
+page.AddTextAnnotation(
+    comment.Rectangle,
+    null,
+    new PdfTextAnnotationOptions { State = "Accepted", Markup = new PdfMarkupAnnotationOptions { Author = "Lead", InReplyTo = comment } });
+
+document.Save("reviewed.pdf");
+```
+
+After the page is read again, `comment.GetReviewState()` is `Accepted` by `Lead`, and `comment.Replies` lists the answer
+and the state change (see *Review Comments and Their State*); the returned object is a snapshot, so the replies and
+states added later are not in it. `Add...Annotation` returns the annotation to pass as `InReplyTo`; an annotation read
+from the same page, with `GetAnnotations`, works as well, but one that has no object of its own (written directly in
+`/Annots`), or of another page, is refused with an `ArgumentException`. `ReplyType = PdfAnnotationReplyType.Group`
+groups the annotation with the one it refers to, instead of replying to it.
+
+The options give `Author`, `Subject`, `CreationDate` (the time of the call by default), `ModificationDate`, `Name` (a
+generated unique name by default), `Color`, and `Opacity`. The icon of a note is `Icon` (`Note`, the default, and every
+name other than `Comment` draw a page with a folded corner; `Comment` draws a speech bubble), and `IsOpen` says whether
+a viewer shows it open. `IncludePopup` adds a popup window at the default place (right of the annotation), or at the
+`PopupRectangle` you give, linked both ways to the annotation. The states of a review (`State`) are `None`,
+`Accepted`, `Rejected`, `Cancelled`, and `Completed` of the `Review` model (the default) and `Marked` and `Unmarked` of
+the `Marked` model (which `StateModel` can name); a state needs the annotation it refers to, and is refused when it does
+not belong to its model. A state change is hidden, as it is not a note that is drawn, and PDF/A forbids hidden
+annotations: a PDF/A document does not record states.
+
+Free text takes its font, size, and color as typed values, never as a default appearance string; PdfKit writes the
+string (`/F1 12 Tf 0 g`) and the appearance stream, which draws the background (the `Markup.Color`, none by default),
+the border (`BorderWidth`, 1 by default, 0 for none), and the text wrapped to the width of the box at spaces and line
+feeds, aligned by `Justification`, and clipped to the box:
+
+```csharp
+var font = PdfEmbeddedFont.Load("fonts/OpenSans-Regular.ttf");
+var remark = page.AddFreeTextAnnotation(
+    PdfRectangle.FromSize(72, 560, 220, 60),
+    "Moved to chapter 4.\nSee the new table.",
+    new PdfFreeTextAnnotationOptions
+    {
+        Font = font,
+        FontSize = 10,
+        TextColor = PdfColor.FromRgb(0.7, 0, 0),
+        Justification = PdfTextJustification.Center,
+        Markup = new PdfMarkupAnnotationOptions { Author = "Reviewer A", Color = PdfColor.FromGray(0.95) },
+    });
+```
+
+The default font is Helvetica. A document that must conform to PDF/A or PDF/UA needs an embedded font (the standards
+require every font program to be embedded), and the standard fonts are reported by `PdfAChecker` as not embedded. The
+wrapping is simple: no hyphenation, no shaping, and no rich text.
+
+The text markups take the quadrilaterals of the marked text, one for each line or run, such as the `Quad` of the
+extracted letters, and mark the text they cover when they are read back with `GetMarkedText`:
+
+```csharp
+var text = PdfTextExtractor.Extract(page);
+var firstWord = text.Letters.Take("Reviewed".Length).Select(letter => letter.Quad).ToList();
+
+var highlight = page.AddHighlightAnnotation(firstWord, "Check this word", new PdfMarkupAnnotationOptions { Author = "Reviewer A" });
+page.AddStrikeOutAnnotation(firstWord, "Delete");
+
+Console.WriteLine(highlight.GetMarkedText(text)); // Reviewed
+```
+
+The quadrilaterals are written in the order viewers use (`/QuadPoints`: top left, top right, bottom left, bottom right),
+and their bounds are the rectangle of the annotation, so they must cover an area. The default colors are yellow for a
+highlight, green for an underline, and red for a strike-out and a squiggly underline. A highlight is drawn with the
+Multiply blend mode, so that the text below stays readable; it needs transparency, which PDF/A-1 does not have. The
+lines of the other markups follow the quadrilaterals, so rotated text is marked correctly.
+
+### Tagged and Archival Documents
+
+For PDF/UA, every annotation but a popup must be part of the structure and have a description. Give the annotation a
+`contents` text and add the returned annotation to an `Annot` structure element with
+`AddAnnotation(page, annotation)`; the builder accepts the typed annotation as well as a reference:
+
+```csharp
+var note = page.AddTextAnnotation(new PdfRectangle(72, 650, 92, 670), "Please clarify");
+using var holder = document.StructureBuilder.BeginElement(PdfStandardStructureType.Annot);
+holder.AddAnnotation(page, note);
+```
+
+`PdfUaChecker` still reports an annotation that is not in the structure and a note without text, as it does for a link;
+the builders write what the checker needs (the print flag, the appearance stream, and `/Contents`), not what only the
+structure can say. PDF/A requires the print flag and an appearance stream for every annotation, which every method
+writes, an embedded font for free text, and no hidden annotation.
+
+### Saving the Annotations of an Opened Document
+
+The annotations are new objects of the document, so they are written by both kinds of save. With
+`PdfSaveMode.Incremental`, the original bytes stay unchanged and the annotations are added as a new revision, which is
+how a review is appended to a document that was signed or distributed:
+
+```csharp
+using var document = PdfDocument.Open("distributed.pdf");
+document.Pages[0].AddTextAnnotation(new PdfRectangle(72, 700, 92, 720), "A late remark");
+document.Save("distributed-reviewed.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
+The methods throw `ArgumentNullException` and `ArgumentException` before anything is added for a null text or list, no
+quadrilaterals, an area that has no width or height, and an annotation to reply to that is not on the page, and
+`InvalidOperationException` for a page that does not belong to a document; the values of an options record (an opacity
+outside 0 to 1, a font size that is not above zero, an undefined `ReplyType`) are refused when the record is created.
 
 ## Reading Forms
 
@@ -2957,7 +3191,8 @@ embedded without a relationship become associated files with the relationship `U
 (`PdfEmbeddedFont`; the standard 14 fonts are not embedded and are not allowed), tag the content for level A, do not use
 what PDF/A-3 forbids (encryption, JavaScript, LZW streams, external content, and others; transparency is allowed in
 PDF/A-3), and let the checker find what you missed. An encrypted document cannot be saved as it is
-(`PdfSaveOptions.RemoveEncryption` writes a decrypted copy).
+(`PdfSaveOptions.RemoveEncryption` writes a decrypted copy), and saving with `PdfSaveOptions.Encryption` is refused
+after `EnablePdfA` (`encryption.pdfa-forbidden`).
 
 `PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind`, `Code`, `Severity`, and `Message`). It reports a
 missing or wrong identification, a missing or invalid output intent and profile, schemas without an extension schema
@@ -4779,9 +5014,19 @@ Everything else needs a decoder and returns `false`: Flate without a predictor, 
 Lab, Separation, DeviceN, soft masks, and non-default `/Decode` arrays. The reason is a stable code of `PdfErrorCodes`:
 `export.image-mask`, `export.soft-mask`, `export.mask`, `export.decode-array`, `export.unsupported-color-space`,
 `export.unsupported-bit-depth`, `export.filter-chain`, `export.needs-decode`, `export.parameter-mismatch`,
-`export.unknown-size`, `export.unsupported-ccitt`, and `export.invalid-data` (see the error-code catalog).
-`TryExportFile` never throws for malformed data. The compressed data is not inflated, so damage inside it is not
-detected; viewers show such an image damaged.
+`export.unknown-size`, `export.unsupported-ccitt`, `export.invalid-data`, `export.corrupt-data`, and
+`export.length-mismatch` (see the error-code catalog). `TryExportFile` never throws for malformed data.
+
+**Damaged Flate data is detected.** A file that `TryExportFile` returns for a Flate image is one a PNG decoder can read
+to the end. Before it returns a PNG, the method inflates the Flate data once, in memory-bounded pieces and without
+keeping the output (it is validation, not pixel processing, and it respects the decoded-size limit), and checks the
+zlib header, that the deflate data ends with its final block, the Adler-32 checksum, that no bytes follow the
+checksum, that the inflated length is exactly `Height × (1 + ceil(Width × Colors × BitsPerComponent / 8))`, and that
+the filter-type byte of every row is 0 to 4. A stream that is truncated, invalid, or fails the checksum or a filter
+type returns `export.corrupt-data`; a stream that inflates cleanly to another size returns `export.length-mismatch`.
+Fall back to a decoder for both, which can still show the rows it can read. Validation costs one inflate of the data;
+there is no switch to skip it. The data of JPEG, JPEG 2000, and CCITT images is not decoded, so damage inside it is not
+detected there; viewers show such an image damaged.
 
 The exported PNG has the producer's exact compressed data, with no decoder size limit, and is much faster than decoding
 and encoding the picture again. How often real files take this path depends on their producers, because some write Flate
@@ -5284,8 +5529,8 @@ own when you use them. Prefer a typed model when there is one; use the raw layer
 6. **Signed files.** Editing an object of a signed revision, then saving, invalidates the signature unless the
    certification level allows the change; `PdfSignatureVerifier` reports it. Use an incremental save to keep the signed
    bytes.
-7. **Encryption.** An encrypted document is saved in full only as a decrypted copy (`RemoveEncryption`), never as an
-   incremental update.
+7. **Encryption.** An encrypted document is saved in full only as a decrypted copy (`RemoveEncryption`) or protected
+   anew (`Encryption`), never as an incremental update.
 
 ### Replacing a Stream
 
@@ -5636,8 +5881,11 @@ new. `PdfSaveOptions` selects the form of the output:
   `true` by default. Streams that already have a filter are never re-encoded, and the document in memory is not
   changed.
 - `RemoveEncryption`: writes a decrypted copy of an encrypted document; `false` by default, and saving an encrypted
-  document is then refused. The copy has no encryption at all: streams that named a crypt filter are written without
-  it. No saved file, full or incremental, ever names a crypt filter.
+  document is then refused (unless `Encryption` is set). The copy has no encryption at all: streams that named a crypt
+  filter are written without it.
+- `Encryption`: a `PdfEncryptionOptions` that encrypts the written file with the Standard security handler; `null` (no
+  encryption) by default (see *Encrypting Documents*). A stored crypt filter is never written; the only crypt filter a
+  saved file names is the `/Identity` filter of metadata that `EncryptMetadata = false` leaves in the clear.
 - `TrackedObjects`: values whose written positions the result reports (see *Incremental Updates*); empty by default.
 
 ```csharp
@@ -5662,11 +5910,12 @@ using var secret = PdfDocument.Open("protected.pdf", "owner-password");
 File.WriteAllBytes("unprotected.pdf", secret.ToArray(new PdfSaveOptions { RemoveEncryption = true }));
 ```
 
-The `Stream` format needs PDF 1.5, so the header version is raised for it. Invalid combinations of options throw
-`ArgumentException` before anything is written: object streams with a `Table`, or `CrossReferenceFormat`,
-`UseObjectStreams`, or `RemoveEncryption` changed for an incremental save. Writing encryption is not supported, so an
-encrypted document is saved in full only as a decrypted copy, and only when `RemoveEncryption` asks for it; otherwise
-the save throws `PdfUnsupportedFeatureException`.
+The `Stream` format needs PDF 1.5, so the header version is raised for it; encryption raises it too, to the minimum
+version of the scheme (1.1 for `LegacyRc4Key40`, 1.4 for `LegacyRc4Key128`, 1.6 for `Aes128`, and 2.0 for `Aes256`).
+Invalid combinations of options throw `ArgumentException` before anything is written: object streams with a `Table`, or
+`CrossReferenceFormat`, `UseObjectStreams`, `RemoveEncryption`, or `Encryption` changed for an incremental save, and
+`RemoveEncryption` together with `Encryption`. An encrypted document is saved in full only as a decrypted copy
+(`RemoveEncryption`) or protected anew (`Encryption`); otherwise the save throws `PdfUnsupportedFeatureException`.
 
 ## Incremental Updates
 
@@ -5693,11 +5942,12 @@ Console.WriteLine($"{updated.Revisions.Count} revisions");
 An incremental update has these rules:
 
 - **Refusals.** It needs the original file and trustworthy cross-reference data. A created document and a repaired
-  document (`IsRepaired`, which can also become `true` while objects load) throw `InvalidOperationException`: save
-  them in full. An encrypted document throws `PdfUnsupportedFeatureException`, because writing encryption is not
-  supported. A file that already uses the largest object number (`int.MaxValue`, 2,147,483,647) leaves no number for
-  new objects: `AddObject` and an update that would need an object number or a `/Size` past it throw
-  `InvalidOperationException`; save such a document in full, which renumbers the objects.
+  document (`IsRepaired`, which can also become `true` while objects load) throw `InvalidOperationException`: save them
+  in full. An encrypted document throws `PdfUnsupportedFeatureException`, because an update would have to encrypt its
+  new objects, which is not supported; save in full with `Encryption` instead. A file that already uses the largest
+  object number (`int.MaxValue`, 2,147,483,647) leaves no number for new objects: `AddObject` and an update that would
+  need an object number or a `/Size` past it throw `InvalidOperationException`; save such a document in full, which
+  renumbers the objects.
 - **No changes, no update.** When nothing changed, the output is the original file unchanged and
   `HasNewRevision` is `false`. Changes to the trailer alone, without a changed object, are not written.
 - **One update per opened document.** Saving does not turn the document in memory into the saved file. A second
@@ -5784,9 +6034,10 @@ and returns the bytes of the signed file.
 
 The document passed in is never changed: the signer copies it first (pending edits of an opened document become an
 update of their own, before the signature's), then signs the copy. A document created in memory is saved in full and
-signed as revision 1. Encrypted documents cannot be signed, because PdfKit does not write encryption; they throw
-`PdfUnsupportedFeatureException`. A repaired document throws `InvalidOperationException`, because its byte offsets are
-not reliable: save it in full, open the saved file, and sign that.
+signed as revision 1. Encrypted documents cannot be signed, because signing appends an incremental update, which is not
+supported for encrypted documents; they throw `PdfUnsupportedFeatureException`. A repaired document throws
+`InvalidOperationException`, because its byte offsets are not reliable: save it in full, open the saved file, and sign
+that.
 
 ### Signature Options
 
@@ -6229,10 +6480,10 @@ All PDF errors derive from `PdfException`:
 - `PdfFormatException`: the data is not a readable PDF document, an object cannot be read, or the data given to
   `PdfImage.FromJpeg` or `FromPng` is not a valid image. `Offset` is the byte position of the problem when it is known.
 - `PdfPasswordException`: the document is encrypted and the password is wrong or missing.
-- `PdfUnsupportedFeatureException`: the document uses a feature PdfKit does not support, such as public-key
-  encryption, an unknown filter, or an image filter in `GetDecodedData`, an image uses one (see *Images*), or an
-  operation needs something PdfKit does not support, such as writing encryption or editing a page tree with direct
-  nodes.
+- `PdfUnsupportedFeatureException`: the document uses a feature PdfKit does not support, such as public-key encryption,
+  an unknown filter, or an image filter in `GetDecodedData`, an image uses one (see *Images*), or an operation needs
+  something PdfKit does not support, such as an incremental update of an encrypted document or editing a page tree with
+  direct nodes.
 
 `Open` throws for problems found while opening the document. Because objects are loaded on demand, a problem in a
 later object is thrown by the member that needs it, for example `Pages` for a damaged page tree or
@@ -6344,7 +6595,8 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `encryption.unsupported-handler` | `PdfUnsupportedFeatureException` | A handler other than Standard. |
 | `encryption.unsupported-version` | `PdfUnsupportedFeatureException` | A `/V` and `/R` that are not supported. |
 | `encryption.unsupported-method` | `PdfUnsupportedFeatureException` | A crypt filter method not supported. |
-| `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Writing an encrypted document. |
+| `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Incremental or plain save of an encrypted file. |
+| `encryption.pdfa-forbidden` | `PdfUnsupportedFeatureException` | A save with `Encryption` of a PDF/A document. |
 | `feature.unsupported` | `PdfUnsupportedFeatureException` | The default for an unsupported feature. |
 | `filter.unsupported` | `PdfUnsupportedFeatureException` | A stream filter PdfKit does not decode or encode. |
 | `image.unsupported` | `PdfUnsupportedFeatureException` | Unsupported image coding, such as an unknown PNG chunk. |
@@ -6365,6 +6617,8 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `export.unknown-size` | `TryExportFile` reason | The row count of a CCITT image is unknown. |
 | `export.unsupported-ccitt` | `TryExportFile` reason | CCITT data a TIFF cannot describe. |
 | `export.invalid-data` | `TryExportFile` reason | Malformed parameters or data. |
+| `export.corrupt-data` | `TryExportFile` reason | Truncated or damaged Flate data, or an invalid row filter type. |
+| `export.length-mismatch` | `TryExportFile` reason | Intact Flate data of the wrong size for the image. |
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
@@ -6400,6 +6654,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `page.access-failure` | `PdfIssue` | The pages cannot be accessed as they should be. |
 | `page-tree.cycle` | `PdfIssue` | A page tree node reached a second time. |
 | `page-tree.skipped-node` | `PdfIssue` | Page tree kids that are not readable dictionaries. |
+| `pages.none-recoverable` | `PdfIssue` | The page tree declared or listed pages; none were recovered (`Error`). |
 | `structure.defect` | `PdfIssue` | A defect of the logical structure tree. |
 | `optional-content.defect` | `PdfIssue` | A defect of the optional content. |
 | `form.defect` | `PdfIssue` | A defect of the interactive form. |
@@ -6498,6 +6753,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `EncryptionUnsupportedVersion` | `encryption.unsupported-version` |
 | `EncryptionUnsupportedMethod` | `encryption.unsupported-method` |
 | `EncryptionUnsupportedWrite` | `encryption.unsupported-write` |
+| `EncryptionPdfAForbidden` | `encryption.pdfa-forbidden` |
 | `FeatureUnsupported` | `feature.unsupported` |
 | `FilterUnsupported` | `filter.unsupported` |
 | `ImageUnsupported` | `image.unsupported` |
@@ -6518,6 +6774,8 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `ExportUnknownSize` | `export.unknown-size` |
 | `ExportUnsupportedCcitt` | `export.unsupported-ccitt` |
 | `ExportInvalidData` | `export.invalid-data` |
+| `ExportCorruptData` | `export.corrupt-data` |
+| `ExportLengthMismatch` | `export.length-mismatch` |
 | `FontUnsupported` | `font.unsupported` |
 | `PageTreeUnsupported` | `page-tree.unsupported` |
 | `FontProgramInvalid` | `font.program-invalid` |
@@ -6554,6 +6812,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `PageAccessFailure` | `page.access-failure` |
 | `PageTreeCycle` | `page-tree.cycle` |
 | `PageTreeSkippedNode` | `page-tree.skipped-node` |
+| `PagesNoneRecoverable` | `pages.none-recoverable` |
 | `StructureDefect` | `structure.defect` |
 | `StructureCyclicElement` | `structure.cyclic-element` |
 | `StructureSharedElement` | `structure.shared-element` |
@@ -6683,7 +6942,8 @@ new.
 - `PdfDictionary Trailer`: the trailer of the newest revision.
 - `PdfDictionary Catalog`: the document catalog.
 - `PdfDocumentInfo Info`: the document information.
-- `IReadOnlyList<PdfPage> Pages` and `int PageCount`: the pages in document order.
+- `IReadOnlyList<PdfPage> Pages` and `int PageCount`: the pages in document order; `int? DeclaredPageCount` is the page
+  count the root of the page tree declares in `/Count` (see *Telling a Lost Document from an Empty One*).
 - `IReadOnlyList<PdfRevision> Revisions`: the revisions, oldest first; empty for a repaired or created document.
 - `bool IsEncrypted`: whether the document is encrypted.
 - `PdfEncryptionInfo? Encryption`: the encryption details and the credential that opened the document; `null` when the
@@ -6772,6 +7032,10 @@ new.
   PdfDestinationTarget destination, string? contents = null, IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: add a
   link annotation that opens a URI or goes to a destination (a page with a view, or a named destination, see *Named
   Destinations and Links to Them*), and return its reference (see *Writing Tagged PDF*).
+- `PdfTextAnnotation AddTextAnnotation(...)`, `PdfFreeTextAnnotation AddFreeTextAnnotation(...)`, and
+  `PdfTextMarkupAnnotation AddHighlightAnnotation(...)`, `AddUnderlineAnnotation(...)`, `AddStrikeOutAnnotation(...)`,
+  and `AddSquigglyAnnotation(...)`: add notes, free text, and text markups with replies, review states, and popups,
+  and return them as typed annotations (see *Adding Review Annotations*).
 
 `public enum PdfContentPlacement`: `Append` or `Replace`.
 
@@ -6845,6 +7109,8 @@ Instances are immutable.
 - `bool UseObjectStreams`: packs objects into object streams; needs `Stream`; full saves only.
 - `bool CompressStreams`: Flate-compresses unfiltered streams; `true` by default.
 - `bool RemoveEncryption`: allows a decrypted copy of an encrypted document; full saves only.
+- `PdfEncryptionOptions? Encryption`: encrypts the written file (see *Encrypting Documents*); `null` by default; full
+  saves only.
 - `IReadOnlyCollection<PdfObject> TrackedObjects`: values whose written positions are reported.
 
 `public sealed class PdfSaveResult`: what a save wrote.
@@ -7337,6 +7603,21 @@ with the identity matrix).
   `Author`, `ChangeTime`, and `HasState`).
 
 A skipped `/Annots` entry is a `PdfIssue` of kind `AnnotationDefect` (see *The Issue Model*).
+
+`PdfPage` adds review annotations and returns them as these classes (see *Adding Review Annotations*):
+
+- `PdfTextAnnotation AddTextAnnotation(PdfRectangle rectangle, string? contents = null, PdfTextAnnotationOptions?
+  options = null)`, `PdfFreeTextAnnotation AddFreeTextAnnotation(PdfRectangle rectangle, string contents,
+  PdfFreeTextAnnotationOptions? options = null)`, and `PdfTextMarkupAnnotation AddHighlightAnnotation`,
+  `AddUnderlineAnnotation`, `AddStrikeOutAnnotation`, and `AddSquigglyAnnotation(IEnumerable<PdfQuadrilateral>
+  quadPoints, string? contents = null, PdfMarkupAnnotationOptions? options = null)`.
+- `public sealed record PdfMarkupAnnotationOptions`: `static Default`, `Author`, `Subject`, `CreationDate`,
+  `ModificationDate`, `Name`, `Color` (`PdfColor?`), `Opacity` (0 to 1), `InReplyTo` (a `PdfAnnotation` of the page),
+  `ReplyType` (`PdfAnnotationReplyType`: `Reply` or `Group`), `IncludePopup`, and `PopupRectangle`.
+- `public sealed record PdfTextAnnotationOptions`: `static Default`, `Markup` (the options above), `Icon` (`Note` by
+  default), `IsOpen`, `State`, and `StateModel`.
+- `public sealed record PdfFreeTextAnnotationOptions`: `static Default`, `Markup`, `Font` (`PdfFont`, Helvetica by
+  default), `FontSize` (12), `TextColor` (black), `Justification`, and `BorderWidth` (1).
 
 ### PdfForm, PdfFormField, and PdfFormWidget
 

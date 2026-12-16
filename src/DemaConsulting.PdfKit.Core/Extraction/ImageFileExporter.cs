@@ -390,6 +390,17 @@ internal static class ImageFileExporter
             return Outcome.Fail(PdfErrorCodes.ExportInvalidData);
         }
 
+        // The file is a byte-faithful container, so the data must be what a PNG decoder can read: inflate it once,
+        // keeping nothing, and check the framing, the checksum, the length, and the row filter types
+        var rowBytes = PngDataValidator.GetRowBytes(columns, colors, predictorDepth);
+        switch (PngDataValidator.Validate(data.Span, image.Height, rowBytes))
+        {
+            case PngDataVerdict.Corrupt:
+                return Outcome.Fail(PdfErrorCodes.ExportCorruptData);
+            case PngDataVerdict.LengthMismatch:
+                return Outcome.Fail(PdfErrorCodes.ExportLengthMismatch);
+        }
+
         var file = PngWriter.Write(new PngFile
         {
             Width = image.Width,

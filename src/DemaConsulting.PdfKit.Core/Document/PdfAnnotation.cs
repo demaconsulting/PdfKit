@@ -169,6 +169,17 @@ public partial class PdfAnnotation
     }
 
     /// <summary>
+    ///     Determines whether the annotation was read from the document that <paramref name="resolver"/> belongs to.
+    ///     Object identifiers are only unique within one document, so this is checked before an identifier is used to
+    ///     refer to the annotation.
+    /// </summary>
+    /// <param name="resolver">The resolver of the document to compare with.</param>
+    /// <param name="document">The document that owns the resolver, or <see langword="null"/> when there is none.</param>
+    /// <returns><see langword="true"/> when the annotation belongs to the same document; otherwise, <see langword="false"/>.</returns>
+    internal bool IsOwnedBy(IPdfObjectResolver resolver, PdfDocument? document) =>
+        ReferenceEquals(_resolver, resolver) || (_document is not null && ReferenceEquals(_document, document));
+
+    /// <summary>
     ///     Gets the annotation type (<c>/Subtype</c>), for example <c>/Link</c>, <c>/Text</c>, or <c>/Highlight</c>;
     ///     <see langword="null"/> when it is missing or not a name.
     /// </summary>

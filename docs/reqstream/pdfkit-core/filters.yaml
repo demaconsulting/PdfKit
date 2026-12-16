@@ -159,6 +159,21 @@ sections:
             tests:
               - FiltersSubsystem_InvalidData_MalformedAsciiAndParameters_ThrowsPdfFormatException
 
+          - id: PdfKitCore-Filters-Inspect
+            title: >-
+              The Filters subsystem shall inspect a zlib stream strictly, delivering its decoded bytes in order to a
+              sink without keeping the output, and report its header, completeness, stored checksum, trailing bytes, and
+              length, within the decoded-size limit.
+            justification: |
+              Data that is exported unchanged (a PNG made from predicted Flate data) must be proved readable without
+              decoding pixels, for streams of any size, which the tolerant decoder hides and a retained buffer would
+              make costly.
+            children:
+              - PdfKitCore-FlateFilter-Inspect
+              - PdfKitCore-DecodeOutput-Sink
+            tests:
+              - FiltersSubsystem_InspectFlate_MultiChunkStream_FeedsSinkAndReportsFraming
+
           - id: PdfKitCore-Filters-Encode
             title: >-
               The Filters subsystem shall encode data for the FlateDecode, ASCIIHexDecode, and ASCII85Decode filters,
@@ -180,10 +195,11 @@ sections:
               output, including entries given as indirect references, keeping the remaining filters and their decode
               parameters aligned so that they still decode the stream data.
             justification: |
-              PdfKit never writes encryption and holds stream data decrypted, so a stream that leaves PdfKit must not
-              name a crypt filter; the decode parameters are matched to filters by position (ISO 32000-2 §7.4.10), so
-              removing a filter without its parameters would decode the data wrongly. A file may give the filters and
-              decode parameters as indirect objects, so a crypt filter named through a reference must be removed too.
+              PdfKit holds stream data decrypted, and encrypts only when it writes the file, so a stream that leaves
+              PdfKit must not name a crypt filter; the decode parameters are matched to filters by position (ISO 32000-2
+              §7.4.10), so removing a filter without its parameters would decode the data wrongly. A file may give the
+              filters and decode parameters as indirect objects, so a crypt filter named through a reference must be
+              removed too.
             children:
               - PdfKitCore-FilterPipeline-RemoveCryptFilters
             tests:

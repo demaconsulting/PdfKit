@@ -2,6 +2,7 @@ using System.Globalization;
 using DemaConsulting.PdfKit.Filters;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
+using DemaConsulting.PdfKit.Security;
 
 namespace DemaConsulting.PdfKit.Writing;
 
@@ -29,15 +30,22 @@ namespace DemaConsulting.PdfKit.Writing;
 ///     either; <see langword="null"/> when the written values hold no such references, in which case references
 ///     are written as they are.
 /// </param>
+/// <param name="Encryptor">
+///     The security handler that encrypts the strings and streams of the objects written with
+///     <see cref="ObjectSerializer.WriteIndirectObject"/> (except the encryption dictionary itself); <see langword="null"/>
+///     writes everything in the clear. Direct values written without an object (the bodies packed into object
+///     streams, the trailer) are never encrypted.
+/// </param>
 internal sealed record SerializerSettings(
     bool CompressStreams,
     IReadOnlyDictionary<PdfObjectId, PdfObjectId>? Remap,
     IReadOnlyCollection<PdfObject> TrackedObjects,
-    IPdfObjectResolver? Resolver)
+    IPdfObjectResolver? Resolver,
+    StandardSecurityHandler? Encryptor = null)
 {
     /// <summary>
-    ///     Gets settings that write streams as they are, references unchanged, track nothing, and follow no
-    ///     references.
+    ///     Gets settings that write streams as they are, references unchanged, track nothing, follow no
+    ///     references, and encrypt nothing.
     /// </summary>
     public static SerializerSettings Plain { get; } = new(false, null, [], null);
 }
@@ -56,11 +64,15 @@ internal sealed record SerializerSettings(
 ///     </para>
 ///     <para>
 ///         The serializer never changes the objects it writes. A stream's <c>/Length</c>, the <c>/Filter</c> of a
-///         stream compressed on output, and the removal of crypt filters exist only in the written bytes. Crypt
-///         filters (and the decode parameters that belong to them) are never written, because PdfKit never writes
-///         encryption and stream data is always held decrypted, so a written crypt filter would name one that the
-///         file does not define; entries given as indirect references are followed through
+///         stream compressed on output, and the removal of crypt filters exist only in the written bytes. Stream data
+///         is always held decrypted, so the crypt filters (and the decode parameters that belong to them) of a stored
+///         stream are never written; entries given as indirect references are followed through
 ///         <see cref="SerializerSettings.Resolver"/> and, when they name a crypt filter, written inline without it.
+///         When <see cref="SerializerSettings.Encryptor"/> is set, the strings and stream data of every indirect
+///         object except the encryption dictionary are encrypted as they are written (after compression, so the
+///         <c>/Length</c> is the encrypted length), the <c>/Contents</c> string of a signature dictionary stays in the
+///         clear, and a metadata stream that the document leaves unencrypted is written with an <c>/Identity</c> crypt
+///         filter in front of its filters.
 ///         Cyclic direct objects, nesting deeper than the parser accepts, and names
 ///         containing a NUL byte cannot be written and are reported as <see cref="InvalidOperationException"/>
 ///         rather than producing a file that cannot be read back. Instances are not thread-safe; one instance
@@ -84,11 +96,6 @@ internal sealed class ObjectSerializer
     private static readonly byte[] HexDigits = "0123456789ABCDEF"u8.ToArray();
 
     /// <summary>
-    ///     The <c>/Type</c> value of XMP metadata streams, which are never compressed on output.
-    /// </summary>
-    private static readonly PdfName MetadataType = PdfNames.Metadata;
-
-    /// <summary>
     ///     The containers currently being written, used to detect a container that contains itself.
     /// </summary>
     private readonly HashSet<PdfObject> _inProgress = new(ReferenceEqualityComparer.Instance);
@@ -103,6 +110,17 @@ internal sealed class ObjectSerializer
     /// </summary>
     private readonly Dictionary<PdfObject, List<(long Offset, long Length)>> _positions =
         new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The identity of the indirect object being written when its strings and stream data are encrypted; null when
+    ///     nothing is encrypted (no encryptor, the encryption dictionary, or no object).
+    /// </summary>
+    private PdfObjectId? _encryptionId;
+
+    /// <summary>
+    ///     Whether the string being written is one the standard leaves in the clear inside an encrypted object.
+    /// </summary>
+    private bool _isClearString;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ObjectSerializer"/> class.
@@ -153,11 +171,11 @@ internal sealed class ObjectSerializer
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(settings);
 
-        // Serialize into memory with tracking disabled
+        // Serialize into memory with tracking disabled; packed objects are encrypted with their object stream
         using var memory = new MemoryStream();
         using (var output = new PdfOutput(memory))
         {
-            var serializer = new ObjectSerializer(output, settings with { TrackedObjects = [] });
+            var serializer = new ObjectSerializer(output, settings with { TrackedObjects = [], Encryptor = null });
             serializer.WriteValue(value);
             output.Flush();
         }
@@ -221,16 +239,25 @@ internal sealed class ObjectSerializer
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        // Header, body, and trailer keyword each on their own line
+        // Header, body, and trailer keyword each on their own line; the object's identity selects the key of its
+        // strings and stream data, except for the encryption dictionary, which stays in the clear
         var offset = Output.Position;
         Output.WriteAscii(string.Create(CultureInfo.InvariantCulture, $"{id.Number} {id.Generation} obj\n"));
-        if (value is PdfStream stream)
+        _encryptionId = Settings.Encryptor is { } encryptor && encryptor.EncryptDictionaryId != id ? id : null;
+        try
         {
-            WriteStream(stream);
+            if (value is PdfStream stream)
+            {
+                WriteStream(stream);
+            }
+            else
+            {
+                WriteValue(value);
+            }
         }
-        else
+        finally
         {
-            WriteValue(value);
+            _encryptionId = null;
         }
 
         Output.WriteAscii("\nendobj\n");
@@ -439,6 +466,11 @@ internal sealed class ObjectSerializer
         Output.WriteAscii("<<");
         var first = true;
 
+        // The value of a signature is the one string an encrypted file never encrypts
+        var keepContentsClear = _encryptionId is not null &&
+                                dictionary.Get(PdfNames.Contents) is PdfString &&
+                                Settings.Encryptor!.IsSignatureDictionary(dictionary);
+
         // Stored entries, each replaced by its override when one exists
         foreach (var (key, stored) in dictionary)
         {
@@ -453,7 +485,7 @@ internal sealed class ObjectSerializer
 
             if (value is not null)
             {
-                WriteEntry(key, value, depth, ref first);
+                WriteEntry(key, value, depth, ref first, isClear: keepContentsClear && key == PdfNames.Contents && value is PdfString);
             }
         }
 
@@ -476,7 +508,8 @@ internal sealed class ObjectSerializer
     /// <param name="value">The value.</param>
     /// <param name="depth">The nesting depth of the dictionary.</param>
     /// <param name="first">Whether no entry has been written yet; cleared by this method.</param>
-    private void WriteEntry(PdfName key, PdfObject value, int depth, ref bool first)
+    /// <param name="isClear">Whether the value is a string that an encrypted file leaves in the clear.</param>
+    private void WriteEntry(PdfName key, PdfObject value, int depth, ref bool first, bool isClear = false)
     {
         if (!first)
         {
@@ -486,7 +519,15 @@ internal sealed class ObjectSerializer
         first = false;
         WriteName(key);
         Output.WriteByte((byte)' ');
-        WriteNested(value, depth);
+        _isClearString = isClear;
+        try
+        {
+            WriteNested(value, depth);
+        }
+        finally
+        {
+            _isClearString = false;
+        }
     }
 
     /// <summary>
@@ -550,13 +591,37 @@ internal sealed class ObjectSerializer
             hasParameters = parameters is not null;
         }
 
-        // Compress unfiltered streams when asked, except XMP metadata, which stays searchable
+        // Compress unfiltered streams when asked, except XMP metadata, which stays searchable; the filter entries
+        // as finally written are kept, because the identity crypt filter below is put in front of them
         var data = stream.EncodedData;
+        var writtenFilter = filter;
+        var writtenParameters = parameters;
         if (ShouldCompress(stream.Dictionary, hasFilter, hasParameters))
         {
             data = FlateFilter.Encode(data.Span);
             overrides.RemoveAll(entry => entry.Key == PdfNames.Filter);
             overrides.Add(new(PdfNames.Filter, PdfNames.FlateDecode));
+            writtenFilter = PdfNames.FlateDecode;
+            writtenParameters = null;
+        }
+
+        // Encrypt what is written, after compression; a metadata stream the document leaves in the clear is marked
+        // with the identity crypt filter instead, so that a reader does not decrypt it
+        if (_encryptionId is { } encryptionId)
+        {
+            var encryptor = Settings.Encryptor!;
+            if (encryptor.IsMetadataLeftInClear(stream.Dictionary))
+            {
+                // The entries as finally written: stored (or crypt-free) entries, or the compression filter
+                var (identityFilter, identityParameters) = WithIdentityCryptFilter(writtenFilter, writtenParameters, Settings.Resolver);
+                overrides.RemoveAll(entry => entry.Key == PdfNames.Filter || entry.Key == PdfNames.DecodeParms);
+                overrides.Add(new(PdfNames.Filter, identityFilter));
+                overrides.Add(new(PdfNames.DecodeParms, identityParameters));
+            }
+            else
+            {
+                data = encryptor.EncryptStreamData(encryptionId, stream.Dictionary, data);
+            }
         }
 
         // The length is always the bytes really written, as a direct integer
@@ -573,6 +638,67 @@ internal sealed class ObjectSerializer
     }
 
     /// <summary>
+    ///     Puts the <c>/Crypt</c> filter with the <c>/Identity</c> crypt filter in front of a stream's filters, which
+    ///     marks the stream as left in the clear (ISO 32000-2 §7.6.6).
+    /// </summary>
+    /// <param name="filter">The <c>/Filter</c> entry as written without the new filter; null for none.</param>
+    /// <param name="parameters">The <c>/DecodeParms</c> entry as written; null for none.</param>
+    /// <param name="resolver">The resolver for entries given as references; may be null.</param>
+    /// <returns>The <c>/Filter</c> and <c>/DecodeParms</c> to write.</returns>
+    /// <exception cref="PdfFormatException">Thrown by the resolver when an entry cannot be followed.</exception>
+    private static (PdfObject Filter, PdfObject Parameters) WithIdentityCryptFilter(
+        PdfObject? filter,
+        PdfObject? parameters,
+        IPdfObjectResolver? resolver)
+    {
+        var identity = new PdfDictionary
+        {
+            { PdfNames.Type, new PdfName("CryptFilterDecodeParms") },
+            { "Name", new PdfName("Identity") },
+        };
+        var crypt = new PdfName("Crypt");
+
+        // Entries given as references are followed, so that the new arrays hold values
+        var resolvedFilter = resolver is null || filter is null ? filter : resolver.Resolve(filter);
+        var resolvedParameters = resolver is null || parameters is null ? parameters : resolver.Resolve(parameters);
+        if (resolvedFilter is null or PdfNull)
+        {
+            return (crypt, identity);
+        }
+
+        // The crypt filter comes first; the decode parameters stay aligned with their filters
+        var filters = new PdfArray { crypt };
+        var parameterList = new PdfArray { identity };
+        var parameterArray = resolvedParameters as PdfArray;
+        var names = resolvedFilter as PdfArray ?? [resolvedFilter];
+        for (var i = 0; i < names.Count; i++)
+        {
+            filters.Add(names[i]);
+            parameterList.Add(GetOwnParameters(resolvedParameters, parameterArray, i));
+        }
+
+        return (filters, parameterList);
+    }
+
+    /// <summary>
+    ///     Gets the decode parameters that belong to the filter at a position.
+    /// </summary>
+    /// <param name="parameters">The <c>/DecodeParms</c> entry; may be null.</param>
+    /// <param name="parameterArray">The entry as an array, or null when it is not one.</param>
+    /// <param name="index">The position of the filter.</param>
+    /// <returns>The parameters, or null for none.</returns>
+    private static PdfObject GetOwnParameters(PdfObject? parameters, PdfArray? parameterArray, int index)
+    {
+        if (parameterArray is not null)
+        {
+            return index < parameterArray.Count ? parameterArray[index] : PdfNull.Instance;
+        }
+
+        // A single parameter dictionary belongs to the first filter
+        return index == 0 && parameters is PdfDictionary single ? single : PdfNull.Instance;
+    }
+
+    /// <summary>
     ///     Determines whether a stream is compressed on output.
     /// </summary>
     /// <param name="dictionary">The stream dictionary.</param>
@@ -586,7 +712,7 @@ internal sealed class ObjectSerializer
         Settings.CompressStreams &&
         !hasFilter &&
         !hasParameters &&
-        !(dictionary.Get(PdfNames.Type) is PdfName type && type == MetadataType);
+        !StandardSecurityHandler.IsMetadataStream(dictionary, Settings.Resolver);
 
     /// <summary>
     ///     Writes a name with its leading slash, escaping bytes that are not regular printable characters.
@@ -625,7 +751,10 @@ internal sealed class ObjectSerializer
     /// <param name="text">The string.</param>
     private void WriteString(PdfString text)
     {
-        var bytes = text.Bytes.Span;
+        // Inside an encrypted object the stored (plain) bytes are written encrypted, in the same syntax
+        ReadOnlySpan<byte> bytes = _encryptionId is { } id && !_isClearString
+            ? Settings.Encryptor!.EncryptString(id, text.Bytes.Span)
+            : text.Bytes.Span;
         if (text.Format == PdfStringFormat.Hexadecimal)
         {
             Output.WriteByte((byte)'<');

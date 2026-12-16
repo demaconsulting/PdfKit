@@ -15,6 +15,14 @@ The link annotation members are verified with unit tests in `Document/PdfPageLin
 documents created with `PdfDocument.Create` (the owning document is a documented dependency of the page), and the
 tests inspect the annotation dictionaries and read them back with the annotation reader after saving and reopening.
 
+The review annotation members (notes, free text, text markups, replies, review states, popups) are verified with unit
+tests in `Document/PdfPageReviewTests.cs`. Their pages belong to real documents created with `PdfDocument.Create`; each
+test adds annotations, saves, opens the bytes again, and compares what the typed readers (`PdfTextAnnotation`,
+`PdfFreeTextAnnotation`, `PdfTextMarkupAnnotation`, `PdfAnnotation.Replies`, and `GetReviewState`) report with what was
+added, parses the appearance streams with the content parser, extracts the text of a free text appearance with the text
+extractor, and runs the PDF/UA and PDF/A checkers (Document and StructureWriting subsystems, documented dependencies).
+The incremental save test opens a saved document and adds annotations to it. Nothing is mocked.
+
 #### Test Environment
 
 N/A - standard test environment.
@@ -61,6 +69,26 @@ N/A - standard test environment.
   and read back as the same areas, and an existing annotations array, direct or indirect, gains the link.
 - A go-to link names the target page with a position or the whole page, reads back with its page index and view, and
   a target of another document, a null target, a non-finite position, and an empty, null, or non-ASCII URI are refused.
+- A note reads back through the typed reader with its text, author, subject, dates, name, icon, open state, flags,
+  color, opacity, and page; its defaults are the time of the call, a generated unique name, and a yellow icon; its
+  appearance is a form with the rectangle as its box that the content parser reads, with a different drawing for
+  `Comment`.
+- A reply and a grouped annotation read back with the annotation replied to, the reply type, and the replies of the
+  target; an annotation to reply to that is not on the page, has no identity, or a group without a target is refused
+  before anything is added; review-state changes (hidden and printable, with the state and model) resolve through
+  `GetReviewState` by date and model, and an invalid state or model is refused; a popup follows its parent, links back
+  to it, and has the default or the given rectangle.
+- A free text annotation reads back with its text, justification, and a default appearance string with the font size and
+  the gray, RGB, or CMYK color, a border, and a background; its appearance holds the wrapped text in the given font.
+- Each text markup kind reads back with its quadrilaterals (rotated ones too), bounds, color, text, and author, with a
+  filled Multiply blend for a highlight and stroked lines or a zigzag for the others; annotations are appended after
+  those the page has, in order, to a direct or an indirect `/Annots` array.
+- A tagged PDF/UA document with every kind of annotation attached to its structure passes the PDF/UA checker, and an
+  annotation outside the structure or without a description is still reported; a PDF/A document with an embedded font
+  passes the PDF/A checker while a standard font in free text is reported; annotations added to an opened document are
+  written by an incremental save that keeps the original bytes.
+- Null or empty quadrilaterals, a null free text, a rectangle without an area, and out-of-range option values are
+  refused.
 - `ReadContentStreams` (the content streams with issues) reports each skipped entry (dangling reference, non-stream
   value, entry that cannot be loaded) with page, object, and position, reports nothing for a blank page, and leaves
   `GetContentStreams` skipping silently and throwing for an entry that cannot be loaded.
@@ -334,6 +362,114 @@ page's `/Annots` in order. After saving and reopening, the described link reads 
 has the name `Café`, with the description and one quadrilateral, and the URI link is still a URI action. An empty and a
 null name are refused. This scenario is tested by
 `PdfPage_AddLinkAnnotation_NamedDestination_WritesGoToActionWithNameString`.
+
+**PdfPage_AddTextAnnotation_AllOptions_RoundTripsThroughTypedReader**: a `Comment` note with an accented text, author,
+subject, creation and modification dates (with non-zero offsets), name, color, opacity 0.5, and open state is added and
+read back from the returned object and from a reopened document: the same text, author, subject, dates, name, icon, open
+state, the flags print, no zoom, and no rotate, no reply, state, or popup; `/C` is the three color components, `/CA` is
+0.5, and `/P` is the page. This scenario is tested by
+`PdfPage_AddTextAnnotation_AllOptions_RoundTripsThroughTypedReader`.
+
+**PdfPage_AddTextAnnotation_Defaults_UseNowGeneratedNameAndYellow**: two notes without options: the creation date is
+within seconds of the call and equals the modification date, the names are generated and differ, the icon is `Note`,
+closed, `/C` is yellow, and no `/CA` is written. This scenario is tested by
+`PdfPage_AddTextAnnotation_Defaults_UseNowGeneratedNameAndYellow`.
+
+**PdfPage_AddTextAnnotation_Appearance_IsFormWithParseableIcon**: notes with the icons `Note`, `Comment`, and `Help`
+have a normal appearance that is a form with the rectangle as its box, not a fallback; the content parser reads it; the
+`Note` icon with opacity 0.8 sets a graphics state and the `Comment` icon has a closed path and a different number of
+operators; `Help` draws the same as `Note`. This scenario is tested by
+`PdfPage_AddTextAnnotation_Appearance_IsFormWithParseableIcon`.
+
+**PdfPage_AddTextAnnotation_Reply_RoundTripsInReplyToAndReplyType**: a note, a reply, and a free text annotation grouped
+with the note: the returned reply refers to the note object, the reopened ones to the note, with the reply types `R` and
+`Group`, and the note lists both as replies in order. This scenario is tested by
+`PdfPage_AddTextAnnotation_Reply_RoundTripsInReplyToAndReplyType`.
+
+**PdfPage_AddTextAnnotation_InvalidReplyTarget_Throws** (error path): an annotation of another page, an annotation read
+without an object identity, and a group without a target throw `ArgumentException`, leaving the first page with its one
+annotation and the document unchanged. This scenario is tested by
+`PdfPage_AddTextAnnotation_InvalidReplyTarget_Throws`.
+
+**PdfPage_AddTextAnnotation_ReplyTargetOfOtherDocument_Throws** (error path): an annotation of another document whose
+object identifier equals that of an annotation of the page is refused with `ArgumentException` (object numbers are
+scoped to a document), the page and the document are unchanged, and a reply to the page's own annotation is written.
+This scenario is tested by `PdfPage_AddTextAnnotation_ReplyTargetOfOtherDocument_Throws`.
+
+**PdfPage_AddTextAnnotation_StateReplies_RoundTripThroughGetReviewState**: a comment gets four state changes (Accepted
+and Completed of the Review model at later days, Marked, and an earlier Rejected added last): the state changes are
+hidden and printable with their state and model, and `GetReviewState` of the comment reads back `Completed` by the
+author of the latest, a marked state by the author of the marked change, and four replies; an annotation without replies
+has no state. This scenario is tested by `PdfPage_AddTextAnnotation_StateReplies_RoundTripThroughGetReviewState`.
+
+**PdfPage_AddTextAnnotation_InvalidState_Throws** (error path): a state without a target, an unknown state, a `Marked`
+state in the `Review` model, a state in an unknown model, and a model without a state throw `ArgumentException`; the
+state `Unmarked` takes the `Marked` model; only the target and the valid change were added. This scenario is tested by
+`PdfPage_AddTextAnnotation_InvalidState_Throws`.
+
+**PdfPage_AddTextAnnotation_Popup_RoundTripsParentLink**: an open note with a popup at the default place (right of the
+note, top aligned, 200 by 100), a highlight with a popup at a given rectangle, and a note without one: five annotations
+in `/Annots` (parent, popup, parent, popup, plain); each popup has its parent, the open state, and its rectangle, and
+the parents link to the popups, in the returned objects and after reopening. This scenario is tested by
+`PdfPage_AddTextAnnotation_Popup_RoundTripsParentLink`.
+
+**PdfPage_AddFreeTextAnnotation_AllOptions_RoundTripsThroughTypedReader**: free text in Times with size 10.5, red text,
+centered, a border of 2, a gray background, author, and creation date reads back with the text, author, date,
+justification, the default appearance `/F1 10.5 Tf 1 0 0 rg`, intent `FreeText`, and the print flag; `/C` is the gray
+and `/BS` has the width. This scenario is tested by
+`PdfPage_AddFreeTextAnnotation_AllOptions_RoundTripsThroughTypedReader`.
+
+**PdfPage_AddFreeTextAnnotation_Defaults_WriteGrayAppearanceString**: an empty text with the default options gives the
+default appearance `/F1 12 Tf 0 g`, left justification, and no color entry. This scenario is tested by
+`PdfPage_AddFreeTextAnnotation_Defaults_WriteGrayAppearanceString`.
+
+**PdfPage_AddFreeTextAnnotation_Appearance_ShowsWrappedTextInEmbeddedFont**: free text with CMYK text, an RGB
+background, and opacity 0.9 in an embedded font: the default appearance is `/F1 12 Tf 0 0 0 1 k`; the text extractor
+with annotation appearances finds `Alpha`, `epsilon`, and `Zeta`; the content has a clip, a rectangle, and at least
+three shown lines. This scenario is tested by `PdfPage_AddFreeTextAnnotation_Appearance_ShowsWrappedTextInEmbeddedFont`.
+
+**PdfPage_AddTextMarkupAnnotation_EachKind_RoundTripsQuadPointsAndAppearance**: for each of the four kinds, two lines
+and a rotated run: the returned and the reread annotations have the subtype, text, author, subject, date, the print
+flag, three quadrilaterals with the same bounds, the bounds as the rectangle, the corner of the rotated one, the default
+color, and an appearance whose box is the rectangle, with a fill and a graphics state only for the highlight, strokes
+for the other kinds, and many line segments only for the squiggly underline. This scenario is tested by
+`PdfPage_AddTextMarkupAnnotation_EachKind_RoundTripsQuadPointsAndAppearance`.
+
+**PdfPage_AddHighlightAnnotation_Appearance_UsesMultiplyBlendAndOpacity**: a highlight with opacity 0.4 and a green
+color has a graphics state with the blend mode `Multiply` and `ca` and `CA` of 0.4, `/CA` 0.4 and the color in the
+annotation; an underline with opacity 0.4 has a graphics state without a blend mode. This scenario is tested by
+`PdfPage_AddHighlightAnnotation_Appearance_UsesMultiplyBlendAndOpacity`.
+
+**PdfPage_AddAnnotation_InvalidArguments_Throw** (error path): a null and an empty list of quadrilaterals, a rectangle
+without a height, a null free text, an opacity of 1.5 and NaN, an undefined reply type and justification, a null markup,
+font, and icon, an empty icon, a zero and infinite font size, and a negative border width throw the documented
+exceptions, and the page has no annotations. This scenario is tested by `PdfPage_AddAnnotation_InvalidArguments_Throw`.
+
+**PdfPage_AddTextAnnotation_ExistingAnnots_AppendsInOrder** (boundary): a page with an indirect empty `/Annots` array
+and a link gains a note and a highlight in that array; the positions returned are 1 and 2 and the reread annotations are
+a link, a note, and a text markup in order. This scenario is tested by
+`PdfPage_AddTextAnnotation_ExistingAnnots_AppendsInOrder`.
+
+**PdfPage_AddTextAnnotation_IncrementalSave_AppendsRevisionWithAnnotations**: in a saved document with one note, a popup
+reply, a highlight, and free text are added and the document is saved incrementally: the bytes start with the original,
+there are two revisions, five annotations are read (the note, the reply with its popup after it, the highlight, and the
+free text), the reply refers to the note, every annotation but the popup has an appearance, and the free text and the
+highlight appearances hold a shown line and a fill. This scenario is tested by
+`PdfPage_AddTextAnnotation_IncrementalSave_AppendsRevisionWithAnnotations`.
+
+**PdfPage_AddAnnotation_TaggedDocument_PassesPdfUaChecker**: a tagged PDF/UA page with a paragraph in an embedded font
+gets a note with a popup, a hidden state change, free text in the embedded font, and the four text markups, each added
+to an `Annot` element; the saved document has eight annotations and the PDF/UA checker reports nothing. This scenario is
+tested by `PdfPage_AddAnnotation_TaggedDocument_PassesPdfUaChecker`.
+
+**PdfPage_AddAnnotation_UntaggedAnnotation_IsReportedByPdfUaChecker** (error path): a note without text that is in the
+structure and a highlight that is not: the checker reports the missing description and the annotation outside the
+structure. This scenario is tested by `PdfPage_AddAnnotation_UntaggedAnnotation_IsReportedByPdfUaChecker`.
+
+**PdfPage_AddAnnotation_PdfADocument_PassesPdfAChecker**: a PDF/A-3b document with a note, a reply, free text, a
+highlight, and a squiggly underline: with an embedded font in the free text the checker reports nothing and every
+annotation but the popup has the print flag, no hidden flag, and an appearance; with a standard font the checker reports
+a font that is not embedded. This scenario is tested by `PdfPage_AddAnnotation_PdfADocument_PassesPdfAChecker`.
 
 **PdfPage_Label_DocumentLabels_FromDocumentOrDecimal**: a page constructed without a document has the decimal page
 number as its label; the pages of a document with Roman labels from the first page and prefixed decimal labels from the

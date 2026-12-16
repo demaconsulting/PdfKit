@@ -27,7 +27,8 @@ namespace DemaConsulting.PdfKit.Security;
 ///     </list>
 ///     <para>
 ///         MD5 and RC4 are cryptographically broken, but revisions 2 to 4 mandate them; PdfKit uses them only
-///         to read documents that were encrypted that way. The class is stateless and thread-safe.
+///         to read documents that were encrypted that way and to write them on request (the legacy and AES-128 schemes of
+///         <see cref="PdfEncryptionScheme"/>). The class is stateless and thread-safe.
 ///     </para>
 /// </remarks>
 internal static class StandardKeyDerivation
@@ -256,7 +257,7 @@ internal static class StandardKeyDerivation
     ///     Thrown when <paramref name="keyLength"/> or <paramref name="revision"/> is out of range.
     /// </exception>
     [SuppressMessage("Major Code Smell", "S4790:Using weak hashing algorithms is security-sensitive",
-        Justification = "ISO 32000-2 Algorithm 2 mandates MD5 for reading revision 2-4 documents.")]
+        Justification = "ISO 32000-2 Algorithm 2 mandates MD5 for reading and writing revision 2-4 documents.")]
     public static byte[] ComputeFileKey(
         ReadOnlySpan<byte> paddedPassword,
         ReadOnlySpan<byte> ownerValue,
@@ -307,7 +308,7 @@ internal static class StandardKeyDerivation
     ///     Thrown when the key length or <paramref name="revision"/> is out of range.
     /// </exception>
     [SuppressMessage("Major Code Smell", "S4790:Using weak hashing algorithms is security-sensitive",
-        Justification = "ISO 32000-2 Algorithm 5 mandates MD5 for reading revision 3-4 documents.")]
+        Justification = "ISO 32000-2 Algorithm 5 mandates MD5 for reading and writing revision 3-4 documents.")]
     public static byte[] ComputeUserValue(ReadOnlySpan<byte> fileKey, ReadOnlySpan<byte> documentId, int revision)
     {
         RequireLegacyParameters(fileKey.Length, revision);
@@ -363,8 +364,8 @@ internal static class StandardKeyDerivation
     ///     3).
     /// </summary>
     /// <remarks>
-    ///     A reader does not need this to open a document; it exists so the owner password algorithms can be
-    ///     verified in both directions and for writing in a later step.
+    ///     A reader does not need this to open a document; a writer stores it in <c>/O</c>, and the owner password
+    ///     algorithms are verified in both directions with it.
     /// </remarks>
     /// <param name="paddedOwnerPassword">The 32-byte padded owner password.</param>
     /// <param name="paddedUserPassword">The 32-byte padded user password.</param>
@@ -435,7 +436,7 @@ internal static class StandardKeyDerivation
     /// <returns>A new array of <c>min(fileKey.Length + 5, 16)</c> bytes holding the object key.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="fileKey"/> is empty.</exception>
     [SuppressMessage("Major Code Smell", "S4790:Using weak hashing algorithms is security-sensitive",
-        Justification = "ISO 32000-2 Algorithm 1 mandates MD5 for reading revision 2-4 documents.")]
+        Justification = "ISO 32000-2 Algorithm 1 mandates MD5 for reading and writing revision 2-4 documents.")]
     public static byte[] ComputeObjectKey(ReadOnlySpan<byte> fileKey, PdfObjectId id, bool aes)
     {
         if (fileKey.IsEmpty)
@@ -588,6 +589,84 @@ internal static class StandardKeyDerivation
     }
 
     /// <summary>
+    ///     Computes the <c>/U</c> and <c>/UE</c> values of revisions 5 and 6 for a user password (Algorithm 8), or
+    ///     the <c>/O</c> and <c>/OE</c> values for an owner password (Algorithm 9).
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The value is the password hash with a random validation salt, followed by the validation salt and a
+    ///         random key salt; the encrypted key is the file encryption key encrypted with AES-256 (CBC, zero
+    ///         initialization vector, no padding) under the hash of the password and the key salt. The salts come from
+    ///         the cryptographic random number generator. This is the writing counterpart of
+    ///         <see cref="TryComputeFileKeyFromUserPassword"/> and <see cref="TryComputeFileKeyFromOwnerPassword"/>,
+    ///         which check it in the other direction.
+    ///     </para>
+    /// </remarks>
+    /// <param name="password">The encoded password from <see cref="EncodeUnicodePassword"/>.</param>
+    /// <param name="fileKey">The 32-byte file encryption key.</param>
+    /// <param name="userValue">The 48-byte <c>/U</c> value for the owner password; empty for the user password.</param>
+    /// <param name="revision">The revision, 5 or 6.</param>
+    /// <returns>The 48-byte <c>/U</c> or <c>/O</c> value, and the 32-byte <c>/UE</c> or <c>/OE</c> value.</returns>
+    /// <exception cref="ArgumentException">Thrown when the key or the user value has the wrong length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="revision"/> is not 5 or 6.</exception>
+    public static (byte[] Value, byte[] EncryptedKey) ComputeUnicodePasswordValues(
+        ReadOnlySpan<byte> password,
+        ReadOnlySpan<byte> fileKey,
+        ReadOnlySpan<byte> userValue,
+        int revision)
+    {
+        RequireLength(fileKey, Aes256KeyLength, nameof(fileKey));
+        if (!userValue.IsEmpty)
+        {
+            RequireLength(userValue, UnicodeValueLength, nameof(userValue));
+        }
+
+        // The hash with the validation salt proves a password; the hash with the key salt wraps the file key. The wrap
+        // uses AES-256 in CBC mode with a zero initialization vector, as ISO 32000-2 Algorithms 8 and 9 prescribe: the
+        // key is unique (it comes from a random salt) and only one key-sized message is ever encrypted under it, so the
+        // fixed vector reveals nothing
+        var validationSalt = RandomNumberGenerator.GetBytes(SaltLength);
+        var keySalt = RandomNumberGenerator.GetBytes(SaltLength);
+        byte[] value = [.. ComputeHash(password, validationSalt, userValue, revision), .. validationSalt, .. keySalt];
+        using var aes = Aes.Create();
+        aes.Key = ComputeHash(password, keySalt, userValue, revision);
+        return (value, aes.EncryptCbc(fileKey, new byte[AesBlockLength], PaddingMode.None));
+    }
+
+    /// <summary>
+    ///     Computes the <c>/Perms</c> value of revisions 5 and 6 (Algorithm 10).
+    /// </summary>
+    /// <remarks>
+    ///     The 16-byte block holds the permissions, a flag for <c>/EncryptMetadata</c>, the letters <c>adb</c>, and four
+    ///     random bytes, and is encrypted with the file key in AES-256 ECB mode without padding, so that a reader can
+    ///     check that <c>/P</c> and <c>/EncryptMetadata</c> were not changed. Readers do not need it to open a file.
+    /// </remarks>
+    /// <param name="permissions">The <c>/P</c> entry as a signed 32-bit value.</param>
+    /// <param name="encryptMetadata">The <c>/EncryptMetadata</c> entry.</param>
+    /// <param name="fileKey">The 32-byte file encryption key.</param>
+    /// <returns>A new 16-byte array holding the <c>/Perms</c> value.</returns>
+    /// <exception cref="ArgumentException">Thrown when the key is not 32 bytes.</exception>
+    [SuppressMessage("Security", "S5542:Encryption algorithms should be used with secure mode and padding scheme",
+        Justification = "ISO 32000-2 Algorithm 10 mandates AES-256 in ECB mode for the single 16-byte /Perms block, which holds no repeated data.")]
+    [SuppressMessage("Major Code Smell", "S5547:Cipher algorithms should be robust",
+        Justification = "AES-256 is a robust cipher; the ECB mode of the single /Perms block is mandated by ISO 32000-2 Algorithm 10.")]
+    public static byte[] ComputePermsValue(int permissions, bool encryptMetadata, ReadOnlySpan<byte> fileKey)
+    {
+        RequireLength(fileKey, Aes256KeyLength, nameof(fileKey));
+
+        // Bytes 0 to 3: P little-endian; 4 to 7: 0xFF; 8: T or F; 9 to 11: adb; 12 to 15: random
+        var block = new byte[AesBlockLength];
+        BinaryPrimitives.WriteInt32LittleEndian(block, permissions);
+        block.AsSpan(4, 4).Fill(0xFF);
+        block[8] = (byte)(encryptMetadata ? 'T' : 'F');
+        "adb"u8.CopyTo(block.AsSpan(9));
+        RandomNumberGenerator.Fill(block.AsSpan(12));
+        using var aes = Aes.Create();
+        aes.Key = fileKey.ToArray();
+        return aes.EncryptEcb(block, PaddingMode.None);
+    }
+
+    /// <summary>
     ///     Validates a password against an <c>/O</c> or <c>/U</c> value of revisions 5 and 6 and, when it
     ///     matches, unwraps the file encryption key from the matching <c>/OE</c> or <c>/UE</c> value.
     /// </summary>
@@ -629,7 +708,7 @@ internal static class StandardKeyDerivation
     /// <param name="revision">The revision, from 2 to 4.</param>
     /// <returns>A new array of <paramref name="keyLength"/> bytes holding the owner key.</returns>
     [SuppressMessage("Major Code Smell", "S4790:Using weak hashing algorithms is security-sensitive",
-        Justification = "ISO 32000-2 Algorithm 3 mandates MD5 for reading revision 2-4 documents.")]
+        Justification = "ISO 32000-2 Algorithm 3 mandates MD5 for reading and writing revision 2-4 documents.")]
     private static byte[] ComputeOwnerKey(ReadOnlySpan<byte> paddedOwnerPassword, int keyLength, int revision)
     {
         RequireLength(paddedOwnerPassword, PaddedPasswordLength, nameof(paddedOwnerPassword));
@@ -649,7 +728,7 @@ internal static class StandardKeyDerivation
     /// <param name="revision">The revision; revision 2 does not rehash.</param>
     /// <returns>The final digest; the same array for revision 2.</returns>
     [SuppressMessage("Major Code Smell", "S4790:Using weak hashing algorithms is security-sensitive",
-        Justification = "ISO 32000-2 Algorithms 2 and 3 mandate MD5 for reading revision 3-4 documents.")]
+        Justification = "ISO 32000-2 Algorithms 2 and 3 mandate MD5 for reading and writing revision 3-4 documents.")]
     private static byte[] RehashForRevision(byte[] digest, int keyLength, int revision)
     {
         if (revision >= 3)

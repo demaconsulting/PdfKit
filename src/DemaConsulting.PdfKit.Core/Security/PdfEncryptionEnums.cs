@@ -77,6 +77,51 @@ public enum PdfPermissions
 
     /// <summary>Print a faithful, high-quality representation of the document (bit 12).</summary>
     HighQualityPrint = 1 << 11,
+
+    /// <summary>
+    ///     Every operation above is allowed (the value PdfKit writes when no restriction is chosen, see
+    ///     <see cref="PdfEncryptionOptions"/>).
+    /// </summary>
+    All = Print | Modify | Copy | Annotate | FillForms | AccessibilityExtract | Assemble | HighQualityPrint,
+}
+
+/// <summary>
+///     The encryption scheme of the Standard security handler that a save writes (see <see cref="PdfEncryptionOptions"/>).
+/// </summary>
+/// <remarks>
+///     <para>
+///         Choose <see cref="Aes256"/> unless a reader that must open the file cannot handle it. <see cref="Aes128"/>
+///         is the scheme of PDF 1.6 readers. The two <c>Legacy</c> RC4 schemes exist for compatibility with very old
+///         readers and for building test fixtures: RC4 and the MD5-based key derivation of revisions 2 to 4 are
+///         cryptographically broken, and a 40-bit key can be searched exhaustively in seconds, so a file written with
+///         them gives no real protection.
+///     </para>
+/// </remarks>
+public enum PdfEncryptionScheme
+{
+    /// <summary>
+    ///     AES with a 256-bit key in CBC mode, and the SHA-2 based password hash of ISO 32000-2 (<c>/V</c> 5,
+    ///     <c>/R</c> 6, <c>/AESV3</c>). PDF 2.0; read by every current PDF reader.
+    /// </summary>
+    Aes256,
+
+    /// <summary>
+    ///     AES with a 128-bit key in CBC mode (<c>/V</c> 4, <c>/R</c> 4, <c>/AESV2</c>); PDF 1.6. The password
+    ///     algorithms use MD5.
+    /// </summary>
+    Aes128,
+
+    /// <summary>
+    ///     <b>Legacy and insecure:</b> RC4 with a 128-bit key (<c>/V</c> 2, <c>/R</c> 3); PDF 1.4. For compatibility
+    ///     and test fixtures only.
+    /// </summary>
+    LegacyRc4Key128,
+
+    /// <summary>
+    ///     <b>Legacy and insecure:</b> RC4 with a 40-bit key (<c>/V</c> 1, <c>/R</c> 2); PDF 1.1. For compatibility
+    ///     and test fixtures only.
+    /// </summary>
+    LegacyRc4Key40,
 }
 
 /// <summary>

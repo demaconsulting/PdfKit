@@ -83,6 +83,21 @@ for `/Type /Metadata` when metadata is not encrypted; the `/EFF` method for `/Ty
 the file key. AES data is the 16-byte initialization vector followed by CBC blocks; only whole blocks are decrypted and
 valid PKCS #7 padding (1 to 16 bytes each holding the count) is removed.
 
+**EncryptString(id, data)**, **EncryptStreamData(id, dictionary, data)**, **IsMetadataLeftInClear(dictionary)**, and
+**IsSignatureDictionary(dictionary)** are the writing side, used by the object serializer of an encrypted save with a
+handler that `Create` made from the dictionary of `StandardEncryptionWriter` and the owner password. **Encrypt** is the
+mirror of `Decrypt`: RC4 with the Algorithm 1 key (symmetric), AES-128 with the Algorithm 1 key with `sAlT`, AES-256
+with the file key, and for AES a new random 16-byte initialization vector in front of the PKCS #7 padded CBC blocks.
+`EncryptStreamData` selects the method with `SelectDefaultStreamMethod`, the type-based half of the reader's rule
+(`None` for `/Type /XRef` and for `/Type /Metadata` when metadata is not encrypted, `/EFF` for `/Type /EmbeddedFile`,
+otherwise `/StmF`) and ignores a stored `/Crypt` filter, because a written stream no longer names it.
+`IsMetadataLeftInClear` is the same metadata condition, for the serializer to mark the stream with the identity crypt
+filter. The metadata test is the public static **IsMetadataStream(dictionary, resolver)** (`/Type` resolves to
+`/Metadata`, and `/Subtype`, when present, to `/XML`; either may be a reference, followed through the resolver, and a
+reference with no resolver does not match), shared by `SelectDefaultStreamMethod`, `IsMetadataLeftInClear`, and the
+serializer's decision whether to compress, so that they always agree. `IsSignatureDictionary` is the reader's rule,
+public to the serializer, so that a signature's `/Contents` is exempt in both directions.
+
 #### Error Handling
 
 - `PdfPasswordException` — the password is neither the owner nor the user password, or (R 2 to 4) cannot be encoded in
@@ -101,6 +116,7 @@ valid PKCS #7 padding (1 to 16 bytes each holding the count) is removed.
 #### Dependencies
 
 - **StandardKeyDerivation** — password encoding, file keys, password checks, and object keys.
+- **.NET BCL** — `Aes` and `RandomNumberGenerator` for encryption.
 - **Rc4** — RC4 decryption.
 - **PdfDictionary**, **PdfArray**, **PdfName**, **PdfString**, **PdfStream**, **PdfObject** — reading the dictionary and
   rebuilding decrypted values; `IPdfObjectResolver` follows references.
@@ -110,3 +126,5 @@ valid PKCS #7 padding (1 to 16 bytes each holding the count) is removed.
 
 - **ObjectStore** (Document subsystem) — creates the handler from the trailer when a document is opened and
   calls `DecryptObject` for every indirect object loaded from the file body.
+- **DocumentWriter** and **ObjectSerializer** (Writing subsystem) — create the handler of an encrypted save and call the
+  `Encrypt*` and exemption methods while writing.

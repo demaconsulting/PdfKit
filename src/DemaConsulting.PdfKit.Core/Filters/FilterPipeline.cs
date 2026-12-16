@@ -96,7 +96,7 @@ internal static class FilterPipeline
     private static readonly PdfName EarlyChangeKey = new("EarlyChange");
 
     /// <summary>
-    ///     The <c>/Crypt</c> stream filter, which is never written because PdfKit never writes encryption.
+    ///     The <c>/Crypt</c> stream filter, which is never written as stored, because the data is held decrypted and a save defines its own crypt filters.
     /// </summary>
     private static readonly PdfName CryptFilter = new("Crypt");
 

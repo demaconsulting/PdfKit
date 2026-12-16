@@ -8,11 +8,14 @@ The `ImageFileExporter` unit implements `PdfPageImage.TryExportFile`: it makes a
 file from an embedded image whose compressed data needs no decoding, or refuses with a stable `export.*` reason code.
 Its single responsibility is the decision (from the image dictionary alone) and the assembly of the container through
 the mapping of `ImageContainerMap`. PdfKit embeds images; it does not decode pixels: no pixel is decoded, no row filter
-reversed, no sample converted. Only the container is written (headers, a palette lookup rewritten as `PLTE`, the
-`tRNS` chunk, and an ICC profile recompressed for `iCCP`).
+reversed, no sample converted. Only the container is written (headers, a palette lookup rewritten as `PLTE`, the `tRNS`
+chunk, and an ICC profile recompressed for `iCCP`). The one exception to "the data is not touched" is a check: the Flate
+data of a PNG is inflated once into a discarding sink to prove that it is a complete zlib stream of exactly the rows of
+the image, so that a file that is returned is never one no decoder can read.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/ImageFileExporter.cs`,
-`src/DemaConsulting.PdfKit.Core/Extraction/PdfExportedImage.cs`, and
+`src/DemaConsulting.PdfKit.Core/Extraction/PngDataValidator.cs` (the validation of PNG data, with
+`PngDataVerdict.cs`), `src/DemaConsulting.PdfKit.Core/Extraction/PdfExportedImage.cs`, and
 `src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.Export.cs` (the partial part of `PdfPageImage` that holds
 `TryExportFile`).
 
@@ -51,7 +54,16 @@ black), anything else `export.unsupported-color-space`. The bit depth must be va
 otherwise `export.unsupported-bit-depth`). A `/Decode` entry must be the default (`[0 1]` per component, `[0 2^depth−1]`
 for indexed). A color key mask goes through `TryCreatePngTransparency` (`export.mask` when refused). `/Colors`,
 `/BitsPerComponent`, and `/Columns` of the predictor must equal the color type's samples, the image's depth, and its
-width (`export.parameter-mismatch`). The data must start with a zlib header (`export.invalid-data`). The palette is
+width (`export.parameter-mismatch`). The data must start with a zlib header (`export.invalid-data`). It is then
+validated by `PngDataValidator`: the zlib stream is inflated once into a sink that keeps nothing
+(`FlateFilter.Inspect`, within the 512 MiB decoded-size limit of the filter pipeline) while the sink accumulates the
+Adler-32 and checks the first byte of every row of `1 + ceil(Columns × Colors × BitsPerComponent / 8)` bytes. The
+verdict is `export.corrupt-data` when the deflate data is truncated or invalid, the checksum is missing, wrong, or
+followed by other bytes, or a row's filter type is above 4; `export.length-mismatch` when the stream is intact but
+inflated to a number of bytes other than `Height × (1 + ceil(...))` (or beyond the limit); the length is judged before
+the filter types, which only have meaning for a stream of whole rows. A valid stream becomes the `IDAT` data unchanged.
+No row filter is reversed and no sample is read: this is validation, not pixel processing. There is no option to skip
+it. The palette is
 extended with black to 2^depth entries, as `PdfImage.FromPng` does, and the profile is compressed with the library's
 zlib encoder (profile data, not pixel data).
 
@@ -79,8 +91,9 @@ implausible value (outside 1 to 100 000).
 #### Error Handling
 
 Never throws for data: every refusal is one of the `PdfErrorCodes.Export*` codes (the catalog is in the user guide).
-`ObjectDisposedException` when the document is disposed and a reference must be resolved. The compressed data is not
-inflated, so damage inside it is not detected; viewers show such an image damaged.
+`ObjectDisposedException` when the document is disposed and a reference must be resolved. The Flate data of a PNG
+export is validated (see `ExportPng`); the data of JPEG, JPEG 2000, and CCITT images is not decoded, so damage inside
+it is not detected there and viewers show such an image damaged.
 
 #### Dependencies
 
@@ -88,7 +101,8 @@ inflated, so damage inside it is not detected; viewers show such an image damage
 - **JpegReader** (Images subsystem) — the component count and Adobe marker of a JPEG.
 - **PngReader** — `HasZlibHeader`.
 - **RawImageEncoder** (Images subsystem) — compresses the ICC profile for `iCCP`.
-- **FilterPipeline** (Filters subsystem) — removes the leading ASCII filters.
+- **FilterPipeline** (Filters subsystem) — removes the leading ASCII filters, and the decoded-size limit.
+- **FlateFilter** and **DecodeOutput** (Filters subsystem) — `Inspect` inflates the PNG data into the validating sink.
 - **PdfImageExtractor** (this subsystem) — `PdfPageImage`, with its typed color space, masks, `DecodeArray`, and
   `SMaskInData`.
 

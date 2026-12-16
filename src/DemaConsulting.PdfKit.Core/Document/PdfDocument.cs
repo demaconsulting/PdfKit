@@ -96,8 +96,8 @@ namespace DemaConsulting.PdfKit;
 ///         Console.WriteLine($"{encryption.Algorithm}, {encryption.KeyLengthBits}-bit key, opened with {encryption.Credential}");
 ///         Console.WriteLine($"Printing allowed: {encryption.Permissions.HasFlag(PdfPermissions.Print)}");
 ///
-///         // Writing encryption is not supported, so an encrypted document cannot be updated in place; a full save
-///         // writes a decrypted copy, but only when you ask for it
+///         // An encrypted document cannot be updated in place; a full save writes a decrypted copy, or one protected
+///         // anew with PdfSaveOptions.Encryption, but only when you ask for it
 ///         document.Save("contract-decrypted.pdf", new PdfSaveOptions { RemoveEncryption = true });
 ///     }
 ///     else

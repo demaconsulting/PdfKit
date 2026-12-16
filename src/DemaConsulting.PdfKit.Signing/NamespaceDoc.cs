@@ -35,8 +35,9 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         <see cref="PdfDocument"/>, <see cref="PdfRectangle"/> (the signature widget's
 ///         <see cref="PdfSignatureAppearance.Rectangle"/>), <see cref="PdfFont"/>, and <see cref="PdfContentBuilder"/>,
 ///         are not in the <c>DemaConsulting.PdfKit.Signing</c> namespace: add <c>using DemaConsulting.PdfKit;</c>
-///         next to <c>using DemaConsulting.PdfKit.Signing;</c>. Encrypted documents cannot be signed, because the
-///         Core package does not write encryption, but they can be verified. Embedding revocation data for
+///         next to <c>using DemaConsulting.PdfKit.Signing;</c>. Encrypted documents cannot be signed, because
+///         signing appends an incremental update and the Core package does not update encrypted documents incrementally, but
+///         they can be verified. Embedding revocation data for
 ///         long-term validation is not supported.
 ///     </para>
 /// </remarks>

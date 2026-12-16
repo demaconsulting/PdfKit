@@ -65,6 +65,17 @@ validation salt (and, for the owner, the 48-byte `/U`) must equal the stored has
 with the key salt is then the AES-256 key that decrypts `/UE` or `/OE` (CBC, zero initialization vector, no padding)
 into the file key. A mismatch returns null.
 
+**ComputeUnicodePasswordValues(password, fileKey, userValue, revision)**: Algorithms 8 and 9, the writing counterparts
+of Algorithm 2.A. Two random 8-byte salts (`RandomNumberGenerator`), the validation salt and the key salt; the value is
+the hash of the password, the validation salt, and (for the owner) the 48-byte `/U`, followed by both salts; the
+encrypted key is the file key encrypted with AES-256 (CBC, zero initialization vector, no padding) under the hash with
+the key salt. Returns the 48-byte `/U` or `/O` and the 32-byte `/UE` or `/OE`.
+
+**ComputePermsValue(permissions, encryptMetadata, fileKey)**: Algorithm 10. The 16-byte block is `/P` (little-endian),
+four 0xFF bytes, `T` or `F`, `adb`, and four random bytes, encrypted with the file key in AES-256 ECB mode without
+padding. ECB is what the standard prescribes for this single block; the Sonar rules for the mode (S5542, S5547) are
+suppressed on this method with that justification.
+
 #### Error Handling
 
 The algorithms validate their arguments: wrong value lengths throw `ArgumentException`, and a revision or key length
@@ -73,12 +84,13 @@ dictionary first. A wrong password is not an error here: `IsUserPasswordKey` ret
 methods return null. `ComputeHash` throws `PdfFormatException` if the revision 6 loop exceeds its limit, which a
 correct AES makes impossible.
 
-MD5 and RC4 are mandated by revisions 2 to 4; the Sonar weak-hash rule (S4790) is suppressed on exactly the methods
-that call MD5, each with that justification.
+MD5 and RC4 are mandated by revisions 2 to 4, for reading and for writing the schemes of the same revisions; the Sonar
+weak-hash rule (S4790) is suppressed on exactly the methods that call MD5, each with that justification.
 
 #### Dependencies
 
 - **Rc4** — Algorithms 3, 4, 5, and 7.
+- **.NET BCL** — `RandomNumberGenerator`, `Aes`, and the hash functions.
 - **PdfString** — `PdfDocEncoding`, to build the password encoding table.
 - **PdfObject** — `PdfObjectId` for Algorithm 1.
 - **PdfException** — `PdfFormatException`.
@@ -86,3 +98,5 @@ that call MD5, each with that justification.
 #### Callers
 
 - **StandardSecurityHandler** — authentication and per-object keys.
+- **StandardEncryptionWriter** — the writing algorithms (3, 4, 5, 8, 9, and 10) and Algorithm 2 for the dictionary of a
+  save.

@@ -8,11 +8,12 @@ case, extracts the image with `PdfImageExtractor`, and exports it, so the unit r
 image extractor, the typed color spaces, `JpegReader`, `PngReader`, `ImageContainerMap`, the writers, and the filter
 pipeline. The exported files are read back with independent code: a PNG chunk walk with its own CRC-32
 (`TestPngWriter`), and `TestTiffReader` for TIFF files; the PNG files are also read by PdfKit's `PngReader`. Image data
-is a zlib stream compressed with the .NET compressor, JPEG data comes from `TestJpegBuilder`, and nothing inflates the
-data: the compressed data in the exported files is compared byte for byte with the stream data.
+is a zlib stream compressed with the .NET compressor (rows built by the test with their filter-type bytes), JPEG data
+comes from `TestJpegBuilder`, and the damage cases cut, flip, extend, and rebuild those streams: the compressed data in
+the exported files is compared byte for byte with the stream data.
 
 PdfKit embeds images; it does not decode pixels. The tests verify the boundary in two ways: the exported compressed data
-is byte-identical to the stream data (so no inflating, reversing of row filters, or compressing again of pixel data
+is byte-identical to the stream data (so no reversing of row filters or compressing again of pixel data
 happened), and images
 that would need pixel access are refused with a reason code instead of being exported.
 
@@ -30,6 +31,9 @@ N/A - standard test environment.
 - JPEG and JPEG 2000 streams are exported unchanged, with the documented decode-array and color-transform rules.
 - CCITT streams become a baseline TIFF with one unchanged strip and the tags of the mapping table.
 - Every refusal has the documented `export.*` code, and malformed data never throws.
+- Damaged Flate data (truncated, invalid, wrong checksum, extra bytes, invalid row filter type) is refused with
+  `export.corrupt-data`, and an intact stream of the wrong size with `export.length-mismatch`; a stream larger than one
+  decode chunk is validated.
 
 #### Test Scenarios
 
@@ -38,9 +42,23 @@ N/A - standard test environment.
 stream data as `IDAT` data, accepted by `PngReader`. This scenario is tested by
 `ImageFileExporter_TryExportFile_PredictedFlate_PngWithUnchangedImageData`.
 
-**ImageFileExporter_TryExportFile_LargeStream_SplitIntoImageDataChunks** (boundary): 200 000 bytes become `IDAT` chunks
-of 65 536, 65 536, 65 536, and 3 392 bytes that join to the stream. This scenario is tested by
-`ImageFileExporter_TryExportFile_LargeStream_SplitIntoImageDataChunks`.
+**ImageFileExporter_TryExportFile_LargeStream_SplitIntoImageDataChunks** (boundary): a 40,000-row image whose stored
+zlib stream is about 200,000 bytes becomes `IDAT` chunks of 65 536, 65 536, 65 536, and the remaining bytes that join to
+the stream. This scenario is tested by `ImageFileExporter_TryExportFile_LargeStream_SplitIntoImageDataChunks`.
+
+**ImageFileExporter_TryExportFile_DamagedFlateData_CorruptOrLengthMismatch** (error path): the 8 × 8 DeviceRGB repro of
+the issue with predictor 15: the intact stream is exported unchanged; a stream cut in half, a header alone, a flipped
+Adler-32 byte, a missing checksum, an extra byte after the checksum, a row filter type of 5, and an invalid stored
+block are `export.corrupt-data`; seven rows, nine rows, and a partial last row are `export.length-mismatch`. This
+scenario is tested by `ImageFileExporter_TryExportFile_DamagedFlateData_CorruptOrLengthMismatch`.
+
+**ImageFileExporter_TryExportFile_MultiChunkFlateData_Validated** (boundary): 3.1 MiB of rows whose compressed data has
+back-references across the 1 MiB decode chunks is exported, and the same data with a flipped checksum byte is
+`export.corrupt-data`. This scenario is tested by `ImageFileExporter_TryExportFile_MultiChunkFlateData_Validated`.
+
+**ImageFileExporter_TryExportFile_DamagedFlateDataBehindAsciiFilter_Corrupt** (error path): a damaged checksum behind
+an ASCII hex filter is `export.corrupt-data`. This scenario is tested by
+`ImageFileExporter_TryExportFile_DamagedFlateDataBehindAsciiFilter_Corrupt`.
 
 **ImageFileExporter_TryExportFile_IndexedPalette_PlteExtendedAndGrayBasePadded**: an RGB palette and a gray palette of
 three entries at 2 bits give four `PLTE` entries, the gray ones as RGB, the fourth black. This scenario is tested by

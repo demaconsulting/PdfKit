@@ -1387,6 +1387,44 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a document is saved encrypted with each scheme and opens again with its passwords, with the
+    ///     content and the permissions intact, and that a copy decrypted afterwards equals the original.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_SaveEncryption_EachScheme_ReadsBackWithPasswords()
+    {
+        // Arrange: an unencrypted fixture
+        using var document = PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"));
+        var original = document.Pages[0].GetContentData();
+        var schemes = new[]
+        {
+            PdfEncryptionOptions.Aes256("user", "owner", PdfPermissions.Print),
+            PdfEncryptionOptions.Aes128("user", "owner", PdfPermissions.Print),
+            PdfEncryptionOptions.LegacyRc4Key128("user", "owner", PdfPermissions.Print),
+            PdfEncryptionOptions.LegacyRc4Key40("user", "owner", PdfPermissions.Print),
+        };
+
+        foreach (var encryption in schemes)
+        {
+            // Act: save encrypted, open with each password, and save a decrypted copy
+            var bytes = document.ToArray(new PdfSaveOptions { Encryption = encryption });
+            using var asUser = PdfDocument.Open(bytes, "user");
+            using var asOwner = PdfDocument.Open(bytes, "owner");
+            using var copy = PdfDocument.Open(asOwner.ToArray(new PdfSaveOptions { RemoveEncryption = true }));
+
+            // Assert: the credentials and permissions, the content, and the refusals
+            Assert.Equal(PdfEncryptionCredential.UserPassword, asUser.Encryption!.Credential);
+            Assert.Equal(PdfEncryptionCredential.OwnerPassword, asOwner.Encryption!.Credential);
+            Assert.Equal(PdfPermissions.Print, asUser.Encryption.Permissions);
+            Assert.Equal(original, asUser.Pages[0].GetContentData());
+            Assert.False(copy.IsEncrypted);
+            Assert.Equal(original, copy.Pages[0].GetContentData());
+            Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, "wrong"));
+            Assert.Throws<PdfUnsupportedFeatureException>(() => asUser.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        }
+    }
+
+    /// <summary>
     ///     Proves that the positions of tracked values are reported so that placeholders of equal length can be
     ///     patched in the saved file, which then reads the patched values.
     /// </summary>

@@ -15,7 +15,7 @@ sections:
               - id: PdfKitCore-PdfSaveOptions-Defaults
                 title: >-
                   The PdfSaveOptions unit shall default to a full save with a classic cross-reference table and
-                  compressed streams, without object streams, encryption removal, or tracked values.
+                  compressed streams, without object streams, encryption, encryption removal, or tracked values.
                 justification: |
                   These defaults produce files every PDF reader understands, at a reasonable size, and never remove
                   protection by accident.
@@ -26,8 +26,9 @@ sections:
               - id: PdfKitCore-PdfSaveOptions-InvalidCombination
                 title: >-
                   The PdfSaveOptions unit shall refuse object streams without a cross-reference stream, full-save
-                  choices for an incremental save, undefined mode or format values, and a missing or null tracked
-                  value.
+                  choices (including encryption) for an incremental save, encryption together with the removal of
+                  encryption, invalid encryption options, undefined mode or format values, and a missing or null
+                  tracked value.
                 justification: |
                   Object streams can only be located through a cross-reference stream, and an incremental save follows
                   the original file; refusing these combinations avoids silently ignored options.

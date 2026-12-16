@@ -16,7 +16,7 @@ public enum PdfSaveMode
     /// <summary>
     ///     Write the original file bytes unchanged, followed by the new and changed objects and a new
     ///     cross-reference section (ISO 32000-2 §7.5.6). Required to keep existing digital signatures valid. Refused
-    ///     for an encrypted document (writing encryption is not supported), a repaired document, and a created
+    ///     for an encrypted document (an update would have to encrypt its new objects; save in full with <see cref="PdfSaveOptions.Encryption"/>), a repaired document, and a created
     ///     document, which has no original file; save those in full.
     /// </summary>
     Incremental,
@@ -46,7 +46,8 @@ public enum PdfCrossReferenceFormat
 ///     <para>
 ///         The defaults write a complete file with a classic cross-reference table and compressed streams,
 ///         which every PDF reader understands. <see cref="CrossReferenceFormat"/>, <see cref="UseObjectStreams"/>,
-///         and <see cref="RemoveEncryption"/> apply to full saves only: an incremental update always writes a
+///         <see cref="RemoveEncryption"/>, and <see cref="Encryption"/> apply to full saves only: an incremental update
+///         always writes a
 ///         section of the same kind as the newest section of the original, never uses object streams, and is
 ///         refused for encrypted documents.
 ///     </para>
@@ -143,6 +144,17 @@ public sealed record PdfSaveOptions
     public bool RemoveEncryption { get; init; }
 
     /// <summary>
+    ///     Gets the encryption a full save applies to the written file; <see langword="null"/> (the default) writes the
+    ///     file unencrypted.
+    /// </summary>
+    /// <remarks>
+    ///     Applies to full saves only, and not together with <see cref="RemoveEncryption"/>. Encrypting an
+    ///     already encrypted document replaces its protection with the new one. See
+    ///     <see cref="PdfEncryptionOptions"/> for the schemes, the passwords, and what is encrypted.
+    /// </remarks>
+    public PdfEncryptionOptions? Encryption { get; init; }
+
+    /// <summary>
     ///     Gets the values whose written positions are reported by <see cref="PdfSaveResult.GetPositions"/>,
     ///     compared by reference identity; empty by default.
     /// </summary>
@@ -198,10 +210,18 @@ public sealed record PdfSaveOptions
 
         // An incremental update follows the original file; full-save choices would be silently ignored
         if (Mode == PdfSaveMode.Incremental &&
-            (CrossReferenceFormat != PdfCrossReferenceFormat.Table || UseObjectStreams || RemoveEncryption))
+            (CrossReferenceFormat != PdfCrossReferenceFormat.Table || UseObjectStreams || RemoveEncryption || Encryption is not null))
         {
             throw new ArgumentException(
-                "The cross-reference format, object streams, and encryption removal apply to full saves only.");
+                "The cross-reference format, object streams, encryption, and encryption removal apply to full saves only.");
         }
+
+        // A file is either decrypted or encrypted anew
+        if (RemoveEncryption && Encryption is not null)
+        {
+            throw new ArgumentException("RemoveEncryption and Encryption cannot be combined.");
+        }
+
+        Encryption?.Validate();
     }
 }

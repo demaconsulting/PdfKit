@@ -35,8 +35,16 @@ N/A - standard test environment.
   dictionary as `PdfFormatException`.
 - The encryption details of every fixture and of documents of every cipher are reported with the credential used
   (user, owner, or empty user password), the decoded permissions, and `/EncryptMetadata false`.
+- The dictionary that `StandardEncryptionWriter` writes for each scheme authenticates both passwords, and what one
+  handler encrypts the other decrypts.
 
 ### Test Scenarios
+
+**SecuritySubsystem_WriteEncryption_AllSchemes_DictionaryAuthenticatesAndRoundTrips**: for AES-256, AES-128, RC4-128,
+and RC4-40, the written dictionary in a trailer with its identifier authenticates the owner and the user password
+through `FromTrailer` (reported as owner and not owner), refuses a wrong password, and strings and stream data encrypted
+by the owner handler decrypt through the user handler, while a cross-reference stream is left in the clear. This
+scenario is tested by `SecuritySubsystem_WriteEncryption_AllSchemes_DictionaryAuthenticatesAndRoundTrips`.
 
 **SecuritySubsystem_PypdfFixtures_Info_ReportsDetailsAndCredential**: five pypdf fixtures (revisions 2 to 6) are opened
 with the user and the owner password; the version, revision, algorithm, and key length are as generated, the

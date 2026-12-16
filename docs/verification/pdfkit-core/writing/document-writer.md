@@ -21,8 +21,12 @@ N/A - standard test environment. Files are written to memory streams.
 - Both section formats read back, with the reported offsets; object streams hold every packable object, at most 100
   per stream.
 - An information dictionary held directly in the trailer is written as an object the new trailer refers to.
-- Encrypted inputs are refused without output unless a decrypted copy is requested; no full save, decrypted copy or
-  not, names a crypt filter.
+- Encrypted inputs are refused without output unless a decrypted copy or new encryption is requested; no full save,
+  decrypted copy or not, names a stored crypt filter.
+- A save with encryption writes an unencrypted encryption dictionary named by the trailer, a permanent identifier, and
+  encrypted strings and streams that open with the user and the owner password for every scheme, with object streams and
+  cross-reference streams, with metadata encrypted or in the clear (marked with the identity crypt filter), and with
+  signature contents in the clear; invalid combinations are refused before anything is written.
 - Equal inputs give identical bytes; invalid inputs are reported.
 
 #### Test Scenarios
@@ -55,6 +59,64 @@ scenario is tested by `DocumentWriter_Write_ObjectStreams_PacksNonStreamObjects`
 **DocumentWriter_Write_EncryptedInput_RequiresRemoveEncryption** (error path): an encrypted input is refused with
 `PdfUnsupportedFeatureException` and nothing written; with `RemoveEncryption` the copy has no `/Encrypt` and no
 encryption dictionary. This scenario is tested by `DocumentWriter_Write_EncryptedInput_RequiresRemoveEncryption`.
+
+**DocumentWriter_Write_EachScheme_ReadsBackWithUserAndOwnerPassword**: eight combinations (AES-256, AES-128, RC4-128,
+and RC4-40, each with a table and with a cross-reference stream and object streams) of a document with strings and
+streams, saved with a restricted permission set, hold none of the secret text in the clear, report their scheme, key
+length, revision, permissions word, and credential, decrypt every string and stream with both passwords, have no issues,
+and refuse a wrong and a missing password. This scenario is tested by
+`DocumentWriter_Write_EachScheme_ReadsBackWithUserAndOwnerPassword`.
+
+**DocumentWriter_Write_EmptyUserPassword_OpensWithoutPassword**: the four factories with an empty user password open
+without a password as the empty user and with the owner password as the owner. This scenario is tested by
+`DocumentWriter_Write_EmptyUserPassword_OpensWithoutPassword`.
+
+**DocumentWriter_Write_NoOwnerPassword_UserPasswordIsOwnerPassword**: a file whose only password is the user password
+opens with it as the owner. This scenario is tested by
+`DocumentWriter_Write_NoOwnerPassword_UserPasswordIsOwnerPassword`.
+
+**DocumentWriter_Write_EncryptMetadata_ControlsMetadataStream**: with AES-256 and AES-128, the XMP packet is in the
+clear and the stream has the `/Crypt` filter with `/Name /Identity` exactly when it is not encrypted, and the document
+reads the packet either way. This scenario is tested by `DocumentWriter_Write_EncryptMetadata_ControlsMetadataStream`.
+
+**DocumentWriter_Write_Encryption_RaisesHeaderVersionToSchemeMinimum** (boundary): AES-256 writes `%PDF-2.0` from a 1.7
+or 1.3 document, AES-128 `%PDF-1.6` from 1.3 (with or without a cross-reference stream) and keeps 1.7, RC4-128 raises
+1.2 to 1.4 (1.5 with a cross-reference stream) and keeps 1.7, and RC4-40 raises 1.0 to 1.1 and keeps 1.3; each file
+reads back with that header version. This scenario is tested by
+`DocumentWriter_Write_Encryption_RaisesHeaderVersionToSchemeMinimum`.
+
+**DocumentWriter_Write_FilteredMetadataInClear_IdentityFilterInFront** (boundary): a Flate-compressed metadata stream
+with decode parameters, left in the clear, is written with `[/Crypt /FlateDecode]` and parameters that lead with the
+identity dictionary, and still reads. This scenario is tested by
+`DocumentWriter_Write_FilteredMetadataInClear_IdentityFilterInFront`.
+
+**DocumentWriter_Write_EncryptionDictionary_HasStandardEntries**: for each scheme, the trailer names the encryption
+dictionary object, which has the `/V`, `/R`, `/P` with the reserved bits, `/O` of the right size, and the crypt filters
+of the AES schemes; the identifier has two 16-byte strings; and the file opens. This scenario is tested by
+`DocumentWriter_Write_EncryptionDictionary_HasStandardEntries`.
+
+**DocumentWriter_Write_TwoSaves_KeepIdentifierAndDifferInRandomValues**: the permanent identifier of a document that has
+one is kept, two saves differ, and both open. This scenario is tested by
+`DocumentWriter_Write_TwoSaves_KeepIdentifierAndDifferInRandomValues`.
+
+**DocumentWriter_Write_EncryptedDocumentWithNewEncryption_ReplacesProtection**: an AES-128 fixture opened with its
+password is saved with AES-256 and a new password; the copy opens only with the new one, with the same content. This
+scenario is tested by `DocumentWriter_Write_EncryptedDocumentWithNewEncryption_ReplacesProtection`.
+
+**DocumentWriter_Write_SignatureContents_StaysInClear**: a signature dictionary's hexadecimal contents appear unchanged
+in the file and read back, while its reason string is encrypted, with and without object streams (the signature
+dictionary is then written directly, not packed into an encrypted object stream). This scenario is tested by
+`DocumentWriter_Write_SignatureContents_StaysInClear`.
+
+**DocumentWriter_Write_LongLegacyPassword_OnlyFirst32BytesCount** (boundary): an AES-128 file with a 40-character
+password opens with its first 32 characters. This scenario is tested by
+`DocumentWriter_Write_LongLegacyPassword_OnlyFirst32BytesCount`.
+
+**DocumentWriter_Write_InvalidCombinations_AreRefused** (error path): encryption with an incremental save, with the
+removal of encryption, with metadata in the clear for RC4, and with a password PDFDocEncoding cannot represent, a PDF/A
+document saved with encryption (`encryption.pdfa-forbidden`), and an encrypted document saved with nothing or
+incrementally (`encryption.unsupported-write`) are refused; a Unicode password is fine for AES-256. This scenario is
+tested by `DocumentWriter_Write_InvalidCombinations_AreRefused`.
 
 **DocumentWriter_Write_DirectInfo_WritesInformationObject** (boundary): with a table and with a cross-reference
 stream, a trailer holding the information directly, with a title and an author stored as an object, is saved; the

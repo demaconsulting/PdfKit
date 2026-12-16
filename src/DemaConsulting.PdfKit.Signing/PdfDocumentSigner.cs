@@ -27,7 +27,7 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         (and the authority) a second time.
 ///     </para>
 ///     <para>
-///         Encrypted documents cannot be signed, because writing encryption is not supported, and repaired documents
+///         Encrypted documents cannot be signed, because incremental updates of encrypted documents are not supported, and repaired documents
 ///         cannot be updated incrementally. A certification signature must be the first signature, and no approval
 ///         signature can be added to a document certified with <see cref="PdfCertificationLevel.NoChanges"/>.
 ///     </para>
@@ -353,7 +353,7 @@ public static class PdfDocumentSigner
         if (document.IsEncrypted)
         {
             throw new PdfUnsupportedFeatureException(
-                "Adding signature fields to encrypted documents is not supported, because writing encryption is not supported.")
+                "Adding signature fields to encrypted documents is not supported, because incremental updates of encrypted documents are not supported.")
             {
                 Code = PdfErrorCodes.EncryptionUnsupportedWrite,
             };
@@ -962,7 +962,7 @@ public static class PdfDocumentSigner
         if (document.IsEncrypted)
         {
             throw new PdfUnsupportedFeatureException(
-                "Signing encrypted documents is not supported, because writing encryption is not supported.")
+                "Signing encrypted documents is not supported, because incremental updates of encrypted documents are not supported.")
             {
                 Code = PdfErrorCodes.EncryptionUnsupportedWrite,
             };

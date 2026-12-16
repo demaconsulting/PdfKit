@@ -3,6 +3,7 @@ using System.Text;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
+using DemaConsulting.PdfKit.Security;
 using DemaConsulting.PdfKit.Writing;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Writing;
@@ -352,6 +353,198 @@ public class ObjectSerializerTests
         Assert.Same(cryptParametersReference, alone.Dictionary[PdfNames.DecodeParms]);
         Assert.Same(arrayReference, aligned.Dictionary[PdfNames.Filter]);
         Assert.Same(parametersReference, aligned.Dictionary[PdfNames.DecodeParms]);
+    }
+
+    /// <summary>
+    ///     Proves that an object written with an encryptor has its strings and stream data encrypted under the object's
+    ///     identity, with the encrypted length in <c>/Length</c>, the string syntax kept, and the stored values and the
+    ///     plain bytes untouched; and that the encryption dictionary, packed bodies, and the trailer stay in the clear.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_WithEncryptor_EncryptsStringsAndStreamData()
+    {
+        // Arrange: an encryptor for object 9, a dictionary with a literal and a hexadecimal string, and a stream
+        var (handler, settings) = CreateEncryptorSettings(encryptionDictionaryId: new PdfObjectId(9, 0));
+        var literal = new PdfString("literal secret"u8.ToArray());
+        var hex = new PdfString("hex secret"u8.ToArray(), PdfStringFormat.Hexadecimal);
+        var dictionary = new PdfDictionary { { "A", literal }, { "B", new PdfArray { hex } } };
+        var stream = new PdfStream(new PdfDictionary { { "C", literal } }, "stream secret"u8.ToArray());
+        var id = new PdfObjectId(4, 0);
+
+        // Act: write the dictionary object, the stream object, the encryption dictionary object, and the same dictionary packed
+        var dictionaryBytes = Write(s => s.WriteIndirectObject(id, dictionary), settings);
+        var streamBytes = Write(s => s.WriteIndirectObject(id, stream), settings);
+        var clearBytes = Write(s => s.WriteIndirectObject(new PdfObjectId(9, 0), dictionary), settings);
+        var packedBytes = ObjectSerializer.ToBytes(dictionary, settings);
+
+        // Assert: the written strings decrypt to the plain bytes, and are not the plain bytes
+        var parsed = Assert.IsType<PdfDictionary>(new ObjectParser(new Lexer(dictionaryBytes)).ParseIndirectObject().Value);
+        Assert.DoesNotContain("secret", Encoding.Latin1.GetString(dictionaryBytes), StringComparison.Ordinal);
+        Assert.Equal("literal secret"u8.ToArray(), handler.DecryptString(id, ((PdfString)parsed["A"]).Bytes.Span));
+        Assert.Equal(PdfStringFormat.Hexadecimal, ((PdfString)((PdfArray)parsed["B"])[0]).Format);
+        Assert.Equal("hex secret"u8.ToArray(), handler.DecryptString(id, ((PdfString)((PdfArray)parsed["B"])[0]).Bytes.Span));
+
+        // Assert: the stream data and its dictionary strings are encrypted, and /Length counts the encrypted bytes
+        var readStream = ReadStream(streamBytes);
+        Assert.Equal("stream secret"u8.ToArray(), handler.DecryptStreamData(id, readStream.Dictionary, readStream.EncodedData).ToArray());
+        Assert.Equal("literal secret"u8.ToArray(), handler.DecryptString(id, ((PdfString)readStream.Dictionary["C"]).Bytes.Span));
+        Assert.Equal(readStream.EncodedData.Length, (int)((PdfInteger)readStream.Dictionary[PdfNames.Length]).Value);
+        Assert.NotEqual("stream secret".Length, readStream.EncodedData.Length);
+
+        // Assert: the encryption dictionary and a packed body are written in the clear, and the values are unchanged
+        Assert.Contains("(literal secret)", Encoding.Latin1.GetString(clearBytes), StringComparison.Ordinal);
+        Assert.Contains("(literal secret)", Encoding.Latin1.GetString(packedBytes), StringComparison.Ordinal);
+        Assert.Equal("literal secret"u8.ToArray(), literal.Bytes.ToArray());
+        Assert.Equal("stream secret"u8.ToArray(), stream.EncodedData.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that the <c>/Contents</c> string of a signature dictionary stays in the clear, whether the dictionary is
+    ///     recognized by its type or by a direct contents string with a byte range, while other strings are encrypted and
+    ///     an ordinary dictionary's <c>/Contents</c> string is encrypted.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_WithEncryptor_SignatureContentsStayInClear()
+    {
+        // Arrange
+        var (_, settings) = CreateEncryptorSettings();
+        var contents = new byte[] { 0xA1, 0xA2, 0xA3, 0xA4 };
+        var byType = new PdfDictionary { { PdfNames.Type, new PdfName("Sig") }, { "Contents", new PdfString(contents, PdfStringFormat.Hexadecimal) }, { "Name", new PdfString("signer"u8.ToArray()) } };
+        var byRange = new PdfDictionary { { "Contents", new PdfString(contents, PdfStringFormat.Hexadecimal) }, { "ByteRange", new PdfArray([new PdfInteger(0), new PdfInteger(1)]) } };
+        var ordinary = new PdfDictionary { { "Contents", new PdfString(contents, PdfStringFormat.Hexadecimal) } };
+
+        // Act
+        var typeText = Encoding.Latin1.GetString(Write(s => s.WriteIndirectObject(new PdfObjectId(4, 0), byType), settings));
+        var rangeText = Encoding.Latin1.GetString(Write(s => s.WriteIndirectObject(new PdfObjectId(4, 0), byRange), settings));
+        var ordinaryText = Encoding.Latin1.GetString(Write(s => s.WriteIndirectObject(new PdfObjectId(4, 0), ordinary), settings));
+
+        // Assert
+        Assert.Contains("<A1A2A3A4>", typeText, StringComparison.Ordinal);
+        Assert.DoesNotContain("signer", typeText, StringComparison.Ordinal);
+        Assert.Contains("<A1A2A3A4>", rangeText, StringComparison.Ordinal);
+        Assert.DoesNotContain("<A1A2A3A4>", ordinaryText, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that a metadata stream that the document leaves in the clear is written with the identity crypt filter
+    ///     in front of its filters, with its decode parameters aligned, for no filter, a filter name, a filter array, and
+    ///     entries given as references, and that a stored crypt filter is replaced by it.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_WithEncryptorAndClearMetadata_PutsIdentityCryptFilterFirst()
+    {
+        // Arrange: handler without metadata encryption, a resolver with an indirect filter and parameters
+        var (_, settings) = CreateEncryptorSettings(encryptMetadata: false);
+        var resolver = new TestObjectResolver();
+        var filterReference = resolver.Add(20, PdfNames.FlateDecode);
+        var parametersReference = resolver.Add(21, new PdfDictionary { { "Predictor", new PdfInteger(1) } });
+        settings = settings with { Resolver = resolver };
+        var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(1) } };
+        var cases = new PdfDictionary[]
+        {
+            Metadata(),
+            Metadata((PdfNames.Filter, PdfNames.FlateDecode)),
+            Metadata((PdfNames.Filter, PdfNames.FlateDecode), (PdfNames.DecodeParms, flateParameters)),
+            Metadata((PdfNames.Filter, new PdfArray { PdfNames.FlateDecode, new PdfName("ASCIIHexDecode") }), (PdfNames.DecodeParms, new PdfArray { flateParameters })),
+            Metadata((PdfNames.Filter, filterReference), (PdfNames.DecodeParms, parametersReference)),
+            Metadata((PdfNames.Filter, new PdfName("Crypt")), (PdfNames.DecodeParms, new PdfDictionary { { "Name", new PdfName("StdCF") } })),
+        };
+
+        // Act: write each and parse the stream dictionary back
+        var results = cases
+            .Select(dictionary => ReadStream(Write(s => s.WriteIndirectObject(new PdfObjectId(4, 0), new PdfStream(dictionary, "<x/>"u8.ToArray())), settings)))
+            .ToList();
+
+        // Assert: the data is not encrypted, and the filters start with Crypt and the identity parameters
+        Assert.All(results, result => Assert.Equal("<x/>"u8.ToArray(), result.EncodedData.ToArray()));
+        Assert.Equal(new PdfName("Crypt"), results[0].Dictionary[PdfNames.Filter]);
+        AssertIdentity(results[0].Dictionary[PdfNames.DecodeParms]);
+        Assert.Equal([new PdfName("Crypt"), PdfNames.FlateDecode], (PdfArray)results[1].Dictionary[PdfNames.Filter]);
+        AssertIdentity(((PdfArray)results[1].Dictionary[PdfNames.DecodeParms])[0]);
+        Assert.Equal(PdfNull.Instance, ((PdfArray)results[1].Dictionary[PdfNames.DecodeParms])[1]);
+        Assert.Equal(1L, ((PdfDictionary)((PdfArray)results[2].Dictionary[PdfNames.DecodeParms])[1]).Get<PdfInteger>("Predictor")!.Value);
+        Assert.Equal(3, ((PdfArray)results[3].Dictionary[PdfNames.Filter]).Count);
+        Assert.Equal(PdfNull.Instance, ((PdfArray)results[3].Dictionary[PdfNames.DecodeParms])[2]);
+        Assert.Equal([new PdfName("Crypt"), PdfNames.FlateDecode], (PdfArray)results[4].Dictionary[PdfNames.Filter]);
+        Assert.Equal(1L, ((PdfDictionary)((PdfArray)results[4].Dictionary[PdfNames.DecodeParms])[1]).Get<PdfInteger>("Predictor")!.Value);
+        Assert.Equal(new PdfName("Crypt"), results[5].Dictionary[PdfNames.Filter]);
+        AssertIdentity(results[5].Dictionary[PdfNames.DecodeParms]);
+    }
+
+    /// <summary>
+    ///     Proves that a metadata stream whose <c>/Type</c> and <c>/Subtype</c> are indirect references is recognized as
+    ///     metadata when compression is on: it is not compressed, and the identity crypt filter written for it matches
+    ///     the filters it is written with.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_IndirectMetadataTypeWithCompression_StaysUncompressedWithIdentityFilter()
+    {
+        // Arrange: handler without metadata encryption, compression on, and the type and subtype as references
+        var resolver = new TestObjectResolver();
+        var type = resolver.Add(30, PdfNames.Metadata);
+        var subtype = resolver.Add(31, new PdfName("XML"));
+        var (_, settings) = CreateEncryptorSettings(encryptMetadata: false, resolver: resolver);
+        settings = settings with { CompressStreams = true };
+        var dictionary = new PdfDictionary { { PdfNames.Type, type }, { PdfNames.Subtype, subtype } };
+        var ordinary = new PdfDictionary();
+
+        // Act: write the metadata stream, and an ordinary stream of the same settings
+        var metadata = ReadStream(Write(s => s.WriteIndirectObject(new PdfObjectId(4, 0), new PdfStream(dictionary, "<x/>"u8.ToArray())), settings));
+        var other = ReadStream(Write(s => s.WriteIndirectObject(new PdfObjectId(5, 0), new PdfStream(ordinary, "<x/>"u8.ToArray())), settings));
+
+        // Assert: the data is neither compressed nor encrypted, and only the identity crypt filter is named
+        Assert.Equal("<x/>"u8.ToArray(), metadata.EncodedData.ToArray());
+        Assert.Equal(new PdfName("Crypt"), metadata.Dictionary[PdfNames.Filter]);
+        AssertIdentity(metadata.Dictionary[PdfNames.DecodeParms]);
+
+        // Assert: an ordinary stream is compressed and encrypted, without the identity filter
+        Assert.Equal(PdfNames.FlateDecode, other.Dictionary[PdfNames.Filter]);
+        Assert.NotEqual("<x/>"u8.ToArray(), other.EncodedData.ToArray());
+    }
+
+    /// <summary>
+    ///     Creates settings that encrypt with a handler for a written AES-256 dictionary.
+    /// </summary>
+    /// <param name="encryptionDictionaryId">The identity of the encryption dictionary object, or null.</param>
+    /// <param name="encryptMetadata">Whether the handler encrypts metadata streams.</param>
+    /// <param name="resolver">The resolver of the handler and of the settings, or null for a new empty one.</param>
+    /// <returns>The handler and the settings that use it.</returns>
+    private static (StandardSecurityHandler Handler, SerializerSettings Settings) CreateEncryptorSettings(
+        PdfObjectId? encryptionDictionaryId = null,
+        bool encryptMetadata = true,
+        TestObjectResolver? resolver = null)
+    {
+        resolver ??= new TestObjectResolver();
+        var dictionary = StandardEncryptionWriter.CreateDictionary(
+            PdfEncryptionOptions.Aes256("pw", encryptMetadata: encryptMetadata), PdfTestEncryptor.DocumentId);
+        var handler = StandardSecurityHandler.Create(dictionary, PdfTestEncryptor.DocumentId, "pw", resolver, encryptionDictionaryId);
+        return (handler, SerializerSettings.Plain with { Resolver = resolver, Encryptor = handler });
+    }
+
+    /// <summary>
+    ///     Creates the dictionary of a metadata stream with the given entries.
+    /// </summary>
+    /// <param name="entries">The extra entries.</param>
+    /// <returns>The dictionary.</returns>
+    private static PdfDictionary Metadata(params (PdfName Key, PdfObject Value)[] entries)
+    {
+        var dictionary = new PdfDictionary { { PdfNames.Type, PdfNames.Metadata }, { "Subtype", new PdfName("XML") } };
+        foreach (var (key, value) in entries)
+        {
+            dictionary[key] = value;
+        }
+
+        return dictionary;
+    }
+
+    /// <summary>
+    ///     Checks that a value is the decode parameter dictionary of the identity crypt filter.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    private static void AssertIdentity(PdfObject value)
+    {
+        var dictionary = Assert.IsType<PdfDictionary>(value);
+        Assert.Equal(new PdfName("Identity"), dictionary["Name"]);
     }
 
     /// <summary>

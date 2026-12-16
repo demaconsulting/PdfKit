@@ -1,0 +1,87 @@
+---
+# ReviewAnnotationWriter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ReviewAnnotationWriter unit of the Document subsystem: the annotation dictionaries,
+#   popups, appearance streams, text wrapping, and options records behind the review annotations that PdfPage adds
+#   (ReviewAnnotationWriter, ReviewAppearance, FreeTextAppearance, PdfMarkupAnnotationOptions,
+#   PdfTextAnnotationOptions, PdfFreeTextAnnotationOptions, PdfAnnotationReplyType)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: ReviewAnnotationWriter Unit Requirements
+            requirements:
+              - id: PdfKitCore-ReviewAnnotationWriter-CommonEntries
+                title: >-
+                  The ReviewAnnotationWriter unit shall write the entries every markup annotation has (the rectangle,
+                  the print flag, a unique name that is generated unless given, the modification and creation dates as
+                  PDF date strings with the creation date defaulting to the time of the call, the page, the author, the
+                  subject, the text, the color of the options or of the default of the annotation type, and an opacity
+                  entry only below 1), and check that an annotation to reply to is an indirect annotation of the page
+                  of the same document before it writes the reply entries.
+                justification: |
+                  The entries are the contract between the writer and the typed readers; one place that writes them
+                  keeps
+                  every annotation type consistent.
+                tests:
+                  - ReviewAnnotationWriter_CreateMarkup_CommonEntries_WrittenWithDefaults
+                  - PdfPage_AddTextAnnotation_AllOptions_RoundTripsThroughTypedReader
+                  - PdfPage_AddTextAnnotation_InvalidReplyTarget_Throws
+                  - PdfPage_AddTextAnnotation_ReplyTargetOfOtherDocument_Throws
+
+              - id: PdfKitCore-ReviewAnnotationWriter-Popup
+                title: >-
+                  The ReviewAnnotationWriter unit shall add a popup annotation after its parent when the options ask for
+                  one, at the given rectangle or at a default place to the right of the parent, with a link back to the
+                  parent and the open state of the parent, and link the parent to it, and shall add none otherwise.
+                justification: |
+                  Viewers show the text of a markup annotation in its popup; the two-way link is what the reader
+                  resolves.
+                tests:
+                  - ReviewAnnotationWriter_Append_Popup_PlacedAfterParentWithBackLink
+                  - PdfPage_AddTextAnnotation_Popup_RoundTripsParentLink
+
+              - id: PdfKitCore-ReviewAnnotationWriter-Appearances
+                title: >-
+                  The ReviewAnnotationWriter unit shall draw the normal appearance stream of each annotation as a form
+                  whose bounding box is the annotation rectangle: an icon of a page with a folded corner or of a speech
+                  bubble for a note; a filled Multiply blend of the quadrilaterals for a highlight; and a line, a line
+                  through the middle, or a zigzag along each quadrilateral for an underline, a strikeout, or a squiggly
+                  underline, drawing nothing for a zigzag over a quadrilateral without a height; and the background,
+                  border, and wrapped, aligned, clipped text for free text, all as content the content parser reads.
+                justification: |
+                  An annotation without an appearance is invisible in viewers that do not synthesize one, and PDF/A
+                  requires one.
+                tests:
+                  - PdfPage_AddTextAnnotation_Appearance_IsFormWithParseableIcon
+                  - PdfPage_AddTextMarkupAnnotation_EachKind_RoundTripsQuadPointsAndAppearance
+                  - PdfPage_AddHighlightAnnotation_Appearance_UsesMultiplyBlendAndOpacity
+                  - PdfPage_AddFreeTextAnnotation_Appearance_ShowsWrappedTextInEmbeddedFont
+                  - ReviewAnnotationWriter_Appearance_DegenerateQuadrilateral_DrawsNoLines
+
+              - id: PdfKitCore-ReviewAnnotationWriter-Wrap
+                title: >-
+                  The ReviewAnnotationWriter unit shall break the text of a free text annotation into lines that fit
+                  the width of the box, at spaces and at line feeds and carriage returns, breaking a word that is wider
+                  than the box between characters and keeping an empty paragraph as an empty line.
+                justification: |
+                  The appearance stream has no layout engine; a predictable wrap keeps the text inside the box.
+                tests:
+                  - ReviewAnnotationWriter_Wrap_BreaksAtSpacesLineFeedsAndLongWords
+
+              - id: PdfKitCore-ReviewAnnotationWriter-Options
+                title: >-
+                  The ReviewAnnotationWriter unit shall describe annotations with options records that check each value
+                  when it is set, check the values that depend on one another when they are used (a group needs a
+                  target, a review state needs a target and a state of its model), derive the state model from the
+                  state, and can be copied with changes without altering the originals.
+                justification: |
+                  Options are validated records, so an invalid description fails where it is written and defaults are
+                  shared safely.
+                tests:
+                  - ReviewAnnotationWriter_Options_Validate_ChecksDependentValuesAndDerivesStateModel
+                  - PdfPage_AddAnnotation_InvalidArguments_Throw
+                  - PdfPage_AddTextAnnotation_InvalidState_Throws

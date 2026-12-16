@@ -17,7 +17,8 @@ contains eight units:
 - **FilterPipeline** — interprets `/Filter` and `/DecodeParms`, applies the filters in order, stops before image
   filters, and enforces the output limit; it also encodes data for a list of filters and removes crypt filters with
   their aligned parameters. It is the subsystem's entry point.
-- **FlateFilter** — a tolerant zlib/deflate decoder and a zlib encoder.
+- **FlateFilter** — a tolerant zlib/deflate decoder, a strict inspection of a zlib stream into a sink that keeps no
+  output (`Inspect`, which validates data that is exported unchanged), and a zlib encoder.
 - **Predictor** — reverses the PNG and TIFF predictors that may follow `FlateDecode` and `LZWDecode`.
 - **LzwFilter** — a tolerant LZW decoder with both code-width timings.
 - **AsciiHexFilter** — the hexadecimal decoder and encoder.
