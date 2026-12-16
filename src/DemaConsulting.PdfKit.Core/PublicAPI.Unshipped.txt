@@ -420,6 +420,7 @@ const DemaConsulting.PdfKit.PdfErrorCodes.FormatPredictorRowSize = "format.predi
 const DemaConsulting.PdfKit.PdfErrorCodes.ImageJpeg2000Unsupported = "image.jpeg2000-unsupported" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.ImageTiffUnsupported = "image.tiff-unsupported" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.LimitDecodedSize = "limit.decoded-size" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.PagesNoneRecoverable = "pages.none-recoverable" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.PdfAEmbeddedFileNotAssociated = "pdfa.embedded-file-not-associated" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.PdfAEncrypted = "pdfa.encrypted" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.PdfAExternalContent = "pdfa.external-content" -> string!
@@ -533,6 +534,7 @@ DemaConsulting.PdfKit.PdfDeviceColorSpace.DeviceCmyk = 2 -> DemaConsulting.PdfKi
 DemaConsulting.PdfKit.PdfDeviceColorSpace.DeviceGray = 0 -> DemaConsulting.PdfKit.PdfDeviceColorSpace
 DemaConsulting.PdfKit.PdfDeviceColorSpace.DeviceRgb = 1 -> DemaConsulting.PdfKit.PdfDeviceColorSpace
 DemaConsulting.PdfKit.PdfDocument.AppendDocument(DemaConsulting.PdfKit.PdfDocument! source, DemaConsulting.PdfKit.PdfImportOptions? options = null) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPage!>!
+DemaConsulting.PdfKit.PdfDocument.DeclaredPageCount.get -> int?
 DemaConsulting.PdfKit.PdfDocument.Form.get -> DemaConsulting.PdfKit.PdfForm!
 DemaConsulting.PdfKit.PdfDocument.ImportPages(DemaConsulting.PdfKit.PdfDocument! source, System.Collections.Generic.IEnumerable<int>! sourcePageIndexes, DemaConsulting.PdfKit.PdfImportOptions? options = null) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPage!>!
 DemaConsulting.PdfKit.PdfDocument.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
@@ -677,6 +679,7 @@ DemaConsulting.PdfKit.PdfIssueKind.OptionalContent = 17 -> DemaConsulting.PdfKit
 DemaConsulting.PdfKit.PdfIssueKind.Other = 0 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.PageAccessFailure = 15 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.PageTreeCycle = 11 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.PagesNotRecoverable = 26 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.PrivateUseCharacters = 24 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.RecursiveContent = 6 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.ReplacedObject = 14 -> DemaConsulting.PdfKit.PdfIssueKind

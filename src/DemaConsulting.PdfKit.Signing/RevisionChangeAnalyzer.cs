@@ -159,6 +159,7 @@ internal static class RevisionChangeAnalyzer
             issue.Kind is PdfIssueKind.PageTreeCycle
                 or PdfIssueKind.SkippedPageTreeNode
                 or PdfIssueKind.PageAccessFailure
+                or PdfIssueKind.PagesNotRecoverable
                 or PdfIssueKind.IssueLimitReached ||
             (issue.Kind == PdfIssueKind.LimitReached && issue.LimitName == "PageTreeDepth"));
 

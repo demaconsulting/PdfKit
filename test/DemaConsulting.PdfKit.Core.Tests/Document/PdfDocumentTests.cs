@@ -2507,6 +2507,135 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a small valid file cut to 256 bytes, which keeps the page tree but loses every page, opens with
+    ///     no pages and an <see cref="PdfIssueSeverity.Error"/> issue with the code <c>pages.none-recoverable</c>, with
+    ///     the declared count of the tree, and that <see cref="PdfOpenOptions.ValidatePages"/> gives the same.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_TruncatedFileLosesEveryPage_ReportsNoneRecoverable()
+    {
+        // Arrange: a valid file whose page tree is at the start and whose only page is last, cut to 256 bytes
+        var padding = new string(' ', 400);
+        var file = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Stream(4, string.Empty, Encoding.ASCII.GetBytes(padding))
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using (var intact = PdfDocument.Open(file))
+        {
+            Assert.Equal(1, intact.PageCount);
+            Assert.Empty(intact.Issues);
+        }
+
+        // Act: open the cut file, plainly and with page validation
+        var cut = file[..256];
+        using var document = PdfDocument.Open(cut);
+        using var validated = PdfDocument.Open(cut, null, new PdfOpenOptions { ValidatePages = true });
+
+        // Assert: repaired, no page, and the loss is an Error next to the warning about the skipped kid
+        Assert.True(document.IsRepaired);
+        Assert.Empty(document.Pages);
+        Assert.Equal(1, document.DeclaredPageCount);
+        var issue = Assert.Single(document.Issues, item => item.Code == PdfErrorCodes.PagesNoneRecoverable);
+        Assert.Equal(PdfIssueKind.PagesNotRecoverable, issue.Kind);
+        Assert.Equal(PdfIssueSeverity.Error, issue.Severity);
+        Assert.Equal(new PdfObjectId(2, 0), issue.ObjectId);
+        Assert.Equal(1, issue.Count);
+        Assert.Equal("1", issue.Context["declaredCount"]);
+        Assert.Equal("1", issue.Context["kidCount"]);
+        Assert.Contains(document.Issues, item => item.Kind == PdfIssueKind.SkippedPageTreeNode);
+        Assert.Contains(validated.Issues, item => item.Code == PdfErrorCodes.PagesNoneRecoverable);
+        Assert.Empty(validated.Pages);
+    }
+
+    /// <summary>
+    ///     Proves that a document that is empty on purpose (a page tree with a count of zero or none and no kids) has
+    ///     no <c>pages.none-recoverable</c> issue, and that a count without readable kids does.
+    /// </summary>
+    /// <param name="treeEntries">The entries of the page tree root.</param>
+    /// <param name="expectedCount">The expected declared count.</param>
+    /// <param name="expectedIssue">Whether the issue is expected.</param>
+    [Theory]
+    [InlineData("/Kids [] /Count 0", 0, false)]
+    [InlineData("/Kids []", null, false)]
+    [InlineData("/Count 0", 0, false)]
+    [InlineData("/Kids [] /Count 3", 3, true)]
+    [InlineData("/Kids [9 0 R] /Count 0", 0, true)]
+    [InlineData("/Kids [9 0 R]", null, true)]
+    [InlineData("/Kids [9 0 R] /Count -1", null, true)]
+    [InlineData("/Kids [9 0 R] /Count 1.5", null, true)]
+    [InlineData("/Kids [9 0 R] /Count (x)", null, true)]
+    [InlineData("/Kids [9 0 R] /Count 99999999999", null, true)]
+    [InlineData("/Kids [2 0 R] /Count 1", 1, true)]
+    public void PdfDocument_Issues_EmptyOrUnrecoverableTree_ReportsOnlyLostPages(string treeEntries, int? expectedCount, bool expectedIssue)
+    {
+        // Arrange: a document whose page tree has no readable page
+        var file = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, $"<< /Type /Pages {treeEntries} >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+        // Act
+        using var document = PdfDocument.Open(file);
+
+        // Assert
+        Assert.Empty(document.Pages);
+        Assert.Equal(expectedCount, document.DeclaredPageCount);
+        Assert.Equal(expectedIssue, document.Issues.Any(issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable));
+        if (expectedIssue)
+        {
+            Assert.Equal(PdfIssueSeverity.Error, document.Issues.Single(issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable).Severity);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that a document that has pages reports its declared count and no lost-page issue, that a new
+    ///     document declares zero, and that the declared count follows an edit of the page tree.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_DeclaredPageCount_IntactAndEditedDocuments_FollowsRoot()
+    {
+        // Arrange and act: an intact file, and a new document that gains two pages
+        using var intact = PdfDocument.Open(SimpleFile());
+        using var created = PdfDocument.Create();
+        var empty = created.DeclaredPageCount;
+        created.AddPage(PdfPageSize.Letter);
+        created.AddPage(PdfPageSize.Letter);
+
+        // Assert
+        Assert.Equal(intact.PageCount, intact.DeclaredPageCount);
+        Assert.DoesNotContain(intact.Issues, issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable);
+        Assert.Equal(0, empty);
+        Assert.Equal(2, created.DeclaredPageCount);
+        Assert.Empty(created.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the declared count refuses use after disposal, and never throws for a catalog without a page
+    ///     tree.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_DeclaredPageCount_DisposedOrNoPageTree_ThrowsOrIsNull()
+    {
+        // Arrange: a document whose catalog has no page tree, and a disposed document
+        var file = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var noTree = PdfDocument.Open(file);
+        var disposed = PdfDocument.Open(SimpleFile());
+        disposed.Dispose();
+
+        // Act / Assert
+        Assert.Null(noTree.DeclaredPageCount);
+        Assert.DoesNotContain(noTree.Issues, issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable);
+        Assert.Throws<ObjectDisposedException>(() => disposed.DeclaredPageCount);
+    }
+
+    /// <summary>
     ///     Proves that the issue members refuse use after disposal.
     /// </summary>
     [Fact]
@@ -2534,6 +2663,7 @@ public class PdfDocumentTests
         Assert.Equal(14, (int)PdfIssueKind.ReplacedObject);
         Assert.Equal(15, (int)PdfIssueKind.PageAccessFailure);
         Assert.Equal(23, (int)PdfIssueKind.ConflictingTrailers);
+        Assert.Equal(26, (int)PdfIssueKind.PagesNotRecoverable);
     }
 
     /// <summary>

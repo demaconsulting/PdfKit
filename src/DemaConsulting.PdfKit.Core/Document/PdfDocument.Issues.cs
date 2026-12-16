@@ -1,4 +1,5 @@
 using System.Globalization;
+using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
 
 namespace DemaConsulting.PdfKit;
@@ -29,6 +30,16 @@ public sealed partial class PdfDocument
     private List<PdfIssue>? _contentIssues;
 
     /// <summary>
+    ///     The root's declared page count, valid when <see cref="_hasDeclaredPageCount"/> is set.
+    /// </summary>
+    private int? _declaredPageCount;
+
+    /// <summary>
+    ///     Whether <see cref="_declaredPageCount"/> has been read since the last change that discards it.
+    /// </summary>
+    private bool _hasDeclaredPageCount;
+
+    /// <summary>
     ///     The list <see cref="Issues"/> returned last, with the lists it was built from; it is reused for as long as
     ///     neither list has been replaced, which is how an edit that discards them is noticed.
     /// </summary>
@@ -49,8 +60,11 @@ public sealed partial class PdfDocument
     ///                 problems of the page tree, found when the page list is built (this property builds it first):
     ///                 <see cref="PdfIssueKind.PageTreeCycle"/>,
     ///                 <see cref="PdfIssueKind.SkippedPageTreeNode"/>,
-    ///                 <see cref="PdfIssueKind.LimitReached"/> (limit name <c>PageTreeDepth</c>), and
-    ///                 <see cref="PdfIssueKind.PageAccessFailure"/>;
+    ///                 <see cref="PdfIssueKind.LimitReached"/> (limit name <c>PageTreeDepth</c>),
+    ///                 <see cref="PdfIssueKind.PageAccessFailure"/>, and
+    ///                 <see cref="PdfIssueKind.PagesNotRecoverable"/> (an <see cref="PdfIssueSeverity.Error"/>, code
+    ///                 <see cref="PdfErrorCodes.PagesNoneRecoverable"/>, when the tree declared or listed pages and none
+    ///                 could be recovered; see also <see cref="DeclaredPageCount"/>);
     ///             </description>
     ///         </item>
     ///         <item>
@@ -114,6 +128,40 @@ public sealed partial class PdfDocument
             var snapshot = issues.AsReadOnly();
             _issuesSnapshot = (tree, content, snapshot);
             return snapshot;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the number of pages the root of the page tree declares in its <c>/Count</c>, or <see langword="null"/>
+    ///     when the entry is absent, is not a non-negative integer, or cannot be read.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         <see cref="Pages"/> never trusts <c>/Count</c>: it holds the pages that could be read. Compare the two to
+    ///         tell a document that has no pages (a declared count of zero, or none) from one that lost them
+    ///         (<c>DeclaredPageCount &gt; Pages.Count</c>). When no page can be recovered although the tree declared
+    ///         or listed some, <see cref="Issues"/> also has an <see cref="PdfIssueSeverity.Error"/> issue with the
+    ///         code <see cref="PdfErrorCodes.PagesNoneRecoverable"/>, so a caller that only needs the yes-or-no answer
+    ///         looks for that code.
+    ///     </para>
+    ///     <para>
+    ///         The value is read once and kept, like <see cref="Pages"/>, and read again after an edit that replaces
+    ///         objects or changes the page tree. The property never throws for damage.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public int? DeclaredPageCount
+    {
+        get
+        {
+            ThrowIfDisposed();
+            if (!_hasDeclaredPageCount)
+            {
+                _declaredPageCount = ReadDeclaredPageCount();
+                _hasDeclaredPageCount = true;
+            }
+
+            return _declaredPageCount;
         }
     }
 
@@ -233,6 +281,24 @@ public sealed partial class PdfDocument
         _treeIssues = null;
         _contentIssues = null;
         _issuesSnapshot = null;
+        _hasDeclaredPageCount = false;
+        _declaredPageCount = null;
+    }
+
+    /// <summary>
+    ///     Reads the <c>/Count</c> of the root of the page tree.
+    /// </summary>
+    /// <returns>The declared count, or <see langword="null"/> when there is none or it cannot be read.</returns>
+    private int? ReadDeclaredPageCount()
+    {
+        try
+        {
+            return Resolve(Catalog.Get(PdfNames.Pages)) is PdfDictionary root ? PageTree.ReadDeclaredCount(root, this) : null;
+        }
+        catch (PdfException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

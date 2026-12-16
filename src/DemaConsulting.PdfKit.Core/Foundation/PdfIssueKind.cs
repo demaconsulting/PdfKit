@@ -216,4 +216,16 @@ public enum PdfIssueKind
     ///     of one annotation's appearance is an <see cref="AnnotationAppearance"/> issue instead.
     /// </summary>
     AnnotationDefect = 25,
+
+    /// <summary>
+    ///     The page tree declared pages (a <c>/Count</c> above zero) or listed kids, but no page could be recovered
+    ///     from it: the document has lost every page it had, which is different from a document that has none (an
+    ///     empty tree has neither a count nor kids). Severity is <see cref="PdfIssueSeverity.Error"/>.
+    ///     <see cref="PdfIssue.Count"/> is the declared count (null when <c>/Count</c> is absent or invalid), and
+    ///     <see cref="PdfIssue.Context"/> has the keys <c>declaredCount</c> (a number, or <c>absent</c>) and
+    ///     <c>kidCount</c> (the number of kid entries the walk found). The kids that were skipped are reported as
+    ///     <see cref="SkippedPageTreeNode"/> issues alongside. Reported in <see cref="PdfDocument.Issues"/>;
+    ///     <see cref="PdfDocument.DeclaredPageCount"/> has the declared count.
+    /// </summary>
+    PagesNotRecoverable = 26,
 }

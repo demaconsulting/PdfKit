@@ -387,6 +387,27 @@ by `PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure`.
 **PdfDocument_Issues_CleanDocument_Empty**: a well-formed document has no issues, before and after `ValidatePages`.
 This scenario is tested by `PdfDocument_Issues_CleanDocument_Empty`.
 
+**PdfDocument_Issues_TruncatedFileLosesEveryPage_ReportsNoneRecoverable** (error path): a valid file whose page tree is
+at the start and whose only page is last, cut to 256 bytes, is repaired, has no pages and `DeclaredPageCount` 1, and
+reports one `PagesNotRecoverable` error with the code `pages.none-recoverable`, the root as object, count 1, and the
+context `declaredCount` and `kidCount`, next to the `SkippedPageTreeNode` warning; opening with `ValidatePages` gives
+the same. This scenario is tested by `PdfDocument_Issues_TruncatedFileLosesEveryPage_ReportsNoneRecoverable`.
+
+**PdfDocument_Issues_EmptyOrUnrecoverableTree_ReportsOnlyLostPages** (boundary, error path): eleven page trees without
+a readable page: empty ones (`/Kids []` with a count of 0 or none, and a count of 0 without kids) have no issue;
+a declared count of 3 without kids, kids that are dangling or point at the root with a count of 0, none, or an invalid
+one (negative, real, string, beyond `int`) have the error issue, and `DeclaredPageCount` is the count or null. This
+scenario is tested by `PdfDocument_Issues_EmptyOrUnrecoverableTree_ReportsOnlyLostPages`.
+
+**PdfDocument_DeclaredPageCount_IntactAndEditedDocuments_FollowsRoot**: an intact file declares as many pages as it has
+and has no lost-page issue; a new document declares 0, then 2 after two pages are added, with no issue. This scenario
+is tested by `PdfDocument_DeclaredPageCount_IntactAndEditedDocuments_FollowsRoot`.
+
+**PdfDocument_DeclaredPageCount_DisposedOrNoPageTree_ThrowsOrIsNull** (error path): a catalog without a page tree has a
+null declared count and no lost-page issue (its failure is the `PageAccessFailure`); a disposed document throws
+`ObjectDisposedException`. This scenario is tested by
+`PdfDocument_DeclaredPageCount_DisposedOrNoPageTree_ThrowsOrIsNull`.
+
 **PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject**: a file without cross-reference data that
 defines object 3 twice reports one `ReplacedObject` issue with the object and the two offsets. This scenario is tested
 by `PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject`.

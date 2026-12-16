@@ -66,6 +66,15 @@ stay as they are, because page editing must not rewrite a tree it cannot walk. T
 6. An inheritable attribute (`/Resources`, `/MediaBox`, `/CropBox`, `/Rotate`) of a node that cannot be loaded
    (`PdfException`) is read as absent, so the page keeps the inherited or default value instead of being dropped by
    the per-kid handling of rule 2; one `PageAccessFailure` warning per attribute names the entry and the node.
+7. When the walk of a readable root recovers no page, and either the root declares a `/Count` above zero
+   (`ReadDeclaredCount`) or any node listed kids (counted as entries of every `/Kids` array visited), one
+   `PagesNotRecoverable` error is recorded last: `ObjectId` of the root, `Count` the declared count (null when absent),
+   and the context keys `declaredCount` and `kidCount`. A tree with an empty `/Kids` and a count of zero or none is an
+   empty document and records nothing; a missing or unreadable root is the `PageAccessFailure` of rule 4.
+
+**ReadDeclaredCount(root, resolver)**: the root's `/Count` when it resolves to an integer from 0 to `int.MaxValue`;
+null when it is absent, of another type, negative, too large, or cannot be loaded (`PdfException`). `/Count` is
+otherwise never used to read the tree.
 
 **Rotation**: a number that is a whole multiple of 90 is normalized into 0 to 270 (so -90 becomes 270 and 450 becomes
 90); any other number reads as 0, as other readers do; a non-number keeps the inherited value.
@@ -78,9 +87,9 @@ propagates from the resolver when a node cannot be loaded. Everything else is to
 are not dictionaries, a `/Pages` node without `/Kids`, and nodes reached twice, which are skipped so that a cycle ends
 and no page appears twice. `/Count` is not used. `ArgumentNullException` is thrown for null arguments.
 
-The tolerant `Build` never throws for a damaged tree; it records the damage as `PdfIssue` values as described
-above (`PageTreeCycle`, `SkippedPageTreeNode`, `LimitReached`, `PageAccessFailure`) and returns the pages it could
-read. `ArgumentNullException` is thrown for null arguments, including the issue list.
+The tolerant `Build` never throws for a damaged tree; it records the damage as `PdfIssue` values as described above
+(`PageTreeCycle`, `SkippedPageTreeNode`, `LimitReached`, `PageAccessFailure`, `PagesNotRecoverable`) and returns the
+pages it could read. `ArgumentNullException` is thrown for null arguments, including the issue list.
 
 #### Dependencies
 

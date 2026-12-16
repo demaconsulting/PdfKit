@@ -498,12 +498,12 @@ public class PageTreeTests
         // Act: walk the tree
         var pages = PageTree.Build(Catalog(resolver, root), resolver, issues);
 
-        // Assert: no page, and a limit issue that names the depth limit
+        // Assert: no page, a limit issue that names the depth limit, and the loss of the pages the chain listed
         Assert.Empty(pages);
-        var issue = Assert.Single(issues);
-        Assert.Equal(PdfIssueKind.LimitReached, issue.Kind);
+        var issue = Assert.Single(issues, item => item.Kind == PdfIssueKind.LimitReached);
         Assert.Equal("PageTreeDepth", issue.LimitName);
         Assert.Equal(PageTree.MaxDepth, issue.LimitValue);
+        Assert.Equal(PdfIssueKind.PagesNotRecoverable, Assert.Single(issues, item => item.Kind != PdfIssueKind.LimitReached).Kind);
     }
 
     /// <summary>
@@ -554,6 +554,42 @@ public class PageTreeTests
             Assert.Equal(PdfIssueKind.PageAccessFailure, issue.Kind);
             Assert.Equal(PdfIssueSeverity.Error, issue.Severity);
         }
+    }
+
+    /// <summary>
+    ///     Proves that the declared count of the root is read as a non-negative 32-bit integer, and is null when the
+    ///     entry is absent, of another type, out of range, or cannot be loaded.
+    /// </summary>
+    [Fact]
+    public void PageTree_ReadDeclaredCount_ValidAndInvalidEntries_ReturnsCountOrNull()
+    {
+        // Arrange: roots with a count, an indirect count, no count, a negative one, a real, a huge one, and a cycle
+        var resolver = new TestObjectResolver();
+        PdfDictionary Root(PdfObject? count)
+        {
+            var root = new PdfDictionary { [PdfNames.Type] = PdfNames.Pages };
+            if (count is not null)
+            {
+                root[PdfNames.Count] = count;
+            }
+
+            return root;
+        }
+
+        resolver.Add(40, new PdfInteger(7));
+        resolver.Add(41, new PdfReference(42, 0));
+        resolver.Add(42, new PdfReference(41, 0));
+
+        // Act and assert
+        Assert.Equal(5, PageTree.ReadDeclaredCount(Root(new PdfInteger(5)), resolver));
+        Assert.Equal(7, PageTree.ReadDeclaredCount(Root(new PdfReference(40, 0)), resolver));
+        Assert.Equal(0, PageTree.ReadDeclaredCount(Root(new PdfInteger(0)), resolver));
+        Assert.Null(PageTree.ReadDeclaredCount(Root(null), resolver));
+        Assert.Null(PageTree.ReadDeclaredCount(Root(new PdfInteger(-1)), resolver));
+        Assert.Null(PageTree.ReadDeclaredCount(Root(new PdfReal(1.5)), resolver));
+        Assert.Null(PageTree.ReadDeclaredCount(Root(new PdfInteger(long.MaxValue)), resolver));
+        Assert.Null(PageTree.ReadDeclaredCount(Root(new PdfReference(41, 0)), resolver));
+        Assert.Throws<ArgumentNullException>(() => PageTree.ReadDeclaredCount(null!, resolver));
     }
 
     /// <summary>

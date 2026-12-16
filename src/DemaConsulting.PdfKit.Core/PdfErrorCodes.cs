@@ -501,6 +501,12 @@ public static class PdfErrorCodes
     public const string PageTreeSkippedNode = "page-tree.skipped-node";
 
     /// <summary>
+    ///     The page tree declared or listed pages but none could be recovered (a document issue of severity
+    ///     <see cref="PdfIssueSeverity.Error"/>; see <see cref="PdfIssueKind.PagesNotRecoverable"/>).
+    /// </summary>
+    public const string PagesNoneRecoverable = "pages.none-recoverable";
+
+    /// <summary>
     ///     A defect of the document's logical structure tree (an extraction issue).
     /// </summary>
     public const string StructureDefect = "structure.defect";

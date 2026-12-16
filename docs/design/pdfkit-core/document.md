@@ -181,8 +181,8 @@ instances, and the positions reported by saves are already shaped for them.
 - *Type*: Public members `PdfDocument.Issues` and `PdfDocument.ValidatePages()` (both of type
   `IReadOnlyList<PdfIssue>`), `PdfPage.ReadContentStreams()` (a `PdfReadResult` of the streams and the issues), and the
   record `PdfOpenOptions` with `ValidatePages`; the issue kinds `PageTreeCycle`, `SkippedPageTreeNode`,
-  `InvalidPageContents`, `ReplacedObject`, `ConflictingTrailers`, and `PageAccessFailure`, and `LimitReached` with the
-  limit names `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
+  `InvalidPageContents`, `ReplacedObject`, `ConflictingTrailers`, `PageAccessFailure`, and `PagesNotRecoverable`, and
+  `LimitReached` with the limit names `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
 - *Role*: Provider, consumed by applications and by the extraction and tool layers.
 - *Contract*: `Pages` never throws for a damaged tree; the tolerant walk records the cycle, skipped kids, pruned
   branches, and a missing root, and `Issues` lists them with the content issues of `ValidatePages` (when it has run)

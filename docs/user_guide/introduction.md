@@ -977,6 +977,9 @@ The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do n
   `PageTreeDepth` and `LimitValue`.
 - `PageAccessFailure`: the catalog has no page tree, or the tree or a node cannot be loaded; the pages read so far are
   kept.
+- `PagesNotRecoverable` (code `pages.none-recoverable`, severity `Error`): the page tree declared pages (`/Count` above
+  zero) or listed kids, but no page could be recovered, so the document lost every page it had. See *Telling a Lost
+  Document from an Empty One* below.
 - `InvalidPageContents`: a `/Contents` entry is a dangling reference, not a stream, or cannot be loaded; reported by
   `ValidatePages`. Typed members: `PageIndex` and `ObjectId`; context `entry`.
 - `ReplacedObject`: a repaired file defines an object more than once, and the later definition replaces the earlier.
@@ -994,6 +997,33 @@ object (`SetObject`) or editing the pages discards the result. `PdfPage.ReadCont
 for one page (its `Issues`), and `PdfContentInterpreter.Run(page)` reports each skipped `/Contents` entry as an
 `UnreadableContent` issue. The `RepairNotes` of the object store stay internal; the `ReplacedObject` issues carry their
 facts in typed form.
+
+#### Telling a Lost Document from an Empty One
+
+A document whose page tree had pages and lost all of them opens without an exception: `Pages.Count` is 0, the file is
+usually `IsRepaired`, and the skipped kids are only `Warning` issues (a file cut to a few hundred bytes keeps its page
+tree but not its pages). That differs from a document that is empty on purpose. `PdfDocument` therefore tells the two
+apart in two ways:
+
+- **The issue.** When the walk recovers no page although the root declared a `/Count` above zero or any node listed a
+  kid, `Issues` has an `Error` issue of kind `PagesNotRecoverable` with the code `pages.none-recoverable`. Its `Count`
+  is the declared count (null when `/Count` is absent or invalid), `ObjectId` is the page tree root, and the context
+  keys `declaredCount` (a number or `absent`) and `kidCount` give what the tree said. An empty tree (`/Kids []` and a
+  count of zero or none, as `PdfDocument.Create` writes) has no such issue.
+- **The declared count.** `PdfDocument.DeclaredPageCount` is the root's `/Count` as a non-negative `int`, or `null` when
+  it is absent, not an integer, negative, or unreadable. `Pages` never trusts `/Count`, so a `DeclaredPageCount` above
+  `Pages.Count` shows that pages were lost even when some remain.
+
+```csharp
+using var document = PdfDocument.Open(bytes);
+if (document.Pages.Count == 0 && document.Issues.Any(issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable))
+{
+    return Unreadable("no page could be recovered");   // a lost document, not an empty one
+}
+```
+
+Opening never throws for this case, and there is no option that makes it throw: a caller that must refuse such a
+document checks the issue, as shown.
 
 ## Extracting Text
 
@@ -6412,6 +6442,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `page.access-failure` | `PdfIssue` | The pages cannot be accessed as they should be. |
 | `page-tree.cycle` | `PdfIssue` | A page tree node reached a second time. |
 | `page-tree.skipped-node` | `PdfIssue` | Page tree kids that are not readable dictionaries. |
+| `pages.none-recoverable` | `PdfIssue` | The page tree declared or listed pages and none could be recovered (`Error`). |
 | `structure.defect` | `PdfIssue` | A defect of the logical structure tree. |
 | `optional-content.defect` | `PdfIssue` | A defect of the optional content. |
 | `form.defect` | `PdfIssue` | A defect of the interactive form. |
@@ -6568,6 +6599,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `PageAccessFailure` | `page.access-failure` |
 | `PageTreeCycle` | `page-tree.cycle` |
 | `PageTreeSkippedNode` | `page-tree.skipped-node` |
+| `PagesNoneRecoverable` | `pages.none-recoverable` |
 | `StructureDefect` | `structure.defect` |
 | `StructureCyclicElement` | `structure.cyclic-element` |
 | `StructureSharedElement` | `structure.shared-element` |
@@ -6697,7 +6729,8 @@ new.
 - `PdfDictionary Trailer`: the trailer of the newest revision.
 - `PdfDictionary Catalog`: the document catalog.
 - `PdfDocumentInfo Info`: the document information.
-- `IReadOnlyList<PdfPage> Pages` and `int PageCount`: the pages in document order.
+- `IReadOnlyList<PdfPage> Pages` and `int PageCount`: the pages in document order; `int? DeclaredPageCount` is the page
+  count the root of the page tree declares in `/Count` (see *Telling a Lost Document from an Empty One*).
 - `IReadOnlyList<PdfRevision> Revisions`: the revisions, oldest first; empty for a repaired or created document.
 - `bool IsEncrypted`: whether the document is encrypted.
 - `PdfEncryptionInfo? Encryption`: the encryption details and the credential that opened the document; `null` when the

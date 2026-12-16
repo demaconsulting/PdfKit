@@ -714,13 +714,15 @@ sections:
           - id: PdfKitCore-Document-Diagnostics
             title: >-
               The Document subsystem shall report the damage it tolerates while reading a document (a damaged page
-              tree, page content entries that are not streams, and objects a repaired file defines more than once) as
-              extraction issues, without making the page list throw, and give the page's user unit.
+              tree, a page tree that declared or listed pages and yielded none, page content entries that are not
+              streams, and objects a repaired file defines more than once) as extraction issues, without making the page
+              list throw, give the page count the page tree declares, and give the page's user unit.
             justification: |
               A reader that repairs and tolerates damage must let the caller tell a clean document from one that lost
               pages, content, or objects, and the physical page size depends on the user unit.
             children:
               - PdfKitCore-PdfDocument-Issues
+              - PdfKitCore-PdfDocument-PageLoss
               - PdfKitCore-PdfDocument-ValidatePages
               - PdfKitCore-PdfDocument-OpenOptions
               - PdfKitCore-PdfDocument-OpenLimits

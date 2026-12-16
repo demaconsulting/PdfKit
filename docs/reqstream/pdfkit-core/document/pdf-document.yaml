@@ -489,6 +489,22 @@ sections:
                   - PdfDocument_Issues_Disposed_ThrowsObjectDisposedException
                   - PdfIssueKind_DocumentKinds_HaveExplicitValues
 
+              - id: PdfKitCore-PdfDocument-PageLoss
+                title: >-
+                  The PdfDocument unit shall record an error issue with the code pages.none-recoverable when the page
+                  tree declared pages (a /Count above zero) or listed kids and no page could be recovered, and none for
+                  a tree that is empty on purpose, and shall expose the root's declared /Count as DeclaredPageCount
+                  (null when it is absent, invalid, or unreadable), without a switch that makes opening throw.
+                justification: |
+                  A document that lost every page is a different situation from one that has none, and a consumer
+                  cannot tell them apart without comparing /Count itself; a file cut to a few hundred bytes keeps its
+                  page tree but not its pages and opened with only a warning about skipped kids.
+                tests:
+                  - PdfDocument_Issues_TruncatedFileLosesEveryPage_ReportsNoneRecoverable
+                  - PdfDocument_Issues_EmptyOrUnrecoverableTree_ReportsOnlyLostPages
+                  - PdfDocument_DeclaredPageCount_IntactAndEditedDocuments_FollowsRoot
+                  - PdfDocument_DeclaredPageCount_DisposedOrNoPageTree_ThrowsOrIsNull
+
               - id: PdfKitCore-PdfDocument-ValidatePages
                 title: >-
                   The PdfDocument unit shall check the contents entries of every page on request and report each
