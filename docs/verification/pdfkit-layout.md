@@ -232,6 +232,14 @@ and the bullet U+F0B7 by default, reads "office" and the bullet with normalizati
 letter on the page and in the document with one `PrivateUseCharacters` issue. This scenario is tested by
 `PdfKitLayout_Analyze_LigatureAndPrivateUseText_NormalizedOnRequestAndReported`.
 
+### Text Quality: Aggregate Text Follows the Cleaned Blocks
+
+With the layout options expanding ligatures and applying form KC, a table cell "Part™", the labels and bodies of a list
+of three items "Take ½ cup", and a figure caption "Fig. 7 Block™ diagram" expose the cleaned text ("PartTM", "Take 1⁄2
+cup", "Fig. 7 BlockTM diagram"): the cell text, the list label and body text, and the caption text equal the joined text
+of their blocks, and `GetTextIn` of the caption's bounds gives the cleaned caption, while the default analysis keeps the
+trade mark sign. This scenario is tested by `PdfKitLayout_Analyze_CleanedLayoutText_AggregatesEqualCleanedBlockText`.
+
 ### Scanned Pages: Content Kind
 
 A page of visible text is `Text` and not probably scanned; a page whose only text is invisible (rendering mode 3) is an

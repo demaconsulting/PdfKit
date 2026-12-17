@@ -101,8 +101,9 @@ are those of the body blocks in reading order followed by those of the decoratio
 lie on running headers and footers); the annotation texts are not searched. A word is selected by the PdfKitCore rule
 (`PdfLetter.IsIn`) applied to its visible letters (the glyphs that are not white space and have a letter): with `Center`
 and `HalfArea` when at least half of them are selected, with `Any` when one is, with `Contained` when all are; a word
-with no visible letter is never selected. The text is the selected words' text (words with empty text skipped) joined
-with a space within a block and a line feed between blocks. Hidden words are included (`PdfLayoutWord.IsHidden` tells).
+with no visible letter is never selected. The text is the selected words' text (read with `PdfLayoutWord.GetText()`, so
+the layout's ligature and normalization clean-up applies; words with empty text skipped) joined with a space within a
+block and a line feed between blocks. Hidden words are included (`PdfLayoutWord.IsHidden` tells).
 `PdfLayoutAnnotationExtensions` (public static class) adds `GetMarkedWords`/`GetMarkedText` for
 `PdfTextMarkupAnnotation` and `GetLinkWords`/`GetLinkText` for `PdfLinkAnnotation`, which use the quadrilaterals or else
 the rectangle.

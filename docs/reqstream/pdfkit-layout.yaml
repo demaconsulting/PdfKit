@@ -244,6 +244,7 @@ sections:
           - PdfKitLayout-PdfLayoutAnalyzer-ActualText
         tests:
           - PdfKitLayout_Analyze_LigatureAndPrivateUseText_NormalizedOnRequestAndReported
+          - PdfKitLayout_Analyze_CleanedLayoutText_AggregatesEqualCleanedBlockText
 
       - id: PdfKitLayout-HeadersFooters
         title: >-

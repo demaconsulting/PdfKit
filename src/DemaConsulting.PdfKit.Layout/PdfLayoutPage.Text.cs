@@ -78,7 +78,9 @@ public sealed partial class PdfLayoutPage
     ///     The words of <see cref="GetWordsIn(IReadOnlyList{PdfQuadrilateral}, PdfOverlapRule)"/> in reading order, with
     ///     a space between the words of a block (a line break inside a block is a space too) and a line feed between
     ///     blocks; hyphens at line ends are kept. The text of a highlight that spans two lines of a paragraph is
-    ///     therefore one line.
+    ///     therefore one line. Each word is read with <see cref="PdfLayoutWord.GetText"/> and the default options, so
+    ///     the ligature expansion and normalization of <see cref="PdfLayoutOptions.Text"/> apply as they do to
+    ///     <see cref="PdfLayoutBlock.Text"/>.
     /// </remarks>
     /// <param name="regions">The regions in page space; must not be null.</param>
     /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
@@ -94,7 +96,11 @@ public sealed partial class PdfLayoutPage
         var blocks = new List<string>();
         foreach (var block in EnumerateBlocks())
         {
-            var words = block.Lines.SelectMany(line => line.Words).Where(word => word.Text.Length > 0 && IsWordIn(word, regions, rule)).Select(word => word.Text).ToList();
+            var words = block.Lines.SelectMany(line => line.Words)
+                .Where(word => word.Text.Length > 0 && IsWordIn(word, regions, rule))
+                .Select(word => word.GetText())
+                .Where(text => text.Length > 0)
+                .ToList();
             if (words.Count > 0)
             {
                 blocks.Add(string.Join(' ', words));

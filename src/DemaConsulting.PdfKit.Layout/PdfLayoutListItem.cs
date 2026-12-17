@@ -36,10 +36,8 @@ public sealed class PdfLayoutListItem
         StructureElement = element;
         Index = index;
         LabelBlocks = labelBlocks;
-        LabelText = labelBlocks.Count > 0 ? string.Join(' ', labelBlocks.Select(block => block.Text)) : null;
         BodyItems = bodyItems;
         BodyBlocks = [.. bodyItems.OfType<PdfLayoutBlock>()];
-        BodyText = string.Join('\n', BodyBlocks.Select(block => block.Text));
         Regions = regions;
         DisplayBounds = bounds;
     }
@@ -54,10 +52,8 @@ public sealed class PdfLayoutListItem
     {
         Index = index;
         LabelBlocks = [labelBlock];
-        LabelText = labelBlock.Text;
         BodyItems = bodyBlock is null ? [] : [bodyBlock];
         BodyBlocks = bodyBlock is null ? [] : [bodyBlock];
-        BodyText = bodyBlock?.Text ?? string.Empty;
         Regions = [];
         DisplayBounds = LayoutGeometry.Union(LabelBlocks.Select(block => block.DisplayBounds).Concat(BodyBlocks.Select(block => block.DisplayBounds)));
     }
@@ -78,9 +74,11 @@ public sealed class PdfLayoutListItem
     public IReadOnlyList<PdfLayoutBlock> LabelBlocks { get; }
 
     /// <summary>
-    ///     Gets the text of the label (the blocks' texts, separated by spaces), or null when the item has no label here.
+    ///     Gets the text of the label (the blocks' texts, with the clean-up of <see cref="PdfLayoutOptions.Text"/>
+    ///     applied, separated by spaces), or null when the item has no label here. It is joined from the blocks when
+    ///     read, so it always equals their cleaned text.
     /// </summary>
-    public string? LabelText { get; }
+    public string? LabelText => LabelBlocks.Count > 0 ? string.Join(' ', LabelBlocks.Select(block => block.Text)) : null;
 
     /// <summary>
     ///     Gets the layout items (blocks and figures) of the item's body on this page in reading order, without the
@@ -94,9 +92,11 @@ public sealed class PdfLayoutListItem
     public IReadOnlyList<PdfLayoutBlock> BodyBlocks { get; }
 
     /// <summary>
-    ///     Gets the text of the body: the texts of its blocks, separated by line feeds; empty when there is none.
+    ///     Gets the text of the body: the texts of its blocks (with the clean-up of <see cref="PdfLayoutOptions.Text"/>
+    ///     applied), separated by line feeds; empty when there is none. It is joined from the blocks when read, so it
+    ///     always equals their cleaned text.
     /// </summary>
-    public string BodyText { get; }
+    public string BodyText => string.Join('\n', BodyBlocks.Select(block => block.Text));
 
     /// <summary>
     ///     Gets the lists and tables nested in the item, in reading order; empty when it has none on this page.

@@ -57,6 +57,13 @@ null for one line), `Rotation`, and `Column` (`int?`, set by column detection). 
 `U0`, `U1`, `V0`, `V1`, `Size` (median line size, at least 0.1), `FirstContentIndex`, and `Attach(LayoutTextContext)`,
 which the analyzer calls once per block of a result (body and decoration blocks) before the result is returned.
 
+The aggregate texts built from block text (`PdfLayoutTableCell.Text`, `PdfLayoutListItem.LabelText` and `BodyText`,
+`PdfLayoutFigure.CaptionText`, `PdfLayoutTable.CaptionText`, `PdfLayoutDecoration.Text`) are not snapshots: each is
+joined from the blocks' `Text` when read, so it always equals the cleaned text of its blocks even though `Attach`
+refreshes the block text after the cells, items, and figures are built (a stored copy would keep the pre-clean-up glyph
+text). The join is cheap and stateless, hence thread-safe without a cache. `PdfLayoutPage.GetTextIn` reads each selected
+word with `PdfLayoutWord.GetText()` for the same reason.
+
 `LayoutTextContext` (internal sealed class, one per analysis result, shared by its pages, blocks, and words): the
 `ExpandLigatures` and `UnicodeNormalization` of the result's `PdfLayoutOptions.Text`, `HasCleanUp`, the lazily built
 `Evidence` (`Lazy<WordEvidence>` over the body blocks of the result's pages), the static `Attach(pages, text)`, and the
