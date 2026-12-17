@@ -184,21 +184,28 @@ dotnet test --configuration Release --coverlet --coverlet-output-format opencove
 
 #### veraPDF Validation of PDF/A and PDF/UA Output
 
-CI validates the PDF/A and PDF/UA output of PdfKit with veraPDF (a Java application) on the Ubuntu build leg. To run
-the same check locally, install Java 11 or later and veraPDF (see <https://docs.verapdf.org/install/>; CI pins
-version 1.30.4), then, from the repository root:
+CI validates the PDF/A and PDF/UA output of PdfKit with veraPDF on the Ubuntu build leg, using the official Docker image
+`verapdf/cli`. The image is pinned by version and digest in `.github/verapdf/Dockerfile`; the digest provides the
+integrity check, and Dependabot proposes updates (including digest refreshes of the same version when veraPDF rebuilds
+the image). To run the same check locally, install Docker (or, as an alternative, Java 11 or later and the native
+veraPDF installer from <https://docs.verapdf.org/install/>, then call `verapdf` directly with the same arguments),
+then, from the repository root:
 
 ```bash
+# Build the pinned veraPDF image (resolves the reference in .github/verapdf/Dockerfile)
+docker build --tag pdfkit-verapdf .github/verapdf
+
 # Write the sample documents with the public API of PdfKit
 dotnet run --project tools/DemaConsulting.PdfKit.Samples --configuration Release -- artifacts/verapdf-samples
 
 # Validate them (veraPDF exits non-zero for a file that is not compliant; FileAssert judges the reports)
 mkdir -p artifacts/verapdf
-verapdf --flavour 3a  --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf    > artifacts/verapdf/verapdf-3a.xml
-verapdf --flavour ua1 --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf    > artifacts/verapdf/verapdf-ua1.xml
-verapdf --flavour 3b  --format mrr artifacts/verapdf-samples/pdfa-3b.pdf        > artifacts/verapdf/verapdf-3b.xml
-verapdf --flavour 3u  --format mrr artifacts/verapdf-samples/pdfa-3u.pdf        > artifacts/verapdf/verapdf-3u.xml
-verapdf --flavour 3b  --format mrr artifacts/verapdf-samples/pdfa-3b-broken.pdf > artifacts/verapdf/verapdf-3b-broken.xml
+vp() { docker run --rm --volume "$PWD/artifacts/verapdf-samples:/data:ro" pdfkit-verapdf "$@"; }
+vp --flavour 3a  --format mrr /data/pdfa-3a-ua1.pdf    > artifacts/verapdf/verapdf-3a.xml
+vp --flavour ua1 --format mrr /data/pdfa-3a-ua1.pdf    > artifacts/verapdf/verapdf-ua1.xml
+vp --flavour 3b  --format mrr /data/pdfa-3b.pdf        > artifacts/verapdf/verapdf-3b.xml
+vp --flavour 3u  --format mrr /data/pdfa-3u.pdf        > artifacts/verapdf/verapdf-3u.xml
+vp --flavour 3b  --format mrr /data/pdfa-3b-broken.pdf > artifacts/verapdf/verapdf-3b-broken.xml
 
 # Assert on the reports; the broken file must be reported as not compliant
 dotnet fileassert verapdf

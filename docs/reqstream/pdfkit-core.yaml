@@ -2129,7 +2129,7 @@ sections:
           in the output intent, the XMP metadata, the ICC profile, the fonts, or the tagging would go unnoticed without
           an independent validator. The build writes sample documents through the public API of the library, the way a
           consumer such as PrintMark does, validates them with veraPDF, and asserts the reports with FileAssert; the
-          evidence is produced on the Ubuntu leg of the Build job, where Java and veraPDF are installed.
+          evidence is produced on the Ubuntu leg of the Build job, where the pinned veraPDF Docker image runs.
         children:
           - PdfKit-OTS-VeraPdf-Validation
           - PdfKit-OTS-VeraPdf-ViolationDetection

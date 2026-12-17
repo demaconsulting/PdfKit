@@ -24,3 +24,15 @@ updates:
       github-actions-dependencies:
         patterns:
           - "*"
+
+  # Maintain the pinned veraPDF Docker image used by the PDF/A and PDF/UA validation in CI
+  - package-ecosystem: "docker"
+    directory: "/.github/verapdf"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    groups:
+      docker-dependencies:
+        patterns:
+          - "*"

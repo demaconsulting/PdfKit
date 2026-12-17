@@ -1184,8 +1184,8 @@ Ubuntu leg of the Build job veraPDF 1.30.4 validates the first with the profiles
 PDF/A-3b, and the third with PDF/A-3u, and writes XML reports. FileAssert asserts that each report names its profile,
 states `isCompliant="true"`, and has no failed rule, no failed check, and no file that failed to parse. The negative
 control `VeraPdf_NonCompliant_Detected` (see the veraPDF OTS verification) shows that veraPDF rejects a PDF/A-3b file
-that PdfKit writes with a standard font that is not embedded. The scenarios run in the build only where Java is
-installed, and can be run locally as described in the veraPDF OTS design.
+that PdfKit writes with a standard font that is not embedded. The scenarios run in the build only where the
+veraPDF Docker image runs, and can be run locally as described in the veraPDF OTS design.
 
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 

@@ -2,8 +2,8 @@
 # veraPDF OTS Software Requirements
 #
 # Requirements for the veraPDF PDF/A and PDF/UA validator, which validates the sample documents that PdfKit writes
-# with the sample generator tools/DemaConsulting.PdfKit.Samples. veraPDF runs on the Ubuntu leg of the Build job, and
-# FileAssert judges its XML reports.
+# with the sample generator tools/DemaConsulting.PdfKit.Samples. veraPDF runs as the official Docker image on the
+# Ubuntu leg of the Build job, and FileAssert judges its XML reports.
 
 sections:
   - title: OTS Software Requirements

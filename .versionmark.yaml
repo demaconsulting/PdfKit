@@ -88,12 +88,8 @@ tools:
     command: dotnet tool list
     regex: '(?i)demaconsulting\.sysml2tools\.tool\s+(?<version>\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?)'
 
-  # Java runtime that runs veraPDF (java -version prints to the standard error, which VersionMark also searches)
-  java:
-    command: java -version
-    regex: 'version "(?<version>\d+(?:\.\d+)*)'
-
-  # veraPDF (PDF/A and PDF/UA validator, captured from its --version output)
+  # veraPDF (PDF/A and PDF/UA validator, captured from the --version output of the pinned Docker image that the
+  # build tags as pdfkit-verapdf)
   verapdf:
-    command: verapdf --version
+    command: docker run --rm pdfkit-verapdf --version
     regex: '(?i)veraPDF (?<version>\d+\.\d+\.\d+)'
