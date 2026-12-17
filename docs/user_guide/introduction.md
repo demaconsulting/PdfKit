@@ -8281,6 +8281,43 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
 - `static class PdfErrorCodes`: the `const string` codes, grouped by family (`format.*`, `limit.*`, `encryption.*`,
   `feature.*`, `font.*`, `resource.*`, `content.*`, `text.*`, …).
 
+# Migrating from 0.1.0-beta.10
+
+The next release, 0.1.0-beta.11, changes the text of the layout model. The library is before 1.0, so the changes can
+break source compatibility, and no binary compatibility is kept for a beta: rebuild what you compile against it. This
+chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what changed before.
+
+## Changed Signature
+
+- `PdfBlockTextOptions.ExpandLigatures` `bool` → `bool?`, and `PdfBlockTextOptions.UnicodeNormalization`
+  `PdfUnicodeNormalization` → `PdfUnicodeNormalization?`. Both are `null` by default now, which takes the value of the
+  same name in `PdfLayoutOptions.Text`; setting them (`ExpandLigatures = true`) compiles unchanged and wins over the
+  layout's value. Reading them gives a nullable value, and, as the property types changed, a binary built against an
+  earlier release must be rebuilt. No binary compatibility is kept for a beta (see *Block Text and Hyphenation*).
+
+## Changed Behavior
+
+- **Ranges, codes, and identifiers joined without a space.** `PdfLayoutBlock.GetText` with `LineBreaks = false` used to
+  add a space when a line ended in a hyphen after a digit or before a digit ("10-" and "20" gave
+  "10- 20", "ISO-" and "9001" gave "ISO- 9001"); it joins them without a space now, also with an en dash, the hyphens
+  U+2010 and U+2011, and the figure dash U+2012. A hyphen next to a digit is never removed, with or without
+  `Dehyphenate`.
+- **`Dehyphenate` keeps the hyphen of a compound.** The hyphen is removed only when it is the break of a word: "under-"
+  and "standing" still give "understanding", but "well-" and "known", "self-" and "contained", and "state-" and
+  "of-the-art" keep their hyphens (they lost them). The document's own
+  spelling decides first, then the new `PdfBlockTextOptions.CompoundPrefixes`; set it to an empty list to restore the
+  old rule of removing every hyphen after a letter before a lowercase letter.
+- **The text options of the layout reach the block text.** `PdfTextExtractionOptions.ExpandLigatures` and
+  `UnicodeNormalization` of `PdfLayoutOptions.Text` were ignored by the layout; `PdfLayoutBlock.Text`, `GetText`, and
+  the page and document text apply them now unless the `PdfBlockTextOptions` you pass sets the value. With the default
+  options nothing changes.
+
+## New APIs
+
+- `PdfBlockTextOptions.ExcludeHiddenText`, `UnmappedCharacter`, and `CompoundPrefixes`, and
+  `PdfLayoutWord.GetText(PdfBlockTextOptions? options = null)`: visible-only text, the text of unmapped glyphs, the
+  compound prefixes of de-hyphenation, and the cleaned text of a word (see *Block Text and Hyphenation*).
+
 # Migrating from 0.1.0-beta.7
 
 The next release finishes the work on the public surface: every public type or member has a use case and a documented
@@ -8320,34 +8357,9 @@ The ten members that carried `[Experimental("PDFKIT0001")]` are ordinary public 
   default)`. Source that calls it with two arguments compiles unchanged, but the method has a new signature in the
   metadata, so a binary compiled against the earlier one must be rebuilt (it throws `MissingMethodException`
   otherwise). A canceled token throws `OperationCanceledException` (see *Exporting Embedded Images to Files*).
-- `PdfBlockTextOptions.ExpandLigatures` `bool` → `bool?`, and `PdfBlockTextOptions.UnicodeNormalization`
-  `PdfUnicodeNormalization` → `PdfUnicodeNormalization?`. Both are `null` by default now, which takes the value of the
-  same name in `PdfLayoutOptions.Text`; setting them (`ExpandLigatures = true`) compiles unchanged and wins over the
-  layout's value. Reading them gives a nullable value, and, as the property types changed, a binary built against an
-  earlier release must be rebuilt. No binary compatibility is kept for a beta (see *Block Text and Hyphenation*).
-
-## Changed Behavior
-
-- **Ranges, codes, and identifiers joined without a space.** `PdfLayoutBlock.GetText` with `LineBreaks = false` used to
-  add a space when a line ended in a hyphen after a digit or before a digit ("10-" and "20" gave
-  "10- 20", "ISO-" and "9001" gave "ISO- 9001"); it joins them without a space now, also with an en dash, the hyphens
-  U+2010 and U+2011, and the figure dash U+2012. A hyphen next to a digit is never removed, with or without
-  `Dehyphenate`.
-- **`Dehyphenate` keeps the hyphen of a compound.** The hyphen is removed only when it is the break of a word: "under-"
-  and "standing" still give "understanding", but "well-" and "known", "self-" and "contained", and "state-" and
-  "of-the-art" keep their hyphens (they lost them). The document's own
-  spelling decides first, then the new `PdfBlockTextOptions.CompoundPrefixes`; set it to an empty list to restore the
-  old rule of removing every hyphen after a letter before a lowercase letter.
-- **The text options of the layout reach the block text.** `PdfTextExtractionOptions.ExpandLigatures` and
-  `UnicodeNormalization` of `PdfLayoutOptions.Text` were ignored by the layout; `PdfLayoutBlock.Text`, `GetText`, and
-  the page and document text apply them now unless the `PdfBlockTextOptions` you pass sets the value. With the default
-  options nothing changes.
 
 ## New APIs
 
-- `PdfBlockTextOptions.ExcludeHiddenText`, `UnmappedCharacter`, and `CompoundPrefixes`, and
-  `PdfLayoutWord.GetText(PdfBlockTextOptions? options = null)`: visible-only text, the text of unmapped glyphs, the
-  compound prefixes of de-hyphenation, and the cleaned text of a word (see *Block Text and Hyphenation*).
 - `PdfDocumentInfo.FindText(key)`, `GetCustomEntries()`, and `SetCustomEntry(key, value)`: read any text entry of the
   document information (a date as the text it is stored as), list the custom text entries, and set or remove one,
   instead of editing `Info.Dictionary` (see *Document Information*).
