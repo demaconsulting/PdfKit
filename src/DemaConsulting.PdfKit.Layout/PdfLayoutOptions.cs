@@ -171,6 +171,66 @@ public sealed record PdfLayoutOptions
     public bool StructuredRegions { get; init; } = true;
 
     /// <summary>
+    ///     Gets a value indicating whether blocks of pages laid out by geometry get an inferred heading level
+    ///     (<see cref="PdfLayoutItem.HeadingLevel"/> with <see cref="PdfLayoutHeadingSource.FontStatistics"/>). Default
+    ///     <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Untagged pages have no heading elements, so the level is read from the font statistics, conservatively:
+    ///         a missed heading is better than a false one. A pass over all analyzed pages (just the page for
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/> and
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>)
+    ///         takes the body text size of the analyzed pages (the size most letters of their blocks have, the same
+    ///         as <see cref="PdfLayoutDocument.BodyFontSize"/>), picks the blocks that are headings, and ranks them, so
+    ///         the levels are the same on every page of one analysis. Pages laid out from the tagged structure are
+    ///         never changed (the structure wins) but count for the body size.
+    ///     </para>
+    ///     <para>
+    ///         <b>A block is a heading</b> when all of these hold. It is a body block (not a header, footer, page
+    ///         number, or other decoration), of a page laid out by geometry, with visible, horizontal text that is
+    ///         not monospace and not part of a paragraph that continues from or onto another block. It is not an item
+    ///         of a table or list region (see <see cref="PdfLayoutPage.Regions"/>), not the caption of a figure or
+    ///         table, and not in the outer 7 percent of the page height at the top or bottom, where page numbers and
+    ///         running text are. It has at most 2 lines and 20 words, at least 2 letters, does not end in a period,
+    ///         comma, semicolon, or colon, and does not start with a bullet or dash. No other short block (at most 2
+    ///         lines) beside it, at the same height (vertical overlap of at least half the smaller height), as in the
+    ///         row of a table whose ruling was not detected. And its style says heading, by either of two rules:
+    ///     </para>
+    ///     <list type="bullet">
+    ///         <item>
+    ///             <description>
+    ///                 <b>Larger</b>: its dominant font size (<see cref="PdfFontStatistics.FontSize"/>) is at least 1.15
+    ///                 times the body size, whatever its weight.
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 <b>Bold at body size</b>: one line of at most 12 words, bold throughout (at least 90 percent of
+    ///                 its letters), with a size from 0.95 to below 1.15 times the body size, on a page whose body text
+    ///                 is regular (under half the body-sized letters are bold), and followed on the page by a regular
+    ///                 text block, which it introduces. A bold run at the start of a paragraph is part of that
+    ///                 paragraph and never a heading.
+    ///             </description>
+    ///         </item>
+    ///     </list>
+    ///     <para>
+    ///         <b>Levels.</b> The distinct heading sizes of all analyzed pages are grouped (a size within 3 percent of
+    ///         the largest size of its group joins the group), and the heading styles, a group with bold or regular
+    ///         weight, are ranked from the largest group to the smallest, bold before regular within one group. The
+    ///         first style is level 1, the next level 2, and so on; styles beyond the sixth get level 6. The ranks come
+    ///         from the sizes found, not from fixed sizes, so a document with a 24 point title, 16 point section
+    ///         headings, and bold body-sized run-in headings has levels 1, 2, and 3. A block that gets no level has a
+    ///         null <see cref="PdfLayoutItem.HeadingLevel"/> and <see cref="PdfLayoutHeadingSource.None"/>.
+    ///     </para>
+    ///     <para>
+    ///         A document whose body text is large or all bold has no heading found by size alone, and a text that
+    ///         looks like a heading but is set in the body style is not one. With <see langword="false"/> no level is
+    ///         inferred and the analysis result is the same as before the inference existed.
+    ///     </para>
+    /// </remarks>
+    public bool InferHeadings { get; init; } = true;
+    /// <summary>
     ///     Gets which regions are reported in <see cref="PdfLayoutPage.Regions"/>: only the tagged tables and lists
     ///     (the default, which changes nothing), or also the tables and lists detected from the geometry of the pages
     ///     laid out by geometry. Default <see cref="PdfLayoutRegionDetection.Tagged"/>.

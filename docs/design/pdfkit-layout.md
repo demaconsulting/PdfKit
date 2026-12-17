@@ -278,6 +278,25 @@ link keeps the data of both and lets the consumer join the text. The decision ru
 structure when both blocks are tagged, otherwise an open end followed by a lowercase start of alike body blocks),
 because a wrongly joined paragraph misleads more than a missed link.
 
+**Untagged heading levels: font statistics ranked over the analyzed pages (decision).** Pages laid out by geometry have
+no heading tags, so `HeadingInference` gives a block a level when it looks like a heading, conservatively: false
+headings misread a document more than missed ones. A block qualifies when it is a visible, horizontal, non-monospace
+body block that is not part of a continued paragraph, a table or list region, or a caption, is not in the outer 7
+percent of the page height, has at most 2 lines and 20 words, at least 2 letters, no sentence end (`.`, `,`, `;`, `:`)
+and no bullet or dash start, and has no other short block (at most 2 lines) beside it in the same row (the cells of a
+table whose ruling was not detected); and when its style says heading by one of two rules: its dominant size is at least
+1.15 times the body size (any weight), or it is one bold line (90 percent bold letters, at most 12 words) of 0.95 times
+the body size or more on a regular body (under half of the body-sized letters bold) followed by a regular text block.
+The body size is the size most letters have among the blocks of all analyzed pages (tagged pages count, they are never
+changed), so one style has one level on every page; a page analyzed alone ranks its own sizes. The distinct heading
+sizes are grouped (a size within 3 percent of the largest of its group joins it), and the styles (a group, bold or
+regular) are ranked from the largest group down, bold before regular: rank 1 is level 1, and levels beyond 6 are 6. The
+ranking is relative on purpose, so any scale of document gets levels 1 to 3 from a title, section headings, and bold
+run-in headings, but a one-off cover title pushes the real headings one level down. The structure always wins: only
+items without a structure level are ever given one (`PdfLayoutItem.InferHeading`), and `HeadingSource` says which.
+`PdfLayoutOptions.InferHeadings` (default on) switches the pass off; it only adds a value that was null, so existing
+results are unchanged except for the new level.
+
 **Annotation text: separate items, not reading order (decision).** With `PdfLayoutOptions.Text.AnnotationAppearances`
 the text of annotations (form field values, free text, stamps) is reported as `PdfLayoutPage.AnnotationTexts`, one item
 per annotation, instead of being placed in the reading order. Where a form answer belongs in the reading order depends

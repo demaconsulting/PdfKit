@@ -46,6 +46,13 @@ DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.UnicodeNormalization.get -> Dem
 DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.UnmappedCharacter.get -> string?
 DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.UnmappedCharacter.init -> void
 DemaConsulting.PdfKit.Layout.PdfLayoutWord.GetText(DemaConsulting.PdfKit.Layout.PdfBlockTextOptions? options = null) -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutHeadingSource
+DemaConsulting.PdfKit.Layout.PdfLayoutHeadingSource.FontStatistics = 2 -> DemaConsulting.PdfKit.Layout.PdfLayoutHeadingSource
+DemaConsulting.PdfKit.Layout.PdfLayoutHeadingSource.None = 0 -> DemaConsulting.PdfKit.Layout.PdfLayoutHeadingSource
+DemaConsulting.PdfKit.Layout.PdfLayoutHeadingSource.Structure = 1 -> DemaConsulting.PdfKit.Layout.PdfLayoutHeadingSource
+DemaConsulting.PdfKit.Layout.PdfLayoutItem.HeadingSource.get -> DemaConsulting.PdfKit.Layout.PdfLayoutHeadingSource
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.InferHeadings.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.InferHeadings.init -> void
 DemaConsulting.PdfKit.Layout.PdfLayoutDocument.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.Layout.PdfLayoutDocument.Statistics.get -> DemaConsulting.PdfKit.PdfTextStatistics!
 DemaConsulting.PdfKit.Layout.PdfLayoutPage.DisplayHeight.get -> double

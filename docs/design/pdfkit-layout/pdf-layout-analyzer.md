@@ -11,9 +11,9 @@ path used, the structure coverage, and the limit flags. It also analyzes one pag
 a caller has already extracted.
 
 Source files: `src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs`, `AnnotationLayout.cs`, `BlockContinuation.cs`,
-`LayoutIssues.cs`, `PageContentClassifier.cs`, `PdfLayoutContentKind.cs`,
-`PdfLayoutOptions.cs`, `PdfLayoutAnnotationText.cs`, `PdfLayoutMode.cs`, `PdfLayoutSource.cs`, `PdfLayoutDocument.cs`,
-and `PdfLayoutPage.cs`.
+`HeadingInference.cs`, `LayoutIssues.cs`, `PageContentClassifier.cs`, `PdfLayoutContentKind.cs`,
+`PdfLayoutHeadingSource.cs`, `PdfLayoutOptions.cs`, `PdfLayoutAnnotationText.cs`, `PdfLayoutMode.cs`,
+`PdfLayoutSource.cs`, `PdfLayoutDocument.cs`, and `PdfLayoutPage.cs`.
 
 ### Data Model
 
@@ -27,6 +27,7 @@ and `PdfLayoutPage.cs`.
 | `Reading` | null | Logical reading options (coverage threshold); `IncludeArtifacts` is always forced on |
 | `IncludeImages` | true | Images become figures; false ignores images |
 | `HonorArtifacts` | true | `/Artifact` content becomes decorations; false analyzes it as content |
+| `InferHeadings` | true | Blocks of geometry pages get an inferred `HeadingLevel`; false infers none |
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page in content order (at least 1) |
 | `StructuredRegions` | true | Tables and lists of tagged pages are reported in `PdfLayoutPage.Regions` (see below) |
 | `RegionDetection` | `Tagged` | Also report the tables and lists detected by geometry |
@@ -235,7 +236,9 @@ normalization options of `Text` are not applied to the layout, whose text is nor
    (`ReadingOrderDetector.Order`), whose approximation flag becomes `IsReadingOrderApproximate` and, with the graph
    limit issue, an issue of the page.
 6. Build the document with the document issues, after linking the blocks of paragraphs that a column or page break cuts
-   (`BlockContinuation.Link`, see below), and attaching one `LayoutTextContext` to every block (body and decoration) and
+   (`BlockContinuation.Link`, see below), inferring the heading levels of the geometry pages (`HeadingInference.Apply`,
+   see below; skipped when `InferHeadings` is off), and attaching one `LayoutTextContext` to every block (body and
+   decoration) and
    word of the result (`LayoutTextContext.Attach`, see BlockSegmenter): it carries the clean-up values of
    `PdfLayoutOptions.Text` and the lazily built word evidence of all the analyzed pages. `AnalyzeLetters` attaches its
    one page the same way, and `AnalyzePage` (one page through `Analyze`) has the evidence of that page only.
@@ -265,6 +268,31 @@ letter; the dominant font sizes differ by at most 10 % of the larger, `IsBold`, 
 the directions differ by at most one degree. A link is made only when the first block has no `NextPart` and the second
 no `PreviousPart`, so the links form chains. Text without letter case (Chinese) is not linked by the heuristic, by
 design. The work is linear in the blocks and the polling is once per page.
+
+**Heading inference.** `PdfLayoutItem.HeadingLevel` is the structure's level (`internal init`, now stored apart) or,
+when that is null, the level `HeadingInference.Apply(pages, token)` (internal static) gives through
+`PdfLayoutItem.InferHeading(level)`, which does nothing for an item that has a structure level; `HeadingSource`
+(`PdfLayoutHeadingSource`: `None`, `Structure`, `FontStatistics`) derives from which of the two is set. `Apply` runs
+once over all analyzed pages (`Analyze` and `AnalyzeLetters`, when `PdfLayoutOptions.InferHeadings` is on, the default):
+
+1. *Body*: the body size is the weighted mode of the dominant font sizes of the blocks of all pages (the same value as
+   `PdfLayoutDocument.BodyFontSize`), and the body bold fraction the bold share of the letters of the blocks within 5
+   percent of that size. No text, no inference.
+2. *Candidates*, for each geometry page (polling the token per page) and each block among its items in reading order:
+   the shape (`HasHeadingText`: at most 2 lines, at most 20 words, at least 2 letters, not ending in `. , ; :`, not
+   starting with a bullet or dash), standing alone (`IsStandalone`: not hidden, not continued from or onto another
+   block, not monospace, within one degree of horizontal, not an item of a region of the page, not the caption block of
+   a figure or table, its center not within 7 percent of the page height of the top or bottom, no other block of at most
+   2 lines beside it horizontally with a vertical overlap of at least half the smaller height), and the style: a
+   dominant size of at least 1.15 times the body size, or (`IsBoldLine`) a regular body (bold fraction under 0.5), a
+   size of at least 0.95 times the body size, one line of at most 12 words with at least 90 percent bold letters,
+   followed by a visible, regular, region-free block (`IntroducesText`).
+3. *Rank*: the distinct candidate sizes, largest first, form groups (a size below 0.97 of the largest of the current
+   group starts a new one); the distinct styles (group, bold) ordered by group, bold first, give the level
+   `min(rank + 1, 6)` to each candidate block.
+
+The pass is linear in the blocks apart from the row-mate test (quadratic in the blocks of a page, which the page's own
+limits bound), changes only blocks whose structure level is null, and runs before `LayoutTextContext.Attach`.
 
 **AnalyzePage(document, pageIndex, options = null, cancellationToken = default)**: validates the index and runs
 `Analyze` with `PageIndexes = [pageIndex]` (so no repetition across pages).

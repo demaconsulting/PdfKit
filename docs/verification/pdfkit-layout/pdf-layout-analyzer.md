@@ -49,6 +49,10 @@ N/A - standard test environment; the documents are built in memory.
   structure element when tagged, otherwise by an open end and a lowercase start of body-sized, alike blocks), pages
   that are not neighbors and a page analyzed alone are not linked, and a closed end, a capital start, a different size,
   and two different elements are not.
+- Blocks of geometry pages get an inferred heading level with the source font statistics when they are short,
+  standalone, and either clearly larger than the body text or a bold line introducing text, ranked by size over all
+  analyzed pages; page numbers, footers, table cells, captions, list items, paragraphs, and sentences get none, the
+  structure's levels are never changed, and the switch turns the inference off.
 
 ### Test Scenarios
 
@@ -159,6 +163,47 @@ in the right column's first block, and a closed end does not. This scenario is t
 **BlockContinuation_Link_TaggedParagraph_StructureDecides**: one `P` element with content on two pages links its two
 blocks although the text ends a sentence and the next starts with a capital; two `P` elements whose text reads on are
 not linked. This scenario is tested by `BlockContinuation_Link_TaggedParagraph_StructureDecides`.
+
+**HeadingInference_Apply_TitleSectionAndBoldHeading_RankedBySize**: a 24 point bold title, a 16 point heading, a bold
+heading of the 11 point body size, and paragraphs of three lines or more give the three headings the levels 1, 2, and 3
+with the source `FontStatistics`, and the paragraphs no level and the source `None`. This scenario is tested by
+`HeadingInference_Apply_TitleSectionAndBoldHeading_RankedBySize`.
+
+**HeadingInference_Apply_PageNumberFooterAndTableCell_NotHeadings**: a large page number, a large footer, and a large
+short cell of a ruled table are no headings, both with the default options (the cell has other cells beside it) and with
+geometric regions (the cell is an item of a table). This scenario is tested by
+`HeadingInference_Apply_PageNumberFooterAndTableCell_NotHeadings`.
+
+**HeadingInference_Apply_SeveralPages_SameLevelsOnEveryPage**: the heading styles of a second page have the levels of
+the two pages together (2 and 3), while the second page analyzed alone ranks its own sizes (1 and 2). This scenario is
+tested by `HeadingInference_Apply_SeveralPages_SameLevelsOnEveryPage`.
+
+**HeadingInference_Apply_TaggedPage_StructureLevelsKept**: a small `H2` element keeps level 2 and the source
+`Structure`, and a 24 point bold `P` element and a paragraph get no level. This scenario is tested by
+`HeadingInference_Apply_TaggedPage_StructureLevelsKept`.
+
+**HeadingInference_Options_InferHeadings_DefaultOnAndOff**: the option is on by default; off, no block has a level or a
+source and the texts of the blocks are the same. This scenario is tested by
+`HeadingInference_Options_InferHeadings_DefaultOnAndOff`.
+
+**HeadingInference_Apply_LookalikeText_NotHeadings**: a large paragraph of more than two lines, a large line that ends a
+sentence, a bullet line, a number alone, two large short blocks side by side, a body-sized regular line, and a bold
+start of a paragraph are no headings. This scenario is tested by `HeadingInference_Apply_LookalikeText_NotHeadings`.
+
+**HeadingInference_Apply_Thresholds_BoundariesHonored**: 12.5 point text (1.14 times the body) is no heading and 12.7
+point text (1.15) is; a large heading over two lines is a heading and one over three lines is not; a bold line smaller
+than 0.95 of the body size is not. This scenario is tested by `HeadingInference_Apply_Thresholds_BoundariesHonored`.
+
+**HeadingInference_Apply_BoldBodyOrNothingAfter_NoBoldHeading**: on a page whose body text is bold no bold line is a
+heading, and a bold line with no text after it is not. This scenario is tested by
+`HeadingInference_Apply_BoldBodyOrNothingAfter_NoBoldHeading`.
+
+**HeadingInference_AnalyzeLetters_CallerLetters_LevelsInferred**: letters a caller extracted give the levels of the
+page, and none with the option off. This scenario is tested by
+`HeadingInference_AnalyzeLetters_CallerLetters_LevelsInferred`.
+
+**HeadingInference_Apply_CancelledToken_Throws**: a cancelled token throws `OperationCanceledException` from the pass
+and a null page list `ArgumentNullException`. This scenario is tested by `HeadingInference_Apply_CancelledToken_Throws`.
 
 **PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_GeometryWithArtifacts**: caller letters give the geometry path with
 the footer artifact as a decoration and no figure without images, one figure with images, and with a 6-letter limit

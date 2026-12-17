@@ -22,12 +22,25 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         and as the bounds of the page's decorations. On a page taken from the tagged structure (see
 ///         <see cref="PdfLayoutPage.Source"/>), <see cref="StructureType"/>, <see cref="HeadingLevel"/>, and
 ///         <see cref="StructureElement"/> describe the structure element the item comes from; on a page analyzed by
-///         geometry they are null. Instances are immutable once returned by the analysis and safe to share between
-///         threads. The class cannot be derived from outside this library.
+///         geometry <see cref="StructureType"/> and <see cref="StructureElement"/> are null, and
+///         <see cref="HeadingLevel"/> is the level inferred from the font statistics of a block, when there is one
+///         (see <see cref="HeadingSource"/> and <see cref="PdfLayoutOptions.InferHeadings"/>). Instances are immutable
+///         once returned by the analysis and safe to share between threads. The class cannot be derived from outside
+///         this library.
 ///     </para>
 /// </remarks>
 public abstract class PdfLayoutItem
 {
+    /// <summary>
+    ///     The heading level of the tagged structure element the item comes from, or null.
+    /// </summary>
+    private int? _structureLevel;
+
+    /// <summary>
+    ///     The heading level inferred from the font statistics of an untagged page, or null.
+    /// </summary>
+    private int? _inferredLevel;
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfLayoutItem"/> class.
     /// </summary>
@@ -77,10 +90,39 @@ public abstract class PdfLayoutItem
     public PdfName? StructureType { get; internal init; }
 
     /// <summary>
-    ///     Gets the heading level of the element the item comes from (1 for <c>H1</c>), or null when it is not a
-    ///     numbered heading or the page was analyzed by geometry.
+    ///     Gets the heading level of the item, from 1 (the most important heading) to 6, or null when the item is not
+    ///     known to be a heading.
     /// </summary>
-    public int? HeadingLevel { get; internal init; }
+    /// <remarks>
+    ///     On a page laid out from the tagged structure it is the level of the element the item comes from (1 for
+    ///     <c>H1</c>), null when the element is not a numbered heading. On a page laid out by geometry it is the level
+    ///     inferred from the font statistics when <see cref="PdfLayoutOptions.InferHeadings"/> is on and the block
+    ///     qualifies, otherwise null. <see cref="HeadingSource"/> tells which of the two it is; the structure always
+    ///     wins over the inference. Only text blocks get an inferred level.
+    /// </remarks>
+    public int? HeadingLevel
+    {
+        get => _structureLevel ?? _inferredLevel;
+        internal init => _structureLevel = value;
+    }
+
+    /// <summary>
+    ///     Gets where <see cref="HeadingLevel"/> comes from: <see cref="PdfLayoutHeadingSource.Structure"/> for a level
+    ///     the tagged structure declares, <see cref="PdfLayoutHeadingSource.FontStatistics"/> for one inferred on an
+    ///     untagged page, and <see cref="PdfLayoutHeadingSource.None"/> when <see cref="HeadingLevel"/> is null.
+    /// </summary>
+    public PdfLayoutHeadingSource HeadingSource
+    {
+        get
+        {
+            if (_structureLevel is not null)
+            {
+                return PdfLayoutHeadingSource.Structure;
+            }
+
+            return _inferredLevel is not null ? PdfLayoutHeadingSource.FontStatistics : PdfLayoutHeadingSource.None;
+        }
+    }
 
     /// <summary>
     ///     Gets the structure element the item comes from, or null on a page analyzed by geometry.
@@ -91,6 +133,21 @@ public abstract class PdfLayoutItem
     ///     Gets the content-order key of the item's first letter or image, shared by text and images.
     /// </summary>
     internal LayoutContentKey ContentKey { get; }
+
+    /// <summary>
+    ///     Gives the item an inferred heading level, unless the tagged structure already gave it one.
+    /// </summary>
+    /// <remarks>
+    ///     Called once by the heading inference, before the analysis result is returned.
+    /// </remarks>
+    /// <param name="level">The level, from 1 to 6.</param>
+    internal void InferHeading(int level)
+    {
+        if (_structureLevel is null)
+        {
+            _inferredLevel = level;
+        }
+    }
 
     /// <summary>
     ///     Numbers the items of a page: each item's <see cref="ReadingIndex"/> becomes its position in

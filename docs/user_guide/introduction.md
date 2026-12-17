@@ -3437,8 +3437,8 @@ twice for a bold effect stay in their words. Lines never cross a column gutter, 
 sizes or directions, so a heading is its own block. A block's `Font` (`PdfFontStatistics`) gives the dominant
 `FontName`, `FontSize`, `IsBold`, `IsItalic`, and `IsMonospace` of its letters, and `LineSpacing` the distance between
 its baselines; compare `Font.FontSize` with `PdfLayoutPage.BodyFontSize` or `PdfLayoutDocument.BodyFontSize` to tell
-headings from body text. Rotated and vertical text is grouped by its own direction (`Rotation`, in display degrees
-clockwise).
+headings from body text, or read the inferred `HeadingLevel` (see *Headings*). Rotated and vertical text is grouped by
+its own direction (`Rotation`, in display degrees clockwise).
 
 ### Columns and Reading Order
 
@@ -3539,6 +3539,49 @@ foreach (var page in layout.Pages)
 ```
 
 Set `Mode = PdfLayoutMode.Geometry` to lay out every page by geometry, for example to compare both paths.
+
+### Headings
+
+`PdfLayoutItem.HeadingLevel` (1 to 6, or null) is the level of a heading, and `HeadingSource` (`PdfLayoutHeadingSource`)
+says where it comes from: `Structure` for a numbered heading element (`H1` to `H6`) of a tagged page, `FontStatistics`
+for a level inferred on an untagged page, and `None` when `HeadingLevel` is null. The structure always wins: an item of
+a tagged page is never given an inferred level, and a large paragraph element of a tagged page stays a paragraph. Only
+blocks get an inferred level.
+
+On a page laid out by geometry the level is read from the font size and weight against the body text,
+conservatively (a missed heading is better than a false one):
+
+- *Body.* The body size is the size most letters of the blocks of all analyzed pages have
+  (`PdfLayoutDocument.BodyFontSize`), so one style has one level on every page of an analysis. `AnalyzePage` and
+  `AnalyzeLetters` know their one page only.
+- *Which blocks.* A block can be a heading when it is visible, horizontal, not monospace, and not part of a continued
+  paragraph, a table or list (`PdfLayoutPage.GetRegionOf`), or a caption; is not in the outer 7 percent of the page
+  height at the top or the bottom, where page numbers and running text are; has at most 2 lines and 20 words and at
+  least 2 letters; does not end in a period, comma, semicolon, or colon and does not start with a bullet or dash; and
+  has no other short block (at most 2 lines) beside it in the same row, as the cells of a table do. Headers, footers,
+  and page numbers are decorations, never items.
+- *Which style.* Its dominant size is at least 1.15 times the body size, whatever its weight; or it is one bold line
+  (at least 90 percent bold letters, at most 12 words) of 0.95 times the body size or more, on a page whose body text is
+  regular, followed by a regular text block that it introduces. A bold run at the start of a paragraph is part of the
+  paragraph, and a document whose body text is bold has no bold headings.
+- *Which level.* The distinct heading sizes of all analyzed pages are grouped (a size within 3 percent of the largest of
+  its group joins it), and the styles (a size group, bold or regular) are ranked from the largest group down, bold
+  before regular within a group: the first style is level 1, the next level 2, and so on, and every style beyond the
+  sixth is level 6. A document with a 24 point title, 16 point section headings, and bold 11 point run-in headings gets
+  1, 2, and 3. The levels are relative to what the document has, so a one-off large cover title pushes the real headings
+  one level down.
+
+Set `PdfLayoutOptions.InferHeadings = false` to infer nothing (the default is `true`); the results are then the same as
+before the inference existed except for the new properties. The thresholds are fixed.
+
+```csharp
+var layout = PdfLayoutAnalyzer.Analyze(document);
+foreach (var block in layout.Pages.SelectMany(page => page.Blocks))
+{
+    // "# Title", "## Section", then plain text; Structure or FontStatistics is in block.HeadingSource
+    Console.WriteLine(block.HeadingLevel is { } level ? $"{new string('#', level)} {block.Text}" : block.Text);
+}
+```
 
 ### Block Text and Hyphenation
 
@@ -4075,6 +4118,7 @@ Distances are ratios of the font size, so the same values work at any scale. Inv
 | `PageIndexes` | null (all) | The pages to analyze, in result order |
 | `Text`, `Reading` | null | PdfKitCore text extraction and logical reading options |
 | `IncludeImages`, `HonorArtifacts` | true, true | Figures from images; artifacts as decorations |
+| `InferHeadings` | true | Heading levels of untagged pages from the font statistics (see *Headings*) |
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page |
 | `StructuredRegions` | true | Report tagged tables and lists in `PdfLayoutPage.Regions` |
 | `RegionDetection` | `Tagged` | Also detect tables and lists on untagged pages (`TaggedThenGeometric`, `Geometric`) |
@@ -7998,12 +8042,13 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public sealed record PdfLayoutOptions`: `static Default`, `PdfLayoutMode Mode` (`Automatic`), `PageIndexes` (null),
 `PdfTextExtractionOptions? Text`, `PdfLogicalReadingOptions? Reading`, `bool IncludeImages` (`true`),
-`bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000),
+`bool HonorArtifacts` (`true`), `bool InferHeadings` (`true`), `int MaxLettersPerPage` (250,000),
 `bool StructuredRegions` (`true`), `PdfLayoutRegionDetection RegionDetection` (`Tagged`),
 `PdfGeometricRegionOptions GeometricRegions` (`Default`), `Words`, `Lines`, `Blocks`, `Figures`,
 `ReadingOrder`, and `HeadersFooters`.
 
 `public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
+`public enum PdfLayoutHeadingSource`: `None` (0), `Structure` (1), and `FontStatistics` (2).
 `public enum PdfLayoutRegionDetection`: `Tagged` (0), `TaggedThenGeometric` (1), and `Geometric` (2).
 `public enum PdfLayoutContentKind`: `Empty` (0), `Text` (1), `ImageOnly` (2), and `OcrLayer` (3).
 
@@ -8047,8 +8092,9 @@ Items* under *Layout Analysis*).
 ### PdfLayoutItem, PdfLayoutBlock, and PdfLayoutFigure
 
 `public abstract class PdfLayoutItem`: `PdfLayoutItemKind Kind` (`Block` or `Figure`), `DisplayBounds`,
-`int ReadingIndex`, `int ContentIndex`, `int PageIndex`, `PdfName? StructureType`, `int? HeadingLevel`, and
-`PdfLogicalElement? StructureElement` (the last three null on pages laid out by geometry).
+`int ReadingIndex`, `int ContentIndex`, `int PageIndex`, `PdfName? StructureType`, `int? HeadingLevel` (the structure's
+level, or on a page laid out by geometry the inferred one), `PdfLayoutHeadingSource HeadingSource`, and
+`PdfLogicalElement? StructureElement` (`StructureType` and `StructureElement` are null on pages laid out by geometry).
 
 `public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line feeds,
 cleaned as the layout options say), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`,
@@ -8287,7 +8333,7 @@ The next release, 0.1.0-beta.11, changes the text of the layout model. The libra
 break source compatibility, and no binary compatibility is kept for a beta: rebuild what you compile against it. This
 chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what changed before.
 
-## Changed Signature
+## Changed Signatures
 
 - `PdfBlockTextOptions.ExpandLigatures` `bool` → `bool?`, and `PdfBlockTextOptions.UnicodeNormalization`
   `PdfUnicodeNormalization` → `PdfUnicodeNormalization?`. Both are `null` by default now, which takes the value of the
@@ -8311,9 +8357,18 @@ chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what 
   `UnicodeNormalization` of `PdfLayoutOptions.Text` were ignored by the layout; `PdfLayoutBlock.Text`, `GetText`, and
   the page and document text apply them now unless the `PdfBlockTextOptions` you pass sets the value. With the default
   options nothing changes.
+- **Untagged pages get heading levels.** `PdfLayoutItem.HeadingLevel` was null on every page laid out by geometry and is
+  now inferred from the font statistics of large or bold short blocks (source `FontStatistics`; see *Headings*), by
+  default. Code that took a non-null `HeadingLevel` as proof of a tagged heading must test
+  `HeadingSource == PdfLayoutHeadingSource.Structure` instead; set `PdfLayoutOptions.InferHeadings = false` to get the
+  old null levels back. The levels of tagged pages, `StructureType`, and the text and bounds of every block do not
+  change.
 
-## New APIs
+## New Layout APIs
 
+- `PdfLayoutItem.HeadingSource`, the enumeration `PdfLayoutHeadingSource` (`None`, `Structure`, `FontStatistics`), and
+  `PdfLayoutOptions.InferHeadings`: where a heading level comes from, and the switch of the inference of heading levels
+  on untagged pages (see *Headings*).
 - `PdfBlockTextOptions.ExcludeHiddenText`, `UnmappedCharacter`, and `CompoundPrefixes`, and
   `PdfLayoutWord.GetText(PdfBlockTextOptions? options = null)`: visible-only text, the text of unmapped glyphs, the
   compound prefixes of de-hyphenation, and the cleaned text of a word (see *Block Text and Hyphenation*).

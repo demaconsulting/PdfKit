@@ -244,6 +244,14 @@ A paragraph that ends in the middle of a sentence on page 1, and its lowercase r
 the partner's page index, and each block keeps its own text. This scenario is tested by
 `PdfKitLayout_Analyze_ParagraphAcrossPages_BlocksLinked`.
 
+### Untagged Headings: Levels From Font Statistics
+
+Two untagged pages, the first with a 24 point bold title, a 16 point heading, a bold heading of the body size (11
+point), paragraphs, and a large page number, the second with the last two headings, give the title level 1, the 16 point
+heading level 2, and the bold heading level 3 on both pages, with the source `FontStatistics` and no level for the
+paragraphs and the page numbers; a tagged document keeps the level and the source `Structure` of its heading and gives
+its paragraphs none. This scenario is tested by `PdfKitLayout_Analyze_UntaggedHeadings_LevelsFromFontStatistics`.
+
 ### Tagged Structure: Types and Logical Order
 
 A tagged article drawn in another order than its structure (heading, paragraph with a span, figure with a description

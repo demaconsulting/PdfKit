@@ -104,6 +104,34 @@ sections:
               - BlockContinuation_Link_ColumnBreak_PartsLinkedByColumns
               - BlockContinuation_Link_TaggedParagraph_StructureDecides
 
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Headings
+            title: >-
+              The PdfLayoutAnalyzer unit shall give the blocks of the pages laid out by geometry an inferred heading
+              level (1 to 6) with the source font statistics, unless the inference is switched off, never changing an
+              item of a tagged page (the structure's level and source win), choosing as headings only the visible,
+              horizontal, standalone body blocks of at most 2 lines and 20 words with at least 2 letters, no sentence
+              end (period, comma, semicolon, colon) or list marker, that are not items of a table or list, captions,
+              continued paragraphs, monospace, or in the outer 7 percent of the page height and have no short block
+              beside them, and that are either at least 1.15 times the body font size or one bold line (at least 90
+              percent bold letters, at most 12 words) from 0.95 times the body size up, on a regular body, that is
+              followed by a regular text block; and rank the distinct heading styles of all analyzed pages (sizes within
+              3 percent grouped, bold before regular) from the largest as level 1, with levels beyond 6 given 6.
+            justification: |
+              Most real-world PDFs are untagged, and every consumer that writes headings would otherwise repeat the
+              same heuristic; conservative, documented rules keep false headings rare, and a ranking over all analyzed
+              pages gives one style one level on every page.
+            tests:
+              - HeadingInference_Apply_TitleSectionAndBoldHeading_RankedBySize
+              - HeadingInference_Apply_PageNumberFooterAndTableCell_NotHeadings
+              - HeadingInference_Apply_SeveralPages_SameLevelsOnEveryPage
+              - HeadingInference_Apply_TaggedPage_StructureLevelsKept
+              - HeadingInference_Options_InferHeadings_DefaultOnAndOff
+              - HeadingInference_Apply_LookalikeText_NotHeadings
+              - HeadingInference_Apply_Thresholds_BoundariesHonored
+              - HeadingInference_Apply_BoldBodyOrNothingAfter_NoBoldHeading
+              - HeadingInference_AnalyzeLetters_CallerLetters_LevelsInferred
+              - HeadingInference_Apply_CancelledToken_Throws
+
           - id: PdfKitLayout-PdfLayoutAnalyzer-ContentKind
             title: >-
               The PdfLayoutAnalyzer unit shall tell for each page, on both paths and for letters a caller extracted,

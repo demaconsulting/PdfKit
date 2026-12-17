@@ -61,8 +61,9 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         </item>
 ///         <item>
 ///             <description>
-///                 Find headings: <see cref="PdfLayoutItem.HeadingLevel"/> and <see cref="PdfLayoutItem.StructureType"/> on a tagged
-///                 page, or the font size against <see cref="PdfLayoutPage.BodyFontSize"/> on an untagged one.
+///                 Find headings: <see cref="PdfLayoutItem.HeadingLevel"/> and <see cref="PdfLayoutItem.HeadingSource"/> (the
+///                 tagged structure's level, or on an untagged page the level inferred from the font statistics; see
+///                 <see cref="PdfLayoutOptions.InferHeadings"/>), with <see cref="PdfLayoutItem.StructureType"/> on a tagged page.
 ///             </description>
 ///         </item>
 ///         <item>
@@ -150,8 +151,8 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         Console.WriteLine($"Page {layoutPage.PageIndex + 1}: {layoutPage.Source}, {layoutPage.Blocks.Count} blocks");
 ///         foreach (var block in layoutPage.Items.OfType&lt;PdfLayoutBlock&gt;())
 ///         {
-///             var isHeading = block.Font.FontSize > layoutPage.BodyFontSize;
-///             Console.WriteLine($"  {(isHeading ? "Heading" : "Text")}: {block.Text}");
+///             var label = block.HeadingLevel is { } level ? $"Heading {level} ({block.HeadingSource})" : "Text";
+///             Console.WriteLine($"  {label}: {block.Text}");
 ///         }
 ///     }
 ///     </code>
