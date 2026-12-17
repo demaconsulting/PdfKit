@@ -23,7 +23,7 @@ accept everything. The evidence exists only where Java and veraPDF are installed
 
 **Scenario**: veraPDF validates the tagged PDF/A-3a and PDF/UA-1 sample with the PDF/A-3a profile.
 
-**Expected**: The report names `PDF/A-3a validation profile`, states `isCompliant="true"` and never
+**Expected**: The report names `PDF/A-3A validation profile`, states `isCompliant="true"` and never
 `isCompliant="false"`, and has `failedRules="0"`, `failedChecks="0"`, and `failedToParse="0"`.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
@@ -40,7 +40,7 @@ accept everything. The evidence exists only where Java and veraPDF are installed
 
 **Scenario**: veraPDF validates the untagged PDF/A-3b sample with the PDF/A-3b profile.
 
-**Expected**: The report names `PDF/A-3b validation profile` and has the same compliant verdict and zero failures.
+**Expected**: The report names `PDF/A-3B validation profile` and has the same compliant verdict and zero failures.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
 
@@ -48,7 +48,7 @@ accept everything. The evidence exists only where Java and veraPDF are installed
 
 **Scenario**: veraPDF validates the untagged PDF/A-3u sample with the PDF/A-3u profile.
 
-**Expected**: The report names `PDF/A-3u validation profile` and has the same compliant verdict and zero failures.
+**Expected**: The report names `PDF/A-3U validation profile` and has the same compliant verdict and zero failures.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
 
