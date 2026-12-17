@@ -23,6 +23,12 @@ namespace DemaConsulting.PdfKit.Layout;
 public sealed class PdfLayoutBlock : PdfLayoutItem
 {
     /// <summary>
+    ///     The analysis result the block belongs to, set once when the result is built; null for a block that is not
+    ///     part of a result.
+    /// </summary>
+    private LayoutTextContext? _context;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfLayoutBlock"/> class.
     /// </summary>
     /// <param name="lines">The lines of the block, ordered top to bottom; must not be empty.</param>
@@ -69,9 +75,10 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
 
     /// <summary>
     ///     Gets the text of the block: the line texts joined with line feeds (U+000A), as given by
-    ///     <see cref="GetText"/> with the default options.
+    ///     <see cref="GetText"/> with the default options, so ligatures are expanded and the text is normalized when
+    ///     <see cref="PdfLayoutOptions.Text"/> says so.
     /// </summary>
-    public string Text { get; }
+    public string Text { get; private set; }
 
     /// <summary>
     ///     Gets the number of the block's letters that a reader cannot see (see <see cref="PdfLetter.IsHidden"/>),
@@ -248,18 +255,30 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///             without a space: by its Unicode definition the soft hyphen only marks where a word was broken.
     ///         </description></item>
     ///         <item><description>
-    ///             A line ending in a hyphen (U+002D or U+2010) after a letter, followed by a line starting with a
-    ///             letter, is joined without a space. With <see cref="PdfBlockTextOptions.Dehyphenate"/>, when the next
-    ///             line starts with a lowercase letter, the hyphen is also removed ("under-" and "stand" give
-    ///             "understand"); otherwise it is kept ("well-" and "Known" give "well-Known").
+    ///             A line ending in a hyphen or a dash (U+002D, U+2010, U+2011, U+2012, or U+2013) after a letter or a
+    ///             digit, followed by a line starting with a letter or a digit, is joined without a space: ranges,
+    ///             codes, and identifiers ("10-" and "20", "ISO-" and "9001", "REQ-" and "042", "10–" and "20" with an
+    ///             en dash) stay one token, and so does a word with a hyphen. The minus sign (U+2212) and the em dash
+    ///             (U+2014) are not joined, because they are an operator and a punctuation mark that stand apart.
+    ///         </description></item>
+    ///         <item><description>
+    ///             With <see cref="PdfBlockTextOptions.Dehyphenate"/>, the hyphen (not a dash) between a letter and a
+    ///             lowercase letter is removed when it is the break of a word, not the hyphen of a compound ("under-"
+    ///             and "standing" give "understanding", "well-" and "known" stay "well-known"; see
+    ///             <see cref="PdfBlockTextOptions.Dehyphenate"/> for how it is decided). A hyphen next to a digit is
+    ///             never removed, and a hyphen before an uppercase letter is kept ("well-" and "Known" give "well-Known").
     ///         </description></item>
     ///         <item><description>Any other line end is joined with one space.</description></item>
     ///     </list>
     ///     <para>Lines without text are skipped.</para>
     ///     <para>
-    ///         Then, as <see cref="PdfBlockTextOptions.ExpandLigatures"/> and
-    ///         <see cref="PdfBlockTextOptions.UnicodeNormalization"/> say (both off by default), the ligature characters
-    ///         are expanded and the whole text is normalized. The text of an <c>/ActualText</c> span is in the lines as
+    ///         With <see cref="PdfBlockTextOptions.ExcludeHiddenText"/> the text of hidden letters is left out, and
+    ///         <see cref="PdfBlockTextOptions.UnmappedCharacter"/> changes the text of unmapped glyphs, before the lines
+    ///         are joined. Then, as <see cref="PdfBlockTextOptions.ExpandLigatures"/> and
+    ///         <see cref="PdfBlockTextOptions.UnicodeNormalization"/> say, the ligature characters are expanded and the
+    ///         whole text is normalized. A value those options leave null is taken from
+    ///         <see cref="PdfLayoutOptions.Text"/> of the analysis that produced the block (and is the built-in default,
+    ///         off, for a block that is not part of a result). The text of an <c>/ActualText</c> span is in the lines as
     ///         <see cref="PdfTextExtractionOptions.ApplyActualText"/>
     ///         decide, before this method sees it.
     ///     </para>
@@ -270,13 +289,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     public string GetText(PdfBlockTextOptions? options)
     {
         var effective = options ?? PdfBlockTextOptions.Default;
-        var joined = Join(effective);
-
-        // Ligature expansion and normalization come last, on the joined text, so that a hyphen or a space that was
-        // removed or added first does not change what is normalized
-        return effective.ExpandLigatures || effective.UnicodeNormalization != PdfUnicodeNormalization.None
-            ? PdfTextNormalizer.Normalize(joined, effective.ExpandLigatures, effective.UnicodeNormalization)
-            : joined;
+        return LayoutTextContext.Clean(Join(effective), effective, _context);
     }
 
     /// <summary>
@@ -286,7 +299,9 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     /// <returns>The joined text, before ligatures are expanded and the text is normalized.</returns>
     private string Join(PdfBlockTextOptions effective)
     {
-        var texts = Lines.Select(line => line.Text).Where(text => text.Length > 0);
+        // The line text as built, unless the options leave out hidden letters or change the text of unmapped glyphs
+        var rules = WordTextRules.From(effective);
+        var texts = Lines.Select(line => line.GetText(rules)).Where(text => text.Length > 0);
 
         // With line breaks, each line keeps its text as drawn
         if (effective.LineBreaks)
@@ -294,13 +309,14 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
             return string.Join('\n', texts);
         }
 
-        // Without line breaks, join the lines into one paragraph at each line end
+        // Without line breaks, join the lines into one paragraph at each line end; the words of the result decide
+        // the hyphen of a word that may be a compound
         var builder = new StringBuilder();
         foreach (var text in texts)
         {
             if (builder.Length > 0)
             {
-                AppendSeparator(builder, text, effective.Dehyphenate);
+                HyphenatedBreak.AppendSeparator(builder, text, effective, _context);
             }
 
             builder.Append(text);
@@ -316,43 +332,21 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     public override string ToString() => Text;
 
     /// <summary>
-    ///     Decides whether a character is a hyphen a word may be broken at: the hyphen-minus (U+002D) or the hyphen
-    ///     (U+2010).
+    ///     Attaches the analysis result the block belongs to: its text defaults and its words, and refreshes
+    ///     <see cref="Text"/> when the layout options clean the text.
     /// </summary>
-    /// <param name="character">The character.</param>
-    /// <returns>True for a hyphen.</returns>
-    internal static bool IsHyphen(char character) => character is '-' or '\u2010';
-
-    /// <summary>
-    ///     Joins the text built so far with the next line: drops a trailing soft hyphen, keeps or drops a trailing
-    ///     hyphen, or adds a space.
-    /// </summary>
-    /// <param name="builder">The text built so far; not empty.</param>
-    /// <param name="next">The text of the next line; not empty.</param>
-    /// <param name="dehyphenate">Whether a hyphen before a lowercase continuation is removed.</param>
-    private static void AppendSeparator(StringBuilder builder, string next, bool dehyphenate)
+    /// <param name="context">The context of the result.</param>
+    internal void Attach(LayoutTextContext context)
     {
-        var last = builder[^1];
-
-        // A soft hyphen only marks a break: remove it and join the word
-        if (last == '\u00AD')
+        _context = context;
+        foreach (var word in Lines.SelectMany(line => line.Words))
         {
-            builder.Length--;
-            return;
+            word.Attach(context);
         }
 
-        // A hyphen after a letter followed by a letter breaks a word: join without a space, removing the hyphen of
-        // a lowercase continuation when asked
-        if (IsHyphen(last) && builder.Length >= 2 && char.IsLetter(builder[^2]) && char.IsLetter(next[0]))
+        if (context.HasCleanUp)
         {
-            if (dehyphenate && char.IsLower(next[0]))
-            {
-                builder.Length--;
-            }
-
-            return;
+            Text = GetText(null);
         }
-
-        builder.Append(' ');
     }
 }

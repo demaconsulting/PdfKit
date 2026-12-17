@@ -150,6 +150,38 @@ A paragraph with lines ending in hyphens gives its lines as drawn, joined with h
 de-hyphenation, the lowercase continuation joined without its hyphen. This scenario is tested by
 `PdfKitLayout_BlockText_HyphenatedParagraph_JoinedAndDehyphenated`.
 
+### Block Text: Document Spelling
+
+Two pages with four words broken at a line end on the first ("cross-" and "over", "re-" and "entry", "co-" and
+"operate", "semi-" and "final") and their unbroken spellings on the second give, with de-hyphenation, "crossover"
+(joined form only), "re-entry" (hyphenated form only), "co-operate" (a tie keeps the hyphen), and "semifinal" (twice
+joined, once hyphenated), whatever the compound prefixes say; the first page analyzed alone, with no other occurrence,
+gives "cross-over", "reentry", "cooperate", and "semi-final" by the prefixes. This scenario is tested by
+`PdfKitLayout_BlockText_DehyphenateWithDocumentEvidence_FollowsTheDocumentSpelling`. A paragraph with "under-" and
+"standing" and "well-" and "known" once each gives "understanding" and "well-known"; this scenario is tested by
+`PdfKitLayout_BlockText_DehyphenateWithoutOtherOccurrence_UsesCompoundPrefixes`.
+
+### Block Text: Ranges and Codes
+
+A paragraph whose lines end in "10-", "ISO-", "REQ-", "2026-", and "10" with an en dash joins them to "10-20",
+"ISO-9001", "REQ-042", "2026-12-17", and "10" with an en dash and "20" without a space, with and without
+de-hyphenation. This scenario is tested by `PdfKitLayout_BlockText_BrokenRangesAndCodes_JoinedWithoutSpace`.
+
+### Block Text: Hidden Text
+
+A page with a visible line and a white-on-white line in one block, and a word whose last letters are white, gives all
+the text by default and in the marked mode, only the visible text with `ExcludeHiddenText` (block, page, and document,
+and the visible letters of the mixed word), and the same with hidden text excluded by the layout. This scenario is
+tested by `PdfKitLayout_BlockText_ExcludeHiddenText_LeavesOutWhiteOnWhiteText`.
+
+### Block Text: Ligatures and Unmapped Glyphs
+
+A word with the ligature fi, "n", "e", and a glyph without Unicode text keeps both by default (the unmapped-character
+option of the layout already reached the text; the ligature options did not). The layout options now clean the default
+block, page, document, and word text, the unmapped-character text is dropped or replaced by a read with a block option,
+and an explicit block option wins over the layout's. This scenario is tested by
+`PdfKitLayout_BlockText_LigatureAndUnmappedGlyph_FollowLayoutOptionsAndBlockOptions`.
+
 ### Headers and Footers: Repeating Across Pages
 
 Four pages with a header alternating sides, a footer, a page number, and different body text report a header, a footer,

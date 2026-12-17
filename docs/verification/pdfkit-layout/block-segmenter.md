@@ -4,11 +4,16 @@
 
 `BlockSegmenter` is verified with unit tests in `BlockSegmenterTests.cs` (and, for the ligature and normalization
 options of the block text, `BlockTextNormalizationTests.cs`, whose pages use a font with a ToUnicode map that gives some
-codes the text of ligatures and of a letter with a combining accent). Blocks are tested on lines grouped by the
+codes the text of ligatures and of a letter with a combining accent; for the line-end rules, `HyphenatedBreakTests.cs`;
+for the word evidence, `WordEvidenceTests.cs`; and for hidden letters and unmapped glyphs, `BlockTextOptionsTests.cs`).
+Blocks are tested on lines grouped by the
 LineGrouper and WordGrouper units from letters of synthetic pages built with the PdfKitCore content builder, saved,
 reopened, extracted with the PdfKitCore text extractor, and projected by the LayoutGeometry unit, all documented
-dependencies. Soft hyphens, hostile input, the content-order key, and item numbering also use glyphs stated with the
-test factory. Nothing is mocked.
+dependencies. Soft hyphens, dashes and hyphens at line ends, hidden letters, unmapped glyphs, hostile input, the
+content-order key, and item numbering also use glyphs stated with the test factory. The blocks of the line-end tests
+belong to no analysis result, so only the compound prefixes decide; the document evidence and the layout-level
+clean-up need a result and are verified by system tests (`PdfKitLayoutTests.TextJoining.cs`) that are listed with the
+requirements. Nothing is mocked.
 
 ### Test Environment
 
@@ -22,8 +27,10 @@ N/A - standard test environment; the synthetic pages are built in memory.
 - Paragraph lines (also tightly leaded) form one block; paragraph gaps, indented starts, headings of another size,
   column boundaries, full-width lines above and below columns, and other directions separate blocks.
 - Block properties, columns (with spanning blocks in none), the column limit, block text with line breaks, joined
-  text, soft-hyphen removal, and de-hyphenation behave as specified; ligature expansion and normalization apply to the
-  joined text on request only.
+  text, soft-hyphen removal, joining across hyphens and dashes between letters and digits, de-hyphenation that keeps
+  the hyphen of a compound (by the document's own spelling, then by the compound prefixes), visible-only text, and the
+  replacement of unmapped glyphs behave as specified; ligature expansion and normalization apply to the
+  joined text on request, or as the layout options say.
 - Content keys order images before the text drawn after them, and numbering sets reading and content indexes.
 - Every line lands in exactly one block, also on hostile input; shuffled input gives the same blocks; invalid options
   are rejected naming the option.
@@ -111,6 +118,63 @@ space after the free-standing dash, and the lines as drawn while line breaks are
 **PdfLayoutBlock_GetText_SoftHyphen_RemovedWhenJoined**: a line ending in a soft hyphen followed by "ation done" joins
 to "hyphenation done" and keeps the soft hyphen with line breaks. This scenario is tested by
 `PdfLayoutBlock_GetText_SoftHyphen_RemovedWhenJoined`.
+
+**PdfLayoutBlock_GetText_SoftHyphenBeforeDigit_RemovedWithoutSpace**: a line ending in a soft hyphen followed by a line
+starting with digits joins without the soft hyphen and without a space. This scenario is tested by
+`PdfLayoutBlock_GetText_SoftHyphenBeforeDigit_RemovedWithoutSpace`.
+
+**PdfLayoutBlock_GetText_DashAtLineEnd_JoinedBetweenAlphanumericsOnly**: the lines "pages 10-" and "20", "ISO-" and
+"9001", "REQ-" and "042", "2026-" and "12-17", and "10" with an en dash and "20" join without a space, with and without
+de-hyphenation, as do U+2010, U+2011, and U+2012 between digits, "COVID-" and "19", and "Smith" with an en dash and
+"Jones"; a dash after a space, a hyphen before a punctuation mark, the minus sign, the em dash, and a full stop keep one
+space. This scenario is tested by `PdfLayoutBlock_GetText_DashAtLineEnd_JoinedBetweenAlphanumericsOnly`.
+
+**PdfLayoutBlock_GetText_DehyphenateCompoundOrBreak_KeepsCompoundHyphen**: with de-hyphenation "under-" and "standing"
+give "understanding", "co-" and "operate" give "cooperate", and "well-" and "known", "self-" and "contained", "Self-"
+and "contained", "state-" and "of-the-art", and "state-of-the-" and "art" keep their hyphens; without it every hyphen
+stays. This scenario is tested by `PdfLayoutBlock_GetText_DehyphenateCompoundOrBreak_KeepsCompoundHyphen`.
+
+**PdfLayoutBlock_GetText_DehyphenateHyphenKinds_OnlyLowercaseHyphenRemoved**: U+2010 and U+2011 break a word like the
+hyphen-minus; a hyphen before an uppercase letter and an en dash are kept. This scenario is tested by
+`PdfLayoutBlock_GetText_DehyphenateHyphenKinds_OnlyLowercaseHyphenRemoved`.
+
+**PdfBlockTextOptions_CompoundPrefixes_ConfigurableAndCaseInsensitive**: an empty prefix list gives "wellknown", a list
+with "CO" keeps "co-operate" and no longer "well-known", and the default keeps "well-known". This scenario is tested by
+`PdfBlockTextOptions_CompoundPrefixes_ConfigurableAndCaseInsensitive`.
+
+**PdfBlockTextOptions_CompoundPrefixes_DefaultCopiedAndValidated**: the default list is the documented one, a list that
+is changed after it is set does not change the options, and a null list or word throws `ArgumentNullException`. This
+scenario is tested by `PdfBlockTextOptions_CompoundPrefixes_DefaultCopiedAndValidated`.
+
+**WordEvidence_Build_CountsUnbrokenWordsByForm**: a block with unbroken and hyphenated words (case and punctuation
+ignored), a word broken at a hyphen, a suspended hyphen, a range, a code, and a path counts only the unbroken words, by
+form, and none of the fragments or non-words. This scenario is tested by `WordEvidence_Build_CountsUnbrokenWordsByForm`.
+
+**WordEvidence_Normalize_LowercaseUnifiedHyphensNoSoftHyphen**: the counted form is lowercase, with U+2010 and U+2011 as
+the hyphen-minus and no soft hyphen. This scenario is tested by
+`WordEvidence_Normalize_LowercaseUnifiedHyphensNoSoftHyphen`.
+
+**PdfLayoutBlock_GetText_ExcludeHiddenText_DropsHiddenLettersAndLines**: a block of a visible line, a hidden line, and a
+line whose word ends in hidden letters keeps all its text by default, and with `ExcludeHiddenText` gives the visible
+line and "sun end" (the hidden line leaves no empty line), joined or not; the word of hidden letters gives nothing and
+the mixed word its visible letters, while `Text` stays complete. This scenario is tested by
+`PdfLayoutBlock_GetText_ExcludeHiddenText_DropsHiddenLettersAndLines`.
+
+**PdfLayoutBlock_GetText_UnmappedCharacter_KeptDroppedOrReplaced**: a word with a glyph without text reads with U+FFFD
+by default, without the glyph with an empty replacement, and with a caller's string, for the block and the word; a
+layout that dropped the glyph when it built the words still lets a read write it. This scenario is tested by
+`PdfLayoutBlock_GetText_UnmappedCharacter_KeptDroppedOrReplaced`.
+
+**PdfBlockTextOptions_Default_CleanUpValuesFollowTheLayout**: the default options have no hidden-text exclusion and null
+ligature, normalization, and unmapped-character values. This scenario is tested by
+`PdfBlockTextOptions_Default_CleanUpValuesFollowTheLayout`.
+
+**PdfKitLayout_BlockText_DehyphenateWithDocumentEvidence_FollowsTheDocumentSpelling**,
+**PdfKitLayout_BlockText_DehyphenateWithoutOtherOccurrence_UsesCompoundPrefixes**,
+**PdfKitLayout_BlockText_BrokenRangesAndCodes_JoinedWithoutSpace**,
+**PdfKitLayout_BlockText_ExcludeHiddenText_LeavesOutWhiteOnWhiteText**, and
+**PdfKitLayout_BlockText_LigatureAndUnmappedGlyph_FollowLayoutOptionsAndBlockOptions** are system tests of the
+requirements above, described in the PdfKitLayout system verification.
 
 **PdfLayoutBlock_GetText_LigatureOptions_ExpandedOnRequestOnly**: a block of the lines "o", the ligature ff, "ice" and
 the ligature fi, "xed" has by default (and in `Text`) the ligatures; `ExpandLigatures` and form KC give "office" and

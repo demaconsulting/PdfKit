@@ -123,19 +123,94 @@ sections:
             title: >-
               The BlockSegmenter unit shall, when joining lines into one paragraph, join a line ending in a hyphen
               after a letter to a next line starting with a letter without a space, and, when de-hyphenation is
-              requested, also remove the hyphen when the next line starts with a lowercase letter.
+              requested, also remove the hyphen when the next line starts with a lowercase letter and the hyphen is the
+              break of a word and not the hyphen of a compound.
             justification: |
-              Words broken across lines must not be split by a space; removing the hyphen is optional because the
-              documented rule also joins compound words broken at their own hyphen.
+              Words broken across lines must not be split by a space; removing the hyphen is optional because a
+              compound word can also break at its own hyphen (see the compound-hyphen requirement).
             tests:
               - PdfLayoutBlock_GetText_HyphenatedLines_JoinedAndDehyphenated
+
+          - id: PdfKitLayout-BlockSegmenter-DashJoin
+            title: >-
+              The BlockSegmenter unit shall, when joining lines into one paragraph, join without a space a line ending
+              in a hyphen or a dash (U+002D, U+2010, U+2011, U+2012, or U+2013) after a letter or a digit to a next
+              line starting with a letter or a digit, never remove a hyphen that has a digit on either side even with
+              de-hyphenation, and keep one space after the minus sign, the em dash, and a hyphen or dash that does not
+              stand between letters or digits.
+            justification: |
+              Ranges, standard numbers, requirement identifiers, and dates broken at a hyphen are one token for search
+              and assertions, and a hyphen next to a digit is never the break of a word.
+            tests:
+              - PdfLayoutBlock_GetText_DashAtLineEnd_JoinedBetweenAlphanumericsOnly
+              - PdfLayoutBlock_GetText_SoftHyphenBeforeDigit_RemovedWithoutSpace
+              - PdfKitLayout_BlockText_BrokenRangesAndCodes_JoinedWithoutSpace
+
+          - id: PdfKitLayout-BlockSegmenter-CompoundHyphen
+            title: >-
+              The BlockSegmenter unit shall, with de-hyphenation, keep the hyphen of a compound word broken at a line
+              end when the document gives no other evidence and the word before the hyphen is one of the configurable
+              compound prefixes (an empty list disables the rule), when the line end already has a hyphen of its own, or
+              when the next line goes on with a hyphenated segment, and remove the hyphen of any other break of a word
+              before a lowercase letter.
+            justification: |
+              "under-" and "standing" is a typesetter break, but "well-" and "known" is a compound; consumers that
+              search the paragraph text need "understanding" and "well-known" alike, without a dictionary.
+            tests:
+              - PdfLayoutBlock_GetText_DehyphenateCompoundOrBreak_KeepsCompoundHyphen
+              - PdfLayoutBlock_GetText_DehyphenateHyphenKinds_OnlyLowercaseHyphenRemoved
+              - PdfBlockTextOptions_CompoundPrefixes_ConfigurableAndCaseInsensitive
+              - PdfBlockTextOptions_CompoundPrefixes_DefaultCopiedAndValidated
+              - PdfKitLayout_BlockText_DehyphenateWithoutOtherOccurrence_UsesCompoundPrefixes
+
+          - id: PdfKitLayout-BlockSegmenter-DocumentEvidence
+            title: >-
+              The BlockSegmenter unit shall, before the compound prefixes, decide the hyphen of a word broken at a line
+              end by how the analyzed pages of its result spell the word unbroken elsewhere (compared by letters,
+              ignoring case, never counting the fragments of a broken word, hidden words, or words with digits): the
+              joined form removes the hyphen, the hyphenated form keeps it, the more frequent form wins, and a tie keeps
+              it; a block that belongs to no result has no evidence.
+            justification: |
+              The document's own spelling is language independent and more reliable than a prefix list; it must reach
+              across the pages of one analysis and be built once.
+            tests:
+              - WordEvidence_Build_CountsUnbrokenWordsByForm
+              - WordEvidence_Normalize_LowercaseUnifiedHyphensNoSoftHyphen
+              - PdfKitLayout_BlockText_DehyphenateWithDocumentEvidence_FollowsTheDocumentSpelling
+
+          - id: PdfKitLayout-BlockSegmenter-ExcludeHiddenText
+            title: >-
+              The BlockSegmenter unit shall, on request, leave the text of hidden letters out of the text of a block
+              and of a word, whatever hidden text handling the layout used (a word of hidden letters and a line of such
+              words give nothing, and a hidden letter inside a word is dropped), and keep it by default.
+            justification: |
+              Consumers that want what a reader sees must not rebuild the lines from the words to filter the hidden
+              ones.
+            tests:
+              - PdfLayoutBlock_GetText_ExcludeHiddenText_DropsHiddenLettersAndLines
+              - PdfKitLayout_BlockText_ExcludeHiddenText_LeavesOutWhiteOnWhiteText
+
+          - id: PdfKitLayout-BlockSegmenter-CleanUpDefaults
+            title: >-
+              The BlockSegmenter unit shall let the replacement text of unmapped glyphs, ligature expansion, and
+              normalization reach the text of blocks, pages, documents, and (through a word text method) words: a value
+              of the block text options wins, and a value it leaves unset is that of the text extraction options of the
+              layout (the built-in default for a block that belongs to no result).
+            justification: |
+              Text that is cleaned only when the caller repeats the layout's options on every read is easy to get wrong;
+              the layout's options are the one place that states them.
+            tests:
+              - PdfLayoutBlock_GetText_UnmappedCharacter_KeptDroppedOrReplaced
+              - PdfBlockTextOptions_Default_CleanUpValuesFollowTheLayout
+              - PdfKitLayout_BlockText_LigatureAndUnmappedGlyph_FollowLayoutOptionsAndBlockOptions
 
           - id: PdfKitLayout-BlockSegmenter-TextNormalization
             title: >-
               The BlockSegmenter unit shall, on request, expand the ligature characters of a block's joined text into
               letters and apply Unicode normalization form C or KC to it (after the lines are joined and the hyphens
               handled), for the block, the page, and the document text alike, keep the text exactly as the fonts map it
-              by default and in the block's text property, and refuse an undefined normalization form.
+              by default (when neither the options nor the layout ask for a clean-up), and refuse an undefined
+              normalization form.
             justification: |
               Ligature glyphs and presentation forms in the text of a layout are artifacts of typesetting that harm
               search and language models; the lines, words, and letters keep the text of their glyphs.

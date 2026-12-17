@@ -92,7 +92,8 @@ namespace DemaConsulting.PdfKit.Layout;
 ///             <description>
 ///                 Leave out hidden text, or normalize Unicode and ligatures: <see cref="PdfLayoutOptions.Text"/>
 ///                 (<see cref="PdfTextExtractionOptions.HiddenText"/>, <see cref="PdfTextExtractionOptions.UnicodeNormalization"/>),
-///                 <see cref="PdfBlockTextOptions"/> for hyphenation and line breaks, and the counts in
+///                 <see cref="PdfBlockTextOptions"/> for hyphenation, line breaks, visible-only text
+///                 (<see cref="PdfBlockTextOptions.ExcludeHiddenText"/>), and the text of unmapped glyphs, and the counts in
 ///                 <see cref="PdfLayoutPage.Statistics"/> (<see cref="PdfTextStatistics"/>).
 ///             </description>
 ///         </item>

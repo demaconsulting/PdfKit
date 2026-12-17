@@ -3543,23 +3543,66 @@ Set `Mode = PdfLayoutMode.Geometry` to lay out every page by geometry, for examp
 ### Block Text and Hyphenation
 
 `PdfLayoutBlock.Text` joins the lines of a block with line feeds, as drawn. `GetText(new PdfBlockTextOptions {
-LineBreaks = false })` joins them into one paragraph: lines are joined with a space, a soft hyphen at a line end is
-removed, and a word broken at a hyphen is joined without a space ("under-" and "standing" give "under-standing"). With
-`Dehyphenate = true`, the hyphen of a word broken before a lowercase continuation is also removed ("understanding"),
-while "well-" and "Known" stay "well-Known". De-hyphenation is off by default because it also joins compound words
-broken at their own hyphen. `PdfLayoutPage.GetText` and `PdfLayoutDocument.GetText` join the block texts with blank
-lines and take the same options.
+LineBreaks = false })` joins them into one paragraph. At each line end:
 
-`PdfBlockTextOptions` can also clean the text of a block, page, or document when you read it: `ExpandLigatures = true`
-turns the ligature characters U+FB00 to U+FB06 (and the Armenian U+FB13 to U+FB17) into letters, and
-`UnicodeNormalization` (`None`, `NFC`, or `NFKC`) applies a Unicode normalization form after that (see *Ligatures,
-Normalization, and Private Use Characters*). Both are off by default, so the text is exactly what the fonts map, and
-`PdfLayoutBlock.Text` always is; they apply to the joined text of the block, and the words, lines, and letters keep the
-text of their glyphs:
+- a soft hyphen is removed and the word joined;
+- a hyphen or dash (U+002D, U+2010, U+2011, U+2012, or the en dash U+2013) with a letter or digit before it and a letter
+  or digit at the start of the next line is joined without a space, so ranges, codes, and identifiers stay one token
+  ("10-" and "20" give "10-20", "ISO-" and "9001" give "ISO-9001", "REQ-" and "042" give "REQ-042", "2026-" and "12-17"
+  give "2026-12-17", "10–" and "20" give "10–20"); the minus sign (U+2212) and the em dash (U+2014) are not joined;
+- with `Dehyphenate = true`, the hyphen of a word the typesetter broke is also removed ("under-" and "standing" give
+  "understanding"), but the hyphen of a compound is kept ("well-known", "self-contained", "state-of-the-art"). A hyphen
+  next to a digit is never removed, and a hyphen before an uppercase letter is kept ("well-" and "Known" give
+  "well-Known");
+- any other line end gets one space.
+
+`Dehyphenate` decides in this order, without a dictionary or a language: first by the words of the analysis result, so
+that the form the document itself writes unbroken elsewhere (all analyzed pages count) wins, "crossover" or
+"cross-over", and a tie keeps the hyphen; then by `CompoundPrefixes`, the words before a hyphen that are taken for the
+start of a compound when the document gives no evidence (default `self`, `well`, `non`, `all`, `half`, `cross`, `multi`,
+`semi`, `anti`, `quasi`, `pseudo`, and `vice`; set it to an empty list to switch the rule off, or add your own words),
+and a line end that already has a hyphen of its own or is followed by a hyphenated segment ("state-" and "of-the-art");
+and otherwise the hyphen is removed. It cannot know every compound: "non-" and "sense" keep their hyphen, and a compound
+such as "ex-" and "wife" (a prefix that is not in the list) loses it unless the document spells "ex-wife" elsewhere. The
+evidence is that of the analysis result: `Analyze` gives the words of all the analyzed pages, `AnalyzePage` those of its
+one page, and a block that belongs to no result uses the prefixes only. De-hyphenation is off by default.
+`PdfLayoutPage.GetText` and `PdfLayoutDocument.GetText` join the block texts with blank lines and take the same options.
+
+```csharp
+var options = new PdfBlockTextOptions { LineBreaks = false, Dehyphenate = true };
+var layout = PdfLayoutAnalyzer.Analyze(document);
+Console.WriteLine(layout.GetText(options)); // "understanding", "well-known", "ISO-9001"
+```
+
+**Visible text only.** `ExcludeHiddenText = true` leaves out the text of letters a reader cannot see (white text on a
+white page, text under a later opaque paint, an OCR layer in invisible mode; see *Hidden Text*), whatever hidden text
+mode the layout used: a word of hidden letters gives nothing, a hidden letter inside a word is dropped, and a line
+without visible text is skipped, in `GetText` of a block, page, and document and in `PdfLayoutWord.GetText`. With
+`HiddenText = Exclude` the hidden letters are not in the layout and the option changes nothing; with `Mark` or the
+default they are, and the option is how you get the visible text without rebuilding lines from the words.
+
+**Cleaning the text.** `PdfBlockTextOptions` can also clean the text of a block, page, or document when you read it:
+`ExpandLigatures = true` turns the ligature characters U+FB00 to U+FB06 (and the Armenian U+FB13 to U+FB17) into
+letters, `UnicodeNormalization` (`None`, `NFC`, or `NFKC`) applies a Unicode normalization form after that (see
+*Ligatures, Normalization, and Private Use Characters*), and `UnmappedCharacter` says what stands for a glyph that has
+no Unicode text: `null` keeps what the layout wrote, an empty string drops the glyph, and any other string replaces it
+(the same concept as `PdfTextExtractionOptions.UnmappedCharacter`). The three are `null` by default, which means *as the
+layout says*: they take the value of the same name in `PdfLayoutOptions.Text` (`PdfTextExtractionOptions`), so a layout
+analyzed with `ExpandLigatures`, `UnicodeNormalization`, and `UnmappedCharacter` set gives clean text from
+`PdfLayoutBlock.Text`, `GetText`, and the page and document text with no options repeated. A value you set in the
+`PdfBlockTextOptions` you pass wins over the layout's, per property. They apply to the joined text of the block and,
+through `PdfLayoutWord.GetText(options)`, to the text of a word; `PdfLayoutWord.Text`, `PdfLayoutLine.Text`, and the
+letters keep the text of their glyphs (an unmapped glyph written as the layout's `UnmappedCharacter`):
 
 ```csharp
 var clean = new PdfBlockTextOptions { LineBreaks = false, ExpandLigatures = true, UnicodeNormalization = PdfUnicodeNormalization.NFC };
 Console.WriteLine(layout.GetText(clean));
+
+var visible = new PdfBlockTextOptions { ExcludeHiddenText = true, UnmappedCharacter = string.Empty };
+foreach (var word in layout.Pages[0].Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words))
+{
+    Console.WriteLine(word.GetText(visible));
+}
 ```
 
 **Replacement text.** The `/ActualText` replacement of a marked-content span is part of the layout's text by default:
@@ -3654,7 +3697,9 @@ foreach (var page in layout.Pages.Where(page => page.Statistics.HiddenGlyphCount
 is the sum. A `PdfLayoutBlock` has `HiddenLetterCount`, `HiddenReasons`, `IsHidden` (some letter is hidden), and
 `IsEntirelyHidden` (hidden letters and no visible letter, explicit spaces ignored); a `PdfLayoutWord` has `IsHidden` and
 `HiddenReasons`. Hidden and visible words on one baseline can still share a line and a block, so check `IsHidden` of the
-words, not only of the block, when you need exact text. `PdfLayoutOptions.Text` is the only source of the handling and
+words, not only of the block, when you need exact text, or read the text with `PdfBlockTextOptions { ExcludeHiddenText =
+true }`, which leaves out hidden words and hidden letters in `GetText` of a block, page, or document and of a word (see
+*Block Text and Hyphenation*). `PdfLayoutOptions.Text` is the only source of the handling and
 of the optional content context (`PdfTextExtractionOptions.OptionalContent`, a `PdfOptionalContentContext`), which is
 applied to the text and image extraction; the content options of `PdfLayoutOptions.Reading` use `Text` when they set
 none of their own. Images are not removed by `HiddenText`: they carry `PdfPageImage.IsHidden`, so filter them yourself.
@@ -8005,24 +8050,29 @@ Items* under *Layout Analysis*).
 `int ReadingIndex`, `int ContentIndex`, `int PageIndex`, `PdfName? StructureType`, `int? HeadingLevel`, and
 `PdfLogicalElement? StructureElement` (the last three null on pages laid out by geometry).
 
-`public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line
-feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`, `double? LineSpacing`,
-`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReasons HiddenReasons`, `bool IsHidden`,
-`bool IsEntirelyHidden`, `PdfLayoutBlock? PreviousPart`, `PdfLayoutBlock? NextPart`, `bool ContinuesFromPrevious`, and
-`bool ContinuesOnNext`.
+`public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line feeds,
+cleaned as the layout options say), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`,
+`double? LineSpacing`, `double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReasons HiddenReasons`,
+`bool IsHidden`, `bool IsEntirelyHidden`, `PdfLayoutBlock? PreviousPart`, `PdfLayoutBlock? NextPart`,
+`bool ContinuesFromPrevious`, and `bool ContinuesOnNext`.
 
 `public sealed class PdfLayoutFigure : PdfLayoutItem`: `PdfPageImage? Image`, `string? AlternateDescription`,
 `string? Text`, and `Letters` (the last three from a tagged figure), `IReadOnlyList<PdfLayoutBlock> CaptionBlocks`,
 `string? CaptionText`, and `PdfLayoutSource? CaptionSource`.
 
-`public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), `bool Dehyphenate`
-(`false`), `bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`).
+`public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), `bool Dehyphenate` (`false`),
+`IReadOnlyList<string> CompoundPrefixes` (`self`, `well`, `non`, `all`, `half`, `cross`, `multi`, `semi`, `anti`,
+`quasi`, `pseudo`, `vice`; copied when set; empty disables the rule), `bool ExcludeHiddenText` (`false`),
+`bool? ExpandLigatures` (`null`: as `PdfLayoutOptions.Text` says), `PdfUnicodeNormalization? UnicodeNormalization`
+(`null`: as `PdfLayoutOptions.Text` says), and `string? UnmappedCharacter` (`null`: what the layout wrote; empty drops
+the glyph).
 
 ### PdfLayoutLine, PdfLayoutWord, and PdfFontStatistics
 
 `public sealed class PdfLayoutLine`: `Words`, `Letters`, `Text`, `DisplayBounds`, `Rotation`, and `Font`.
 
-`public sealed class PdfLayoutWord`: `Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
+`public sealed class PdfLayoutWord`: `Letters`, `Text`, `string GetText(PdfBlockTextOptions? options = null)` (the text
+cleaned as the options and the layout say), `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
 `IsBold`, `IsItalic`, `bool IsMonospace`, `PdfBaselineShift BaselineShift` (read-only for callers), `ContentIndex`,
 `bool IsHidden`, and `PdfHiddenReasons HiddenReasons`.
 
@@ -8270,9 +8320,34 @@ The ten members that carried `[Experimental("PDFKIT0001")]` are ordinary public 
   default)`. Source that calls it with two arguments compiles unchanged, but the method has a new signature in the
   metadata, so a binary compiled against the earlier one must be rebuilt (it throws `MissingMethodException`
   otherwise). A canceled token throws `OperationCanceledException` (see *Exporting Embedded Images to Files*).
+- `PdfBlockTextOptions.ExpandLigatures` `bool` → `bool?`, and `PdfBlockTextOptions.UnicodeNormalization`
+  `PdfUnicodeNormalization` → `PdfUnicodeNormalization?`. Both are `null` by default now, which takes the value of the
+  same name in `PdfLayoutOptions.Text`; setting them (`ExpandLigatures = true`) compiles unchanged and wins over the
+  layout's value. Reading them gives a nullable value, and, as the property types changed, a binary built against an
+  earlier release must be rebuilt. No binary compatibility is kept for a beta (see *Block Text and Hyphenation*).
+
+## Changed Behavior
+
+- **Ranges, codes, and identifiers joined without a space.** `PdfLayoutBlock.GetText` with `LineBreaks = false` used to
+  add a space when a line ended in a hyphen after a digit or before a digit ("10-" and "20" gave
+  "10- 20", "ISO-" and "9001" gave "ISO- 9001"); it joins them without a space now, also with an en dash, the hyphens
+  U+2010 and U+2011, and the figure dash U+2012. A hyphen next to a digit is never removed, with or without
+  `Dehyphenate`.
+- **`Dehyphenate` keeps the hyphen of a compound.** The hyphen is removed only when it is the break of a word: "under-"
+  and "standing" still give "understanding", but "well-" and "known", "self-" and "contained", and "state-" and
+  "of-the-art" keep their hyphens (they lost them). The document's own
+  spelling decides first, then the new `PdfBlockTextOptions.CompoundPrefixes`; set it to an empty list to restore the
+  old rule of removing every hyphen after a letter before a lowercase letter.
+- **The text options of the layout reach the block text.** `PdfTextExtractionOptions.ExpandLigatures` and
+  `UnicodeNormalization` of `PdfLayoutOptions.Text` were ignored by the layout; `PdfLayoutBlock.Text`, `GetText`, and
+  the page and document text apply them now unless the `PdfBlockTextOptions` you pass sets the value. With the default
+  options nothing changes.
 
 ## New APIs
 
+- `PdfBlockTextOptions.ExcludeHiddenText`, `UnmappedCharacter`, and `CompoundPrefixes`, and
+  `PdfLayoutWord.GetText(PdfBlockTextOptions? options = null)`: visible-only text, the text of unmapped glyphs, the
+  compound prefixes of de-hyphenation, and the cleaned text of a word (see *Block Text and Hyphenation*).
 - `PdfDocumentInfo.FindText(key)`, `GetCustomEntries()`, and `SetCustomEntry(key, value)`: read any text entry of the
   document information (a date as the text it is stored as), list the custom text entries, and set or remove one,
   instead of editing `Info.Dictionary` (see *Document Information*).

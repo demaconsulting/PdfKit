@@ -198,12 +198,13 @@ internal static class WordGrouper
         // Split the kept glyphs into groups at explicit spaces and large gaps
         var groups = SplitAtGaps(kept, Threshold(kept, context), context);
 
-        // Write each group's glyphs with their attachments and build the words, reusing one builder because each
-        // word's text is copied out before the next group is written
+        // Write each group's glyphs with their attachments and build the words, reusing one builder and one list of
+        // glyph texts because each word's text is copied out before the next group is written
         var text = new StringBuilder();
+        var parts = new List<WordTextPart>();
         foreach (var group in groups)
         {
-            yield return BuildWord(group, attachments, duplicates, context, text);
+            yield return BuildWord(group, attachments, duplicates, context, text, parts);
         }
     }
 
@@ -286,20 +287,24 @@ internal static class WordGrouper
     /// <param name="duplicates">The attached glyphs that repeat another glyph.</param>
     /// <param name="context">The options and replacement spans.</param>
     /// <param name="text">The builder to write the text with; cleared first, so one builder serves every word.</param>
+    /// <param name="parts">The list to write the glyph texts with; cleared first, so one list serves every word.</param>
     /// <returns>The word.</returns>
     private static PdfLayoutWord BuildWord(
         List<LayoutGlyph> group,
         Dictionary<LayoutGlyph, List<LayoutGlyph>> attachments,
         HashSet<LayoutGlyph> duplicates,
         RowContext context,
-        StringBuilder text)
+        StringBuilder text,
+        List<WordTextPart> parts)
     {
         text.Clear();
+        parts.Clear();
         var ordered = new List<LayoutGlyph>();
+        var readsDifferently = false;
         foreach (var glyph in group)
         {
             ordered.Add(glyph);
-            text.Append(context.TextOf(glyph));
+            readsDifferently |= Write(glyph, context.TextOf(glyph), context, text, parts);
             if (!attachments.TryGetValue(glyph, out var attached))
             {
                 continue;
@@ -308,11 +313,34 @@ internal static class WordGrouper
             foreach (var extra in attached)
             {
                 ordered.Add(extra);
-                text.Append(duplicates.Contains(extra) ? string.Empty : context.TextOf(extra));
+                readsDifferently |= Write(extra, duplicates.Contains(extra) ? string.Empty : context.TextOf(extra), context, text, parts);
             }
         }
 
-        return new PdfLayoutWord(ordered, text.ToString());
+        // Only a word with a hidden or an unmapped glyph can read differently, so only it keeps the text of its glyphs
+        return new PdfLayoutWord(ordered, text.ToString(), readsDifferently ? [.. parts] : null);
+    }
+
+    /// <summary>
+    ///     Writes the text of one glyph to the text of a word and to the list of glyph texts.
+    /// </summary>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="piece">The text the glyph contributes.</param>
+    /// <param name="context">The options and replacement spans.</param>
+    /// <param name="text">The text of the word.</param>
+    /// <param name="parts">The glyph texts of the word.</param>
+    /// <returns>True when the glyph is hidden and gives text or is unmapped, so the word can be read in other ways.</returns>
+    private static bool Write(LayoutGlyph glyph, string piece, RowContext context, StringBuilder text, List<WordTextPart> parts)
+    {
+        text.Append(piece);
+        var unmapped = context.IsUnmapped(glyph);
+        if (piece.Length == 0 && !unmapped)
+        {
+            return false;
+        }
+
+        parts.Add(new WordTextPart(glyph, piece, unmapped));
+        return unmapped || glyph.IsHidden;
     }
 
     /// <summary>
@@ -630,6 +658,13 @@ internal static class WordGrouper
         /// <param name="glyph">The glyph.</param>
         /// <returns>True for a whitespace glyph whose text is not replaced.</returns>
         public bool IsSpace(LayoutGlyph glyph) => glyph.IsWhitespace && !IsReplaced(glyph);
+
+        /// <summary>
+        ///     Decides whether a glyph has no Unicode text of its own and stands for the unmapped-character text.
+        /// </summary>
+        /// <param name="glyph">The glyph.</param>
+        /// <returns>True for a glyph that is not a space, is not replaced by a span, and has no text.</returns>
+        public bool IsUnmapped(LayoutGlyph glyph) => glyph.Text is null && !IsSpace(glyph) && !IsReplaced(glyph);
 
         /// <summary>
         ///     Decides whether a glyph is a combining mark that attaches to the glyph it is drawn over.

@@ -64,8 +64,12 @@ public sealed record PdfLayoutOptions
     ///     handled (see <see cref="PdfHiddenTextHandling"/>), <see cref="PdfTextExtractionOptions.OptionalContent"/> which
     ///     layers are on, and <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> which annotations are read
     ///     apart from the body into <see cref="PdfLayoutPage.AnnotationTexts"/> (the page's own extraction is run with
-    ///     none selected). The ligature and normalization options of <see cref="PdfTextExtractionOptions"/> do not apply
-    ///     to the layout, whose text is normalized by <see cref="PdfBlockTextOptions"/> when it is read.
+    ///     none selected). <see cref="PdfTextExtractionOptions.ExpandLigatures"/> and
+    ///     <see cref="PdfTextExtractionOptions.UnicodeNormalization"/> are the defaults of the text of the layout when it
+    ///     is read: <see cref="PdfLayoutBlock.Text"/>, <see cref="PdfLayoutBlock.GetText"/>, the page and document text,
+    ///     and <see cref="PdfLayoutWord.GetText"/> apply them unless the <see cref="PdfBlockTextOptions"/> passed in
+    ///     set the same value (the explicit value wins, per property). The words and lines (<see cref="PdfLayoutWord.Text"/>,
+    ///     <see cref="PdfLayoutLine.Text"/>) keep the text of their glyphs.
     /// </remarks>
     public PdfTextExtractionOptions? Text { get; init; }
 

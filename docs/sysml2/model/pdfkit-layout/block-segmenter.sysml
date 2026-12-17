@@ -21,11 +21,17 @@ package PdfKitLayout_BlockSegmenter {
                 "src/DemaConsulting.PdfKit.Layout/PdfLayoutBlock.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfLayoutColumn.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfBlockOptions.cs",
-                "src/DemaConsulting.PdfKit.Layout/PdfBlockTextOptions.cs"
+                "src/DemaConsulting.PdfKit.Layout/PdfBlockTextOptions.cs",
+                "src/DemaConsulting.PdfKit.Layout/HyphenatedBreak.cs",
+                "src/DemaConsulting.PdfKit.Layout/WordEvidence.cs",
+                "src/DemaConsulting.PdfKit.Layout/LayoutTextContext.cs"
             );
             testFiles = (
                 "test/DemaConsulting.PdfKit.Layout.Tests/BlockSegmenterTests.cs",
-                "test/DemaConsulting.PdfKit.Layout.Tests/BlockTextNormalizationTests.cs"
+                "test/DemaConsulting.PdfKit.Layout.Tests/BlockTextNormalizationTests.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/HyphenatedBreakTests.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/WordEvidenceTests.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/BlockTextOptionsTests.cs"
             );
             designFiles = ("docs/design/pdfkit-layout/block-segmenter.md");
             verificationFiles = ("docs/verification/pdfkit-layout/block-segmenter.md");

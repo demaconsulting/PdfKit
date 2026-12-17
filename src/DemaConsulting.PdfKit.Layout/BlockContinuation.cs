@@ -284,7 +284,7 @@ internal static class BlockContinuation
 
         // A word broken at a hyphen or a soft hyphen goes on in the next part
         var last = span[^1];
-        if (last == '\u00AD' || (PdfLayoutBlock.IsHyphen(last) && span.Length >= 2 && char.IsLetter(span[^2])))
+        if (last == HyphenatedBreak.SoftHyphen || (HyphenatedBreak.IsHyphen(last) && span.Length >= 2 && char.IsLetter(span[^2])))
         {
             return Ending.Hyphenated;
         }

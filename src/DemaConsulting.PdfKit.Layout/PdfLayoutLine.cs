@@ -37,7 +37,7 @@ public sealed class PdfLayoutLine
     {
         Words = words;
         Frame = words[0].Frame;
-        Text = JoinText(words);
+        Text = JoinText(words, WordTextRules.Default);
         Letters = [.. words.SelectMany(word => word.Letters)];
         Glyphs = [.. words.SelectMany(word => word.Glyphs)];
         ContentIndex = words.Min(word => word.ContentIndex);
@@ -136,6 +136,13 @@ public sealed class PdfLayoutLine
     internal double Size { get; }
 
     /// <summary>
+    ///     Returns the text of the line with the words read by other rules (see <see cref="PdfLayoutWord.ReadText"/>).
+    /// </summary>
+    /// <param name="rules">The rules.</param>
+    /// <returns>The text; the words that give no text are skipped, and the line is empty when none gives any.</returns>
+    internal string GetText(WordTextRules rules) => rules.IsDefault ? Text : JoinText(Words, rules);
+
+    /// <summary>
     ///     Returns the text of the line.
     /// </summary>
     /// <returns>The text.</returns>
@@ -145,13 +152,20 @@ public sealed class PdfLayoutLine
     ///     Joins the texts of a line's words.
     /// </summary>
     /// <param name="words">The words, ordered along the baseline.</param>
+    /// <param name="rules">The rules that decide the text of each word.</param>
     /// <returns>The texts joined with one space, touching words without one, words without text skipped.</returns>
-    private static string JoinText(IReadOnlyList<PdfLayoutWord> words)
+    private static string JoinText(IReadOnlyList<PdfLayoutWord> words, WordTextRules rules)
     {
         var builder = new StringBuilder();
         PdfLayoutWord? previous = null;
-        foreach (var word in words.Where(word => word.Text.Length > 0))
+        foreach (var word in words)
         {
+            var text = word.ReadText(rules);
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
             // Separate from the previous word unless it touches it with no explicit space of the previous word
             // between them (a trailing space drawn after a raised or lowered word lies beyond it, not between)
             if (previous is not null)
@@ -165,7 +179,7 @@ public sealed class PdfLayoutLine
                 }
             }
 
-            builder.Append(word.Text);
+            builder.Append(text);
             previous = word;
         }
 

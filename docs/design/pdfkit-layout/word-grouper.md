@@ -9,8 +9,8 @@ producers separate words with space letters, with positioning gaps and no space 
 kern, and overprint letters. The unit finds the words a reader sees and gives each its text, bounds, direction, and
 font, placing every letter in exactly one word.
 
-Source files: `src/DemaConsulting.PdfKit.Layout/WordGrouper.cs`, `PdfLayoutWord.cs`, `PdfBaselineShift.cs`, and
-`PdfWordOptions.cs`.
+Source files: `src/DemaConsulting.PdfKit.Layout/WordGrouper.cs`, `PdfLayoutWord.cs`, `PdfBaselineShift.cs`,
+`PdfWordOptions.cs`, `WordTextRules.cs`, and `WordTextPart.cs`.
 
 ### Data Model
 
@@ -83,6 +83,16 @@ glyph's size (so a drop capital does not reach the word next to it); otherwise i
 **Text of a glyph** (`RowContext.TextOf`): nothing for a space and for a duplicate; for a glyph in an applied
 replacement span, the span's replacement text at the glyph whose content index is the span's first and nothing at the
 others; otherwise the glyph's own text (all characters of a ligature), or `UnmappedCharacter` when it has none.
+
+**Glyph texts for other reads.** `BuildWord` also records the text of each glyph (`WordTextPart`: the glyph, the text it
+contributed, and whether it is unmapped, that is, has no text of its own, is no space, and is not replaced by a span),
+but keeps the list in the word only when the word holds a hidden glyph that gives text or an unmapped glyph (an unmapped
+glyph is recorded even when its text is empty, so a read can write it again); every other word has none, because no read
+rule can change its text. `PdfLayoutWord.ReadText(WordTextRules)` (internal) then rebuilds the text leaving out the text
+of hidden glyphs and replacing the text of unmapped glyphs as the rules say, and `PdfLayoutWord.GetText(options)`
+(public) adds the ligature and normalization clean-up (`LayoutTextContext.Clean`, with the layout's values as defaults).
+`WordTextRules` (internal record struct: `ExcludeHidden`, `Unmapped`) is built from `PdfBlockTextOptions`. A word with
+hidden and unmapped letters only costs one small list; the text of the word, `Text`, is unchanged.
 
 ### Error Handling
 

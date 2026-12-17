@@ -186,18 +186,30 @@ sections:
 
       - id: PdfKitLayout-BlockText
         title: >-
-          The library shall give a block's text with line breaks or joined into one paragraph, removing soft hyphens
-          and, on request, the hyphens of words broken across lines by a documented rule.
+          The library shall give a block's text with line breaks or joined into one paragraph, removing soft hyphens,
+          keeping ranges, codes, and identifiers broken at a hyphen whole, and, on request, removing the hyphens of
+          words broken across lines but not those of compounds (judged by the document's own spelling and a list of
+          compound prefixes), leaving out hidden text, and cleaning the text as the layout options and the text options
+          say.
         tags: [system]
         justification: |
           Converters want flowing paragraphs without hyphenation artifacts; the de-hyphenation rule is optional
-          because it can join compound words.
+          because no rule without a dictionary is exact.
         children:
           - PdfKitLayout-BlockSegmenter-Text
           - PdfKitLayout-BlockSegmenter-SoftHyphen
           - PdfKitLayout-BlockSegmenter-Dehyphenate
+          - PdfKitLayout-BlockSegmenter-DashJoin
+          - PdfKitLayout-BlockSegmenter-CompoundHyphen
+          - PdfKitLayout-BlockSegmenter-DocumentEvidence
+          - PdfKitLayout-BlockSegmenter-ExcludeHiddenText
+          - PdfKitLayout-BlockSegmenter-CleanUpDefaults
         tests:
           - PdfKitLayout_BlockText_HyphenatedParagraph_JoinedAndDehyphenated
+          - PdfKitLayout_BlockText_DehyphenateWithDocumentEvidence_FollowsTheDocumentSpelling
+          - PdfKitLayout_BlockText_BrokenRangesAndCodes_JoinedWithoutSpace
+          - PdfKitLayout_BlockText_ExcludeHiddenText_LeavesOutWhiteOnWhiteText
+          - PdfKitLayout_BlockText_LigatureAndUnmappedGlyph_FollowLayoutOptionsAndBlockOptions
 
       - id: PdfKitLayout-TextQuality
         title: >-

@@ -12,7 +12,7 @@ paragraphs, soft hyphens, and optional de-hyphenation).
 
 Source files: `src/DemaConsulting.PdfKit.Layout/BlockSegmenter.cs`, `BlockSegmenter.Columns.cs`,
 `LayoutContentKey.cs`, `PdfLayoutItem.cs`, `PdfLayoutItemKind.cs`, `PdfLayoutBlock.cs`, `PdfLayoutColumn.cs`,
-`PdfBlockOptions.cs`, and `PdfBlockTextOptions.cs`.
+`PdfBlockOptions.cs`, `PdfBlockTextOptions.cs`, `HyphenatedBreak.cs`, `WordEvidence.cs`, and `LayoutTextContext.cs`.
 
 ### Data Model
 
@@ -29,8 +29,13 @@ Source files: `src/DemaConsulting.PdfKit.Layout/BlockSegmenter.cs`, `BlockSegmen
 | `MinColumnGap` | 1.0 | > 0 | Smallest column gutter, of the body font size |
 | `MaxColumnBlocks` | 400 | ≥ 1 | Largest block count for which columns are detected |
 
-`PdfBlockTextOptions` (public sealed record, `Default`): `LineBreaks` (true), `Dehyphenate` (false), `ExpandLigatures`
-(false), and `UnicodeNormalization` (`PdfUnicodeNormalization.None`, a type of PdfKitCore).
+`PdfBlockTextOptions` (public sealed record, `Default`): `LineBreaks` (true), `Dehyphenate` (false), `CompoundPrefixes`
+(`IReadOnlyList<string>`, copied when set into a case-insensitive frozen set; default
+`self well non all half cross multi semi anti quasi pseudo vice`; null or a null word throws `ArgumentNullException`;
+empty disables), `ExcludeHiddenText` (false), and the three clean-up values that are null by default, meaning "as the
+layout's `PdfLayoutOptions.Text` says": `ExpandLigatures` (`bool?`), `UnicodeNormalization` (`PdfUnicodeNormalization?`,
+a type of PdfKitCore), and `UnmappedCharacter` (`string?`, null keeps the text the analysis wrote, empty drops the
+glyph, any other text replaces it).
 
 `PdfLayoutItemKind` (public enum): `Block`, `Figure`.
 
@@ -46,9 +51,28 @@ images)`. So an image drawn just before a letter sorts before the text starting 
 the same two letters keep their content order.
 
 `PdfLayoutBlock` (public sealed class, `PdfLayoutItem` of kind `Block`): `Lines` (top to bottom), `Letters`, `Text`
-(lines joined with line feeds), `Font` (`PdfFontStatistics` of all glyphs), `LineSpacing` (median baseline distance,
+(`GetText` with the default options: lines joined with line feeds, cleaned as the layout options say; `private set`,
+refreshed once by `Attach`), `Font` (`PdfFontStatistics` of all glyphs), `LineSpacing` (median baseline distance,
 null for one line), `Rotation`, and `Column` (`int?`, set by column detection). Internal: the glyphs, frame, frame box
-`U0`, `U1`, `V0`, `V1`, `Size` (median line size, at least 0.1), and `FirstContentIndex`.
+`U0`, `U1`, `V0`, `V1`, `Size` (median line size, at least 0.1), `FirstContentIndex`, and `Attach(LayoutTextContext)`,
+which the analyzer calls once per block of a result (body and decoration blocks) before the result is returned.
+
+`LayoutTextContext` (internal sealed class, one per analysis result, shared by its pages, blocks, and words): the
+`ExpandLigatures` and `UnicodeNormalization` of the result's `PdfLayoutOptions.Text`, `HasCleanUp`, the lazily built
+`Evidence` (`Lazy<WordEvidence>` over the body blocks of the result's pages), the static `Attach(pages, text)`, and the
+static `Clean(text, options, context)` that applies the ligature and normalization values (options first, then the
+context, then none) with `PdfTextNormalizer.Normalize`. Attaching mutates only internal state while the result is built;
+the public result stays immutable.
+
+`WordEvidence` (internal sealed class): two case-insensitive counts of the unbroken words of a result, those without a
+hyphen and those with hyphens between letters (U+2010 and U+2011 count as the hyphen-minus; soft hyphens are dropped). A
+word is the text between spaces with the punctuation around it removed; words with a digit or another character inside,
+words that start or end with a hyphen, hidden words, and the two fragments of a word broken at a line end (the last word
+of a line ending in a hyphen, the first of the next line) are not counted. `Build(blocks)` is one pass over the words,
+in memory proportional to the distinct words; the counts are read-only afterwards.
+
+`HyphenatedBreak` (internal static class): `IsHyphen` (U+002D, U+2010, U+2011), `IsDash` (a hyphen, U+2012, U+2013),
+`IsWordLetter`, and `AppendSeparator`, the line-end rules.
 
 `PdfLayoutColumn` (public sealed record): `Index` and `DisplayBounds` (union of its blocks).
 
@@ -90,17 +114,29 @@ disjoint). The other blocks are swept left to right and merged into an extent wh
 `MinColumnGap × body size` after its end (body size = letter-weighted mode of the block sizes). Each extent is a column,
 numbered from 0; its blocks get its index; spanning blocks and other directions get none. O(b²) for b blocks.
 
-**GetText(options)**: with `LineBreaks`, the non-empty line texts joined with `\n`. Otherwise joined into one paragraph:
-a trailing soft hyphen (U+00AD) is removed and the next line joined without a space; a trailing hyphen (U+002D or
-U+2010) after a letter followed by a line starting with a letter is joined without a space, the hyphen removed only with
-`Dehyphenate` and a lowercase continuation; any other line end gets one space. De-hyphenation is off by default because
-the rule also joins compound words broken at their own hyphen ("well-" and "known"); without it a hyphenated break still
-never gets a space ("under-stand"). `Dehyphenate` has no effect with `LineBreaks`. The joining is done by a private
-`Join`; afterwards, when `ExpandLigatures` is set or `UnicodeNormalization` is not `None`, the joined text is passed to
-`PdfTextNormalizer.Normalize` of PdfKitCore (ligatures first, then the form), so hyphens and spaces are decided on the
-text as the fonts map it, and with the defaults the text is the joined string itself. The words, lines, and letters are
-not changed, and `PdfLayoutBlock.Text` is always `GetText` with the defaults. An undefined `UnicodeNormalization` makes
-`GetText` throw `ArgumentOutOfRangeException`.
+**GetText(options)**: with `LineBreaks`, the non-empty line texts joined with `\n`. Otherwise joined into one paragraph
+by `HyphenatedBreak.AppendSeparator`, at each line end: a trailing soft hyphen (U+00AD) is removed and the next line
+joined without a space; a trailing hyphen or dash (`IsDash`) with a letter or digit before it, followed by a line
+starting with a letter or a digit, is joined without a space (ranges, codes, and identifiers: "10-" and "20", "ISO-" and
+"9001"); only a hyphen (`IsHyphen`) after a letter, before a lowercase letter, with `Dehyphenate`, can be removed, and
+only when it is the break of a word (below); any other line end gets one space, so the minus sign (U+2212), the em dash
+(U+2014), and a dash after a space or punctuation keep their space. A hyphen next to a digit is never removed.
+`Dehyphenate` has no effect with `LineBreaks`.
+
+*Typesetter break or compound.* For a candidate hyphen the left fragment (the letters and hyphens before it) and the
+right fragment (the letters and hyphens that start the next line) are read, and: (1) with a result
+(`LayoutTextContext`), the count of the joined form (left + right) and of the hyphenated form (left + "-" + right) in
+`WordEvidence` decide when they differ (more frequent wins) and a tie above zero keeps the hyphen; (2) with no evidence
+the hyphen is kept when either fragment already holds a hyphen or the left fragment is in `CompoundPrefixes`; (3)
+otherwise it is removed. The evidence is built on the first candidate only (a call without `Dehyphenate`, or a text
+without such a line end, never builds it).
+
+*Cleaning.* Before joining, `ExcludeHiddenText` and `UnmappedCharacter` select how each line reads
+(`PdfLayoutLine.GetText(WordTextRules)`, which joins `PdfLayoutWord.ReadText(rules)` of its words with the touching
+rule of `Text`; a line that gives no text is skipped). After joining, `LayoutTextContext.Clean` expands ligatures and
+normalizes, so hyphens and spaces are decided on the text as the fonts map it, and with nothing set the text is the
+joined string itself. The words, lines, and letters are not changed. An undefined `UnicodeNormalization` makes `GetText`
+throw `ArgumentOutOfRangeException`.
 
 **Alternatives considered**: Docstrum (O'Gorman 1993) clusters connected components by nearest-neighbor angles and
 distances, which suits skewed scans but needs page-wide neighbor statistics and merges columns separated by narrow

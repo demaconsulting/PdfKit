@@ -215,6 +215,7 @@ public static class PdfLayoutAnalyzer
         }
 
         BlockContinuation.Link(results, cancellationToken);
+        LayoutTextContext.Attach(results, options.Text);
         return new PdfLayoutDocument(results, treeIssues.Document) { IsTagged = tree.IsTagged };
     }
 
@@ -339,6 +340,7 @@ public static class PdfLayoutAnalyzer
             cancellationToken);
         var layoutPage = FinishGeometry(prepared, new HeaderFooterResult(prepared.Blocks, []), settings, cancellationToken);
         BlockContinuation.Link([layoutPage], cancellationToken);
+        LayoutTextContext.Attach([layoutPage], effective.Text);
         return layoutPage;
     }
 
