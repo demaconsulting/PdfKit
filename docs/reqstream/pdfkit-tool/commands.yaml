@@ -215,6 +215,9 @@ sections:
               fails the build when issues are found. The command states that it is not a conformance validator.
             children:
               - PdfKitTool-CheckPdfACommand-Issues
+              - PdfKitTool-CheckPdfACommand-Verdict
+              - PdfKitTool-CheckPdfACommand-Limitation
+              - PdfKitTool-CheckPdfACommand-Arguments
             tests:
               - CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes
 

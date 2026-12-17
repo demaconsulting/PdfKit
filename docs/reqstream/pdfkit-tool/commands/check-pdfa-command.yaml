@@ -13,17 +13,39 @@ sections:
             requirements:
               - id: PdfKitTool-CheckPdfACommand-Issues
                 title: >-
-                  The CheckPdfACommand class shall run PdfAChecker, print each issue with its kind, message,
-                  and code, print a success line when there are none, report a failure summary (exit code 1)
-                  when there are issues, and state that the check is not a conformance validator and
-                  recommend veraPDF.
+                  The CheckPdfACommand class shall run PdfAChecker and print each issue with its kind,
+                  message, and code.
                 justification: |
-                  PDF/A problems must be located to be fixed, so each issue names its kind and code. The
-                  exit code lets a build pipeline reject a document with violations. The checker tests
-                  common violations only, so a clean result must not be mistaken for conformance.
+                  PDF/A problems must be located to be fixed, so each issue names its kind and code.
+                tests:
+                  - CheckPdfACommand_Run_NotPdfADocument_PrintsIssuesAndFails
+                  - CheckPdfACommand_Run_StandardFont_ReportsOnlyFontIssue
+
+              - id: PdfKitTool-CheckPdfACommand-Verdict
+                title: >-
+                  The CheckPdfACommand class shall print a success line and return exit code 0 when there
+                  are no issues, and print a failure summary with the issue count and return exit code 1
+                  when there are issues.
+                justification: |
+                  The exit code lets a build pipeline reject a document with violations.
                 tests:
                   - CheckPdfACommand_Run_NotPdfADocument_PrintsIssuesAndFails
                   - CheckPdfACommand_Run_CleanPdfADocument_PassesWithExitCodeZero
                   - CheckPdfACommand_Run_StandardFont_ReportsOnlyFontIssue
+
+              - id: PdfKitTool-CheckPdfACommand-Limitation
+                title: >-
+                  The CheckPdfACommand class shall state, whatever the result, that the check is not a
+                  conformance validator and recommend veraPDF.
+                justification: |
+                  The checker tests common violations only, so a clean result must not be mistaken for
+                  conformance.
+                tests:
                   - CheckPdfACommand_Run_AnyResult_StatesLimitationAndRecommendsVeraPdf
+
+              - id: PdfKitTool-CheckPdfACommand-Arguments
+                title: The CheckPdfACommand class shall reject a run without an input file.
+                justification: |
+                  A check without a file cannot run, and a clear error is better than a silent success.
+                tests:
                   - CheckPdfACommand_Run_NoFile_ThrowsArgumentException

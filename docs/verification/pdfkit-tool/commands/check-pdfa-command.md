@@ -32,8 +32,8 @@ exit code is 0 and the output contains `No common PDF/A-3 violations found.`. Th
 `CheckPdfACommand_Run_CleanPdfADocument_PassesWithExitCodeZero`.
 
 **CheckPdfACommand_Run_StandardFont_ReportsOnlyFontIssue**: A PDF/A-3b document that shows text in Helvetica is
-checked; the exit code is 1 and the output contains `FontNotEmbedded:` and the singular summary
-`PDF/A check failed: 1 issue found.`. This scenario is tested by
+checked; the exit code is 1, the output contains the singular summary `PDF/A check failed: 1 issue found.`, and
+exactly one issue line is printed, which starts with `FontNotEmbedded:`. This scenario is tested by
 `CheckPdfACommand_Run_StandardFont_ReportsOnlyFontIssue`.
 
 **CheckPdfACommand_Run_AnyResult_StatesLimitationAndRecommendsVeraPdf**: A clean and a failing document are checked;

@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Text.RegularExpressions;
 using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
@@ -83,6 +84,15 @@ public class CheckPdfACommandTests
         Assert.Equal(1, exitCode);
         Assert.Contains("FontNotEmbedded:", output, StringComparison.Ordinal);
         Assert.Contains("PDF/A check failed: 1 issue found.", output, StringComparison.Ordinal);
+
+        // Assert: the font issue is the only issue line, and no other kind of issue is reported
+        // (issue lines have the form "Kind: message (code)")
+        var issueLines = output.Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => Regex.IsMatch(line, @"^[A-Za-z]+: .+ \([^)]+\)$"))
+            .ToList();
+        Assert.Single(issueLines);
+        Assert.StartsWith("FontNotEmbedded:", issueLines[0], StringComparison.Ordinal);
     }
 
     /// <summary>
