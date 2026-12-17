@@ -164,6 +164,14 @@ public class HyphenatedBreakTests
         Assert.Equal(["self"], options.CompoundPrefixes);
         Assert.Throws<ArgumentNullException>(() => new PdfBlockTextOptions { CompoundPrefixes = null! });
         Assert.Throws<ArgumentNullException>(() => new PdfBlockTextOptions { CompoundPrefixes = [null!] });
+
+        // Assert: the returned list is read-only and is not the backing array, so the shared default cannot be changed
+        Assert.IsNotType<string[]>(PdfBlockTextOptions.Default.CompoundPrefixes);
+        Assert.IsNotType<string[]>(options.CompoundPrefixes);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)options.CompoundPrefixes)[0] = "x");
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)PdfBlockTextOptions.Default.CompoundPrefixes).Add("x"));
+        Assert.Equal(["self"], options.CompoundPrefixes);
+        Assert.Equal(12, PdfBlockTextOptions.Default.CompoundPrefixes.Count);
     }
 
     /// <summary>

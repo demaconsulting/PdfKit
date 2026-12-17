@@ -55,7 +55,7 @@ public sealed record PdfBlockTextOptions
     /// <summary>
     ///     The value of <see cref="CompoundPrefixes"/>.
     /// </summary>
-    private IReadOnlyList<string> _compoundPrefixes = DefaultCompoundPrefixes;
+    private IReadOnlyList<string> _compoundPrefixes = Array.AsReadOnly(DefaultCompoundPrefixes);
 
     /// <summary>
     ///     The words of <see cref="CompoundPrefixes"/>, for a case-insensitive lookup.
@@ -134,7 +134,7 @@ public sealed record PdfBlockTextOptions
                 throw new ArgumentNullException(nameof(value), "A compound prefix is null.");
             }
 
-            _compoundPrefixes = copy;
+            _compoundPrefixes = Array.AsReadOnly(copy);
             _compoundPrefixSet = copy.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
         }
     }

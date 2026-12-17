@@ -8351,8 +8351,9 @@ chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what 
 - **`Dehyphenate` keeps the hyphen of a compound.** The hyphen is removed only when it is the break of a word: "under-"
   and "standing" still give "understanding", but "well-" and "known", "self-" and "contained", and "state-" and
   "of-the-art" keep their hyphens (they lost them). The document's own
-  spelling decides first, then the new `PdfBlockTextOptions.CompoundPrefixes`; set it to an empty list to restore the
-  old rule of removing every hyphen after a letter before a lowercase letter.
+  spelling decides first (a hyphenated form that occurs elsewhere in the document stays hyphenated), then the new
+  `PdfBlockTextOptions.CompoundPrefixes`; an empty list switches off only that prefix rule, and the document's own
+  spelling still takes precedence.
 - **The text options of the layout reach the block text.** `PdfTextExtractionOptions.ExpandLigatures` and
   `UnicodeNormalization` of `PdfLayoutOptions.Text` were ignored by the layout; `PdfLayoutBlock.Text`, `GetText`, and
   the page and document text apply them now unless the `PdfBlockTextOptions` you pass sets the value. With the default

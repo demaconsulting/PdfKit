@@ -45,7 +45,6 @@ N/A - standard test environment; the documents are built in memory.
   invisible, the rule of the hidden text issue, whatever the handling), a page-sized image without text, or empty, and
   whether it is probably scanned; the issue is still reported.
 - The two parts of a paragraph cut by a column or page break are linked both ways with their page indexes (by the
-- The two parts of a paragraph cut by a column or page break are linked both ways with their page indexes (by the
   structure element when tagged, otherwise by an open end and a lowercase start of body-sized, alike blocks), pages
   that are not neighbors and a page analyzed alone are not linked, and a closed end, a capital start, a different size,
   and two different elements are not.
