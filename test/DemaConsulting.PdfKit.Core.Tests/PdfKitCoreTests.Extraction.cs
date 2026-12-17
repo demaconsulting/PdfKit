@@ -953,6 +953,46 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves through the public API that a font written with a ToUnicode map to a private use character gives a
+    ///     private use count, that a letter inside an applied replacement text is not counted, and that it is counted when
+    ///     the replacement is not applied.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_TextQuality_WrittenPrivateUseFont_CountedUnlessReplacementApplied()
+    {
+        // Arrange: Helvetica with a ToUnicode map that gives the code B the character U+E000, a plain B, and a B inside
+        // a marked-content sequence whose /ActualText stands for it
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.Letter);
+        const string Map = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap " +
+            "1 begincodespacerange <00> <FF> endcodespacerange " +
+            "1 beginbfrange <61> <7A> <0061> endbfrange " +
+            "2 beginbfchar <20> <0020> <42> <E000> endbfchar endcmap end end";
+        var font = new PdfDictionary();
+        font.Add("Type", PdfName.Of("Font"));
+        font.Add("Subtype", PdfName.Of("Type1"));
+        font.Add("BaseFont", PdfName.Of("Helvetica"));
+        font.Add("ToUnicode", document.AddObject(new PdfStream(new PdfDictionary(), Encoding.ASCII.GetBytes(Map))));
+        var fonts = new PdfDictionary();
+        fonts.Add("Symbols", document.AddObject(font));
+        page.Resources.Add("Font", fonts);
+        page.AppendContent(Encoding.ASCII.GetBytes(
+            "BT /Symbols 12 Tf 72 700 Td (B item) Tj ET\n" +
+            "/Span << /ActualText (*) >> BDC BT /Symbols 12 Tf 72 680 Td (B) Tj ET EMC\n"));
+        var token = TestContext.Current.CancellationToken;
+
+        // Act: extract with the replacement text applied (the default) and not applied
+        var applied = PdfTextExtractor.Extract(document.Pages[0], null, token);
+        var raw = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ApplyActualText = false }, token);
+
+        // Assert: only the plain letter counts when the replacement is applied; both count when it is not
+        Assert.Equal(1, applied.Statistics.PrivateUseCount);
+        Assert.Equal(2, raw.Statistics.PrivateUseCount);
+        Assert.Equal(["\uE000", "\uE000"], applied.Letters.Where(letter => letter.IsPrivateUse).Select(letter => letter.Text));
+        Assert.Contains('*', applied.Text);
+    }
+
+    /// <summary>
     ///     Proves that a caller can cancel extraction of a page and reading of the structure: a token that is already
     ///     cancelled stops each entry point with <see cref="OperationCanceledException"/>, while the same calls with a
     ///     live token succeed.

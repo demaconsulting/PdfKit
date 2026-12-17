@@ -28,6 +28,18 @@ namespace DemaConsulting.PdfKit;
 ///         completed again, reusing the same objects, when it is saved again.
 ///     </para>
 ///     <para>
+///         <strong>Tables and lists.</strong> A table is a <c>Table</c> element that holds <c>TR</c> rows (directly, or inside
+///         <c>THead</c>, <c>TBody</c>, and <c>TFoot</c> sections), each row <c>TH</c> and <c>TD</c> cells, plus an optional
+///         <c>Caption</c>; a list is an <c>L</c> element that holds <c>LI</c> items, each with an optional <c>Lbl</c> label and an
+///         <c>LBody</c> body (<see cref="PdfStructureElementBuilder.ListNumbering"/> says how the labels count). Tag the text
+///         with the cell, label, or body element (<see cref="PdfContentBuilder.Tag"/> on that element, or on a descendant),
+///         and begin every element under its parent as above. The Layout package reads exactly this shape back as tables and
+///         lists (<c>PdfLayoutPage.Regions</c> with the default options); an element between a table and its rows (a
+///         <c>Div</c>, say), or text tagged on the row or item instead of on its cells, label, or body, is not read as a
+///         cell, label, or body. Its <c>PdfLayoutRegion</c> page has an end-to-end example and what to check when the
+///         regions are empty.
+///     </para>
+///     <para>
 ///         <strong>Incremental updates.</strong> The builder also works for a document opened from a file. When the
 ///         document already has a structure tree, the builder <em>appends</em> to it: new top-level elements become
 ///         further kids of the structure tree root, the existing parent tree entries are kept and new keys start after

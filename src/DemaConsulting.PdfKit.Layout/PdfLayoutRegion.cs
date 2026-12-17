@@ -54,10 +54,164 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         the structure and are separate regions.
 ///     </para>
 ///     <para>
+///         <b>Troubleshooting: <see cref="PdfLayoutPage.Regions"/> is empty.</b> The tagged blocks of a table or list
+///         can be read in <see cref="PdfLayoutPage.Items"/> and still have no region, because a tagged region needs
+///         all of these:
+///     </para>
+///     <list type="number">
+///         <item>
+///             <description>
+///                 <see cref="PdfLayoutOptions.RegionDetection"/> is <see cref="PdfLayoutRegionDetection.Tagged"/> (the
+///                 default) or <see cref="PdfLayoutRegionDetection.TaggedThenGeometric"/>.
+///                 <see cref="PdfLayoutRegionDetection.Geometric"/> reports geometric regions only and drops the tagged
+///                 ones on purpose, even on a page laid out from its tags (its items are still read from the tags).
+///                 <see cref="PdfLayoutOptions.StructuredRegions"/> is not turned off.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 The page is laid out from its structure: <see cref="PdfLayoutPage.Source"/> is
+///                 <see cref="PdfLayoutSource.Structure"/>. With <see cref="PdfLayoutMode.Geometry"/>, or when the tags
+///                 cover less than 90 % of the page's non-artifact text (see <see cref="PdfLayoutOptions.Reading"/>),
+///                 the page is laid out by geometry and has no tagged regions; tag all of its text, or mark the
+///                 decoration as an artifact.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 The elements form the hierarchy of a region (types of your own count when the role map maps them
+///                 to these): a <c>/Table</c> holds <c>/TR</c> rows (directly, or inside <c>/THead</c>, <c>/TBody</c>,
+///                 and <c>/TFoot</c> sections) and an optional <c>/Caption</c>; each <c>/TR</c> holds <c>/TH</c> and
+///                 <c>/TD</c> cells; an <c>/L</c> holds <c>/LI</c> items (or a nested <c>/L</c>), each with an optional
+///                 <c>/Lbl</c> label and an <c>/LBody</c> body. Rows and cells that sit under other elements (a
+///                 <c>/Div</c> between a table and its rows, say) are not found, and an element of another type is
+///                 plain content.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 The text is tagged <em>under the cell, label, or body element</em>: the element that is the parent
+///                 of the marked content (<c>PdfContentBuilder.Tag</c>) is the <c>/TD</c>, <c>/Lbl</c>, or
+///                 <c>/LBody</c> itself or one of its descendants. A table or list element with no content on the page
+///                 gives no region on it, and a row or item with no content is not counted.
+///             </description>
+///         </item>
+///     </list>
+///     <para>
+///         For a geometric region, see <see cref="PdfGeometricRegionOptions"/>: a page laid out by geometry has no
+///         region unless <see cref="PdfLayoutOptions.RegionDetection"/> asks for them and the text meets the
+///         thresholds.
+///     </para>
+///     <para>
 ///         Instances are immutable and safe to share between threads. The class cannot be derived from outside this
 ///         library.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Write a tagged table and a tagged list with the structure builder, analyze the page with the default options,
+///     and read the rows and cells of the <see cref="PdfLayoutTable"/> and the items of the
+///     <see cref="PdfLayoutList"/>:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Layout;
+///
+///     using var document = PdfDocument.Create();
+///     var structure = document.StructureBuilder;
+///     var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+///
+///     // Begin each element under its parent; Table and L are the roots of the regions
+///     var root = structure.BeginElement(PdfStandardStructureType.Document);
+///
+///     // A table: rows (TR) hold cells, TH for the header and TD for the data; the THead and TBody sections are optional
+///     var table = structure.BeginElement(PdfStandardStructureType.Table, root);
+///     string[][] rows = [["Item", "Quantity"], ["Bolts", "120"], ["Nuts", "80"]];
+///     for (var r = 0; r &lt; rows.Length; r++)
+///     {
+///         var section = structure.BeginElement(r == 0 ? PdfStandardStructureType.THead : PdfStandardStructureType.TBody, table);
+///         var row = structure.BeginElement(PdfStandardStructureType.TR, section);
+///         for (var c = 0; c &lt; 2; c++)
+///         {
+///             // The cell element is the parent of the marked content that draws its text
+///             var cell = structure.BeginElement(r == 0 ? PdfStandardStructureType.TH : PdfStandardStructureType.TD, row);
+///             using (content.Tag(cell))
+///             {
+///                 content.BeginText().SetFont(PdfStandardFont.Helvetica, 11).MoveText(72 + (c * 150), 700 - (r * 20)).ShowText(rows[r][c]).EndText();
+///             }
+///
+///             cell.End();
+///         }
+///
+///         row.End();
+///         section.End();
+///     }
+///
+///     table.End();
+///
+///     // A list: items (LI) hold a label (Lbl) and a body (LBody), each with tagged text
+///     var list = structure.BeginElement(PdfStandardStructureType.L, root);
+///     list.ListNumbering = PdfStructureListNumbering.Decimal;
+///     string[] bodies = ["Check the parts", "Count the parts"];
+///     for (var i = 0; i &lt; bodies.Length; i++)
+///     {
+///         var item = structure.BeginElement(PdfStandardStructureType.LI, list);
+///         var label = structure.BeginElement(PdfStandardStructureType.Lbl, item);
+///         using (content.Tag(label))
+///         {
+///             content.BeginText().SetFont(PdfStandardFont.Helvetica, 11).MoveText(72, 600 - (i * 20)).ShowText($"{i + 1}.").EndText();
+///         }
+///
+///         label.End();
+///         var body = structure.BeginElement(PdfStandardStructureType.LBody, item);
+///         using (content.Tag(body))
+///         {
+///             content.BeginText().SetFont(PdfStandardFont.Helvetica, 11).MoveText(90, 600 - (i * 20)).ShowText(bodies[i]).EndText();
+///         }
+///
+///         body.End();
+///         item.End();
+///     }
+///
+///     list.End();
+///     root.End();
+///     content.Finish();
+///
+///     // The default options report the tagged regions; PdfLayoutRegionDetection.Geometric would not
+///     var page = PdfLayoutAnalyzer.AnalyzePage(document, 0);
+///     Console.WriteLine($"{page.Source}, {page.Regions.Count} regions");
+///     foreach (var region in page.Regions)
+///     {
+///         switch (region)
+///         {
+///             case PdfLayoutTable layoutTable:
+///                 Console.WriteLine($"table {layoutTable.RowCount} rows x {layoutTable.ColumnCount} columns");
+///                 foreach (var layoutRow in layoutTable.Rows)
+///                 {
+///                     Console.WriteLine($"  {(layoutRow.IsHeader ? "head" : "body")}: " + string.Join(" | ", layoutRow.Cells.Select(cell =&gt; cell.Text)));
+///                 }
+///
+///                 break;
+///             case PdfLayoutList layoutList:
+///                 Console.WriteLine($"list ({layoutList.ListNumbering}) {layoutList.ItemCount} items");
+///                 foreach (var layoutItem in layoutList.ListItems)
+///                 {
+///                     Console.WriteLine($"  {layoutItem.LabelText} {layoutItem.BodyText}");
+///                 }
+///
+///                 break;
+///         }
+///     }
+///
+///     // Prints:
+///     //   Structure, 2 regions
+///     //   table 3 rows x 2 columns
+///     //     head: Item | Quantity
+///     //     body: Bolts | 120
+///     //     body: Nuts | 80
+///     //   list (/Decimal) 2 items
+///     //     1. Check the parts
+///     //     2. Count the parts
+///     </code>
+/// </example>
 public abstract class PdfLayoutRegion
 {
     /// <summary>

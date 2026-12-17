@@ -1491,6 +1491,7 @@ sections:
           - PdfKitCore-Extraction-TextQuality
         tests:
           - PdfKitCore_TextQuality_LigaturePrivateUseAndNormalization_ReportedAndApplied
+          - PdfKitCore_TextQuality_WrittenPrivateUseFont_CountedUnlessReplacementApplied
 
       - id: PdfKitCore-Cancellation
         title: >-

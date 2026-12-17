@@ -74,13 +74,16 @@ public sealed partial class PdfLayoutPage
     ///     it, and, when <see cref="PdfLayoutOptions.RegionDetection"/> asks for them, the ones detected from the
     ///     geometry of a page laid out by geometry (<see cref="PdfLayoutRegion.Source"/> tells them apart). Empty by
     ///     geometry with the default options, when <see cref="PdfLayoutOptions.StructuredRegions"/> is off for a tagged
-    ///     page, and when the page has none. Never null.
+    ///     page, when <see cref="PdfLayoutOptions.RegionDetection"/> is <see cref="PdfLayoutRegionDetection.Geometric"/>
+    ///     for a tagged page (it reports geometric regions only), and when the page has none. Never null.
     /// </summary>
     /// <remarks>
     ///     Tagged regions do not change <see cref="Items"/>, <see cref="Blocks"/>, or <see cref="GetText"/>: they group
     ///     items that are already there (see <see cref="PdfLayoutRegion"/> for how to read them in reading order and how
-    ///     tables that continue across pages are joined). Geometric regions make the blocks of their cells and items
-    ///     part of the items, consecutive in reading order. Regions of the page's decorations are not reported.
+    ///     tables that continue across pages are joined, and for the checklist of what a tagged table or list needs when
+    ///     this list is empty although the blocks are read). Geometric regions make the blocks of their cells and items
+    ///     part of the items, consecutive in reading order (see <see cref="PdfGeometricRegionOptions"/> for what a text
+    ///     must look like to be one). Regions of the page's decorations are not reported.
     /// </remarks>
     public IReadOnlyList<PdfLayoutRegion> Regions { get; internal init; } = [];
 

@@ -74,7 +74,11 @@ namespace DemaConsulting.PdfKit.Layout;
 ///             <description>
 ///                 Get tables and lists: <see cref="PdfLayoutPage.Regions"/> (<see cref="PdfLayoutTable"/> with rows and cells,
 ///                 <see cref="PdfLayoutList"/> with items), <see cref="PdfLayoutPage.GetRegionOf(PdfLayoutItem)"/> to place an
-///                 item, and <see cref="PdfLayoutOptions.RegionDetection"/> to include untagged pages.
+///                 item, and <see cref="PdfLayoutOptions.RegionDetection"/> to include untagged pages
+///                 (<c>TaggedThenGeometric</c> keeps the tagged regions too; <c>Geometric</c> drops them). The example of
+///                 <see cref="PdfLayoutRegion"/> writes a tagged table and list and reads them back; when
+///                 <c>Regions</c> is empty, its troubleshooting list says what a tagged region needs, and
+///                 <see cref="PdfGeometricRegionOptions"/> what an untagged list or table must look like.
 ///             </description>
 ///         </item>
 ///         <item>

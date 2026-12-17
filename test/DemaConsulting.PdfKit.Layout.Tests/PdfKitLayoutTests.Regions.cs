@@ -308,6 +308,215 @@ public partial class PdfKitLayoutTests
     }
 
     /// <summary>
+    ///     Proves that a table and a list written with the structure builder the way its documentation shows (a document
+    ///     element, a head and body section, labels and bodies) are reported by the default options and by the tagged and
+    ///     geometric mode, and that the geometric-only mode and the switch of the structured regions leave the regions
+    ///     empty while the blocks are still read.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_Regions_BuilderTableAndList_ReportedUnlessGeometricOnlyOrSwitchedOff()
+    {
+        // Arrange: a tagged table of three rows and two columns, with a header row, and a decimal list of two items
+        using var document = PdfDocument.Create();
+        BuildTableAndList(document);
+        var token = TestContext.Current.CancellationToken;
+
+        // Act: analyze with the defaults, with tagged and geometric regions, with geometric regions only, and with the
+        // tagged regions switched off
+        var byDefault = PdfLayoutAnalyzer.AnalyzePage(document, 0, null, token);
+        var both = PdfLayoutAnalyzer.AnalyzePage(document, 0, new PdfLayoutOptions { RegionDetection = PdfLayoutRegionDetection.TaggedThenGeometric }, token);
+        var geometricOnly = PdfLayoutAnalyzer.AnalyzePage(document, 0, new PdfLayoutOptions { RegionDetection = PdfLayoutRegionDetection.Geometric }, token);
+        var switchedOff = PdfLayoutAnalyzer.AnalyzePage(document, 0, new PdfLayoutOptions { StructuredRegions = false }, token);
+
+        // Assert: the default page is laid out from its tags and reports the table with its rows and cells ...
+        Assert.Equal(PdfLayoutSource.Structure, byDefault.Source);
+        Assert.Equal(2, byDefault.Regions.Count);
+        var table = Assert.IsType<PdfLayoutTable>(byDefault.Regions[0]);
+        Assert.Equal((3, 2, PdfLayoutSource.Structure, 1.0), (table.RowCount, table.ColumnCount, table.Source, table.Confidence));
+        Assert.Equal([true, false, false], table.Rows.Select(row => row.IsHeader));
+        Assert.Equal(["Item|Quantity", "Bolts|120", "Nuts|80"], table.Rows.Select(row => string.Join('|', row.Cells.Select(cell => cell.Text))));
+        Assert.Equal([0, 1], table.Rows[1].Cells.Select(cell => cell.Column));
+
+        // Assert: ... and the list with its numbering, labels, and bodies
+        var list = Assert.IsType<PdfLayoutList>(byDefault.Regions[1]);
+        Assert.Equal(("Decimal", 2), (list.ListNumbering.Value, list.ItemCount));
+        Assert.Equal(["1.", "2."], list.ListItems.Select(item => item.LabelText));
+        Assert.Equal(["Check the parts", "Count the parts"], list.ListItems.Select(item => item.BodyText));
+
+        // Assert: the mode that adds geometric regions reports the same regions
+        Assert.Equal(PdfLayoutSource.Structure, both.Source);
+        Assert.Equal([PdfLayoutRegionKind.Table, PdfLayoutRegionKind.List], both.Regions.Select(region => region.Kind));
+
+        // Assert: the geometric-only mode and the switch report none, and the blocks are read the same way
+        Assert.Equal(PdfLayoutSource.Structure, geometricOnly.Source);
+        Assert.Empty(geometricOnly.Regions);
+        Assert.Empty(switchedOff.Regions);
+        Assert.Equal(10, byDefault.Blocks.Count);
+        Assert.Equal(byDefault.Blocks.Select(block => block.Text), geometricOnly.Blocks.Select(block => block.Text));
+    }
+
+    /// <summary>
+    ///     Proves that a page whose tags cover little of its text, and a page analyzed by geometry, are laid out by
+    ///     geometry and report no tagged region, although the table is tagged.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_Regions_TagsCoverLittleOfThePage_GeometryPageHasNoTaggedRegions()
+    {
+        // Arrange: a tagged table of one row and a long paragraph that no element tags
+        using var untagged = PdfDocument.Create();
+        var structure = untagged.StructureBuilder;
+        var content = untagged.AddPage(PdfPageSize.Letter).BeginContent();
+        var root = structure.BeginElement(PdfStandardStructureType.Document);
+        var table = structure.BeginElement(PdfStandardStructureType.Table, root);
+        var row = structure.BeginElement(PdfStandardStructureType.TR, table);
+        foreach (var (text, x) in new[] { ("A", 72.0), ("B", 200.0) })
+        {
+            var cell = structure.BeginElement(PdfStandardStructureType.TD, row);
+            using (content.Tag(cell))
+            {
+                Text(content, x, 700, text);
+            }
+
+            cell.End();
+        }
+
+        row.End();
+        table.End();
+        root.End();
+        Text(content, 72, 600, "This paragraph is not tagged by any element of the structure, so the tags cover only a small part of the page.");
+        content.Finish();
+
+        // Arrange: a page that is fully tagged, analyzed by geometry
+        using var tagged = PdfDocument.Create();
+        BuildTableAndList(tagged);
+        var token = TestContext.Current.CancellationToken;
+
+        // Act
+        var partly = PdfLayoutAnalyzer.AnalyzePage(untagged, 0, null, token);
+        var forced = PdfLayoutAnalyzer.AnalyzePage(tagged, 0, new PdfLayoutOptions { Mode = PdfLayoutMode.Geometry }, token);
+
+        // Assert: both are laid out by geometry and have no tagged region
+        Assert.Equal(PdfLayoutSource.Geometry, partly.Source);
+        Assert.Empty(partly.Regions);
+        Assert.Equal(PdfLayoutSource.Geometry, forced.Source);
+        Assert.Empty(forced.Regions);
+    }
+
+    /// <summary>
+    ///     Proves that an element between a table and its rows is not looked through, and that text tagged on a row
+    ///     instead of on its cells gives no cell: the table is reported without rows or cells, and the blocks are read.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_Regions_ShapeTheReaderDoesNotKnow_TableWithoutRowsOrCells()
+    {
+        // Arrange: a first table whose row is inside a Div, and a second whose text is tagged on the row itself
+        using var document = PdfDocument.Create();
+        var structure = document.StructureBuilder;
+        var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+        var root = structure.BeginElement(PdfStandardStructureType.Document);
+        var inDiv = structure.BeginElement(PdfStandardStructureType.Table, root);
+        var div = structure.BeginElement(PdfStandardStructureType.Div, inDiv);
+        var divRow = structure.BeginElement(PdfStandardStructureType.TR, div);
+        var divCell = structure.BeginElement(PdfStandardStructureType.TD, divRow);
+        using (content.Tag(divCell))
+        {
+            Text(content, 72, 700, "In a div");
+        }
+
+        divCell.End();
+        divRow.End();
+        div.End();
+        inDiv.End();
+        var onRow = structure.BeginElement(PdfStandardStructureType.Table, root);
+        var tagRow = structure.BeginElement(PdfStandardStructureType.TR, onRow);
+        using (content.Tag(tagRow))
+        {
+            Text(content, 72, 600, "On a row");
+        }
+
+        tagRow.End();
+        onRow.End();
+        root.End();
+        content.Finish();
+
+        // Act
+        var page = PdfLayoutAnalyzer.AnalyzePage(document, 0, null, TestContext.Current.CancellationToken);
+
+        // Assert: both tables are regions of the page, the first without rows, the second with a row without cells
+        Assert.Equal(PdfLayoutSource.Structure, page.Source);
+        Assert.Equal(2, page.Regions.Count);
+        var first = Assert.IsType<PdfLayoutTable>(page.Regions[0]);
+        Assert.Empty(first.Rows);
+        var second = Assert.IsType<PdfLayoutTable>(page.Regions[1]);
+        Assert.Empty(Assert.Single(second.Rows).Cells);
+        Assert.Equal(["In a div", "On a row"], page.Blocks.Select(block => block.Text));
+    }
+
+    /// <summary>
+    ///     Writes a tagged page with a table of a header row and two data rows, and a decimal list of two items, with the
+    ///     structure builder as the documentation shows.
+    /// </summary>
+    /// <param name="document">The document to add the page to.</param>
+    private static void BuildTableAndList(PdfDocument document)
+    {
+        var structure = document.StructureBuilder;
+        var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+        var root = structure.BeginElement(PdfStandardStructureType.Document);
+
+        // The table: a head section and a body section, each with rows of cells whose text is tagged
+        var table = structure.BeginElement(PdfStandardStructureType.Table, root);
+        string[][] rows = [["Item", "Quantity"], ["Bolts", "120"], ["Nuts", "80"]];
+        for (var r = 0; r < rows.Length; r++)
+        {
+            var section = structure.BeginElement(r == 0 ? PdfStandardStructureType.THead : PdfStandardStructureType.TBody, table);
+            var row = structure.BeginElement(PdfStandardStructureType.TR, section);
+            for (var c = 0; c < 2; c++)
+            {
+                var cell = structure.BeginElement(r == 0 ? PdfStandardStructureType.TH : PdfStandardStructureType.TD, row);
+                using (content.Tag(cell))
+                {
+                    Text(content, 72 + (c * 150), 700 - (r * 20), rows[r][c]);
+                }
+
+                cell.End();
+            }
+
+            row.End();
+            section.End();
+        }
+
+        table.End();
+
+        // The list: items with a label and a body whose text is tagged
+        var list = structure.BeginElement(PdfStandardStructureType.L, root);
+        list.ListNumbering = PdfStructureListNumbering.Decimal;
+        string[] bodies = ["Check the parts", "Count the parts"];
+        for (var i = 0; i < bodies.Length; i++)
+        {
+            var item = structure.BeginElement(PdfStandardStructureType.LI, list);
+            var label = structure.BeginElement(PdfStandardStructureType.Lbl, item);
+            using (content.Tag(label))
+            {
+                Text(content, 72, 600 - (i * 20), $"{i + 1}.");
+            }
+
+            label.End();
+            var body = structure.BeginElement(PdfStandardStructureType.LBody, item);
+            using (content.Tag(body))
+            {
+                Text(content, 90, 600 - (i * 20), bodies[i]);
+            }
+
+            body.End();
+            item.End();
+        }
+
+        list.End();
+        root.End();
+        content.Finish();
+    }
+
+    /// <summary>
     ///     Draws the text of a table cell and tags it with a new cell element of a row.
     /// </summary>
     /// <param name="content">The content builder of the page.</param>

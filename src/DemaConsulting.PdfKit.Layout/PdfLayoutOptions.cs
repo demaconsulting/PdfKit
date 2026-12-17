@@ -159,7 +159,10 @@ public sealed record PdfLayoutOptions
     ///     the default is on; set it to <see langword="false"/> to skip reporting them (their cost is linear in the
     ///     elements of the tables and lists on the page; a page with figures still builds them internally, so that a
     ///     caption never takes a block of a table or list). It has no effect on pages laid out by geometry, which have
-    ///     no tagged regions; see <see cref="RegionDetection"/> for the tables and lists detected from their geometry.
+    ///     no tagged regions; see <see cref="RegionDetection"/> for the tables and lists detected from their geometry. It
+    ///     is also off whenever <see cref="RegionDetection"/> is <see cref="PdfLayoutRegionDetection.Geometric"/>, which
+    ///     reports no tagged region whatever this value is; if <see cref="PdfLayoutPage.Regions"/> of a tagged page is empty,
+    ///     see the checklist in <see cref="PdfLayoutRegion"/>.
     /// </remarks>
     public bool StructuredRegions { get; init; } = true;
 
@@ -173,8 +176,10 @@ public sealed record PdfLayoutOptions
     ///         Most real-world PDFs are untagged, so their tables flatten into words and their lists into lines of
     ///         text. <see cref="PdfLayoutRegionDetection.TaggedThenGeometric"/> keeps the tagged regions of tagged
     ///         pages and searches every other page for ruled tables, whitespace-aligned tables, and bullet or numbered
-    ///         lists; <see cref="PdfLayoutRegionDetection.Geometric"/> reports geometric regions only (see
-    ///         <see cref="PdfLayoutRegionDetection"/>). The thresholds are <see cref="GeometricRegions"/>.
+    ///         lists; <see cref="PdfLayoutRegionDetection.Geometric"/> reports geometric regions only, so the tagged tables
+    ///         and lists of a tagged page are <em>not</em> reported with it (use <c>TaggedThenGeometric</c> to get both; see
+    ///         <see cref="PdfLayoutRegionDetection"/>). The thresholds are <see cref="GeometricRegions"/>, which also says
+    ///         what a text must look like to be found.
     ///     </para>
     ///     <para>
     ///         The detection is heuristic and reports its confidence (<see cref="PdfLayoutRegion.Confidence"/>). Unlike

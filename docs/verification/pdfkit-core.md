@@ -1304,6 +1304,13 @@ Asserts that the default text is exactly what the font maps, that one private us
 `PrivateUseCharacters` issue, and that the normalized text is "fi", the private use character, and the composed letter
 with the same count.
 
+**Test**: `PdfKitCore_TextQuality_WrittenPrivateUseFont_CountedUnlessReplacementApplied`
+
+Writes, through the public API only, a page with a Helvetica font whose ToUnicode map gives the code B the private use
+character U+E000, one plain B and one B inside a marked-content sequence with `/ActualText`. Asserts that with the
+replacement text applied (the default) the private use count is 1 and the text holds the replacement, that with
+`ApplyActualText` false the count is 2, and that both letters report the private use character.
+
 ### Cancellation: Extraction and Structure Reading Honor the Token
 
 **Test**: `PdfKitCore_Cancellation_ExtractText_Honored`
