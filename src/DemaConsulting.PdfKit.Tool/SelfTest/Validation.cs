@@ -330,6 +330,7 @@ internal static class Validation
             ("PdfKitTool_DecryptCommand", Passing(CheckDecryptCommand)),
             ("PdfKitTool_VerifyCommand", Passing(CheckVerifyCommand)),
             ("PdfKitTool_CheckUaCommand", Passing(CheckCheckUaCommand)),
+            ("PdfKitTool_CheckPdfACommand", Passing(CheckCheckPdfACommand)),
             ("PdfKitTool_OutputIsInputRefusal", CheckHardLinkOutputRefusal)
         ];
 
@@ -526,6 +527,17 @@ internal static class Validation
         var path = WriteDocument(dir, "untagged.pdf", 1);
         var (exitCode, output) = RunCommand(dir, "check-ua", path);
         Expect(exitCode == 1 && output.Contains("NotTagged"), $"check-ua gave exit code {exitCode}: {output}");
+    }
+
+    /// <summary>
+    ///     Checks that <c>check-pdfa</c> reports the issues of a document that is not PDF/A with exit code 1.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckCheckPdfACommand(ScratchDirectory dir)
+    {
+        var path = WriteDocument(dir, "not-pdfa.pdf", 1);
+        var (exitCode, output) = RunCommand(dir, "check-pdfa", path);
+        Expect(exitCode == 1 && output.Contains("MissingIdentification"), $"check-pdfa gave exit code {exitCode}: {output}");
     }
 
     /// <summary>

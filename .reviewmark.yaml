@@ -3112,6 +3112,21 @@ reviews:
       - "src/DemaConsulting.PdfKit.Tool/Commands/CheckUaCommand.cs"    # unit source
       - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/CheckUaCommandTests.cs"    # unit tests
 
+  # PdfKitTool-Commands-CheckPdfACommand Review (one per unit)
+  - id: PdfKitTool-Commands-CheckPdfACommand
+    title: Review that PdfKitTool Commands CheckPdfACommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/check-pdfa-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/check-pdfa-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/check-pdfa-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/CheckPdfACommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/CheckPdfACommandTests.cs"    # unit tests
+
   # PdfKitTool-SelfTest Review (one per subsystem)
   - id: PdfKitTool-SelfTest
     title: Review that PdfKitTool SelfTest Satisfies Subsystem Requirements

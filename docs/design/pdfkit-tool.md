@@ -6,9 +6,9 @@
 
 The PdfKit Tool is the `pdfkit` command-line application built on .NET, the companion of the PdfKitCore, PdfKitLayout,
 and PdfKitSigning libraries. It provides the PDF commands `info`, `text`, `structure`, `merge`, `pages`, `metadata`,
-`decrypt`, `verify`, and `check-ua`, the standard options, self-validation, and built-in help. It is structured as one
-system containing one top-level unit (`Program`) and three subsystems (`Cli`, `Commands`, `SelfTest`), and it performs
-every file and path operation through the Shared Package FileScope (the log stream excepted):
+`decrypt`, `verify`, `check-ua`, and `check-pdfa`, the standard options, self-validation, and built-in help. It is
+structured as one system containing one top-level unit (`Program`) and three subsystems (`Cli`, `Commands`, `SelfTest`),
+and it performs every file and path operation through the Shared Package FileScope (the log stream excepted):
 
 ```mermaid
 flowchart TD
@@ -31,6 +31,7 @@ flowchart TD
         DecryptCommand
         VerifyCommand
         CheckUaCommand
+        CheckPdfACommand
     end
     subgraph SelfTest
         Validation
@@ -53,6 +54,7 @@ flowchart TD
     CommandDispatcher --> DecryptCommand
     CommandDispatcher --> VerifyCommand
     CommandDispatcher --> CheckUaCommand
+    CommandDispatcher --> CheckPdfACommand
     InfoCommand --> PdfFile
     TextCommand --> PdfFile
     StructureCommand --> PdfFile
@@ -62,6 +64,7 @@ flowchart TD
     DecryptCommand --> PdfFile
     VerifyCommand --> PdfFile
     CheckUaCommand --> PdfFile
+    CheckPdfACommand --> PdfFile
 ```
 
 `Program` is the entry point. It first offers the arguments to `HelpCommand`, which answers the
@@ -85,13 +88,12 @@ and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate fi
 
 - *Type*: CLI.
 - *Role*: Consumer (the host environment invokes the system with command-line arguments).
-- *Contract*: Accepts the `help` command as the first argument (see Help Command below), a PDF command
-  (`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, or `check-ua`: the first argument
-  that is not an option) with the arguments listed in the Commands design, or the
-  arguments `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`,
-  `--results <file>`, `--result <file>` (legacy alias for `--results`), `--depth <n>`, and
-  `--log <file>`; the global options are accepted before and after a command. Returns exit code 0 for success and 1
-  for failures, including a `verify` or `check-ua` check that did not pass.
+- *Contract*: Accepts the `help` command as the first argument (see Help Command below), a PDF command (`info`, `text`,
+  `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, `check-ua`, or `check-pdfa`: the first argument that
+  is not an option) with the arguments listed in the Commands design, or the arguments `-v`/`--version`,
+  `-?`/`-h`/`--help`, `--silent`, `--validate`, `--results <file>`, `--result <file>` (legacy alias for `--results`),
+  `--depth <n>`, and `--log <file>`; the global options are accepted before and after a command. Returns exit code 0 for
+  success and 1 for failures, including a `verify`, `check-ua`, or `check-pdfa` check that did not pass.
 - *Constraints*: Unknown arguments before a command cause exit code 1 and an error message on stderr; an unknown
   option after a command is rejected by the command in the same way.
   *Error reporting and `--silent`/`--log`*: argument errors, and a log file that cannot be

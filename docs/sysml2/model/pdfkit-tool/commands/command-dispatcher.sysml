@@ -11,6 +11,7 @@ package PdfKitTool_CommandDispatcher {
     private import PdfKitTool_DecryptCommand::*;
     private import PdfKitTool_VerifyCommand::*;
     private import PdfKitTool_CheckUaCommand::*;
+    private import PdfKitTool_CheckPdfACommand::*;
 
     part def CommandDispatcher {
         doc /* Dispatches the PDF command named on the command line to the unit that implements it, lists the command names, and reports an expected failure of a command through the context as an Error line with exit code 1. */
@@ -40,4 +41,5 @@ package PdfKitTool_CommandDispatcher {
     dependency CommandDispatcher to DecryptCommand;
     dependency CommandDispatcher to VerifyCommand;
     dependency CommandDispatcher to CheckUaCommand;
+    dependency CommandDispatcher to CheckPdfACommand;
 }

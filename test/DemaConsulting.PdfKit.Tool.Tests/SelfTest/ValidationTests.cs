@@ -133,7 +133,7 @@ public class ValidationTests
         // Assert: one passing line per command, and no failure
         var logContent = File.ReadAllText(logFile);
         Assert.Equal(0, exitCode);
-        foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa" })
+        foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa", "CheckPdfA" })
         {
             Assert.Contains($"PdfKitTool_{name}Command - Passed", logContent, StringComparison.Ordinal);
         }

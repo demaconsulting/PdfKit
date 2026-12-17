@@ -73,5 +73,5 @@ the `CommandDispatcher` turns these exceptions into an `Error:` message and exit
 #### Callers
 
 - **InfoCommand**, **TextCommand**, **StructureCommand**, **MergeCommand**, **PagesCommand**,
-  **MetadataCommand**, **DecryptCommand**, **VerifyCommand**, and **CheckUaCommand** — each calls
+  **MetadataCommand**, **DecryptCommand**, **VerifyCommand**, **CheckUaCommand**, and **CheckPdfACommand** — each calls
   `ArgumentReader.Parse` with its own option specifications and reads the result through the getters.

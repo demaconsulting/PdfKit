@@ -376,6 +376,36 @@ internal static class CommandTestSupport
     }
 
     /// <summary>
+    ///     Creates a one-page document without text that is enabled for PDF/A-3b and has nothing for the PDF/A checker
+    ///     to report.
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateCleanPdfADocument()
+    {
+        using var document = PdfDocument.Create();
+        document.Info.Title = "Clean PDF/A sample";
+        document.AddPage(PdfPageSize.Letter).BeginContent().Finish();
+        document.EnablePdfA(PdfAConformance.A3b);
+        return document.ToArray();
+    }
+
+    /// <summary>
+    ///     Creates a one-page document enabled for PDF/A-3b that shows text in the standard font Helvetica, which
+    ///     cannot be embedded, so the PDF/A checker reports the font only.
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreatePdfADocumentWithStandardFont()
+    {
+        using var document = PdfDocument.Create();
+        document.Info.Title = "Standard font PDF/A sample";
+        var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+        DrawLine(content, 72, 720, "Standard font text");
+        content.Finish();
+        document.EnablePdfA(PdfAConformance.A3b);
+        return document.ToArray();
+    }
+
+    /// <summary>
     ///     Creates a one-page tagged document with a heading and a paragraph in the standard font Helvetica.
     /// </summary>
     /// <returns>The bytes of the document.</returns>

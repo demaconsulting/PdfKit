@@ -45,7 +45,7 @@ internal sealed class HelpCommand
     internal static readonly string[] RootCardIds =
     [
         "getting-started", "commands", "page-ranges", "info", "text", "structure", "merge", "pages", "metadata",
-        "decrypt", "verify", "check-ua", "command-line", "self-validation"
+        "decrypt", "verify", "check-ua", "check-pdfa", "command-line", "self-validation"
     ];
 
     /// <summary>

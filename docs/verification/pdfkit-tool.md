@@ -40,8 +40,8 @@ create them and fail instead when the run requires them (`FILESCOPE_REQUIRE_LINK
 - The `help` command lists the topics with exit code 0, and exits with code 2 for an unknown
   topic.
 - Every command example in the help cards gives the exit code and output that its card states.
-- Each PDF command (`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, `check-ua`)
-  runs on files generated with PdfKit and gives the report and exit code that its help card states.
+- Each PDF command (`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, `check-ua`,
+  `check-pdfa`) runs on files generated with PdfKit and gives the report and exit code that its help card states.
 - A command that writes a PDF file never overwrites its input.
 - `merge` and `pages` carry the bookmarks, form fields, and tag structure of the pages with the pages and leave a
   kind of feature out when its flag is given.
@@ -253,6 +253,11 @@ PdfKitSigning and the Pkcs runtime dependency, this scenario also shows that the
 **PdfKitTool_CheckUaCommand_Files_ExitCodeFollowsIssues**: `check-ua` exits with 1 and reports `NotTagged` for an
 untagged file, and with 0 and `No PDF/UA issues found.` for a clean PDF/UA file. This scenario is tested by
 `PdfKitTool_CheckUaCommand_Files_ExitCodeFollowsIssues`.
+
+**PdfKitTool_CheckPdfACommand_Files_ExitCodeFollowsIssues**: `check-pdfa` exits with 1 and reports
+`MissingIdentification` for a file that is not PDF/A, and with 0 and `No common PDF/A-3 violations found.` for a clean
+PDF/A-3b file; both outputs state that the check is not a conformance validator and name veraPDF. This scenario is
+tested by `PdfKitTool_CheckPdfACommand_Files_ExitCodeFollowsIssues`.
 
 **PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne**: A missing file, a page
 range past the end of the file, a file that is not a PDF, and an unknown command each give exit code 1 and an

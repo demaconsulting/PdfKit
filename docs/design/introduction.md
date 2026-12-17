@@ -44,11 +44,10 @@ changes made after each signature); long-term validation data is planned. PdfKit
 on the public API of PdfKitCore, carries Adobe's predefined CMaps of the Japanese, Chinese, and Korean character
 collections so that text of CJK fonts without a ToUnicode map is extracted. PdfKit does not shape text (no OpenType
 `GSUB`, contextual or mark `GPOS`, or bidirectional processing; only `GPOS` pair kerning is applied), does not subset
-CFF outlines, does not decode image pixels or render
-pages, and does not include the data of the predefined CJK character maps, which the optional PdfKitCjk package carries.
-PdfKitTool provides the PDF commands `info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and
-`check-ua`, its standard options, built-in help, and self-validation; signing and image extraction with the tool are
-planned.
+CFF outlines, does not decode image pixels or render pages, and does not include the data of the predefined CJK
+character maps, which the optional PdfKitCjk package carries. PdfKitTool provides the PDF commands `info`, `text`,
+`structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, `check-ua`, and `check-pdfa`, its standard options,
+built-in help, and self-validation; signing and image extraction with the tool are planned.
 
 Test projects and test fixtures are outside the scope of this document: they are not software items and have no design
 here.
@@ -251,7 +250,7 @@ here.
     - **InfoCommand, TextCommand, StructureCommand (Units)** — the `info`, `text`, and `structure` commands
     - **MergeCommand, PagesCommand, MetadataCommand, DecryptCommand (Units)** — the `merge`, `pages`, `metadata`, and
       `decrypt` commands
-    - **VerifyCommand, CheckUaCommand (Units)** — the `verify` and `check-ua` commands
+    - **VerifyCommand, CheckUaCommand, CheckPdfACommand (Units)** — the `verify`, `check-ua`, and `check-pdfa` commands
   - **SelfTest (Subsystem)** — self-validation framework
     - **Validation (Unit)** — self-validation test runner
 

@@ -5,7 +5,7 @@
 # - Define requirements for the PdfKitTool Commands subsystem
 # - The Commands subsystem spans the CommandDispatcher, ArgumentReader, PageRangeParser, and PdfFile
 #   units and one unit for each PDF command (info, text, structure, merge, pages, metadata, decrypt,
-#   verify, and check-ua)
+#   verify, check-ua, and check-pdfa)
 # - Subsystem requirements describe the externally visible behavior of the PDF commands
 
 sections:
@@ -203,6 +203,18 @@ sections:
               the build when issues are found.
             children:
               - PdfKitTool-CheckUaCommand-Issues
+            tests:
+              - CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes
+
+          - id: PdfKitTool-Commands-CheckPdfA
+            title: >-
+              The Commands subsystem shall check a PDF file for common PDF/A-3 violations with the check-pdfa
+              command.
+            justification: |
+              PDF/A violations must be checkable in a pipeline without writing code, with an exit code that
+              fails the build when issues are found. The command states that it is not a conformance validator.
+            children:
+              - PdfKitTool-CheckPdfACommand-Issues
             tests:
               - CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes
 

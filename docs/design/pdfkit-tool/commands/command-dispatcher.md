@@ -14,7 +14,7 @@ exit code apply the same way for every command.
 
 - **Commands**: array of `(string Name, Action<Context, IReadOnlyList<string>> Run)` — the commands by
   name, in the order `info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`,
-  `check-ua`. Each entry takes its name and `Run` method from the command unit.
+  `check-ua`, `check-pdfa`. Each entry takes its name and `Run` method from the command unit.
 - **CommandNames**: `IReadOnlyList<string>` — the names of the commands in that order.
 
 #### Key Methods
@@ -47,9 +47,9 @@ through `Context.WriteError`, so `--silent` and `--log` apply and the exit code 
 
 - **Context** (Cli) — the source of the command name and arguments, and the channel for errors.
 - **Program** (Program) — `Program.IsExpectedError` decides which exceptions are expected failures.
-- **InfoCommand**, **TextCommand**, **StructureCommand**, **MergeCommand**, **PagesCommand**,
-  **MetadataCommand**, **DecryptCommand**, **VerifyCommand**, and **CheckUaCommand** — the commands
-  that are dispatched.
+- **InfoCommand**, **TextCommand**, **StructureCommand**, **MergeCommand**, **PagesCommand**, **MetadataCommand**,
+  **DecryptCommand**, **VerifyCommand**, **CheckUaCommand**, and **CheckPdfACommand** — the commands that are
+  dispatched.
 
 #### Callers
 

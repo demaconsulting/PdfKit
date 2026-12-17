@@ -163,11 +163,11 @@ public class CommandDispatcherTests
     ///     Test that the command names are listed in the documented order.
     /// </summary>
     [Fact]
-    public void CommandDispatcher_CommandNames_Listed_AreTheNineCommands()
+    public void CommandDispatcher_CommandNames_Listed_AreTheTenCommands()
     {
         // Act / Assert: the list is the documented set, in the documented order
         Assert.Equal(
-            ["info", "text", "structure", "merge", "pages", "metadata", "decrypt", "verify", "check-ua"],
+            ["info", "text", "structure", "merge", "pages", "metadata", "decrypt", "verify", "check-ua", "check-pdfa"],
             CommandDispatcher.CommandNames);
     }
 }

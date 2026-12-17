@@ -59,7 +59,7 @@ environment. This scenario is tested by `Validation_Run_WithSilentContext_ExitCo
 **Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest**: `Validation.Run` is called with a
 silent context and a log file; `context.ExitCode` is 0 and the log contains a
 `PdfKitTool_{Name}Command - Passed` line for each of `Info`, `Text`, `Structure`, `Merge`,
-`Pages`, `Metadata`, `Decrypt`, `Verify`, and `CheckUa`, confirming that every command is
+`Pages`, `Metadata`, `Decrypt`, `Verify`, `CheckUa`, and `CheckPdfA`, confirming that every command is
 exercised on generated documents and passes. The log also contains either
 `PdfKitTool_OutputIsInputRefusal - Passed` or `PdfKitTool_OutputIsInputRefusal - Skipped:` followed by a reason, which
 is the hard-link self-test: it passes where the machine can create a hard link and is reported as skipped, neither

@@ -210,6 +210,7 @@ internal static class Program
         context.WriteLine("  decrypt <file> -o <out>    Write an unencrypted copy");
         context.WriteLine("  verify <file>              Verify signatures and timestamps");
         context.WriteLine("  check-ua <file>            Check for PDF/UA accessibility issues");
+        context.WriteLine("  check-pdfa <file>          Check for common PDF/A-3 violations (not a validator; use veraPDF)");
         context.WriteLine("");
         context.WriteLine("Options:");
         context.WriteLine("  -v, --version              Display version information");
@@ -220,7 +221,7 @@ internal static class Program
         context.WriteLine("  --depth <#>                Set heading depth for markdown output (default: 1)");
         context.WriteLine("  --log <file>               Write output to log file");
         context.WriteLine("");
-        context.WriteLine("Exit codes: 0 success; 1 error or failed check (verify, check-ua).");
+        context.WriteLine("Exit codes: 0 success; 1 error or failed check (verify, check-ua, check-pdfa).");
         context.WriteLine("");
         context.WriteLine(HelpCommand.Default.Footer);
     }

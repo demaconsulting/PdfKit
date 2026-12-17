@@ -1,0 +1,29 @@
+---
+# Software Unit Requirements for the CheckPdfACommand Class
+#
+# The CheckPdfACommand class implements the check-pdfa command: it checks a PDF
+# file for common PDF/A-3 violations and reports them.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: CheckPdfACommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-CheckPdfACommand-Issues
+                title: >-
+                  The CheckPdfACommand class shall run PdfAChecker, print each issue with its kind, message,
+                  and code, print a success line when there are none, report a failure summary (exit code 1)
+                  when there are issues, and state that the check is not a conformance validator and
+                  recommend veraPDF.
+                justification: |
+                  PDF/A problems must be located to be fixed, so each issue names its kind and code. The
+                  exit code lets a build pipeline reject a document with violations. The checker tests
+                  common violations only, so a clean result must not be mistaken for conformance.
+                tests:
+                  - CheckPdfACommand_Run_NotPdfADocument_PrintsIssuesAndFails
+                  - CheckPdfACommand_Run_CleanPdfADocument_PassesWithExitCodeZero
+                  - CheckPdfACommand_Run_StandardFont_ReportsOnlyFontIssue
+                  - CheckPdfACommand_Run_AnyResult_StatesLimitationAndRecommendsVeraPdf
+                  - CheckPdfACommand_Run_NoFile_ThrowsArgumentException

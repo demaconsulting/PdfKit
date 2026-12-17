@@ -181,6 +181,7 @@ includes:
   - docs/reqstream/pdfkit-tool/commands/decrypt-command.yaml
   - docs/reqstream/pdfkit-tool/commands/verify-command.yaml
   - docs/reqstream/pdfkit-tool/commands/check-ua-command.yaml
+  - docs/reqstream/pdfkit-tool/commands/check-pdfa-command.yaml
   - docs/reqstream/pdfkit-tool/self-test.yaml
   - docs/reqstream/pdfkit-tool/self-test/validation.yaml
   - docs/reqstream/pdfkit-tool/platform-requirements.yaml

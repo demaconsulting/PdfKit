@@ -13,9 +13,9 @@ tool assembly. It is the only unit that references the HelpCards library.
 usage lines, the index preamble, and the `{{tool}}` token of the cards are derived from it.
 
 **RootCardIds**: `string[]` — the ids of the root cards, which are the topics that
-`pdfkit help` lists. It holds fourteen ids: `getting-started`, `commands`, `page-ranges`, the nine
+`pdfkit help` lists. It holds fifteen ids: `getting-started`, `commands`, `page-ranges`, the ten
 command topics (`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`,
-`check-ua`), `command-line`, and `self-validation`. It is the one list of topics; a missing or
+`check-ua`, `check-pdfa`), `command-line`, and `self-validation`. It is the one list of topics; a missing or
 extra root card fails the catalog.
 
 **PurposeTags**: `string[]` (private) — `tutorial`, `reference`, and `troubleshooting`; the closed
