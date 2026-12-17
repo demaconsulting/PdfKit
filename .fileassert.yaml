@@ -33,7 +33,7 @@ tests:
       - pattern: "artifacts/verapdf/verapdf-3a.xml"
         count: 1
         text:
-          - contains: 'profileName="PDF/A-3A validation profile"'
+          - contains: 'profileName="PDF/A-3a validation profile"'
           - contains: 'isCompliant="true"'
           - does-not-contain: 'isCompliant="false"'
           - contains: 'failedRules="0"'
@@ -61,7 +61,7 @@ tests:
       - pattern: "artifacts/verapdf/verapdf-3b.xml"
         count: 1
         text:
-          - contains: 'profileName="PDF/A-3B validation profile"'
+          - contains: 'profileName="PDF/A-3b validation profile"'
           - contains: 'isCompliant="true"'
           - does-not-contain: 'isCompliant="false"'
           - contains: 'failedRules="0"'
@@ -75,7 +75,7 @@ tests:
       - pattern: "artifacts/verapdf/verapdf-3u.xml"
         count: 1
         text:
-          - contains: 'profileName="PDF/A-3U validation profile"'
+          - contains: 'profileName="PDF/A-3u validation profile"'
           - contains: 'isCompliant="true"'
           - does-not-contain: 'isCompliant="false"'
           - contains: 'failedRules="0"'
@@ -90,7 +90,7 @@ tests:
       - pattern: "artifacts/verapdf/verapdf-3b-broken.xml"
         count: 1
         text:
-          - contains: 'profileName="PDF/A-3B validation profile"'
+          - contains: 'profileName="PDF/A-3b validation profile"'
           - contains: 'isCompliant="false"'
           - does-not-contain: 'isCompliant="true"'
           - contains: 'clause="6.2.11.4.1"'
