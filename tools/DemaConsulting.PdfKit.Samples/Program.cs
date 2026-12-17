@@ -66,7 +66,7 @@ internal static class Program
 
             return 0;
         }
-        catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException or InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"Error: {exception.Message}");
             return 1;
