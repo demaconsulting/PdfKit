@@ -27,7 +27,10 @@ public enum PdfLayoutRegionDetection
     /// <summary>
     ///     Only geometric regions are reported: the pages laid out by geometry are searched for tables and lists, and
     ///     the tagged regions of structured pages are not reported (as with
-    ///     <see cref="PdfLayoutOptions.StructuredRegions"/> off). Combine it with <see cref="PdfLayoutMode.Geometry"/>
+    ///     <see cref="PdfLayoutOptions.StructuredRegions"/> off), so a tagged page with a tagged table or list has an
+    ///     empty <see cref="PdfLayoutPage.Regions"/> although its blocks are read. Use
+    ///     <see cref="TaggedThenGeometric"/> to get the tagged regions as well. Combine it with
+    ///     <see cref="PdfLayoutMode.Geometry"/>
     ///     to detect regions by geometry on every page of a tagged document too.
     /// </summary>
     Geometric = 2,

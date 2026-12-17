@@ -1184,8 +1184,8 @@ Ubuntu leg of the Build job veraPDF 1.30.4 validates the first with the profiles
 PDF/A-3b, and the third with PDF/A-3u, and writes XML reports. FileAssert asserts that each report names its profile,
 states `isCompliant="true"`, and has no failed rule, no failed check, and no file that failed to parse. The negative
 control `VeraPdf_NonCompliant_Detected` (see the veraPDF OTS verification) shows that veraPDF rejects a PDF/A-3b file
-that PdfKit writes with a standard font that is not embedded. The scenarios run in the build only where Java is
-installed, and can be run locally as described in the veraPDF OTS design.
+that PdfKit writes with a standard font that is not embedded. The scenarios run in the build only where the
+veraPDF Docker image runs, and can be run locally as described in the veraPDF OTS design.
 
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 
@@ -1303,6 +1303,13 @@ use character, and a letter with a combining accent, with the default options an
 Asserts that the default text is exactly what the font maps, that one private use glyph is counted and reported by one
 `PrivateUseCharacters` issue, and that the normalized text is "fi", the private use character, and the composed letter
 with the same count.
+
+**Test**: `PdfKitCore_TextQuality_WrittenPrivateUseFont_CountedUnlessReplacementApplied`
+
+Writes, through the public API only, a page with a Helvetica font whose ToUnicode map gives the code B the private use
+character U+E000, one plain B and one B inside a marked-content sequence with `/ActualText`. Asserts that with the
+replacement text applied (the default) the private use count is 1 and the text holds the replacement, that with
+`ApplyActualText` false the count is 2, and that both letters report the private use character.
 
 ### Cancellation: Extraction and Structure Reading Honor the Token
 

@@ -15,7 +15,7 @@ sample generator writes the PDF/A-3a with PDF/UA-1, PDF/A-3b, and PDF/A-3u sampl
 PDF/A-3b negative control, veraPDF validates them, and
 `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf` asserts on the XML reports. The compliant
 samples show that veraPDF runs each profile and parses the files; the negative control shows that veraPDF does not
-accept everything. The evidence exists only where Java and veraPDF are installed, which is the Ubuntu leg.
+accept everything. The evidence exists only where the pinned veraPDF Docker image runs, which is the Ubuntu leg.
 
 ### Test Scenarios
 

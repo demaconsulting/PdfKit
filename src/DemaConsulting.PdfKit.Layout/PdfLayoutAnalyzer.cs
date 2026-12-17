@@ -82,7 +82,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     foreach (var page in layout.Pages)
 ///     {
 ///         // Source says how the page was laid out: tagged pages carry structure types, geometric ones do not
-///         Console.WriteLine($"Page {page.PageIndex + 1} ({page.Source}), {page.Width} x {page.Height} points");
+///         Console.WriteLine($"Page {page.PageIndex + 1} ({page.Source}), {page.DisplayWidth} x {page.DisplayHeight} points");
 ///
 ///         // The body only: blocks and figures in reading order, with no header, footer, or page number
 ///         foreach (var item in page.Items)

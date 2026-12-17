@@ -6,7 +6,35 @@ namespace DemaConsulting.PdfKit.Signing;
 ///     What verification found about a timestamp: a signature timestamp or a document timestamp.
 /// </summary>
 /// <remarks>
-///     Immutable and thread-safe.
+///     <para>
+///         Two kinds of timestamp reach this type, which differ in what they timestamp and in what creates them:
+///     </para>
+///     <list type="table">
+///         <listheader>
+///             <term>Kind</term>
+///             <description>What it timestamps, where it is, and how it is made</description>
+///         </listheader>
+///         <item>
+///             <term>Signature timestamp</term>
+///             <description>
+///                 The signature value of one signature (PAdES B-T); inside that signature, reported as its
+///                 <see cref="PdfSignatureInfo.Timestamp"/>. Made while signing, by setting
+///                 <see cref="PdfSignatureOptions.TimestampClient"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <term>Document timestamp</term>
+///             <description>
+///                 The whole file up to its revision, with no signer; a signature entry of
+///                 <see cref="PdfSignatureInfo.Kind"/> <see cref="PdfSignatureKind.DocumentTimestamp"/> whose
+///                 <see cref="PdfSignatureInfo.Timestamp"/> is the token itself. Added to a finished file by
+///                 <see cref="PdfDocumentSigner.AddDocumentTimestampAsync(ReadOnlyMemory{byte}, IPdfTimestampClient, PdfDocumentTimestampOptions, CancellationToken)"/>.
+///             </description>
+///         </item>
+///     </list>
+///     <para>
+///         Immutable and thread-safe.
+///     </para>
 /// </remarks>
 public sealed class PdfTimestampInfo
 {

@@ -68,12 +68,14 @@ public sealed class PdfSignatureInfo
     public string? ContactInfo { get; internal init; }
 
     /// <summary>
-    ///     Gets the signing time claimed in <c>/M</c>, or null.
+    ///     Gets the signing time claimed in <c>/M</c>, or null. It is the signer's claim; a signature timestamp
+    ///     (<see cref="Timestamp"/>) is the proof of the time. The CMS attribute is <see cref="CmsSigningTime"/>.
     /// </summary>
     public DateTimeOffset? SigningTime { get; internal init; }
 
     /// <summary>
-    ///     Gets the signing time claimed by the CMS signing-time attribute, or null (PAdES signatures have none).
+    ///     Gets the signing time claimed by the CMS signing-time attribute, or null (PAdES signatures have none, so for
+    ///     them the claim is <see cref="SigningTime"/> alone). Not the <c>/M</c> entry: that is <see cref="SigningTime"/>.
     /// </summary>
     public DateTimeOffset? CmsSigningTime { get; internal init; }
 
@@ -184,9 +186,18 @@ public sealed class PdfSignatureInfo
     ///     present, and only permitted later changes.
     /// </summary>
     /// <remarks>
-    ///     With <see cref="PdfVerificationOptions.AnalyzeChanges"/> off, later revisions are not judged: the value then
-    ///     says only that the covered revision is intact and that the signature itself was not changed afterwards;
-    ///     whether later revisions changed the document in permitted ways is not known.
+    ///     <para>
+    ///         <b>It does not mean that nothing follows the signature.</b> A signature stays intact when later revisions
+    ///         only do what it permits (a second signature, form filling, annotations, as its certification level and
+    ///         field lock allow); <see cref="CoversWholeFile"/> and <see cref="Modifications"/> say whether and what
+    ///         followed. Check <see cref="CoversWholeFile"/> as well when no bytes at all may follow the last signature.
+    ///         The value says nothing about whose key signed: <see cref="IsTrusted"/> adds the chain check.
+    ///     </para>
+    ///     <para>
+    ///         With <see cref="PdfVerificationOptions.AnalyzeChanges"/> off, later revisions are not judged: the value
+    ///         then says only that the covered revision is intact and that the signature itself was not changed
+    ///         afterwards; whether later revisions changed the document in permitted ways is not known.
+    ///     </para>
     /// </remarks>
     public bool IsIntact { get; internal init; }
 

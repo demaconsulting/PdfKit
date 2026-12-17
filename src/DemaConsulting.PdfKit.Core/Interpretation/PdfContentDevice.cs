@@ -38,8 +38,8 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
-///                 <c>Operation(PdfOperationEvent)</c>: every operation before it is executed, including operators the
-///                 interpreter does not know, when <see cref="PdfInterpreterOptions.ReportOperations"/> is set (the
+///                 <c>BeforeOperation(PdfOperationEvent)</c>: every operation before it is executed, including operators
+///                 the interpreter does not know, when <see cref="PdfInterpreterOptions.ReportOperations"/> is set (the
 ///                 default); <c>AfterOperation(PdfOperationEvent)</c>: the same operation after it, with the state
 ///                 it produced, when the device overrides it.
 ///             </description>
@@ -128,12 +128,106 @@ namespace DemaConsulting.PdfKit;
 ///
 ///         public override void PaintPath(in PdfPathEvent e)
 ///         {
-///             Filled += e.Fill ? 1 : 0;
-///             Stroked += e.Stroke ? 1 : 0;
+///             Filled += e.IsFilled ? 1 : 0;
+///             Stroked += e.IsStroked ? 1 : 0;
 ///             Segments += e.Path.Segments.Count;
 ///         }
 ///
 ///         public override void ReportIssue(PdfContentIssue issue) =&gt; Issues.Add(issue);
+///     }
+///     </code>
+/// </example>
+/// <example>
+///     The skeleton of a renderer: a device that receives every kind of event with a note of what PdfKit has resolved
+///     and what the renderer does itself (state, clips, groups, colors, glyphs, images, shadings, and tolerated damage),
+///     run over a page with hidden layers skipped and the page mapped to display space:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Objects;
+///
+///     using var document = PdfDocument.Open("drawing.pdf");
+///     var page = document.Pages[0];
+///     var renderer = new SkeletonRenderer();
+///
+///     // Hidden layers are skipped; the initial matrix maps page space to the surface (here the display space of the page:
+///     // points, origin at the top left, y down, with the crop box and rotation applied). Add a scale for device pixels
+///     var options = new PdfInterpreterOptions { SkipHiddenOptionalContent = true };
+///     new PdfContentInterpreter(renderer, options).Run(page, page.DisplayTransform);
+///
+///     Console.WriteLine(renderer.IsPartial ? "partial page: a budget was spent" : "complete page");
+///
+///     // PdfKit interprets the content; this device is where drawing happens. Everything below is an event the device may
+///     // override, and a renderer implements the ones it needs
+///     sealed class SkeletonRenderer : PdfContentDevice
+///     {
+///         public bool IsPartial { get; private set; }
+///
+///         // The graphics state (colors, line style, alpha, blend mode, soft mask, text state) arrives with every event; mirror
+///         // the q/Q stack only for a native surface state of your own
+///         public override void SaveState(in PdfStateEvent e)
+///         {
+///             if (e.IsStored) { /* surface.Save() */ }
+///         }
+///
+///         public override void RestoreState(in PdfStateEvent e)
+///         {
+///             if (e.IsApplied) { /* surface.Restore() */ }
+///         }
+///
+///         // Forms, Type 3 glyphs, and transparency groups: begin and end are always paired, also after a cancellation
+///         public override void BeginContent(in PdfContentScopeEvent e)
+///         {
+///             if (e.Scope.IsTransparencyGroup)
+///             {
+///                 // Open an offscreen layer; the group color space is the raw object
+///                 Console.WriteLine($"group: isolated {e.Scope.IsIsolated}, knockout {e.Scope.IsKnockout}, in {e.Scope.RawGroupColorSpace}");
+///             }
+///         }
+///
+///         public override void EndContent(in PdfContentScopeEvent e)
+///         {
+///         }
+///
+///         // A clip narrows what the next paints show; the exact path is here (page-space bounds are in State.ClipBounds)
+///         public override void Clip(in PdfClipEvent e) =&gt;
+///             Console.WriteLine($"clip: {e.Path.Segments.Count} segments, {e.FillRule}, bounds {e.State.ClipBounds}");
+///
+///         // Colors stay as the content gave them: FillColor.GetValues() are the components in the color space named by
+///         // ColorSpaceName (DeviceGray, DeviceRGB, DeviceCMYK, or a resource name whose raw object is RawColorSpace)
+///         public override void PaintPath(in PdfPathEvent e)
+///         {
+///             var state = e.State;
+///             Console.WriteLine($"path: fill {e.IsFilled} {state.FillColor.ColorSpaceName} [{string.Join(", ", state.FillColor.GetValues())}], " +
+///                 $"stroke {e.IsStroked} width {state.LineWidth}, alpha {state.FillAlpha}, blend {state.RawBlendMode}, {e.Path.Segments.Count} segments");
+///         }
+///
+///         // One event per glyph: the code, its Unicode text, glyph id, and width, with the font (state.Font) whose Program gives
+///         // the font file. PdfKit never extracts outlines: pass the font file and the glyph id to your font engine
+///         public override void ShowGlyph(in PdfGlyphEvent e) =&gt;
+///             Console.WriteLine($"glyph U+{(e.Unicode is { Length: &gt; 0 } text ? char.ConvertToUtf32(text, 0) : 0):X4} gid {e.GlyphId} at {e.Origin.X:F1},{e.Origin.Y:F1} in {e.Font.BaseFontName}");
+///
+///         // Images are not decoded: the typed description and the still-encoded bytes go to your decoder
+///         public override void PaintImage(in PdfImageEvent e)
+///         {
+///             var image = e.GetImage();
+///             Console.WriteLine($"image {image.Width} x {image.Height}, filters {string.Join(" ", image.Filters)}, {image.ColorSpace?.Family}, " +
+///                 $"{image.EncodedData.Length} bytes, quad {e.Quad}");
+///         }
+///
+///         // A shading is the raw dictionary (a stream for mesh types): read ShadingType, ColorSpace, Coords, and the functions
+///         public override void PaintShading(in PdfShadingEvent e)
+///         {
+///             var functions = PdfFunction.LoadAll(e.Location.Scope.Resolver, (e.Shading as PdfDictionary)?.Get("Function"));
+///             Console.WriteLine($"shading {e.ResourceName}: {functions.Count} function(s), clipped to {e.State.ClipBounds}");
+///         }
+///
+///         // Tolerated damage is reported and rendering goes on; a limit.* code means a budget was spent, and the run has
+///         // stopped with a partial page (see PdfErrorCodes for what each code means)
+///         public override void ReportIssue(PdfContentIssue issue)
+///         {
+///             IsPartial |= issue.Code.StartsWith("limit.", StringComparison.Ordinal);
+///             Console.WriteLine($"issue {issue.Code}: {issue.Message}");
+///         }
 ///     }
 ///     </code>
 /// </example>

@@ -199,6 +199,66 @@ public partial class PdfKitLayoutTests
     }
 
     /// <summary>
+    ///     Proves what a text must look like to be a geometric list: lines of one kind of label, set apart from the text
+    ///     and no further apart than the spacing limit give a list with the confidence of a regular list; mixed labels,
+    ///     lines further apart than the limit, and a label glued to its text do not, and raising the limit finds the list
+    ///     the default misses.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_GeometricRegions_ListInputContract_LabelsKindSpacingAndSeparation()
+    {
+        // Arrange: three numbered lines 18 points apart (1.5 times the 12 point font), the same lines 40 points apart
+        // (3.3 times), a bullet followed by numbers 40 points apart as a reader might draw it, and labels glued to text
+        string[] steps = ["Open the file", "Read the pages", "Close the file"];
+        var spacedLoosely = new PdfLayoutOptions { RegionDetection = PdfLayoutRegionDetection.TaggedThenGeometric, GeometricRegions = PdfGeometricRegionOptions.Default with { MaxListItemSpacingRatio = 4.0 } };
+
+        // Act
+        var regular = RegionTestPages.Analyze(content => ListLines(content, 12, 18, ["1.", "2.", "3."], steps));
+        var spread = RegionTestPages.Analyze(content => ListLines(content, 12, 40, ["1.", "2.", "3."], steps));
+        var raised = RegionTestPages.Analyze(content => ListLines(content, 12, 40, ["1.", "2.", "3."], steps), spacedLoosely);
+        var mixed = RegionTestPages.Analyze(content => ListLines(content, 11, 40, ["\u2022", "2.", "3."], steps));
+        var mixedRaised = RegionTestPages.Analyze(content => ListLines(content, 11, 40, ["\u2022", "2.", "3."], steps), spacedLoosely);
+        var glued = RegionTestPages.Analyze(content => ListLines(content, 12, 18, ["1.", "2.", "3."], steps, glue: true));
+
+        // Assert: the regular numbered lines are a list of the highest confidence a list has
+        var list = Assert.IsType<PdfLayoutList>(Assert.Single(regular.Regions));
+        Assert.Equal((PdfLayoutSource.Geometry, "Decimal", 3), (list.Source, list.ListNumbering.Value, list.ItemCount));
+        Assert.Equal(0.9, list.Confidence, 6);
+        Assert.Equal(["1.", "2.", "3."], list.ListItems.Select(item => item.LabelText));
+        Assert.Equal(steps, list.ListItems.Select(item => item.BodyText));
+
+        // Assert: lines further apart than the limit are no list until the limit is raised
+        Assert.Empty(spread.Regions);
+        Assert.Equal(3, Assert.IsType<PdfLayoutList>(Assert.Single(raised.Regions)).ItemCount);
+
+        // Assert: a bullet and numbers are not one list, so the bullet alone is not a list; with the spacing raised the
+        // numbers are a list of two items
+        Assert.Empty(mixed.Regions);
+        Assert.Equal(["2.", "3."], Assert.IsType<PdfLayoutList>(Assert.Single(mixedRaised.Regions)).ListItems.Select(item => item.LabelText));
+
+        // Assert: a label glued to its text is one word and no label
+        Assert.Empty(glued.Regions);
+    }
+
+    /// <summary>
+    ///     Draws lines of 'label text', one per item, at one left edge.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="size">The font size.</param>
+    /// <param name="spacing">The distance between the baselines.</param>
+    /// <param name="labels">The labels.</param>
+    /// <param name="texts">The texts.</param>
+    /// <param name="glue">Whether the label and the text are one word.</param>
+    private static void ListLines(PdfContentBuilder content, double size, double spacing, string[] labels, string[] texts, bool glue = false)
+    {
+        for (var index = 0; index < labels.Length; index++)
+        {
+            var line = glue ? labels[index] + texts[index] : $"{labels[index]} {texts[index]}";
+            content.BeginText().SetFont(PdfStandardFont.Helvetica, size).MoveText(72, 700 - (index * spacing)).ShowText(line).EndText();
+        }
+    }
+
+    /// <summary>
     ///     Draws a page with a ruled table, a table of aligned columns, and a bulleted list, far enough apart to be
     ///     three regions.
     /// </summary>

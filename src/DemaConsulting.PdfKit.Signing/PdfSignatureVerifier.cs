@@ -102,11 +102,15 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         }
 ///     }
 ///
-///     // AreAllIntact also requires that every signature field was read. A signature covering the whole file shows that
-///     // no bytes follow the last signature unsigned
+///     // Workflow policy: AreAllIntact also requires that every signature field was read, and each signature's IsIntact
+///     // judges the changes made after it against its certification level and field locks, so signatures that cover an
+///     // earlier revision (a multi-step workflow) are fine as long as the later changes are permitted
 ///     var accept = verification.AreAllIntact
-///         &amp;&amp; verification.Signatures.All(signature =&gt; signature.IsTrusted)
-///         &amp;&amp; verification.Signatures.Any(signature =&gt; signature.CoversWholeFile);
+///         &amp;&amp; verification.Signatures.All(signature =&gt; signature.IsTrusted);
+///
+///     // Strict policy for a file that must end with a signature: also require that a signature covers the whole file,
+///     // so that no bytes at all (not even permitted annotations or form filling) follow the last signature unsigned
+///     var strict = accept &amp;&amp; verification.Signatures.Any(signature =&gt; signature.CoversWholeFile);
 ///     Console.WriteLine(accept ? "ACCEPTED" : "REJECTED");
 ///     </code>
 /// </example>

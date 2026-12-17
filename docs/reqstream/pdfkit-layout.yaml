@@ -502,6 +502,9 @@ sections:
           - PdfKitLayout_Regions_TableAcrossTwoPages_JoinedByElementIdentity
           - PdfKitLayout_Regions_NestedList_LabelsBodiesAndNestedRegion
           - PdfKitLayout_Regions_ListInTableCellAndListInList_NestedRegions
+          - PdfKitLayout_Regions_BuilderTableAndList_ReportedUnlessGeometricOnlyOrSwitchedOff
+          - PdfKitLayout_Regions_TagsCoverLittleOfThePage_GeometryPageHasNoTaggedRegions
+          - PdfKitLayout_Regions_ShapeTheReaderDoesNotKnow_TableWithoutRowsOrCells
 
       - id: PdfKitLayout-GeometricRegions
         title: >-
@@ -539,6 +542,7 @@ sections:
           - PdfKitLayout_GeometricRegions_Default_NoRegionsAndItemsUnchanged
           - PdfKitLayout_GeometricRegions_TaggedPage_RegionSourceAndMode
           - PdfKitLayout_GeometricRegions_AnalyzeLetters_RuledTableFound
+          - PdfKitLayout_GeometricRegions_ListInputContract_LabelsKindSpacingAndSeparation
 
       - id: PdfKitLayout-TextUnderRegion
         title: >-

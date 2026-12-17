@@ -550,11 +550,14 @@ accepted (`Document` to `Extraction` and to `Structure`, `Foundation` to `Interp
 sources enforces the rule; see the PdfKitCore design.
 
 Each public namespace has a `NamespaceDoc.cs` (an `internal static class NamespaceDoc` that carries only an XML
-documentation comment: summary, remarks, and a compiling example). `DemaConsulting.PdfKit` has its file at the root of
-the project folder and `DemaConsulting.PdfKit.Objects` in `Objects/`; they are not units, and have no behavior. The
-`DemaConsulting.ApiMark.MSBuild` build package turns the XML documentation of each library into a Markdown API
-reference (`api/api.md` in the project folder, regenerated on every build and not committed) and packs it into the
-NuGet package, so consumers and coding agents can read it from the NuGet cache.
+documentation comment: summary, remarks with a "How do I...?" task index, and compiling examples).
+`DemaConsulting.PdfKit` has its file at the root of the project folder and `DemaConsulting.PdfKit.Objects` in
+`Objects/`; they are not units, and have no behavior. The `DemaConsulting.ApiMark.MSBuild` build package turns the XML
+documentation of each library into a Markdown API reference (`api/api.md` in the project folder, regenerated on every
+build and not committed) and packs it into the NuGet package, so consumers and coding agents can read it from the NuGet
+cache. Each library project removes its `api/` folder before the reference is generated (the `CleanApiMarkDocumentation`
+target), because the generator writes the pages it finds but never deletes the pages of members that were renamed or
+removed, and the package would then document an API that no longer exists.
 
 The public API of each library (Core, Layout, Signing, and CJK) is tracked by the
 `Microsoft.CodeAnalysis.PublicApiAnalyzers` build package, a private build-time analyzer like the other analyzers. Each

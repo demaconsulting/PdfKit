@@ -97,6 +97,35 @@ public sealed partial class PdfPageImage
     ///         a PNG data stream a decoder can read to the end.
     ///     </para>
     /// </remarks>
+    /// <example>
+    ///     Export the images of a page that can be written as files without decoding, and say why the others cannot:
+    ///     <code language="csharp">
+    ///     using DemaConsulting.PdfKit;
+    ///
+    ///     using var document = PdfDocument.Open("report.pdf");
+    ///     foreach (var image in PdfImageExtractor.Extract(document.Pages[0]))
+    ///     {
+    ///         // A JPEG, JPEG 2000, or CCITT image, and a Flate image that is a PNG in a PDF wrapper, is exported as it is: no pixels
+    ///         // are decoded or encoded, so the file holds the same compressed data as the PDF
+    ///         if (image.TryExportFile(out var file, out var reason))
+    ///         {
+    ///             File.WriteAllBytes($"page1-image{image.Mcid}{file.Extension}", file.Data.ToArray());
+    ///             Console.WriteLine($"{image.Width} x {image.Height} {file.MediaType}, {file.Data.Length} bytes");
+    ///             continue;
+    ///         }
+    ///
+    ///         // Otherwise the reason is a stable PdfErrorCodes.Export* code. export.needs-decode means the stream holds raw or
+    ///         // differently compressed pixels that only a decoder can turn into a file: hand the data and how to read it
+    ///         // (Filters, DecodeParms, DecodeArray, ColorSpace, BitsPerComponent, and the masks) to a decoder of your own
+    ///         Console.WriteLine($"{image.Width} x {image.Height} not exported ({reason}); filters {string.Join(" ", image.Filters)}");
+    ///         if (reason == PdfErrorCodes.ExportNeedsDecode)
+    ///         {
+    ///             var encoded = image.EncodedData; // the stream's bytes as stored, still compressed
+    ///             Console.WriteLine($"  {encoded.Length} encoded bytes, {image.BitsPerComponent} bits, {image.ComponentCount} components, {image.ColorSpace?.Family}");
+    ///         }
+    ///     }
+    ///     </code>
+    /// </example>
     /// <param name="file">The file; null when the method returns <see langword="false"/>.</param>
     /// <param name="reason">
     ///     The stable <see cref="PdfErrorCodes"/> constant (<c>export.*</c>) that says why no file was made; null when

@@ -17,6 +17,95 @@ namespace DemaConsulting.PdfKit;
 ///         own, for example to sum the statistics of several pages.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Extract a page with normalization, count the glyphs that are not plain readable text, and list the ones to check
+///     (private use characters and hidden glyphs are kept and flagged here; <see cref="PdfHiddenTextHandling.Exclude"/>
+///     would drop the hidden ones):
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Open("report.pdf");
+///     var page = document.Pages[0];
+///
+///     // Normalization is applied to the plain text and to each letter; ligatures (such as "fi") are expanded to their letters
+///     var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions
+///     {
+///         UnicodeNormalization = PdfUnicodeNormalization.NFKC,
+///         ExpandLigatures = true,
+///         HiddenText = PdfHiddenTextHandling.Mark, // keep the hidden letters, flagged; Exclude drops them from the text
+///     });
+///     Console.WriteLine(text.Text);
+///
+///     // How much of the text can be trusted: glyphs with no Unicode text (the text then holds a placeholder), private use
+///     // characters (symbol fonts and icons), and hidden glyphs (invisible, clipped, off-page, or in layers that are off)
+///     var statistics = text.Statistics;
+///     Console.WriteLine($"{statistics.UnmappedGlyphCount} unmapped, {statistics.PrivateUseCount} private use, {statistics.HiddenGlyphCount} hidden");
+///     foreach (var (reason, count) in statistics.HiddenGlyphReasonCounts)
+///     {
+///         Console.WriteLine($"  hidden because {reason}: {count}"); // a glyph hidden for two reasons is counted for each
+///     }
+///
+///     foreach (var letter in text.Letters.Where(letter =&gt; letter.IsHidden || letter.IsPrivateUse || !letter.HasUnicode).Take(3))
+///     {
+///         Console.WriteLine($"U+{(letter.Text is { Length: &gt; 0 } ? char.ConvertToUtf32(letter.Text, 0) : 0):X4} in {letter.FontName}: hidden {letter.HiddenReasons}");
+///     }
+///
+///     // Every finding has a kind and a stable code, and a warning means the text may be wrong
+///     foreach (var issue in text.Issues.Where(issue =&gt; issue.Severity &gt;= PdfIssueSeverity.Warning))
+///     {
+///         Console.WriteLine($"{issue.Code}: {issue.Message}");
+///     }
+///     </code>
+/// </example>
+/// <example>
+///     Produce a nonzero <see cref="PrivateUseCount"/>: a font whose ToUnicode map sends the code <c>B</c> to the private
+///     use character U+E000, as symbol and icon fonts do. One <c>B</c> is drawn plainly and one inside an
+///     <c>/ActualText</c> span; the replacement text is applied by default, so only the plain one counts, and the count
+///     is 2 when <see cref="PdfTextExtractionOptions.ApplyActualText"/> is false:
+///     <code language="csharp">
+///     using System.Text;
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Objects;
+///
+///     using var document = PdfDocument.Create();
+///     var page = document.AddPage(PdfPageSize.Letter);
+///
+///     // Helvetica with a ToUnicode map that gives the code B the private use character U+E000
+///     const string Map = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap " +
+///         "1 begincodespacerange &lt;00&gt; &lt;FF&gt; endcodespacerange " +
+///         "1 beginbfrange &lt;61&gt; &lt;7A&gt; &lt;0061&gt; endbfrange " +
+///         "2 beginbfchar &lt;20&gt; &lt;0020&gt; &lt;42&gt; &lt;E000&gt; endbfchar endcmap end end";
+///     var toUnicode = new PdfStream(new PdfDictionary(), Encoding.ASCII.GetBytes(Map));
+///     var font = new PdfDictionary();
+///     font.Add("Type", PdfName.Of("Font"));
+///     font.Add("Subtype", PdfName.Of("Type1"));
+///     font.Add("BaseFont", PdfName.Of("Helvetica"));
+///     font.Add("ToUnicode", document.AddObject(toUnicode));
+///     var fonts = new PdfDictionary();
+///     fonts.Add("Symbols", document.AddObject(font));
+///     page.Resources.Add("Font", fonts);
+///
+///     // The first B is drawn plainly; the second is inside a marked-content sequence whose /ActualText stands for it
+///     page.AppendContent(Encoding.ASCII.GetBytes(
+///         "BT /Symbols 12 Tf 72 700 Td (B item) Tj ET\n" +
+///         "/Span &lt;&lt; /ActualText (*) &gt;&gt; BDC BT /Symbols 12 Tf 72 680 Td (B) Tj ET EMC\n"));
+///
+///     var applied = PdfTextExtractor.Extract(document.Pages[0]);
+///     var raw = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ApplyActualText = false });
+///     Console.WriteLine($"applied: {applied.Statistics.PrivateUseCount} private use");
+///     Console.WriteLine($"not applied: {raw.Statistics.PrivateUseCount} private use");
+///     foreach (var letter in applied.Letters.Where(letter =&gt; letter.IsPrivateUse))
+///     {
+///         Console.WriteLine($"U+{(int)letter.Text![0]:X4} in {letter.FontName}");
+///     }
+///
+///     // Prints:
+///     //   applied: 1 private use
+///     //   not applied: 2 private use
+///     //   U+E000 in Helvetica
+///     //   U+E000 in Helvetica
+///     </code>
+/// </example>
 public sealed record PdfTextStatistics
 {
     /// <summary>
@@ -81,7 +170,13 @@ public sealed record PdfTextStatistics
     ///     <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> for an unmapped glyph. Symbol fonts commonly map
     ///     bullets and icons to this range. The affected fonts are named by issues of kind
     ///     <see cref="PdfIssueKind.PrivateUseCharacters"/>. Like <see cref="UnmappedGlyphCount"/>, a glyph inside a
-    ///     replacement-text span is not counted when <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set.
+    ///     replacement-text span is not counted when <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set (the
+    ///     default): the text then holds the replacement, which is not private use, and the glyph's own character is
+    ///     not in the text. With <see cref="PdfTextExtractionOptions.ApplyActualText"/> false the span's letters keep their
+    ///     own text and are counted. A letter counts when its text is a private use character, however the font gives it
+    ///     (a ToUnicode map, or the encoding of the font). Standard fonts drawn by
+    ///     <c>PdfContentBuilder.ShowText</c> map only to ordinary characters, so a document written only with them
+    ///     has a count of zero (see the second example of <see cref="PdfTextStatistics"/> for one that has not).
     ///     Normalization (<see cref="PdfTextExtractionOptions.UnicodeNormalization"/>) does not change the count.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a value that is set is negative.</exception>

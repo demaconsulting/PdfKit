@@ -109,6 +109,51 @@ namespace DemaConsulting.PdfKit;
 ///     }
 ///     </code>
 /// </example>
+/// <example>
+///     Read what a reader shows of a file: the information, the typed XMP properties, the page labels, the outline, the
+///     form fields, and the review comments with their replies and state, then what was tolerated while reading:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Open("report.pdf"); // Open(path, password) for an encrypted file
+///
+///     // Document level: information, the typed XMP properties (null without an XMP packet), language, and the page labels
+///     Console.WriteLine($"{document.Info.Title} by {document.Info.Author}: {document.PageCount} pages, language {document.Language}");
+///     var xmp = document.GetXmpInfo();
+///     Console.WriteLine($"XMP title {xmp?.Title}, creators {string.Join(", ", xmp?.Creators ?? [])}, PDF/A part {xmp?.PdfA?.Part}");
+///     Console.WriteLine($"Page 2 is labeled '{document.Pages[1].Label}'; label 'ii' is page index {(document.PageLabels.TryGetPageIndex("ii", out var index) ? index : -1)}");
+///
+///     // The outline: the author's own table of contents, in reading order
+///     foreach (var item in document.Outline.Descendants())
+///     {
+///         var page = item.PageIndex is { } target ? document.GetPageLabel(target) : "?";
+///         Console.WriteLine($"{new string(' ', item.Level * 2)}{item.Title} (page {page})");
+///     }
+///
+///     // Form fields with their inherited type and value
+///     foreach (var field in document.Form.TerminalFields)
+///     {
+///         Console.WriteLine($"{field.FullName} ({field.FieldType}) = {field.Value}");
+///     }
+///
+///     // Review comments: replies hang off the comment they answer, and the review state is the latest decision
+///     foreach (var annotation in document.Pages[0].GetAnnotations().Where(annotation =&gt; annotation.IsMarkup &amp;&amp; annotation.InReplyTo is null))
+///     {
+///         var state = annotation.GetReviewState();
+///         Console.WriteLine($"{annotation.Title}: {annotation.Contents} [{state.ReviewState ?? "no state"} {state.ChangeTime:u}], {annotation.Replies.Count} reply(ies)");
+///         foreach (var reply in annotation.Replies)
+///         {
+///             Console.WriteLine($"  {reply.Title}: {reply.Contents}");
+///         }
+///     }
+///
+///     // What was tolerated while reading, with stable codes
+///     foreach (var issue in document.Issues.Concat(document.Outline.Issues).Concat(document.Form.Issues))
+///     {
+///         Console.WriteLine($"{issue.Severity} {issue.Code} (page {issue.PageIndex + 1}): {issue.Message}");
+///     }
+///     </code>
+/// </example>
 public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
 {
     /// <summary>

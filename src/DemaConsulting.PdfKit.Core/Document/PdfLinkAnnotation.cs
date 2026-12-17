@@ -43,7 +43,7 @@ namespace DemaConsulting.PdfKit;
 ///             var target = document.Pages[index];
 ///             var (x, y) = destination.Left is { } left &amp;&amp; destination.Top is { } top
 ///                 ? target.ToDisplay(left, top)
-///                 : (0.0, 0.0);
+///                 : new PdfPoint(0, 0);
 ///             Console.WriteLine($"{link.Rectangle}: page {index + 1}, {destination.Kind}, view at ({x:F0}, {y:F0}) from the top left");
 ///         }
 ///         else if (link.Action is PdfUriAction { Uri: { } uri })

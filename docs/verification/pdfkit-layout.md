@@ -308,6 +308,20 @@ directly in a list is an item of its own. These scenarios are tested by
 `PdfKitLayout_Regions_NestedList_LabelsBodiesAndNestedRegion` and
 `PdfKitLayout_Regions_ListInTableCellAndListInList_NestedRegions`.
 
+### Structured Regions: Builder Output, and Why Regions Can Be Empty
+
+A page written the way the structure builder documentation shows (a document element holding a table of a head and a
+body section, with a header row and two data rows, and a decimal list of two items with labels and bodies, all text
+tagged on the cell, label, and body elements) is analyzed with the defaults, with `TaggedThenGeometric`, with
+`Geometric`, and with the structured regions switched off. The first two report the table (three rows, two columns, the
+first row a header, the texts of the cells) and the list (decimal numbering, labels `1.` and `2.`, the bodies); the last
+two report no region although the same ten blocks are read. A page whose tags cover little of its text, and the same
+tagged page analyzed with the geometry mode, are laid out by geometry and have no tagged region. A table with a `Div`
+between it and its row is reported without rows, and one whose text is tagged on the row has a row without cells. These
+scenarios are tested by `PdfKitLayout_Regions_BuilderTableAndList_ReportedUnlessGeometricOnlyOrSwitchedOff`,
+`PdfKitLayout_Regions_TagsCoverLittleOfThePage_GeometryPageHasNoTaggedRegions`, and
+`PdfKitLayout_Regions_ShapeTheReaderDoesNotKnow_TableWithoutRowsOrCells`.
+
 ### Geometric Regions: Default, Modes, and Letters
 
 A page with a ruled table, a table of aligned columns, and a bulleted list is analyzed by default, with `Tagged`, and
@@ -321,6 +335,12 @@ Invalid thresholds are rejected by name and a cancelled token stops the analysis
 `PdfKitLayout_GeometricRegions_AnalyzeLetters_RuledTableFound`, `PdfKitLayout_GeometricRegions_InvalidOptions_Throw`,
 and `PdfKitLayout_GeometricRegions_CancelledToken_Throws`; the detections are verified by the unit scenarios of
 GeometricRegions.
+
+The input a geometric list needs is tested with three numbered lines of 12 point text: 18 points apart they are a
+decimal list of three items with the confidence 0.9; 40 points apart (more than three times the font size) they are not,
+until the spacing limit is raised to 4; a bullet followed by two numbers is not one list (the bullet alone is not a
+list, and with the limit raised the numbers are a list of two items); and labels glued to their texts are no labels.
+This scenario is tested by `PdfKitLayout_GeometricRegions_ListInputContract_LabelsKindSpacingAndSeparation`.
 
 ### Text Under a Region: Highlight and Link
 

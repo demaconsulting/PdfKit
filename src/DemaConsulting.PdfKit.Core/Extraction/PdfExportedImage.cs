@@ -1,8 +1,8 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     A complete image file that <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> made from
-///     an embedded image without decoding its pixels.
+///     A complete image file that <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see>
+///     returns in its <c>out</c> parameter <c>file</c>, made from an embedded image without decoding its pixels.
 /// </summary>
 /// <remarks>
 ///     The compressed image data of the PDF is inside the file unchanged; only the container around it (headers,

@@ -135,54 +135,15 @@ jobs:
         run: >
           dotnet tool restore
 
-      # veraPDF (a Java application) validates the PDF/A and PDF/UA sample documents; it is needed on the Ubuntu leg
-      # only, and the release is pinned by version and SHA-256 (the checksum of the installer zip of the Greenfield
-      # CLI, see docs/design/ots/tools/verapdf.md). To change the version, replace both and re-run the validation.
-      - name: Setup Java for veraPDF
+      # veraPDF validates the PDF/A and PDF/UA sample documents; it is needed on the Ubuntu leg only and runs as the
+      # official Docker image verapdf/cli. The image is pinned by version and digest in .github/verapdf/Dockerfile,
+      # which Dependabot updates (see docs/design/ots/tools/verapdf.md); the FROM-only build below resolves the pinned
+      # digest and tags the image pdfkit-verapdf (its entry point is the veraPDF command-line application).
+      - name: Pull the pinned veraPDF image
         if: matrix.os == 'ubuntu-latest'
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Install veraPDF
-        if: matrix.os == 'ubuntu-latest'
-        env:
-          VERAPDF_VERSION: '1.30.4'
-          VERAPDF_SHA256: '04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23'
-        shell: bash
         run: |
-          set -euo pipefail
-          INSTALLER="verapdf-greenfield-${VERAPDF_VERSION}-installer.zip"
-          curl --fail --silent --show-error --location --retry 3 \
-            --output "${RUNNER_TEMP}/${INSTALLER}" \
-            "https://software.verapdf.org/releases/${VERAPDF_VERSION%.*}/${INSTALLER}"
-          echo "${VERAPDF_SHA256}  ${RUNNER_TEMP}/${INSTALLER}" | sha256sum --check -
-          unzip -q "${RUNNER_TEMP}/${INSTALLER}" -d "${RUNNER_TEMP}/verapdf-installer"
-          # The IzPack automated installation: the command-line application only, into ${RUNNER_TEMP}/verapdf
-          cat > "${RUNNER_TEMP}/verapdf-auto-install.xml" <<EOF
-          <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-          <AutomatedInstallation langpack="eng">
-            <com.izforge.izpack.panels.htmlhello.HTMLHelloPanel id="welcome"/>
-            <com.izforge.izpack.panels.target.TargetPanel id="install_dir">
-              <installpath>${RUNNER_TEMP}/verapdf</installpath>
-            </com.izforge.izpack.panels.target.TargetPanel>
-            <com.izforge.izpack.panels.packs.PacksPanel id="sdk_pack_select">
-              <pack index="0" name="veraPDF GUI" selected="false"/>
-              <pack index="1" name="veraPDF CLI" selected="true"/>
-              <pack index="2" name="veraPDF Documentation" selected="false"/>
-              <pack index="3" name="veraPDF Sample Plugins" selected="false"/>
-            </com.izforge.izpack.panels.packs.PacksPanel>
-            <com.izforge.izpack.panels.install.InstallPanel id="install"/>
-            <com.izforge.izpack.panels.finish.FinishPanel id="finish"/>
-          </AutomatedInstallation>
-          EOF
-          INSTALLER_DIR="${RUNNER_TEMP}/verapdf-installer/verapdf-greenfield-${VERAPDF_VERSION}"
-          java -jar "${INSTALLER_DIR}/verapdf-izpack-installer-${VERAPDF_VERSION}.jar" \
-            "${RUNNER_TEMP}/verapdf-auto-install.xml"
-          echo "${RUNNER_TEMP}/verapdf" >> "${GITHUB_PATH}"
-          chmod +x "${RUNNER_TEMP}/verapdf/verapdf"
-          "${RUNNER_TEMP}/verapdf/verapdf" --version
+          docker build --tag pdfkit-verapdf .github/verapdf
+          docker run --rm pdfkit-verapdf --version
 
       # === CAPTURE TOOL VERSIONS ===
       # This section captures the versions of all tools used in the build process.
@@ -197,9 +158,9 @@ jobs:
           OS_SHORT=$(echo "${{ matrix.os }}" | sed 's/-latest//')
           JOB_ID="build-${OS_SHORT}"
           TOOLS="dotnet git dotnet-sonarscanner versionmark fileassert"
-          # Java and veraPDF are installed on the Ubuntu leg only
+          # The veraPDF image is pulled on the Ubuntu leg only
           if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
-            TOOLS="${TOOLS} java verapdf"
+            TOOLS="${TOOLS} verapdf"
           fi
           dotnet versionmark --capture --job-id "${JOB_ID}" \
             --output "artifacts/versionmark-${JOB_ID}.json" -- \
@@ -313,7 +274,8 @@ jobs:
             local flavour="$1" sample="$2" report="artifacts/verapdf/$3"
             echo "=== veraPDF --flavour ${flavour} ${sample} ==="
             local rc=0
-            verapdf --flavour "${flavour}" --format mrr "artifacts/verapdf-samples/${sample}" > "${report}" || rc=$?
+            docker run --rm --volume "${PWD}/artifacts/verapdf-samples:/data:ro" pdfkit-verapdf \
+              --flavour "${flavour}" --format mrr "/data/${sample}" > "${report}" || rc=$?
             echo "veraPDF exit code: ${rc}"
             if [ "${rc}" -ne 0 ] && [ "${rc}" -ne 1 ]; then
               echo "::error::veraPDF failed with exit code ${rc} for ${sample} (flavour ${flavour})"

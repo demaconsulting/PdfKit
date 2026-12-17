@@ -29,7 +29,75 @@ namespace DemaConsulting.PdfKit;
 ///         nesting deeper than 8 levels, and a color space that contains itself, are reported as
 ///         <see cref="PdfColorSpaceFamily.Unknown"/>. Immutable; the objects it refers to belong to the document.
 ///     </para>
+///     <para>
+///         <b>Colors that are not an image's.</b> Only an image's color space is typed (<see cref="PdfPageImage.ColorSpace"/>).
+///         The fill or stroke color of a path or glyph names its space (<see cref="PdfColorState.ColorSpaceName"/>) and has
+///         the components given to the color operators (<see cref="PdfColorState.GetValues"/>); for a space defined in the
+///         resources, <see cref="PdfColorState.RawColorSpace"/> is the resolved object, for example
+///         <c>[/Separation /Name /DeviceRGB tintTransform]</c>, whose tint transform
+///         <see cref="PdfFunction.Load(IPdfObjectResolver, PdfObject)"/> turns into a function. The same holds for a shading
+///         dictionary and for a transparency group (<see cref="PdfContentScope.RawGroupColorSpace"/>). The example shows
+///         the conversion.
+///     </para>
 /// </remarks>
+/// <example>
+///     Convert the fill color of each painted path to RGB: the device spaces directly, and a separation space by
+///     evaluating its tint transform:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Objects;
+///
+///     using var document = PdfDocument.Open("drawing.pdf");
+///     new PdfContentInterpreter(new ColorConverter()).Run(document.Pages[0]);
+///
+///     // Converts the fill color of each painted path to RGB: what PdfKit gives is the components and the color space object;
+///     // color management (ICC profiles, rendering intents) stays with the renderer
+///     sealed class ColorConverter : PdfContentDevice
+///     {
+///         public override void PaintPath(in PdfPathEvent e)
+///         {
+///             var color = e.State.FillColor;
+///             var values = color.GetValues(); // the numbers given to g, rg, k, sc, or scn
+///             var rgb = new double[3];
+///             switch (color.ColorSpaceName.Value)
+///             {
+///                 case "DeviceGray":
+///                     rgb = [values[0], values[0], values[0]];
+///                     break;
+///                 case "DeviceRGB":
+///                     rgb = [values[0], values[1], values[2]];
+///                     break;
+///                 case "DeviceCMYK":
+///                     rgb = [(1 - values[0]) * (1 - values[3]), (1 - values[1]) * (1 - values[3]), (1 - values[2]) * (1 - values[3])];
+///                     break;
+///                 default:
+///                     // A color space named in the resources: its object is [/Separation name alternate tintTransform]. The tint
+///                     // transform is a PDF function that maps the tint to the components of the alternate space (here RGB)
+///                     if (color.RawColorSpace is PdfArray { Count: 4 } space
+///                         &amp;&amp; space[0] is PdfName { Value: "Separation" }
+///                         &amp;&amp; space[2] is PdfName { Value: "DeviceRGB" })
+///                     {
+///                         var tint = PdfFunction.Load(e.Location.Scope.Resolver, space[3]);
+///                         if (!tint.Evaluate(values, rgb))
+///                         {
+///                             Console.WriteLine("The tint transform could not be evaluated: use the alternate space's initial color");
+///                         }
+///                     }
+///
+///                     break;
+///             }
+///
+///             Console.WriteLine($"{color.ColorSpaceName} [{string.Join(", ", values)}] -&gt; RGB ({string.Join(", ", rgb.Select(value =&gt; value.ToString("F2")))})");
+///         }
+///     }
+///
+///     // For an image, the color space is typed already: PdfPageImage.ColorSpace is a PdfColorSpace, and TryToAlternate maps the
+///     // components of one sample (for Separation, DeviceN, ICCBased, and Indexed spaces) to the alternate space
+///     //
+///     //     Span&lt;double&gt; alternate = stackalloc double[image.ColorSpace.AlternateComponentCount ?? 0];
+///     //     if (image.ColorSpace is { } space &amp;&amp; space.TryToAlternate([0.75], alternate)) { ... }
+///     </code>
+/// </example>
 public class PdfColorSpace
 {
     /// <summary>

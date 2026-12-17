@@ -59,7 +59,72 @@ namespace DemaConsulting.PdfKit;
 ///         after loading and safe for concurrent use; members that read further objects
 ///         (<see cref="GetType3CharProc"/> and the program's data) are as thread-safe as the document.
 ///     </para>
+///     <para>
+///         <b>What a renderer gets, and what it supplies.</b> PdfKit decodes the font dictionary: per code the Unicode
+///         text, glyph id or CID, glyph name, and width, and per font the embedded font file
+///         (<see cref="Program"/> and <see cref="PdfFontProgram.GetData"/>, with the kind that says whether it is
+///         TrueType, OpenType, Type 1, or CFF data). It never parses outlines, rasterizes, or substitutes a font that is not
+///         embedded: the renderer passes the font file and the glyph id to its own font engine, and picks a substitute for
+///         a font without a program from <see cref="BaseFontName"/>, <see cref="Descriptor"/>, and
+///         <see cref="StandardFont"/>. The glyphs of a Type 3 font are content (<see cref="GetType3CharProc"/>, or
+///         <see cref="PdfInterpreterOptions.InterpretType3Glyphs"/> to receive their paths and images as events).
+///     </para>
 /// </remarks>
+/// <example>
+///     Interpret a page and hand each glyph and each font program to a renderer's font engine (the file of an embedded
+///     font, the glyph id of each glyph, its width, and where it goes):
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     // A page with text in an embedded font, saved and opened again as a renderer would find it
+///     using var created = PdfDocument.Create();
+///     var font = PdfEmbeddedFont.Load(File.ReadAllBytes("OpenSans-Regular.ttf"));
+///     created.AddPage(PdfPageSize.A4).BeginContent().BeginText().SetFont(font, 24).MoveText(72, 700).ShowText("Hello").EndText().Finish();
+///     using var document = PdfDocument.Open(created.ToArray());
+///
+///     new PdfContentInterpreter(new GlyphHandoff()).Run(document.Pages[0]);
+///
+///     sealed class GlyphHandoff : PdfContentDevice
+///     {
+///         private readonly HashSet&lt;PdfDocumentFont&gt; _seen = [];
+///
+///         public override void ShowGlyph(in PdfGlyphEvent e)
+///         {
+///             // What PdfKit gives per glyph: the character code, Unicode text, glyph id, width (at font size 1), and where the glyph goes
+///             Console.WriteLine($"code {e.CharacterCode} '{e.Unicode}' glyph {e.GlyphId} width {e.Width} at ({e.Origin.X:F1}, {e.Origin.Y:F1})");
+///
+///             // What it gives per font, once: the font file of an embedded font, and the kind that says how to read it
+///             var font = e.Font;
+///             if (!_seen.Add(font))
+///             {
+///                 return;
+///             }
+///
+///             if (font.Kind == PdfDocumentFontKind.Type3)
+///             {
+///                 // Glyphs of a Type 3 font are content streams (font.GetType3CharProc(code)); set InterpretType3Glyphs
+///                 // to receive their paths and images as events instead
+///                 return;
+///             }
+///
+///             if (font.Program is { } program)
+///             {
+///                 // TrueType, OpenType, Type 1, or CFF data as embedded (reduced to the glyphs used, so use the glyph id
+///                 // or CID of the event, not the Unicode text). PdfKit does not parse outlines: hand the bytes to a font
+///                 // engine
+///                 var file = program.GetData(e.Location.Scope.Resolver);
+///                 Console.WriteLine($"font {font.BaseFontName}: {program.Kind}, {file.Length} bytes, font matrix {font.ProgramFontMatrix ?? font.FontMatrix}");
+///             }
+///             else
+///             {
+///                 // Not embedded (a standard 14 font, or a font the file leaves to the viewer): the renderer substitutes a font of
+///                 // its own, by name, flags (font.Descriptor), and widths (font.GetWidth), and maps the glyph from the text
+///                 Console.WriteLine($"font {font.BaseFontName} is not embedded: substitute; standard font {font.StandardFont}");
+///             }
+///         }
+///     }
+///     </code>
+/// </example>
 public sealed partial class PdfDocumentFont
 {
     /// <summary>

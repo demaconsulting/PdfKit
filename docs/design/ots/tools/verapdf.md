@@ -10,19 +10,24 @@ validators; veraPDF is.
 
 ### Features Used
 
-- The Greenfield command-line application (`verapdf`), run with `--flavour` for the profiles `3a`, `3b`, `3u`, and
-  `ua1`, and with `--format mrr` for the machine-readable XML report
+- The Greenfield command-line application (`verapdf`), delivered as the official Docker image `verapdf/cli` (its entry
+  point is `verapdf`), run with `--flavour` for the profiles `3a`, `3b`, `3u`, and `ua1`, and with `--format mrr` for
+  the machine-readable XML report
 - The report attributes `profileName`, `isCompliant`, `failedRules`, `failedChecks`, and `failedToParse`, and the
   `clause` of a failed rule
 
 ### Integration Pattern
 
-veraPDF needs a Java runtime, so it is limited to the Ubuntu leg of the Build job in `.github/workflows/build.yaml`.
-The leg installs Temurin Java 17 with `actions/setup-java`, downloads the pinned installer zip of veraPDF 1.30.4 from
-`software.verapdf.org`, verifies its SHA-256 checksum
-(`04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23`) against the value in the workflow, and installs
-the command-line application without a user interface with an IzPack automated-installation file. To move to another
-release, replace the version and the checksum together in the workflow and run the validation.
+veraPDF runs as a Docker image, so it is limited to the Ubuntu leg of the Build job in
+`.github/workflows/build.yaml`. The image is the official `verapdf/cli` image that the veraPDF organization publishes
+from <https://github.com/veraPDF/veraPDF-apps> and builds from the same release installer as the native application.
+It is pinned by version and digest in `.github/verapdf/Dockerfile`, which contains only
+`FROM verapdf/cli:v1.30.4@sha256:...`. The digest is the integrity check of the image content, in place of a checksum
+of an installer download. The leg runs `docker build --tag pdfkit-verapdf .github/verapdf`, which only resolves the
+pinned digest and tags the image, and then runs `docker run --rm pdfkit-verapdf` with the arguments of the
+command-line application. Dependabot (`docker` ecosystem for `/.github/verapdf` in `.github/dependabot.yml`) proposes
+updates to the version and also refreshes the digest of the same version when veraPDF rebuilds the image; a pull
+request runs the validation before it is merged. Do not extend the Dockerfile.
 
 After the build and the tests, the leg runs the sample generator `tools/DemaConsulting.PdfKit.Samples`, which uses the
 public API of PdfKitCore only, the way a consumer such as PrintMark does. It writes four documents:
@@ -38,11 +43,15 @@ veraPDF produces no validation report.
 
 veraPDF has no self-validation. The build then runs
 `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf`, which applies the tests tagged `verapdf`
-of `.fileassert.yaml` to the reports and stores the results as OTS evidence. The versions of veraPDF and Java are
-captured with VersionMark (`java` and `verapdf` in `.versionmark.yaml`) and appear in the build notes.
+of `.fileassert.yaml` to the reports and stores the results as OTS evidence. The version of veraPDF is captured with
+VersionMark (`verapdf` in `.versionmark.yaml`, from `docker run --rm pdfkit-verapdf --version`) and appears in the
+build notes.
 
-To run the validation on a development machine, install Java 11 or later and veraPDF (the installer zip and its
-documentation are at <https://docs.verapdf.org/install/>), then run
+To run the validation on a development machine, write the samples with
 `dotnet run --project tools/DemaConsulting.PdfKit.Samples --configuration Release -- artifacts/verapdf-samples`,
-`verapdf --flavour 3a --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml` and
-the same for the other four reports (see the workflow for the names), and `dotnet fileassert verapdf`.
+then either build the pinned image with `docker build --tag pdfkit-verapdf .github/verapdf` and run each profile as
+`docker run --rm --volume "$PWD/artifacts/verapdf-samples:/data:ro" pdfkit-verapdf --flavour 3a --format mrr /data/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml`,
+or install veraPDF natively (<https://docs.verapdf.org/install/>) and pass the host paths instead, as in
+`verapdf --flavour 3a --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml`.
+Run the other four reports the same way (see the workflow or CONTRIBUTING.md for the names), then
+`dotnet fileassert verapdf`.

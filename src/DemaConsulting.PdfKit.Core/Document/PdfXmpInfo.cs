@@ -39,6 +39,40 @@ namespace DemaConsulting.PdfKit;
 ///         only by the library.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Write XMP metadata (here through PDF/A, which keeps it equal to the information dictionary) and read it back as
+///     typed properties:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     // XMP metadata written by EnablePdfA (which keeps it equal to the information dictionary), read back as typed properties
+///     using var document = PdfDocument.Create();
+///     document.AddPage(PdfPageSize.A4);
+///     document.Info.Title = "Annual Report";
+///     document.Info.Author = "Jane Doe";
+///     document.Info.Keywords = "finance; 2026";
+///     document.EnablePdfA(PdfAConformance.A3b);
+///
+///     using var reopened = PdfDocument.Open(document.ToArray());
+///     var xmp = reopened.GetXmpInfo(); // null when the catalog has no metadata stream
+///     if (xmp is null)
+///     {
+///         Console.WriteLine("No XMP metadata");
+///         return;
+///     }
+///
+///     if (!xmp.IsWellFormed)
+///     {
+///         // Damaged metadata is reported, not thrown: the typed properties are then empty
+///         Console.WriteLine($"XMP is damaged: {string.Join("; ", xmp.Issues.Select(issue =&gt; issue.Message))}");
+///         return;
+///     }
+///
+///     Console.WriteLine($"{xmp.Title} by {string.Join(", ", xmp.Creators)}; keywords {xmp.Keywords}; producer {xmp.Producer}");
+///     Console.WriteLine($"created {xmp.CreationDate:u}, modified {xmp.ModificationDate:u}");
+///     Console.WriteLine($"PDF/A part {xmp.PdfA?.Part}, conformance {xmp.PdfA?.Conformance}; PDF/UA part {xmp.PdfUaPart}");
+///     </code>
+/// </example>
 public sealed partial class PdfXmpInfo
 {
     /// <summary>

@@ -121,6 +121,117 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///     </list>
 ///     <para>
+///         <b>How do I...?</b> Start from these members; each page has the details and, for the larger tasks, a complete
+///         example (the example of the type or member named).
+///     </para>
+///     <list type="bullet">
+///         <item>
+///             <description>
+///                 Create a document and draw text, shapes, and images: <see cref="PdfDocument.Create"/>,
+///                 <see cref="PdfDocument.AddPage(PdfRectangle)"/>, <see cref="PdfPage.BeginContent"/>, and the
+///                 <see cref="PdfContentBuilder"/> it returns, with a <see cref="PdfStandardFont"/> or an
+///                 <see cref="PdfEmbeddedFont"/> (which subsets), and <see cref="PdfImage.FromJpeg(ReadOnlySpan{byte})"/>,
+///                 <see cref="PdfImage.FromPng(ReadOnlySpan{byte})"/>, or <see cref="PdfImage.FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Measure and kern text, or draw shaped glyphs: <see cref="PdfFont.MeasureWidth(string, double, bool)"/>,
+///                 <see cref="PdfFont.GetKerning(int, int, double)"/>, and <see cref="PdfGlyphRun"/> with
+///                 <see cref="PdfContentBuilder.ShowGlyphs(PdfGlyphRun)"/> (shaping is yours; PdfKit applies kerning only).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Write tagged PDF/UA and archival PDF/A-3a with the Markdown source attached:
+///                 <see cref="PdfDocument.StructureBuilder"/>, <see cref="PdfContentBuilder.Tag(PdfStructureElementBuilder)"/>,
+///                 <see cref="PdfStructureBuilder.EnablePdfUa(string)"/>, <see cref="PdfDocument.EnablePdfA(PdfAConformance)"/> (its
+///                 example is the whole recipe), <see cref="PdfDocument.EmbeddedFileBuilder"/>, then
+///                 <see cref="PdfUaChecker"/> and <see cref="PdfAChecker"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Add navigation: <see cref="PdfDocument.OutlineBuilder"/>, <see cref="PdfDocument.NamedDestinationBuilder"/>,
+///                 links with <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, PdfDestinationTarget, string, IReadOnlyList{PdfQuadrilateral})"/>
+///                 (a named destination is <see cref="PdfDestinationTarget.Named(string)"/>), and
+///                 <see cref="PdfDocument.SetPageLabels(IEnumerable{PdfPageLabelRange})"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Add review comments: <see cref="PdfPage.AddTextAnnotation(PdfRectangle, string, PdfTextAnnotationOptions)"/>,
+///                 <see cref="PdfPage.AddHighlightAnnotation(IEnumerable{PdfQuadrilateral}, string, PdfMarkupAnnotationOptions)"/>,
+///                 and <see cref="PdfMarkupAnnotationOptions.InReplyTo"/> for a reply.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Save, encrypt, or update in place: <see cref="PdfDocument.Save(string, PdfSaveOptions)"/> with
+///                 <see cref="PdfSaveOptions.Encryption"/> (<see cref="PdfEncryptionOptions.Aes256(string, string, PdfPermissions, bool)"/>)
+///                 or <see cref="PdfSaveMode.Incremental"/>, which keeps every original byte (and any signature).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Open a file and read its metadata: <see cref="PdfDocument.Open(string, string, PdfOpenOptions)"/> (a wrong or
+///                 missing password throws <see cref="PdfPasswordException"/>), <see cref="PdfDocument.Pages"/>,
+///                 <see cref="PdfDocument.Info"/>, <see cref="PdfDocument.GetXmpInfo"/>, <see cref="PdfDocument.Outline"/>,
+///                 <see cref="PdfDocument.PageLabels"/>, and <see cref="PdfDocument.Form"/> (the example of
+///                 <see cref="PdfDocument"/> reads them all).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Extract text and decide what counts: <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>,
+///                 with <see cref="PdfTextExtractionOptions.HiddenText"/>, <see cref="PdfTextExtractionOptions.UnicodeNormalization"/>,
+///                 and the quality counts of <see cref="PdfTextStatistics"/>. Reading order, blocks, tables, lists, and
+///                 figures are in the Layout package (<c>PdfLayoutAnalyzer</c>).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Read annotations and the review state of a comment: <see cref="PdfPage.GetAnnotations"/>,
+///                 <see cref="PdfAnnotation.Replies"/>, and <see cref="PdfAnnotation.GetReviewState"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 List and export images: <see cref="PdfImageExtractor.Extract(PdfPage, PdfImageExtractionOptions, CancellationToken)"/> and
+///                 <see cref="PdfPageImage.TryExportFile"/> (a file without decoding, or the reason it cannot be).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Read tagged structure and attached files: <see cref="PdfLogicalStructure.Read(PdfDocument, PdfLogicalReadingOptions, CancellationToken)"/>
+///                 and <see cref="PdfDocument.EmbeddedFiles"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Write a renderer: <see cref="PdfContentInterpreter"/> runs a page into your <see cref="PdfContentDevice"/>
+///                 (its second example is a skeleton), with the limits of <see cref="PdfInterpreterOptions"/>, a shared
+///                 <see cref="PdfInterpreterBudget"/>, and a shared <see cref="PdfInterpreterCache"/>. For what the events
+///                 leave to you: fonts in <see cref="PdfDocumentFont"/>, colors in <see cref="PdfColorSpace"/> and
+///                 <see cref="PdfFunction"/>, layers in <see cref="PdfOptionalContent"/>, image decoder input in
+///                 <see cref="PdfImageEvent.GetImage"/>, annotation appearances in <see cref="PdfAnnotation.GetAppearance(PdfAppearanceKind)"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Work with the raw objects: <see cref="PdfDocument.Catalog"/>, <see cref="PdfDocument.AddObject"/>, and the
+///                 <see cref="DemaConsulting.PdfKit.Objects"/> namespace.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Find out what went wrong and what to do about it: <see cref="PdfDocument.Issues"/> and
+///                 <see cref="PdfDocument.ValidatePages"/> (tolerated damage, as <see cref="PdfIssue"/>), the exceptions
+///                 above, and <see cref="PdfErrorCodes"/>, whose remarks map each code family to a behavior.
+///             </description>
+///         </item>
+///     </list>
+///     <para>
 ///         The raw PDF object model (dictionaries, arrays, streams, and so on) is in the
 ///         <see cref="DemaConsulting.PdfKit.Objects"/> namespace. The Core package decodes no image pixels, extracts no
 ///         glyph outlines, and does no text shaping: images are embedded as the file data they are, and shaped glyph
@@ -139,8 +250,8 @@ namespace DemaConsulting.PdfKit;
 ///
 ///     using var document = PdfDocument.Create();
 ///     document.Info.Title = "Annual Report";
+///     document.Language = "en-US";
 ///     var structure = document.StructureBuilder;
-///     structure.Language = "en-US";
 ///
 ///     var page = document.AddPage(PdfPageSize.A4);
 ///     var content = page.BeginContent();
