@@ -34,14 +34,19 @@ sections:
                   The CffSubsetter unit shall write a subset as a CID-keyed CFF program with the Adobe-Identity-0 ROS,
                   an identity charset (CID i for glyph i), one Font DICT holding the Private DICT of the font, an
                   FDSelect that selects it for every glyph, the given font name, the font box, matrix, and
-                  identification strings of the font, and offsets that locate every structure, and shall write INDEXes
+                  identification strings of the font, and offsets that locate every structure, shall write the ROS as
+                  the first operator of the Top DICT (Adobe TN5176) with compact operands, and shall write INDEXes
                   with the smallest offset size that fits.
                 justification: |
                   A CIDFontType0 font has no CID-to-GID map, so CIDs equal glyph IDs only through the charset; the
                   CID-keyed form is the one CIDFontType0C programs use, and valid offsets and INDEXes are what readers
-                  need to find the glyphs.
+                  need to find the glyphs. TN5176 requires ROS first in a CID-keyed Top DICT, and validators such as
+                  veraPDF flag a Top DICT that does not begin with it in the form they recognize.
                 tests:
                   - CffSubsetter_Subset_Output_CidKeyedStructure
+                  - CffSubsetter_Subset_Output_RosIsFirstTopDictOperator
+                  - CffFontReader_Read_RosNotFirst_StillCidKeyed
+                  - CffWriter_AppendCompactInteger_Ranges_UseShortestForm
                   - CffSubsetter_Subset_NoPrivateDict_WritesEmptyPrivateDict
                   - CffSubsetter_Subset_SourceSans3_KeepsUsedGlyphsAndShrinks
                   - CffWriter_WriteIndex_Sizes_UseSmallestOffsetSize

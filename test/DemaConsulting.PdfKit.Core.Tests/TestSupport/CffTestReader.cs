@@ -28,6 +28,7 @@ internal sealed class CffTestReader
         GlobalSubrs = ReadIndex(data, ref position);
         Name = Encoding.ASCII.GetString(names[0]);
         TopDict = ReadDict(topDicts[0]);
+        TopDictBytes = topDicts[0];
         Strings = [.. strings.Select(Encoding.ASCII.GetString)];
         IsCidKeyed = TopDict.ContainsKey(1230);
         var charStringsPosition = (int)TopDict[17][0];
@@ -66,6 +67,11 @@ internal sealed class CffTestReader
     ///     Gets the operands of each Top DICT operator (escaped operators keyed 1200 plus their second byte).
     /// </summary>
     public Dictionary<int, double[]> TopDict { get; }
+
+    /// <summary>
+    ///     Gets the raw bytes of the Top DICT, in the order they are stored.
+    /// </summary>
+    public byte[] TopDictBytes { get; }
 
     /// <summary>
     ///     Gets the custom strings of the String INDEX (SID 391 and up).

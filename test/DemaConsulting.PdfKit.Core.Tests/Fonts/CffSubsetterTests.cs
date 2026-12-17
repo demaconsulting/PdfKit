@@ -570,6 +570,113 @@ public class CffSubsetterTests
     }
 
     /// <summary>
+    ///     Proves that the ROS is the first operator of the Top DICT (Adobe TN5176 requires it first in a CID-keyed
+    ///     program) and that its operands use the compact two-, two-, and one-byte form that veraPDF's fast path
+    ///     recognizes, so that the ROS operator sits at bytes 5 and 6 of the Top DICT.
+    /// </summary>
+    [Fact]
+    public void CffSubsetter_Subset_Output_RosIsFirstTopDictOperator()
+    {
+        // Act: subset glyphs 1 and 2 and split the raw Top DICT
+        var subset = CffTestReader.Parse(CffSubsetter.Subset(Sample(), [1, 2], "ABCDEF+Synthetic"));
+        var topDict = subset.TopDictBytes;
+        var entries = CffWriter.SplitDict(topDict);
+
+        // Assert: the first operator is ROS, with the Adobe-Identity-0 operands in the compact form
+        Assert.Equal(CffWriter.EscapedKeyBase + 30, entries[0].Key);
+        Assert.Equal(0, entries[0].Start);
+        Assert.Equal([248, 27, 248, 28, 139, 12, 30], topDict[..7]);
+
+        // Assert: ROS appears only once, and the rest of the Top DICT is unchanged in content
+        Assert.Single(entries, entry => entry.Key == CffWriter.EscapedKeyBase + 30);
+        Assert.Equal([391, 392, 0], subset.TopDict[1230]);
+        Assert.Equal(3, subset.TopDict[1234][0]);
+    }
+
+    /// <summary>
+    ///     Proves that a program with the ROS in a later position of the Top DICT, as some real-world files write it,
+    ///     is still read as CID-keyed by the reader.
+    /// </summary>
+    [Fact]
+    public void CffFontReader_Read_RosNotFirst_StillCidKeyed()
+    {
+        // Arrange: a subset whose Top DICT is rewritten with the ROS entry moved to the end
+        var data = CffSubsetter.Subset(Sample(), [1, 2], "ABCDEF+Synthetic");
+        var reordered = MoveRosToEnd(data);
+
+        // Act: read the reordered program
+        var reader = Read(reordered);
+
+        // Assert: the reader still reads it as CID-keyed with the same glyphs
+        Assert.Equal(3, reader.GlyphCount);
+        Assert.True(reader.IsCidKeyed);
+        Assert.Equal([0, 1, 2], Enumerable.Range(0, 3).Select(reader.GetGlyphIdForCid));
+    }
+
+    /// <summary>
+    ///     Proves that integers are written in the shortest form that holds them.
+    /// </summary>
+    [Fact]
+    public void CffWriter_AppendCompactInteger_Ranges_UseShortestForm()
+    {
+        // Act: write one value of each form
+        var dict = new List<byte>();
+        foreach (var value in new[] { 0, -107, 107, 108, 1131, -108, -1131, 1132, -1132 })
+        {
+            CffWriter.AppendCompactInteger(dict, value);
+        }
+
+        // Assert: one byte, one byte, one byte, two, two, two, two, then five-byte forms
+        Assert.Equal(
+            [
+                139, 32, 246, 247, 0, 250, 255, 251, 0, 254, 255,
+                29, 0, 0, 4, 108, 29, 255, 255, 251, 148,
+            ],
+            dict);
+    }
+
+    /// <summary>
+    ///     Builds a copy of a program whose Top DICT has its ROS entry moved to the end; the Top DICT keeps its length.
+    /// </summary>
+    /// <param name="data">A program written by the subsetter.</param>
+    /// <returns>The program bytes.</returns>
+    private static byte[] MoveRosToEnd(byte[] data)
+    {
+        // The Name INDEX has one entry and is followed by the Top DICT INDEX, which has one entry
+        var nameStart = (int)data[2];
+        var nameOffsetSize = data[nameStart + 2];
+        var nameEnd = nameStart + 3 + (2 * nameOffsetSize) + ReadOffset(data, nameStart + 3 + nameOffsetSize, nameOffsetSize) - 1;
+        var offsetSize = data[nameEnd + 2];
+        var dictStart = nameEnd + 3 + (2 * offsetSize);
+        var dictLength = ReadOffset(data, nameEnd + 3 + offsetSize, offsetSize) - 1;
+        var topDict = data[dictStart..(dictStart + dictLength)];
+        var entries = CffWriter.SplitDict(topDict);
+        var ros = entries.Single(entry => entry.Key == CffWriter.EscapedKeyBase + 30);
+        byte[] reordered = [.. topDict[..ros.Start], .. topDict[ros.End..], .. topDict[ros.Start..ros.End]];
+        var result = (byte[])data.Clone();
+        reordered.CopyTo(result, dictStart);
+        return result;
+    }
+
+    /// <summary>
+    ///     Reads a big-endian offset.
+    /// </summary>
+    /// <param name="data">The bytes.</param>
+    /// <param name="position">The position of the offset.</param>
+    /// <param name="size">The offset size.</param>
+    /// <returns>The offset.</returns>
+    private static int ReadOffset(byte[] data, int position, int size)
+    {
+        var value = 0;
+        for (var index = 0; index < size; index++)
+        {
+            value = (value << 8) | data[position + index];
+        }
+
+        return value;
+    }
+
+    /// <summary>
     ///     Builds the sample font.
     /// </summary>
     /// <returns>The program bytes.</returns>

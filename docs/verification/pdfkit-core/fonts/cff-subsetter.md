@@ -53,6 +53,19 @@ notice, the renumbered notice SID, the font box, `CIDCount`, the absence of Enco
 identity charset, the FDSelect, the Private DICT widths, the local subroutines, and the reader's CID-keyed view. This
 scenario is tested by `CffSubsetter_Subset_Output_CidKeyedStructure`.
 
+**CffSubsetter_Subset_Output_RosIsFirstTopDictOperator**: the raw Top DICT of a subset starts with the `ROS` operator
+(the first entry of the split DICT) whose operands are the compact bytes 248 27, 248 28, and 139, followed by the
+operator 12 30, `ROS` appears once, and the ROS and `CIDCount` values read back. This scenario is tested by
+`CffSubsetter_Subset_Output_RosIsFirstTopDictOperator`.
+
+**CffFontReader_Read_RosNotFirst_StillCidKeyed**: a subset whose Top DICT is rewritten with `ROS` at the end is still
+read as CID-keyed with CIDs equal to glyph IDs, so the reader tolerates both orders. This scenario is tested by
+`CffFontReader_Read_RosNotFirst_StillCidKeyed`.
+
+**CffWriter_AppendCompactInteger_Ranges_UseShortestForm** (boundary): −107, 107, 108, 1131, −108, −1131, and zero give
+one- and two-byte forms and 1132 and −1132 the five-byte form. This scenario is tested by
+`CffWriter_AppendCompactInteger_Ranges_UseShortestForm`.
+
 **CffSubsetter_Subset_NoPrivateDict_WritesEmptyPrivateDict** (boundary): a program without Private DICT, subroutines,
 or strings gives an empty Private DICT, no subroutines, and only the two ROS strings. This scenario is tested by
 `CffSubsetter_Subset_NoPrivateDict_WritesEmptyPrivateDict`.
