@@ -17,6 +17,46 @@ namespace DemaConsulting.PdfKit;
 ///         own, for example to sum the statistics of several pages.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Extract a page with normalization, count the glyphs that are not plain readable text, and list the ones to check
+///     (private use characters and hidden glyphs are kept and flagged here; <see cref="PdfHiddenTextHandling.Exclude"/>
+///     would drop the hidden ones):
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Open("report.pdf");
+///     var page = document.Pages[0];
+///
+///     // Normalization is applied to the plain text and to each letter; ligatures (such as "fi") are expanded to their letters
+///     var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions
+///     {
+///         UnicodeNormalization = PdfUnicodeNormalization.NFKC,
+///         ExpandLigatures = true,
+///         HiddenText = PdfHiddenTextHandling.Mark, // keep the hidden letters, flagged; Exclude drops them from the text
+///     });
+///     Console.WriteLine(text.Text);
+///
+///     // How much of the text can be trusted: glyphs with no Unicode text (the text then holds a placeholder), private use
+///     // characters (symbol fonts and icons), and hidden glyphs (invisible, clipped, off-page, or in layers that are off)
+///     var statistics = text.Statistics;
+///     Console.WriteLine($"{statistics.UnmappedGlyphCount} unmapped, {statistics.PrivateUseCount} private use, {statistics.HiddenGlyphCount} hidden");
+///     foreach (var (reason, count) in statistics.HiddenGlyphReasonCounts)
+///     {
+///         Console.WriteLine($"  hidden because {reason}: {count}"); // a glyph hidden for two reasons is counted for each
+///     }
+///
+///     foreach (var letter in text.Letters.Where(letter =&gt; letter.IsHidden || letter.IsPrivateUse || !letter.HasUnicode).Take(3))
+///     {
+///         Console.WriteLine($"U+{(letter.Text is { Length: &gt; 0 } ? char.ConvertToUtf32(letter.Text, 0) : 0):X4} in {letter.FontName}: hidden {letter.HiddenReasons}");
+///     }
+///
+///     // Every finding has a kind and a stable code, and a warning means the text may be wrong
+///     foreach (var issue in text.Issues.Where(issue =&gt; issue.Severity &gt;= PdfIssueSeverity.Warning))
+///     {
+///         Console.WriteLine($"{issue.Code}: {issue.Message}");
+///     }
+///     </code>
+/// </example>
 public sealed record PdfTextStatistics
 {
     /// <summary>

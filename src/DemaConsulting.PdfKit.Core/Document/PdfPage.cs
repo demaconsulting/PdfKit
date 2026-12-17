@@ -43,8 +43,8 @@ namespace DemaConsulting.PdfKit;
 ///     using var document = PdfDocument.Open("scan.pdf");
 ///     var page = document.Pages[0];
 ///
-///     // A new, editable list of the operations of all the page's content streams, in content order
-///     var operations = page.GetContentOperations(out var issues);
+///     // The operations of all the page's content streams, in content order, and what the parser skipped or repaired
+///     var (operations, issues) = page.ReadContentOperations();
 ///     foreach (var issue in issues)
 ///     {
 ///         Console.WriteLine($"The parser skipped or repaired something: {issue.Message}");

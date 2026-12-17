@@ -52,6 +52,40 @@ public sealed partial class PdfPage
     ///         state change.
     ///     </para>
     /// </remarks>
+    /// <example>
+    ///     Add a note with a reply that records a decision, add a highlight, and read the notes back with their replies and
+    ///     review state:
+    ///     <code language="csharp">
+    ///     using DemaConsulting.PdfKit;
+    ///
+    ///     // Add a note, a reply to it, a highlight over a text area, and a reviewer's decision on the note
+    ///     using var document = PdfDocument.Create();
+    ///     var page = document.AddPage(PdfPageSize.A4);
+    ///     page.BeginContent().BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Sales grew in every region.").EndText().Finish();
+    ///
+    ///     var note = page.AddTextAnnotation(new PdfRectangle(400, 700, 420, 720), "Check these numbers", new PdfTextAnnotationOptions
+    ///     {
+    ///         Markup = new PdfMarkupAnnotationOptions { Author = "Rob", Subject = "Review" }, // author, subject, color, dates
+    ///     });
+    ///     page.AddTextAnnotation(note.Rectangle, "Checked", new PdfTextAnnotationOptions
+    ///     {
+    ///         Markup = new PdfMarkupAnnotationOptions { Author = "Ann", InReplyTo = note },
+    ///         StateModel = "Review",
+    ///         State = "Accepted", // a reply with a state is a hidden state change: the decision on the note it answers
+    ///     });
+    ///
+    ///     var words = new[] { new PdfQuadrilateral(new PdfPoint(72, 696), new PdfPoint(160, 696), new PdfPoint(160, 712), new PdfPoint(72, 712)) };
+    ///     page.AddHighlightAnnotation(words, "Key claim", new PdfMarkupAnnotationOptions { Author = "Rob" });
+    ///
+    ///     // Read it back from the saved bytes: replies hang off the note they answer, and the state is resolved
+    ///     using var reopened = PdfDocument.Open(document.ToArray());
+    ///     foreach (var annotation in reopened.Pages[0].GetAnnotations().Where(annotation =&gt; annotation.IsMarkup &amp;&amp; annotation.InReplyTo is null))
+    ///     {
+    ///         var state = annotation.GetReviewState();
+    ///         Console.WriteLine($"{annotation.Subtype} by {annotation.Title}: {annotation.Contents} [{state.ReviewState ?? "no state"}], {annotation.Replies.Count} reply(ies)");
+    ///     }
+    ///     </code>
+    /// </example>
     /// <param name="rectangle">The area of the icon in default user space; it must have a width and a height above zero. A note is about 20 points wide.</param>
     /// <param name="contents">The text of the note (<c>/Contents</c>), or <see langword="null"/>.</param>
     /// <param name="options">The icon, state, and common markup entries, or <see langword="null"/> for <see cref="PdfTextAnnotationOptions.Default"/>.</param>

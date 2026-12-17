@@ -16,6 +16,91 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         Implementations used concurrently by several signing operations must be thread-safe.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Make signature and document timestamps without a live authority, with an in-process test authority that
+///     implements the interface, and read the timestamps back (a real authority is a <see cref="PdfHttpTimestampClient"/>):
+///     <code language="csharp">
+///     using System.Formats.Asn1;
+///     using System.Security.Cryptography;
+///     using System.Security.Cryptography.Pkcs;
+///     using System.Security.Cryptography.X509Certificates;
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Signing;
+///
+///     // A certificate for the time-stamping authority: RFC 3161 requires the (critical) timeStamping extended key usage
+///     using var tsaKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+///     var tsaRequest = new CertificateRequest("CN=Test TSA", tsaKey, HashAlgorithmName.SHA256);
+///     tsaRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+///     tsaRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.8")], true));
+///     using var tsaCertificate = tsaRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+///
+///     using var signerKey = RSA.Create(2048);
+///     var signerRequest = new CertificateRequest("CN=Example Signer", signerKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+///     using var signerCertificate = signerRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+///
+///     using var document = PdfDocument.Create();
+///     document.AddPage(PdfPageSize.A4);
+///     var authority = new LocalTimestampAuthority(tsaCertificate);
+///
+///     // A signature timestamp (PAdES B-T) is requested by the signer for the signature value...
+///     var signed = await PdfDocumentSigner.SignAsync(document.ToArray(), new PdfCertificateSigner(signerCertificate), new PdfSignatureOptions
+///     {
+///         Reason = "Approved",
+///         TimestampClient = authority,
+///     });
+///
+///     // ...and a document timestamp (/DocTimeStamp) certifies the whole file as it is, with no signer
+///     var stamped = await PdfDocumentSigner.AddDocumentTimestampAsync(signed, authority);
+///
+///     foreach (var signature in PdfSignatureVerifier.Verify(stamped).Signatures)
+///     {
+///         var timestamp = signature.Timestamp;
+///         Console.WriteLine($"{signature.FieldName} ({signature.Kind}): intact {signature.IsIntact}, timestamp {timestamp?.Time:u}, " +
+///             $"valid {timestamp?.IsValid}, imprint {timestamp?.IsImprintValid}, authority {timestamp?.Authority?.Subject}");
+///     }
+///
+///     // An in-process authority: it answers with a token signed by the test certificate, so no network or real authority is needed.
+///     // A real authority is a PdfHttpTimestampClient, and its certificate chain is checked with
+///     // PdfVerificationOptions.TimestampChainPolicy
+///     sealed class LocalTimestampAuthority(X509Certificate2 certificate) : IPdfTimestampClient
+///     {
+///         public int EstimatedTokenSize =&gt; 4096;
+///
+///         public Task&lt;byte[]&gt; GetTimestampTokenAsync(ReadOnlyMemory&lt;byte&gt; hash, PdfDigestAlgorithm digestAlgorithm, CancellationToken cancellationToken)
+///         {
+///             var hashOid = digestAlgorithm switch
+///             {
+///                 PdfDigestAlgorithm.Sha384 =&gt; "2.16.840.1.101.3.4.2.2",
+///                 PdfDigestAlgorithm.Sha512 =&gt; "2.16.840.1.101.3.4.2.3",
+///                 _ =&gt; "2.16.840.1.101.3.4.2.1",
+///             };
+///
+///             // The TSTInfo certifies that the digest existed at a time
+///             var info = new Rfc3161TimestampTokenInfo(
+///                 new Oid("1.3.6.1.4.1.55555.1.1"), new Oid(hashOid), hash, serialNumber: new byte[] { 1 }, DateTimeOffset.UtcNow);
+///             var cms = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()), detached: false);
+///             var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, certificate)
+///             {
+///                 IncludeOption = X509IncludeOption.EndCertOnly,
+///                 DigestAlgorithm = new Oid("2.16.840.1.101.3.4.2.1"),
+///             };
+///
+///             // RFC 3161 tokens name their signing certificate with the signing-certificate-v2 attribute
+///             var writer = new AsnWriter(AsnEncodingRules.DER);
+///             using (writer.PushSequence())
+///             using (writer.PushSequence())
+///             using (writer.PushSequence())
+///             {
+///                 writer.WriteOctetString(SHA256.HashData(certificate.RawData));
+///             }
+///
+///             signer.SignedAttributes.Add(new AsnEncodedData(new Oid("1.2.840.113549.1.9.16.2.47"), writer.Encode()));
+///             cms.ComputeSignature(signer);
+///             return Task.FromResult(cms.Encode());
+///         }
+///     }
+///     </code>
+/// </example>
 public interface IPdfTimestampClient
 {
     /// <summary>

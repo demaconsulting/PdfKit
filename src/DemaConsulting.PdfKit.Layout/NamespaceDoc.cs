@@ -47,9 +47,77 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         heuristic and report a <see cref="PdfLayoutRegion.Confidence"/>.
 ///     </para>
 ///     <para>
-///         Each page and the document report what was wrong or left out in <c>Issues</c> and
-///         <c>UnmappedGlyphCount</c> (<see cref="PdfLayoutPage.Issues"/>, <see cref="PdfLayoutDocument.Issues"/>), and
-///         the analysis methods have overloads that take a <see cref="CancellationToken"/>.
+///         <b>How do I...?</b> Start from these members; each page has the details. Opening a file, its metadata,
+///         outline, forms, annotations, and image export are in the Core package (<see cref="PdfDocument"/>); the example
+///         below runs the whole pipeline.
+///     </para>
+///     <list type="bullet">
+///         <item>
+///             <description>
+///                 Get the text of a page or document in reading order: <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/>,
+///                 then <see cref="PdfLayoutPage.GetText(PdfBlockTextOptions)"/> or the blocks of <see cref="PdfLayoutPage.Items"/>
+///                 (<see cref="PdfLayoutBlock.Text"/>); one page is <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Find headings: <see cref="PdfLayoutItem.HeadingLevel"/> and <see cref="PdfLayoutItem.StructureType"/> on a tagged
+///                 page, or the font size against <see cref="PdfLayoutPage.BodyFontSize"/> on an untagged one.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Separate running headers, footers, and page numbers: <see cref="PdfLayoutPage.Decorations"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Get tables and lists: <see cref="PdfLayoutPage.Regions"/> (<see cref="PdfLayoutTable"/> with rows and cells,
+///                 <see cref="PdfLayoutList"/> with items), <see cref="PdfLayoutPage.GetRegionOf(PdfLayoutItem)"/> to place an
+///                 item, and <see cref="PdfLayoutOptions.RegionDetection"/> to include untagged pages.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Get figures and their captions: <see cref="PdfLayoutPage.Figures"/>, <see cref="PdfLayoutFigure.CaptionText"/>,
+///                 <see cref="PdfLayoutFigure.AlternateDescription"/>, and <see cref="PdfLayoutFigure.Image"/> (export it with
+///                 <see cref="PdfPageImage.TryExportFile"/>).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Leave out hidden text, or normalize Unicode and ligatures: <see cref="PdfLayoutOptions.Text"/>
+///                 (<see cref="PdfTextExtractionOptions.HiddenText"/>, <see cref="PdfTextExtractionOptions.UnicodeNormalization"/>),
+///                 <see cref="PdfBlockTextOptions"/> for hyphenation and line breaks, and the counts in
+///                 <see cref="PdfLayoutPage.Statistics"/> (<see cref="PdfTextStatistics"/>).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Get the text under a link, a highlight, or a region: <see cref="PdfLayoutPage.GetTextIn(PdfDisplayRectangle, PdfOverlapRule)"/>,
+///                 <see cref="PdfLayoutPage.GetWordsIn(PdfDisplayRectangle, PdfOverlapRule)"/>, and
+///                 <see cref="PdfLayoutAnnotationExtensions.GetLinkText(PdfLinkAnnotation, PdfLayoutPage, PdfOverlapRule)"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Lay out letters you extracted yourself: <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Tell whether a page is a scan, was cut short, or had problems: <see cref="PdfLayoutPage.IsLikelyScanned"/>,
+///                 <see cref="PdfLayoutPage.IsTruncated"/>, <see cref="PdfLayoutPage.Issues"/>, and
+///                 <see cref="PdfLayoutDocument.Issues"/>; stop a long analysis with the <see cref="CancellationToken"/> of the
+///                 analysis methods (it throws <see cref="OperationCanceledException"/> and returns no partial result).
+///             </description>
+///         </item>
+///     </list>
+///     <para>
+///         Each page and the document report what was wrong or left out in <c>Issues</c>
+///         (<see cref="PdfLayoutPage.Issues"/>, <see cref="PdfLayoutDocument.Issues"/>) and count the glyphs without
+///         readable text in <c>Statistics</c> (<see cref="PdfLayoutPage.Statistics"/>,
+///         <see cref="PdfLayoutDocument.Statistics"/>), and the analysis methods take a <see cref="CancellationToken"/>.
 ///     </para>
 ///     <para>
 ///         The letters, images, and tagged structure come from the Core package: see the
@@ -79,6 +147,112 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         {
 ///             var isHeading = block.Font.FontSize > layoutPage.BodyFontSize;
 ///             Console.WriteLine($"  {(isHeading ? "Heading" : "Text")}: {block.Text}");
+///         }
+///     }
+///     </code>
+/// </example>
+/// <example>
+///     Run the whole extraction pipeline of a document reader: analyze the layout with cancellation, write the body in
+///     reading order with headings, tables, lists, and figures (exporting images or saying why not), and report the
+///     decorations and the problems found:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Layout;
+///
+///     using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+///     using var document = PdfDocument.Open("report.pdf"); // Open(path, password) for an encrypted file
+///
+///     // Tagged pages follow their structure and the others the geometry; the text options decide what the text holds
+///     var options = new PdfLayoutOptions
+///     {
+///         Text = new PdfTextExtractionOptions
+///         {
+///             HiddenText = PdfHiddenTextHandling.Exclude,
+///             UnicodeNormalization = PdfUnicodeNormalization.NFKC,
+///         },
+///         RegionDetection = PdfLayoutRegionDetection.TaggedThenGeometric, // also find tables and lists on untagged pages
+///     };
+///
+///     PdfLayoutDocument layout;
+///     try
+///     {
+///         layout = PdfLayoutAnalyzer.Analyze(document, options, cancellation.Token);
+///     }
+///     catch (OperationCanceledException)
+///     {
+///         Console.WriteLine("Cancelled: no partial result is returned");
+///         return;
+///     }
+///
+///     foreach (var page in layout.Pages)
+///     {
+///         Console.WriteLine($"--- page {page.PageIndex + 1} ({page.Source}), {page.Statistics.HiddenGlyphCount} hidden glyphs left out");
+///
+///         // The body in reading order; a table or list is written once, where its first item is read
+///         var written = new HashSet&lt;PdfLayoutRegion&gt;();
+///         foreach (var item in page.Items)
+///         {
+///             if (page.GetRegionOf(item) is { } region)
+///             {
+///                 if (written.Add(region))
+///                 {
+///                     Write(region);
+///                 }
+///             }
+///             else if (item is PdfLayoutBlock block)
+///             {
+///                 Console.WriteLine(item.HeadingLevel is { } level ? $"{new string('#', level)} {block.Text}" : block.Text);
+///             }
+///             else if (item is PdfLayoutFigure figure)
+///             {
+///                 // The caption is found from the tags or from its position and style; its blocks also stay in the items
+///                 Console.WriteLine($"[figure] {figure.CaptionText ?? figure.AlternateDescription ?? "(no caption)"}");
+///                 if (figure.Image is { } image)
+///                 {
+///                     // A JPEG, PNG, or TIFF is written as it is, without decoding; otherwise the reason is a stable export.* code
+///                     if (image.TryExportFile(out var file, out var reason))
+///                     {
+///                         File.WriteAllBytes($"page{page.PageIndex + 1}-{item.ReadingIndex}{file.Extension}", file.Data.ToArray());
+///                     }
+///                     else
+///                     {
+///                         Console.WriteLine($"  not exported: {reason}");
+///                     }
+///                 }
+///             }
+///         }
+///
+///         // Running headers, footers, and page numbers are apart from the body
+///         foreach (var decoration in page.Decorations)
+///         {
+///             Console.WriteLine($"({decoration.Kind}) {decoration.Text}");
+///         }
+///     }
+///
+///     foreach (var issue in layout.Issues.Where(issue =&gt; issue.Severity &gt;= PdfIssueSeverity.Warning))
+///     {
+///         Console.WriteLine($"{issue.Code} on page {issue.PageIndex + 1}: {issue.Message}");
+///     }
+///
+///     static void Write(PdfLayoutRegion region)
+///     {
+///         switch (region)
+///         {
+///             case PdfLayoutTable table:
+///                 Console.WriteLine($"[table] {table.CaptionText}");
+///                 foreach (var row in table.Rows)
+///                 {
+///                     Console.WriteLine("| " + string.Join(" | ", row.Cells.Select(cell =&gt; cell.Text.Replace('\n', ' '))) + " |");
+///                 }
+///
+///                 break;
+///             case PdfLayoutList list:
+///                 foreach (var item in list.ListItems)
+///                 {
+///                     Console.WriteLine($"{item.LabelText ?? "-"} {item.BodyText}");
+///                 }
+///
+///                 break;
 ///         }
 ///     }
 ///     </code>

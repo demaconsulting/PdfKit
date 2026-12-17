@@ -81,7 +81,73 @@ namespace DemaConsulting.PdfKit;
 ///         100,000 nodes. <b>Thread safety: snapshot-safe, not immutable.</b> Every member may be used from several threads, but
 ///         <see cref="Issues"/> may grow while expressions are evaluated.
 ///     </para>
+///     <para>
+///         <b>Renderer visibility.</b> A renderer sets <see cref="PdfInterpreterOptions.SkipHiddenOptionalContent"/> to stop
+///         receiving the paint events of hidden content (and <see cref="PdfInterpreterOptions.OptionalContent"/> to choose the
+///         <see cref="PdfOptionalContentContext"/>; without one the default configuration decides), reads
+///         <c>IsOptionalContentHidden</c> on each event otherwise, and asks <see cref="PdfAnnotation.IsOptionalContentVisible"/>
+///         for an annotation before it draws the annotation's appearance.
+///     </para>
 /// </remarks>
+/// <example>
+///     Make a document with a layer that is off by default, list which layers are on for viewing and printing, and see the
+///     interpreter flag and skip the content of the hidden layer:
+///     <code language="csharp">
+///     using System.Text;
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Objects;
+///
+///     // A document with a layer that is off in its default configuration, and one path drawn in that layer
+///     using var document = PdfDocument.Create();
+///     var page = document.AddPage(PdfPageSize.A4);
+///     var layer = document.AddObject(new PdfDictionary { ["Type"] = new PdfName("OCG"), ["Name"] = PdfString.FromText("Draft") });
+///     document.Catalog["OCProperties"] = new PdfDictionary
+///     {
+///         ["OCGs"] = new PdfArray([layer]),
+///         ["D"] = new PdfDictionary { ["OFF"] = new PdfArray([layer]) },
+///     };
+///     page.Resources["Properties"] = new PdfDictionary { ["Draft"] = layer };
+///     page.AppendContent(Encoding.ASCII.GetBytes("0 0 1 rg 50 50 100 100 re f /OC /Draft BDC 1 0 0 rg 200 50 100 100 re f EMC"));
+///
+///     // Which layers are on, for viewing and for printing (the context also chooses another configuration)
+///     foreach (var group in document.OptionalContent.Groups)
+///     {
+///         var view = document.OptionalContent.IsOn(group, PdfOptionalContentContext.Default);
+///         var print = document.OptionalContent.IsOn(group, PdfOptionalContentContext.ForPrint);
+///         Console.WriteLine($"{group.Name}: view {view}, print {print}");
+///     }
+///
+///     // The interpreter flags content in a hidden layer on every event, and a renderer can ask it to skip that content
+///     foreach (var skip in new[] { false, true })
+///     {
+///         var counter = new PathCounter();
+///         new PdfContentInterpreter(counter, new PdfInterpreterOptions { SkipHiddenOptionalContent = skip }).Run(page);
+///         Console.WriteLine($"SkipHiddenOptionalContent {skip}: {counter.Visible} visible and {counter.Hidden} hidden path(s) delivered");
+///     }
+///
+///     // An annotation in a layer follows the same rule
+///     //     annotation.IsOptionalContentVisible(PdfOptionalContentContext.Default)
+///
+///     sealed class PathCounter : PdfContentDevice
+///     {
+///         public int Visible { get; private set; }
+///
+///         public int Hidden { get; private set; }
+///
+///         public override void PaintPath(in PdfPathEvent e)
+///         {
+///             if (e.IsOptionalContentHidden)
+///             {
+///                 Hidden++;
+///             }
+///             else
+///             {
+///                 Visible++;
+///             }
+///         }
+///     }
+///     </code>
+/// </example>
 public sealed partial class PdfOptionalContent
 {
     /// <summary>

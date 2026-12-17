@@ -71,6 +71,80 @@ public sealed partial class PdfDocument
     ///         the encryption, which PDF/A forbids anyway (<see cref="PdfSaveOptions.RemoveEncryption"/>).
     ///     </para>
     /// </remarks>
+    /// <example>
+    ///     Write a tagged Markdown-to-PDF document as PDF/A-3a and PDF/UA-1, with embedded fonts, a link to a named
+    ///     destination, an outline, page labels, and the Markdown source as an associated file, then check the saved file:
+    ///     <code language="csharp">
+    ///     using System.Text;
+    ///     using DemaConsulting.PdfKit;
+    ///
+    ///     // PDF/A forbids the 14 standard fonts: embed the font that draws every piece of text
+    ///     var font = PdfEmbeddedFont.Load(File.ReadAllBytes("OpenSans-Regular.ttf"));
+    ///     var markdown = "# Annual Report\n\nSee the [results](#results).\n";
+    ///
+    ///     using var document = PdfDocument.Create();
+    ///     document.Info.Title = "Annual Report";
+    ///     document.Info.Author = "Jane Doe";
+    ///     document.Language = "en-US"; // level A and PDF/UA need a language
+    ///     var cover = document.AddPage(PdfPageSize.A4);
+    ///     var results = document.AddPage(PdfPageSize.A4);
+    ///
+    ///     // Tagged content: everything painted is tagged as part of an element or marked as an artifact
+    ///     var structure = document.StructureBuilder;
+    ///     var content = cover.BeginContent();
+    ///     using (var root = structure.BeginElement(PdfStandardStructureType.Document))
+    ///     {
+    ///         using (var heading = root.BeginChild(PdfStandardStructureType.H1))
+    ///         using (content.Tag(heading))
+    ///         {
+    ///             content.BeginText().SetFont(font, 20).MoveText(72, 760).ShowText("Annual Report").EndText();
+    ///         }
+    ///
+    ///         // A link to a named destination goes into a Link element, with a description PDF/UA requires
+    ///         using var paragraph = root.BeginChild(PdfStandardStructureType.P);
+    ///         using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
+    ///         var annotation = cover.AddLinkAnnotation(
+    ///             new PdfRectangle(72, 722, 140, 738), PdfDestinationTarget.Named("results"), "Go to the results");
+    ///         using (content.Tag(link))
+    ///         {
+    ///             content.BeginText().SetFont(font, 12).MoveText(72, 726).ShowText("Results").EndText();
+    ///         }
+    ///
+    ///         link.AddAnnotation(cover, annotation);
+    ///     }
+    ///
+    ///     content.Finish();
+    ///
+    ///     // Navigation: the named destination, the outline, and the page labels
+    ///     document.NamedDestinationBuilder.Add("results", PdfDestinationTarget.Fit(results));
+    ///     document.OutlineBuilder.Add("Annual Report", PdfDestinationTarget.Fit(cover));
+    ///     document.OutlineBuilder.Add("Results", PdfDestinationTarget.Named("results"));
+    ///     document.SetPageLabels([new PdfPageLabelRange(0, PdfPageLabelStyle.DecimalArabic, null, 1)]);
+    ///
+    ///     // The Markdown source as an associated file (PDF/A-3), then the PDF/UA-1 and PDF/A-3a identification
+    ///     document.EmbeddedFileBuilder.Add("report.md", Encoding.UTF8.GetBytes(markdown), new PdfEmbeddedFileOptions
+    ///     {
+    ///         MediaType = "text/markdown",
+    ///         Relationship = PdfAssociatedFileRelationship.Source,
+    ///     });
+    ///     structure.EnablePdfUa("Annual Report");
+    ///     document.EnablePdfA(PdfAConformance.A3a);
+    ///     document.Save("report-pdfa.pdf");
+    ///
+    ///     // Check the saved file (saving writes entries such as the file identifier). The checkers find common problems only:
+    ///     // validate with veraPDF for conformance
+    ///     using var saved = PdfDocument.Open("report-pdfa.pdf");
+    ///     foreach (var issue in PdfAChecker.Check(saved).Cast&lt;IPdfIssue&gt;().Concat(PdfUaChecker.Check(saved)))
+    ///     {
+    ///         Console.WriteLine($"{issue.Code}: {issue.Message}");
+    ///     }
+    ///
+    ///     // Read it back: the XMP identification (PdfAConformance.A3a is part 3, conformance "A") and the source attachment
+    ///     var xmp = saved.GetXmpInfo(); // null when the document has no XMP metadata
+    ///     Console.WriteLine($"PDF/A part {xmp?.PdfA?.Part}, conformance {xmp?.PdfA?.Conformance}; PDF/UA part {xmp?.PdfUaPart}");
+    ///     Console.WriteLine(Encoding.UTF8.GetString(saved.EmbeddedFiles.Find("report.md")!.GetBytes()));
+    ///     </code>
+    /// </example>
     /// <param name="conformance">The conformance level.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="conformance"/> is not defined.</exception>
     /// <exception cref="PdfFormatException">Thrown when existing XMP metadata cannot be read.</exception>

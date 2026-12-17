@@ -89,7 +89,7 @@ public sealed partial class PdfDocument
     ///     {
     ///         MediaType = "text/markdown",
     ///         Description = "Markdown source of this document",
-    ///         Modified = DateTimeOffset.UtcNow,
+    ///         ModificationDate = DateTimeOffset.UtcNow,
     ///         Relationship = PdfAssociatedFileRelationship.Source,
     ///     });
     ///     document.EmbeddedFileBuilder.Add("notes.txt", "Some notes"u8.ToArray());

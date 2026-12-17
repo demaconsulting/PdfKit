@@ -22,6 +22,32 @@ namespace DemaConsulting.PdfKit.CJK;
 ///         UHC, UCS-2, UTF-16) encodings to CIDs, and the CID to Unicode maps of the collections. The package
 ///         depends only on the Core package.
 ///     </para>
+///     <para>
+///         <b>How do I...?</b>
+///     </para>
+///     <list type="bullet">
+///         <item>
+///             <description>
+///                 Read CJK text: reference the package and call <see cref="PdfKitCjk.Register"/> at startup (needed for trimmed or
+///                 ahead-of-time compiled applications), then extract as usual with
+///                 <c>PdfTextExtractor</c> or <c>PdfLayoutAnalyzer</c>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Check that it worked: <see cref="PdfPredefinedCMaps.IsAvailable(string)"/> for a CMap name, the list of names in
+///                 <see cref="PdfKitCjk.CMapNames"/>, and a nonzero <see cref="PdfTextStatistics.UnmappedGlyphCount"/> (or an
+///                 issue with the code <see cref="PdfErrorCodes.FontCMapUnavailable"/>) when a CMap was not found.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Supply other CMaps: implement <see cref="IPdfPredefinedCMapProvider"/> and add it with
+///                 <see cref="PdfPredefinedCMaps.Register(IPdfPredefinedCMapProvider)"/>; <see cref="PdfKitCjk.Provider"/> is this
+///                 package's provider.
+///             </description>
+///         </item>
+///     </list>
 /// </remarks>
 /// <example>
 ///     Extract the text of a document with Japanese text; nothing but the package reference is needed (the explicit

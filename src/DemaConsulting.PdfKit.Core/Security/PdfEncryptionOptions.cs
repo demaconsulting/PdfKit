@@ -143,6 +143,35 @@ public sealed record PdfEncryptionOptions
     /// <summary>
     ///     Creates options for AES with a 256-bit key (<see cref="PdfEncryptionScheme.Aes256"/>), the choice for new files.
     /// </summary>
+    /// <example>
+    ///     Save a document protected with AES-256, see that the file refuses the empty password, and open it with the user
+    ///     password:
+    ///     <code language="csharp">
+    ///     using DemaConsulting.PdfKit;
+    ///
+    ///     using var document = PdfDocument.Create();
+    ///     document.AddPage(PdfPageSize.A4);
+    ///
+    ///     // Protect with AES-256: the user password opens the file, the owner password changes the permissions; a full save only
+    ///     var encrypted = document.ToArray(new PdfSaveOptions
+    ///     {
+    ///         Encryption = PdfEncryptionOptions.Aes256("open-sesame", ownerPassword: "owner-secret", permissions: PdfPermissions.Print),
+    ///     });
+    ///
+    ///     try
+    ///     {
+    ///         using var denied = PdfDocument.Open(encrypted); // the empty password
+    ///     }
+    ///     catch (PdfPasswordException exception)
+    ///     {
+    ///         Console.WriteLine($"Without the password: {exception.Code}"); // encryption.password-required
+    ///     }
+    ///
+    ///     using var reopened = PdfDocument.Open(encrypted, password: "open-sesame");
+    ///     Console.WriteLine($"{reopened.Encryption?.Algorithm}, {reopened.Encryption?.KeyLengthBits}-bit key, printing allowed: " +
+    ///         $"{reopened.Encryption?.Permissions.HasFlag(PdfPermissions.Print)}");
+    ///     </code>
+    /// </example>
     /// <param name="userPassword">The password that opens the file; empty to open it without a password.</param>
     /// <param name="ownerPassword">The password that opens the file with every permission; null or empty for the user password.</param>
     /// <param name="permissions">The operations that the user password allows.</param>

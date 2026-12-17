@@ -24,6 +24,68 @@ namespace DemaConsulting.PdfKit;
 ///         The constants are <see langword="const"/> strings, so they can be used in <see langword="switch"/> statements
 ///         and attributes.
 ///     </para>
+///     <para>
+///         <b>Choosing a behavior.</b> The family of a code says what kind of problem it is, which is what a consumer (a
+///         renderer, an extractor, a converter) acts on. A bad file and a spent budget are different things: do not report
+///         a budget as damage.
+///     </para>
+///     <list type="table">
+///         <listheader>
+///             <term>Code family (carried by)</term>
+///             <description>What it means, and what to do</description>
+///         </listheader>
+///         <item>
+///             <term><c>encryption.password-required</c>, <c>encryption.password-incorrect</c> (<see cref="PdfPasswordException"/>)</term>
+///             <description>
+///                 The file is valid but locked. Ask for a password and open it again; the file is not damaged.
+///             </description>
+///         </item>
+///         <item>
+///             <term><c>format.*</c>, <c>page-tree.cycle</c>, <c>page-tree.skipped-node</c>, <c>page.*</c>, <c>pages.none-recoverable</c> (<see cref="PdfFormatException"/>, or an issue)</term>
+///             <description>
+///                 The input is malformed. As an exception, the operation cannot go on (an unreadable file, or none of
+///                 its pages recoverable): report the file as damaged. As an issue, the reader repaired or skipped the
+///                 defect and carried on: use the result and keep the issue for the user.
+///             </description>
+///         </item>
+///         <item>
+///             <term><c>feature.unsupported</c>, <c>filter.unsupported</c>, <c>page-tree.unsupported</c>, <c>encryption.unsupported-*</c>, <c>font.unsupported</c>, <c>image.*-unsupported</c> (<see cref="PdfUnsupportedFeatureException"/>, or an issue)</term>
+///             <description>
+///                 The input is valid but uses something PdfKit does not handle. Degrade that one feature (a
+///                 placeholder, a substitute font, a skipped image) and say that it is unsupported, not damaged.
+///             </description>
+///         </item>
+///         <item>
+///             <term><c>content.*</c>, <c>resource.*</c>, <c>text.*</c>, <c>structure.*</c>, <c>font.defect</c>, <c>annotation.*</c>, <c>form.defect</c>, <c>embedded-file.defect</c>, <c>metadata.defect</c>, <c>optional-content.defect</c> (issues)</term>
+///             <description>
+///                 A defect in content that is otherwise readable, tolerated by the reader. Keep going; log or count it.
+///             </description>
+///         </item>
+///         <item>
+///             <term><c>limit.*</c> (issues, and <see cref="PdfFormatException"/> for a document limit)</term>
+///             <description>
+///                 A budget was spent (see <see cref="LimitExceeded"/>): the input may be perfectly good. The result is
+///                 partial: show what was produced and mark it incomplete, and name the budget from the issue's
+///                 <c>LimitName</c> and <c>LimitValue</c>. Raise the matching limit (<see cref="PdfInterpreterOptions"/>,
+///                 <see cref="PdfInterpreterBudget"/>, <see cref="PdfOpenOptions"/>) only for a document you trust.
+///                 <see cref="LimitIssues"/> says that later issues were not recorded.
+///             </description>
+///         </item>
+///         <item>
+///             <term><c>export.*</c> (the <c>reason</c> of <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see>)</term>
+///             <description>
+///                 Not a failure: the image cannot be written as a file without decoding its pixels. Fall back to a
+///                 decoder of your own, given the image's encoded data and parameters.
+///             </description>
+///         </item>
+///         <item>
+///             <term><c>pdfa.*</c>, <c>pdfua.*</c>, <c>signature.*</c> (checker and verifier issues), <c>signing.failed</c> (an exception)</term>
+///             <description>
+///                 Findings about conformance or signatures are never thrown: report them to the user. A signing attempt
+///                 that cannot complete throws <c>PdfSigningException</c> with <c>signing.failed</c> (Signing package).
+///             </description>
+///         </item>
+///     </list>
 /// </remarks>
 public static class PdfErrorCodes
 {
@@ -232,13 +294,13 @@ public static class PdfErrorCodes
 
     /// <summary>
     ///     The image is stored as a stencil mask (<c>/ImageMask true</c>), which no image file represents; the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportImageMask = "export.image-mask";
 
     /// <summary>
     ///     The image has a soft mask (<c>/SMask</c>, or <c>/SMaskInData</c> on an image that is not JPEG 2000), which
-    ///     the file would lose; the reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/>
+    ///     the file would lose; the reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see>
     ///     gives.
     /// </summary>
     public const string ExportSoftMask = "export.soft-mask";
@@ -246,39 +308,39 @@ public static class PdfErrorCodes
     /// <summary>
     ///     The image has an explicit mask stream, a color key mask the file format cannot express (a range of more than
     ///     one value for a gray or RGB image), or a color key mask on a lossy or CCITT image; the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportMask = "export.mask";
 
     /// <summary>
     ///     The image has a <c>/Decode</c> array other than the default (and other than the inversion of an Adobe CMYK
     ///     JPEG, or of a CCITT image), which the file would not carry; the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportDecodeArray = "export.decode-array";
 
     /// <summary>
     ///     The color space has no equivalent in the file format of the stream (for example CMYK, Lab, Separation,
     ///     DeviceN, or CalRGB for PNG, or an ICC profile that does not match the component count); the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportUnsupportedColorSpace = "export.unsupported-color-space";
 
     /// <summary>
     ///     The bit depth is absent or not one the file format can hold for the color space; the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportUnsupportedBitDepth = "export.unsupported-bit-depth";
 
     /// <summary>
     ///     The filter chain is not the image filter alone, preceded only by ASCII filters; the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportFilterChain = "export.filter-chain";
 
     /// <summary>
     ///     The image data needs decoding to become a file: unfiltered data, Flate without a PNG predictor, LZW, run
-    ///     length, or JBIG2; the reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/>
+    ///     length, or JBIG2; the reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see>
     ///     gives, so the caller can fall back to an imaging library.
     /// </summary>
     public const string ExportNeedsDecode = "export.needs-decode";
@@ -287,19 +349,19 @@ public static class PdfErrorCodes
     ///     The decode parameters do not match the image dictionary (<c>/Colors</c>, <c>/BitsPerComponent</c>, or
     ///     <c>/Columns</c> of a predictor, <c>/Columns</c> or <c>/Rows</c> of a CCITT image, or a JPEG color transform
     ///     that differs from what the JPEG data implies); the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportParameterMismatch = "export.parameter-mismatch";
 
     /// <summary>
     ///     The number of rows of a CCITT image is not known (neither <c>/Rows</c> nor <c>/Height</c>); the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportUnknownSize = "export.unknown-size";
 
     /// <summary>
     ///     The CCITT data cannot be described by a TIFF file: Group 4 with byte-aligned rows, or Group 3 without
-    ///     end-of-line codes; the reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/>
+    ///     end-of-line codes; the reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see>
     ///     gives.
     /// </summary>
     public const string ExportUnsupportedCcitt = "export.unsupported-ccitt";
@@ -307,14 +369,14 @@ public static class PdfErrorCodes
     /// <summary>
     ///     The stream, its parameters, or a profile it needs is malformed or does not start like the file format it
     ///     claims (not a JPEG, JPEG 2000, or zlib stream); the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportInvalidData = "export.invalid-data";
 
     /// <summary>
     ///     The compressed data of a Flate image with a PNG predictor is damaged: the zlib stream is truncated, invalid,
     ///     or fails its Adler-32 checksum, has bytes after its end, or a row starts with a filter-type byte above 4; the
-    ///     reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives, so that the
+    ///     reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives, so that the
     ///     caller can fall back to a decoder.
     /// </summary>
     public const string ExportCorruptData = "export.corrupt-data";
@@ -323,7 +385,7 @@ public static class PdfErrorCodes
     ///     The compressed data of a Flate image with a PNG predictor is an intact zlib stream that inflates to a
     ///     different number of bytes than the rows of the image need (<c>Height × (1 + ceil(Width × Colors ×
     ///     BitsPerComponent / 8))</c>); the reason
-    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)"/> gives.
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?, CancellationToken)">PdfPageImage.TryExportFile</see> gives.
     /// </summary>
     public const string ExportLengthMismatch = "export.length-mismatch";
 

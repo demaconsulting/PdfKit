@@ -75,12 +75,35 @@ public sealed partial class PdfPage
     ///         string and looked up in the catalog's <c>/Names /Dests</c> name tree (see
     ///         <see cref="PdfDocument.NamedDestinationBuilder"/> for registering names). The name does not have to be
     ///         registered yet, so a link may be added before the destination it names, and the link is read back as a
-    ///         <see cref="PdfGoToAction"/> whose <see cref="PdfDestination.Name"/> is the name.
+    ///         <see cref="PdfGoToAction"/> whose <see cref="PdfDestination.Name"/> is the name. There is no separate
+    ///         method for named destinations: this overload with <see cref="PdfDestinationTarget.Named(string)"/> is the way.
     ///     </para>
     ///     <para>
     ///         The annotation is as described for <see cref="AddLinkAnnotation(PdfRectangle, Uri, string?, IReadOnlyList{PdfQuadrilateral}?)"/>.
     ///     </para>
     /// </remarks>
+    /// <example>
+    ///     Register a named destination, link to it, and read the link back (the target of an internal link is in the
+    ///     <see cref="PdfLinkAnnotation.Action"/>, not in <see cref="PdfLinkAnnotation.Destination"/>):
+    ///     <code language="csharp">
+    ///     using DemaConsulting.PdfKit;
+    ///
+    ///     using var document = PdfDocument.Create();
+    ///     var contents = document.AddPage(PdfPageSize.A4);
+    ///     var chapter = document.AddPage(PdfPageSize.A4);
+    ///
+    ///     // Register the name and link to it; the name may also be registered after the link is added
+    ///     document.NamedDestinationBuilder.Add("chapter-1", PdfDestinationTarget.Position(chapter, left: 72, top: 760));
+    ///     contents.AddLinkAnnotation(new PdfRectangle(72, 700, 160, 714), PdfDestinationTarget.Named("chapter-1"), "Chapter 1");
+    ///     document.Save("linked.pdf");
+    ///
+    ///     // Reading it back: the link has an action, a go-to action whose destination holds the name and the page it leads to
+    ///     using var reopened = PdfDocument.Open("linked.pdf");
+    ///     var link = (PdfLinkAnnotation)reopened.Pages[0].GetAnnotations()[0];
+    ///     var destination = ((PdfGoToAction)link.Action!).Destination!;
+    ///     Console.WriteLine($"{destination.Name} -&gt; page {destination.PageIndex + 1}"); // chapter-1 -&gt; page 2
+    ///     </code>
+    /// </example>
     /// <param name="rectangle">The area of the link in default user space.</param>
     /// <param name="destination">The destination to go to; an explicit one must lead to a page of the same document.</param>
     /// <param name="contents">The description of the link for assistive technology (<c>/Contents</c>), or <see langword="null"/>.</param>
