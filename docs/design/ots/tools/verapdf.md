@@ -47,9 +47,11 @@ of `.fileassert.yaml` to the reports and stores the results as OTS evidence. The
 VersionMark (`verapdf` in `.versionmark.yaml`, from `docker run --rm pdfkit-verapdf --version`) and appears in the
 build notes.
 
-To run the validation on a development machine, build the pinned image with
-`docker build --tag pdfkit-verapdf .github/verapdf` (or install veraPDF natively, see
-<https://docs.verapdf.org/install/>), then run
+To run the validation on a development machine, write the samples with
 `dotnet run --project tools/DemaConsulting.PdfKit.Samples --configuration Release -- artifacts/verapdf-samples`,
-`docker run --rm --volume "$PWD/artifacts/verapdf-samples:/data:ro" pdfkit-verapdf --flavour 3a --format mrr /data/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml`
-and the same for the other four reports (see the workflow for the names), and `dotnet fileassert verapdf`.
+then either build the pinned image with `docker build --tag pdfkit-verapdf .github/verapdf` and run each profile as
+`docker run --rm --volume "$PWD/artifacts/verapdf-samples:/data:ro" pdfkit-verapdf --flavour 3a --format mrr /data/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml`,
+or install veraPDF natively (<https://docs.verapdf.org/install/>) and pass the host paths instead, as in
+`verapdf --flavour 3a --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml`.
+Run the other four reports the same way (see the workflow or CONTRIBUTING.md for the names), then
+`dotnet fileassert verapdf`.

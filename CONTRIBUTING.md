@@ -187,9 +187,7 @@ dotnet test --configuration Release --coverlet --coverlet-output-format opencove
 CI validates the PDF/A and PDF/UA output of PdfKit with veraPDF on the Ubuntu build leg, using the official Docker image
 `verapdf/cli`. The image is pinned by version and digest in `.github/verapdf/Dockerfile`; the digest provides the
 integrity check, and Dependabot proposes updates (including digest refreshes of the same version when veraPDF rebuilds
-the image). To run the same check locally, install Docker (or, as an alternative, Java 11 or later and the native
-veraPDF installer from <https://docs.verapdf.org/install/>, then call `verapdf` directly with the same arguments),
-then, from the repository root:
+the image). To run the same check locally with Docker, from the repository root:
 
 ```bash
 # Build the pinned veraPDF image (resolves the reference in .github/verapdf/Dockerfile)
@@ -208,6 +206,22 @@ vp --flavour 3u  --format mrr /data/pdfa-3u.pdf        > artifacts/verapdf/verap
 vp --flavour 3b  --format mrr /data/pdfa-3b-broken.pdf > artifacts/verapdf/verapdf-3b-broken.xml
 
 # Assert on the reports; the broken file must be reported as not compliant
+dotnet fileassert verapdf
+```
+
+Without Docker, install Java 11 or later and the native veraPDF from <https://docs.verapdf.org/install/>, preferably the
+version pinned in `.github/verapdf/Dockerfile`, and validate the samples by their host paths instead (`verapdf.bat` on
+Windows):
+
+```bash
+dotnet run --project tools/DemaConsulting.PdfKit.Samples --configuration Release -- artifacts/verapdf-samples
+mkdir -p artifacts/verapdf
+s=artifacts/verapdf-samples
+verapdf --flavour 3a  --format mrr "$s/pdfa-3a-ua1.pdf"    > artifacts/verapdf/verapdf-3a.xml
+verapdf --flavour ua1 --format mrr "$s/pdfa-3a-ua1.pdf"    > artifacts/verapdf/verapdf-ua1.xml
+verapdf --flavour 3b  --format mrr "$s/pdfa-3b.pdf"        > artifacts/verapdf/verapdf-3b.xml
+verapdf --flavour 3u  --format mrr "$s/pdfa-3u.pdf"        > artifacts/verapdf/verapdf-3u.xml
+verapdf --flavour 3b  --format mrr "$s/pdfa-3b-broken.pdf" > artifacts/verapdf/verapdf-3b-broken.xml
 dotnet fileassert verapdf
 ```
 
