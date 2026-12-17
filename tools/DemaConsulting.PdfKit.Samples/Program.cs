@@ -1,0 +1,75 @@
+// Copyright (c) DEMA Consulting
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+namespace DemaConsulting.PdfKit.Samples;
+
+/// <summary>
+///     The sample generator: writes the PDF/A and PDF/UA sample documents that the build validates with veraPDF.
+/// </summary>
+/// <remarks>
+///     Usage: <c>DemaConsulting.PdfKit.Samples &lt;output-directory&gt;</c>. The directory is created when it does
+///     not exist, and each sample replaces a file of the same name. The exit code is 0 when all samples were written,
+///     2 for invalid arguments, and 1 when a sample could not be created.
+/// </remarks>
+internal static class Program
+{
+    /// <summary>
+    ///     The samples: the file name and the function that creates the document.
+    /// </summary>
+    private static readonly (string FileName, Func<byte[]> Create)[] Samples =
+    [
+        ("pdfa-3a-ua1.pdf", SampleDocuments.CreateTaggedPdfA3aUa1),
+        ("pdfa-3b.pdf", () => SampleDocuments.CreateUntagged(PdfAConformance.A3b, false)),
+        ("pdfa-3u.pdf", () => SampleDocuments.CreateUntagged(PdfAConformance.A3u, false)),
+        ("pdfa-3b-broken.pdf", () => SampleDocuments.CreateUntagged(PdfAConformance.A3b, true)),
+    ];
+
+    /// <summary>
+    ///     The entry point.
+    /// </summary>
+    /// <param name="args">The command-line arguments: the output directory.</param>
+    /// <returns>The exit code.</returns>
+    public static int Main(string[] args)
+    {
+        if (args.Length != 1 || string.IsNullOrWhiteSpace(args[0]))
+        {
+            Console.Error.WriteLine("Usage: DemaConsulting.PdfKit.Samples <output-directory>");
+            return 2;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(args[0]);
+            foreach (var (fileName, create) in Samples)
+            {
+                var path = Path.Combine(args[0], fileName);
+                File.WriteAllBytes(path, create());
+                Console.WriteLine($"Wrote {path}");
+            }
+
+            return 0;
+        }
+        catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Error: {exception.Message}");
+            return 1;
+        }
+    }
+}

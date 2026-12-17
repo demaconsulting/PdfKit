@@ -58,13 +58,15 @@
 │   ├── DemaConsulting.PdfKit.Signing/
 │   ├── DemaConsulting.PdfKit.CJK/
 │   └── DemaConsulting.PdfKit.Tool/
-└── test/
-    ├── DemaConsulting.PdfKit.Core.Tests/
-    ├── DemaConsulting.PdfKit.Layout.Tests/
-    ├── DemaConsulting.PdfKit.Signing.Tests/
-    ├── DemaConsulting.PdfKit.CJK.Tests/
-    ├── DemaConsulting.PdfKit.Tool.Tests/
-    └── OtsSoftwareTests/
+├── test/
+│   ├── DemaConsulting.PdfKit.Core.Tests/
+│   ├── DemaConsulting.PdfKit.Layout.Tests/
+│   ├── DemaConsulting.PdfKit.Signing.Tests/
+│   ├── DemaConsulting.PdfKit.CJK.Tests/
+│   ├── DemaConsulting.PdfKit.Tool.Tests/
+│   └── OtsSoftwareTests/
+└── tools/
+    └── DemaConsulting.PdfKit.Samples/
 ```
 
 # Language and Spelling (ALL Agents)

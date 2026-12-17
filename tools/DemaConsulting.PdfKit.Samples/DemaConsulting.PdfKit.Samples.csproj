@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Sample generator for the veraPDF validation of the PDF/A and PDF/UA output of PdfKit (see
+       docs/design/ots/tools/verapdf.md). It uses only the public API of DemaConsulting.PdfKit.Core, the way a
+       consumer such as PrintMark does, and is never packed or shipped. -->
+
+  <PropertyGroup>
+    <!-- Build Configuration -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <!-- Code Quality Configuration -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+  </PropertyGroup>
+
+  <!-- Code Analysis Dependencies -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.403">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.35.0.4138">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- OFL-licensed fonts, shared with the Core tests (see test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md
+       for provenance and licenses); embedded in this non-packable sample generator only, so no font ships in a package -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\test\DemaConsulting.PdfKit.Core.Tests\Fixtures\Fonts\OpenSans-Regular.ttf" LogicalName="Fonts.OpenSans-Regular.ttf" />
+    <EmbeddedResource Include="..\..\test\DemaConsulting.PdfKit.Core.Tests\Fixtures\Fonts\SourceSans3-Regular.otf" LogicalName="Fonts.SourceSans3-Regular.otf" />
+  </ItemGroup>
+
+  <!-- A JPEG and a PNG image generated once for the samples, with no license restrictions -->
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\sample.jpg" LogicalName="Assets.sample.jpg" />
+    <EmbeddedResource Include="Assets\sample.png" LogicalName="Assets.sample.png" />
+  </ItemGroup>
+
+  <!-- Project References -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DemaConsulting.PdfKit.Core\DemaConsulting.PdfKit.Core.csproj" />
+  </ItemGroup>
+
+</Project>
