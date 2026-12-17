@@ -285,9 +285,13 @@ jobs:
       # === VERAPDF VALIDATION OF THE PDF/A AND PDF/UA OUTPUT (Ubuntu only) ===
       # The sample generator writes PDF/A-3a with PDF/UA-1, PDF/A-3b, and PDF/A-3u documents (and a deliberately
       # broken PDF/A-3b file as a negative control) through the public API of PdfKit. veraPDF validates each with its
-      # profile and writes an XML report to artifacts/verapdf/. veraPDF exits non-zero for a file that is not
-      # compliant, so that exit code is ignored here and FileAssert judges the reports; the step fails only when
-      # veraPDF produces no validation report.
+      # profile and writes an XML report to artifacts/verapdf/. Exit codes of the veraPDF CLI, as documented at
+      # https://docs.verapdf.org/cli/validation/#exit-codes: 0 = all files validated and compliant; 1 = all files
+      # validated and at least one is not compliant; 2 = invalid arguments; 3 = out of heap memory; 4 = no files to
+      # process; 6 = I/O error; 7 = parse failure; 8 = encryption; 9 = internal exception; 10 = report write error;
+      # 11 = multiprocessing failure; 12 = interrupted. Only 0 and 1 mean the validation ran, so the step accepts those
+      # (the bash shell runs with -e, so the exit code is captured with '|| rc=$?') and fails on any other code or on
+      # a missing or empty report. FileAssert, not the exit code, judges compliance of each report.
 
       - name: Generate PDF/A and PDF/UA samples
         if: matrix.os == 'ubuntu-latest'
@@ -308,9 +312,15 @@ jobs:
           validate() {
             local flavour="$1" sample="$2" report="artifacts/verapdf/$3"
             echo "=== veraPDF --flavour ${flavour} ${sample} ==="
-            verapdf --flavour "${flavour}" --format mrr "artifacts/verapdf-samples/${sample}" > "${report}"
-            echo "veraPDF exit code: $?"
-            if ! grep -q '<validationReport ' "${report}"; then
+            local rc=0
+            verapdf --flavour "${flavour}" --format mrr "artifacts/verapdf-samples/${sample}" > "${report}" || rc=$?
+            echo "veraPDF exit code: ${rc}"
+            if [ "${rc}" -ne 0 ] && [ "${rc}" -ne 1 ]; then
+              echo "::error::veraPDF failed with exit code ${rc} for ${sample} (flavour ${flavour})"
+              cat "${report}"
+              exit 1
+            fi
+            if [ ! -s "${report}" ] || ! grep -q '<validationReport ' "${report}"; then
               echo "::error::veraPDF produced no validation report for ${sample} (flavour ${flavour})"
               cat "${report}"
               exit 1
