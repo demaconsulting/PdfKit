@@ -9,6 +9,7 @@ order: 12
 see-also:
   - commands
   - structure
+  - check-pdfa
 examples:
   - name: check
     kind: command

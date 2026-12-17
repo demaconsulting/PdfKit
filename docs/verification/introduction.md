@@ -238,6 +238,7 @@ test, and document the libraries and the tool but never ship (PdfKitCore and Pdf
 - **SysML2Tools** — architecture model lint and diagram rendering tool
 - **TestResults** — test-results serialization library (runtime, PdfKitTool)
 - **TextLint** — spell-checking tool
+- **veraPDF** — PDF/A and PDF/UA validator for the sample documents
 - **VersionMark** — tool-version documentation tool
 - **WeasyPrint** — HTML-to-PDF conversion tool
 - **xUnit** — unit-testing framework

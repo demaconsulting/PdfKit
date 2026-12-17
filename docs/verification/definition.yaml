@@ -168,6 +168,7 @@ input-files:
   - docs/verification/pdfkit-tool/commands/decrypt-command.md
   - docs/verification/pdfkit-tool/commands/verify-command.md
   - docs/verification/pdfkit-tool/commands/check-ua-command.md
+  - docs/verification/pdfkit-tool/commands/check-pdfa-command.md
   - docs/verification/pdfkit-tool/self-test.md
   - docs/verification/pdfkit-tool/self-test/validation.md
   - docs/verification/ots.md
@@ -186,6 +187,7 @@ input-files:
   - docs/verification/ots/tools/sonarscanner.md
   - docs/verification/ots/tools/sysml2tools.md
   - docs/verification/ots/tools/textlint.md
+  - docs/verification/ots/tools/verapdf.md
   - docs/verification/ots/tools/versionmark.md
   - docs/verification/ots/tools/weasyprint.md
   - docs/verification/ots/tools/xunit.md

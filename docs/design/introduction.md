@@ -44,11 +44,10 @@ changes made after each signature); long-term validation data is planned. PdfKit
 on the public API of PdfKitCore, carries Adobe's predefined CMaps of the Japanese, Chinese, and Korean character
 collections so that text of CJK fonts without a ToUnicode map is extracted. PdfKit does not shape text (no OpenType
 `GSUB`, contextual or mark `GPOS`, or bidirectional processing; only `GPOS` pair kerning is applied), does not subset
-CFF outlines, does not decode image pixels or render
-pages, and does not include the data of the predefined CJK character maps, which the optional PdfKitCjk package carries.
-PdfKitTool provides the PDF commands `info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and
-`check-ua`, its standard options, built-in help, and self-validation; signing and image extraction with the tool are
-planned.
+CFF outlines, does not decode image pixels or render pages, and does not include the data of the predefined CJK
+character maps, which the optional PdfKitCjk package carries. PdfKitTool provides the PDF commands `info`, `text`,
+`structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, `check-ua`, and `check-pdfa`, its standard options,
+built-in help, and self-validation; signing and image extraction with the tool are planned.
 
 Test projects and test fixtures are outside the scope of this document: they are not software items and have no design
 here.
@@ -251,7 +250,7 @@ here.
     - **InfoCommand, TextCommand, StructureCommand (Units)** — the `info`, `text`, and `structure` commands
     - **MergeCommand, PagesCommand, MetadataCommand, DecryptCommand (Units)** — the `merge`, `pages`, `metadata`, and
       `decrypt` commands
-    - **VerifyCommand, CheckUaCommand (Units)** — the `verify` and `check-ua` commands
+    - **VerifyCommand, CheckUaCommand, CheckPdfACommand (Units)** — the `verify`, `check-ua`, and `check-pdfa` commands
   - **SelfTest (Subsystem)** — self-validation framework
     - **Validation (Unit)** — self-validation test runner
 
@@ -275,6 +274,7 @@ test, and document the libraries and the tool but never ship (PdfKitCore and Pdf
 - **SysML2Tools** — architecture model lint and diagram rendering tool
 - **TestResults** — test-results serialization library (runtime, PdfKitTool)
 - **TextLint** — spell-checking tool
+- **veraPDF** — PDF/A and PDF/UA validator for the sample documents
 - **VersionMark** — tool-version documentation tool
 - **WeasyPrint** — HTML-to-PDF conversion tool
 - **xUnit** — unit-testing framework
@@ -341,7 +341,7 @@ The diagram below complements the structure view by showing the systems in their
 how an application calls the library, how a user or CI pipeline runs the `pdfkit` tool, and which
 inputs, outputs, and dependencies they involve. The diagram shows only available capabilities.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, and SelfTest, using the HelpCards, TestResults, and FileScope libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, and SelfTest, using the HelpCards, TestResults, and FileScope libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, check-ua, and check-pdfa) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
 
 ## Folder Layout
 

@@ -17,6 +17,7 @@ needs-review:
   - "src/**/Help/**"              # Built-in help cards
   - "test/OtsSoftwareTests/Help/**"  # Sample help cards of the HelpCards OTS tests
   - "test/OtsSoftwareTests/*.csproj"  # Pins the runtime OTS versions under test
+  - "tools/**/*.csproj"           # Sample generator project (analyzers and the embedded font and image data)
   - "src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj"  # Compresses and embeds the font data
   - "src/DemaConsulting.PdfKit.CJK/DemaConsulting.PdfKit.CJK.csproj"  # Compresses and embeds the CJK CMap data
   - "src/DemaConsulting.PdfKit.Layout/DemaConsulting.PdfKit.Layout.csproj"  # Analyzer and public API baseline setup
@@ -3112,6 +3113,21 @@ reviews:
       - "src/DemaConsulting.PdfKit.Tool/Commands/CheckUaCommand.cs"    # unit source
       - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/CheckUaCommandTests.cs"    # unit tests
 
+  # PdfKitTool-Commands-CheckPdfACommand Review (one per unit)
+  - id: PdfKitTool-Commands-CheckPdfACommand
+    title: Review that PdfKitTool Commands CheckPdfACommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/check-pdfa-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/check-pdfa-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/check-pdfa-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/CheckPdfACommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/CheckPdfACommandTests.cs"    # unit tests
+
   # PdfKitTool-SelfTest Review (one per subsystem)
   - id: PdfKitTool-SelfTest
     title: Review that PdfKitTool SelfTest Satisfies Subsystem Requirements
@@ -3238,6 +3254,16 @@ reviews:
       - "docs/reqstream/ots/tools/sonarscanner.yaml"                # OTS requirements
       - "docs/design/ots/tools/sonarscanner.md"                     # OTS integration design
       - "docs/verification/ots/tools/sonarscanner.md"               # OTS verification
+
+  # OTS-VeraPdf Review (one per OTS item)
+  - id: OTS-VeraPdf
+    title: Review that veraPDF Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/tools/verapdf.yaml"                     # OTS requirements
+      - "docs/design/ots/tools/verapdf.md"                          # OTS integration design
+      - "docs/verification/ots/tools/verapdf.md"                    # OTS verification
+      - "tools/DemaConsulting.PdfKit.Samples/*.cs"                  # sample generator of the validated documents
+      - "tools/DemaConsulting.PdfKit.Samples/*.csproj"              # sample generator project
 
   # OTS-SysML2Tools Review (one per OTS item)
   - id: OTS-SysML2Tools

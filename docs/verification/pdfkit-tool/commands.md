@@ -18,7 +18,7 @@ N/A - standard test environment.
 - All integration tests pass with zero failures.
 - The output of one modifying command (`merge`, `pages`, `metadata`) is a valid input of the next command and of
   `info` and `text`.
-- `verify` and `check-ua` give exit code 0 for a good file and 1 for a bad file.
+- `verify`, `check-ua`, and `check-pdfa` give exit code 0 for a good file and 1 for a bad file.
 - Every command that writes a PDF file refuses its input as its output, with exit code 1, and leaves the input
   unchanged.
 - `decrypt` writes a copy that the other commands can read.
@@ -40,9 +40,9 @@ field name renamed with a suffix; the selection and the deletion keep the bookma
 switched-off merge has none; the tagged merge has both copies of the heading and paragraph in its tag tree and the
 `--no-structure` merge has none. This scenario is tested by `CommandsSubsystem_MergeAndPages_CarryFeaturesWithPages`.
 
-**CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes**: `verify` is run on a signed document
-and on a copy with a changed byte, and `check-ua` on a PDF/UA document and on an untagged one. The good files give
-exit code 0 and the bad files exit code 1. This scenario is tested by
+**CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes**: `verify` is run on a signed document and on
+a copy with a changed byte, `check-ua` on a PDF/UA document and on an untagged one, and `check-pdfa` on a PDF/A document
+and on a plain one. The good files give exit code 0 and the bad files exit code 1. This scenario is tested by
 `CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes`.
 
 **CommandsSubsystem_OutputProtection_InputAsOutput_RefusedByEveryWritingCommand**: `merge`, `pages`, `metadata`, and

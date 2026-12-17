@@ -140,7 +140,7 @@ these exceptions into an `Error:` message and exit code 1.
 #### Callers
 
 - **InfoCommand**, **TextCommand**, **StructureCommand**, **MergeCommand**, **PagesCommand**,
-  **MetadataCommand**, **DecryptCommand**, **VerifyCommand**, and **CheckUaCommand** — open input
+  **MetadataCommand**, **DecryptCommand**, **VerifyCommand**, **CheckUaCommand**, and **CheckPdfACommand** — open input
   files with `Open` or `ReadAllBytes` and `ReadFailure`.
 - **MergeCommand**, **PagesCommand**, **MetadataCommand**, and **DecryptCommand** — call
   `RequireOutput` and `Save` for the output file, passing `Context.Files`.

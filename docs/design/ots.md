@@ -60,6 +60,7 @@ and `docs/verification/ots/{ots-name}.md` respectively.
 | SonarScanner | Submits the static analysis and coverage of the build to SonarCloud |
 | SysML2Tools | Validates the SysML2 architecture model and renders its views to SVG |
 | TextLint | Spell-checks documentation, configuration, and source files |
+| veraPDF | Validates the PDF/A and PDF/UA sample documents that PdfKit writes (with Java; Ubuntu build leg only) |
 | VersionMark | Captures and publishes tool-version information |
 | WeasyPrint | Converts HTML documentation to PDF |
 | xUnit | Discovers and executes unit and integration tests |

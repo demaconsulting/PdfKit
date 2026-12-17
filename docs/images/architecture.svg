@@ -101,6 +101,7 @@
       <text x="590" y="344" font-size="12" fill="#1e40af">info, text, structure</text>
       <text x="590" y="362" font-size="12" fill="#1e40af">merge, pages, metadata</text>
       <text x="590" y="380" font-size="12" fill="#1e40af">decrypt, verify, check-ua</text>
+      <text x="590" y="398" font-size="12" fill="#1e40af">check-pdfa</text>
       <rect x="476" y="462" width="228" height="132" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
       <text x="590" y="522" font-size="14" font-weight="600" fill="#1e3a8a">SelfTest</text>
       <text x="590" y="542" font-size="12" fill="#1e40af">Validation</text>

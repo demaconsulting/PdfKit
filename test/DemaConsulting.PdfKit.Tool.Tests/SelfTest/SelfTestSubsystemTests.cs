@@ -51,7 +51,7 @@ public class SelfTestSubsystemTests
 
         // Assert: every command has a passing self-test line
         var logContent = File.ReadAllText(logFile);
-        foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa" })
+        foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa", "CheckPdfA" })
         {
             Assert.Contains($"PdfKitTool_{name}Command - Passed", logContent);
         }

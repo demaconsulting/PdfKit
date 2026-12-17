@@ -70,7 +70,7 @@ it. `Main` ends up with exit code 1 when the command reports an error through `C
 - *Returns*: `void`.
 
 **PrintHelp**: Writes the usage synopsis (the command form, the options-only form, and
-`pdfkit help [topic]`), the list of the nine PDF commands with a one-line description each, the
+`pdfkit help [topic]`), the list of the ten PDF commands with a one-line description each, the
 options table, and the exit codes (0 success; 1 error or failed check) to `context`, and ends with
 `HelpCommand.Default.Footer`, the pointer to the help command.
 

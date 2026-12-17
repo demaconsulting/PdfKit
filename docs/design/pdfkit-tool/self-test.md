@@ -46,13 +46,13 @@ The `SelfTest` subsystem contains only the `Validation` unit. When `Program.Run`
 
 Besides the version and help tests, `RunCommandTests` runs one self-test for each PDF command (`PdfKitTool_InfoCommand`,
 `_TextCommand`, `_StructureCommand`, `_MergeCommand`, `_PagesCommand`, `_MetadataCommand`, `_DecryptCommand`,
-`_VerifyCommand`, and `_CheckUaCommand`), so `--validate` proves every command in the deployment environment, and one
-self-test of the protection of an input, `PdfKitTool_OutputIsInputRefusal` (twelve self-tests in all). The tests
-need no fixture files, network, or installed certificates: each generates small documents in memory with PdfKit
-(`PdfKitCore`) and writes them into its own `ScratchDirectory` through the file scope of that directory (FileScope); the
-`verify` test signs a document with a self-signed certificate that it creates, using `PdfDocumentSigner` and
-`PdfCertificateSigner` of `PdfKitSigning`. Each test runs its command through `Program.Run` with `--silent` and `--log`,
-reads the log, and checks the exit code and a fragment of the report.
+`_VerifyCommand`, `_CheckUaCommand`, and `_CheckPdfACommand`), so `--validate` proves every command in the deployment
+environment, and one self-test of the protection of an input, `PdfKitTool_OutputIsInputRefusal` (thirteen self-tests in
+all). The tests need no fixture files, network, or installed certificates: each generates small documents in memory with
+PdfKit (`PdfKitCore`) and writes them into its own `ScratchDirectory` through the file scope of that directory
+(FileScope); the `verify` test signs a document with a self-signed certificate that it creates, using
+`PdfDocumentSigner` and `PdfCertificateSigner` of `PdfKitSigning`. Each test runs its command through `Program.Run` with
+`--silent` and `--log`, reads the log, and checks the exit code and a fragment of the report.
 
 `PdfKitTool_OutputIsInputRefusal` shows that the protection of an input holds on the installed machine: it writes a
 document, creates a hard link to it in the scratch folder with `ScratchDirectory.TryCreateLink` (FileScope feature

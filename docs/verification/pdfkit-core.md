@@ -1167,8 +1167,25 @@ that the original bytes are unchanged at the start of the update, and no issues.
 Creates a tagged one-page report (an embedded font, a paragraph, a language, an author, the PDF/UA-1 title), enables
 PDF/A-3a, embeds `report.md` as a `Source` associated file, saves, and reopens. Asserts conformance `A` with part 3 and
 PDF/UA part 1, one `GTS_PDFA1` output intent, the associated file with the relationship `Source`, and no issue from
-`PdfAChecker` or `PdfUaChecker`. The output was also validated manually with veraPDF 1.30.4 for the flavors 3a, 3b, 3u,
-and ua1.
+`PdfAChecker` or `PdfUaChecker`. The checkers report common violations only; the veraPDF validation of the
+output is the next scenario.
+
+### PDF/A-3 and PDF/UA-1 Output: Sample Documents Validated with veraPDF
+
+**Tests**: `VeraPdf_PdfA3a_Compliant`, `VeraPdf_PdfUa1_Compliant`, `VeraPdf_PdfA3b_Compliant`, and
+`VeraPdf_PdfA3u_Compliant` (FileAssert tests of `.fileassert.yaml`, tagged `verapdf`)
+
+The sample generator `tools/DemaConsulting.PdfKit.Samples`, which uses the public API of PdfKitCore only, writes a
+tagged PDF/A-3a document with PDF/UA-1 (headings, paragraphs, a table with header cells, figures with an alternate
+description, a list, a link to a named destination, a text note and a highlight, an outline, page labels, a TrueType and
+a CFF font subset, JPEG, PNG, and pixel images, and the Markdown source as a `Source` associated file), and an untagged
+PDF/A-3b and an untagged PDF/A-3u document with the same kinds of fonts, images, annotations, and attachment. On the
+Ubuntu leg of the Build job veraPDF 1.30.4 validates the first with the profiles PDF/A-3a and PDF/UA-1, the second with
+PDF/A-3b, and the third with PDF/A-3u, and writes XML reports. FileAssert asserts that each report names its profile,
+states `isCompliant="true"`, and has no failed rule, no failed check, and no file that failed to parse. The negative
+control `VeraPdf_NonCompliant_Detected` (see the veraPDF OTS verification) shows that veraPDF rejects a PDF/A-3b file
+that PdfKit writes with a standard font that is not embedded. The scenarios run in the build only where Java is
+installed, and can be run locally as described in the veraPDF OTS design.
 
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 

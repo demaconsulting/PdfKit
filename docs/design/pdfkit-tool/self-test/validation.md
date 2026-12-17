@@ -78,9 +78,9 @@ exception is caught by a broad `catch (Exception)` and recorded via `HandleTestE
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
-Holds a table of ten (name, check) pairs: `PdfKitTool_InfoCommand`, `PdfKitTool_TextCommand`,
+Holds a table of eleven (name, check) pairs: `PdfKitTool_InfoCommand`, `PdfKitTool_TextCommand`,
 `PdfKitTool_StructureCommand`, `PdfKitTool_MergeCommand`, `PdfKitTool_PagesCommand`, `PdfKitTool_MetadataCommand`,
-`PdfKitTool_DecryptCommand`, `PdfKitTool_VerifyCommand`, `PdfKitTool_CheckUaCommand`, and
+`PdfKitTool_DecryptCommand`, `PdfKitTool_VerifyCommand`, `PdfKitTool_CheckUaCommand`, `PdfKitTool_CheckPdfACommand`, and
 `PdfKitTool_OutputIsInputRefusal`. For each pair it calls `RunSelfTest`, which creates a `ScratchDirectory`, calls the
 check (`CheckInfoCommand`, `CheckTextCommand`, and so on) with it, records a pass, writes `✓ {name} - Passed`, and
 records any exception via `HandleTestException`, so that one failing command does not stop the others. A check has the
@@ -108,15 +108,14 @@ Creates a log path in `dir`, creates a `Context` from `["--silent", "--log", log
 invokes `Program.Run`, takes the exit code, disposes the context to flush the log, and reads the
 log. `Expect` throws `InvalidOperationException` with a message when a condition does not hold.
 
-**Generated documents**: `WriteDocument` creates a document of a number of Letter pages with
-PdfKit (`PdfKitCore`); page `n` shows `Self-test page n` at a different height on each page, so
-that no page text is taken for a repeated header or footer, and the document can have a title.
-`CreateTaggedDocument` creates a one-page tagged PDF/UA document with a heading and a paragraph
-for `structure`. The `verify` check creates a self-signed RSA certificate, exports it as the
-trusted root, signs a generated document with `PdfDocumentSigner` and `PdfCertificateSigner`
-(`PdfKitSigning`), and also writes a copy whose header byte is changed, so the digest no longer
-matches. The `check-ua` check runs on an untagged document and expects exit code 1. No fixture
-file, network access, or installed certificate is needed.
+**Generated documents**: `WriteDocument` creates a document of a number of Letter pages with PdfKit (`PdfKitCore`); page
+`n` shows `Self-test page n` at a different height on each page, so that no page text is taken for a repeated header or
+footer, and the document can have a title. `CreateTaggedDocument` creates a one-page tagged PDF/UA document with a
+heading and a paragraph for `structure`. The `verify` check creates a self-signed RSA certificate, exports it as the
+trusted root, signs a generated document with `PdfDocumentSigner` and `PdfCertificateSigner` (`PdfKitSigning`), and also
+writes a copy whose header byte is changed, so the digest no longer matches. The `check-ua` check runs on an untagged
+document and expects exit code 1, and the `check-pdfa` check runs on a document that is not PDF/A and expects exit code
+1 and `MissingIdentification`. No fixture file, network access, or installed certificate is needed.
 
 **WriteResultsFile**: Serializes `testResults` to `context.ResultsFile`.
 

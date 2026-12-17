@@ -16,6 +16,7 @@ see-also:
   - decrypt
   - verify
   - check-ua
+  - check-pdfa
   - page-ranges
 examples:
   - name: no-such-command
@@ -40,6 +41,7 @@ Every PDF command is the first argument that is not an option, followed by its o
 | `decrypt` | Writes an unencrypted copy. |
 | `verify` | Verifies signatures and timestamps. |
 | `check-ua` | Checks for PDF/UA accessibility issues. |
+| `check-pdfa` | Checks for common PDF/A-3 violations; not a conformance validator. |
 
 Run `{{tool}} help <command>` for the options and examples of one command; [[page-ranges]] explains the page
 lists. The global options of [[command-line]] (`--silent`, `--log`, and the others) work with every command,
@@ -56,6 +58,6 @@ are satisfied.
 `--silent` hides it, and `--log <file>` also writes it to a file.
 
 **Exit codes.** `0` means success. `1` means a failure: a bad argument, a missing or malformed file, a wrong
-password, a file that cannot be written, or, for `verify` and `check-ua`, a check that did not pass
+password, a file that cannot be written, or, for `verify`, `check-ua`, and `check-pdfa`, a check that did not pass
 ([[#no-such-command]]). Errors print as `Error: <message>` on the standard error. `help` has its own codes; see
 [[command-line]].

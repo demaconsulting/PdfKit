@@ -2119,6 +2119,26 @@ sections:
         tests:
           - PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked
 
+      - id: PdfKitCore-PdfAOutput-VeraPdf
+        title: >-
+          The PDF/A-3a output combined with PDF/UA-1, the PDF/A-3b output, and the PDF/A-3u output of the library shall
+          pass veraPDF validation.
+        tags: [system]
+        justification: |
+          The checkers of the library report common violations only and are not conformance validators, so a regression
+          in the output intent, the XMP metadata, the ICC profile, the fonts, or the tagging would go unnoticed without
+          an independent validator. The build writes sample documents through the public API of the library, the way a
+          consumer such as PrintMark does, validates them with veraPDF, and asserts the reports with FileAssert; the
+          evidence is produced on the Ubuntu leg of the Build job, where Java and veraPDF are installed.
+        children:
+          - PdfKit-OTS-VeraPdf-Validation
+          - PdfKit-OTS-VeraPdf-ViolationDetection
+        tests:
+          - VeraPdf_PdfA3a_Compliant
+          - VeraPdf_PdfUa1_Compliant
+          - VeraPdf_PdfA3b_Compliant
+          - VeraPdf_PdfA3u_Compliant
+
       - id: PdfKitCore-InternalLayering
         title: >-
           The source folders of the library shall depend only on their own layer or on lower layers (the foundation,

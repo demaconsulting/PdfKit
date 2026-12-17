@@ -3,7 +3,7 @@
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
 pipeline runs the `pdfkit` tool.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, and SelfTest, using the HelpCards, TestResults, and FileScope libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, and SelfTest, using the HelpCards, TestResults, and FileScope libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, check-ua, and check-pdfa) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
 
 ## Purpose
 
@@ -183,8 +183,8 @@ pdfkit <command> <file> [options]
 - **Global options.** `--silent` hides the output, `--log <file>` also writes it to a file, and both may stand before or
   after the command.
 - **Exit codes.** `0` means success. `1` means a failure: a bad argument, a missing or malformed file, a wrong password,
-  a file that cannot be written, or a check that did not pass (`verify` and `check-ua`). Errors are printed on the
-  standard error as `Error: <message>`, without a stack trace.
+  a file that cannot be written, or a check that did not pass (`verify`, `check-ua`, and `check-pdfa`). Errors are
+  printed on the standard error as `Error: <message>`, without a stack trace.
 
 ## Page Ranges
 
@@ -301,6 +301,12 @@ signature is intact, and, with `--trust`, trusted.
 `pdfkit check-ua <file>` runs the PDF/UA checks of the library and prints one line per issue, with the page where there
 is one and the stable code of the issue (for example `pdfua.missing-title`). The exit code is 0 when there are no issues
 and 1 otherwise; a clean result shows that the tested rules hold and is not a complete conformance certificate.
+
+`pdfkit check-pdfa <file>` runs the PDF/A-3 checks of the library (`PdfAChecker`) and prints one line per issue as
+`{Kind}: {Message} ({code})` (for example `pdfa.missing-output-intent`). The exit code is 0 when there are no issues and
+1 otherwise. It checks common PDF/A-3 violations only and **is not a conformance validator**: the output says so on
+every run, and a clean result does not show that the file conforms. Use veraPDF (<https://verapdf.org>) to validate or
+certify PDF/A conformance.
 
 ## Qualifying the Tool
 
@@ -8364,6 +8370,7 @@ Notes:
 | --- | --- |
 | `text --show-issues`: `page N: [Severity] Kind: Message` | The same with ` (code)` appended |
 | `check-ua`: `{Kind} (page N): {Message}` | The same with ` (code)` appended |
+| `check-pdfa`: `{Kind}: {Message}` | The same with ` (code)` appended |
 | `verify`: `Issue: {Message}` | The same with ` (code)` appended |
 
 The output is for people; a program reads the code through the library.

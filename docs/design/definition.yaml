@@ -171,6 +171,7 @@ input-files:
   - docs/design/pdfkit-tool/commands/decrypt-command.md
   - docs/design/pdfkit-tool/commands/verify-command.md
   - docs/design/pdfkit-tool/commands/check-ua-command.md
+  - docs/design/pdfkit-tool/commands/check-pdfa-command.md
   - docs/design/pdfkit-tool/self-test.md
   - docs/design/pdfkit-tool/self-test/validation.md
   - docs/design/ots.md
@@ -189,6 +190,7 @@ input-files:
   - docs/design/ots/tools/sonarscanner.md
   - docs/design/ots/tools/sysml2tools.md
   - docs/design/ots/tools/textlint.md
+  - docs/design/ots/tools/verapdf.md
   - docs/design/ots/tools/versionmark.md
   - docs/design/ots/tools/weasyprint.md
   - docs/design/ots/tools/xunit.md

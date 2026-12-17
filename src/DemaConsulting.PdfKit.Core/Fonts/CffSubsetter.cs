@@ -296,11 +296,14 @@ internal static class CffSubsetter
     /// <returns>The DICT bytes.</returns>
     private static List<byte> BuildTopDictPrefix(Source source, int glyphCount, List<byte[]> strings)
     {
-        // ROS must come first: Registry and Ordering are the first two custom strings (SIDs 391 and 392)
+        // ROS must come first (Adobe TN5176): Registry and Ordering are the first two custom strings (SIDs 391 and 392).
+        // The operands use the compact integer form (2 + 2 + 1 bytes) because veraPDF's fast path for a CID-keyed
+        // program reads the supplement at byte 4 of the Top DICT and otherwise warns that the Top DICT does not begin
+        // with ROS; their values do not depend on the layout, so the DICT length stays fixed
         var dict = new List<byte>();
-        CffWriter.AppendInteger(dict, CffStandardStrings.Count);
-        CffWriter.AppendInteger(dict, CffStandardStrings.Count + 1);
-        CffWriter.AppendInteger(dict, 0);
+        CffWriter.AppendCompactInteger(dict, CffStandardStrings.Count);
+        CffWriter.AppendCompactInteger(dict, CffStandardStrings.Count + 1);
+        CffWriter.AppendCompactInteger(dict, 0);
         CffWriter.AppendOperator(dict, RosOperator);
 
         // Keep the font box and matrix verbatim

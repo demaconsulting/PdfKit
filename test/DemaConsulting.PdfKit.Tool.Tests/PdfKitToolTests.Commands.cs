@@ -497,6 +497,31 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that check-pdfa fails for a file that is not PDF/A and passes for a clean PDF/A file, and that both
+    ///     outputs state that the check is not a conformance validator.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_CheckPdfACommand_Files_ExitCodeFollowsIssues()
+    {
+        // Arrange: a file that is not PDF/A and a clean PDF/A-3b file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("plain.pdf", CreateDocument(1));
+        folder.Write("clean.pdf", CreateCleanPdfADocument());
+
+        // Act: check both
+        var plain = RunTool(folder, out var plainOutput, "check-pdfa", "plain.pdf");
+        var clean = RunTool(folder, out var cleanOutput, "check-pdfa", "clean.pdf");
+
+        // Assert: 1 with issues, 0 without, and the limitation is stated either way
+        Assert.Equal(1, plain);
+        Assert.Contains("MissingIdentification", plainOutput, StringComparison.Ordinal);
+        Assert.Equal(0, clean);
+        Assert.Contains("No common PDF/A-3 violations found.", cleanOutput, StringComparison.Ordinal);
+        Assert.Contains("not a conformance validator", plainOutput, StringComparison.Ordinal);
+        Assert.Contains("veraPDF", cleanOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that failures of a command are one-line errors with exit code 1, and that --silent and --log apply.
     /// </summary>
     [Fact]

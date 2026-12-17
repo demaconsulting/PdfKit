@@ -101,6 +101,39 @@ internal static class CffWriter
     }
 
     /// <summary>
+    ///     Appends an integer operand in its shortest form: one byte for −107 to 107, two bytes for 108 to 1131 and
+    ///     −1131 to −108, else the five-byte form.
+    /// </summary>
+    /// <remarks>
+    ///     Only operands whose value never depends on the layout may use this form, since the length of the DICT must
+    ///     not change when the offsets are known. The <c>ROS</c> operands of a subset use it because veraPDF recognizes
+    ///     the <c>ROS</c> operator at the start of a Top DICT with a fast path that assumes the compact encoding of the
+    ///     Registry and Ordering string IDs.
+    /// </remarks>
+    /// <param name="dict">The DICT bytes.</param>
+    /// <param name="value">The value.</param>
+    public static void AppendCompactInteger(List<byte> dict, int value)
+    {
+        switch (value)
+        {
+            case >= -107 and <= 107:
+                dict.Add((byte)(value + 139));
+                break;
+            case >= 108 and <= 1131:
+                dict.Add((byte)(247 + ((value - 108) >> 8)));
+                dict.Add((byte)(value - 108));
+                break;
+            case >= -1131 and <= -108:
+                dict.Add((byte)(251 + ((-value - 108) >> 8)));
+                dict.Add((byte)(-value - 108));
+                break;
+            default:
+                AppendInteger(dict, value);
+                break;
+        }
+    }
+
+    /// <summary>
     ///     Appends an operator.
     /// </summary>
     /// <param name="dict">The DICT bytes.</param>

@@ -5,12 +5,12 @@
 ### Overview
 
 The `Commands` subsystem implements the PDF commands of the `pdfkit` tool. It is a thin command-line layer: every
-command reads its arguments, calls the public API of the PdfKit libraries (PdfKitCore, PdfKitLayout, and
-PdfKitSigning) to do the PDF work, and prints a report through the `Cli` subsystem's `Context`. The subsystem contains
-no PDF logic of its own; when a library lacks something a command needs, the gap is reported instead of being
-implemented here. It has thirteen units: `CommandDispatcher`, the shared helpers `ArgumentReader`,
-`PageRangeParser`, and `PdfFile`, and one unit for each command: `InfoCommand`, `TextCommand`, `StructureCommand`,
-`MergeCommand`, `PagesCommand`, `MetadataCommand`, `DecryptCommand`, `VerifyCommand`, and `CheckUaCommand`.
+command reads its arguments, calls the public API of the PdfKit libraries (PdfKitCore, PdfKitLayout, and PdfKitSigning)
+to do the PDF work, and prints a report through the `Cli` subsystem's `Context`. The subsystem contains no PDF logic of
+its own; when a library lacks something a command needs, the gap is reported instead of being implemented here. It has
+fourteen units: `CommandDispatcher`, the shared helpers `ArgumentReader`, `PageRangeParser`, and `PdfFile`, and one unit
+for each command: `InfoCommand`, `TextCommand`, `StructureCommand`, `MergeCommand`, `PagesCommand`, `MetadataCommand`,
+`DecryptCommand`, `VerifyCommand`, `CheckUaCommand`, and `CheckPdfACommand`.
 
 ### Interfaces
 
@@ -29,7 +29,7 @@ implemented here. It has thirteen units: `CommandDispatcher`, the shared helpers
 - *Type*: In-process .NET static method `Run(Context context, IReadOnlyList<string> args)`.
 - *Role*: Provider (to `CommandDispatcher`).
 - *Contract*: Reads the arguments with `ArgumentReader`, does its work, and writes its report with
-  `Context.WriteLine`. A check that did not pass (`verify`, `check-ua`) reports its verdict through
+  `Context.WriteLine`. A check that did not pass (`verify`, `check-ua`, `check-pdfa`) reports its verdict through
   `Context.WriteError`.
 - *Constraints*: Throws `ArgumentException` for invalid arguments or page ranges, `FileNotFoundException` for a
   missing file, and `InvalidDataException` for a file that is not a readable PDF document, a wrong password, or an
@@ -49,6 +49,7 @@ reads a file also accepts `--password <text>` for an encrypted file.
 | `decrypt` | `<file> -o <out>` | `Wrote unencrypted copy {out}` |
 | `verify` | `<file> [--trust cert]...` | One block per signature, verdict |
 | `check-ua` | `<file>` | One line per issue, verdict |
+| `check-pdfa` | `<file>` | One line per issue, verdict, and the note that it is not a conformance validator |
 
 The `--no-*` switches of `merge` are `--no-outlines`, `--no-forms`, `--no-structure`, and `--no-info`;
 `pages --select` accepts the first three. Each leaves one kind of document-level feature out of the imported pages.
@@ -100,4 +101,4 @@ signature summary with `PdfSignatureVerifier`; `text` uses `PdfLayoutAnalyzer` a
 `PdfLogicalStructure`; `merge` and `pages` use `PdfDocument.ImportPages` with `PdfImportOptions`, `RemovePage`, and
 `PdfPage.Rotation`; `metadata` uses `PdfDocumentInfo` and the XMP methods of `PdfDocument`; `decrypt` saves with
 `PdfSaveOptions.RemoveEncryption`; `verify` uses `PdfSignatureVerifier` with an `X509ChainPolicy` that trusts only the
-given roots; and `check-ua` uses `PdfUaChecker`.
+given roots; `check-ua` uses `PdfUaChecker`; and `check-pdfa` uses `PdfAChecker`.

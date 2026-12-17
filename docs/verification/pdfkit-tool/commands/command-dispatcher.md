@@ -21,7 +21,7 @@ N/A - standard test environment.
 - An expected failure of a command, including an unsupported option, is written as `Error: {message}`
   through the context with exit code 1.
 - A context without a command causes `InvalidOperationException`.
-- The command names are the nine commands in the documented order.
+- The command names are the ten commands in the documented order.
 
 #### Test Scenarios
 
@@ -51,6 +51,6 @@ command 'info'`. This scenario is tested by
 dispatched; an `InvalidOperationException` is thrown. This scenario is tested by
 `CommandDispatcher_Run_NoCommand_ThrowsInvalidOperationException`.
 
-**CommandDispatcher_CommandNames_Listed_AreTheNineCommands**: The command names are read; they are
-`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and `check-ua`, in that
-order. This scenario is tested by `CommandDispatcher_CommandNames_Listed_AreTheNineCommands`.
+**CommandDispatcher_CommandNames_Listed_AreTheTenCommands**: The command names are read; they are
+`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, `check-ua`, and `check-pdfa`, in that
+order. This scenario is tested by `CommandDispatcher_CommandNames_Listed_AreTheTenCommands`.

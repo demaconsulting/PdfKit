@@ -54,5 +54,5 @@ unsupported format is written via `context.WriteError`. This scenario is tested 
 **SelfTestSubsystem_ValidationWorkflow_CommandTests_ReportEveryCommand**: `Validation.Run` is
 called with a context from `["--validate", "--silent", "--log", "<tmp>.log"]`; exit code is 0 and
 the log contains a `PdfKitTool_{Name}Command - Passed` line for each of `Info`, `Text`,
-`Structure`, `Merge`, `Pages`, `Metadata`, `Decrypt`, `Verify`, and `CheckUa`. This scenario is
+`Structure`, `Merge`, `Pages`, `Metadata`, `Decrypt`, `Verify`, `CheckUa`, and `CheckPdfA`. This scenario is
 tested by `SelfTestSubsystem_ValidationWorkflow_CommandTests_ReportEveryCommand`.

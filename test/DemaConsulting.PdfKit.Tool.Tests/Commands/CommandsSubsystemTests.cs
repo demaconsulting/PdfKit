@@ -204,19 +204,22 @@ public class CommandsSubsystemTests
     [Fact]
     public void CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes()
     {
-        // Arrange: a signed document, a tampered copy, and a PDF/UA document
+        // Arrange: a signed document, a tampered copy, a PDF/UA document, and a PDF/A document
         using var folder = ScratchDirectory.Create("pdfkit_test_");
         var signed = CreateSignedDocument(out _);
         var good = folder.Write("signed.pdf", signed);
         var bad = folder.Write("tampered.pdf", Tamper(signed));
         var tagged = folder.Write("tagged.pdf", CreateCleanPdfUaDocument());
         var plain = folder.Write("plain.pdf", CreateDocument(1));
+        var pdfa = folder.Write("pdfa.pdf", CreateCleanPdfADocument());
 
-        // Act / Assert: verify and check-ua pass for good files and fail for bad ones
+        // Act / Assert: verify, check-ua, and check-pdfa pass for good files and fail for bad ones
         Assert.Equal(0, Dispatch(folder, "verify", good).ExitCode);
         Assert.Equal(1, Dispatch(folder, "verify", bad).ExitCode);
         Assert.Equal(0, Dispatch(folder, "check-ua", tagged).ExitCode);
         Assert.Equal(1, Dispatch(folder, "check-ua", plain).ExitCode);
+        Assert.Equal(0, Dispatch(folder, "check-pdfa", pdfa).ExitCode);
+        Assert.Equal(1, Dispatch(folder, "check-pdfa", plain).ExitCode);
     }
 
     /// <summary>

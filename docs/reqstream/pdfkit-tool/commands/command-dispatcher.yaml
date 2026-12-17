@@ -23,7 +23,7 @@ sections:
                   - CommandDispatcher_Run_Command_SetsConsoleOutputEncodingToUtf8
                   - CommandDispatcher_Run_UnknownCommand_WritesErrorWithCommandList
                   - CommandDispatcher_Run_NoCommand_ThrowsInvalidOperationException
-                  - CommandDispatcher_CommandNames_Listed_AreTheNineCommands
+                  - CommandDispatcher_CommandNames_Listed_AreTheTenCommands
 
               - id: PdfKitTool-CommandDispatcher-ErrorReporting
                 title: >-

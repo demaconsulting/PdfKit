@@ -55,13 +55,15 @@ builds a subset.
      ones removed within the bias class).
   4. Assemble the program: header, Name INDEX (the given name), Top DICT INDEX, String INDEX, global Subr INDEX, charset
      (format 2: one range from CID 1, or format 0 without entries for one glyph), FDSelect, CharStrings INDEX, FDArray
-     INDEX, Private DICT, and local Subr INDEX. The Top DICT holds `ROS` (SIDs 391 and 392, supplement 0), the source's
-     `FontBBox` and `FontMatrix` bytes, the identification strings (`version`, `Notice`, `FullName`, `FamilyName`,
-     `Weight`, `Copyright`) renumbered into the new String INDEX, `CIDCount`, and the offsets of `charset`,
-     `CharStrings`, `FDArray`, and `FDSelect`. Every offset is a five-byte integer, so the Top DICT and FDArray lengths
-     are known before the offsets, which are then computed and the two structures rewritten. The Private DICT keeps
-     every entry (widths, hinting values) except `Subrs`, which is rewritten to the size of the DICT because the local
-     subroutines directly follow it.
+     INDEX, Private DICT, and local Subr INDEX. The Top DICT starts with `ROS` (SIDs 391 and 392, supplement 0), as
+     Adobe TN5176 requires of a CID-keyed font, written with compact integers (two, two, and one byte, so the operator
+     sits at bytes 5 and 6, where veraPDF's fast path looks for it); it continues with the source's `FontBBox` and
+     `FontMatrix` bytes, the identification strings (`version`, `Notice`, `FullName`, `FamilyName`, `Weight`,
+     `Copyright`) renumbered into the new String INDEX, `CIDCount`, and the offsets of `charset`, `CharStrings`,
+     `FDArray`, and `FDSelect`. Every offset is a five-byte integer, so the Top DICT and FDArray lengths are known
+     before the offsets, which are then computed and the two structures rewritten. The Private DICT keeps every entry
+     (widths, hinting values) except `Subrs`, which is rewritten to the size of the DICT because the local subroutines
+     directly follow it.
 - *Postconditions*: the output loads back through `CffFontReader` as a CID-keyed program of the highest kept ID plus one
   glyphs with `GetGlyphIdForCid(i) = i`; kept charstrings, `defaultWidthX`, `nominalWidthX`, and hint data equal the
   source's, so outlines and widths of kept glyphs are identical. The output depends only on the program, the glyph set,

@@ -46,7 +46,8 @@ internal static class CommandDispatcher
         (MetadataCommand.Name, MetadataCommand.Run),
         (DecryptCommand.Name, DecryptCommand.Run),
         (VerifyCommand.Name, VerifyCommand.Run),
-        (CheckUaCommand.Name, CheckUaCommand.Run)
+        (CheckUaCommand.Name, CheckUaCommand.Run),
+        (CheckPdfACommand.Name, CheckPdfACommand.Run)
     ];
 
     /// <summary>

@@ -12,6 +12,7 @@ package PdfKitTool_CommandsSubsystem {
     public import PdfKitTool_DecryptCommand::*;
     public import PdfKitTool_VerifyCommand::*;
     public import PdfKitTool_CheckUaCommand::*;
+    public import PdfKitTool_CheckPdfACommand::*;
     private import SoftwareItemMetadata::*;
 
     part def CommandsSubsystem {
@@ -37,5 +38,6 @@ package PdfKitTool_CommandsSubsystem {
         part decryptCommand : DecryptCommand;
         part verifyCommand : VerifyCommand;
         part checkUaCommand : CheckUaCommand;
+        part checkPdfACommand : CheckPdfACommand;
     }
 }

@@ -1,11 +1,15 @@
 ---
 # FileAssert document validation tests for PdfKit.
 # Tests are tagged by document group to allow per-group execution during the build pipeline.
-# Tags: sonarscanner, build-notes, code-quality, code-review, design, verification, user-guide, requirements.
+# Tags: sonarscanner, verapdf, build-notes, code-quality, code-review, design, verification, user-guide, requirements.
 #
 # NOTE: build-notes through user-guide tests provide OTS evidence for Pandoc and WeasyPrint
 # and run before ReqStream. The requirements tests run after ReqStream and validate the
 # final outputs, but do not contribute to OTS requirements evidence.
+#
+# NOTE: the verapdf tests judge the veraPDF reports (artifacts/verapdf/*.xml) that the Ubuntu leg of the Build
+# job writes from the PdfKit sample documents (tools/DemaConsulting.PdfKit.Samples); they provide the system
+# evidence that the PDF/A and PDF/UA output of PdfKit validates, and the OTS evidence for veraPDF.
 
 tests:
 
@@ -19,6 +23,78 @@ tests:
         count: 1
         text:
           - contains: "ceTaskId="
+
+  # --- VERAPDF VALIDATION OF THE SAMPLE DOCUMENTS ---
+
+  - name: VeraPdf_PdfA3a_Compliant
+    description: "veraPDF validated the PDF/A-3a and PDF/UA-1 sample against the PDF/A-3a profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-3a.xml"
+        count: 1
+        text:
+          - contains: 'profileName="PDF/A-3a validation profile"'
+          - contains: 'isCompliant="true"'
+          - does-not-contain: 'isCompliant="false"'
+          - contains: 'failedRules="0"'
+          - contains: 'failedChecks="0"'
+          - contains: 'failedToParse="0"'
+
+  - name: VeraPdf_PdfUa1_Compliant
+    description: "veraPDF validated the PDF/A-3a and PDF/UA-1 sample against the PDF/UA-1 profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-ua1.xml"
+        count: 1
+        text:
+          - contains: 'profileName="PDF/UA-1 validation profile"'
+          - contains: 'isCompliant="true"'
+          - does-not-contain: 'isCompliant="false"'
+          - contains: 'failedRules="0"'
+          - contains: 'failedChecks="0"'
+          - contains: 'failedToParse="0"'
+
+  - name: VeraPdf_PdfA3b_Compliant
+    description: "veraPDF validated the PDF/A-3b sample against the PDF/A-3b profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-3b.xml"
+        count: 1
+        text:
+          - contains: 'profileName="PDF/A-3b validation profile"'
+          - contains: 'isCompliant="true"'
+          - does-not-contain: 'isCompliant="false"'
+          - contains: 'failedRules="0"'
+          - contains: 'failedChecks="0"'
+          - contains: 'failedToParse="0"'
+
+  - name: VeraPdf_PdfA3u_Compliant
+    description: "veraPDF validated the PDF/A-3u sample against the PDF/A-3u profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-3u.xml"
+        count: 1
+        text:
+          - contains: 'profileName="PDF/A-3u validation profile"'
+          - contains: 'isCompliant="true"'
+          - does-not-contain: 'isCompliant="false"'
+          - contains: 'failedRules="0"'
+          - contains: 'failedChecks="0"'
+          - contains: 'failedToParse="0"'
+
+  - name: VeraPdf_NonCompliant_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-3b file with a font that is not embedded, for that
+      rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-3b-broken.xml"
+        count: 1
+        text:
+          - contains: 'profileName="PDF/A-3b validation profile"'
+          - contains: 'isCompliant="false"'
+          - does-not-contain: 'isCompliant="true"'
+          - contains: 'clause="6.2.11.4.1"'
+          - contains: 'failedToParse="0"'
 
   # --- BUILD NOTES ---
 

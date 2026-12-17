@@ -95,6 +95,8 @@ pdfkit info report.pdf                              # version, pages, tags, sign
 pdfkit text report.pdf --pages 1-3                  # text in reading order
 pdfkit merge -o all.pdf a.pdf b.pdf:2-4             # pages of several files
 pdfkit verify signed.pdf --trust root.cer           # signatures and later changes
+pdfkit check-ua report.pdf                          # PDF/UA accessibility issues
+pdfkit check-pdfa report.pdf                        # common PDF/A-3 violations (not a validator; use veraPDF)
 pdfkit help                                         # all commands and topics, with examples
 ```
 

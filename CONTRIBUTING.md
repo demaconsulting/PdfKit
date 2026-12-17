@@ -182,6 +182,28 @@ dotnet test --configuration Release --filter-method "*YourTestName"
 dotnet test --configuration Release --coverlet --coverlet-output-format opencover
 ```
 
+#### veraPDF Validation of PDF/A and PDF/UA Output
+
+CI validates the PDF/A and PDF/UA output of PdfKit with veraPDF (a Java application) on the Ubuntu build leg. To run
+the same check locally, install Java 11 or later and veraPDF (see <https://docs.verapdf.org/install/>; CI pins
+version 1.30.4), then, from the repository root:
+
+```bash
+# Write the sample documents with the public API of PdfKit
+dotnet run --project tools/DemaConsulting.PdfKit.Samples --configuration Release -- artifacts/verapdf-samples
+
+# Validate them (veraPDF exits non-zero for a file that is not compliant; FileAssert judges the reports)
+mkdir -p artifacts/verapdf
+verapdf --flavour 3a  --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf    > artifacts/verapdf/verapdf-3a.xml
+verapdf --flavour ua1 --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf    > artifacts/verapdf/verapdf-ua1.xml
+verapdf --flavour 3b  --format mrr artifacts/verapdf-samples/pdfa-3b.pdf        > artifacts/verapdf/verapdf-3b.xml
+verapdf --flavour 3u  --format mrr artifacts/verapdf-samples/pdfa-3u.pdf        > artifacts/verapdf/verapdf-3u.xml
+verapdf --flavour 3b  --format mrr artifacts/verapdf-samples/pdfa-3b-broken.pdf > artifacts/verapdf/verapdf-3b-broken.xml
+
+# Assert on the reports; the broken file must be reported as not compliant
+dotnet fileassert verapdf
+```
+
 #### Self-Validation Tests
 
 ```bash

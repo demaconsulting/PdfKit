@@ -1,0 +1,48 @@
+## veraPDF
+
+### Purpose
+
+veraPDF is the open-source validator for PDF/A (ISO 19005) and PDF/UA (ISO 14289) maintained by the veraPDF
+Consortium and the Open Preservation Foundation. It was chosen because it is the reference validator that archives and
+accessibility auditors use to certify conformance, so it is the independent check of the PDF/A and PDF/UA output of
+PdfKit. `PdfAChecker` and `PdfUaChecker` in PdfKitCore report only the common violations and are not conformance
+validators; veraPDF is.
+
+### Features Used
+
+- The Greenfield command-line application (`verapdf`), run with `--flavour` for the profiles `3a`, `3b`, `3u`, and
+  `ua1`, and with `--format mrr` for the machine-readable XML report
+- The report attributes `profileName`, `isCompliant`, `failedRules`, `failedChecks`, and `failedToParse`, and the
+  `clause` of a failed rule
+
+### Integration Pattern
+
+veraPDF needs a Java runtime, so it is limited to the Ubuntu leg of the Build job in `.github/workflows/build.yaml`.
+The leg installs Temurin Java 17 with `actions/setup-java`, downloads the pinned installer zip of veraPDF 1.30.4 from
+`software.verapdf.org`, verifies its SHA-256 checksum
+(`04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23`) against the value in the workflow, and installs
+the command-line application without a user interface with an IzPack automated-installation file. To move to another
+release, replace the version and the checksum together in the workflow and run the validation.
+
+After the build and the tests, the leg runs the sample generator `tools/DemaConsulting.PdfKit.Samples`, which uses the
+public API of PdfKitCore only, the way a consumer such as PrintMark does. It writes four documents:
+`pdfa-3a-ua1.pdf` (tagged, with headings, paragraphs, a table with header cells, figures with an alternate
+description, a list, a link to a named destination, review annotations, an outline, page labels, a TrueType and a CFF
+font subset, JPEG, PNG, and pixel images, and the Markdown source as an associated file), `pdfa-3b.pdf` and
+`pdfa-3u.pdf` (untagged, with the same kinds of fonts, images, annotations, and attachment), and
+`pdfa-3b-broken.pdf`, a negative control that shows text in the standard font Helvetica, whose font program is not
+embedded. veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with `3b`,
+`pdfa-3u.pdf` with `3u`, and `pdfa-3b-broken.pdf` with `3b`, and writes the XML reports `artifacts/verapdf/*.xml`.
+The exit code of veraPDF for a file that is not compliant is not an error of the step; the step fails only when
+veraPDF produces no validation report.
+
+veraPDF has no self-validation. The build then runs
+`dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf`, which applies the tests tagged `verapdf`
+of `.fileassert.yaml` to the reports and stores the results as OTS evidence. The versions of veraPDF and Java are
+captured with VersionMark (`java` and `verapdf` in `.versionmark.yaml`) and appear in the build notes.
+
+To run the validation on a development machine, install Java 11 or later and veraPDF (the installer zip and its
+documentation are at <https://docs.verapdf.org/install/>), then run
+`dotnet run --project tools/DemaConsulting.PdfKit.Samples --configuration Release -- artifacts/verapdf-samples`,
+`verapdf --flavour 3a --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml` and
+the same for the other four reports (see the workflow for the names), and `dotnet fileassert verapdf`.
