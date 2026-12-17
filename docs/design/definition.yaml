@@ -190,6 +190,7 @@ input-files:
   - docs/design/ots/tools/sonarscanner.md
   - docs/design/ots/tools/sysml2tools.md
   - docs/design/ots/tools/textlint.md
+  - docs/design/ots/tools/verapdf.md
   - docs/design/ots/tools/versionmark.md
   - docs/design/ots/tools/weasyprint.md
   - docs/design/ots/tools/xunit.md

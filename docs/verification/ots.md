@@ -39,6 +39,7 @@ verification document (`docs/verification/ots/{ots-name}.md` for runtime OTS ite
 | SonarScanner | FileAssert assertion on the `report-task.txt` of the submitted analysis |
 | SysML2Tools | Self-validation CLI suite plus pipeline evidence via lint and rendered SVGs |
 | TextLint | Self-validation CLI suite plus pipeline evidence via `lint.ps1 -All` |
+| veraPDF | FileAssert assertions on the veraPDF reports of the PDF/A and PDF/UA samples |
 | VersionMark | Self-validation CLI suite plus pipeline evidence via version data |
 | WeasyPrint | Pipeline evidence: FileAssert assertions on each generated PDF document |
 | xUnit | Self-validation via discovery, execution, and TRX reporting of tests |

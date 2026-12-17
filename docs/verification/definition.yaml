@@ -187,6 +187,7 @@ input-files:
   - docs/verification/ots/tools/sonarscanner.md
   - docs/verification/ots/tools/sysml2tools.md
   - docs/verification/ots/tools/textlint.md
+  - docs/verification/ots/tools/verapdf.md
   - docs/verification/ots/tools/versionmark.md
   - docs/verification/ots/tools/weasyprint.md
   - docs/verification/ots/tools/xunit.md

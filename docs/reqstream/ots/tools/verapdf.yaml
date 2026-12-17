@@ -1,0 +1,39 @@
+---
+# veraPDF OTS Software Requirements
+#
+# Requirements for the veraPDF PDF/A and PDF/UA validator, which validates the sample documents that PdfKit writes
+# with the sample generator tools/DemaConsulting.PdfKit.Samples. veraPDF runs on the Ubuntu leg of the Build job, and
+# FileAssert judges its XML reports.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: veraPDF Requirements
+        requirements:
+          - id: PdfKit-OTS-VeraPdf-Validation
+            title: >-
+              veraPDF shall validate PDF files against the PDF/A-3a, PDF/A-3b, PDF/A-3u, and PDF/UA-1 validation
+              profiles and report the profile, the compliance, and the number of failed rules in an XML report.
+            justification: |
+              veraPDF is the validator that the PDF/A and PDF/UA standards communities use to certify conformance, so
+              it is the independent check of the PDF/A and PDF/UA output of PdfKit, which the PdfAChecker and
+              PdfUaChecker of the library only approximate. The CI build runs the veraPDF command-line application on
+              the sample documents, and FileAssert asserts on each report that the expected profile ran and found no
+              failed rule and no file that failed to parse.
+            tags: [ots]
+            tests:
+              - VeraPdf_PdfA3a_Compliant
+              - VeraPdf_PdfUa1_Compliant
+              - VeraPdf_PdfA3b_Compliant
+              - VeraPdf_PdfA3u_Compliant
+
+          - id: PdfKit-OTS-VeraPdf-ViolationDetection
+            title: veraPDF shall report a file that violates its validation profile as not compliant, with the failed
+              rule.
+            justification: |
+              A validator that accepted every file would make the compliant results above worthless. The negative
+              control is a PDF/A-3b sample that PdfKit writes with a font whose program is not embedded; FileAssert
+              asserts that veraPDF reports it as not compliant, for the rule that forbids the missing font program.
+            tags: [ots]
+            tests:
+              - VeraPdf_NonCompliant_Detected

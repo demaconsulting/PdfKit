@@ -17,6 +17,7 @@ needs-review:
   - "src/**/Help/**"              # Built-in help cards
   - "test/OtsSoftwareTests/Help/**"  # Sample help cards of the HelpCards OTS tests
   - "test/OtsSoftwareTests/*.csproj"  # Pins the runtime OTS versions under test
+  - "tools/**/*.csproj"           # Sample generator project (analyzers and the embedded font and image data)
   - "src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj"  # Compresses and embeds the font data
   - "src/DemaConsulting.PdfKit.CJK/DemaConsulting.PdfKit.CJK.csproj"  # Compresses and embeds the CJK CMap data
   - "src/DemaConsulting.PdfKit.Layout/DemaConsulting.PdfKit.Layout.csproj"  # Analyzer and public API baseline setup
@@ -3253,6 +3254,16 @@ reviews:
       - "docs/reqstream/ots/tools/sonarscanner.yaml"                # OTS requirements
       - "docs/design/ots/tools/sonarscanner.md"                     # OTS integration design
       - "docs/verification/ots/tools/sonarscanner.md"               # OTS verification
+
+  # OTS-VeraPdf Review (one per OTS item)
+  - id: OTS-VeraPdf
+    title: Review that veraPDF Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/tools/verapdf.yaml"                     # OTS requirements
+      - "docs/design/ots/tools/verapdf.md"                          # OTS integration design
+      - "docs/verification/ots/tools/verapdf.md"                    # OTS verification
+      - "tools/DemaConsulting.PdfKit.Samples/*.cs"                  # sample generator of the validated documents
+      - "tools/DemaConsulting.PdfKit.Samples/*.csproj"              # sample generator project
 
   # OTS-SysML2Tools Review (one per OTS item)
   - id: OTS-SysML2Tools

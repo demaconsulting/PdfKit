@@ -18,6 +18,7 @@ package OtsTools {
         part sonarScanner : SonarScanner;
         part sysml2Tools : SysML2Tools;
         part textLint : TextLint;
+        part veraPdf : VeraPdf;
         part versionMark : VersionMark;
         part weasyPrint : WeasyPrint;
         part xunit : xUnit;
@@ -131,6 +132,16 @@ package OtsTools {
             designFiles = ("docs/design/ots/tools/sysml2tools.md");
             verificationFiles = ("docs/verification/ots/tools/sysml2tools.md");
             requirementFiles = ("docs/reqstream/ots/tools/sysml2tools.yaml");
+        }
+    }
+
+    part def VeraPdf {
+        doc /* OTS tool: veraPDF, PDF/A and PDF/UA validator that checks the sample documents of PdfKit. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/tools/verapdf.md");
+            verificationFiles = ("docs/verification/ots/tools/verapdf.md");
+            requirementFiles = ("docs/reqstream/ots/tools/verapdf.yaml");
         }
     }
 

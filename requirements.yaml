@@ -205,3 +205,4 @@ includes:
   - docs/reqstream/ots/tools/sonarscanner.yaml
   - docs/reqstream/ots/tools/textlint.yaml
   - docs/reqstream/ots/tools/yamllint.yaml
+  - docs/reqstream/ots/tools/verapdf.yaml
