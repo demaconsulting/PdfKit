@@ -3437,8 +3437,8 @@ twice for a bold effect stay in their words. Lines never cross a column gutter, 
 sizes or directions, so a heading is its own block. A block's `Font` (`PdfFontStatistics`) gives the dominant
 `FontName`, `FontSize`, `IsBold`, `IsItalic`, and `IsMonospace` of its letters, and `LineSpacing` the distance between
 its baselines; compare `Font.FontSize` with `PdfLayoutPage.BodyFontSize` or `PdfLayoutDocument.BodyFontSize` to tell
-headings from body text. Rotated and vertical text is grouped by its own direction (`Rotation`, in display degrees
-clockwise).
+headings from body text, or read the inferred `HeadingLevel` (see *Headings*). Rotated and vertical text is grouped by
+its own direction (`Rotation`, in display degrees clockwise).
 
 ### Columns and Reading Order
 
@@ -3540,26 +3540,112 @@ foreach (var page in layout.Pages)
 
 Set `Mode = PdfLayoutMode.Geometry` to lay out every page by geometry, for example to compare both paths.
 
+### Headings
+
+`PdfLayoutItem.HeadingLevel` (1 to 6, or null) is the level of a heading, and `HeadingSource` (`PdfLayoutHeadingSource`)
+says where it comes from: `Structure` for a numbered heading element (`H1` to `H6`) of a tagged page, `FontStatistics`
+for a level inferred on an untagged page, and `None` when `HeadingLevel` is null. The structure always wins: an item of
+a tagged page is never given an inferred level, and a large paragraph element of a tagged page stays a paragraph. Only
+blocks get an inferred level.
+
+On a page laid out by geometry the level is read from the font size and weight against the body text,
+conservatively (a missed heading is better than a false one):
+
+- *Body.* The body size is the size most letters of the blocks of all analyzed pages have
+  (`PdfLayoutDocument.BodyFontSize`), so one style has one level on every page of an analysis. `AnalyzePage` and
+  `AnalyzeLetters` know their one page only.
+- *Which blocks.* A block can be a heading when it is visible, horizontal, not monospace, and not part of a continued
+  paragraph, a table or list (`PdfLayoutPage.GetRegionOf`), or a caption; is not in the outer 7 percent of the page
+  height at the top or the bottom, where page numbers and running text are; has at most 2 lines and 20 words and at
+  least 2 letters; does not end in a period, comma, semicolon, or colon and does not start with a bullet or dash; and
+  has no other short block (at most 2 lines) beside it in the same row, as the cells of a table do. Headers, footers,
+  and page numbers are decorations, never items.
+- *Which style.* Its dominant size is at least 1.15 times the body size, whatever its weight; or it is one bold line
+  (at least 90 percent bold letters, at most 12 words) of 0.95 times the body size or more, on a page whose body text is
+  regular, followed by a regular text block that it introduces. A bold run at the start of a paragraph is part of the
+  paragraph, and a document whose body text is bold has no bold headings.
+- *Which level.* The distinct heading sizes of all analyzed pages are grouped (a size within 3 percent of the largest of
+  its group joins it), and the styles (a size group, bold or regular) are ranked from the largest group down, bold
+  before regular within a group: the first style is level 1, the next level 2, and so on, and every style beyond the
+  sixth is level 6. A document with a 24 point title, 16 point section headings, and bold 11 point run-in headings gets
+  1, 2, and 3. The levels are relative to what the document has, so a one-off large cover title pushes the real headings
+  one level down.
+
+Set `PdfLayoutOptions.InferHeadings = false` to infer nothing (the default is `true`); the results are then the same as
+before the inference existed except for the new properties. The thresholds are fixed.
+
+```csharp
+var layout = PdfLayoutAnalyzer.Analyze(document);
+foreach (var block in layout.Pages.SelectMany(page => page.Blocks))
+{
+    // "# Title", "## Section", then plain text; Structure or FontStatistics is in block.HeadingSource
+    Console.WriteLine(block.HeadingLevel is { } level ? $"{new string('#', level)} {block.Text}" : block.Text);
+}
+```
+
 ### Block Text and Hyphenation
 
 `PdfLayoutBlock.Text` joins the lines of a block with line feeds, as drawn. `GetText(new PdfBlockTextOptions {
-LineBreaks = false })` joins them into one paragraph: lines are joined with a space, a soft hyphen at a line end is
-removed, and a word broken at a hyphen is joined without a space ("under-" and "standing" give "under-standing"). With
-`Dehyphenate = true`, the hyphen of a word broken before a lowercase continuation is also removed ("understanding"),
-while "well-" and "Known" stay "well-Known". De-hyphenation is off by default because it also joins compound words
-broken at their own hyphen. `PdfLayoutPage.GetText` and `PdfLayoutDocument.GetText` join the block texts with blank
-lines and take the same options.
+LineBreaks = false })` joins them into one paragraph. At each line end:
 
-`PdfBlockTextOptions` can also clean the text of a block, page, or document when you read it: `ExpandLigatures = true`
-turns the ligature characters U+FB00 to U+FB06 (and the Armenian U+FB13 to U+FB17) into letters, and
-`UnicodeNormalization` (`None`, `NFC`, or `NFKC`) applies a Unicode normalization form after that (see *Ligatures,
-Normalization, and Private Use Characters*). Both are off by default, so the text is exactly what the fonts map, and
-`PdfLayoutBlock.Text` always is; they apply to the joined text of the block, and the words, lines, and letters keep the
-text of their glyphs:
+- a soft hyphen is removed and the word joined;
+- a hyphen or dash (U+002D, U+2010, U+2011, U+2012, or the en dash U+2013) with a letter or digit before it and a letter
+  or digit at the start of the next line is joined without a space, so ranges, codes, and identifiers stay one token
+  ("10-" and "20" give "10-20", "ISO-" and "9001" give "ISO-9001", "REQ-" and "042" give "REQ-042", "2026-" and "12-17"
+  give "2026-12-17", "10–" and "20" give "10–20"); the minus sign (U+2212) and the em dash (U+2014) are not joined;
+- with `Dehyphenate = true`, the hyphen of a word the typesetter broke is also removed ("under-" and "standing" give
+  "understanding"), but the hyphen of a compound is kept ("well-known", "self-contained", "state-of-the-art"). A hyphen
+  next to a digit is never removed, and a hyphen before an uppercase letter is kept ("well-" and "Known" give
+  "well-Known");
+- any other line end gets one space.
+
+`Dehyphenate` decides in this order, without a dictionary or a language: first by the words of the analysis result, so
+that the form the document itself writes unbroken elsewhere (all analyzed pages count) wins, "crossover" or
+"cross-over", and a tie keeps the hyphen; then by `CompoundPrefixes`, the words before a hyphen that are taken for the
+start of a compound when the document gives no evidence (default `self`, `well`, `non`, `all`, `half`, `cross`, `multi`,
+`semi`, `anti`, `quasi`, `pseudo`, and `vice`; set it to an empty list to switch the rule off, or add your own words),
+and a line end that already has a hyphen of its own or is followed by a hyphenated segment ("state-" and "of-the-art");
+and otherwise the hyphen is removed. It cannot know every compound: "non-" and "sense" keep their hyphen, and a compound
+such as "ex-" and "wife" (a prefix that is not in the list) loses it unless the document spells "ex-wife" elsewhere. The
+evidence is that of the analysis result: `Analyze` gives the words of all the analyzed pages, `AnalyzePage` those of its
+one page, and a block that belongs to no result uses the prefixes only. De-hyphenation is off by default.
+`PdfLayoutPage.GetText` and `PdfLayoutDocument.GetText` join the block texts with blank lines and take the same options.
+
+```csharp
+var options = new PdfBlockTextOptions { LineBreaks = false, Dehyphenate = true };
+var layout = PdfLayoutAnalyzer.Analyze(document);
+Console.WriteLine(layout.GetText(options)); // "understanding", "well-known", "ISO-9001"
+```
+
+**Visible text only.** `ExcludeHiddenText = true` leaves out the text of letters a reader cannot see (white text on a
+white page, text under a later opaque paint, an OCR layer in invisible mode; see *Hidden Text*), whatever hidden text
+mode the layout used: a word of hidden letters gives nothing, a hidden letter inside a word is dropped, and a line
+without visible text is skipped, in `GetText` of a block, page, and document and in `PdfLayoutWord.GetText`. With
+`HiddenText = Exclude` the hidden letters are not in the layout and the option changes nothing; with `Mark` or the
+default they are, and the option is how you get the visible text without rebuilding lines from the words.
+
+**Cleaning the text.** `PdfBlockTextOptions` can also clean the text of a block, page, or document when you read it:
+`ExpandLigatures = true` turns the ligature characters U+FB00 to U+FB06 (and the Armenian U+FB13 to U+FB17) into
+letters, `UnicodeNormalization` (`None`, `NFC`, or `NFKC`) applies a Unicode normalization form after that (see
+*Ligatures, Normalization, and Private Use Characters*), and `UnmappedCharacter` says what stands for a glyph that has
+no Unicode text: `null` keeps what the layout wrote, an empty string drops the glyph, and any other string replaces it
+(the same concept as `PdfTextExtractionOptions.UnmappedCharacter`). The three are `null` by default, which means *as the
+layout says*: they take the value of the same name in `PdfLayoutOptions.Text` (`PdfTextExtractionOptions`), so a layout
+analyzed with `ExpandLigatures`, `UnicodeNormalization`, and `UnmappedCharacter` set gives clean text from
+`PdfLayoutBlock.Text`, `GetText`, and the page and document text with no options repeated. A value you set in the
+`PdfBlockTextOptions` you pass wins over the layout's, per property. They apply to the joined text of the block and,
+through `PdfLayoutWord.GetText(options)`, to the text of a word; `PdfLayoutWord.Text`, `PdfLayoutLine.Text`, and the
+letters keep the text of their glyphs (an unmapped glyph written as the layout's `UnmappedCharacter`):
 
 ```csharp
 var clean = new PdfBlockTextOptions { LineBreaks = false, ExpandLigatures = true, UnicodeNormalization = PdfUnicodeNormalization.NFC };
 Console.WriteLine(layout.GetText(clean));
+
+var visible = new PdfBlockTextOptions { ExcludeHiddenText = true, UnmappedCharacter = string.Empty };
+foreach (var word in layout.Pages[0].Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words))
+{
+    Console.WriteLine(word.GetText(visible));
+}
 ```
 
 **Replacement text.** The `/ActualText` replacement of a marked-content span is part of the layout's text by default:
@@ -3654,7 +3740,9 @@ foreach (var page in layout.Pages.Where(page => page.Statistics.HiddenGlyphCount
 is the sum. A `PdfLayoutBlock` has `HiddenLetterCount`, `HiddenReasons`, `IsHidden` (some letter is hidden), and
 `IsEntirelyHidden` (hidden letters and no visible letter, explicit spaces ignored); a `PdfLayoutWord` has `IsHidden` and
 `HiddenReasons`. Hidden and visible words on one baseline can still share a line and a block, so check `IsHidden` of the
-words, not only of the block, when you need exact text. `PdfLayoutOptions.Text` is the only source of the handling and
+words, not only of the block, when you need exact text, or read the text with `PdfBlockTextOptions { ExcludeHiddenText =
+true }`, which leaves out hidden words and hidden letters in `GetText` of a block, page, or document and of a word (see
+*Block Text and Hyphenation*). `PdfLayoutOptions.Text` is the only source of the handling and
 of the optional content context (`PdfTextExtractionOptions.OptionalContent`, a `PdfOptionalContentContext`), which is
 applied to the text and image extraction; the content options of `PdfLayoutOptions.Reading` use `Text` when they set
 none of their own. Images are not removed by `HiddenText`: they carry `PdfPageImage.IsHidden`, so filter them yourself.
@@ -4030,6 +4118,7 @@ Distances are ratios of the font size, so the same values work at any scale. Inv
 | `PageIndexes` | null (all) | The pages to analyze, in result order |
 | `Text`, `Reading` | null | PdfKitCore text extraction and logical reading options |
 | `IncludeImages`, `HonorArtifacts` | true, true | Figures from images; artifacts as decorations |
+| `InferHeadings` | true | Heading levels of untagged pages from the font statistics (see *Headings*) |
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page |
 | `StructuredRegions` | true | Report tagged tables and lists in `PdfLayoutPage.Regions` |
 | `RegionDetection` | `Tagged` | Also detect tables and lists on untagged pages (`TaggedThenGeometric`, `Geometric`) |
@@ -7953,12 +8042,13 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public sealed record PdfLayoutOptions`: `static Default`, `PdfLayoutMode Mode` (`Automatic`), `PageIndexes` (null),
 `PdfTextExtractionOptions? Text`, `PdfLogicalReadingOptions? Reading`, `bool IncludeImages` (`true`),
-`bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000),
+`bool HonorArtifacts` (`true`), `bool InferHeadings` (`true`), `int MaxLettersPerPage` (250,000),
 `bool StructuredRegions` (`true`), `PdfLayoutRegionDetection RegionDetection` (`Tagged`),
 `PdfGeometricRegionOptions GeometricRegions` (`Default`), `Words`, `Lines`, `Blocks`, `Figures`,
 `ReadingOrder`, and `HeadersFooters`.
 
 `public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
+`public enum PdfLayoutHeadingSource`: `None` (0), `Structure` (1), and `FontStatistics` (2).
 `public enum PdfLayoutRegionDetection`: `Tagged` (0), `TaggedThenGeometric` (1), and `Geometric` (2).
 `public enum PdfLayoutContentKind`: `Empty` (0), `Text` (1), `ImageOnly` (2), and `OcrLayer` (3).
 
@@ -8002,27 +8092,33 @@ Items* under *Layout Analysis*).
 ### PdfLayoutItem, PdfLayoutBlock, and PdfLayoutFigure
 
 `public abstract class PdfLayoutItem`: `PdfLayoutItemKind Kind` (`Block` or `Figure`), `DisplayBounds`,
-`int ReadingIndex`, `int ContentIndex`, `int PageIndex`, `PdfName? StructureType`, `int? HeadingLevel`, and
-`PdfLogicalElement? StructureElement` (the last three null on pages laid out by geometry).
+`int ReadingIndex`, `int ContentIndex`, `int PageIndex`, `PdfName? StructureType`, `int? HeadingLevel` (the structure's
+level, or on a page laid out by geometry the inferred one), `PdfLayoutHeadingSource HeadingSource`, and
+`PdfLogicalElement? StructureElement` (`StructureType` and `StructureElement` are null on pages laid out by geometry).
 
-`public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line
-feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`, `double? LineSpacing`,
-`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReasons HiddenReasons`, `bool IsHidden`,
-`bool IsEntirelyHidden`, `PdfLayoutBlock? PreviousPart`, `PdfLayoutBlock? NextPart`, `bool ContinuesFromPrevious`, and
-`bool ContinuesOnNext`.
+`public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line feeds,
+cleaned as the layout options say), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`,
+`double? LineSpacing`, `double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReasons HiddenReasons`,
+`bool IsHidden`, `bool IsEntirelyHidden`, `PdfLayoutBlock? PreviousPart`, `PdfLayoutBlock? NextPart`,
+`bool ContinuesFromPrevious`, and `bool ContinuesOnNext`.
 
 `public sealed class PdfLayoutFigure : PdfLayoutItem`: `PdfPageImage? Image`, `string? AlternateDescription`,
 `string? Text`, and `Letters` (the last three from a tagged figure), `IReadOnlyList<PdfLayoutBlock> CaptionBlocks`,
 `string? CaptionText`, and `PdfLayoutSource? CaptionSource`.
 
-`public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), `bool Dehyphenate`
-(`false`), `bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`).
+`public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), `bool Dehyphenate` (`false`),
+`IReadOnlyList<string> CompoundPrefixes` (`self`, `well`, `non`, `all`, `half`, `cross`, `multi`, `semi`, `anti`,
+`quasi`, `pseudo`, `vice`; copied when set; empty disables the rule), `bool ExcludeHiddenText` (`false`),
+`bool? ExpandLigatures` (`null`: as `PdfLayoutOptions.Text` says), `PdfUnicodeNormalization? UnicodeNormalization`
+(`null`: as `PdfLayoutOptions.Text` says), and `string? UnmappedCharacter` (`null`: what the layout wrote; empty drops
+the glyph).
 
 ### PdfLayoutLine, PdfLayoutWord, and PdfFontStatistics
 
 `public sealed class PdfLayoutLine`: `Words`, `Letters`, `Text`, `DisplayBounds`, `Rotation`, and `Font`.
 
-`public sealed class PdfLayoutWord`: `Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
+`public sealed class PdfLayoutWord`: `Letters`, `Text`, `string GetText(PdfBlockTextOptions? options = null)` (the text
+cleaned as the options and the layout say), `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
 `IsBold`, `IsItalic`, `bool IsMonospace`, `PdfBaselineShift BaselineShift` (read-only for callers), `ContentIndex`,
 `bool IsHidden`, and `PdfHiddenReasons HiddenReasons`.
 
@@ -8230,6 +8326,53 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
   that fails, a reserved space that is too small, or a field that is already signed.
 - `static class PdfErrorCodes`: the `const string` codes, grouped by family (`format.*`, `limit.*`, `encryption.*`,
   `feature.*`, `font.*`, `resource.*`, `content.*`, `text.*`, …).
+
+# Migrating from 0.1.0-beta.10
+
+The next release, 0.1.0-beta.11, changes the text of the layout model. The library is before 1.0, so the changes can
+break source compatibility, and no binary compatibility is kept for a beta: rebuild what you compile against it. This
+chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what changed before.
+
+## Changed Signatures
+
+- `PdfBlockTextOptions.ExpandLigatures` `bool` → `bool?`, and `PdfBlockTextOptions.UnicodeNormalization`
+  `PdfUnicodeNormalization` → `PdfUnicodeNormalization?`. Both are `null` by default now, which takes the value of the
+  same name in `PdfLayoutOptions.Text`; setting them (`ExpandLigatures = true`) compiles unchanged and wins over the
+  layout's value. Reading them gives a nullable value, and, as the property types changed, a binary built against an
+  earlier release must be rebuilt. No binary compatibility is kept for a beta (see *Block Text and Hyphenation*).
+
+## Changed Behavior
+
+- **Ranges, codes, and identifiers joined without a space.** `PdfLayoutBlock.GetText` with `LineBreaks = false` used to
+  add a space when a line ended in a hyphen after a digit or before a digit ("10-" and "20" gave
+  "10- 20", "ISO-" and "9001" gave "ISO- 9001"); it joins them without a space now, also with an en dash, the hyphens
+  U+2010 and U+2011, and the figure dash U+2012. A hyphen next to a digit is never removed, with or without
+  `Dehyphenate`.
+- **`Dehyphenate` keeps the hyphen of a compound.** The hyphen is removed only when it is the break of a word: "under-"
+  and "standing" still give "understanding", but "well-" and "known", "self-" and "contained", and "state-" and
+  "of-the-art" keep their hyphens (they lost them). The document's own
+  spelling decides first (a hyphenated form that occurs elsewhere in the document stays hyphenated), then the new
+  `PdfBlockTextOptions.CompoundPrefixes`; an empty list switches off only that prefix rule, and the document's own
+  spelling still takes precedence.
+- **The text options of the layout reach the block text.** `PdfTextExtractionOptions.ExpandLigatures` and
+  `UnicodeNormalization` of `PdfLayoutOptions.Text` were ignored by the layout; `PdfLayoutBlock.Text`, `GetText`, and
+  the page and document text apply them now unless the `PdfBlockTextOptions` you pass sets the value. With the default
+  options nothing changes.
+- **Untagged pages get heading levels.** `PdfLayoutItem.HeadingLevel` was null on every page laid out by geometry and is
+  now inferred from the font statistics of large or bold short blocks (source `FontStatistics`; see *Headings*), by
+  default. Code that took a non-null `HeadingLevel` as proof of a tagged heading must test
+  `HeadingSource == PdfLayoutHeadingSource.Structure` instead; set `PdfLayoutOptions.InferHeadings = false` to get the
+  old null levels back. The levels of tagged pages, `StructureType`, and the text and bounds of every block do not
+  change.
+
+## New Layout APIs
+
+- `PdfLayoutItem.HeadingSource`, the enumeration `PdfLayoutHeadingSource` (`None`, `Structure`, `FontStatistics`), and
+  `PdfLayoutOptions.InferHeadings`: where a heading level comes from, and the switch of the inference of heading levels
+  on untagged pages (see *Headings*).
+- `PdfBlockTextOptions.ExcludeHiddenText`, `UnmappedCharacter`, and `CompoundPrefixes`, and
+  `PdfLayoutWord.GetText(PdfBlockTextOptions? options = null)`: visible-only text, the text of unmapped glyphs, the
+  compound prefixes of de-hyphenation, and the cleaned text of a word (see *Block Text and Hyphenation*).
 
 # Migrating from 0.1.0-beta.7
 

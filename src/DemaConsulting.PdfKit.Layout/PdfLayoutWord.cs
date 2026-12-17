@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
@@ -22,14 +24,28 @@ namespace DemaConsulting.PdfKit.Layout;
 public sealed class PdfLayoutWord
 {
     /// <summary>
+    ///     The text of each glyph, for a word that holds a hidden or an unmapped glyph; null for any other word, whose
+    ///     text no word text rule can change.
+    /// </summary>
+    private readonly IReadOnlyList<WordTextPart>? _parts;
+
+    /// <summary>
+    ///     The analysis result the word belongs to, set once when the result is built; null for a word that is not part
+    ///     of a result.
+    /// </summary>
+    private LayoutTextContext? _context;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfLayoutWord"/> class.
     /// </summary>
     /// <param name="glyphs">The glyphs of the word in the order their text is written, spaces included; must not be empty.</param>
     /// <param name="text">The text of the word.</param>
-    internal PdfLayoutWord(IReadOnlyList<LayoutGlyph> glyphs, string text)
+    /// <param name="parts">The text of each glyph when the word holds a hidden or an unmapped glyph, so that its text can be read with other rules; null otherwise.</param>
+    internal PdfLayoutWord(IReadOnlyList<LayoutGlyph> glyphs, string text, IReadOnlyList<WordTextPart>? parts = null)
     {
         Glyphs = glyphs;
         Text = text;
+        _parts = parts;
         Frame = glyphs[0].Frame;
         Letters = [.. glyphs.Where(glyph => glyph.Letter is not null).Select(glyph => glyph.Letter!)];
         ContentIndex = glyphs.Min(glyph => glyph.ContentIndex);
@@ -63,7 +79,9 @@ public sealed class PdfLayoutWord
     public IReadOnlyList<PdfLetter> Letters { get; }
 
     /// <summary>
-    ///     Gets the text of the word, without spaces; may be empty (see the class remarks).
+    ///     Gets the text of the word, without spaces; may be empty (see the class remarks). It is the text of the
+    ///     glyphs as the fonts map them; <see cref="GetText"/> gives it cleaned (hidden letters left out, ligatures
+    ///     expanded, normalized).
     /// </summary>
     public string Text { get; }
 
@@ -190,6 +208,78 @@ public sealed class PdfLayoutWord
     ///     Gets a value indicating whether the word holds only explicit spaces.
     /// </summary>
     internal bool IsBlank { get; }
+
+    /// <summary>
+    ///     Returns the text of the word, read with block text options: hidden letters left out, the text of unmapped
+    ///     glyphs changed, ligatures expanded, and the text normalized, as the options say.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         <see cref="Text"/> is the text of the word's glyphs as the fonts map them, with an unmapped glyph written
+    ///         as <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <see cref="PdfLayoutOptions.Text"/>. This
+    ///         method gives the cleaned text a consumer of single words needs, with the same options and the same
+    ///         precedence as <see cref="PdfLayoutBlock.GetText"/>: a clean-up value the options leave null is taken from
+    ///         <see cref="PdfLayoutOptions.Text"/> of the analysis that produced the word, so with
+    ///         <see cref="PdfBlockTextOptions.Default"/> a layout that normalizes to NFKC gives normalized words. Options
+    ///         that join lines (<see cref="PdfBlockTextOptions.LineBreaks"/>, <see cref="PdfBlockTextOptions.Dehyphenate"/>)
+    ///         do not apply to a word.
+    ///     </para>
+    ///     <para>
+    ///         <see cref="PdfBlockTextOptions.ExcludeHiddenText"/> drops each hidden letter's text, so a word whose
+    ///         letters are all hidden gives an empty string and a word with hidden and visible letters gives its visible
+    ///         letters.
+    ///     </para>
+    /// </remarks>
+    /// <example>
+    ///     Read the words of a page without hidden letters and with the ligatures expanded.
+    ///     <code>
+    ///     var options = new PdfBlockTextOptions { ExcludeHiddenText = true, ExpandLigatures = true };
+    ///     foreach (var word in layoutPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words))
+    ///     {
+    ///         var text = word.GetText(options);
+    ///         if (text.Length > 0)
+    ///         {
+    ///             Console.WriteLine(text);
+    ///         }
+    ///     }
+    ///     </code>
+    /// </example>
+    /// <param name="options">The text options, or null for <see cref="PdfBlockTextOptions.Default"/>.</param>
+    /// <returns>The text; empty when the word has none or all of it is left out.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <see cref="PdfBlockTextOptions.UnicodeNormalization"/> is not a defined value.</exception>
+    public string GetText(PdfBlockTextOptions? options = null)
+    {
+        var effective = options ?? PdfBlockTextOptions.Default;
+        return LayoutTextContext.Clean(ReadText(WordTextRules.From(effective)), effective, _context);
+    }
+
+    /// <summary>
+    ///     Returns the text of the word, as the analysis built it or with its hidden letters and unmapped glyphs read
+    ///     by other rules.
+    /// </summary>
+    /// <param name="rules">The rules.</param>
+    /// <returns>The text of the word, before ligatures are expanded and the text is normalized.</returns>
+    internal string ReadText(WordTextRules rules)
+    {
+        if (_parts is null || rules.IsDefault)
+        {
+            return Text;
+        }
+
+        var builder = new StringBuilder();
+        foreach (var part in _parts.Where(part => !rules.ExcludeHidden || !part.Glyph.IsHidden))
+        {
+            builder.Append(part.IsUnmapped && rules.Unmapped is not null ? rules.Unmapped : part.Text);
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    ///     Attaches the analysis result the word belongs to.
+    /// </summary>
+    /// <param name="context">The context of the result.</param>
+    internal void Attach(LayoutTextContext context) => _context = context;
 
     /// <summary>
     ///     Returns the text of the word.

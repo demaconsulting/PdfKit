@@ -150,6 +150,38 @@ A paragraph with lines ending in hyphens gives its lines as drawn, joined with h
 de-hyphenation, the lowercase continuation joined without its hyphen. This scenario is tested by
 `PdfKitLayout_BlockText_HyphenatedParagraph_JoinedAndDehyphenated`.
 
+### Block Text: Document Spelling
+
+Two pages with four words broken at a line end on the first ("cross-" and "over", "re-" and "entry", "co-" and
+"operate", "semi-" and "final") and their unbroken spellings on the second give, with de-hyphenation, "crossover"
+(joined form only), "re-entry" (hyphenated form only), "co-operate" (a tie keeps the hyphen), and "semifinal" (twice
+joined, once hyphenated), whatever the compound prefixes say; the first page analyzed alone, with no other occurrence,
+gives "cross-over", "reentry", "cooperate", and "semi-final" by the prefixes. This scenario is tested by
+`PdfKitLayout_BlockText_DehyphenateWithDocumentEvidence_FollowsTheDocumentSpelling`. A paragraph with "under-" and
+"standing" and "well-" and "known" once each gives "understanding" and "well-known"; this scenario is tested by
+`PdfKitLayout_BlockText_DehyphenateWithoutOtherOccurrence_UsesCompoundPrefixes`.
+
+### Block Text: Ranges and Codes
+
+A paragraph whose lines end in "10-", "ISO-", "REQ-", "2026-", and "10" with an en dash joins them to "10-20",
+"ISO-9001", "REQ-042", "2026-12-17", and "10" with an en dash and "20" without a space, with and without
+de-hyphenation. This scenario is tested by `PdfKitLayout_BlockText_BrokenRangesAndCodes_JoinedWithoutSpace`.
+
+### Block Text: Hidden Text
+
+A page with a visible line and a white-on-white line in one block, and a word whose last letters are white, gives all
+the text by default and in the marked mode, only the visible text with `ExcludeHiddenText` (block, page, and document,
+and the visible letters of the mixed word), and the same with hidden text excluded by the layout. This scenario is
+tested by `PdfKitLayout_BlockText_ExcludeHiddenText_LeavesOutWhiteOnWhiteText`.
+
+### Block Text: Ligatures and Unmapped Glyphs
+
+A word with the ligature fi, "n", "e", and a glyph without Unicode text keeps both by default (the unmapped-character
+option of the layout already reached the text; the ligature options did not). The layout options now clean the default
+block, page, document, and word text, the unmapped-character text is dropped or replaced by a read with a block option,
+and an explicit block option wins over the layout's. This scenario is tested by
+`PdfKitLayout_BlockText_LigatureAndUnmappedGlyph_FollowLayoutOptionsAndBlockOptions`.
+
 ### Headers and Footers: Repeating Across Pages
 
 Four pages with a header alternating sides, a footer, a page number, and different body text report a header, a footer,
@@ -200,6 +232,14 @@ and the bullet U+F0B7 by default, reads "office" and the bullet with normalizati
 letter on the page and in the document with one `PrivateUseCharacters` issue. This scenario is tested by
 `PdfKitLayout_Analyze_LigatureAndPrivateUseText_NormalizedOnRequestAndReported`.
 
+### Text Quality: Aggregate Text Follows the Cleaned Blocks
+
+With the layout options expanding ligatures and applying form KC, a table cell "Part™", the labels and bodies of a list
+of three items "Take ½ cup", and a figure caption "Fig. 7 Block™ diagram" expose the cleaned text ("PartTM", "Take 1⁄2
+cup", "Fig. 7 BlockTM diagram"): the cell text, the list label and body text, and the caption text equal the joined text
+of their blocks, and `GetTextIn` of the caption's bounds gives the cleaned caption, while the default analysis keeps the
+trade mark sign. This scenario is tested by `PdfKitLayout_Analyze_CleanedLayoutText_AggregatesEqualCleanedBlockText`.
+
 ### Scanned Pages: Content Kind
 
 A page of visible text is `Text` and not probably scanned; a page whose only text is invisible (rendering mode 3) is an
@@ -211,6 +251,14 @@ tested by `PdfKitLayout_Analyze_ScannedAndTextPages_ContentKindAndIssue`.
 A paragraph that ends in the middle of a sentence on page 1, and its lowercase rest on page 2, are linked both ways with
 the partner's page index, and each block keeps its own text. This scenario is tested by
 `PdfKitLayout_Analyze_ParagraphAcrossPages_BlocksLinked`.
+
+### Untagged Headings: Levels From Font Statistics
+
+Two untagged pages, the first with a 24 point bold title, a 16 point heading, a bold heading of the body size (11
+point), paragraphs, and a large page number, the second with the last two headings, give the title level 1, the 16 point
+heading level 2, and the bold heading level 3 on both pages, with the source `FontStatistics` and no level for the
+paragraphs and the page numbers; a tagged document keeps the level and the source `Structure` of its heading and gives
+its paragraphs none. This scenario is tested by `PdfKitLayout_Analyze_UntaggedHeadings_LevelsFromFontStatistics`.
 
 ### Tagged Structure: Types and Logical Order
 

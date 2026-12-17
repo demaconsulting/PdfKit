@@ -58,6 +58,14 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         decorations by <see cref="PdfLayoutItem.DisplayBounds"/> for everything in page order.
 ///     </para>
 ///     <para>
+///         <b>Headings.</b> A tagged page's items carry the heading level of their structure element
+///         (<see cref="PdfLayoutItem.HeadingLevel"/>, <see cref="PdfLayoutHeadingSource.Structure"/>). A page laid out
+///         by geometry has no tags, so its blocks get a level inferred from their font size and weight against the body
+///         text of the analyzed pages (<see cref="PdfLayoutHeadingSource.FontStatistics"/>), conservatively and the same
+///         on every page of one analysis; <see cref="PdfLayoutOptions.InferHeadings"/> states the rules and switches
+///         it off.
+///     </para>
+///     <para>
 ///         <b>Annotation text.</b> With <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> the text of annotations
 ///         (form field values, free text, stamps) is read from their appearance streams and reported apart from the
 ///         body in <see cref="PdfLayoutPage.AnnotationTexts"/>, one item per annotation, never in the reading order;
@@ -215,6 +223,12 @@ public static class PdfLayoutAnalyzer
         }
 
         BlockContinuation.Link(results, cancellationToken);
+        if (options.InferHeadings)
+        {
+            HeadingInference.Apply(results, cancellationToken);
+        }
+
+        LayoutTextContext.Attach(results, options.Text);
         return new PdfLayoutDocument(results, treeIssues.Document) { IsTagged = tree.IsTagged };
     }
 
@@ -339,6 +353,12 @@ public static class PdfLayoutAnalyzer
             cancellationToken);
         var layoutPage = FinishGeometry(prepared, new HeaderFooterResult(prepared.Blocks, []), settings, cancellationToken);
         BlockContinuation.Link([layoutPage], cancellationToken);
+        if (effective.InferHeadings)
+        {
+            HeadingInference.Apply([layoutPage], cancellationToken);
+        }
+
+        LayoutTextContext.Attach([layoutPage], effective.Text);
         return layoutPage;
     }
 

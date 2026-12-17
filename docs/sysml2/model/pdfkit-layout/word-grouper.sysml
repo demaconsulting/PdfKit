@@ -11,7 +11,9 @@ package PdfKitLayout_WordGrouper {
                 "src/DemaConsulting.PdfKit.Layout/WordGrouper.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfLayoutWord.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfBaselineShift.cs",
-                "src/DemaConsulting.PdfKit.Layout/PdfWordOptions.cs"
+                "src/DemaConsulting.PdfKit.Layout/PdfWordOptions.cs",
+                "src/DemaConsulting.PdfKit.Layout/WordTextRules.cs",
+                "src/DemaConsulting.PdfKit.Layout/WordTextPart.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Layout.Tests/WordGrouperTests.cs");
             designFiles = ("docs/design/pdfkit-layout/word-grouper.md");

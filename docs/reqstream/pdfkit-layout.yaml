@@ -172,6 +172,21 @@ sections:
         tests:
           - PdfKitLayout_Analyze_ParagraphAcrossPages_BlocksLinked
 
+      - id: PdfKitLayout-Headings
+        title: >-
+          The library shall give each block of an untagged page a heading level (1 to 6) and the source of the level
+          (the font statistics, or the tagged structure on a tagged page) when the block is clearly larger than the body
+          text or is a bold line introducing text, the same on every page of one analysis, with a documented
+          conservative rule, and shall let the inference be switched off.
+        tags: [system]
+        justification: |
+          Consumers that write Markdown or an outline need heading levels for the untagged pages that most real-world
+          PDFs are made of, without each consumer reimplementing the heuristic.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-Headings
+        tests:
+          - PdfKitLayout_Analyze_UntaggedHeadings_LevelsFromFontStatistics
+
       - id: PdfKitLayout-ScannedPages
         title: >-
           The library shall tell for each page of a layout whether it is text, the invisible text layer of a scan, an
@@ -186,18 +201,30 @@ sections:
 
       - id: PdfKitLayout-BlockText
         title: >-
-          The library shall give a block's text with line breaks or joined into one paragraph, removing soft hyphens
-          and, on request, the hyphens of words broken across lines by a documented rule.
+          The library shall give a block's text with line breaks or joined into one paragraph, removing soft hyphens,
+          keeping ranges, codes, and identifiers broken at a hyphen whole, and, on request, removing the hyphens of
+          words broken across lines but not those of compounds (judged by the document's own spelling and a list of
+          compound prefixes), leaving out hidden text, and cleaning the text as the layout options and the text options
+          say.
         tags: [system]
         justification: |
           Converters want flowing paragraphs without hyphenation artifacts; the de-hyphenation rule is optional
-          because it can join compound words.
+          because no rule without a dictionary is exact.
         children:
           - PdfKitLayout-BlockSegmenter-Text
           - PdfKitLayout-BlockSegmenter-SoftHyphen
           - PdfKitLayout-BlockSegmenter-Dehyphenate
+          - PdfKitLayout-BlockSegmenter-DashJoin
+          - PdfKitLayout-BlockSegmenter-CompoundHyphen
+          - PdfKitLayout-BlockSegmenter-DocumentEvidence
+          - PdfKitLayout-BlockSegmenter-ExcludeHiddenText
+          - PdfKitLayout-BlockSegmenter-CleanUpDefaults
         tests:
           - PdfKitLayout_BlockText_HyphenatedParagraph_JoinedAndDehyphenated
+          - PdfKitLayout_BlockText_DehyphenateWithDocumentEvidence_FollowsTheDocumentSpelling
+          - PdfKitLayout_BlockText_BrokenRangesAndCodes_JoinedWithoutSpace
+          - PdfKitLayout_BlockText_ExcludeHiddenText_LeavesOutWhiteOnWhiteText
+          - PdfKitLayout_BlockText_LigatureAndUnmappedGlyph_FollowLayoutOptionsAndBlockOptions
 
       - id: PdfKitLayout-TextQuality
         title: >-
@@ -217,6 +244,7 @@ sections:
           - PdfKitLayout-PdfLayoutAnalyzer-ActualText
         tests:
           - PdfKitLayout_Analyze_LigatureAndPrivateUseText_NormalizedOnRequestAndReported
+          - PdfKitLayout_Analyze_CleanedLayoutText_AggregatesEqualCleanedBlockText
 
       - id: PdfKitLayout-HeadersFooters
         title: >-

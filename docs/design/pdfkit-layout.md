@@ -71,10 +71,10 @@ The system exposes the following public API to external consumers (namespace `De
   `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfLayoutRegionDetection` (`Tagged`, `TaggedThenGeometric`, `Geometric`),
   `PdfGeometricRegionOptions`, `PdfWordOptions`, `PdfLineOptions`, `PdfBlockOptions`, `PdfFigureOptions`,
   `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions` (`LineBreaks`, `Dehyphenate`,
-  `ExpandLigatures`, `UnicodeNormalization`); `PdfLineOptions` also takes `DetectBaselineShift`, `ScriptMaxSizeRatio`,
-  and `ScriptMinShiftRatio`; the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReasons`, and
-  `PdfOptionalContentContext`, and the annotation types `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
-  belong to PdfKitCore
+  `CompoundPrefixes`, `ExcludeHiddenText`, `ExpandLigatures`, `UnicodeNormalization`, `UnmappedCharacter`);
+  `PdfLineOptions` also takes `DetectBaselineShift`, `ScriptMaxSizeRatio`, and `ScriptMinShiftRatio`; the hidden text
+  types `PdfHiddenTextHandling`, `PdfHiddenReasons`, and `PdfOptionalContentContext`, and the annotation types
+  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, belong to PdfKitCore
 - **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,
   `Statistics`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`, `DisplayWidth`, `DisplayHeight`, `Items`, `Blocks`,
   `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`, `BodyFontSize`, `IsTruncated`,
@@ -245,15 +245,31 @@ English 64-character prefixes is about 0.23, and with near-identical geometry th
 exceeds 0.25. PdfKitLayout's default is 0.5 (`PdfHeaderFooterOptions.Threshold`), which still finds running headers,
 footers, and page numbers (their score is close to 1).
 
-**De-hyphenation.** A hyphen at a line end before a lowercase continuation is removed only on request
-(`PdfBlockTextOptions.Dehyphenate`), because the rule also joins genuine compound words broken at their hyphen.
+**De-hyphenation: the document's spelling first, then the shape of the word (decision).** A hyphen at a line end before
+a lowercase continuation is removed only on request (`PdfBlockTextOptions.Dehyphenate`), and only when it is the break
+of a word. Without a dictionary no rule is exact, so the decision is made in a fixed order, language independent: (1)
+the words of the analysis result (`WordEvidence`, built once on first use) say how the document spells the word unbroken
+elsewhere, the joined or the hyphenated form, the more frequent wins and a tie keeps the hyphen (the safer error: the
+text still contains the word's letters in order); (2) otherwise the hyphen is kept after a configurable list of compound
+prefixes (`CompoundPrefixes`, default `self well non all half cross multi semi anti quasi pseudo vice`, chosen to
+minimize false keeps: prefixes such as `pre`, `co`, `ex`, `re`, `over`, `under`, and `inter` are also the first syllable
+of many words, so they are left out), when the line end already holds a hyphen of its own, or when the next line goes on
+with a hyphenated segment; (3) otherwise it is removed. Hyphenation patterns (as TeX uses) were rejected for now because
+they need a language and a pattern table. Ranges, codes, and identifiers (a hyphen or dash with a letter or digit on
+each side) are always joined without a space, and a hyphen next to a digit is never removed.
 
-**Text normalization: on the block text, on request (decision).** Ligature expansion and Unicode normalization
-(`PdfBlockTextOptions.ExpandLigatures`, `UnicodeNormalization`) are applied by `PdfLayoutBlock.GetText` to the joined
-text, not to the words, lines, or letters: normalization such as form C composes across letters (a base letter and its
-accent are two glyphs), so it only makes sense on the text a reader sees, and the words keep the glyph text that
-positions and `PdfLetter` refer to. The defaults keep every output as it was. The extraction's own options
-(`PdfTextExtractionOptions`) rewrite only the plain text of PdfKitCore.
+**Text normalization and unmapped glyphs: block options over layout options (decision).** Ligature expansion and Unicode
+normalization (`PdfBlockTextOptions.ExpandLigatures`, `UnicodeNormalization`) are applied by `PdfLayoutBlock.GetText` to
+the joined text and by `PdfLayoutWord.GetText` to a word, not to the lines or letters: normalization such as form C
+composes across letters (a base letter and its accent are two glyphs), so it only makes sense on the text a reader sees,
+and the words keep the glyph text that positions and `PdfLetter` refer to. The three clean-up values (these two and
+`UnmappedCharacter`) are nullable: a value set in the block options wins, a null takes the value of the same name in
+`PdfLayoutOptions.Text`, which the analysis hands to every block and word through one shared `LayoutTextContext`;
+`PdfLayoutBlock.Text` is the default read and follows it. A block of no result uses the built-in defaults. The
+unmapped-glyph text of `PdfLayoutOptions.Text` is baked into the words when they are built (as before); a word that
+holds an unmapped or a hidden glyph also keeps the text of each glyph so that a read can drop hidden letters
+(`ExcludeHiddenText`) or write another text for an unmapped glyph (`UnmappedCharacter`) without a new analysis. The
+extraction's own options (`PdfTextExtractionOptions`) rewrite only the plain text of PdfKitCore.
 
 **Paragraph continuation: links, not merged blocks (decision).** A paragraph cut by a column or page break stays two
 blocks, each with the text of its column or page, linked by `PreviousPart` and `NextPart`. Merging them would make a
@@ -261,6 +277,25 @@ block span two pages and break the invariants that a block has one set of displa
 link keeps the data of both and lets the consumer join the text. The decision rule is conservative on purpose (the
 structure when both blocks are tagged, otherwise an open end followed by a lowercase start of alike body blocks),
 because a wrongly joined paragraph misleads more than a missed link.
+
+**Untagged heading levels: font statistics ranked over the analyzed pages (decision).** Pages laid out by geometry have
+no heading tags, so `HeadingInference` gives a block a level when it looks like a heading, conservatively: false
+headings misread a document more than missed ones. A block qualifies when it is a visible, horizontal, non-monospace
+body block that is not part of a continued paragraph, a table or list region, or a caption, is not in the outer 7
+percent of the page height, has at most 2 lines and 20 words, at least 2 letters, no sentence end (`.`, `,`, `;`, `:`)
+and no bullet or dash start, and has no other short block (at most 2 lines) beside it in the same row (the cells of a
+table whose ruling was not detected); and when its style says heading by one of two rules: its dominant size is at least
+1.15 times the body size (any weight), or it is one bold line (90 percent bold letters, at most 12 words) of 0.95 times
+the body size or more on a regular body (under half of the body-sized letters bold) followed by a regular text block.
+The body size is the size most letters have among the blocks of all analyzed pages (tagged pages count, they are never
+changed), so one style has one level on every page; a page analyzed alone ranks its own sizes. The distinct heading
+sizes are grouped (a size within 3 percent of the largest of its group joins it), and the styles (a group, bold or
+regular) are ranked from the largest group down, bold before regular: rank 1 is level 1, and levels beyond 6 are 6. The
+ranking is relative on purpose, so any scale of document gets levels 1 to 3 from a title, section headings, and bold
+run-in headings, but a one-off cover title pushes the real headings one level down. The structure always wins: only
+items without a structure level are ever given one (`PdfLayoutItem.InferHeading`), and `HeadingSource` says which.
+`PdfLayoutOptions.InferHeadings` (default on) switches the pass off; it only adds a value that was null, so existing
+results are unchanged except for the new level.
 
 **Annotation text: separate items, not reading order (decision).** With `PdfLayoutOptions.Text.AnnotationAppearances`
 the text of annotations (form field values, free text, stamps) is reported as `PdfLayoutPage.AnnotationTexts`, one item

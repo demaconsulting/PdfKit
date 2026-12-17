@@ -51,7 +51,6 @@ public sealed class PdfLayoutTableCell
         HeaderIds = [.. source.TableHeaders.Select(header => header.ToText())];
         Items = items;
         Blocks = [.. items.OfType<PdfLayoutBlock>()];
-        Text = string.Join('\n', Blocks.Select(block => block.Text));
         Regions = regions;
         DisplayBounds = bounds;
     }
@@ -73,7 +72,6 @@ public sealed class PdfLayoutTableCell
         HeaderIds = [];
         Items = blocks;
         Blocks = blocks;
-        Text = string.Join('\n', blocks.Select(block => block.Text));
         Regions = [];
         DisplayBounds = blocks.Count > 0 ? LayoutGeometry.Union(blocks.Select(block => block.DisplayBounds)) : null;
     }
@@ -142,9 +140,11 @@ public sealed class PdfLayoutTableCell
     public IReadOnlyList<PdfLayoutBlock> Blocks { get; }
 
     /// <summary>
-    ///     Gets the text of the cell: the texts of its blocks, separated by line feeds; empty for an empty cell.
+    ///     Gets the text of the cell: the texts of its blocks (<see cref="PdfLayoutBlock.Text"/>, with the clean-up of
+    ///     <see cref="PdfLayoutOptions.Text"/> applied), separated by line feeds; empty for an empty cell. It is joined
+    ///     from the blocks when read, so it always equals their cleaned text.
     /// </summary>
-    public string Text { get; }
+    public string Text => string.Join('\n', Blocks.Select(block => block.Text));
 
     /// <summary>
     ///     Gets the tables and lists inside the cell, in reading order; empty when it has none on this page.

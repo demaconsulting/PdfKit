@@ -478,11 +478,13 @@ src/
 ├── DemaConsulting.PdfKit.Layout/ — PdfKitLayout library (one folder; units by file)
 │   ├── LayoutGeometry.cs         — LayoutGeometry unit (also LayoutGlyph.cs, TextFrame.cs, SpatialGrid.cs,
 │   │                               PdfFontStatistics.cs)
-│   ├── WordGrouper.cs            — WordGrouper unit (also PdfLayoutWord.cs, PdfBaselineShift.cs, PdfWordOptions.cs)
+│   ├── WordGrouper.cs            — WordGrouper unit (also PdfLayoutWord.cs, PdfBaselineShift.cs, PdfWordOptions.cs,
+│   │                               WordTextRules.cs, WordTextPart.cs)
 │   ├── LineGrouper.cs            — LineGrouper unit (also LineGrouper.Scripts.cs, PdfLayoutLine.cs, PdfLineOptions.cs)
 │   ├── BlockSegmenter.cs         — BlockSegmenter unit (also BlockSegmenter.Columns.cs, LayoutContentKey.cs,
 │   │                               PdfLayoutItem.cs, PdfLayoutItemKind.cs, PdfLayoutBlock.cs, PdfLayoutColumn.cs,
-│   │                               PdfBlockOptions.cs, PdfBlockTextOptions.cs)
+│   │                               PdfBlockOptions.cs, PdfBlockTextOptions.cs, HyphenatedBreak.cs, WordEvidence.cs,
+│   │                               LayoutTextContext.cs)
 │   ├── FigureDetector.cs         — FigureDetector unit (also FigureExclusion.cs, PdfLayoutFigure.cs,
 │   │                               PdfFigureOptions.cs)
 │   ├── ReadingOrderDetector.cs   — ReadingOrderDetector unit (also IntervalRelation.cs, IntervalRelations.cs,

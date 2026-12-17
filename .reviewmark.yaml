@@ -2240,6 +2240,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutWord.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfBaselineShift.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfWordOptions.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Layout/WordTextRules.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/WordTextPart.cs"                  # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/WordGrouperTests.cs"       # unit tests
 
   # PdfKitLayout-LineGrouper Review (one per unit)
@@ -2277,8 +2279,14 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutColumn.cs"               # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfBlockOptions.cs"               # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfBlockTextOptions.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Layout/HyphenatedBreak.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/WordEvidence.cs"                  # unit source
+      - "src/DemaConsulting.PdfKit.Layout/LayoutTextContext.cs"             # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/BlockSegmenterTests.cs"    # unit tests
       - "test/DemaConsulting.PdfKit.Layout.Tests/BlockTextNormalizationTests.cs"  # unit tests (text normalization)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/HyphenatedBreakTests.cs"   # unit tests (line-end rules)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/WordEvidenceTests.cs"      # unit tests (word evidence)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/BlockTextOptionsTests.cs"  # unit tests (hidden and unmapped text)
 
   # PdfKitLayout-FigureDetector Review (one per unit)
   - id: PdfKitLayout-FigureDetector
@@ -2392,8 +2400,10 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Layout/AnnotationLayout.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/BlockContinuation.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Layout/HeadingInference.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/PageContentClassifier.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutContentKind.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutHeadingSource.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Layout/LayoutIssues.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutOptions.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnnotationText.cs"       # unit source
@@ -2406,6 +2416,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutAnalyzerTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutPageTextTests.cs"  # unit tests (text under regions)
       - "test/DemaConsulting.PdfKit.Layout.Tests/BlockContinuationTests.cs"  # unit tests (paragraph continuation)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/HeadingInferenceTests.cs"  # unit tests (heading levels)
       - "test/DemaConsulting.PdfKit.Layout.Tests/LayoutTextQualityTests.cs"  # unit tests (private use, ActualText)
       - "test/DemaConsulting.PdfKit.Layout.Tests/LayoutPageContentTests.cs"  # unit tests (content kind)
 
