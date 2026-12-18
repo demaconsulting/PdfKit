@@ -157,21 +157,36 @@ public class PdfACheckerTests
     }
 
     /// <summary>
-    ///     Proves that a wrong part or conformance is reported as a mismatch.
+    ///     Proves that a claim of a part that has no checker is reported as unsupported, alone, and that a claim that is
+    ///     not a valid level of a part this version checks is reported as a mismatch.
     /// </summary>
     [Fact]
-    public void PdfAChecker_Check_WrongIdentification_ReportsMismatch()
+    public void PdfAChecker_Check_WrongIdentification_ReportsUnsupportedOrMismatch()
     {
-        // Arrange: part 2 with the conformance X, and part 3 with a lower-case letter
-        string Packet(string part, string conformance) =>
-            $"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>{part}</pdfaid:part><pdfaid:conformance>{conformance}</pdfaid:conformance></rdf:Description></rdf:RDF></x:xmpmeta>";
-        using var part2 = PdfDocument.Open(BuildWithMetadata(Packet("2", "B")));
+        // Arrange: part 5, and part 3 with a lower-case letter
+        using var part5 = PdfDocument.Open(BuildWithMetadata(Packet("5", "B")));
         using var letter = PdfDocument.Open(BuildWithMetadata(Packet("3", "x")));
 
-        // Act and assert
-        Assert.Contains("part 2", Assert.Single(PdfAChecker.Check(part2), issue => issue.Kind == PdfAIssueKind.IdentificationMismatch).Message);
-        Assert.Contains("'x'", Assert.Single(PdfAChecker.Check(letter), issue => issue.Kind == PdfAIssueKind.IdentificationMismatch).Message);
+        // Act
+        var unsupported = PdfAChecker.Check(part5);
+
+        // Assert: part 5 is not checked, so nothing else is reported; the invalid letter is checked as PDF/A-3b
+        var issue = Assert.Single(unsupported);
+        Assert.Equal(PdfAIssueKind.UnsupportedConformance, issue.Kind);
+        Assert.Contains("PDF/A-5b", issue.Message);
+        Assert.Contains("PDF/A-2 and PDF/A-3", issue.Message);
+        Assert.Contains("'x'", Assert.Single(PdfAChecker.Check(letter), item => item.Kind == PdfAIssueKind.IdentificationMismatch).Message);
+        Assert.Contains(PdfAChecker.Check(letter), item => item.Kind == PdfAIssueKind.MissingOutputIntent);
     }
+
+    /// <summary>
+    ///     Builds an XMP packet with a PDF/A identification.
+    /// </summary>
+    /// <param name="part">The part.</param>
+    /// <param name="conformance">The conformance letter.</param>
+    /// <returns>The packet.</returns>
+    private static string Packet(string part, string conformance) =>
+        $"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>{part}</pdfaid:part><pdfaid:conformance>{conformance}</pdfaid:conformance></rdf:Description></rdf:RDF></x:xmpmeta>";
 
     /// <summary>
     ///     Builds a saved document with an output intent and the given metadata text, which PDF/A output is not enabled for.
@@ -218,7 +233,8 @@ public class PdfACheckerTests
 
     /// <summary>
     ///     Proves that information that differs from the XMP metadata, or is missing there, is reported entry by entry,
-    ///     with dates compared as instants.
+    ///     with dates compared as instants, by the rules of a level that requires the equivalence (a PDF/A-1 profile
+    ///     rule, applied here to the PDF/A-3b profile with the rule switched on), and that PDF/A-3 itself does not.
     /// </summary>
     [Fact]
     public void PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry()
@@ -226,22 +242,34 @@ public class PdfACheckerTests
         // Arrange: a synchronized document, then changes on the reopened document
         using var document = Build(configure: built => built.Info.CreationDate = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.FromHours(2)));
         Assert.Empty(PdfAChecker.Check(document));
+        Assert.Empty(InformationIssues(document));
         var created = document.Info.CreationDate!.Value;
 
         // Act: the same instant in another offset is equal; other values differ
         document.Info.CreationDate = created.ToOffset(TimeSpan.FromHours(-3));
-        var same = PdfAChecker.Check(document);
+        var same = InformationIssues(document);
         document.Info.Title = "Changed";
         document.Info.Author = "Someone";
         document.Info.Subject = "Subject";
         document.Info.ModificationDate = created.AddDays(1);
-        var messages = PdfAChecker.Check(document).Where(issue => issue.Kind == PdfAIssueKind.InformationMismatch).Select(issue => issue.Message).ToList();
+        var messages = InformationIssues(document).Select(issue => issue.Message).ToList();
 
-        // Assert
+        // Assert: PDF/A-3 does not require the equivalence, so the standard check reports nothing
         Assert.Empty(same);
         Assert.Equal(4, messages.Count);
         Assert.All(new[] { "/Title", "/Author", "/Subject", "/ModDate" }, entry => Assert.Contains(messages, message => message.Contains(entry, StringComparison.Ordinal)));
+        Assert.Empty(PdfAChecker.Check(document));
     }
+
+    /// <summary>
+    ///     Gets the information mismatches that a profile requiring the Info and XMP equivalence reports.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The mismatch issues.</returns>
+    private static List<PdfAIssue> InformationIssues(PdfDocument document) =>
+        PdfAChecker.CheckRules(document, PdfAProfile.For(PdfAConformance.A3b) with { RequiresInfoXmpEquivalence = true })
+            .Where(issue => issue.Kind == PdfAIssueKind.InformationMismatch)
+            .ToList();
 
     /// <summary>
     ///     Proves that an information entry that is present but empty is compared with the XMP metadata like any other:
@@ -264,12 +292,13 @@ public class PdfACheckerTests
         // Act: empty the Title (the XMP still says Report), and add an empty Keywords entry the XMP has nothing for
         document.Info.Title = string.Empty;
         document.Info.Keywords = string.Empty;
-        var messages = PdfAChecker.Check(document).Where(issue => issue.Kind == PdfAIssueKind.InformationMismatch).Select(issue => issue.Message).ToList();
+        var messages = InformationIssues(document).Select(issue => issue.Message).ToList();
 
         // Assert: the Title and the Keywords disagree, and the entries the writer wrote empty agree
         Assert.Equal(2, messages.Count);
         Assert.Contains(messages, message => message.Contains("/Title", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.Contains("/Keywords", StringComparison.Ordinal));
+        Assert.Empty(InformationIssues(written));
         Assert.Empty(PdfAChecker.Check(written));
     }
 

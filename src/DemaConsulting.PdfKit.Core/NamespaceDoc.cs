@@ -187,6 +187,23 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 Check a file against the PDF/A level it claims, or against a level you name: read the claim with
+///                 <see cref="PdfDocument.GetXmpInfo"/> (<see cref="PdfXmpInfo.PdfA"/>), then call
+///                 <see cref="PdfAChecker.Check(PdfDocument, PdfAConformance?)"/> with no level for the claimed one or with a
+///                 <see cref="PdfAConformance"/> member such as <see cref="PdfAConformance.A2b"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Tell "not checked" from "valid": an empty result of <see cref="PdfAChecker.Check(PdfDocument, PdfAConformance?)"/>
+///                 means no rule of the resolved level was broken; a claim or level this version does not check gives one
+///                 <see cref="PdfAIssueKind.UnsupportedConformance"/> issue (<see cref="PdfErrorCodes.PdfAUnsupportedConformance"/>),
+///                 and a file with no claim gives <see cref="PdfAIssueKind.MissingIdentification"/>; use
+///                 <see cref="PdfAIdentification.TryGetConformance(out PdfAConformance)"/> to map a claim to a level.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 Add navigation: <see cref="PdfDocument.OutlineBuilder"/>, <see cref="PdfDocument.NamedDestinationBuilder"/>,
 ///                 links with <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, PdfDestinationTarget, string, IReadOnlyList{PdfQuadrilateral})"/>
 ///                 (a named destination is <see cref="PdfDestinationTarget.Named(string)"/>), and

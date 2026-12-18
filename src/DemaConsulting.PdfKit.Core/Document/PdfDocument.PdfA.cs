@@ -145,17 +145,23 @@ public sealed partial class PdfDocument
     ///     Console.WriteLine(Encoding.UTF8.GetString(saved.EmbeddedFiles.Find("report.md")!.GetBytes()));
     ///     </code>
     /// </example>
-    /// <param name="conformance">The conformance level.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="conformance"/> is not defined.</exception>
+    /// <param name="conformance">The conformance level: <see cref="PdfAConformance.A3a"/>, <see cref="PdfAConformance.A3b"/>, or <see cref="PdfAConformance.A3u"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="conformance"/> is not one of the PDF/A-3 levels: the levels of the other parts can
+    ///     be checked with <see cref="PdfAChecker.Check(PdfDocument, PdfAConformance?)"/> but not written.
+    /// </exception>
     /// <exception cref="PdfFormatException">Thrown when existing XMP metadata cannot be read.</exception>
     /// <exception cref="InvalidOperationException">Thrown when no object number is left for a new object.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public void EnablePdfA(PdfAConformance conformance)
     {
         ThrowIfDisposed();
-        if (!Enum.IsDefined(conformance))
+        if (conformance is not (PdfAConformance.A3a or PdfAConformance.A3b or PdfAConformance.A3u))
         {
-            throw new ArgumentOutOfRangeException(nameof(conformance), conformance, "The PDF/A conformance level is not defined.");
+            throw new ArgumentOutOfRangeException(
+                nameof(conformance),
+                conformance,
+                "Only the PDF/A-3 levels (A3a, A3b, and A3u) can be written; the levels of the other parts can be checked with PdfAChecker.Check.");
         }
 
         _pdfA = conformance;

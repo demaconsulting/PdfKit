@@ -39,8 +39,9 @@ public static class PdfIccProfiles
     /// </summary>
     /// <param name="profile">The profile bytes.</param>
     /// <param name="components">The number of color components the stream dictionary declares (<c>/N</c>).</param>
+    /// <param name="maxMajorVersion">The highest major version of the profile the PDF/A part allows: 2 for PDF/A-1, 4 for the other parts.</param>
     /// <returns>A description of the first problem found, or <see langword="null"/> when the header is acceptable.</returns>
-    internal static string? CheckHeader(ReadOnlySpan<byte> profile, int components)
+    internal static string? CheckHeader(ReadOnlySpan<byte> profile, int components, int maxMajorVersion = 4)
     {
         if (profile.Length < 128)
         {
@@ -64,16 +65,19 @@ public static class PdfIccProfiles
             return "the profile size in its header is larger than the stream data";
         }
 
-        // PDF/A permits ICC versions 2 and 4 (ISO 19005-3 6.2.4.2)
-        if (profile[8] is not (2 or 4))
+        // PDF/A permits ICC versions 2 and 4, and PDF/A-1 only version 2
+        if (profile[8] is not (2 or 4) || profile[8] > maxMajorVersion)
         {
-            return $"the profile version {profile[8]} is not 2 or 4";
+            return maxMajorVersion < 4
+                ? $"the profile version {profile[8]} is not {maxMajorVersion}"
+                : $"the profile version {profile[8]} is not 2 or 4";
         }
 
+        // An output intent profile is an output (printer) or display (monitor) profile
         var profileClass = Encoding.ASCII.GetString(profile.Slice(12, 4));
-        if (profileClass is not ("mntr" or "scnr" or "prtr" or "spac"))
+        if (profileClass is not ("mntr" or "prtr"))
         {
-            return $"the profile class '{profileClass}' is not one of mntr, scnr, prtr, or spac";
+            return $"the profile class '{profileClass}' is not mntr or prtr";
         }
 
         var space = Encoding.ASCII.GetString(profile.Slice(16, 4));

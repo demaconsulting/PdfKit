@@ -310,11 +310,16 @@ signature is intact, and, with `--trust`, trusted.
 is one and the stable code of the issue (for example `pdfua.missing-title`). The exit code is 0 when there are no issues
 and 1 otherwise; a clean result shows that the tested rules hold and is not a complete conformance certificate.
 
-`pdfkit check-pdfa <file>` runs the PDF/A-3 checks of the library (`PdfAChecker`) and prints one line per issue as
-`{Kind}: {Message} ({code})` (for example `pdfa.missing-output-intent`). The exit code is 0 when there are no issues and
-1 otherwise. It checks common PDF/A-3 violations only and **is not a conformance validator**: the output says so on
-every run, and a clean result does not show that the file conforms. Use veraPDF (<https://verapdf.org>) to validate or
-certify PDF/A conformance.
+`pdfkit check-pdfa <file> [--level <level>] [--password <text>]` runs the PDF/A checks of the library (`PdfAChecker`)
+and prints which level it checked (`Checked as PDF/A-2b (claimed by the XMP metadata)`), then one line per issue as
+`{Kind}: {Message} ({code})` (for example `pdfa.missing-output-intent`). Without `--level` it checks the level the XMP
+metadata claims; `--level` names one (`1a`, `1b`, `2a`, `2b`, `2u`, `3a`, `3b`, `3u`, `4`, `4e`, or `4f`, with or
+without the `A` or `PDF/A-` prefix, in any case). This version checks PDF/A-2 and PDF/A-3; a claim or level it does not
+check (PDF/A-1, PDF/A-4, or another part) is reported as `UnsupportedConformance` and nothing else is checked, so a file
+that was not checked never looks clean. A file with no PDF/A claim is reported as `MissingIdentification` and also
+checked as PDF/A-3b. The exit code is 0 when there are no issues and 1 otherwise. It checks common violations of the
+level only and **is not a conformance validator**: the output says so on every run, and a clean result does not show
+that the file conforms. Use veraPDF (<https://verapdf.org>) to validate or certify PDF/A conformance.
 
 ## Qualifying the Tool
 
@@ -3628,16 +3633,107 @@ PDF/A-3), and let the checker find what you missed. An encrypted document cannot
 (`PdfSaveOptions.RemoveEncryption` writes a decrypted copy), and saving with `PdfSaveOptions.Encryption` is refused
 after `EnablePdfA` (`encryption.pdfa-forbidden`).
 
-`PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind`, `Code`, `Severity`, and `Message`). It reports a
-missing or wrong identification, a missing or invalid output intent and profile, schemas without an extension schema
-description, information that differs from the XMP metadata (an empty entry included), fonts that are not embedded or
-(levels A and U) have no usable Unicode mapping (a missing, dangling, or unreadable `/ToUnicode` map counts as none),
-level A documents that are not tagged or have no language, encryption, a header version after 1.7, a missing file
-identifier, LZW and crypt filters, external content, forbidden actions, forbidden catalog entries and annotation types,
-and embedded files that are not associated files. It is a checker, not a validator: an empty result does not mean that
-the document conforms (color spaces, glyph widths, annotation appearances, and many other requirements are not checked),
-so use a validator such as veraPDF for conformance. Check the saved file, because saving writes entries such as the file
-identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and PDF/UA-1 profiles of veraPDF 1.30.4.
+`PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind`, `Code`, `Severity`, and `Message`) for the level
+the file claims; *Checking PDF/A Files* below lists what it checks per part. It is a checker, not a validator: an empty
+result does not mean that the document conforms (color spaces, glyph widths, annotation appearances, and many other
+requirements are not checked), so use a validator such as veraPDF for conformance. Check the saved file, because saving
+writes entries such as the file identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and
+PDF/UA-1 profiles of veraPDF 1.30.4.
+
+## Checking PDF/A Files
+
+`PdfAChecker.Check(document, conformance)` checks a document against the PDF/A level its XMP metadata claims
+(`conformance` omitted or `null`), or against the level you name. PdfKit **writes** PDF/A-3 only
+(`EnablePdfA` throws `ArgumentOutOfRangeException` for the other members of `PdfAConformance`); it **checks** the levels
+below, so you can test files from other producers.
+
+| Level | Based on | Checked by this version | Written |
+| --- | --- | --- | --- |
+| PDF/A-1a, PDF/A-1b (ISO 19005-1) | PDF 1.4 | No: `UnsupportedConformance` | No |
+| PDF/A-2a, PDF/A-2b, PDF/A-2u (ISO 19005-2) | PDF 1.7 | Yes | No |
+| PDF/A-3a, PDF/A-3b, PDF/A-3u (ISO 19005-3) | PDF 1.7 | Yes | Yes |
+| PDF/A-4, PDF/A-4e, PDF/A-4f (ISO 19005-4) | PDF 2.0 | No: `UnsupportedConformance` | No |
+
+A level that this version does not check is listed in `PdfAConformance` so that a later version can check it; asking for
+it, or opening a file that claims it, gives one `PdfAIssue` of kind `UnsupportedConformance` and no other issue.
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+
+// The level the XMP metadata claims (PDF/A-3b, when it claims nothing, and then MissingIdentification is reported too)
+var issues = PdfAChecker.Check(document);
+if (issues.Any(issue => issue.Kind == PdfAIssueKind.UnsupportedConformance))
+{
+    Console.WriteLine("Not checked: " + issues[0].Message);
+}
+else if (issues.Count == 0)
+{
+    Console.WriteLine("No common violations found (this is not a conformance certificate).");
+}
+
+// A level you name; the claim must satisfy it (a PDF/A-2a file is also PDF/A-2u and PDF/A-2b)
+foreach (var issue in PdfAChecker.Check(document, PdfAConformance.A2b))
+{
+    Console.WriteLine($"{issue.Code}: {issue.Message}");
+}
+
+// Which level a call without a level uses
+if (document.GetXmpInfo()?.PdfA is { } claim && claim.TryGetConformance(out var level))
+{
+    Console.WriteLine($"The file claims {level}");
+}
+```
+
+**How do I tell "not checked" from "valid"?** An empty list always means that no rule of the *resolved* level was found
+broken. Every case in which no level could be resolved gives an issue: a file with no claim gives
+`MissingIdentification` (and is also checked as PDF/A-3b, the level PdfKit writes); a claim of a part other than 1 to 4,
+or of a level this version does not check, gives `UnsupportedConformance` alone, because the rules of an unknown level
+cannot be applied; a claim that is not a valid level of its part (for example PDF/A-2 with the conformance `X`) gives
+`IdentificationMismatch` and the file is checked as the base level (B) of that part. With an explicit level, a file
+without a claim gives `MissingIdentification`, and a claim that does not satisfy the level (another part, or a weaker
+letter) gives `IdentificationMismatch` that names both. `PdfAIdentification.TryGetConformance` maps a claim to a
+`PdfAConformance` member (`false` for a claim that is not a valid level).
+
+**What differs per part.** PDF/A-2 and PDF/A-3 share one rule set; a level only changes how it is applied:
+
+| Rule | PDF/A-2 | PDF/A-3 |
+| --- | --- | --- |
+| Header version | 1.0 to 1.7 | 1.0 to 1.7 |
+| Tags and Unicode | level A needs tags and Unicode, level U Unicode | the same |
+| `/Lang` | not required | required for level A (a PdfKit rule; veraPDF does not apply it) |
+| Output intent profile | ICC version 2 or 4, class `mntr` or `prtr`, always required | the same |
+| Embedded files | PDF/A-1 or PDF/A-2 files only (`EmbeddedFileNotPdfA`), with `/F` and `/UF` | any format; `/F` and `/UF`, `/AFRelationship`, a media type, and an `/AF` entry |
+| Additional actions (`/AA`) | forbidden in the catalog and in pages | the same |
+| Actions | JavaScript, launch, sound, movie, reset-form, import-data, hide, set-OCG-state, rendition, transition, 3D, and named actions other than page navigation are forbidden | the same |
+| Annotation types | only the types of ISO 32000-1, without sound, movie, screen, and 3D | the same |
+| Transparency, JPEG 2000, object streams | allowed | allowed |
+
+Shared by both: an identification that matches, no encryption, a file identifier in an opened file, embedded fonts, no
+LZW or Crypt filter, no external content or transfer functions, no `/NeedAppearances true`, no XFA, no automatic
+optional content states, and XMP extension schemas for the properties PDF/A does not predefine. The information
+dictionary and the XMP metadata are **not** required to be equal: the rule exists in PDF/A-1 only, and PdfKit applies it
+there when it checks PDF/A-1.
+
+**A PDF/A-2 attachment must be PDF/A.** For every embedded file of a PDF/A-2 file the checker reads the data (up to
+64 MiB), and the file must be a PDF that claims PDF/A-1 or PDF/A-2 and passes the check of the level it claims (the
+attachments of attachments are checked to a depth of 2). Otherwise the file gets an `EmbeddedFileNotPdfA` issue that
+says why: not a PDF file, claims PDF/A-3b, no claim, cannot be opened, fails its own check, or is nested too deeply.
+In this version an attachment that claims PDF/A-1 is reported, because PDF/A-1 is not checked yet. veraPDF validates an
+attachment completely; PdfKit checks only what it can see.
+
+**Not checked.** Color spaces and default color spaces, ICC profiles of `ICCBased` spaces, image details (alternates,
+OPI, interpolation, JPEG 2000 boxes), halftones and rendering intents, content stream operators and resources, fonts
+beyond "embedded, with a Unicode map for levels A and U" (glyph widths, CID and TrueType encodings, `.notdef`),
+implementation limits, stream, cross-reference, and end-of-line syntax, annotation flags and appearance dictionaries,
+form fields, the syntax of the XMP packet, optional content configuration details, digital signature rules, and the
+complete validation of embedded PDF files.
+
+**Stricter than veraPDF.** The language of PDF/A-3a, an output intent that is always required (PDF/A asks for it only
+when device colors are used), the ban on the Crypt filter even with the Identity filter, and the profile classes of the
+output intent are PdfKit rules or readings that veraPDF does not apply in the same way. A file that PdfKit reports can
+still pass veraPDF, and a file that PdfKit accepts can still fail it: PdfKit checks a subset.
 
 ## Reading Tagged Structure
 
@@ -7238,7 +7334,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `pdfua.notdef-glyph` | `PdfUaIssue` | The text of a page shows the `.notdef` glyph of a font. |
 | `pdfua.missing-annotation-description` | `PdfUaIssue` | A visible annotation has no description. |
 | `pdfa.missing-identification` | `PdfAIssue` | The XMP metadata does not identify the document as PDF/A. |
-| `pdfa.identification-mismatch` | `PdfAIssue` | The PDF/A identification disagrees with the requested conformance. |
+| `pdfa.identification-mismatch` | `PdfAIssue` | The PDF/A identification disagrees with the checked level, or is not a valid level of its part. |
 | `pdfa.not-tagged` | `PdfAIssue` | The document is not tagged, which the conformance level requires. |
 | `pdfa.missing-language` | `PdfAIssue` | The catalog has no `/Lang` entry, which the conformance level requires. |
 | `pdfa.missing-output-intent` | `PdfAIssue` | The document has no output intent. |
@@ -7254,7 +7350,9 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `pdfa.forbidden-action` | `PdfAIssue` | The document uses an action that PDF/A forbids. |
 | `pdfa.external-content` | `PdfAIssue` | The document refers to external content. |
 | `pdfa.forbidden-feature` | `PdfAIssue` | The document uses a feature that PDF/A forbids. |
-| `pdfa.embedded-file-not-associated` | `PdfAIssue` | An embedded file is not associated with the document. |
+| `pdfa.embedded-file-not-associated` | `PdfAIssue` | An embedded file lacks what the checked level requires of it. |
+| `pdfa.unsupported-conformance` | `PdfAIssue` | The claimed or requested PDF/A level is not checked by this version, so there is no verdict. |
+| `pdfa.embedded-file-not-pdfa` | `PdfAIssue` | An embedded file that the checked level requires to be PDF/A is not. |
 | `signature.malformed` | `PdfSignatureIssue` | The signature dictionary is malformed. |
 | `signature.invalid-byte-range` | `PdfSignatureIssue` | The byte range of a signature is invalid. |
 | `signature.contents-mismatch` | `PdfSignatureIssue` | The signature contents do not match the signed range. |
@@ -7413,6 +7511,8 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `PdfAExternalContent` | `pdfa.external-content` |
 | `PdfAForbiddenFeature` | `pdfa.forbidden-feature` |
 | `PdfAEmbeddedFileNotAssociated` | `pdfa.embedded-file-not-associated` |
+| `PdfAUnsupportedConformance` | `pdfa.unsupported-conformance` |
+| `PdfAEmbeddedFileNotPdfA` | `pdfa.embedded-file-not-pdfa` |
 | `SignatureMalformed` | `signature.malformed` |
 | `SignatureInvalidByteRange` | `signature.invalid-byte-range` |
 | `SignatureContentsMismatch` | `signature.contents-mismatch` |
@@ -8497,24 +8597,33 @@ and `Severity`. `PdfUaIssueKind` is `NotTagged`, `UntaggedContent`, `MissingAlte
 
 ### PdfAConformance, PdfDocument.EnablePdfA, PdfIccProfiles, PdfAChecker, and PdfAIssue
 
-`public enum PdfAConformance`: `A3a`, `A3b`, `A3u`.
+`public enum PdfAConformance`: `A3a = 0`, `A3b = 1`, `A3u = 2`, then `A1a`, `A1b`, `A2a`, `A2b`, `A2u`, `A4`, `A4e`, and
+`A4f` (values 3 to 10). The levels of all four parts can be named; this version checks PDF/A-2 and PDF/A-3 and reports
+the others as `UnsupportedConformance`. Only the PDF/A-3 members can be written.
 
 `PdfDocument.EnablePdfA(PdfAConformance conformance)` writes the PDF/A-3 identification and document-level entries now
-and at every save (throws `ArgumentOutOfRangeException` for an undefined level); `PdfDocument.PdfA` is the chosen level
-or null.
+and at every save (throws `ArgumentOutOfRangeException` for any level that is not `A3a`, `A3b`, or `A3u`, with a message
+that says only PDF/A-3 can be written); `PdfDocument.PdfA` is the chosen level or null.
 
 `public static class PdfIccProfiles`: `const string SRgbName` (`sRGB IEC61966-2.1`) and
 `static ReadOnlyMemory<byte> SRgb`, the generated sRGB ICC version 2.1 profile.
 
-`public static class PdfAChecker`: `static IReadOnlyList<PdfAIssue> Check(PdfDocument document)`; a checker, not a
-validator.
+`public static class PdfAChecker`:
+`static IReadOnlyList<PdfAIssue> Check(PdfDocument document, PdfAConformance? conformance = null)`; a checker, not a
+validator. With no level it checks the level the XMP metadata claims; with a level it checks that level (see *Checking
+PDF/A Files*). It throws `ArgumentNullException` for a null document and `ArgumentOutOfRangeException` for an undefined
+level.
+
+`public sealed record PdfAIdentification(int Part, string? Conformance, int? Revision, string? Amendment)` (the claim
+the XMP metadata makes) has `bool TryGetConformance(out PdfAConformance conformance)`, which is `true` when the claim is
+a valid level of part 1 to 4.
 
 `public sealed record PdfAIssue(PdfAIssueKind Kind, string Message) : IPdfIssue`, with `Code` and `Severity`.
 `PdfAIssueKind` is `MissingIdentification`,
 `IdentificationMismatch`, `NotTagged`, `MissingLanguage`, `MissingOutputIntent`, `InvalidOutputIntent`,
 `MissingExtensionSchema`, `InformationMismatch`, `MissingFileIdentifier`, `VersionNotSupported`, `Encrypted`,
 `FontNotEmbedded`, `MissingUnicodeMapping`, `ForbiddenFilter`, `ForbiddenAction`, `ExternalContent`, `ForbiddenFeature`,
-or `EmbeddedFileNotAssociated`.
+`EmbeddedFileNotAssociated`, `UnsupportedConformance`, or `EmbeddedFileNotPdfA`.
 
 ### PdfLayoutAnalyzer and PdfLayoutOptions
 
@@ -8820,6 +8929,59 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
   that fails, a reserved space that is too small, or a field that is already signed.
 - `static class PdfErrorCodes`: the `const string` codes, grouped by family (`format.*`, `limit.*`, `encryption.*`,
   `feature.*`, `font.*`, `resource.*`, `content.*`, `text.*`, …).
+
+# Migrating from 0.1.0-beta.11
+
+The next release changes how `PdfAChecker` picks the PDF/A level it checks and extends the PDF/A conformance levels. The
+library is before 1.0, so the changes can break source compatibility, and no binary compatibility is kept for a beta:
+rebuild what you compile against it. This chapter lists what changes after 0.1.0-beta.11; the chapters after it list
+what changed before.
+
+## Changed Signatures
+
+- `PdfAChecker.Check(PdfDocument)` → `PdfAChecker.Check(PdfDocument, PdfAConformance? = null)`. A call `Check(document)`
+  compiles unchanged and checks the level the XMP metadata claims; pass a `PdfAConformance` to check a level you name.
+  As the method signature changed, a binary built against an earlier release must be rebuilt.
+- `PdfAConformance` has new members after `A3u` (`A1a`, `A1b`, `A2a`, `A2b`, `A2u`, `A4`, `A4e`, and `A4f`; the values
+  of `A3a`, `A3b`, and `A3u` are unchanged). A `switch` over the enumeration that has no default case needs cases for
+  them. `PdfDocument.EnablePdfA` still writes PDF/A-3 only and now throws `ArgumentOutOfRangeException` for the new
+  members (it threw only for undefined values before).
+
+## Changed Behavior
+
+- **`PdfAChecker.Check(document)` checks the claimed level.** A file whose XMP metadata claims PDF/A-2 (2a, 2b, or 2u)
+  is checked against PDF/A-2 now; it used to get an `IdentificationMismatch` issue for any part other than 3. A claim of
+  a part other than 1 to 4, and in this version also of PDF/A-1 and PDF/A-4, gives one `UnsupportedConformance` issue
+  and no other issue, so a file that was not checked is never reported as clean. A claim that is not a valid level of
+  its part (PDF/A-2 with the conformance `X`) gives `IdentificationMismatch` and the file is checked as the base level
+  of the part. A file with no claim still gets `MissingIdentification` and is also checked as PDF/A-3b.
+- **The Info and XMP equivalence is no longer checked for PDF/A-3.** `InformationMismatch` is reported only for the
+  levels whose standard requires the information dictionary and the XMP metadata to agree (PDF/A-1, which this version
+  does not check yet); ISO 19005-2 and ISO 19005-3 have no such rule, and veraPDF does not apply one. A PDF/A-3 file
+  whose information differs from its XMP metadata used to get one issue per entry and gets none.
+- **Annotation types are an allow-list.** PDF/A-2 and PDF/A-3 allow the annotation types of ISO 32000-1 other than
+  sound, movie, screen, and 3D; an annotation of another subtype (a type that ISO 32000-1 does not define) is reported
+  as `ForbiddenFeature` now, as are 3D and rich media annotations as before. Only dictionaries that are annotations
+  (`/Type /Annot`, or listed in the `/Annots` of a page) are looked at.
+- **Page additional actions are forbidden.** A page with `/AA` gets a `ForbiddenFeature` issue (the catalog's `/AA`
+  was reported before).
+- **File specifications need `/F` and `/UF`.** An embedded file whose file specification lacks either is reported as
+  `EmbeddedFileNotAssociated`, for PDF/A-2 and PDF/A-3. For PDF/A-2 only PDF/A-1 and PDF/A-2 files are allowed as
+  attachments (`EmbeddedFileNotPdfA`), and only PDF/A-3 needs `/AFRelationship`, a media type, and an `/AF` entry.
+- **The output intent profile class is checked as veraPDF does.** An ICC profile of the class `scnr` or `spac` is
+  reported as invalid now; only `mntr` and `prtr` are accepted. PdfKit's generated sRGB profile is a `mntr` profile.
+- **Messages changed.** The text of the issues for the header version, the identification, additional actions, and
+  annotation types names the part that is checked; match on `Kind` or `Code`, not on the message.
+
+## Added
+
+- `PdfAChecker.Check(document, conformance)` with the levels `A2a`, `A2b`, `A2u`, `A3a`, `A3b`, and `A3u`, and the
+  explicit-level rules (see *Checking PDF/A Files*).
+- `PdfAIssueKind.UnsupportedConformance` (`pdfa.unsupported-conformance`) and `PdfAIssueKind.EmbeddedFileNotPdfA`
+  (`pdfa.embedded-file-not-pdfa`), with the constants `PdfErrorCodes.PdfAUnsupportedConformance` and
+  `PdfErrorCodes.PdfAEmbeddedFileNotPdfA`.
+- `PdfAIdentification.TryGetConformance`, which maps a claim to a `PdfAConformance`.
+- `pdfkit check-pdfa --level <level>` and the line `Checked as PDF/A-2b (claimed by the XMP metadata)` of its output.
 
 # Migrating from 0.1.0-beta.10
 

@@ -41,6 +41,8 @@ public sealed record PdfAIssue(PdfAIssueKind Kind, string Message) : IPdfIssue
         PdfAIssueKind.ExternalContent => PdfErrorCodes.PdfAExternalContent,
         PdfAIssueKind.ForbiddenFeature => PdfErrorCodes.PdfAForbiddenFeature,
         PdfAIssueKind.EmbeddedFileNotAssociated => PdfErrorCodes.PdfAEmbeddedFileNotAssociated,
+        PdfAIssueKind.UnsupportedConformance => PdfErrorCodes.PdfAUnsupportedConformance,
+        PdfAIssueKind.EmbeddedFileNotPdfA => PdfErrorCodes.PdfAEmbeddedFileNotPdfA,
         _ => PdfErrorCodes.IssueOther,
     };
 

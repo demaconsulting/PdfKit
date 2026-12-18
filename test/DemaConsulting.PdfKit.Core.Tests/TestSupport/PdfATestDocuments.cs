@@ -1,0 +1,121 @@
+using System.Xml.Linq;
+using DemaConsulting.PdfKit.Core.Tests.Document;
+
+namespace DemaConsulting.PdfKit.Core.Tests.TestSupport;
+
+/// <summary>
+///     Builds saved, reopened PDF/A documents for the checker tests: PdfKit writes PDF/A-3, so a document of another
+///     part is the PDF/A-3 document with its XMP identification changed after it was saved and reopened (a reopened
+///     document does not rewrite the identification).
+/// </summary>
+internal static class PdfATestDocuments
+{
+    /// <summary>
+    ///     The XMP namespace of the PDF/A identification.
+    /// </summary>
+    private static readonly XNamespace PdfAId = "http://www.aiim.org/pdfa/ns/id/";
+
+    /// <summary>
+    ///     The embedded font the documents are drawn with.
+    /// </summary>
+    private static readonly PdfEmbeddedFont Font = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+
+    /// <summary>
+    ///     Builds a created one-page document that is drawn with an embedded font and enabled for PDF/A-3.
+    /// </summary>
+    /// <param name="conformance">The PDF/A-3 level to enable.</param>
+    /// <param name="configure">Changes the document before it is saved, or null.</param>
+    /// <returns>The created document, which the caller disposes.</returns>
+    public static PdfDocument Create(PdfAConformance conformance = PdfAConformance.A3b, Action<PdfDocument>? configure = null)
+    {
+        var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A4);
+        page.BeginContent().BeginText().SetFont(Font, 12).MoveText(72, 700).ShowText("Text").EndText().Finish();
+        document.Info.Title = "Report";
+        document.Language = "en-US";
+        document.EnablePdfA(conformance);
+        configure?.Invoke(document);
+        return document;
+    }
+
+    /// <summary>
+    ///     Builds, saves, and reopens a one-page document that claims the given PDF/A identification.
+    /// </summary>
+    /// <param name="part">The part to claim; 0 leaves the claim out.</param>
+    /// <param name="conformance">The conformance letter to claim, or null for none.</param>
+    /// <param name="revision">The <c>pdfaid:rev</c> to claim, or null for none.</param>
+    /// <param name="configure">Changes the created document before it is saved, or null.</param>
+    /// <param name="tagged">Whether the document is tagged, as level A needs.</param>
+    /// <param name="reopened">Changes the reopened document after its identification was changed, or null; PDF/A output rewrites some entries at every save, so a defect that it would repair is introduced here.</param>
+    /// <returns>The reopened document.</returns>
+    public static PdfDocument Claiming(int part, string? conformance, int? revision = null, Action<PdfDocument>? configure = null, bool tagged = false, Action<PdfDocument>? reopened = null)
+    {
+        var document = PdfDocument.Open(Bytes(part, conformance, revision, configure, tagged));
+        reopened?.Invoke(document);
+        return document;
+    }
+
+    /// <summary>
+    ///     Builds a one-page document that claims the given PDF/A identification and returns the saved bytes, for use as an
+    ///     attachment.
+    /// </summary>
+    /// <param name="part">The part to claim; 0 leaves the claim out.</param>
+    /// <param name="conformance">The conformance letter to claim, or null for none.</param>
+    /// <param name="revision">The <c>pdfaid:rev</c> to claim, or null for none.</param>
+    /// <param name="configure">Changes the created document before it is saved, or null.</param>
+    /// <param name="tagged">Whether the document is tagged, as level A needs.</param>
+    /// <param name="reopened">Changes the reopened document after its identification was changed, or null.</param>
+    /// <returns>The saved bytes.</returns>
+    public static byte[] Bytes(int part, string? conformance, int? revision = null, Action<PdfDocument>? configure = null, bool tagged = false, Action<PdfDocument>? reopened = null)
+    {
+        using var built = tagged ? Tagged(configure) : Create(PdfAConformance.A3b, configure);
+        using var saved = PdfDocument.Open(built.ToArray());
+        Claim(saved, part, conformance, revision);
+        reopened?.Invoke(saved);
+        return saved.ToArray();
+    }
+
+    /// <summary>
+    ///     Builds a created tagged one-page document with a language, enabled for PDF/A-3a.
+    /// </summary>
+    /// <param name="configure">Changes the document before it is saved, or null.</param>
+    /// <returns>The created document.</returns>
+    public static PdfDocument Tagged(Action<PdfDocument>? configure = null)
+    {
+        var document = PdfAOutputTests.BuildTagged();
+        configure?.Invoke(document);
+        return document;
+    }
+
+    /// <summary>
+    ///     Changes the PDF/A identification in the XMP metadata of a document, in memory.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="part">The part; 0 removes the part (and with it the claim).</param>
+    /// <param name="conformance">The conformance letter, or null to remove it.</param>
+    /// <param name="revision">The revision, or null to remove it.</param>
+    public static void Claim(PdfDocument document, int part, string? conformance, int? revision = null)
+    {
+        var xmp = document.GetXmpMetadataDocument() ?? throw new InvalidOperationException("The document has no XMP metadata.");
+        var description = xmp.Descendants(PdfAId + "part").First().Parent!;
+        description.Elements(PdfAId + "part").Remove();
+        description.Elements(PdfAId + "conformance").Remove();
+        description.Elements(PdfAId + "rev").Remove();
+        if (part != 0)
+        {
+            description.Add(new XElement(PdfAId + "part", part));
+        }
+
+        if (conformance is not null)
+        {
+            description.Add(new XElement(PdfAId + "conformance", conformance));
+        }
+
+        if (revision is not null)
+        {
+            description.Add(new XElement(PdfAId + "rev", revision.Value));
+        }
+
+        document.SetXmpMetadata(xmp);
+    }
+}

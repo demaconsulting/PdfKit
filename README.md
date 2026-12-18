@@ -68,6 +68,9 @@ The diagram below shows how an application calls the libraries and how a user or
   [inspecting a document][link-guide-inspecting])
 - 🔏 **Signing**: PAdES signatures, timestamps, certification, and external key stores
 - ✔️ **Verification**: Check each signature, its certificate chain, and later changes
+- 🗄️ **PDF/A**: Write PDF/A-3 documents and check files against the PDF/A level they claim or one you name (PDF/A-2 and
+  PDF/A-3 in this version; a level that is not checked is reported, never passed silently), also with
+  `pdfkit check-pdfa --level`
 - 🈷️ **CJK Text**: Optional package decodes CJK fonts that lack a ToUnicode map
 - 🧰 **Command-Line Tool**: `pdfkit` inspects (including language, page labels, attachments, fonts, scripts, viewer
   settings, linearization, and PDF/A and PDF/UA identification), merges, edits, decrypts, and verifies PDFs
@@ -100,7 +103,7 @@ pdfkit text report.pdf --pages 1-3                  # text in reading order
 pdfkit merge -o all.pdf a.pdf b.pdf:2-4             # pages of several files
 pdfkit verify signed.pdf --trust root.cer           # signatures and later changes
 pdfkit check-ua report.pdf                          # PDF/UA accessibility issues
-pdfkit check-pdfa report.pdf                        # common PDF/A-3 violations (not a validator; use veraPDF)
+pdfkit check-pdfa report.pdf                        # common violations of the claimed PDF/A level (--level; not a validator)
 pdfkit help                                         # all commands and topics, with examples
 ```
 

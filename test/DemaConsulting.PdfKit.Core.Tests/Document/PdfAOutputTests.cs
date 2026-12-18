@@ -148,10 +148,77 @@ public class PdfAOutputTests
         Assert.Contains("smaller", PdfIccProfiles.CheckHeader(Changed(profile => profile.AsSpan(0, 4).Clear()), 3));
         Assert.Contains("smaller", PdfIccProfiles.CheckHeader(Changed(profile => BinaryPrimitives.WriteUInt32BigEndian(profile, 127)), 3));
         Assert.Contains("version", PdfIccProfiles.CheckHeader(Changed(profile => profile[8] = 3), 3));
-        Assert.Contains("class", PdfIccProfiles.CheckHeader(Changed(profile => profile[12] = (byte)'x'), 3));
+        Assert.Contains("class 'xntr'", PdfIccProfiles.CheckHeader(Changed(profile => profile[12] = (byte)'x'), 3));
+        Assert.Contains("class 'scnr'", PdfIccProfiles.CheckHeader(Changed(profile => "scnr"u8.CopyTo(profile.AsSpan(12))), 3));
+        Assert.Contains("class 'spac'", PdfIccProfiles.CheckHeader(Changed(profile => "spac"u8.CopyTo(profile.AsSpan(12))), 3));
+        Assert.Null(PdfIccProfiles.CheckHeader(Changed(profile => "prtr"u8.CopyTo(profile.AsSpan(12))), 3));
         Assert.Contains("/N 4", PdfIccProfiles.CheckHeader(valid, 4));
         Assert.Null(PdfIccProfiles.CheckHeader(Changed(profile => profile[8] = 4), 3));
         Assert.Equal("sRGB IEC61966-2.1", PdfIccProfiles.SRgbName);
+    }
+
+    /// <summary>
+    ///     Proves that the highest ICC major version is a parameter of the header check: PDF/A-1 allows version 2 only,
+    ///     and the other parts allow 2 and 4.
+    /// </summary>
+    [Fact]
+    public void PdfAOutput_CheckHeader_MaxMajorVersion_LimitsTheProfileVersion()
+    {
+        // Arrange
+        var version2 = PdfIccProfiles.SRgb.ToArray();
+        var version4 = (byte[])version2.Clone();
+        version4[8] = 4;
+
+        // Act and assert
+        Assert.Null(PdfIccProfiles.CheckHeader(version2, 3, 2));
+        Assert.Equal("the profile version 4 is not 2", PdfIccProfiles.CheckHeader(version4, 3, 2));
+        Assert.Null(PdfIccProfiles.CheckHeader(version4, 3, 4));
+        Assert.Equal("the profile version 3 is not 2 or 4", PdfIccProfiles.CheckHeader(version2.Select((value, index) => index == 8 ? (byte)3 : value).ToArray(), 3));
+    }
+
+    /// <summary>
+    ///     Proves that only the PDF/A-3 levels can be written: the levels of the other parts are checked, not written, and
+    ///     an undefined value is refused too, without changing the level that was enabled.
+    /// </summary>
+    /// <param name="level">The level that cannot be written.</param>
+    [Theory]
+    [InlineData(PdfAConformance.A1a)]
+    [InlineData(PdfAConformance.A1b)]
+    [InlineData(PdfAConformance.A2a)]
+    [InlineData(PdfAConformance.A2b)]
+    [InlineData(PdfAConformance.A2u)]
+    [InlineData(PdfAConformance.A4)]
+    [InlineData(PdfAConformance.A4e)]
+    [InlineData(PdfAConformance.A4f)]
+    [InlineData((PdfAConformance)99)]
+    public void PdfAOutput_EnablePdfA_LevelOfAnotherPart_Throws(PdfAConformance level)
+    {
+        // Arrange
+        using var document = PdfDocument.Create();
+        document.EnablePdfA(PdfAConformance.A3u);
+
+        // Act
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => document.EnablePdfA(level));
+
+        // Assert
+        Assert.Equal("conformance", exception.ParamName);
+        Assert.Contains("Only the PDF/A-3 levels", exception.Message);
+        Assert.Equal(PdfAConformance.A3u, document.PdfA);
+    }
+
+    /// <summary>
+    ///     Proves that the shipped values of the PDF/A-3 members stay and that the members of the other parts follow them.
+    /// </summary>
+    [Fact]
+    public void PdfAOutput_PdfAConformance_Values_Pdf3FirstThenOtherParts()
+    {
+        // Arrange and act
+        var values = Enum.GetValues<PdfAConformance>().Select(level => (level.ToString(), (int)level)).ToList();
+
+        // Assert
+        Assert.Equal(
+            [("A3a", 0), ("A3b", 1), ("A3u", 2), ("A1a", 3), ("A1b", 4), ("A2a", 5), ("A2b", 6), ("A2u", 7), ("A4", 8), ("A4e", 9), ("A4f", 10)],
+            values);
     }
 
     /// <summary>

@@ -23,14 +23,6 @@ internal sealed class PdfAObjectScan
     private const int MaxObjects = 2_000_000;
 
     /// <summary>
-    ///     The action types that PDF/A forbids.
-    /// </summary>
-    private static readonly HashSet<string> ForbiddenActions = new(StringComparer.Ordinal)
-    {
-        "JavaScript", "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetOCGState", "Rendition", "Trans", "GoTo3DView",
-    };
-
-    /// <summary>
     ///     The named actions that PDF/A allows.
     /// </summary>
     private static readonly HashSet<string> AllowedNamedActions = new(StringComparer.Ordinal)
@@ -39,9 +31,10 @@ internal sealed class PdfAObjectScan
     };
 
     /// <summary>
-    ///     The annotation types that PDF/A forbids.
+    ///     The annotation types that are recognized as annotations even in a dictionary without <c>/Type /Annot</c>,
+    ///     because no other kind of dictionary has such a subtype.
     /// </summary>
-    private static readonly HashSet<string> ForbiddenAnnotations = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> UntypedAnnotations = new(StringComparer.Ordinal)
     {
         "Sound", "Movie", "Screen", "3D", "RichMedia",
     };
@@ -52,9 +45,9 @@ internal sealed class PdfAObjectScan
     private readonly PdfDocument _document;
 
     /// <summary>
-    ///     Whether the fonts need a Unicode mapping (levels A and U).
+    ///     The profile of the level that is checked.
     /// </summary>
-    private readonly bool _requiresUnicode;
+    private readonly PdfAProfile _profile;
 
     /// <summary>
     ///     Receives the problems.
@@ -82,6 +75,11 @@ internal sealed class PdfAObjectScan
     private readonly SortedSet<string> _annotations = new(StringComparer.Ordinal);
 
     /// <summary>
+    ///     The number of pages with additional actions.
+    /// </summary>
+    private int _pageActions;
+
+    /// <summary>
     ///     The number of streams with a forbidden filter.
     /// </summary>
     private int _forbiddenFilters;
@@ -100,12 +98,12 @@ internal sealed class PdfAObjectScan
     ///     Initializes a new instance of the <see cref="PdfAObjectScan"/> class.
     /// </summary>
     /// <param name="document">The document.</param>
-    /// <param name="requiresUnicode">Whether the fonts need a Unicode mapping.</param>
+    /// <param name="profile">The profile of the level that is checked.</param>
     /// <param name="issues">Receives the problems.</param>
-    internal PdfAObjectScan(PdfDocument document, bool requiresUnicode, List<PdfAIssue> issues)
+    internal PdfAObjectScan(PdfDocument document, PdfAProfile profile, List<PdfAIssue> issues)
     {
         _document = document;
-        _requiresUnicode = requiresUnicode;
+        _profile = profile;
         _issues = issues;
     }
 
@@ -185,14 +183,55 @@ internal sealed class PdfAObjectScan
             CheckTransfer(dictionary);
         }
 
-        if (subtype is not null && ForbiddenAnnotations.Contains(subtype) && (type is null or "Annot"))
+        if (type == "Page" && _profile.ForbidsPageAdditionalActions && dictionary.ContainsKey("AA"))
         {
-            _annotations.Add(subtype);
+            _pageActions++;
         }
 
+        CheckAnnotations(dictionary, type, subtype);
         foreach (var (_, value) in dictionary)
         {
             _pending.Push(value);
+        }
+    }
+
+    /// <summary>
+    ///     Checks whether a dictionary is an annotation of a type that the level does not allow, and the annotations a
+    ///     dictionary lists in <c>/Annots</c> (a page).
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="type">The <c>/Type</c> name of the dictionary, or null.</param>
+    /// <param name="subtype">The <c>/Subtype</c> name of the dictionary, or null.</param>
+    private void CheckAnnotations(PdfDictionary dictionary, string? type, string? subtype)
+    {
+        if (subtype is not null && (type == "Annot" || (type is null && UntypedAnnotations.Contains(subtype))))
+        {
+            CheckAnnotationType(subtype);
+        }
+
+        if (TryResolve(dictionary.Get("Annots")) is not PdfArray annotations)
+        {
+            return;
+        }
+
+        foreach (var item in annotations)
+        {
+            if (TryResolve(item) is PdfDictionary annotation && NameOf(annotation, "Subtype") is { } annotationSubtype)
+            {
+                CheckAnnotationType(annotationSubtype);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Records an annotation subtype that the level does not allow.
+    /// </summary>
+    /// <param name="subtype">The annotation subtype.</param>
+    private void CheckAnnotationType(string subtype)
+    {
+        if (!_profile.AllowedAnnotations.Contains(subtype))
+        {
+            _annotations.Add(subtype);
         }
     }
 
@@ -237,7 +276,7 @@ internal sealed class PdfAObjectScan
             return;
         }
 
-        if (ForbiddenActions.Contains(actionType))
+        if (_profile.ForbiddenActions.Contains(actionType))
         {
             _actions.Add(actionType);
         }
@@ -287,7 +326,7 @@ internal sealed class PdfAObjectScan
                 $"The font {font.BaseFontName} is not embedded; PDF/A requires every font program to be embedded (use PdfEmbeddedFont, not a standard font)."));
         }
 
-        if (_requiresUnicode && !font.HasToUnicode && NeedsUnicodeMapping(font, dictionary))
+        if (_profile.RequiresUnicode && !font.HasToUnicode && NeedsUnicodeMapping(font, dictionary))
         {
             _issues.Add(new PdfAIssue(
                 PdfAIssueKind.MissingUnicodeMapping,
@@ -332,7 +371,12 @@ internal sealed class PdfAObjectScan
 
         foreach (var annotation in _annotations)
         {
-            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The document has {annotation} annotations, which PDF/A forbids."));
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The document has {annotation} annotations, which {_profile.PartName} does not allow."));
+        }
+
+        if (_pageActions > 0)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"{_pageActions} page(s) have additional actions (/AA), which {_profile.PartName} forbids."));
         }
 
         if (_forbiddenFilters > 0)
@@ -352,15 +396,20 @@ internal sealed class PdfAObjectScan
     }
 
     /// <summary>
-    ///     Resolves a reference, treating one that cannot be loaded as missing.
+    ///     Resolves an object, treating one that cannot be loaded as missing.
     /// </summary>
-    /// <param name="reference">The reference.</param>
-    /// <returns>The object, or null when it cannot be loaded.</returns>
-    private PdfObject? TryResolve(PdfReference reference)
+    /// <param name="value">The object or reference, or null.</param>
+    /// <returns>The object, or null when there is none or it cannot be loaded.</returns>
+    private PdfObject? TryResolve(PdfObject? value)
     {
+        if (value is null)
+        {
+            return null;
+        }
+
         try
         {
-            return _document.Resolve(reference);
+            return _document.Resolve(value);
         }
         catch (PdfException)
         {

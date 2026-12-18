@@ -1,0 +1,332 @@
+using System.Globalization;
+
+namespace DemaConsulting.PdfKit;
+
+/// <summary>
+///     The outcome of mapping an XMP identification to a PDF/A profile: the profile to check against, and the problem
+///     with the claim when it is not a valid level of its part.
+/// </summary>
+/// <param name="Profile">The profile of the claim, or of the base level of its part when the claim is invalid; null when the part is not 1 to 4.</param>
+/// <param name="Problem">A description of what is wrong with the claim, or null when it is a valid level.</param>
+internal readonly record struct PdfAClaimResolution(PdfAProfile? Profile, string? Problem);
+
+/// <summary>
+///     Describes one PDF/A conformance level as data: what the level requires, which constructs it allows, and which
+///     profile-dependent limits the shared rules of <see cref="PdfAChecker"/> apply.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The checker has one rule set. A level differs from another only in the values of its profile, so adding the
+///         rules of another part means adding its profile data and, where the part brings a new kind of rule, one
+///         flag and its check, not a copy of the checker. A profile with <see cref="IsSupported"/> <see langword="false"/>
+///         names a level this version does not check; the checker reports <see cref="PdfAIssueKind.UnsupportedConformance"/>
+///         for it and applies no rule, so the other members of such a profile hold no rule data.
+///     </para>
+///     <para>
+///         Instances are immutable records, created by <see cref="For"/> or <see cref="Resolve"/>, and thread-safe.
+///     </para>
+/// </remarks>
+internal sealed record PdfAProfile
+{
+    /// <summary>
+    ///     The conformance letters in the order of how much each satisfies: a level A file satisfies level U and level B.
+    /// </summary>
+    private const string Letters = "BUA";
+
+    /// <summary>
+    ///     The profiles of all levels, by level.
+    /// </summary>
+    private static readonly Dictionary<PdfAConformance, PdfAProfile> Profiles = Build();
+
+    /// <summary>
+    ///     Gets the conformance level.
+    /// </summary>
+    public required PdfAConformance Level { get; init; }
+
+    /// <summary>
+    ///     Gets the part of the standard: 1, 2, 3, or 4.
+    /// </summary>
+    public required int Part { get; init; }
+
+    /// <summary>
+    ///     Gets the conformance letter in upper case (<c>A</c>, <c>B</c>, <c>U</c>, <c>E</c>, or <c>F</c>), or null for the base level of part 4.
+    /// </summary>
+    public string? Letter { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether this version of the checker applies the rules of the level.
+    /// </summary>
+    public bool IsSupported { get; init; }
+
+    /// <summary>
+    ///     Gets the name of the part used in messages, such as <c>PDF/A-2</c>.
+    /// </summary>
+    public string PartName => $"PDF/A-{Part.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>
+    ///     Gets the name of the level used in messages, such as <c>PDF/A-2b</c>.
+    /// </summary>
+    public string Name => PartName + Letter?.ToLowerInvariant();
+
+    /// <summary>
+    ///     Gets a value indicating whether the document must be tagged (level A).
+    /// </summary>
+    public bool RequiresTags { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether every font needs a mapping to Unicode (levels A and U).
+    /// </summary>
+    public bool RequiresUnicode { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the catalog needs <c>/Lang</c>; a PdfKit rule of PDF/A-3a that veraPDF does not apply.
+    /// </summary>
+    public bool RequiresLanguage { get; init; }
+
+    /// <summary>
+    ///     Gets the lowest PDF version the file header may name.
+    /// </summary>
+    public Version MinHeaderVersion { get; init; } = new(1, 0);
+
+    /// <summary>
+    ///     Gets the highest PDF version the file header may name.
+    /// </summary>
+    public Version MaxHeaderVersion { get; init; } = new(1, 7);
+
+    /// <summary>
+    ///     Gets the text that follows "needs" in the message about a header version that is out of range, such as <c>PDF 1.0 to 1.7</c>.
+    /// </summary>
+    public string HeaderVersionText { get; init; } = "PDF 1.0 to 1.7";
+
+    /// <summary>
+    ///     Gets the highest major version of an ICC profile that an output intent may use.
+    /// </summary>
+    public int MaxIccMajorVersion { get; init; } = 4;
+
+    /// <summary>
+    ///     Gets a value indicating whether the XMP metadata must describe the schemas that PDF/A does not predefine.
+    /// </summary>
+    public bool RequiresExtensionSchemas { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the information dictionary and the XMP metadata must agree (PDF/A-1 only).
+    /// </summary>
+    public bool RequiresInfoXmpEquivalence { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the catalog may not have additional actions (<c>/AA</c>).
+    /// </summary>
+    public bool ForbidsCatalogAdditionalActions { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether a page may not have additional actions (<c>/AA</c>).
+    /// </summary>
+    public bool ForbidsPageAdditionalActions { get; init; }
+
+    /// <summary>
+    ///     Gets the action types that the level forbids.
+    /// </summary>
+    public IReadOnlySet<string> ForbiddenActions { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     Gets the annotation types that the level allows.
+    /// </summary>
+    public IReadOnlySet<string> AllowedAnnotations { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     Gets a value indicating whether the file specification of an embedded file needs both <c>/F</c> and <c>/UF</c>.
+    /// </summary>
+    public bool RequiresFileSpecificationNames { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether an embedded file needs a media type (<c>/Subtype</c> of its stream).
+    /// </summary>
+    public bool RequiresMediaType { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether an embedded file needs <c>/AFRelationship</c>.
+    /// </summary>
+    public bool RequiresRelationship { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether an embedded file must be listed in an <c>/AF</c> array.
+    /// </summary>
+    public bool RequiresAssociation { get; init; }
+
+    /// <summary>
+    ///     Gets the parts of PDF/A that an embedded file must claim and pass, or null when an embedded file may be of any format.
+    /// </summary>
+    public IReadOnlyList<int>? AttachmentParts { get; init; }
+
+    /// <summary>
+    ///     Gets the profile of a level.
+    /// </summary>
+    /// <param name="level">The level; must be a defined member.</param>
+    /// <returns>The profile.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="level"/> is not a defined member.</exception>
+    public static PdfAProfile For(PdfAConformance level) =>
+        Profiles.TryGetValue(level, out var profile)
+            ? profile
+            : throw new ArgumentOutOfRangeException(nameof(level), level, "The PDF/A conformance level is not defined.");
+
+    /// <summary>
+    ///     Gets the profiles of all levels, in the order of the enumeration.
+    /// </summary>
+    /// <returns>The profiles.</returns>
+    public static IReadOnlyList<PdfAProfile> All() => [.. Profiles.OrderBy(pair => (int)pair.Key).Select(pair => pair.Value)];
+
+    /// <summary>
+    ///     Maps an XMP identification to a profile.
+    /// </summary>
+    /// <remarks>
+    ///     A claim that is a level of its part gives that level's profile and no problem. A claim of part 1 to 4 that is
+    ///     not a level (a conformance letter the part does not have, or part 4 without <c>pdfaid:rev</c> 2020) gives the
+    ///     profile of the base level of the part (level B; part 4 without a letter) and a description of the problem. A
+    ///     part outside 1 to 4 gives no profile.
+    /// </remarks>
+    /// <param name="claim">The identification.</param>
+    /// <returns>The resolution.</returns>
+    public static PdfAClaimResolution Resolve(PdfAIdentification claim)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        var members = Profiles.Values.Where(profile => profile.Part == claim.Part).ToList();
+        if (members.Count == 0)
+        {
+            return new PdfAClaimResolution(null, null);
+        }
+
+        var baseLevel = members.First(profile => profile.Letter is null or "B");
+        var found = members.FirstOrDefault(profile => string.Equals(profile.Letter, claim.Conformance, StringComparison.Ordinal));
+        if (found is null)
+        {
+            var allowed = string.Join(", ", members.Select(profile => profile.Letter ?? "no letter"));
+            var stated = claim.Conformance is null ? "no conformance" : $"the conformance '{claim.Conformance}'";
+            return new PdfAClaimResolution(baseLevel, $"The XMP metadata states {stated}; {baseLevel.PartName} allows {allowed}.");
+        }
+
+        if (claim.Part == 4 && claim.Revision != 2020)
+        {
+            var stated = claim.Revision is null ? "no pdfaid:rev" : $"pdfaid:rev {claim.Revision.Value.ToString(CultureInfo.InvariantCulture)}";
+            return new PdfAClaimResolution(found, $"The XMP metadata states {stated}; PDF/A-4 needs pdfaid:rev 2020.");
+        }
+
+        return new PdfAClaimResolution(found, null);
+    }
+
+    /// <summary>
+    ///     Determines whether a document that makes a claim meets the identification this level requires.
+    /// </summary>
+    /// <remarks>
+    ///     The claim must be of the same part and a valid level of it. In parts 1 to 3 a stronger letter satisfies a
+    ///     weaker one (A satisfies U satisfies B); in part 4 the letter must match exactly.
+    /// </remarks>
+    /// <param name="claim">The identification the document makes.</param>
+    /// <returns><see langword="true"/> when the claim satisfies the level.</returns>
+    public bool IsSatisfiedBy(PdfAIdentification claim)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        var resolution = Resolve(claim);
+        if (resolution.Problem is not null || resolution.Profile is not { } claimed || claimed.Part != Part)
+        {
+            return false;
+        }
+
+        if (Part == 4)
+        {
+            return claimed.Level == Level;
+        }
+
+        return Letters.IndexOf(claimed.Letter!, StringComparison.Ordinal) >= Letters.IndexOf(Letter!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Builds the table of the profiles.
+    /// </summary>
+    /// <returns>The profiles by level.</returns>
+    private static Dictionary<PdfAConformance, PdfAProfile> Build()
+    {
+        var profiles = new List<PdfAProfile>
+        {
+            Unsupported(PdfAConformance.A1a, 1, "A"),
+            Unsupported(PdfAConformance.A1b, 1, "B"),
+            Part2(PdfAConformance.A2a, "A"),
+            Part2(PdfAConformance.A2b, "B"),
+            Part2(PdfAConformance.A2u, "U"),
+            Part3(PdfAConformance.A3a, "A"),
+            Part3(PdfAConformance.A3b, "B"),
+            Part3(PdfAConformance.A3u, "U"),
+            Unsupported(PdfAConformance.A4, 4, null),
+            Unsupported(PdfAConformance.A4e, 4, "E"),
+            Unsupported(PdfAConformance.A4f, 4, "F"),
+        };
+        return profiles.ToDictionary(profile => profile.Level);
+    }
+
+    /// <summary>
+    ///     Creates the profile of a level that this version does not check.
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="part">The part.</param>
+    /// <param name="letter">The conformance letter, or null.</param>
+    /// <returns>The profile, which has no rule data.</returns>
+    private static PdfAProfile Unsupported(PdfAConformance level, int part, string? letter) =>
+        new() { Level = level, Part = part, Letter = letter, IsSupported = false };
+
+    /// <summary>
+    ///     Creates the profile of a PDF/A-2 level (ISO 19005-2).
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="letter">The conformance letter.</param>
+    /// <returns>The profile.</returns>
+    private static PdfAProfile Part2(PdfAConformance level, string letter) =>
+        Supported(level, 2, letter) with
+        {
+            RequiresLanguage = false,
+            RequiresMediaType = false,
+            RequiresRelationship = false,
+            RequiresAssociation = false,
+            AttachmentParts = [1, 2],
+        };
+
+    /// <summary>
+    ///     Creates the profile of a PDF/A-3 level (ISO 19005-3).
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="letter">The conformance letter.</param>
+    /// <returns>The profile.</returns>
+    private static PdfAProfile Part3(PdfAConformance level, string letter) => Supported(level, 3, letter);
+
+    /// <summary>
+    ///     Creates a profile with the values that PDF/A-2 and PDF/A-3 share; the profile of a part changes what differs.
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="part">The part.</param>
+    /// <param name="letter">The conformance letter.</param>
+    /// <returns>The profile.</returns>
+    private static PdfAProfile Supported(PdfAConformance level, int part, string letter) => new()
+    {
+        Level = level,
+        Part = part,
+        Letter = letter,
+        IsSupported = true,
+        RequiresTags = letter == "A",
+        RequiresUnicode = letter is "A" or "U",
+        RequiresLanguage = letter == "A",
+        RequiresExtensionSchemas = true,
+        ForbidsCatalogAdditionalActions = true,
+        ForbidsPageAdditionalActions = true,
+        ForbiddenActions = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "JavaScript", "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetOCGState", "Rendition", "Trans", "GoTo3DView",
+        },
+        AllowedAnnotations = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Text", "Link", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight", "Underline", "Squiggly", "StrikeOut",
+            "Stamp", "Caret", "Ink", "Popup", "FileAttachment", "Widget", "PrinterMark", "TrapNet", "Watermark", "Redact",
+        },
+        RequiresFileSpecificationNames = true,
+        RequiresMediaType = true,
+        RequiresRelationship = true,
+        RequiresAssociation = true,
+    };
+}
