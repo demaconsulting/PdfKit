@@ -226,3 +226,21 @@ of Adobe-GB1 takes the text of CID 100 from the collection map; a font with a To
 provider is never asked for the collection map; a font of another collection (Identity) has no text and asks for
 nothing. This scenario is tested by
 `PredefinedCMaps_FontDecoding_IdentityEncodingInCollection_UsesCollectionMapOnlyWithoutToUnicode`.
+
+**GlyphOutlineProbe_IsGlyphEmpty_TrueTypeGlyphs_EmptyOnlyWithoutData** (boundary, a theory over short and long `loca`):
+of five glyphs, those without data and with a header that states no contours are empty; a glyph with an outline, a
+composite glyph, a glyph past the last one, and a negative glyph ID are not. This scenario is tested by
+`GlyphOutlineProbe_IsGlyphEmpty_TrueTypeGlyphs_EmptyOnlyWithoutData`.
+
+**GlyphOutlineProbe_Create_WithoutGlyfTable_ReturnsNull**: a font program without a `glyf` table has no probe. This
+scenario is tested by `GlyphOutlineProbe_Create_WithoutGlyfTable_ReturnsNull`.
+
+**GlyphOutlineProbe_IsCharStringEmpty_Charstrings_EmptyOnlyWhenProvablyBlank** (a theory of 19 charstrings): the end
+operator alone, with a width, with numbers of every size, with stems, moves, and a hint mask are empty; a line, a curve,
+a subroutine call (local and global), a flex, an accent composition, an odd number of operands, a missing end operator,
+a truncated mask or number, and an empty array are not. This scenario is tested by
+`GlyphOutlineProbe_IsCharStringEmpty_Charstrings_EmptyOnlyWhenProvablyBlank`.
+
+**GlyphOutlineProbe_IsCharStringEmpty_VeryLongCharstring_NotWalkedToTheEnd** (boundary): a charstring of more numbers
+than the step limit before its end operator is not reported as empty. This scenario is tested by
+`GlyphOutlineProbe_IsCharStringEmpty_VeryLongCharstring_NotWalkedToTheEnd`.

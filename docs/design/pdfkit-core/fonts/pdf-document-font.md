@@ -46,7 +46,8 @@ the first value given for a CID wins). From the embedded program: the `Type1Font
 `CffFontReader` of a CFF program (bare or the `CFF ` table of an OpenType program), and the `CmapTable` subtables of a
 TrueType or OpenType program — the best Unicode subtable without (3, 0), the (3, 0) subtable, and the (1, 0) subtable
 (null when the program has no `cmap` table) — and the program's advances (`ushort[]` from `hmtx`, with
-`head.unitsPerEm`), all held by a private `ProgramInfo` read once per program stream and format and shared.
+`head.unitsPerEm`) and the `GlyphOutlineProbe` of its TrueType outlines (null without `glyf` and `loca`), all held by a
+private `ProgramInfo` read once per program stream and format and shared.
 
 Font-stream limits (internal constants): `MaxProgramBytes` = 64 MiB (the largest fonts in use, complete CJK and
 pan-Unicode fonts, are 15 to 30 MB), `MaxCMapBytes` = 16 MiB (a CMap mapping every glyph of a 65,536-glyph font one by
@@ -153,6 +154,19 @@ the glyph count) or without a program. Simple fonts:
 - *Name-keyed CFF*: the code's glyph name selects the charset glyph of that name (0 when absent); without a name, or
   with unknown charset names, the program's built-in encoding selects the glyph directly.
 - *Otherwise* (Type 1 programs select glyphs by name only, Type 3 fonts, no program): null.
+
+**IsGlyphOutlineEmpty(glyphId)** (internal): tells, from the structure of the embedded program alone, that a glyph has
+no outline to draw, for the hidden-text reason `GlyphDrawsNothing`. A CFF program (bare, or the `CFF ` table of an
+OpenType program) answers through `CffFontReader.IsCharStringEmpty`, which reads the CharStrings INDEX lazily (kept
+after the first query) and hands the glyph's charstring to `GlyphOutlineProbe.IsCharStringEmpty`; a TrueType program (an
+sfnt with `glyf`, `loca`, `head`, and `maxp`) answers through the `GlyphOutlineProbe` that `ProgramInfo.Outlines` holds.
+The probe never draws or validates outlines: a TrueType glyph is empty when its `loca` range has length 0 or its header
+states 0 contours (a composite glyph, a range outside `glyf`, a glyph past the glyph count, and a malformed range are
+not empty); a charstring is empty when it consists only of numbers, stem hints, hint masks, moves, and an `endchar` with
+at most a width operand, walking at most 10,000 operators, and anything else (a line, a curve, `callsubr`, `callgsubr`,
+an escaped operator, an accent composition, no `endchar`, a truncated operand) is not provably empty. Type 1 programs,
+Type 3 fonts, standard fonts, and fonts without a program answer false (the extractor handles Type 3 glyphs by
+interpreting their procedure).
 
 **GetWidth(code)**: composite fonts look up the CID in `/W`, else `/DW`, divided by 1000. Simple fonts take the stated
 width (or, for a TrueType font without `/Widths`, the program's advance), else the stated `/MissingWidth`, else the

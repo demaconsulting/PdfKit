@@ -46,6 +46,8 @@ internal static class LayoutIssues
         PdfHiddenReasons.Occluded,
         PdfHiddenReasons.SoftMasked,
         PdfHiddenReasons.BelowMinimumSize,
+        PdfHiddenReasons.LowContrast,
+        PdfHiddenReasons.GlyphDrawsNothing,
     ];
 
     /// <summary>
@@ -235,6 +237,8 @@ internal static class LayoutIssues
         PdfHiddenReasons.Occluded => "covered by later content",
         PdfHiddenReasons.SoftMasked => "soft masked",
         PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
+        PdfHiddenReasons.LowContrast => "low contrast with the background",
+        PdfHiddenReasons.GlyphDrawsNothing => "glyph draws nothing",
         _ => reason.ToString(),
     };
 

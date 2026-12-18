@@ -9,6 +9,28 @@ namespace DemaConsulting.PdfKit;
 ///     <c>init</c> accessor (<see cref="ArgumentOutOfRangeException"/>, or <see cref="ArgumentNullException"/> for a null
 ///     <see cref="UnmappedCharacter"/>).
 /// </remarks>
+/// <example>
+///     Mark the text a reader cannot see, with a stricter contrast and minimum size than the defaults, and list why each
+///     hidden letter is hidden:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Open("report.pdf");
+///     var options = new PdfTextExtractionOptions
+///     {
+///         HiddenText = PdfHiddenTextHandling.Mark,
+///         MinimumContrast = 1.2,          // also flags 0.95 gray text on white (contrast ratio 1.12)
+///         MinimumVisibleFontSize = 3.0,   // also flags text under 3 points high, or narrower than 0.75 points
+///     };
+///
+///     var text = PdfTextExtractor.Extract(document.Pages[0], options);
+///     foreach (var letter in text.Letters.Where(letter =&gt; letter.IsHidden))
+///     {
+///         // For example SameColorAsBackground, LowContrast, BelowMinimumSize, or GlyphDrawsNothing
+///         Console.WriteLine($"'{letter.Text}' is hidden: {letter.HiddenReasons}");
+///     }
+///     </code>
+/// </example>
 public sealed record PdfTextExtractionOptions
 {
     /// <summary>
@@ -40,6 +62,11 @@ public sealed record PdfTextExtractionOptions
     ///     The value of <see cref="MinimumVisibleFontSize"/>.
     /// </summary>
     private double _minimumVisibleFontSize = 1.0;
+
+    /// <summary>
+    ///     The value of <see cref="MinimumContrast"/>.
+    /// </summary>
+    private double _minimumContrast = 1.1;
 
     /// <summary>
     ///     The value of <see cref="AnnotationAppearances"/>.
@@ -163,25 +190,70 @@ public sealed record PdfTextExtractionOptions
     ///     up.
     /// </summary>
     /// <remarks>
-    ///     The size compared is <see cref="PdfLetter.PointSize"/>: the font size scaled by the text and graphics
-    ///     transformations, the height of the glyph's em square as the reader sees it. A glyph of size zero is
-    ///     <see cref="PdfHiddenReasons.ZeroSize"/>, not this reason. Ordinary text is 5 points or more, so the default
-    ///     of 1 point catches only text no one can read. Setting the value only changes whether such glyphs are
-    ///     flagged; no glyph is dropped by this option
-    ///     unless <see cref="HiddenText"/> excludes hidden text.
+    ///     <para>
+    ///         The measure is the glyph as rendered, from its full text rendering matrix (the font size, the horizontal
+    ///         scaling <c>Tz</c>, and the rise, the text matrix, and the current transformation matrix): the
+    ///         <b>height</b> is <see cref="PdfLetter.PointSize"/>, the length of the matrix's vertical unit vector (the
+    ///         height of the glyph's em square as the reader sees it, whatever the rotation), and the <b>width</b> is the
+    ///         glyph's own advance width (its font width times the length of the matrix's horizontal unit vector).
+    ///         The reason applies when the height is above zero and below this value, or when the width is above zero
+    ///         and below a quarter of this value (so a <c>1 Tz</c> sliver of a 12-point font, 0.06 points wide, is
+    ///         flagged, while the same text at <c>100 Tz</c> is not). Character spacing (<c>Tc</c>) and word spacing
+    ///         (<c>Tw</c>) move glyphs apart but do not change their size and do not count. A glyph of size zero is
+    ///         <see cref="PdfHiddenReasons.ZeroSize"/>, not this reason; a glyph whose font width is zero is not
+    ///         measured for width. Ordinary text is 5 points or more, so the default of 1 point catches only text no one
+    ///         can read. Setting the value only changes whether such glyphs are flagged; no glyph is dropped by this
+    ///         option unless <see cref="HiddenText"/> excludes hidden text.
+    ///     </para>
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to NaN or a negative value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to NaN, an infinity, or a negative value.</exception>
     public double MinimumVisibleFontSize
     {
         get => _minimumVisibleFontSize;
         init
         {
-            if (double.IsNaN(value) || value < 0)
+            if (!double.IsFinite(value) || value < 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The minimum visible font size must be a number from 0 up.");
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The minimum visible font size must be a finite number from 0 up.");
             }
 
             _minimumVisibleFontSize = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the WCAG 2.x contrast ratio between the color of a glyph and the color behind it below which the glyph
+    ///     is hidden for the reason <see cref="PdfHiddenReasons.LowContrast"/>; 1.1 by default. 1 turns the check off.
+    ///     Must be a number from 1 to 21.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The ratio is <c>(L1 + 0.05) / (L2 + 0.05)</c> of the relative luminances of the two sRGB colors (the
+    ///         lighter over the darker), 1 for equal colors and 21 for black on white. It is compared only when the
+    ///         background is known and the colors can be converted, under the same rules as
+    ///         <see cref="PdfHiddenReasons.SameColorAsBackground"/>, and it is not checked for a glyph that already
+    ///         has that reason. The default of 1.1 is deliberately close to 1: it flags a gray of 0.96 or lighter on
+    ///         white (ratio up to about 1.09) but not light gray watermark-like text such as 0.85 gray (ratio about
+    ///         1.4), which a reader can see, so ordinary documents are not touched; the WCAG minimum for readable
+    ///         text, 3 or 4.5, would flag many legitimate pages. Raise it to catch fainter-but-visible text.
+    ///     </para>
+    ///     <para>
+    ///         Reasons are only reported, no glyph is dropped by this option unless <see cref="HiddenText"/> excludes
+    ///         hidden text.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to NaN or a value outside 1 to 21.</exception>
+    public double MinimumContrast
+    {
+        get => _minimumContrast;
+        init
+        {
+            if (double.IsNaN(value) || value < 1 || value > 21)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The minimum contrast must be a number from 1 to 21.");
+            }
+
+            _minimumContrast = value;
         }
     }
 

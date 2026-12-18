@@ -73,6 +73,19 @@ sections:
                 tests:
                   - CffFontReader_Read_CidKeyed_MapsCidsThroughCharset
 
+              - id: PdfKitCore-CffFontReader-EmptyCharStrings
+                title: >-
+                  The CffFontReader unit shall tell whether the charstring of a glyph draws nothing (see
+                  PdfKitCore-PdfDocumentFont-EmptyOutlines), reading the CharStrings INDEX once on first use
+                  (thread-safe, a failed read being remembered so that a damaged INDEX is never parsed again), and
+                  report a glyph outside the font and a program without a readable CharStrings INDEX as not empty.
+                justification: |
+                  Hidden-text detection must not mistake a glyph it cannot examine for an empty one, and a hostile font
+                  must not make every shown glyph repeat the parse of a damaged INDEX.
+                tests:
+                  - CffFontReader_IsCharStringEmpty_EndOnlyCharstrings_EmptyOthersNot
+                  - CffFontReader_IsCharStringEmpty_MalformedIndex_ParsedOnce
+
               - id: PdfKitCore-CffFontReader-Limits
                 title: >-
                   The CffFontReader unit shall never fail on malformed data: an unusable header, INDEX (including the

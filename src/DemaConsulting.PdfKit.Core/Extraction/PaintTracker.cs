@@ -150,6 +150,22 @@ internal sealed class PaintTracker
     internal const int MaxQueryCells = 16;
 
     /// <summary>
+    ///     The largest number of regions the stroke of one path is split into (one per stroked rectangle or line);
+    ///     a stroke of more parts is recorded over its bounds.
+    /// </summary>
+    internal const int MaxStrokeRecords = 32;
+
+    /// <summary>
+    ///     The largest number of records a coverage query (<see cref="GetUncoveredFraction"/>) examines.
+    /// </summary>
+    internal const int MaxCoverProbes = 512;
+
+    /// <summary>
+    ///     The largest number of covering rectangles a coverage query combines.
+    /// </summary>
+    internal const int MaxCovers = 64;
+
+    /// <summary>
     ///     The rounding tolerance of containment, in points.
     /// </summary>
     internal const double Epsilon = 1e-6;
@@ -181,7 +197,17 @@ internal sealed class PaintTracker
     /// <param name="Box">The region painted.</param>
     /// <param name="Kind">The kind.</param>
     /// <param name="Color">The fill color of a solid record.</param>
-    private readonly record struct Record(PaintBox Box, RecordKind Kind, ResolvedColor Color);
+    /// <param name="Hole">The part of <paramref name="Box"/> that is not painted, in the middle of a stroked rectangle; no area for none.</param>
+    private readonly record struct Record(PaintBox Box, RecordKind Kind, ResolvedColor Color, PaintBox Hole = default)
+    {
+        /// <summary>
+        ///     Determines whether the record paints over any part of a box: the box overlaps the region and does not lie
+        ///     wholly in the hole.
+        /// </summary>
+        /// <param name="other">The box.</param>
+        /// <returns><see langword="true"/> when the record paints over the box.</returns>
+        internal bool PaintsOver(PaintBox other) => Box.Overlaps(other) && !(Hole.HasArea && Hole.Contains(other));
+    }
 
     /// <summary>
     ///     The state of the content run that a form or a glyph procedure changes and restores.
@@ -383,23 +409,154 @@ internal sealed class PaintTracker
             return;
         }
 
-        if (e.IsFilled)
+        // Paint of the None colorant leaves what is behind it as it is, so it records nothing
+        if (e.IsFilled && !_colors.Resolve(state.FillColor).PaintsNothing)
         {
             RecordFill(e, bounds);
         }
 
-        if (e.IsStroked)
+        if (e.IsStroked && !_colors.Resolve(state.StrokeColor).PaintsNothing)
+        {
+            RecordStroke(e, bounds);
+        }
+    }
+
+    /// <summary>
+    ///     Records the stroke of a path as paint that is never a solid cover: for a path of axis-aligned lines and
+    ///     rectangles, one record per stroked rectangle (a ring: its outline's band, with the inside left unpainted) and
+    ///     one thin strip per line, so that what lies inside a hairline box or a ruled table cell stays known; for any
+    ///     other path (curves, diagonal lines, more than <see cref="MaxStrokeRecords"/> parts) one record over its
+    ///     bounds widened by half the line width times the miter limit.
+    /// </summary>
+    /// <param name="e">The event.</param>
+    /// <param name="bounds">The bounds of the path.</param>
+    private void RecordStroke(in PdfPathEvent e, PaintBox bounds)
+    {
+        var state = e.State;
+        var scale = Math.Max(double.Hypot(state.Transform.A, state.Transform.B), double.Hypot(state.Transform.C, state.Transform.D));
+        var parts = new List<(PaintBox Outer, PaintBox Hole)>();
+        if (!TryGetStrokeParts(e.Path, Math.Max(0.5, 0.5 * state.LineWidth * scale), parts))
         {
             // A stroke reaches half the line width, more at a sharp miter, from the path
-            var scale = Math.Max(double.Hypot(state.Transform.A, state.Transform.B), double.Hypot(state.Transform.C, state.Transform.D));
             var reach = Math.Max(0.5, 0.5 * state.LineWidth * scale * Math.Max(1, state.MiterLimit));
-            var stroked = ClipTo(state, new PaintBox(bounds.Left - reach, bounds.Bottom - reach, bounds.Right + reach, bounds.Top + reach));
+            parts.Clear();
+            parts.Add((new PaintBox(bounds.Left - reach, bounds.Bottom - reach, bounds.Right + reach, bounds.Top + reach), default));
+        }
+
+        foreach (var (outer, hole) in parts)
+        {
+            var stroked = ClipTo(state, outer);
             if (stroked.HasArea)
             {
-                Add(stroked, RecordKind.Unknown, default);
+                Add(stroked, RecordKind.Unknown, default, hole);
             }
         }
     }
+
+    /// <summary>
+    ///     Splits the stroke of a path of axis-aligned lines and rectangles into the regions the strokes paint.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <param name="reach">How far a stroke reaches from the path in every direction.</param>
+    /// <param name="parts">Receives the regions: the outer box of each, and the hole of a ring (no area for none).</param>
+    /// <returns><see langword="false"/> when the path has a curve, a diagonal line, or more than <see cref="MaxStrokeRecords"/> parts.</returns>
+    private static bool TryGetStrokeParts(PdfPath path, double reach, List<(PaintBox Outer, PaintBox Hole)> parts)
+    {
+        var segments = path.Segments;
+        var index = 0;
+        var subpath = new List<PdfPathSegment>();
+        while (index < segments.Count)
+        {
+            if (segments[index].Kind == PdfPathSegmentKind.Rectangle)
+            {
+                var rect = segments[index];
+                if (!IsRectangle(rect.Point1, rect.Point2, rect.Point3, rect.Point4) || !TryGetBounds([rect], out var rectBounds))
+                {
+                    return false;
+                }
+
+                AddRing(rectBounds, reach, parts);
+                index++;
+
+                // A close after a rectangle changes nothing
+                if (index < segments.Count && segments[index].Kind == PdfPathSegmentKind.ClosePath)
+                {
+                    index++;
+                }
+            }
+            else if (segments[index].Kind == PdfPathSegmentKind.MoveTo)
+            {
+                // The subpath runs to the next move or rectangle
+                subpath.Clear();
+                subpath.Add(segments[index++]);
+                while (index < segments.Count && segments[index].Kind is PdfPathSegmentKind.LineTo or PdfPathSegmentKind.ClosePath)
+                {
+                    subpath.Add(segments[index++]);
+                }
+
+                if (!TryAddSubpathStrokes(subpath, reach, parts))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                return false;
+            }
+
+            if (parts.Count > MaxStrokeRecords)
+            {
+                return false;
+            }
+        }
+
+        return parts.Count > 0;
+    }
+
+    /// <summary>
+    ///     Adds the strokes of one subpath of lines: a ring for a rectangle, else a strip for each line.
+    /// </summary>
+    /// <param name="subpath">The segments: a move, then lines and closes.</param>
+    /// <param name="reach">How far a stroke reaches from the path.</param>
+    /// <param name="parts">Receives the regions.</param>
+    /// <returns><see langword="false"/> when a line is not axis-aligned.</returns>
+    private static bool TryAddSubpathStrokes(List<PdfPathSegment> subpath, double reach, List<(PaintBox Outer, PaintBox Hole)> parts)
+    {
+        if (IsRectangleOfLines(subpath) && TryGetBounds(subpath, out var bounds))
+        {
+            AddRing(bounds, reach, parts);
+            return true;
+        }
+
+        var start = subpath[0].Point1;
+        var from = start;
+        for (var index = 1; index < subpath.Count; index++)
+        {
+            // A close is the line back to the start
+            var to = subpath[index].Kind == PdfPathSegmentKind.ClosePath ? start : subpath[index].Point1;
+            if (!Same(from.X, to.X) && !Same(from.Y, to.Y))
+            {
+                return false;
+            }
+
+            parts.Add((new PaintBox(Math.Min(from.X, to.X) - reach, Math.Min(from.Y, to.Y) - reach, Math.Max(from.X, to.X) + reach, Math.Max(from.Y, to.Y) + reach), default));
+            from = to;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Adds the band that the stroke of a rectangle paints: its bounds widened by the reach, with the bounds narrowed
+    ///     by the reach left unpainted.
+    /// </summary>
+    /// <param name="bounds">The rectangle.</param>
+    /// <param name="reach">How far the stroke reaches from the outline.</param>
+    /// <param name="parts">Receives the region.</param>
+    private static void AddRing(PaintBox bounds, double reach, List<(PaintBox Outer, PaintBox Hole)> parts) =>
+        parts.Add((
+            new PaintBox(bounds.Left - reach, bounds.Bottom - reach, bounds.Right + reach, bounds.Top + reach),
+            new PaintBox(bounds.Left + reach, bounds.Bottom + reach, bounds.Right - reach, bounds.Top - reach)));
 
     /// <summary>
     ///     Records the fill of a path: an opaque solid when it is one rectangle in an opaque context, else an unknown
@@ -596,7 +753,7 @@ internal sealed class PaintTracker
                 return false;
             }
 
-            if (_records[index].Box.Overlaps(glyph))
+            if (_records[index].PaintsOver(glyph))
             {
                 newest = index;
                 Probes += probes;
@@ -650,7 +807,8 @@ internal sealed class PaintTracker
     /// <param name="box">The region painted.</param>
     /// <param name="kind">The kind.</param>
     /// <param name="color">The color of a solid record.</param>
-    private void Add(PaintBox box, RecordKind kind, ResolvedColor color)
+    /// <param name="hole">The part of the region that is not painted, or no area for none.</param>
+    private void Add(PaintBox box, RecordKind kind, ResolvedColor color, PaintBox hole = default)
     {
         if (_records.Count >= MaxRecords || !TryGetCellRange(box, out var first, out var last))
         {
@@ -680,7 +838,79 @@ internal sealed class PaintTracker
             }
         }
 
-        _records.Add(new Record(box, kind, color));
+        _records.Add(new Record(box, kind, color, hole));
+    }
+
+    /// <summary>
+    ///     Computes the fraction of a region that no opaque fill or image painted after a given point covers.
+    /// </summary>
+    /// <remarks>
+    ///     The covers are the later opaque solid fills and opaque images the tracker recorded (axis-aligned
+    ///     rectangles, alpha 1, Normal blend mode, no soft mask: see the class remarks), so the covered area is the exact
+    ///     area of the union of those rectangles within the region (a sweep over the distinct x edges, merging the
+    ///     y intervals of each slab). The work is bounded: at most <see cref="MaxCoverProbes"/> records are examined
+    ///     (newest first) and at most <see cref="MaxCovers"/> rectangles combined; when a bound is reached the covers
+    ///     not seen are not counted, so the fraction can only be too large, never too small.
+    /// </remarks>
+    /// <param name="region">The region in page space.</param>
+    /// <param name="after">The value of <see cref="Count"/> when the region was painted; only later records count.</param>
+    /// <returns>The uncovered fraction, 0 to 1; 1 when the region has no area or nothing later covers it.</returns>
+    internal double GetUncoveredFraction(PaintBox region, int after)
+    {
+        if (!region.HasArea || after >= _records.Count || !TryGetCellRange(region, out var first, out var last))
+        {
+            return 1;
+        }
+
+        var covers = new List<PaintBox>();
+        var seen = new HashSet<int>();
+        var examined = 0;
+        CollectCovers(_large, region, after, seen, covers, ref examined);
+        for (var row = first.Row; row <= last.Row && examined < MaxCoverProbes && covers.Count < MaxCovers; row++)
+        {
+            for (var column = first.Column; column <= last.Column; column++)
+            {
+                CollectCovers(_cells[(row * GridSize) + column], region, after, seen, covers, ref examined);
+            }
+        }
+
+        return Math.Clamp(1 - (RectangleUnion.Area(covers) / (region.Width * region.Height)), 0, 1);
+    }
+
+    /// <summary>
+    ///     Collects the parts of a region that the opaque records of a list cover, newest first, down to a point.
+    /// </summary>
+    /// <param name="list">The indexes of the records, in paint order; may be null.</param>
+    /// <param name="region">The region.</param>
+    /// <param name="after">Only records with at least this index count.</param>
+    /// <param name="seen">The records collected already (a record is in many cells).</param>
+    /// <param name="covers">Receives the part of each cover that lies in the region.</param>
+    /// <param name="examined">The number of records examined by the query so far; updated.</param>
+    private void CollectCovers(List<int>? list, PaintBox region, int after, HashSet<int> seen, List<PaintBox> covers, ref int examined)
+    {
+        if (list is null)
+        {
+            return;
+        }
+
+        for (var position = list.Count - 1; position >= 0 && examined < MaxCoverProbes && covers.Count < MaxCovers; position--)
+        {
+            var index = list[position];
+            if (index < after)
+            {
+                return;
+            }
+
+            examined++;
+            Probes++;
+            var record = _records[index];
+            if (record.Kind == RecordKind.Unknown || !record.Box.Overlaps(region) || !seen.Add(index))
+            {
+                continue;
+            }
+
+            covers.Add(record.Box.Intersect(region));
+        }
     }
 
     /// <summary>
@@ -773,7 +1003,7 @@ internal sealed class PaintTracker
     /// </summary>
     /// <param name="quad">The quadrilateral.</param>
     /// <returns><see langword="true"/> when its edges are parallel to the axes.</returns>
-    private static bool IsAxisAligned(PdfQuadrilateral quad) =>
+    internal static bool IsAxisAligned(PdfQuadrilateral quad) =>
         IsRectangle(quad.BottomLeft, quad.BottomRight, quad.TopRight, quad.TopLeft);
 
     /// <summary>
@@ -813,13 +1043,21 @@ internal sealed class PaintTracker
     /// <param name="path">The path.</param>
     /// <param name="bounds">The bounds.</param>
     /// <returns><see langword="false"/> when the path has no points or a coordinate is not finite.</returns>
-    private static bool TryGetBounds(PdfPath path, out PaintBox bounds)
+    internal static bool TryGetBounds(PdfPath path, out PaintBox bounds) => TryGetBounds(path.Segments, out bounds);
+
+    /// <summary>
+    ///     Computes the bounds of path segments, control points included.
+    /// </summary>
+    /// <param name="segments">The segments.</param>
+    /// <param name="bounds">The bounds.</param>
+    /// <returns><see langword="false"/> when there are no points or a coordinate is not finite.</returns>
+    private static bool TryGetBounds(IEnumerable<PdfPathSegment> segments, out PaintBox bounds)
     {
         var left = double.PositiveInfinity;
         var bottom = double.PositiveInfinity;
         var right = double.NegativeInfinity;
         var top = double.NegativeInfinity;
-        foreach (var segment in path.Segments)
+        foreach (var segment in segments)
         {
             for (var index = 0; index < segment.PointCount; index++)
             {
@@ -886,5 +1124,62 @@ internal sealed class PaintTracker
         var start = segments[0].Point1;
         var backAtStart = lines == 3 || (Same(segments[4].Point1.X, start.X) && Same(segments[4].Point1.Y, start.Y));
         return backAtStart && IsRectangle(start, segments[1].Point1, segments[2].Point1, segments[3].Point1);
+    }
+}
+
+/// <summary>
+///     Computes the area of the union of axis-aligned rectangles exactly, by a sweep over their distinct x edges.
+/// </summary>
+/// <remarks>
+///     The work is quadratic in the number of rectangles, which the caller bounds
+///     (<see cref="PaintTracker.MaxCovers"/>). Stateless and thread-safe.
+/// </remarks>
+internal static class RectangleUnion
+{
+    /// <summary>
+    ///     Computes the area of the union of rectangles.
+    /// </summary>
+    /// <param name="rectangles">The rectangles; ones without area are ignored.</param>
+    /// <returns>The area covered by at least one rectangle.</returns>
+    internal static double Area(IReadOnlyList<PaintBox> rectangles)
+    {
+        var edges = rectangles.Where(rectangle => rectangle.HasArea).SelectMany(rectangle => new[] { rectangle.Left, rectangle.Right }).Distinct().Order().ToArray();
+        var area = 0.0;
+        var intervals = new List<(double Bottom, double Top)>();
+        for (var index = 0; index + 1 < edges.Length; index++)
+        {
+            // The rectangles that span the slab between two neighboring edges, as intervals along y
+            intervals.Clear();
+            foreach (var rectangle in rectangles)
+            {
+                if (rectangle.HasArea && rectangle.Left <= edges[index] && rectangle.Right >= edges[index + 1])
+                {
+                    intervals.Add((rectangle.Bottom, rectangle.Top));
+                }
+            }
+
+            area += (edges[index + 1] - edges[index]) * MergedLength(intervals);
+        }
+
+        return area;
+    }
+
+    /// <summary>
+    ///     Computes the total length of the union of intervals.
+    /// </summary>
+    /// <param name="intervals">The intervals; sorted in place.</param>
+    /// <returns>The length covered by at least one interval.</returns>
+    private static double MergedLength(List<(double Bottom, double Top)> intervals)
+    {
+        intervals.Sort((first, second) => first.Bottom.CompareTo(second.Bottom));
+        var length = 0.0;
+        var end = double.NegativeInfinity;
+        foreach (var (bottom, top) in intervals)
+        {
+            length += Math.Max(0, top - Math.Max(bottom, end));
+            end = Math.Max(end, top);
+        }
+
+        return length;
     }
 }

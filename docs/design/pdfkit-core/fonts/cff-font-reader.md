@@ -51,9 +51,14 @@ standard strings, data only).
 - *Postconditions*: never throws for malformed data; returns null (with a warning) when the header, an INDEX, or the
   Top DICT is unusable.
 
-**GetGlyphName(glyphId)**, **GetGlyphId(name)**: name-keyed lookups (null when unknown). **GetGlyphIdForCid(cid)**:
-the glyph of a CID in a CID-keyed program, 0 when absent. **GetBuiltInGlyphId(code)**: the glyph of a built-in code,
-0 when none.
+**GetGlyphName(glyphId)**, **GetGlyphId(name)**: name-keyed lookups (null when unknown). **GetGlyphIdForCid(cid)**: the
+glyph of a CID in a CID-keyed program, 0 when absent. **GetBuiltInGlyphId(code)**: the glyph of a built-in code, 0 when
+none. **IsCharStringEmpty(glyphId)**: whether the glyph's charstring draws nothing: the reader keeps the program bytes
+and the position of the CharStrings INDEX, reads the INDEX once on first use through a `Lazy` with
+`ExecutionAndPublication` (so it is thread-safe and parsed at most once, counted by the internal
+`CharStringParseCount`), and passes the charstring to `GlyphOutlineProbe.IsCharStringEmpty`; an INDEX that cannot be
+read is remembered as having no charstrings, so it is never parsed again; false for a glyph outside the font, a program
+whose CharStrings INDEX could not be read, and an INDEX that cannot be read when first used.
 
 #### Error Handling
 

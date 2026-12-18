@@ -83,13 +83,13 @@ public class PdfTextExtractorPaintedHiddenTests
 
     /// <summary>
     ///     Proves that the color match has a tolerance of 0.03 per channel, composites a constant alpha over the
-    ///     background, and reduces gray, RGB, CMYK, calibrated, and indexed colors but not separation colors.
+    ///     background, and reduces gray, RGB, CMYK, calibrated, indexed, and separation colors.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Extract_ColorSpaces_ReducedWithTolerance()
     {
         // Arrange: glyphs in near white (0.98 and 0.96), RGB white, CMYK white, CalGray white, an indexed white, a gold
-        // spot color, an almost transparent black, and a half transparent black, all on the white page
+        // spot color at tint 0, an almost transparent black, and a half transparent black, all on the white page
         using var document = Open(
             "BT /F1 10 Tf 72 700 Td 0.98 g (a) Tj 0.96 g (b) Tj 1 1 1 rg (c) Tj 0 0 0 0 k (d) Tj /Cal cs 1 sc (e) Tj " +
             "/Idx cs 1 sc (f) Tj /Spot cs 0 sc (g) Tj /Half gs 0 g (h) Tj /Idx cs 1 sc (i) Tj ET " +
@@ -98,10 +98,10 @@ public class PdfTextExtractorPaintedHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: a, c, d, e, f, i match white (a: 0.02 away); b is 0.04 away; the spot color is unknown; half transparent
-        // black over white is mid gray (h, j)
+        // Assert: a, c, d, e, f, i match white (a: 0.02 away); b is 0.04 away; the gold spot color at tint 0 (no ink) is
+        // white through its tint transform; half transparent black over white is mid gray (h, j)
         Assert.Equal(
-            [true, false, true, true, true, true, false, false, true, false],
+            [true, false, true, true, true, true, true, false, true, false],
             text.Letters.Select(letter => (letter.HiddenReasons & PdfHiddenReasons.SameColorAsBackground) != 0).ToArray());
     }
 
@@ -379,12 +379,14 @@ public class PdfTextExtractorPaintedHiddenTests
     }
 
     /// <summary>
-    ///     Proves that the extractor refuses a minimum visible font size that is negative or not a number.
+    ///     Proves that the extractor refuses a minimum visible font size that is negative, not a number, or infinite.
     /// </summary>
     /// <param name="size">The size.</param>
     [Theory]
     [InlineData(-1.0)]
     [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
     public void PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException(double size)
     {
         // Act / Assert: refused when the invalid size is set

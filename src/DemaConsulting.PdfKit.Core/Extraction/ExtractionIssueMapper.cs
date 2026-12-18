@@ -300,6 +300,8 @@ internal static class ExtractionIssueMapper
         PdfHiddenReasons.Occluded => "covered by later content",
         PdfHiddenReasons.SoftMasked => "soft masked",
         PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
+        PdfHiddenReasons.LowContrast => "low contrast with the background",
+        PdfHiddenReasons.GlyphDrawsNothing => "glyph draws nothing",
         _ => reason.ToString(),
     };
 

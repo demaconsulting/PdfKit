@@ -328,9 +328,55 @@ on a curve, on a half transparent fill, on an image, and over a stroke does not 
 scenario is tested by `PdfTextExtractor_Extract_OverFills_SameColorOnlyOverACoveringOpaqueRectangle`.
 
 **PdfTextExtractor_Extract_ColorSpaces_ReducedWithTolerance** (boundary): text of 0.98 gray (0.02 from white) matches
-and 0.96 (0.04) does not; RGB, CMYK, CalGray, and indexed white match, a separation color is unknown and does not match,
-black at half alpha over white is mid gray and does not match, white at half alpha does. This scenario is tested by
+and 0.96 (0.04) does not; RGB, CMYK, CalGray, indexed white, and the gold spot color at tint 0 (no ink) match, black at
+half alpha over white is mid gray and does not match, white at half alpha does. This scenario is tested by
 `PdfTextExtractor_Extract_ColorSpaces_ReducedWithTolerance`.
+
+**PdfTextExtractor_Extract_WhiteTextInsideStrokeOnlyShapes_SameColorAsPage** (the repro of issue 61): white text inside
+a white hairline box (`1 1 1 RG 0 w ... re S`), inside a ruled cell (a black rectangle stroke and three black line
+strokes) is the same color as the white page; white text that a rule crosses is not flagged (the background is unknown);
+white text on a gray fill with a white stroked border is not; white text with a stroke painted over it later is still
+flagged and not occluded, because a stroke is never a background or a cover. This scenario is tested by
+`PdfTextExtractor_Extract_WhiteTextInsideStrokeOnlyShapes_SameColorAsPage`.
+
+**PdfTextExtractor_Extract_FilledBoxWithBorder_FillIsTheBackground**: gray text in a gray box with a black border is the
+color of the fill; black text in the same box is not. This scenario is tested by
+`PdfTextExtractor_Extract_FilledBoxWithBorder_FillIsTheBackground`.
+
+**PdfTextExtractor_Extract_ColorSpaces_ConvertedToSrgbBeforeComparing** (a theory of 16 cases): Lab with L = 100, a
+separation at tint 0, the `None` colorant, DeviceN with all tints 0 (through a PostScript tint transform), an ICC based
+space with three components and white, an indexed space over Lab whose entry 0 is white, calibrated RGB 1 1 1, and CMYK
+0 0 0 0 match the white page; Lab with L = 50 and with a saturated a and b, the separation at tint 1, DeviceN 1 0, ICC
+black, indexed entry 1, calibrated 0.2 gray, and CMYK black do not. This scenario is tested by
+`PdfTextExtractor_Extract_ColorSpaces_ConvertedToSrgbBeforeComparing`.
+
+**PdfTextExtractor_Extract_NoneColorantAndUnusableTransform_PaintsNothingOrNoInk**: text in the `None` colorant over
+a black fill is the color of the fill (nothing is painted); a separation whose tint transform cannot be loaded is the
+paper's white at tint 0 and unknown at tint 1. This scenario is tested by
+`PdfTextExtractor_Extract_NoneColorantAndUnusableTransform_PaintsNothingOrNoInk`.
+
+**PdfTextExtractor_Extract_NoneColorantFill_LeavesTheBackgroundAsItWas**: white text over a fill in the `None`
+colorant on the white page, and gray text over such a fill on a gray fill, are still the color of what is behind the
+fill; white text that a `None` stroke crosses is too. This scenario is tested by
+`PdfTextExtractor_Extract_NoneColorantFill_LeavesTheBackgroundAsItWas`.
+
+**PdfTextExtractor_Extract_DefaultMinimumContrast_FlagsOnlyAlmostInvisibleText** (boundary): on the white page, 0.99 and
+0.97 gray are `SameColorAsBackground` only, 0.96 gray (contrast 1.09) is `LowContrast` only, and 0.95 gray (1.12), 0.85
+gray (1.42), and black are not hidden; the counts are 3 hidden glyphs and 1 for `LowContrast`. This scenario is tested
+by `PdfTextExtractor_Extract_DefaultMinimumContrast_FlagsOnlyAlmostInvisibleText`.
+
+**PdfTextExtractor_Extract_MinimumContrastOption_MovesTheThreshold**: 0.85 gray on the page is not low contrast by
+default and is with a minimum of 1.5; 0.865 gray on a 0.9 gray fill (contrast 1.09) is low contrast by default; a
+minimum of 1 flags nothing; text over an oval has an unknown background and is never flagged. This scenario is tested by
+`PdfTextExtractor_Extract_MinimumContrastOption_MovesTheThreshold`.
+
+**PdfTextExtractor_Extract_LowContrastFillAndStroke_NeedsBothChannels**: text with a light gray fill and a black stroke
+is not low contrast, with a light gray fill and stroke it is, and excluding drops it. This scenario is tested by
+`PdfTextExtractor_Extract_LowContrastFillAndStroke_NeedsBothChannels`.
+
+**PdfTextExtractionOptions_MinimumContrast_OutOfRange_ThrowsArgumentOutOfRangeException** (error path): a minimum
+contrast of 0.99, 21.5, NaN, or negative infinity is refused; the default is 1.1 and 21 is accepted. This scenario is
+tested by `PdfTextExtractionOptions_MinimumContrast_OutOfRange_ThrowsArgumentOutOfRangeException`.
 
 **PdfTextExtractor_Extract_StrokeModes_UsePaintedChannels**: stroke-only text uses the stroke color, and fill-and-stroke
 text needs both colors to match. This scenario is tested by `PdfTextExtractor_Extract_StrokeModes_UsePaintedChannels`.
@@ -376,13 +422,69 @@ is tested by `PdfTextExtractor_GetResult_BeforeAndAfterCoveringContent_Snapshots
 with a soft mask is `SoftMasked` although the group starts without one; drawn after the mask is cleared it is not. This
 scenario is tested by `PdfTextExtractor_Extract_FormDrawnWithSoftMask_TextInsideIsSoftMasked`.
 
+**PdfTextExtractor_Extract_Type3GlyphsThatPaintNothing_GlyphDrawsNothing**: in a Type 3 font, glyphs whose procedure has
+no paint operator, fills a rectangle with no area and a line, fills with alpha 0, or fills inside an empty clip are
+`GlyphDrawsNothing`; glyphs that fill a square or stroke a line, and a space whose procedure paints nothing, are not;
+four glyphs are hidden and counted. This scenario is tested by
+`PdfTextExtractor_Extract_Type3GlyphsThatPaintNothing_GlyphDrawsNothing`.
+
+**PdfTextExtractor_Extract_RepeatedEmptyType3Glyph_EveryOccurrenceHidden**: an empty Type 3 glyph shown twice is hidden
+both times, also the first, which is known only when its procedure ran; excluding leaves only the other glyphs, and
+marking keeps the text and gives the issue "glyph draws nothing: 2". This scenario is tested by
+`PdfTextExtractor_Extract_RepeatedEmptyType3Glyph_EveryOccurrenceHidden`.
+
+**PdfTextExtractor_Extract_Type3GlyphsThatPaintTextImageShading_NotHidden**: Type 3 glyphs whose procedure shows text,
+paints an image, or paints a shading are not hidden, and a glyph shown in rendering mode 3 (whose procedure does not
+run) is hidden only for its mode. This scenario is tested by
+`PdfTextExtractor_Extract_Type3GlyphsThatPaintTextImageShading_NotHidden`.
+
+**PdfTextExtractor_Extract_Type3GlyphFirstShownWhereHidden_LaterVisibleOccurrenceNotHidden**: a Type 3 glyph that fills
+a square, shown first inside an empty clip, inside a clip far from it, and in hidden optional content, and then in plain
+view, is never hidden for drawing nothing, and the last occurrence is not hidden at all. This scenario is tested by
+`PdfTextExtractor_Extract_Type3GlyphFirstShownWhereHidden_LaterVisibleOccurrenceNotHidden`.
+
+**PdfTextExtractor_Extract_Type3InnerWhitespaceGlyphAndDiagonalFill_PaintOnlyWhenItCanShow**: a Type 3 glyph whose
+procedure shows a space in the test font is not hidden; one whose procedure fills a diagonal line (bounds with an area,
+no filled area) is `GlyphDrawsNothing`. This scenario is tested by
+`PdfTextExtractor_Extract_Type3InnerWhitespaceGlyphAndDiagonalFill_PaintOnlyWhenItCanShow`.
+
+**PdfTextExtractor_Extract_EmptyType3GlyphInAnnotationAppearance_LateExclusionKeepsTextInStep**: with page text and
+three stamps whose appearances show an empty Type 3 glyph alone, that glyph around two others, and plain text, marking
+keeps the text, the annotation texts, and the three marked letters; excluding leaves "Page", "bb", and "Shown" in the
+text, the annotation texts of the two remaining stamps equal to their letters, the stamp left without letters has no
+entry and no line, and three hidden glyphs are counted. This scenario is tested by
+`PdfTextExtractor_Extract_EmptyType3GlyphInAnnotationAppearance_LateExclusionKeepsTextInStep`.
+
+**PdfTextExtractor_Extract_EmptyGlyphOfWhitespaceFormatOrCombiningMark_NotHidden**: in an embedded TrueType font whose
+codes all have empty glyphs, those whose text is a combining acute accent, a spacing combining mark, an enclosing
+circle, a no-break space, and a zero-width joiner are not hidden; the one whose text is a letter is
+`GlyphDrawsNothing`. This scenario is tested by
+`PdfTextExtractor_Extract_EmptyGlyphOfWhitespaceFormatOrCombiningMark_NotHidden`.
+
+**PdfTextExtractor_Extract_EmptyTrueTypeGlyph_GlyphDrawsNothing**: in an embedded TrueType font, glyphs without data and
+with a header of no contours are `GlyphDrawsNothing`; a glyph with an outline is not, and neither is a space whose glyph
+is empty. This scenario is tested by `PdfTextExtractor_Extract_EmptyTrueTypeGlyph_GlyphDrawsNothing`.
+
+**PdfTextExtractor_Extract_EmptyCffGlyph_GlyphDrawsNothing**: in an embedded bare CFF font, a glyph whose charstring is
+only the end operator is `GlyphDrawsNothing`. This scenario is tested by
+`PdfTextExtractor_Extract_EmptyCffGlyph_GlyphDrawsNothing`.
+
 **PdfTextExtractor_Extract_SmallText_BelowMinimumSizeByThreshold** (boundary): glyphs of 0.5 points, 0.99 points, and
 0.5 points by a text matrix are `BelowMinimumSize`; exactly 1 point is not; zero is `ZeroSize`; a threshold of 1.5 flags
 four and a threshold of 0 flags none. This scenario is tested by
 `PdfTextExtractor_Extract_SmallText_BelowMinimumSizeByThreshold`.
 
+**PdfTextExtractor_Extract_HorizontalScaling_SliverIsBelowMinimumSize** (boundary): 12-point text at 1 Tz (0.06 points
+wide) and 4 Tz (0.24) is `BelowMinimumSize`; at 5 Tz (0.3) and 100 Tz it is not; character and word spacing of 100 and
+50 points do not change the size; a threshold of 0 flags nothing; the letter's `PointSize` stays 12. This scenario is
+tested by `PdfTextExtractor_Extract_HorizontalScaling_SliverIsBelowMinimumSize`.
+
+**PdfTextExtractor_Extract_RotatedText_MeasuredAlongItsAxes**: 12-point text rotated 90 and 45 degrees is not small;
+half-point text rotated 90 degrees, 12-point text rotated 90 degrees at 1 Tz, and 12-point text in a matrix scaled 0.03
+across are. This scenario is tested by `PdfTextExtractor_Extract_RotatedText_MeasuredAlongItsAxes`.
+
 **PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException** (error path): a
-negative or NaN minimum is refused by the constructor and by `Extract`. This scenario is tested by
+negative, infinite, or NaN minimum is refused by the constructor and by `Extract`. This scenario is tested by
 `PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException`.
 
 **PdfTextExtractor_Extract_PartlyClippedText_ReportsVisibleFraction** (boundary): glyphs inside have the fraction 1, one
@@ -398,6 +500,11 @@ tested by `PdfTextExtractor_Extract_OrdinaryPage_NoHeuristicReasons`.
 under a final covering rectangle extracts whole, every glyph is occluded, and the paint tracker examined no more than a
 constant number of records per glyph and lookup. This scenario is tested by
 `PdfTextExtractor_Extract_ManyFillsAndGlyphs_WorkStaysBounded`.
+
+**PdfTextExtractor_Extract_ThousandsOfStrokedCells_WorkStaysBounded** (boundary): a page of 3,000 hairline-ruled cells
+(one record each) with white text in 600 of them extracts whole, every glyph is the white of the page, and the tracker
+examined no more than its constant number of records per glyph and lookup. This scenario is tested by
+`PdfTextExtractor_Extract_ThousandsOfStrokedCells_WorkStaysBounded`.
 
 **PdfTextExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed** (boundary): a glyph under a rectangle painted
 within the first 4,096 paints is occluded; a second glyph followed by 4,100 small fills and then a covering rectangle

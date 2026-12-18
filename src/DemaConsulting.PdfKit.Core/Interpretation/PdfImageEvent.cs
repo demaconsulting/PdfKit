@@ -171,13 +171,14 @@ public readonly record struct PdfImageEvent
     ///     box, from 0 (none) to 1 (all).
     /// </summary>
     /// <remarks>
-    ///     This is <see cref="PdfPageImage.VisibleFraction"/> for the image as painted by this event: the same
-    ///     calculation (the area of <see cref="Bounds"/> inside the intersection of the crop box and the bounds of the
+    ///     This is <see cref="PdfPageImage.VisibleFraction"/> for the image as painted by this event before later
+    ///     paint is considered: the same calculation (the area of <see cref="Bounds"/> inside the intersection of the crop box and the bounds of the
     ///     clip, so a rotated or skewed image is judged by its bounding box and a non-rectangular clip by its bounds),
     ///     with the crop box given by the caller because the interpreter, which may run any content, does not know it
     ///     (for a page, <see cref="PdfPage.CropBox"/>). Bounds without area are 1 when they lie inside both regions and
-    ///     0 otherwise. Optional content, occlusion, transparency, and soft masks are not part of it. Pure and
-    ///     allocation free.
+    ///     0 otherwise. Optional content, occlusion (the part of the image that later opaque paint covers, which
+    ///     <see cref="PdfPageImage.VisibleFraction"/> takes off, needs the later content), transparency, and soft masks
+    ///     are not part of it. Pure and allocation free.
     /// </remarks>
     /// <param name="cropBox">The rectangle, in page space, that bounds what is visible.</param>
     /// <returns>The visible fraction, from 0 to 1.</returns>

@@ -626,7 +626,9 @@ DemaConsulting.PdfKit.PdfGraphicsState.SoftMask.get -> DemaConsulting.PdfKit.Pdf
 DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.BelowMinimumSize = 512 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.ClippedOut = 4 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.GlyphDrawsNothing = 2048 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.InvisibleRenderMode = 1 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.LowContrast = 1024 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.None = 0 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.Occluded = 128 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.OptionalContentHidden = 16 -> DemaConsulting.PdfKit.PdfHiddenReasons
@@ -917,6 +919,8 @@ DemaConsulting.PdfKit.PdfTextAnnotationOptions.State.get -> string?
 DemaConsulting.PdfKit.PdfTextAnnotationOptions.State.init -> void
 DemaConsulting.PdfKit.PdfTextAnnotationOptions.StateModel.get -> string?
 DemaConsulting.PdfKit.PdfTextAnnotationOptions.StateModel.init -> void
+DemaConsulting.PdfKit.PdfTextExtractionOptions.MinimumContrast.get -> double
+DemaConsulting.PdfKit.PdfTextExtractionOptions.MinimumContrast.init -> void
 static DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions.Default.get -> DemaConsulting.PdfKit.PdfFreeTextAnnotationOptions!
 static DemaConsulting.PdfKit.PdfMarkupAnnotationOptions.Default.get -> DemaConsulting.PdfKit.PdfMarkupAnnotationOptions!
 static DemaConsulting.PdfKit.PdfTextAnnotationOptions.Default.get -> DemaConsulting.PdfKit.PdfTextAnnotationOptions!

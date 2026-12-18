@@ -465,23 +465,38 @@ public sealed partial class PdfPageImage
     public PdfHiddenReasons HiddenReasons { get; internal set; }
 
     /// <summary>
-    ///     Gets the fraction of the image's bounds that lies inside the clipping region and the page's crop box, from 0
-    ///     to 1: 1 for an image that is fully inside, a value between for a partly clipped or partly off-page image, and
-    ///     0 for an image that is entirely outside (and for bounds that only touch the edge). 1 for an image that is not
-    ///     drawn, which has no geometry.
+    ///     Gets the fraction of the image's bounds that can be seen, from 0 to 1: the part inside the clipping region
+    ///     and the page's crop box that no later opaque rectangle or image covers. 1 for an image that is fully
+    ///     inside and uncovered, a value between for a partly clipped, partly off-page, or partly covered image, and 0
+    ///     for an image that is entirely outside, entirely covered, or whose bounds only touch the edge. 1 for an image
+    ///     that is not drawn, which has no geometry.
     /// </summary>
     /// <remarks>
-    ///     The same approximation as <see cref="PdfLetter.VisibleFraction"/>: the area of the image's axis-aligned
-    ///     page-space bounds (<see cref="Bounds"/>) inside the intersection of the crop box and the bounds of the clip
-    ///     (<see cref="PdfGraphicsState.ClipBounds"/>), divided by the area of <see cref="Bounds"/>. A rotated or skewed
-    ///     image is judged by its bounding box, not its outline, and a non-rectangular clip is represented by its
-    ///     bounds, so the fraction is the most of the image that can be seen. Bounds without area are 1 when they lie
-    ///     inside both regions and 0 otherwise. It does not make an image hidden (<see cref="IsHidden"/>): an image is
-    ///     hidden for being clipped or off the page only when nothing of it is inside
-    ///     (<see cref="PdfHiddenReasons.ClippedOut"/>, <see cref="PdfHiddenReasons.OutsideCropBox"/>). Transparency,
-    ///     optional content, occlusion, and soft masks are not part of it.
+    ///     <para>
+    ///         <b>Clip and crop box.</b> The same approximation as <see cref="PdfLetter.VisibleFraction"/>: the area of
+    ///         the image's axis-aligned page-space bounds (<see cref="Bounds"/>) inside the intersection of the crop box
+    ///         and the bounds of the clip (<see cref="PdfGraphicsState.ClipBounds"/>), divided by the area of
+    ///         <see cref="Bounds"/>. A rotated or skewed image is judged by its bounding box, not its outline, and a
+    ///         non-rectangular clip is represented by its bounds, so the fraction is the most of the image that can be
+    ///         seen. Bounds without area are 1 when they lie inside both regions and 0 otherwise.
+    ///     </para>
+    ///     <para>
+    ///         <b>Covered by later paint.</b> For an image that is an axis-aligned rectangle, the area that later opaque
+    ///         paint covers is taken from the visible part, exactly: the union of the later opaque rectangles (filled
+    ///         axis-aligned rectangles) and opaque images, the paint that gives <see cref="PdfHiddenReasons.Occluded"/>
+    ///         when one contains the whole image, so a translucent fill, a fill with a blend mode or soft mask, a stroke,
+    ///         a curved shape, a shading, an image with a mask or alpha, and a rotated image never cover. At most 512
+    ///         paint records are examined and 64 covers combined for one image, among the first 4,096 paints of the
+    ///         page; past that, covers are not seen and the fraction is too large, never too small. An image whose
+    ///         bounds are wholly contained in one later cover has 0 whatever its shape. It does not make an image hidden
+    ///         (<see cref="IsHidden"/>): an image is hidden for being clipped or off the page only when nothing of it is
+    ///         inside (<see cref="PdfHiddenReasons.ClippedOut"/>, <see cref="PdfHiddenReasons.OutsideCropBox"/>) and
+    ///         for being covered only when a later cover contains all of it (<see cref="PdfHiddenReasons.Occluded"/>).
+    ///         Transparency, optional content, and soft masks are not part of it. Like the hidden reasons, the covered
+    ///         part is known when <see cref="PdfImageExtractor.GetResult"/> reads the images, after the later content ran.
+    ///     </para>
     /// </remarks>
-    public double VisibleFraction { get; internal init; } = 1.0;
+    public double VisibleFraction { get; internal set; } = 1.0;
 
     /// <summary>
     ///     Gets a value indicating whether the image is hidden for any reason.

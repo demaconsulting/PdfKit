@@ -1450,6 +1450,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Type3.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Widths.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Programs.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/GlyphOutlineProbe.cs"         # unit source (empty outlines)
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Streams.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFontKind.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontDescriptor.cs"         # unit source
@@ -1457,6 +1458,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontProgramKind.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfCharacterCode.cs"          # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfDocumentFontTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/GlyphOutlineProbeTests.cs"  # unit tests (empty outlines)
 
   # PdfKitCore-Fonts-CMapParser Review (one per unit)
   - id: PdfKitCore-Fonts-CMapParser
@@ -1961,6 +1963,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.Painted.cs"  # unit source (painted hidden text)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PaintTracker.cs"         # unit source (shared with images)
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionColors.cs"     # unit source (color reduction)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ColorConversions.cs"     # unit source (CIE and contrast conversions)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfOverlapRule.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfRegionGeometry.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationAppearanceKinds.cs"  # unit source
@@ -1985,6 +1988,8 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextNormalizationTests.cs"  # unit tests (normalization)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs"  # unit tests (hidden)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorPaintedHiddenTests.cs"  # unit tests (painted)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorColorHiddenTests.cs"  # unit tests (colors)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorGlyphHiddenTests.cs"  # unit tests (glyphs)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs"  # unit tests (regions)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/IssueLogTests.cs"  # unit tests (issue log)

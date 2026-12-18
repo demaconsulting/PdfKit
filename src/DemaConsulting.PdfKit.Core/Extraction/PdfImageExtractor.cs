@@ -63,10 +63,30 @@ public sealed class PdfImageExtractor : PdfContentDevice
     private readonly PaintTracker _paint;
 
     /// <summary>
+    ///     Gets the number of paint records the paint tracker examined (a work counter of the heuristics).
+    /// </summary>
+    internal long PaintProbes => _paint.Probes;
+
+    /// <summary>
     ///     For each image of <see cref="_images"/>, the number of paints recorded when it was painted (its own paint
     ///     included; the paints with a higher index are later).
     /// </summary>
     private readonly List<int> _imagePaintCount = [];
+
+    /// <summary>
+    ///     For each image of <see cref="_images"/>, where it is drawn and how much of it lies inside the clip and the
+    ///     crop box, from which the covered part is taken when the result is read.
+    /// </summary>
+    private readonly List<ImageGeometry> _imageGeometry = [];
+
+    /// <summary>
+    ///     Where a drawn image is and how much of it is inside the visible region before later paint is considered.
+    /// </summary>
+    /// <param name="Box">The axis-aligned bounds of the image in page space.</param>
+    /// <param name="Region">The region a reader can see: the crop box within the clip bounds.</param>
+    /// <param name="Fraction">The fraction of <paramref name="Box"/> inside <paramref name="Region"/>.</param>
+    /// <param name="IsRectangle">Whether the image is an axis-aligned rectangle, so that its bounds are its outline.</param>
+    private readonly record struct ImageGeometry(PaintBox Box, PaintBox Region, double Fraction, bool IsRectangle);
 
     /// <summary>
     ///     The resource dictionaries of the running contents, innermost on top.
@@ -307,6 +327,11 @@ public sealed class PdfImageExtractor : PdfContentDevice
         // The image's own paint is recorded first, so that only paint after it can cover it
         _paint.PaintImage(e);
         _imagePaintCount.Add(_paint.Count);
+        _imageGeometry.Add(new ImageGeometry(
+            PaintBox.From(e.Bounds),
+            ExtractionVisibility.GetVisibleRegion(e.State, _page.CropBox),
+            ExtractionVisibility.ComputeVisibleFraction(e.State, e.Bounds, _page.CropBox),
+            PaintTracker.IsAxisAligned(e.Quad)));
 
         // Remember the XObject, so it is not listed again as undrawn
         if (e.Stream is { } stream)
@@ -321,8 +346,17 @@ public sealed class PdfImageExtractor : PdfContentDevice
     }
 
     /// <summary>
-    ///     Adds <see cref="PdfHiddenReasons.Occluded"/> to the drawn images that a later opaque paint covers entirely.
+    ///     Adds <see cref="PdfHiddenReasons.Occluded"/> to the drawn images that a later opaque paint covers entirely,
+    ///     and takes the part that later opaque rectangles and images cover from their visible fraction.
     /// </summary>
+    /// <remarks>
+    ///     The visible fraction of an image that is an axis-aligned rectangle is the fraction of its bounds inside the
+    ///     clip and the crop box (<see cref="ExtractionVisibility.ComputeVisibleFraction"/>) times the fraction of that
+    ///     part that no later opaque paint covers (<see cref="PaintTracker.GetUncoveredFraction"/>), recomputed from the
+    ///     recorded geometry each time the result is read. An image that is rotated or skewed is judged by its bounds:
+    ///     it keeps its fraction unless a later cover contains its whole bounds, which gives 0 with the
+    ///     <see cref="PdfHiddenReasons.Occluded"/> reason.
+    /// </remarks>
     private void MarkOccludedImages()
     {
         if (_paint.Count == 0)
@@ -333,15 +367,31 @@ public sealed class PdfImageExtractor : PdfContentDevice
         for (var index = 0; index < _images.Count; index++)
         {
             var image = _images[index];
-            if (image.Bounds is { } bounds &&
-                (image.HiddenReasons & PdfHiddenReasons.Occluded) == 0 &&
-                _imagePaintCount[index] < _paint.Count &&
-                _paint.IsCoveredAfter(PaintBox.From(bounds), _imagePaintCount[index]))
+            if (image.Bounds is null || _imagePaintCount[index] >= _paint.Count)
+            {
+                continue;
+            }
+
+            var geometry = _imageGeometry[index];
+            var covered = _paint.IsCoveredAfter(geometry.Box, _imagePaintCount[index]);
+            if (covered && (image.HiddenReasons & PdfHiddenReasons.Occluded) == 0)
             {
                 image.HiddenReasons |= PdfHiddenReasons.Occluded;
             }
+
+            var uncovered = covered ? 0 : GetUncoveredFraction(geometry, _imagePaintCount[index]);
+            image.VisibleFraction = geometry.Fraction * uncovered;
         }
     }
+
+    /// <summary>
+    ///     Computes the fraction of the visible part of an image that no later opaque paint covers.
+    /// </summary>
+    /// <param name="geometry">The image's geometry.</param>
+    /// <param name="after">The number of paints recorded when the image was painted.</param>
+    /// <returns>The uncovered fraction, 0 to 1; 1 for an image that is not an axis-aligned rectangle.</returns>
+    private double GetUncoveredFraction(ImageGeometry geometry, int after) =>
+        geometry.IsRectangle && geometry.Box.HasArea ? _paint.GetUncoveredFraction(geometry.Box.Intersect(geometry.Region), after) : 1;
 
     /// <summary>
     ///     Creates the page image for an image dictionary.

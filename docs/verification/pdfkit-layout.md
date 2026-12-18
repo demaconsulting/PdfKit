@@ -321,6 +321,14 @@ the two blocks are flagged with the reasons `SameColorAsBackground` and `Occlude
 40 hidden characters (same color as the background: 28, covered by later content: 12)"; with `Exclude` the page text is
 the heading. This scenario is tested by `PdfKitLayout_HiddenText_SameColorAndOccludedText_CountedMarkedAndExcluded`.
 
+A page with a heading, light gray text of 0.96 on the white page (9 glyphs), a line squeezed to a sliver by a horizontal
+scaling of 1 (8 glyphs), and two glyphs of a Type 3 font whose procedure paints nothing is analyzed the same way. By
+default all text is read and the page counts 19 hidden glyphs without an issue; with `Mark` the three blocks are flagged
+with the reasons `LowContrast`, `BelowMinimumSize`, and `GlyphDrawsNothing`, and one issue says "page 1 contains 19
+hidden characters (below the minimum size: 8, low contrast with the background: 9, glyph draws nothing: 2)"; with
+`Exclude` and with the option that leaves hidden text out of the block text, the text is the heading. This scenario is
+tested by `PdfKitLayout_HiddenText_LowContrastSliverAndEmptyGlyphs_CountedMarkedAndExcluded`.
+
 ### Annotation Text: Filled Form
 
 A hand-written registration form with a filled text field (appearance stream), a filled field without an appearance, and

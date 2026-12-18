@@ -183,7 +183,14 @@ dictionary and data, with the document as resolver: general-purpose filters are 
 uses for letters, so the approximation is the same: the area of the image's axis-aligned bounds inside the crop box and
 the clip bounds over the area of the bounds, 1 for zero-area bounds inside both regions); an undrawn image has no
 geometry and a fraction of 1. The fraction never sets a hidden reason by itself; a fraction of 0 coincides with
-`ClippedOut` or `OutsideCropBox` (or an empty clip).
+`ClippedOut` or `OutsideCropBox` (or an empty clip), or with full coverage by later paint (`Occluded`). The extractor
+keeps, for each drawn image, its geometry (`_imageGeometry`: the bounds, the visible region from
+`ExtractionVisibility.GetVisibleRegion`, that base fraction, and whether the outline is an axis-aligned rectangle), and
+`GetResult` sets the fraction to the base fraction times the uncovered fraction of the visible part
+(`PaintTracker.GetUncoveredFraction`, the exact union area of the later opaque rectangles and images; see the
+*Extraction* subsystem design for its bounds), recomputing it from the geometry each time so that reads agree. A rotated
+or skewed image keeps its base fraction under a partial cover, and is 0 (and `Occluded`) only when one cover contains
+its bounds.
 
 **Hidden images.** `CreateImage` classifies a drawn image with `ExtractionVisibility.Classify(state, bounds of the
 quad, the event's IsOptionalContentHidden, page crop box, no rendering mode, degenerate quad)` and stores the reasons in

@@ -182,6 +182,11 @@ predefined CMap and an `Adobe-Japan1-UCS2` map supplies them to a Type 0 font of
 two-byte codes map to CIDs 633 to 635 and to the ideographs of one, two, and three, with no warning. This scenario is
 tested by `FontsSubsystem_PredefinedCMaps_ProviderSuppliesCjkCMaps_DecodesCodesCidsAndText`.
 
+**FontsSubsystem_EmptyOutlines_OpenSansAndSourceSans3_SpaceIsEmptyLettersAreNot**: in the embedded Open Sans (TrueType)
+and Source Sans 3 (OpenType CFF) programs the glyph of the space has no outline, the glyphs of W and i have, a glyph ID
+that is negative or past the end of the font is not empty, and a standard font without a program reports no empty
+glyph. This scenario is tested by `FontsSubsystem_EmptyOutlines_OpenSansAndSourceSans3_SpaceIsEmptyLettersAreNot`.
+
 **FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths**: Times-Roman's decoded widths of W and é (AFM fallback, no
 `/Widths`) equal its measured widths, Open Sans's width of W equals its advance width to three decimals, and an unused
 CID has the default width 1. This scenario is tested by `FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths`.

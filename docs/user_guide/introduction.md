@@ -1609,14 +1609,17 @@ reports, for every letter and image, why a reader cannot see it, counts those gl
 > **Security: hidden text and prompt injection.** A PDF can carry text that a reader never sees but a text extractor
 > returns: invisible render mode (the text layer of a scanned page, which can also hold any words an attacker chooses),
 > text clipped away or placed outside the crop box, text in an optional content layer that is off by default, text with
-> zero opacity or zero size, text of the same color as its background (white on white), text covered by a later opaque
-> rectangle or image, text under a soft mask, and text smaller than a point. If the extracted text is passed to a
-> language model, such text is an injection vector. PdfKit's defaults keep all text included. Consumers that feed models
-> should use `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check
-> `Statistics.HiddenGlyphCount`, and treat any page with hidden glyphs as untrusted. The first six reasons are exact;
-> the last four are documented heuristics (see *Heuristic Reasons* below) that prefer a miss to a false alarm. Do not
-> treat an empty hidden-glyph count as proof that all text is visible: low-contrast text, text over a picture or a
-> gradient, and text hidden by shapes that are not axis-aligned opaque rectangles are not detected.
+> zero opacity or zero size, text of the same color as its background (white on white, also inside a hairline box or a
+> ruled table cell, and in any color space), text of almost the same color, text covered by a later opaque rectangle or
+> image, text under a soft mask, text smaller than a point or squeezed to a sliver, and glyphs that draw nothing (an
+> empty outline, a Type 3 glyph that paints nothing). If the extracted text is passed to a language model, such text is
+> an injection vector. PdfKit's defaults keep all text included. Consumers that feed models should use
+> `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check `Statistics.HiddenGlyphCount`,
+> and treat any page with hidden glyphs as untrusted. The first six reasons are exact (`GlyphDrawsNothing` is exact too,
+> but rests on the structure of the font); the others are documented heuristics (see *Heuristic Reasons* below) that
+> prefer a miss to a false alarm. Do not treat an empty hidden-glyph count as proof that all text is visible: text over
+> a picture or a gradient, text that is faint but above the minimum contrast, and text hidden by shapes that are not
+> axis-aligned opaque rectangles are not detected.
 
 ### Visibility Flags and Hidden Text Handling
 
@@ -1631,16 +1634,19 @@ reason). `PdfLetter` also has `IsClippedOut`, `IsOutsideCropBox`, and `IsOptiona
 | `OutsideCropBox` | Its bounds lie entirely outside the page's crop box |
 | `OptionalContentHidden` | It is in optional content (a layer) that is off |
 | `ZeroSize` | The font size is 0, or an image's quad has no area |
-| `SameColorAsBackground` | (Text, heuristic) Its color matches the background behind it, or the white page |
+| `SameColorAsBackground` | (Text, heuristic) Within 0.03 per sRGB channel of its background, or of the white page |
 | `Occluded` | (Heuristic) A later opaque rectangle or image covers its whole box |
 | `SoftMasked` | (Text, heuristic) A soft mask is in effect; the mask is not evaluated |
-| `BelowMinimumSize` | (Text) Its size on the page is above 0 and below `MinimumVisibleFontSize` (1 point) |
+| `BelowMinimumSize` | (Text, heuristic) Rendered height or width below `MinimumVisibleFontSize` (see below) |
+| `LowContrast` | (Text, heuristic) Contrast with its known background below `MinimumContrast` (1.1) |
+| `GlyphDrawsNothing` | (Text) The glyph draws nothing: empty outline, or a Type 3 procedure that paints nothing |
 
 The flags are always computed. `PdfTextExtractionOptions.HiddenText` decides what the extraction does with hidden
-letters: `Include` (the default) records them as before, with their flags; `Mark` records them and adds one
-`HiddenText` issue to the page; `Exclude` leaves them out of `Letters` and `Text` (they are not charged to
-`MaxTextLength`, except text found `Occluded`, which is known only after the later content ran and so is charged while
-the page is read) and adds the issue. The page counts them whatever the handling is:
+letters: `Include` (the default) records them as before, with their flags; `Mark` records them and adds one `HiddenText`
+issue to the page; `Exclude` leaves them out of `Letters` and `Text` (they are not charged to `MaxTextLength`, except
+text found `Occluded` or `GlyphDrawsNothing` through a Type 3 procedure, which are known only after the later content
+ran or the procedure ran and so are charged while the page is read) and adds the issue. The page counts them whatever
+the handling is:
 
 ```csharp
 var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude });
@@ -1669,29 +1675,55 @@ interpreter's font-metric estimates, and a box that only touches the clip or the
 
 #### Heuristic Reasons
 
-The four reasons added after `0.1.0-beta.2` are heuristics from the content alone: PdfKit does not render the page,
-decode images, or evaluate soft masks, so each rule is conservative and documented here with its thresholds. They are
-computed for every letter and add to the hidden counts and to what `Mark` and `Exclude` do, in the text extraction
-and in the layout (`PdfLayoutOptions.Text.HiddenText`); the default `Include` keeps every letter. They also change
-`Statistics.HiddenGlyphCount` and `IsHidden` for text that has them, even with the default.
+The reasons from `SameColorAsBackground` on are heuristics from the content and the structure of fonts alone: PdfKit
+does not render the page, decode images, evaluate soft masks, or draw glyph outlines, so each rule is conservative and
+documented here with its thresholds. They are computed for every letter and add to the hidden counts and to what `Mark`
+and `Exclude` do, in the text extraction and in the layout (`PdfLayoutOptions.Text.HiddenText`); the default `Include`
+keeps every letter. They also change `Statistics.HiddenGlyphCount` and `IsHidden` for text that has them, even with the
+default.
 
 - **`SameColorAsBackground`** (text). The glyph's box is looked up in the paint recorded before it. If nothing was
   painted over the box, the background is the white page; if the newest paint over any part of the box is an opaque
   solid rectangle fill of a known color that covers the whole box, that color is the background; anything else (an
-  image, a shading, a pattern, a curve or a rotated or half transparent shape, a stroke, a fill that covers the box only
-  in part) leaves the background unknown and the text is not flagged. The text matches when every RGB channel differs
-  by at most 0.03 (about 8 of 255 levels). Colors are reduced cheaply: DeviceGray, DeviceRGB, DeviceCMYK (as
-  `(1 − c)(1 − k)`), CalGray, CalRGB, ICC based (by its number of components, the profile is not evaluated), and indexed
-  colors; Lab, separation, DeviceN, and pattern colors are unknown and never match. Text with a constant alpha below 1
-  is composited over the background first. Text that only strokes uses the stroke color; text that fills and strokes
-  needs both to match. A blend mode other than Normal never matches. Glyphs that already have a certain reason are not
-  checked.
+  image, a shading, a pattern, a curve or a rotated or half transparent shape, a fill that covers the box only in part,
+  a stroke the box touches) leaves the background unknown and the text is not flagged. **A stroke is never a
+  background and never a cover**: white text inside a hairline box (`1 1 1 RG 0 w 50 50 200 50 re S`) or inside a ruled
+  table cell is compared with what lies behind the box, so it is the white of the page. (A stroked rectangle is tracked
+  as its outline band with the inside left unpainted, a stroked line as a thin strip; a path of curves, diagonal lines,
+  or more than 32 parts is tracked over its whole bounds.) Both colors are converted to **sRGB** before they are
+  compared, and the text matches when every sRGB channel differs by at most 0.03 (about 8 of 255 levels). The
+  conversions are:
+
+  - DeviceGray and DeviceRGB are used as they are; DeviceCMYK is `(1 − c)(1 − k)` per channel.
+  - CalGray, CalRGB, and Lab go through CIE XYZ with the space's gamma, matrix, white point, and `/Range`, adapted to
+    the D65 white of sRGB, so a white of the space (Lab with L = 100) is white; the black point is ignored.
+  - ICCBased goes through its `/Alternate` space when it has one with `/N` components, else by `/N` as gray, RGB, or
+    CMYK. The profile is not evaluated, and a profile whose `/Range` is not 0 to 1 is unknown.
+  - Indexed takes the palette entry and converts it through the base space.
+  - Separation and DeviceN go through the tint transform to the alternate space. When the transform cannot be
+    evaluated, **no ink** (all tints 0) is the white of the paper and any other tint is unknown. The `None` colorant (a
+    separation of it, or DeviceN of only `None`) paints nothing, so it matches any known background.
+  - A pattern, an undefined or damaged space, and any color that cannot be converted are unknown: they never match.
+
+  Text with a constant alpha below 1 is composited over the background first. Text that only strokes uses the stroke
+  color; text that fills and strokes needs both to match. A blend mode other than Normal never matches. Glyphs that
+  already have a certain reason are not checked.
+- **`LowContrast`** (text). When the background is known (the same rules as `SameColorAsBackground`) and the text is not
+  within the 0.03 tolerance, the WCAG 2.x contrast ratio `(L1 + 0.05) / (L2 + 0.05)` of the relative luminances of the
+  two sRGB colors (the lighter over the darker; 1 is equal, 21 is black on white) is compared with
+  `PdfTextExtractionOptions.MinimumContrast`, **1.1 by default**: below it, the text is `LowContrast`. The option must
+  be 1 to 21; 1 turns the check off. The two reasons are exclusive: a glyph within the tolerance is
+  `SameColorAsBackground` only, and with fill and stroke the weakest channel decides (both must be low contrast). On the
+  white page 0.97 and 0.99 gray are `SameColorAsBackground`, 0.96 gray (ratio 1.09) is `LowContrast`, and 0.95 gray
+  (1.12) and 0.85 gray (1.42, light watermark text) are not hidden. A light gray text on a light gray fill (0.865 on
+  0.9, ratio 1.09) is `LowContrast`. Raise the option to catch fainter text that is still visible: a ratio of 1.5 flags
+  0.85 gray on white, and the WCAG minimum of 3 would flag most gray body text on white.
 - **`Occluded`** (text and images). One later paint whose region contains the whole glyph box (or image bounds) hides
   it: a filled rectangle (a `re`, or four axis-aligned lines) or an image, painted after it, with constant alpha 1,
-  Normal blend mode, no soft mask, outside a transparency group that was drawn translucent, soft masked, or blended,
-  and inside only rectangular clips (a curved clip makes the region unknown); an image must also have no `/SMask`,
-  `/Mask`, or `/SMaskInData`, must not be a stencil mask, and must have an axis-aligned outline (the image's bounds are
-  used; pixels are never read). A rotated shape, a curve, several rectangles in one path, a half covering rectangle,
+  Normal blend mode, no soft mask, outside a transparency group that was drawn translucent, soft masked, or blended, and
+  inside only rectangular clips (a curved clip makes the region unknown); an image must also have no `/SMask`, `/Mask`,
+  or `/SMaskInData`, must not be a stencil mask, and must have an axis-aligned outline (the image's bounds are used;
+  pixels are never read). A rotated shape, a curve, several rectangles in one path, a half covering rectangle, a stroke,
   and a translucent one do not occlude. At most the first 4,096 paints of a page are tracked, and a glyph is checked
   against at most 64 records per lookup, so a page with more paint than that can miss occlusion late in its content
   (never the other way round). Paint of annotation appearances is not tracked, and their letters are never occluded.
@@ -1700,22 +1732,49 @@ and in the layout (`PdfLayoutOptions.Text.HiddenText`); the default `Include` ke
 - **`SoftMasked`** (text). A soft mask (`/SMask` of a graphics state) is in effect when the glyph is painted, directly
   or through the form that was drawn with one. The mask is not evaluated, so the text may still be visible: the reason
   means "possibly hidden". `Exclude` drops such text, so use it knowing that.
-- **`BelowMinimumSize`** (text). `PdfLetter.PointSize` (the size on the page, after the text and graphics scales) is
-  above zero and below `PdfTextExtractionOptions.MinimumVisibleFontSize`, 1 point by default; set it to 0 to turn the
-  check off or to a larger value to be stricter (`PdfLayoutOptions.Text` carries the option for the layout). A size of
-  exactly zero is `ZeroSize`.
+- **`BelowMinimumSize`** (text). The measure is the glyph as rendered, from its full text rendering matrix (font size ×
+  horizontal scaling `Tz` × text matrix × the current transformation matrix, in any rotation). Its **height** is
+  `PdfLetter.PointSize`; its **width** is the glyph's own advance width (its font width times the horizontal scale). The
+  reason applies when the height is above zero and below `PdfTextExtractionOptions.MinimumVisibleFontSize`, 1 point by
+  default, **or** when the width is above zero and below a quarter of that value (0.25 point by default). So 12-point
+  text at `1 Tz` (a glyph 0.06 point wide) is flagged, while at `100 Tz` it is not; character spacing `Tc` and word
+  spacing `Tw` do not change the size and do not count. Set the option to 0 to turn the check off or to a larger value
+  to be stricter (`PdfLayoutOptions.Text` carries the option for the layout). A size of exactly zero is `ZeroSize`.
+- **`GlyphDrawsNothing`** (text). The glyph's text is not white space, a control character, a format character, or a
+  combining mark, but the glyph draws nothing. For an **embedded TrueType or OpenType font with TrueType outlines**, its
+  `glyf` entry has length 0 or states 0 contours (a composite glyph is never reported); for an **embedded CFF font**,
+  the charstring has only numbers, stem hints, hint masks, moves, and the end operator (a line, a curve, a subroutine
+  call, or an accent composition makes it not provably empty, so it is not reported). Only the structure is read;
+  outlines are never drawn. For a **Type 3 font**, the glyph procedure is interpreted and the glyph is flagged when
+  nothing it paints can show: no fill, stroke, image, shading, or text, or only paint that is fully transparent,
+  entirely clipped out, in hidden optional content, or a fill without an area (a bounds of no area, or a path of
+  collinear points such as a diagonal line). Text the procedure shows counts as painted whatever its Unicode value,
+  unless its embedded font gives it no outline. A glyph shown where its paint cannot show (inside an empty clip, outside
+  the clip, or in hidden optional content) is not judged, so the same glyph shown elsewhere is not wrongly flagged. The
+  first occurrence of such a glyph is found when the result is read; the answer is remembered per font, glyph, and alpha
+  context, so later occurrences are flagged as they are shown. A space, a no-break space, other white space, and
+  combining marks are exempt, as are glyphs with no Unicode text, and glyphs of standard fonts, Type 1 programs, and
+  fonts without a program are not examined.
 
 `PdfLetter.VisibleFraction` is a number from 0 to 1 for text that is partly clipped or partly outside the crop box:
 the area of the glyph's box inside the crop box and the clip bounds divided by the box's area. It does not make a
 letter hidden (only text with nothing inside is `ClippedOut` or `OutsideCropBox`) and the clip is judged by its bounds,
-so it is the most of the glyph that can be seen. `pdfkit text --hidden mark` names the new reasons in its warning, for
-example `page 2: 31 hidden glyphs (same color as the background: 28, below the minimum size: 3)`.
+so it is the most of the glyph that can be seen. `pdfkit text --hidden mark` names the reasons in its warning, for
+example `page 2: 31 hidden glyphs (same color as the background: 28, below the minimum size: 3)`; the new reasons read
+"low contrast with the background" and "glyph draws nothing".
 
-`PdfPageImage.VisibleFraction` is the same number for an image: the area of the image's axis-aligned page-space bounds
-inside the crop box and the clip bounds divided by the area of the bounds, 1 for an image the content does not draw. A
-rotated or skewed image is judged by its bounding box and a non-rectangular clip by its bounds, so it is the most of the
-image that can be seen; transparency, layers, occlusion, and soft masks are not part of it (they are the hidden
-reasons). Images are hidden as `ClippedOut` or `OutsideCropBox` only when the fraction is 0.
+`PdfPageImage.VisibleFraction` is the same number for an image, less the part that later opaque paint covers: the area
+of the image's axis-aligned page-space bounds inside the crop box and the clip bounds, minus the exact area covered by
+the union of the later opaque rectangles and images (the covers that give `Occluded` when one contains the whole image:
+alpha 1, Normal blend mode, no soft mask, axis-aligned; overlapping covers count once; translucent fills, strokes,
+curves, shadings, and masked images cover nothing), divided by the area of the bounds, 1 for an image the content does
+not draw. A cover is known only after the later content ran, so the fraction is final when the result is read. A rotated
+or skewed image is judged by its bounding box and a non-rectangular clip by its bounds; a rotated image keeps its
+fraction under a partial cover and is 0 (and `Occluded`) only when one cover contains its bounds. At most 512 paint
+records are examined and 64 covers combined per image, among the first 4,096 paints of the page; past that, covers are
+not seen, so the fraction is too large, never too small. Transparency, layers, and soft masks are not part of it (they
+are the hidden reasons). Images are hidden as `ClippedOut` or `OutsideCropBox` only when the fraction is 0 by clipping,
+and as `Occluded` only when fully covered. A scan whose image is half hidden under a later fill has a fraction of 0.5:
 
 ```csharp
 foreach (var image in images.Where(image => image.IsDrawn && image.VisibleFraction < 0.5))
@@ -1728,6 +1787,22 @@ foreach (var image in images.Where(image => image.IsDrawn && image.VisibleFracti
 foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReasons.SameColorAsBackground) != 0))
 {
     Console.WriteLine($"'{letter.Text}' has the color of its background (visible fraction {letter.VisibleFraction:F2})");
+}
+```
+
+A consumer that wants every disguise reported, and the stricter limits of its own, sets the options once:
+
+```csharp
+var options = new PdfTextExtractionOptions
+{
+    HiddenText = PdfHiddenTextHandling.Mark,
+    MinimumContrast = 1.2,        // flags 0.95 gray on white as well (ratio 1.12)
+    MinimumVisibleFontSize = 3.0, // flags text under 3 points high, or a glyph narrower than 0.75 points
+};
+var text = PdfTextExtractor.Extract(page, options);
+foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & (PdfHiddenReasons.LowContrast | PdfHiddenReasons.GlyphDrawsNothing)) != 0))
+{
+    Console.WriteLine($"'{letter.Text}' is hidden: {letter.HiddenReasons}");
 }
 ```
 
@@ -2096,8 +2171,9 @@ IReadOnlyList<PdfFunction> functions = PdfFunction.LoadAll(document, shading.Get
   KiB and 8,192 instructions with blocks at most 16 deep, uses a stack of 100 values, and runs at most 65,536
   instructions. Anything beyond a limit is `null`.
 
-The hidden-text check `SameColorAsBackground` is unchanged by the functions: it still treats Separation and DeviceN
-colors as unknown (see *Hidden Text and Optional Content*).
+The hidden-text check `SameColorAsBackground` uses the functions: a Separation or DeviceN color is converted through its
+tint transform to its alternate space and then to sRGB before it is compared with the background (see *Hidden Text and
+Optional Content*).
 
 ## Content Operations
 
@@ -7571,7 +7647,8 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 
 `public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
 `string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), `int MaxTextLength` (16,000,000), and
-`int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), `double MinimumVisibleFontSize` (1), and
+`int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), `double MinimumVisibleFontSize` (1),
+`double MinimumContrast` (1.1), and
 `PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
 `bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`; the enum is `None`, `NFC`,
 and `NFKC`).
@@ -7579,7 +7656,8 @@ and `NFKC`).
 normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivateUse(string text)`.
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
 `PdfHiddenReasons` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
-`OptionalContentHidden`, `ZeroSize`, `SameColorAsBackground`, `Occluded`, `SoftMasked`, and `BelowMinimumSize`.
+`OptionalContentHidden`, `ZeroSize`, `SameColorAsBackground`, `Occluded`, `SoftMasked`, `BelowMinimumSize`,
+`LowContrast`, and `GlyphDrawsNothing`.
 `PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
 `Stamps`, `Others`, and `All`.
 
@@ -8364,6 +8442,33 @@ chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what 
   `HeadingSource == PdfLayoutHeadingSource.Structure` instead; set `PdfLayoutOptions.InferHeadings = false` to get the
   old null levels back. The levels of tagged pages, `StructureType`, and the text and bounds of every block do not
   change.
+- **More hidden text is detected, and `LowContrast` is on by default.** The hidden-text heuristics are stricter, so a
+  page that was clean can now report hidden glyphs, in `PdfLetter.HiddenReasons`, `PdfPageText.Statistics`,
+  `IsHidden`, and, with `Mark` or `Exclude`, in the `HiddenText` issue, the layout's hidden words and blocks, and the
+  text that `Exclude` and `PdfBlockTextOptions.ExcludeHiddenText` leave out (the default `Include` keeps all text):
+  - `PdfHiddenReasons.LowContrast` (new) is reported by default: text whose WCAG contrast ratio with a known background
+    is below `PdfTextExtractionOptions.MinimumContrast` (**1.1 by default**: gray 0.96 and lighter on white, not light
+    gray text such as 0.85). Set `MinimumContrast = 1` to get the old behavior back.
+  - Text inside a stroked shape (a hairline box, a ruled table cell) is compared with what lies behind the shape instead
+    of being undecided, so white text in a white box is now `SameColorAsBackground`. A stroke is never a background or a
+    cover.
+  - Colors are compared in sRGB for every color space: Lab, separation (also at tint 0, which is the white of the
+    paper), DeviceN, and ICC based colors (through their alternate space) were unknown and are converted now; CalGray
+    and CalRGB are converted through their gamma and matrix instead of being taken as gray and RGB, so a calibrated
+    color can differ from the old reading. 0.97 gray on white is now `SameColorAsBackground` (the 0.03 tolerance
+    includes its edge). A separation of the `None` colorant matches any background.
+  - `PdfHiddenReasons.BelowMinimumSize` measures the rendered glyph: besides the height (`PointSize`, unchanged), a
+    glyph whose advance width is below a quarter of `MinimumVisibleFontSize` (a `1 Tz` sliver) is flagged.
+  - `PdfHiddenReasons.GlyphDrawsNothing` (new) flags glyphs of embedded TrueType, OpenType, and CFF fonts whose outline
+    is empty and glyphs of Type 3 fonts whose procedure paints nothing visible; white space and control characters are
+    exempt.
+  - `PdfPageImage.VisibleFraction` now also takes off the part of the image that later opaque rectangles and images
+    cover (it was 1 for a partly covered image); a fully covered image still has `Occluded`, and its fraction is now 0.
+    The setter is internal; the property type and name are unchanged. `PdfImageEvent.GetVisibleFraction` is unchanged:
+    it cannot see later content.
+  - Code that `switch`es over `PdfHiddenReasons` or lists the reasons must handle the new members (`LowContrast` = 1024
+    and `GlyphDrawsNothing` = 2048); the existing values are unchanged. `pdfkit text --hidden mark` and the layout issue
+    word them "low contrast with the background" and "glyph draws nothing".
 
 ## New Layout APIs
 
@@ -8373,6 +8478,12 @@ chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what 
 - `PdfBlockTextOptions.ExcludeHiddenText`, `UnmappedCharacter`, and `CompoundPrefixes`, and
   `PdfLayoutWord.GetText(PdfBlockTextOptions? options = null)`: visible-only text, the text of unmapped glyphs, the
   compound prefixes of de-hyphenation, and the cleaned text of a word (see *Block Text and Hyphenation*).
+
+## New Core APIs
+
+- `PdfTextExtractionOptions.MinimumContrast` (a WCAG contrast ratio, 1 to 21, 1.1 by default, 1 turns it off) and the
+  reasons `PdfHiddenReasons.LowContrast` and `PdfHiddenReasons.GlyphDrawsNothing` (see *Heuristic Reasons* under *Hidden
+  Text and Optional Content*; `PdfLayoutOptions.Text` carries the option to the layout).
 
 # Migrating from 0.1.0-beta.7
 
