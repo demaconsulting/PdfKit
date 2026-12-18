@@ -175,4 +175,35 @@ public partial class PdfKitLayoutTests
         // Assert: Exclude leaves the visible text only
         Assert.Equal("Quarterly report", excluded.GetText());
     }
+
+    /// <summary>
+    ///     Proves that hidden filler does not change the visible structure of a page through the public analyzer: 40
+    ///     lines of white 4 point text and short visible 12 point lines give no inferred heading with any hidden text
+    ///     handling, the same as the lines alone, and the body font size of the page and the document is 12 points.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_HiddenText_FillerAndShortVisibleLines_NoHeadingsAndVisibleBodySize()
+    {
+        // Arrange: the visible lines with the filler, and without it
+        using var filled = HiddenFillerPage.Open();
+        using var plain = HiddenFillerPage.Open(hidden: false);
+
+        // Act: analyze with each handling, one page alone, and the document without the filler
+        var results = new[] { PdfHiddenTextHandling.Include, PdfHiddenTextHandling.Mark, PdfHiddenTextHandling.Exclude }
+            .Select(handling => PdfLayoutAnalyzer.Analyze(filled, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = handling } }, TestContext.Current.CancellationToken))
+            .ToList();
+        var single = PdfLayoutAnalyzer.AnalyzePage(filled, 0, null, TestContext.Current.CancellationToken);
+        var without = PdfLayoutAnalyzer.Analyze(plain, null, TestContext.Current.CancellationToken);
+
+        // Assert: no heading in any case, and the body size is that of the visible lines
+        Assert.All(results.Append(without), layout =>
+        {
+            Assert.All(layout.Pages.SelectMany(page => page.Blocks), block => Assert.Null(block.HeadingLevel));
+            Assert.Equal(12, layout.BodyFontSize);
+            Assert.Equal(12, Assert.Single(layout.Pages).BodyFontSize);
+        });
+        Assert.All(single.Blocks, block => Assert.Null(block.HeadingLevel));
+        Assert.Equal(12, single.BodyFontSize);
+        Assert.True(results[1].Statistics.HiddenGlyphCount > 1000);
+    }
 }

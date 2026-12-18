@@ -99,7 +99,8 @@ sections:
             title: >-
               The LayoutGeometry unit shall provide the median, the weighted mode of values rounded to 0.1, and the
               exact two-cluster split of a set of values, ignoring non-finite values and giving the same result for
-              any order of the values.
+              any order of the values, and the body font size of a set of blocks computed from their visible letters
+              (all letters only when none is visible).
             justification: |
               Layout thresholds are ratios of typical sizes and gaps; robust statistics keep outliers from shifting
               them, and order independence keeps the analysis deterministic.
@@ -107,6 +108,8 @@ sections:
               - LayoutGeometry_Median_OddEvenAndEmpty_MiddleValue
               - LayoutGeometry_WeightedMode_RoundedValues_HeaviestOrSmallest
               - LayoutGeometry_TwoMeans_TwoClusters_ClusterMeans
+              - LayoutGeometry_BodySize_HiddenFiller_VisibleLettersDecide
+              - LayoutGeometry_BodySize_NothingVisible_AllLettersOrZero
               - LayoutGeometry_OverlapAndUnion_IntervalsAndRectangles
 
           - id: PdfKitLayout-LayoutGeometry-FontStatistics

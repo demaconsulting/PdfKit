@@ -278,6 +278,84 @@ public class HeadingInferenceTests
     }
 
     /// <summary>
+    ///     Proves that hidden filler does not turn short visible lines of body size into headings: 40 lines of white 4
+    ///     point text pulled the inferred body size down to 4 points, so 12 point lines looked three times larger than
+    ///     the body; now the body size is that of the visible letters, and the lines stay paragraphs, as they do without
+    ///     the filler, on the pages of a document and on caller letters.
+    /// </summary>
+    [Fact]
+    public void HeadingInference_Apply_HiddenFillerAndShortVisibleLines_NotHeadings()
+    {
+        // Arrange: the visible lines with and without the hidden filler, and the letters of the page with the filler
+        using var withFiller = HiddenFillerPage.Open();
+        using var withoutFiller = HiddenFillerPage.Open(hidden: false);
+
+        // Act: analyze both documents and the letters of the first one
+        var filled = Assert.Single(PdfLayoutAnalyzer.Analyze(withFiller, null, TestContext.Current.CancellationToken).Pages);
+        var plain = Assert.Single(PdfLayoutAnalyzer.Analyze(withoutFiller, null, TestContext.Current.CancellationToken).Pages);
+        var letters = PdfTextExtractor.Extract(withFiller.Pages[0], null, TestContext.Current.CancellationToken).Letters;
+        var fromLetters = PdfLayoutAnalyzer.AnalyzeLetters(withFiller.Pages[0], letters, null, null, TestContext.Current.CancellationToken);
+
+        // Assert: the filler is there, hidden, and much larger in letters than the visible text
+        Assert.Contains(filled.Blocks, block => block.IsEntirelyHidden && block.Font.FontSize is > 3.9 and < 4.1);
+        Assert.True(filled.Blocks.Where(block => block.IsHidden).Sum(block => block.Font.LetterCount) > 10 * plain.Blocks.Sum(block => block.Font.LetterCount));
+
+        // Assert: no block is a heading with or without the filler, and the visible lines are the same blocks
+        Assert.Empty(Headings(filled));
+        Assert.Empty(Headings(plain));
+        Assert.Empty(Headings(fromLetters));
+        Assert.Equal(HiddenFillerPage.VisibleLines, filled.Blocks.Where(block => !block.IsHidden).Select(block => block.Text));
+        Assert.Equal(HiddenFillerPage.VisibleLines, plain.Blocks.Select(block => block.Text));
+        Assert.All(filled.Blocks, block => Assert.Equal(PdfLayoutHeadingSource.None, block.HeadingSource));
+    }
+
+    /// <summary>
+    ///     Proves that a visible title is still a heading when hidden filler is on the page, and that the filler itself
+    ///     is never a heading: the body size is that of the visible paragraph.
+    /// </summary>
+    [Fact]
+    public void HeadingInference_Apply_HiddenFillerAndVisibleTitle_TitleStaysHeading()
+    {
+        // Arrange: a visible 24 point title and a 12 point paragraph, and the hidden 4 point filler
+        using var document = RawPdfFile.OpenText(
+            HiddenFillerPage.Content(visible: false, hidden: true) +
+            "0 g BT /F1 24 Tf 72 700 Td (Annual Report) Tj ET " +
+            "BT /F1 12 Tf 14 TL 72 650 Td (The paragraph of visible body text runs over several lines and ends here.) Tj " +
+            "T* (A second line of the same paragraph keeps the body size at twelve points.) Tj " +
+            "T* (A third line makes the paragraph larger than the title in letters.) Tj ET");
+
+        // Act: analyze the page
+        var page = Assert.Single(PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken).Pages);
+
+        // Assert: only the title is a heading, with the first level and the font statistics as its source
+        var heading = Assert.Single(Headings(page));
+        Assert.Equal("Annual Report", heading.Text);
+        Assert.Equal((1, PdfLayoutHeadingSource.FontStatistics), (heading.HeadingLevel, heading.HeadingSource));
+        Assert.Equal(12, page.BodyFontSize);
+    }
+
+    /// <summary>
+    ///     Proves that the heading inference keeps the old behavior on a page that has no visible letters: the body
+    ///     size falls back to all the letters, so hidden text of one size gives no heading.
+    /// </summary>
+    [Fact]
+    public void HeadingInference_Apply_OnlyHiddenText_NoHeadingsAndFallbackBodySize()
+    {
+        // Arrange: a page with the hidden filler only
+        using var document = HiddenFillerPage.Open(visible: false);
+
+        // Act: analyze the page
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken);
+        var page = Assert.Single(layout.Pages);
+
+        // Assert: nothing is visible, nothing is a heading, and the body size is that of the hidden letters
+        Assert.All(page.Blocks, block => Assert.True(block.IsEntirelyHidden));
+        Assert.Empty(Headings(page));
+        Assert.Equal(HiddenFillerPage.HiddenSize, page.BodyFontSize);
+        Assert.Equal(HiddenFillerPage.HiddenSize, layout.BodyFontSize);
+    }
+
+    /// <summary>
     ///     Lists the blocks of a page that have a heading level.
     /// </summary>
     /// <param name="page">The page.</param>

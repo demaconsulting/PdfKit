@@ -287,15 +287,15 @@ and no bullet or dash start, and has no other short block (at most 2 lines) besi
 table whose ruling was not detected); and when its style says heading by one of two rules: its dominant size is at least
 1.15 times the body size (any weight), or it is one bold line (90 percent bold letters, at most 12 words) of 0.95 times
 the body size or more on a regular body (under half of the body-sized letters bold) followed by a regular text block.
-The body size is the size most letters have among the blocks of all analyzed pages (tagged pages count, they are never
-changed), so one style has one level on every page; a page analyzed alone ranks its own sizes. The distinct heading
-sizes are grouped (a size within 3 percent of the largest of its group joins it), and the styles (a group, bold or
-regular) are ranked from the largest group down, bold before regular: rank 1 is level 1, and levels beyond 6 are 6. The
-ranking is relative on purpose, so any scale of document gets levels 1 to 3 from a title, section headings, and bold
-run-in headings, but a one-off cover title pushes the real headings one level down. The structure always wins: only
-items without a structure level are ever given one (`PdfLayoutItem.InferHeading`), and `HeadingSource` says which.
-`PdfLayoutOptions.InferHeadings` (default on) switches the pass off; it only adds a value that was null, so existing
-results are unchanged except for the new level.
+The body size is the size most visible letters have among the blocks of all analyzed pages (hidden letters do not count,
+unless no page has a visible letter; tagged pages count, they are never changed), so one style has one level on every
+page; a page analyzed alone ranks its own sizes. The distinct heading sizes are grouped (a size within 3 percent of the
+largest of its group joins it), and the styles (a group, bold or regular) are ranked from the largest group down, bold
+before regular: rank 1 is level 1, and levels beyond 6 are 6. The ranking is relative on purpose, so any scale of
+document gets levels 1 to 3 from a title, section headings, and bold run-in headings, but a one-off cover title pushes
+the real headings one level down. The structure always wins: only items without a structure level are ever given one
+(`PdfLayoutItem.InferHeading`), and `HeadingSource` says which. `PdfLayoutOptions.InferHeadings` (default on) switches
+the pass off; it only adds a value that was null, so existing results are unchanged except for the new level.
 
 **Annotation text: separate items, not reading order (decision).** With `PdfLayoutOptions.Text.AnnotationAppearances`
 the text of annotations (form field values, free text, stamps) is reported as `PdfLayoutPage.AnnotationTexts`, one item

@@ -114,7 +114,8 @@ sections:
               continued paragraphs, monospace, or in the outer 7 percent of the page height and have no short block
               beside them, and that are either at least 1.15 times the body font size or one bold line (at least 90
               percent bold letters, at most 12 words) from 0.95 times the body size up, on a regular body, that is
-              followed by a regular text block; and rank the distinct heading styles of all analyzed pages (sizes within
+              followed by a regular text block, where the body size is that of the visible letters only (see
+              BodySizeVisibleOnly); and rank the distinct heading styles of all analyzed pages (sizes within
               3 percent grouped, bold before regular) from the largest as level 1, with levels beyond 6 given 6.
             justification: |
               Most real-world PDFs are untagged, and every consumer that writes headings would otherwise repeat the
@@ -131,6 +132,36 @@ sections:
               - HeadingInference_Apply_BoldBodyOrNothingAfter_NoBoldHeading
               - HeadingInference_AnalyzeLetters_CallerLetters_LevelsInferred
               - HeadingInference_Apply_CancelledToken_Throws
+              - HeadingInference_Apply_HiddenFillerAndShortVisibleLines_NotHeadings
+              - HeadingInference_Apply_HiddenFillerAndVisibleTitle_TitleStaysHeading
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-BodySizeVisibleOnly
+            title: >-
+              The PdfLayoutAnalyzer unit shall compute the body font size of a page (`PdfLayoutPage.BodyFontSize`) and
+              of a document (`PdfLayoutDocument.BodyFontSize`), and every body statistic the heading inference and the
+              figure detection use (the dominant size and the bold fraction of the body text), from the visible letters
+              only (letters that are not hidden), so hidden text such as tiny or white filler cannot lower the body
+              size or turn short visible lines of body size into headings, with every hidden text handling; fall back
+              to the statistics of all letters only when no letter of the page (for the document and the inference, of
+              any analyzed page) is visible; and leave the font statistics of a block (`PdfLayoutBlock.Font`)
+              describing all its letters.
+            justification: |
+              Heading inference compares sizes with the body size; hidden filler (for example 40 lines of white 4 point
+              text) would otherwise pull the body size down and make every visible body-sized short line look like a
+              heading, so a hidden-text technique would change the visible structure of a document, and each consumer
+              would have to recompute the body size itself. A page of hidden text only keeps the former size so that
+              its results do not change.
+            tests:
+              - PdfLayoutPage_BodyFontSize_HiddenFiller_VisibleLettersOnly
+              - PdfLayoutDocument_BodyFontSize_HiddenFillerOnOnePage_VisibleLettersOnly
+              - PdfLayoutPage_BodyFontSize_OnlyHiddenLetters_FallsBackToAllLetters
+              - FigureDetector_BodySize_HiddenFiller_VisibleLettersOnly
+              - PdfLayoutBlock_Font_MixedBlock_AllLettersAndVisibleFontSeparate
+              - LayoutGeometry_BodySize_HiddenFiller_VisibleLettersDecide
+              - LayoutGeometry_BodySize_NothingVisible_AllLettersOrZero
+              - HeadingInference_Apply_HiddenFillerAndShortVisibleLines_NotHeadings
+              - HeadingInference_Apply_HiddenFillerAndVisibleTitle_TitleStaysHeading
+              - HeadingInference_Apply_OnlyHiddenText_NoHeadingsAndFallbackBodySize
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-ContentKind
             title: >-

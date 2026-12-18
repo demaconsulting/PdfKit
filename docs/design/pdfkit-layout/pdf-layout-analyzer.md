@@ -62,17 +62,17 @@ so there is one source enumeration for pages, regions, and captions.
 `PdfLayoutPage` (public sealed class, immutable): `PageIndex`, `Source`, `DisplayWidth`/`DisplayHeight` (display size),
 `Items` (reading order), `Blocks` and `Figures` (the items filtered by kind, computed once), `Decorations` (artifacts
 first, then repeating blocks top to bottom), `Columns`, `Coverage` (`PdfStructureCoverage?`, set when the logical
-structure was read), `BodyFontSize` (letter-weighted mode of the block font sizes, 0 without text), `IsTruncated`,
-`IsReadingOrderApproximate`, `Issues` (`IReadOnlyList<PdfIssue>`, never null), and `Statistics` (a `PdfTextStatistics`
-of PdfKitCore, never null: `UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, and `HiddenGlyphReasonCounts`,
-the extraction's counts of the hidden glyphs, kept or excluded, and how many have each single `PdfHiddenReasons`; on the
-structure path copied from `PdfLogicalPage`, for caller letters counted from the letters given; default
-`PdfTextStatistics.Empty`), `AnnotationTexts` (`IReadOnlyList<PdfLayoutAnnotationText>`, empty by default; see
-*Annotation text*), `GetText(options)` (block texts joined with blank lines; figures, decorations, and annotation texts
-contribute none), `ToString()`. The page issues are, in order, PdfKitCore's extraction issues of the page, on the
-structure path the structure tree's issues attributed to the page, the issues of the annotation extraction, then the
-layout's own limits on the structure path (on the geometry path the annotation issues come after the letter limit issue
-and before the graph limit issue; see *Issues*).
+structure was read), `BodyFontSize` (letter-weighted mode of the block font sizes of the visible letters, all letters
+when none is visible, 0 without text), `IsTruncated`, `IsReadingOrderApproximate`, `Issues` (`IReadOnlyList<PdfIssue>`,
+never null), and `Statistics` (a `PdfTextStatistics` of PdfKitCore, never null: `UnmappedGlyphCount`, `PrivateUseCount`,
+`HiddenGlyphCount`, and `HiddenGlyphReasonCounts`, the extraction's counts of the hidden glyphs, kept or excluded, and
+how many have each single `PdfHiddenReasons`; on the structure path copied from `PdfLogicalPage`, for caller letters
+counted from the letters given; default `PdfTextStatistics.Empty`), `AnnotationTexts`
+(`IReadOnlyList<PdfLayoutAnnotationText>`, empty by default; see *Annotation text*), `GetText(options)` (block texts
+joined with blank lines; figures, decorations, and annotation texts contribute none), `ToString()`. The page issues are,
+in order, PdfKitCore's extraction issues of the page, on the structure path the structure tree's issues attributed to
+the page, the issues of the annotation extraction, then the layout's own limits on the structure path (on the geometry
+path the annotation issues come after the letter limit issue and before the graph limit issue; see *Issues*).
 
 *Regions.* `PdfLayoutPage.Regions` (`IReadOnlyList<PdfLayoutRegion>`, empty by default and on geometry pages unless
 `RegionDetection` asks for geometric regions) holds the outermost tables and lists that `StructureLayout` built (see
@@ -109,11 +109,11 @@ block and a line feed between blocks. Hidden words are included (`PdfLayoutWord.
 the rectangle.
 
 `PdfLayoutDocument` (public sealed class, immutable): `Pages`, `IsTagged` (`PdfStructureTree.IsTagged`), `UsedStructure`
-(some page from the structure), `BodyFontSize` (over all pages' blocks), `IsTruncated` (any page), `Issues` (the
-document-level issues, which have `PageIndex == null`, first, then each page's issues in ascending page index order,
-whatever order the pages were requested in), `Statistics` (the sum over the pages of each count of `PdfTextStatistics`,
-the counts per hidden reason included), and
-`GetText(options)` (page texts joined with blank lines). The internal constructor takes the document-level issues.
+(some page from the structure), `BodyFontSize` (over all pages' blocks, visible letters only unless none is visible),
+`IsTruncated` (any page), `Issues` (the document-level issues, which have `PageIndex == null`, first, then each page's
+issues in ascending page index order, whatever order the pages were requested in), `Statistics` (the sum over the pages
+of each count of `PdfTextStatistics`, the counts per hidden reason included), and `GetText(options)` (page texts joined
+with blank lines). The internal constructor takes the document-level issues.
 
 `GeometryPage` (private nested record): a geometric page between block segmentation and header and footer detection —
 page, all glyphs (artifacts included, in content order), body blocks, artifact decorations, images, truncation,
@@ -279,9 +279,13 @@ when that is null, the level `HeadingInference.Apply(pages, token)` (internal st
 (`PdfLayoutHeadingSource`: `None`, `Structure`, `FontStatistics`) derives from which of the two is set. `Apply` runs
 once over all analyzed pages (`Analyze` and `AnalyzeLetters`, when `PdfLayoutOptions.InferHeadings` is on, the default):
 
-1. *Body*: the body size is the weighted mode of the dominant font sizes of the blocks of all pages (the same value as
-   `PdfLayoutDocument.BodyFontSize`), and the body bold fraction the bold share of the letters of the blocks within 5
-   percent of that size. No text, no inference.
+1. *Body*: the body size is the weighted mode of the dominant font sizes of the visible letters of the blocks of all
+   pages (the same value as `PdfLayoutDocument.BodyFontSize`; weights are the visible letter counts of the internal
+   `PdfLayoutBlock.VisibleFont`, so hidden letters such as white filler do not count), and the body bold fraction the
+   bold share of the visible letters of the blocks within 5 percent of that size. Only when no block of any page has a
+   visible letter are the statistics of all letters (`PdfLayoutBlock.Font`) used, the unchanged fallback for hidden-only
+   pages. No text, no inference. The candidates need no change: `IsStandalone` already rejects blocks with hidden
+   letters, so a candidate's own size and weight are those of visible text.
 2. *Candidates*, for each geometry page (polling the token per page) and each block among its items in reading order:
    the shape (`HasHeadingText`: at most 2 lines, at most 20 words, at least 2 letters, not ending in `. , ; :`, not
    starting with a bullet or dash), standing alone (`IsStandalone`: not hidden, not continued from or onto another

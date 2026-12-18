@@ -57,6 +57,11 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
         var measured = Glyphs.Where(glyph => !glyph.IsWhitespace).ToList();
         IsEntirelyHidden = HiddenLetterCount > 0 && (measured.Count == 0 || measured.All(glyph => glyph.IsHidden));
 
+        // The statistics of the visible letters alone: the block's own when nothing is hidden, empty when nothing is visible
+        VisibleFont = HiddenLetterCount == 0
+            ? Font
+            : PdfFontStatistics.From(Glyphs.Where(glyph => !glyph.IsHidden && !glyph.IsWhitespace));
+
         // The line spacing is the median distance between the baselines of consecutive lines
         LineSpacing = lines.Count < 2
             ? null
@@ -199,6 +204,13 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///     break (<see cref="NextPart"/> is not null).
     /// </summary>
     public bool ContinuesOnNext => NextPart is not null;
+
+    /// <summary>
+    ///     Gets the font statistics of the block's visible letters alone (hidden letters and explicit spaces left
+    ///     out): <see cref="Font"/> when no letter is hidden, and <see cref="PdfFontStatistics.Empty"/> when no
+    ///     visible letter is left. The body size and the heading inference use it, so hidden text cannot shift them.
+    /// </summary>
+    internal PdfFontStatistics VisibleFont { get; }
 
     /// <summary>
     ///     Gets the glyphs of the block, line by line.

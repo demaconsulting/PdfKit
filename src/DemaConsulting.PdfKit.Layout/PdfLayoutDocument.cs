@@ -25,8 +25,8 @@ public sealed class PdfLayoutDocument
         // The issues follow the page index, whatever order the pages were requested in (the sort is stable)
         Issues = [.. documentIssues ?? [], .. pages.OrderBy(page => page.PageIndex).SelectMany(page => page.Issues)];
 
-        // The body size of the document is the size most block letters of all pages have
-        var size = LayoutGeometry.WeightedMode(pages.SelectMany(page => page.Blocks).Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
+        // The body size of the document is the size most visible block letters of all pages have (all letters when none is visible)
+        var size = LayoutGeometry.BodySize(pages.SelectMany(page => page.Blocks));
         BodyFontSize = Math.Max(size, 0.0);
     }
 
@@ -48,8 +48,8 @@ public sealed class PdfLayoutDocument
     public bool UsedStructure { get; }
 
     /// <summary>
-    ///     Gets the body font size of the document: the size most letters of the blocks of all pages have, in points; 0
-    ///     when no page has text.
+    ///     Gets the body font size of the document: the size most visible letters of the blocks of all pages have, in
+    ///     points (hidden letters do not count unless no page has a visible letter); 0 when no page has text.
     /// </summary>
     public double BodyFontSize { get; }
 

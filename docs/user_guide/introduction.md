@@ -4225,9 +4225,13 @@ blocks get an inferred level.
 On a page laid out by geometry the level is read from the font size and weight against the body text,
 conservatively (a missed heading is better than a false one):
 
-- *Body.* The body size is the size most letters of the blocks of all analyzed pages have
-  (`PdfLayoutDocument.BodyFontSize`), so one style has one level on every page of an analysis. `AnalyzePage` and
-  `AnalyzeLetters` know their one page only.
+- *Body.* The body size is the size most *visible* letters of the blocks of all analyzed pages have
+  (`PdfLayoutDocument.BodyFontSize`), so one style has one level on every page of an analysis. Hidden letters
+  (`PdfLetter.IsHidden`: white, tiny, clipped, or covered text) do not count, so many lines of hidden filler cannot pull
+  the body size down and turn short visible body-sized lines into headings, and the same lines without the filler stay
+  paragraphs; this holds for every `HiddenText` handling. Only when no analyzed page has a visible letter, for example a
+  document that is nothing but an OCR text layer, is the body size computed from all letters, hidden ones included.
+  `AnalyzePage` and `AnalyzeLetters` know their one page only.
 - *Which blocks.* A block can be a heading when it is visible, horizontal, not monospace, and not part of a continued
   paragraph, a table or list (`PdfLayoutPage.GetRegionOf`), or a caption; is not in the outer 7 percent of the page
   height at the top or the bottom, where page numbers and running text are; has at most 2 lines and 20 words and at
@@ -4422,6 +4426,12 @@ applied to the text and image extraction; the content options of `PdfLayoutOptio
 none of their own. Images are not removed by `HiddenText`: they carry `PdfPageImage.IsHidden`, so filter them yourself.
 The detection has the limits stated under *Hidden Text and Optional Content*; an empty count is not proof that all text
 is visible.
+
+Hidden text does not change the visible structure the layout infers: `PdfLayoutPage.BodyFontSize`,
+`PdfLayoutDocument.BodyFontSize`, and the body size behind the inferred headings (see *Headings*) count visible letters
+only, with every handling, `Include` too. 40 lines of white 4 point text do not make 12 point lines headings. A page
+with hidden letters only keeps the body size of all its letters. `PdfLayoutBlock.Font` still describes every letter of
+the block, hidden ones included.
 
 ### Scanned Pages
 

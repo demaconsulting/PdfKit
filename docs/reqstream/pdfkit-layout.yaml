@@ -471,16 +471,15 @@ sections:
 
       - id: PdfKitLayout-HiddenText
         title: >-
-          The library shall let a consumer keep, mark, or leave out the text a reader cannot see (invisible render
-          mode, zero opacity, clipped away, outside the crop box, in a layer that is off, of zero size, or, by the
-          documented heuristics of PdfKitCore, of the color of its background or too close to it (after the blend mode
-          is applied), covered by a later
-          opaque rectangle or image, soft masked, drawn under a blend mode that is not evaluated, below a minimum size
-          as rendered, or drawn by a glyph that draws
-          nothing) on both
-          analysis paths and for caller-extracted letters, report the hidden glyphs of each page and document by
-          reason and the hidden words and blocks, and report a page with hidden glyphs by an issue when the text is
-          marked or left out, keeping the results and issues unchanged by default.
+          The library shall let a consumer keep, mark, or leave out the text a reader cannot see (invisible render mode,
+          zero opacity, clipped away, outside the crop box, in a layer that is off, of zero size, or, by the documented
+          heuristics of PdfKitCore, of the color of its background or too close to it (after the blend mode is applied),
+          covered by a later opaque rectangle or image, soft masked, drawn under a blend mode that is not evaluated,
+          below a minimum size as rendered, or drawn by a glyph that draws nothing) on both analysis paths and for
+          caller-extracted letters, report the hidden glyphs of each page and document by reason and the hidden words
+          and blocks, and report a page with hidden glyphs by an issue when the text is marked or left out, keeping the
+          results and issues unchanged by default, and never let that text change the body font size or the inferred
+          headings of the visible text.
         tags: [system]
         justification: |
           Consumers feeding extracted text to language models need to defend against text a person never sees (an
@@ -492,7 +491,9 @@ sections:
           - PdfKitLayout-PdfLayoutAnalyzer-HiddenCounts
           - PdfKitLayout-PdfLayoutAnalyzer-HiddenTextIssue
           - PdfKitLayout-PdfLayoutAnalyzer-HiddenCallerLetters
+          - PdfKitLayout-PdfLayoutAnalyzer-BodySizeVisibleOnly
         tests:
+          - PdfKitLayout_HiddenText_FillerAndShortVisibleLines_NoHeadingsAndVisibleBodySize
           - PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded
           - PdfKitLayout_HiddenText_SameColorAndOccludedText_CountedMarkedAndExcluded
           - PdfKitLayout_HiddenText_LowContrastSliverAndEmptyGlyphs_CountedMarkedAndExcluded

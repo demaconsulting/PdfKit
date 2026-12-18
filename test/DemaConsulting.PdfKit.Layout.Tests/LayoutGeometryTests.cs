@@ -466,6 +466,41 @@ public class LayoutGeometryTests
     }
 
     /// <summary>
+    ///     Proves that the body size of a set of blocks is the letter-weighted mode of the visible letters: hidden
+    ///     filler of another size does not count, in any block order and for a lazy sequence.
+    /// </summary>
+    [Fact]
+    public void LayoutGeometry_BodySize_HiddenFiller_VisibleLettersDecide()
+    {
+        // Arrange: the blocks of a page with 12 point visible lines and 4 point hidden filler
+        using var document = HiddenFillerPage.Open();
+        var blocks = Assert.Single(PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken).Pages).Blocks;
+
+        // Act / Assert: the mode ignores the filler, whatever the order, and takes a sequence that is not a list
+        Assert.Equal(12, LayoutGeometry.BodySize(blocks));
+        Assert.Equal(12, LayoutGeometry.BodySize(blocks.Reverse()));
+        Assert.Equal(12, LayoutGeometry.BodySize(blocks.Where(_ => true)));
+        Assert.Equal(12, LayoutGeometry.BodySize(blocks.Where(block => !block.IsHidden)));
+    }
+
+    /// <summary>
+    ///     Proves the fallback of the body size: only hidden letters give the mode of all letters, no block gives 0,
+    ///     and a null sequence is refused.
+    /// </summary>
+    [Fact]
+    public void LayoutGeometry_BodySize_NothingVisible_AllLettersOrZero()
+    {
+        // Arrange: the hidden blocks of a page with filler only
+        using var document = HiddenFillerPage.Open(visible: false);
+        var blocks = Assert.Single(PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken).Pages).Blocks;
+
+        // Act / Assert: all letters when none is visible, 0 without blocks, an exception for null
+        Assert.Equal(4, LayoutGeometry.BodySize(blocks));
+        Assert.Equal(0, LayoutGeometry.BodySize([]));
+        Assert.Throws<ArgumentNullException>(() => LayoutGeometry.BodySize(null!));
+    }
+
+    /// <summary>
     ///     Proves that the two-means split separates two clusters exactly and that fewer than two values give the single
     ///     value (or 0) for both means.
     /// </summary>

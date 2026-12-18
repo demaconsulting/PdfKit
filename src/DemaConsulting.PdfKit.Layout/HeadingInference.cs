@@ -118,24 +118,29 @@ internal static class HeadingInference
     }
 
     /// <summary>
-    ///     Finds the body text of the pages: the size most letters have and the fraction of bold letters among the
-    ///     letters of that size.
+    ///     Finds the body text of the pages: the size most visible letters have and the fraction of bold letters among
+    ///     the letters of that size. Hidden letters do not count; only when no page has a visible letter, all letters do.
     /// </summary>
     /// <param name="pages">The analyzed pages.</param>
     /// <returns>The body text size and bold fraction; the size is 0 without text.</returns>
     private static BodyText BodyOf(IReadOnlyList<PdfLayoutPage> pages)
     {
-        var blocks = pages.SelectMany(page => page.Blocks).Where(block => block.Font.LetterCount > 0).ToList();
-        var size = LayoutGeometry.WeightedMode(blocks.Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
+        // The statistics of the visible letters, or of all letters when none is visible
+        var all = pages.SelectMany(page => page.Blocks).ToList();
+        Func<PdfLayoutBlock, PdfFontStatistics> fontOf = all.Any(block => block.VisibleFont.LetterCount > 0)
+            ? block => block.VisibleFont
+            : block => block.Font;
+        var blocks = all.Where(block => fontOf(block).LetterCount > 0).ToList();
+        var size = LayoutGeometry.WeightedMode(blocks.Select(block => (fontOf(block).FontSize, (double)fontOf(block).LetterCount)));
         if (size <= 0.0)
         {
             return new BodyText(0.0, 0.0);
         }
 
         // The bold fraction of the letters that are body-sized
-        var sized = blocks.Where(block => Math.Abs(block.Font.FontSize - size) <= (1.0 - MinBoldSizeRatio) * size).ToList();
-        var letters = sized.Sum(block => block.Font.LetterCount);
-        return new BodyText(size, letters == 0 ? 0.0 : sized.Sum(block => block.Font.BoldRatio * block.Font.LetterCount) / letters);
+        var sized = blocks.Where(block => Math.Abs(fontOf(block).FontSize - size) <= (1.0 - MinBoldSizeRatio) * size).ToList();
+        var letters = sized.Sum(block => fontOf(block).LetterCount);
+        return new BodyText(size, letters == 0 ? 0.0 : sized.Sum(block => fontOf(block).BoldRatio * fontOf(block).LetterCount) / letters);
     }
 
     /// <summary>

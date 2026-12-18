@@ -141,6 +141,31 @@ internal static class LayoutGeometry
     }
 
     /// <summary>
+    ///     Returns the body font size of a set of blocks: the letter-weighted mode of the dominant font sizes of their
+    ///     visible letters.
+    /// </summary>
+    /// <remarks>
+    ///     Hidden letters (see <see cref="PdfLetter.IsHidden"/>) do not count, so text a reader cannot see (white,
+    ///     tiny, clipped, or covered) cannot shift the body size or the heading inference built on it. Only when no
+    ///     block has a visible letter, for example a page that holds nothing but hidden text, does the size fall back
+    ///     to the letter-weighted mode over all letters, hidden ones included.
+    /// </remarks>
+    /// <param name="blocks">The blocks; must not be null.</param>
+    /// <returns>The body font size in points, or 0 when the blocks have no letters.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="blocks"/> is null.</exception>
+    internal static double BodySize(IEnumerable<PdfLayoutBlock> blocks)
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+
+        // The visible letters decide; all letters only when none is visible
+        var list = blocks as IReadOnlyCollection<PdfLayoutBlock> ?? [.. blocks];
+        var visible = WeightedMode(list.Select(block => (block.VisibleFont.FontSize, (double)block.VisibleFont.LetterCount)));
+        return visible > 0.0
+            ? visible
+            : WeightedMode(list.Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
+    }
+
+    /// <summary>
     ///     Splits a set of values into a low and a high cluster with the exact one-dimensional two-means (k = 2)
     ///     clustering, and returns the two cluster means.
     /// </summary>

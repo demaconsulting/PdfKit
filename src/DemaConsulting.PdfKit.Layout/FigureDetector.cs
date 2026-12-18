@@ -184,14 +184,15 @@ internal static class FigureDetector
     }
 
     /// <summary>
-    ///     Returns the body font size of a page: the size most block letters have, or
+    ///     Returns the body font size of a page: the size most visible block letters have (all letters when none is
+    ///     visible, see <see cref="LayoutGeometry.BodySize"/>), or
     ///     <see cref="ReadingOrderDetector.DefaultBodySize"/> without text.
     /// </summary>
     /// <param name="blocks">The text blocks of the page.</param>
     /// <returns>The body font size; greater than 0.</returns>
     internal static double BodySize(IReadOnlyList<PdfLayoutBlock> blocks)
     {
-        var size = LayoutGeometry.WeightedMode(blocks.Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
+        var size = LayoutGeometry.BodySize(blocks);
         return size > 0.0 ? size : ReadingOrderDetector.DefaultBodySize;
     }
 

@@ -44,11 +44,11 @@ it.
 ### Key Methods
 
 **Detect(images, glyphs, blocks, pageWidth, pageHeight, honorArtifacts, options)**: validates; computes the body size
-(`BodySize`: the letter-weighted mode of the block sizes, or `ReadingOrderDetector.DefaultBodySize` (10) without
-text); indexes the blocks in display space (`BlockGrid`, cell size = median block extent, at least the body size);
-classifies each image with `Classify` (its display bounds when drawn, artifact when `honorArtifacts` and its marked
-content has an outermost `/Artifact`); keys the kept images with `ContentKeys`; and returns the figures in content
-order.
+(`BodySize`: `LayoutGeometry.BodySize`, the letter-weighted mode of the block sizes of the visible letters (all letters
+when none is visible), or `ReadingOrderDetector.DefaultBodySize` (10) without text); indexes the blocks in display space
+(`BlockGrid`, cell size = median block extent, at least the body size); classifies each image with `Classify` (its
+display bounds when drawn, artifact when `honorArtifacts` and its marked content has an outermost `/Artifact`); keys the
+kept images with `ContentKeys`; and returns the figures in content order.
 
 **Classify(bounds, isArtifact, pageWidth, pageHeight, bodySize, blockGrid, options)**: the tests, in order:
 

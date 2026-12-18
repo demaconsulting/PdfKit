@@ -336,6 +336,13 @@ page counts 27 hidden glyphs without an issue; with `Mark` the two blocks are fl
 as the background: 15, blend mode not evaluated: 12)"; with `Exclude` the page text is the heading. This scenario is
 tested by `PdfKitLayout_HiddenText_BlendModes_CountedMarkedAndExcluded`.
 
+### Hidden Text: Filler Does Not Change the Visible Structure
+
+A page with four short 12 point visible lines and 40 lines of white 4 point filler is analyzed with each hidden text
+handling, as one page, and without the filler. No block of any result has a heading level, and the body font size of the
+page and of the document is 12 points in every case (the hidden letters do not count), the same as the page without the
+filler. This scenario is tested by `PdfKitLayout_HiddenText_FillerAndShortVisibleLines_NoHeadingsAndVisibleBodySize`.
+
 ### Annotation Text: Filled Form
 
 A hand-written registration form with a filled text field (appearance stream), a filled field without an appearance, and
