@@ -891,6 +891,63 @@ public class PdfLayoutAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that when the letter limit cuts a page, the glyph counts and issues cover only the analyzed letters,
+    ///     on the geometry path and on the structure path: unmapped glyphs and hidden letters beyond the limit are not
+    ///     counted or reported, and the ones inside the limit are.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_LetterLimit_GlyphDiagnosticsCoverAnalyzedLettersOnly()
+    {
+        // Arrange: three known glyphs followed by three unmapped ones, and a tagged page whose second paragraph is hidden
+        using var unmappedDocument = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (abc) Tj /F2 10 Tf <000700080009> Tj ET", withCidFont: true);
+        using var hiddenDocument = RawPdfFile.OpenText(
+            "/P << /MCID 0 >> BDC BT /F1 10 Tf 72 700 Td (Visible words) Tj ET EMC " +
+            "/P << /MCID 1 >> BDC BT 3 Tr /F1 10 Tf 72 640 Td (Secret instructions) Tj ET EMC",
+            catalogEntries: "/StructTreeRoot 6 0 R /MarkInfo << /Marked true >>",
+            objects: new Dictionary<int, string>
+            {
+                [6] = "<< /Type /StructTreeRoot /K [7 0 R 8 0 R] >>",
+                [7] = "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 0 >>",
+                [8] = "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 1 >>",
+            });
+        static PdfLayoutOptions Limit(int letters, PdfLayoutMode mode = PdfLayoutMode.Automatic) =>
+            new() { MaxLettersPerPage = letters, Mode = mode, Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } };
+
+        // Act: cut the pages before, inside, and after the unmapped and the hidden letters
+        var unmappedBefore = PdfLayoutAnalyzer.Analyze(unmappedDocument, Limit(3), TestContext.Current.CancellationToken).Pages[0];
+        var unmappedInside = PdfLayoutAnalyzer.Analyze(unmappedDocument, Limit(4), TestContext.Current.CancellationToken).Pages[0];
+        var geometryBefore = PdfLayoutAnalyzer.Analyze(hiddenDocument, Limit(13, PdfLayoutMode.Geometry), TestContext.Current.CancellationToken).Pages[0];
+        var geometryInside = PdfLayoutAnalyzer.Analyze(hiddenDocument, Limit(20, PdfLayoutMode.Geometry), TestContext.Current.CancellationToken).Pages[0];
+        var structureBefore = PdfLayoutAnalyzer.Analyze(hiddenDocument, Limit(13), TestContext.Current.CancellationToken).Pages[0];
+        var structureInside = PdfLayoutAnalyzer.Analyze(hiddenDocument, Limit(20), TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: unmapped glyphs beyond the limit are neither counted nor reported
+        Assert.Equal((true, 0), (unmappedBefore.IsTruncated, unmappedBefore.Statistics.UnmappedGlyphCount));
+        Assert.DoesNotContain(unmappedBefore.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
+        Assert.Contains(unmappedBefore.Issues, issue => issue.LimitName == "MaxLetters");
+        Assert.Equal(1, unmappedInside.Statistics.UnmappedGlyphCount);
+        Assert.Equal(1, Assert.Single(unmappedInside.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs).Count);
+
+        // Assert: hidden letters beyond the limit are neither counted nor reported, on both paths
+        Assert.Equal((PdfLayoutSource.Geometry, PdfLayoutSource.Structure), (geometryBefore.Source, structureBefore.Source));
+        foreach (var page in new[] { geometryBefore, structureBefore })
+        {
+            Assert.Equal(0, page.Statistics.HiddenGlyphCount);
+            Assert.Empty(page.Statistics.HiddenGlyphReasonCounts);
+            Assert.DoesNotContain(page.Issues, issue => issue.Kind == PdfIssueKind.HiddenText);
+            Assert.NotEqual(PdfLayoutContentKind.OcrLayer, page.ContentKind);
+        }
+
+        // Assert: hidden letters inside the limit are counted and reported with their own count
+        foreach (var page in new[] { geometryInside, structureInside })
+        {
+            Assert.Equal(7, page.Statistics.HiddenGlyphCount);
+            Assert.Equal(7, page.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
+            Assert.Equal(7, Assert.Single(page.Issues, issue => issue.Kind == PdfIssueKind.HiddenText).Count);
+        }
+    }
+
+    /// <summary>
     ///     Proves that for caller-extracted letters the unmapped glyphs are counted from the letters and reported by
     ///     one issue per font, with no content or font issues, and that a letter the applied replacement text covers is
     ///     not counted.

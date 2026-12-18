@@ -68,13 +68,15 @@ lines of one baseline, left to right); `RegionPlan` with `TablePlan` (`RowPlan`,
 
 ### Key Methods
 
-**RulingCollector.Collect(page, limit, optionalContent, token)**: runs the page through the PdfKitCore content
+**RulingCollector.Collect(page, limit, optionalContent, token, maxFilledThickness)**: runs the page through the PdfKitCore content
 interpreter (operations not reported) with a `PdfContentDevice` that handles `PaintPath`. Paths in optional content that
 is off and paths with an empty clip are skipped. Points are mapped to display space. A stroked `LineTo` or `ClosePath`
 segment whose end points differ across the axis by at most 0.25 point is a horizontal or vertical ruling (thickness =
 line width scaled by the transformations; width 0 counts 0.5); the four edges of a stroked `Rectangle` segment are
-rulings (a rotated or sheared rectangle is ignored); a filled-only rectangle thinner than 6 points and at least twice as
-long as thick is a ruling of its short side's thickness. At most `limit` candidates are kept: the next one sets the
+rulings (a rotated or sheared rectangle is ignored); a filled-only rectangle no thicker than `maxFilledThickness` and at
+least twice as long as thick is a ruling of its short side's thickness. The analyzer passes `MaxRulingThicknessRatio`
+times the body font size, so the option alone decides which filled rectangles are rulings (the default of the parameter
+is 6 points, for callers that give none). At most `limit` candidates are kept: the next one sets the
 truncated flag and `RequestStop` ends the run. O(path segments).
 
 **RuledTableDetector.Detect(rulings, words, bodySize, options, token)**:
@@ -145,7 +147,7 @@ whether a multi-letter numeral occurs). The confidence is
 `min(0.9, 0.5 + 0.2 (labels regular: the same bullet, numbers counting up by one) + 0.15 (bodies start at one indent) + 0.1 (three or more items) - 0.1 (ambiguous marker))`.
 Linear in the rows.
 
-**GeometricRegions.Detect(words, rulings, settings, token)**: the order of the detections. Ruled tables take the words
+**GeometricRegions.Detect(words, readRulings, settings, token)**: the order of the detections. The body size is the weighted mode of the words' font sizes; when ruled tables are on, `readRulings(bodySize)` runs the ruling collection with the thickness limit `MaxRulingThicknessRatio` times that size (the page's content is read only then). Ruled tables take the words
 inside their grids, and each ruled cell's words are grouped into lines and blocks of their own (`LineGrouper.Group`,
 `BlockSegmenter.Segment`); the remaining words become lines; whitespace tables take rows of those lines; lists take rows
 of the lines left; the lines nothing took are segmented as without the option; all blocks are ordered as the

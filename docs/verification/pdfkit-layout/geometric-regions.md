@@ -47,6 +47,11 @@ scenario is tested by `RulingCollector_Collect_RectangleStrokeAndBar_DisplaySpac
 000, and 10 rulings and the flag with a limit of 10. This scenario is tested by
 `RulingCollector_Collect_BeyondLimit_Truncated`.
 
+**RuledTableDetector_Detect_ThickBarsWithLargeFont_RatioDecidesThickness**: a 3 by 3 grid drawn with filled bars 8 points
+thick and 30-point text is the one table of 3 rows and 3 columns with the default `MaxRulingThicknessRatio` (0.3, 9
+points) and no region when the ratio is 0.2 (6 points). This scenario is tested by
+`RuledTableDetector_Detect_ThickBarsWithLargeFont_RatioDecidesThickness`.
+
 **RuledTableDetector_Detect_TicksAndSlantedLines_Ignored**: a 3 by 3 grid with a slanted line across it, a curve, and
 short ticks beside it is the one table of 3 rows and 3 columns. This scenario is tested by
 `RuledTableDetector_Detect_TicksAndSlantedLines_Ignored`.

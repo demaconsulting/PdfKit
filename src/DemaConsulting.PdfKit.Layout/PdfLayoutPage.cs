@@ -283,6 +283,10 @@ public sealed partial class PdfLayoutPage
     /// <remarks>
     ///     A letter without Unicode text that no replacement text supplies is a placeholder in the text, and a hidden
     ///     letter is one the page paints invisibly (see <see cref="PdfLetter.HiddenReasons"/>), whether or not it was kept.
+    ///     When the page had more letters than <see cref="PdfLayoutOptions.MaxLettersPerPage"/>, the counts (and the
+    ///     issues about unmapped glyphs, private use characters, and hidden text) cover only the letters that were
+    ///     analyzed, the first ones in content order; letters that the text extraction dropped as hidden
+    ///     (<see cref="PdfHiddenTextHandling.Exclude"/>) are counted for the whole page, as they are not among the letters.
     /// </remarks>
     public PdfTextStatistics Statistics { get; internal init; } = PdfTextStatistics.Empty;
 

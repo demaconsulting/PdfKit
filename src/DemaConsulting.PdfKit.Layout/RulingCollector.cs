@@ -42,8 +42,10 @@ internal sealed record PageRulings(IReadOnlyList<Ruling> Horizontal, IReadOnlyLi
 ///     <para>
 ///         Only what a table can be ruled with is kept: the straight segments of stroked paths (a <c>m</c> and
 ///         <c>l</c> that run horizontally or vertically to within <see cref="AxisTolerance"/> points), the four edges
-///         of a stroked rectangle, and filled rectangles no thicker than <see cref="MaxCollectedThickness"/> points that
-///         are at least twice as long as thick (a thin rectangle is how many producers draw a rule). Curves, slanted
+///         of a stroked rectangle, and filled rectangles no thicker than the maximum thickness the caller gives (the
+///         ruled table detection passes <see cref="PdfGeometricRegionOptions.MaxRulingThicknessRatio"/> times the body
+///         font size, so no rectangle that option accepts is dropped here) that are at least twice as long as thick (a
+///         thin rectangle is how many producers draw a rule). Curves, slanted
 ///         lines, large filled rectangles (cell backgrounds), colors, and dash patterns are ignored; paths in
 ///         optional content that is off or clipped away entirely are skipped. Everything is in display space, so a
 ///         rotated page gives the same rulings as the upright page.
@@ -62,9 +64,11 @@ internal sealed class RulingCollector : PdfContentDevice
     internal const double AxisTolerance = 0.25;
 
     /// <summary>
-    ///     The largest thickness, in points, of a filled rectangle that is collected as a ruling.
+    ///     The largest thickness, in points, of a filled rectangle that is collected as a ruling when the caller gives
+    ///     no other maximum; with the default <see cref="PdfGeometricRegionOptions.MaxRulingThicknessRatio"/> it is the
+    ///     thickness of a 20-point body font.
     /// </summary>
-    internal const double MaxCollectedThickness = 6.0;
+    internal const double DefaultMaxFilledThickness = 6.0;
 
     /// <summary>
     ///     The thickness assumed for a stroke of line width 0, which a renderer draws one device pixel wide.
@@ -82,6 +86,11 @@ internal sealed class RulingCollector : PdfContentDevice
     private readonly int _limit;
 
     /// <summary>
+    ///     The largest thickness of a filled rectangle that is collected.
+    /// </summary>
+    private readonly double _maxFilledThickness;
+
+    /// <summary>
     ///     The horizontal candidates.
     /// </summary>
     private readonly List<Ruling> _horizontal = [];
@@ -96,10 +105,12 @@ internal sealed class RulingCollector : PdfContentDevice
     /// </summary>
     /// <param name="page">The page whose display transformation maps the paths.</param>
     /// <param name="limit">The largest number of candidates kept; at least 1.</param>
-    private RulingCollector(PdfPage page, int limit)
+    /// <param name="maxFilledThickness">The largest thickness of a filled rectangle that is collected.</param>
+    private RulingCollector(PdfPage page, int limit, double maxFilledThickness)
     {
         _display = page.DisplayTransform;
         _limit = limit;
+        _maxFilledThickness = maxFilledThickness;
     }
 
     /// <summary>
@@ -114,11 +125,17 @@ internal sealed class RulingCollector : PdfContentDevice
     /// <param name="limit">The largest number of candidates kept.</param>
     /// <param name="optionalContent">The optional content context, or null for the document's default configuration.</param>
     /// <param name="cancellationToken">The token that cancels the pass.</param>
+    /// <param name="maxFilledThickness">The largest thickness, in points, of a filled rectangle that is collected as a ruling.</param>
     /// <returns>The rulings of the page.</returns>
     /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
-    public static PageRulings Collect(PdfPage page, int limit, PdfOptionalContentContext? optionalContent, CancellationToken cancellationToken)
+    public static PageRulings Collect(
+        PdfPage page,
+        int limit,
+        PdfOptionalContentContext? optionalContent,
+        CancellationToken cancellationToken,
+        double maxFilledThickness = DefaultMaxFilledThickness)
     {
-        var collector = new RulingCollector(page, limit);
+        var collector = new RulingCollector(page, limit, maxFilledThickness);
         var options = new PdfInterpreterOptions { ReportOperations = false, OptionalContent = optionalContent };
         new PdfContentInterpreter(collector, options).Run(page, PdfMatrix.Identity, cancellationToken);
         return new PageRulings(collector._horizontal, collector._vertical, collector.IsTruncated)
@@ -249,7 +266,7 @@ internal sealed class RulingCollector : PdfContentDevice
 
         // A filled rectangle is a rule when it is thin and long
         var (shorter, longer) = (Math.Min(width, height), Math.Max(width, height));
-        if (shorter > MaxCollectedThickness || longer < 2.0 * shorter || longer <= AxisTolerance)
+        if (shorter > _maxFilledThickness || longer < 2.0 * shorter || longer <= AxisTolerance)
         {
             return;
         }

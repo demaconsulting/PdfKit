@@ -242,6 +242,13 @@ tagged page with 11 letters are truncated and each has exactly one limit issue t
 severity error, and page 0; without the limit there is neither truncation nor limit issue. This scenario is tested by
 `PdfLayoutAnalyzer_Analyze_MaxLetters_LimitIssueExplainsTruncation`.
 
+**PdfLayoutAnalyzer_Analyze_LetterLimit_GlyphDiagnosticsCoverAnalyzedLettersOnly**: three known glyphs followed by three
+unmapped ones give no unmapped count or issue with a limit of 3 and a count and issue of 1 with a limit of 4; a tagged
+page with a visible and an invisible paragraph, analyzed by geometry and by structure with Mark, gives no hidden count,
+reason count, hidden-text issue, or OCR layer content kind with a limit of 13 (the visible letters) and a count, reason
+count, and issue of 7 with a limit of 20. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_LetterLimit_GlyphDiagnosticsCoverAnalyzedLettersOnly`.
+
 **PdfLayoutAnalyzer_Analyze_MaxTextLength_LimitIssueFromExtraction**: a text length limit of 5 truncates the page and
 the document, and PdfKitCore's limit issue naming `MaxTextLength` and 5 is on the page and in the document. This
 scenario is tested by `PdfLayoutAnalyzer_Analyze_MaxTextLength_LimitIssueFromExtraction`.

@@ -320,7 +320,7 @@ internal sealed class StructureLayout
             : [];
         FigureCaptions.Assign(builder.Items, built);
         var regions = _settings.StructuredRegions ? built : [];
-        return new StructurePage(builder.Items, decorations, isTruncated, isApproximate, isLetterLimitReached, regions);
+        return new StructurePage(builder.Items, decorations, isTruncated, isApproximate, isLetterLimitReached, regions, isLetterLimitReached ? kept : null);
     }
 
     /// <summary>

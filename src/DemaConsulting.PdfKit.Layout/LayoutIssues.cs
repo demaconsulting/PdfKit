@@ -146,6 +146,51 @@ internal static class LayoutIssues
     }
 
     /// <summary>
+    ///     Restricts the glyph diagnostics of a page to the letters the letter limit kept: the unmapped, private use,
+    ///     and hidden counts and the issues that report them.
+    /// </summary>
+    /// <remarks>
+    ///     The extraction counts over every letter of the page, but only the first letters up to the limit are
+    ///     analyzed, so the counts and the issues about glyphs beyond the limit would describe content the page result
+    ///     does not hold (and the hidden count would feed the content kind from letters never analyzed). The unmapped,
+    ///     private use, and hidden-text diagnostics are therefore counted again over the kept letters, and every other
+    ///     issue is kept. With <see cref="PdfHiddenTextHandling.Exclude"/> the hidden letters are not among the letters
+    ///     at all (the extraction dropped them, as <see cref="PdfTextStatistics.HiddenGlyphCount"/> says), so their
+    ///     count and issue stay as the extraction made them.
+    /// </remarks>
+    /// <param name="kept">The letters that were kept.</param>
+    /// <param name="issues">The issues of the page's extraction.</param>
+    /// <param name="hidden">The hidden count and reasons the extraction found.</param>
+    /// <param name="settings">The settings of the analysis.</param>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <returns>The counts and the issues over the kept letters.</returns>
+    internal static (int Unmapped, int PrivateUse, (int Count, IReadOnlyDictionary<PdfHiddenReasons, int> Reasons) Hidden, IReadOnlyList<PdfIssue> Issues) Retain(
+        IReadOnlyList<PdfLetter> kept,
+        IReadOnlyList<PdfIssue> issues,
+        (int Count, IReadOnlyDictionary<PdfHiddenReasons, int> Reasons) hidden,
+        LayoutSettings settings,
+        int pageIndex)
+    {
+        var excluded = settings.HiddenText == PdfHiddenTextHandling.Exclude;
+        var (unmapped, unmappedIssues) = Unmapped(kept, settings.Words.ApplyActualText, pageIndex);
+        var (privateUse, privateUseIssues) = PrivateUse(kept, settings.Words.ApplyActualText, pageIndex);
+        var retainedHidden = excluded ? hidden : CountHidden(kept);
+
+        // Every other issue stays; the glyph issues are rebuilt from the kept letters
+        var retained = new List<PdfIssue>(issues.Where(issue =>
+            issue.Kind is not (PdfIssueKind.UnmappedGlyphs or PdfIssueKind.PrivateUseCharacters)
+            && (excluded || issue.Kind != PdfIssueKind.HiddenText)));
+        retained.AddRange(unmappedIssues);
+        retained.AddRange(privateUseIssues);
+        if (!excluded && settings.HiddenText != PdfHiddenTextHandling.Include && retainedHidden.Count > 0)
+        {
+            retained.Add(HiddenText(pageIndex, retainedHidden.Count, retainedHidden.Reasons, kept.Count, false));
+        }
+
+        return (unmapped, privateUse, retainedHidden, retained);
+    }
+
+    /// <summary>
     ///     Counts the hidden letters and, per single reason, how many letters have it (a letter counts once per reason).
     /// </summary>
     /// <param name="letters">The letters.</param>

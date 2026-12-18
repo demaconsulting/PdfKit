@@ -4093,7 +4093,7 @@ The detections run in this order, each on the text the earlier ones left, and ea
 
 1. **Ruled tables** (`DetectRuledTables`). The horizontal and vertical lines the page draws are read with a second pass
    over its content: stroked line segments, the four edges of stroked rectangles, and filled rectangles that are at most
-   `MaxRulingThicknessRatio` (0.3, 3 points) thick and at least twice as long as thick; curves, slanted lines, and large
+   `MaxRulingThicknessRatio` (0.3, 3 points at a 10-point body font) thick and at least twice as long as thick; curves, slanted lines, and large
    filled rectangles are ignored, and so are lines shorter than `MinRulingLengthRatio` (1.0, 10 points). Lines whose
    positions differ by at most `RulingToleranceRatio` (0.2, 2 points) are one line, touching segments are one segment,
    and segments that cross form a grid. A grid is a table when it has at least `MinRuledRows` (2) rows and
