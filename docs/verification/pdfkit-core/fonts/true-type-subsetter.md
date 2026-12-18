@@ -76,6 +76,10 @@ valid standalone program with the face's tables unchanged and its name readable.
 with its unchanged `CFF ` table and without `DSIG`. This scenario is tested by
 `TrueTypeSubsetter_ExtractFace_CffFont_KeepsEveryTableButSignature`.
 
+**TrueTypeSubsetter_ExtractFace_NonAsciiTableTag_TableLeftOut** (error path): a table whose tag has a byte above 0x7F,
+which the reader accepts, is left out of the extracted program instead of making the writer throw. This scenario is
+tested by `TrueTypeSubsetter_ExtractFace_NonAsciiTableTag_TableLeftOut`.
+
 **GlyfTable_Read_CompositeGlyphs_ReadsComponents**: components with every transformation kind and a nested composite
 are read in order, with glyph ranges, tops, and range errors. This scenario is tested by
 `GlyfTable_Read_CompositeGlyphs_ReadsComponents`.

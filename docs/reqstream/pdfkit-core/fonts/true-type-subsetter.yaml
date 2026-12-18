@@ -82,14 +82,16 @@ sections:
               - id: PdfKitCore-TrueTypeSubsetter-WholeFace
                 title: >-
                   The TrueTypeSubsetter unit shall copy every table of a face, of a single font or of a collection,
-                  except a DSIG table, unchanged into a standalone font program.
+                  except a DSIG table and a table whose tag is not ASCII, unchanged into a standalone font program.
                 justification: |
                   Fonts with CFF outlines or a license that forbids subsetting are embedded whole, and a face of a
                   collection must be embedded as a standalone program; a digital signature no longer matches the
-                  reassembled file.
+                  reassembled file, and a font program can only name its tables in ASCII, so a table whose tag the
+                  reader accepted but the writer cannot write is left out instead of failing the save.
                 tests:
                   - TrueTypeSubsetter_ExtractFace_CollectionFace_RebasesTables
                   - TrueTypeSubsetter_ExtractFace_CffFont_KeepsEveryTableButSignature
+                  - TrueTypeSubsetter_ExtractFace_NonAsciiTableTag_TableLeftOut
 
               - id: PdfKitCore-TrueTypeSubsetter-MalformedGlyphs
                 title: >-

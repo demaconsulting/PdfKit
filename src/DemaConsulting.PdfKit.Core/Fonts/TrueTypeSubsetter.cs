@@ -118,15 +118,19 @@ internal static class TrueTypeSubsetter
     ///     Copies every table of a face into a standalone font program.
     /// </summary>
     /// <param name="face">The face, with TrueType or CFF outlines. Must not be null.</param>
-    /// <returns>The font program, with every table of the face except <c>DSIG</c>.</returns>
+    /// <returns>
+    ///     The font program, with every table of the face except <c>DSIG</c> and the tables whose tag is not ASCII
+    ///     (the reader accepts any four bytes as a tag, but a font program can only name its tables in ASCII).
+    /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="face"/> is null.</exception>
     public static byte[] ExtractFace(SfntFace face)
     {
         ArgumentNullException.ThrowIfNull(face);
 
-        // The directory and checksums are rebuilt, so a digital signature over the old file would be invalid
+        // The directory and checksums are rebuilt, so a digital signature over the old file would be invalid; a tag
+        // with a byte above 0x7F cannot be written back (found by fuzzing: it made saving a document throw)
         var tables = face.Tables.Keys
-            .Where(tag => tag != "DSIG")
+            .Where(tag => tag != "DSIG" && tag.All(character => character <= '\u007F'))
             .Select(tag => (tag, face.GetTableSpan(tag).ToArray()))
             .ToList();
         return SfntWriter.Write(tables);

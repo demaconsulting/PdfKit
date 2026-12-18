@@ -289,6 +289,26 @@ public class TrueTypeSubsetterTests
     }
 
     /// <summary>
+    ///     Proves that a table whose tag has a byte above 0x7F, which the reader accepts, is left out of the extracted
+    ///     program instead of making the writer throw (found by fuzzing: saving a document with such a font threw
+    ///     ArgumentException).
+    /// </summary>
+    [Fact]
+    public void TrueTypeSubsetter_ExtractFace_NonAsciiTableTag_TableLeftOut()
+    {
+        // Arrange: a font with a table that has a non-ASCII tag
+        var data = CffFont().AddTable("\u00C3xyz", [1, 2, 3, 4]).Build();
+        var face = SfntReader.ReadFace(data, 0);
+
+        // Act: extract the face
+        var reader = SfntTestReader.Parse(TrueTypeSubsetter.ExtractFace(face));
+
+        // Assert: the face has the table, and the program has every other table
+        Assert.Contains("\u00C3xyz", face.Tables.Keys);
+        Assert.Equal(["CFF ", "OS/2", "cmap", "head", "hhea", "hmtx", "maxp", "name", "post"], reader.DirectoryTags);
+    }
+
+    /// <summary>
     ///     Proves that the glyph ranges, components, and tops of glyphs are read, including nested composites and
     ///     every transformation kind.
     /// </summary>

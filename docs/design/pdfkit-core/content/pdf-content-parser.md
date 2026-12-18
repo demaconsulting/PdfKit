@@ -81,7 +81,10 @@ parser would charge. Arrays and dictionaries are parsed by `ObjectParser.ParseOb
 (nesting at most 64 levels). When that throws a `PdfFormatException` that is neither a refusal (stack) nor a budget
 refusal (`ValueBudget.IsExceeded`), the units it charged are refunded, a `SyntaxError` is recorded, and reading resumes
 after the opening delimiter, so the container's contents are read as plain tokens. Because nesting is limited to 64,
-each byte is re-read at most 64 times, which keeps the work linear.
+each byte is re-read at most 64 times, which keeps the work linear. A failed read throws an exception through up to 64
+levels (about 20 KiB of allocation), and content made of openers (`[[[[…`) fails once per opener, so after
+`MaxMalformedContainers` (512) failed containers a `SyntaxError` is recorded once and the containers that follow are
+not parsed at all: the delimiter is skipped and the contents are read as plain tokens, as for a failed container.
 
 **TryNextToken()**: wraps `Lexer.NextToken`. A `PdfFormatException` whose offset is the token start at `(` or `<` is
 an unterminated string: `SyntaxError`, and the lexer moves to the end of the content. A malformed number skips its

@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Fuzzing harness for the parsers of PdfKit that read untrusted input (see README.md in this folder). It uses only
+       the public API of the libraries, the way a consumer would, and is never packed or shipped. -->
+
+  <PropertyGroup>
+    <!-- Build Configuration -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>DemaConsulting.PdfKit.Fuzz</RootNamespace>
+    <!-- Keep the garbage collector settings of a typical consumer; the allocation watchdog measures the managed heap -->
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+
+    <!-- Code Quality Configuration -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+
+    <!-- The harness is a test tool for hostile input, not shipped code, so these Sonar rules do not apply: it uses
+         unsafe code for the coverage map (S6640), a non-cryptographic random source for mutation (S2245), test
+         passwords of generated documents (S2068), a forced collection in its memory watchdog (S1215), and fixed
+         example URIs in generated seed documents (S1075). -->
+    <NoWarn>$(NoWarn);S6640;S2245;S2068;S1215;S1075</NoWarn>
+  </PropertyGroup>
+
+  <!-- Code Analysis Dependencies -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.403">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.35.0.4138">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- Project References -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DemaConsulting.PdfKit.Core\DemaConsulting.PdfKit.Core.csproj" />
+    <ProjectReference Include="..\..\src\DemaConsulting.PdfKit.Layout\DemaConsulting.PdfKit.Layout.csproj" />
+    <ProjectReference Include="..\..\src\DemaConsulting.PdfKit.Signing\DemaConsulting.PdfKit.Signing.csproj" />
+    <ProjectReference Include="..\..\src\DemaConsulting.PdfKit.CJK\DemaConsulting.PdfKit.CJK.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -131,6 +131,32 @@ public class PdfACheckerTests
     }
 
     /// <summary>
+    ///     Proves that an information dictionary that cannot be read is left out of the comparison with the XMP
+    ///     metadata instead of making the check throw (found by fuzzing).
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_UnreadableInformationDictionary_DoesNotThrow()
+    {
+        // Arrange: a document with well-formed XMP metadata and a damaged information dictionary
+        const string xmp = "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\"/></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Producer <12zz> >>")
+            .Object(2, "<< /Type /Pages /Count 1 /Kids [4 0 R] >>")
+            .Object(3, "<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Stream(5, "/Type /Metadata /Subtype /XML", PdfTestFileBuilder.Latin1(xmp))
+            .ClassicXref("/Root 3 0 R /Info 1 0 R")
+            .Build());
+
+        // Act: check it
+        var issues = PdfAChecker.Check(document);
+
+        // Assert: the check completed and found the missing PDF/A identification
+        Assert.Throws<PdfFormatException>(() => document.Info);
+        Assert.Contains(issues, issue => issue.Kind == PdfAIssueKind.MissingIdentification);
+    }
+
+    /// <summary>
     ///     Proves that a wrong part or conformance is reported as a mismatch.
     /// </summary>
     [Fact]

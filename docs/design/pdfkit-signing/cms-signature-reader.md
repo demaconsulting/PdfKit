@@ -37,8 +37,14 @@ ESSCertID (SHA-1) and compares its hash with the hash of the signer certificate;
 
 ### Error Handling
 
-Malformed CMS, a wrong signer count, and malformed attributes are findings, never exceptions. Size bounds are applied
-by the caller (the byte range check limits the contents size before the reader runs).
+Malformed CMS, a wrong signer count, and malformed attributes are findings, never exceptions. What the platform's
+cryptography throws for damaged data (`CryptographicException`, `ArgumentException`, or `FormatException`, which differ
+between Windows, Linux, and macOS: a damaged certificate fails when the certificates are loaded on Linux and when the
+extensions are read on Windows) is turned into a not-decoded or not-valid signature with the exception message as the
+reason, by `CmsSignatureReader.IsPlatformFailure`; the same rule applies to `TimestampToken.Check` (a token that does
+not decode) and to `PdfSignatureVerifier` (a malformed signature). An exception of the caller's own callback that
+supplies the signed bytes is not caught. Size bounds are applied by the caller (the byte range check limits the contents
+size before the reader runs).
 
 ### Dependencies
 

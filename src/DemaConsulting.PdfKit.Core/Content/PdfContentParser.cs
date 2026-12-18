@@ -22,7 +22,8 @@ namespace DemaConsulting.PdfKit;
 ///         string of hexadecimal digits holding another character, skips one byte, keeping the operands read so
 ///         far; a malformed number skips its bytes; an unterminated string ends parsing; an array or dictionary
 ///         operand that is not valid is skipped up to its opening delimiter and its contents are read as plain
-///         tokens; an operator longer than 64 bytes is skipped with its operands; more than 4,096 operands before
+///         tokens (after 512 such containers the rest are read as plain tokens without a new attempt); an
+///         operator longer than 64 bytes is skipped with its operands; more than 4,096 operands before
 ///         one operator drop the oldest; operands at the end without an operator are dropped. Inline images find
 ///         the end of their data as described for <see cref="ReadOperations"/>.
 ///     </para>
@@ -49,6 +50,17 @@ public sealed partial class PdfContentParser
     ///     file while bounding the memory of the list.
     /// </remarks>
     internal const int MaxIssues = 1000;
+
+    /// <summary>
+    ///     The most arrays and dictionaries one parser tries to read and fails on; the containers after them are
+    ///     read as plain tokens without a new attempt.
+    /// </summary>
+    /// <remarks>
+    ///     A failed read throws an exception through up to 64 nested levels, which allocates about 20 KiB, and
+    ///     content made of openers (<c>[[[[…</c>) fails once per opener, so without the limit a few megabytes of
+    ///     content take gigabytes of allocation and minutes.
+    /// </remarks>
+    internal const int MaxMalformedContainers = 512;
 
     /// <summary>
     ///     The budget units charged for each operation, besides its operands: the operation object, its operand
@@ -101,6 +113,11 @@ public sealed partial class PdfContentParser
     ///     The index the next operation will have.
     /// </summary>
     private int _operationCount;
+
+    /// <summary>
+    ///     The number of arrays and dictionaries that failed to parse so far (one more once the limit was reported).
+    /// </summary>
+    private int _malformedContainers;
 
     /// <summary>
     ///     A value indicating whether operands have been dropped for the pending operation (reported once).
@@ -466,6 +483,28 @@ public sealed partial class PdfContentParser
             return true;
         }
 
+        var delimiter = token.Kind == TokenKind.ArrayStart ? 1 : 2;
+        if (_malformedContainers >= MaxMalformedContainers)
+        {
+            // Each failed read throws an exception through up to 64 nested levels, which costs about as much as
+            // parsing thousands of ordinary tokens. A hostile stream of openers ("[[[[…") fails once per opener, so
+            // after a fixed number of failures the remaining containers are not attempted at all.
+            if (_malformedContainers == MaxMalformedContainers)
+            {
+                _malformedContainers++;
+                Report(
+                    PdfContentIssueKind.SyntaxError,
+                    $"More than {MaxMalformedContainers} arrays or dictionaries are malformed; the rest are not read as values.",
+                    token.Offset,
+                    -1);
+            }
+
+            _lexer.Position = token.Offset + delimiter;
+            value = PdfNull.Instance;
+            cost = 0;
+            return false;
+        }
+
         // Containers are read by the object parser from their opening delimiter
         var before = _budget.Used;
         _lexer.Position = token.Offset;
@@ -479,7 +518,7 @@ public sealed partial class PdfContentParser
         {
             // Release what the failed container charged and read its contents as plain tokens instead
             _budget.Refund(_budget.Used - before);
-            var delimiter = token.Kind == TokenKind.ArrayStart ? 1 : 2;
+            _malformedContainers++;
             Report(
                 PdfContentIssueKind.SyntaxError,
                 $"{exception.Message} The {(delimiter == 1 ? "array" : "dictionary")} is skipped up to its opening delimiter.",

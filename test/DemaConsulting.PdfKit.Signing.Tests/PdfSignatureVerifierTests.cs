@@ -36,6 +36,43 @@ public class PdfSignatureVerifierTests
     }
 
     /// <summary>
+    ///     Proves that a signed file whose signer certificate is damaged (an extension object identifier in a
+    ///     non-minimal encoding, which every platform rejects, each with a different exception) is verified as a
+    ///     signature that does not verify, without an exception (found by fuzzing).
+    /// </summary>
+    [Fact]
+    public void PdfSignatureVerifier_Verify_DamagedSignerCertificate_SignatureNotIntactWithoutThrowing()
+    {
+        // Arrange: the pyHanko-signed fixture with the certificate extension identifiers 2.5.29.x rewritten in the
+        // hexadecimal signature value (06 03 55 1D xx becomes 06 03 55 80 00)
+        var pdf = Fixtures.Load("pyhanko-signed.pdf");
+        var pattern = "0603551D"u8;
+        var patched = 0;
+        for (var at = IndexOfIgnoreCase(pdf, pattern); at >= 0; at = IndexOfIgnoreCase(pdf, pattern))
+        {
+            pdf[at + 6] = (byte)'8';
+            pdf[at + 7] = (byte)'0';
+            pdf[at + 8] = (byte)'0';
+            pdf[at + 9] = (byte)'0';
+            patched++;
+        }
+
+        // Act: verify
+        var verification = PdfSignatureVerifier.Verify(pdf);
+
+        // Assert: the extension was found, and the signature is reported but is not intact or valid
+        Assert.True(patched > 0);
+        var signature = Assert.Single(verification.Signatures);
+        Assert.False(signature.IsSignatureValid);
+    }
+
+    private static int IndexOfIgnoreCase(byte[] data, ReadOnlySpan<byte> pattern)
+    {
+        var text = Encoding.ASCII.GetString(data);
+        return text.IndexOf(Encoding.ASCII.GetString(pattern), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     ///     Proves that the stream overload reads the stream and gives the same result, and that invalid arguments are
     ///     refused.
     /// </summary>
