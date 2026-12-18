@@ -379,12 +379,14 @@ public class PdfTextExtractorPaintedHiddenTests
     }
 
     /// <summary>
-    ///     Proves that the extractor refuses a minimum visible font size that is negative or not a number.
+    ///     Proves that the extractor refuses a minimum visible font size that is negative, not a number, or infinite.
     /// </summary>
     /// <param name="size">The size.</param>
     [Theory]
     [InlineData(-1.0)]
     [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
     public void PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException(double size)
     {
         // Act / Assert: refused when the invalid size is set

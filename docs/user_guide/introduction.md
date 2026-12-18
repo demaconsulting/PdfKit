@@ -1740,17 +1740,21 @@ default.
   text at `1 Tz` (a glyph 0.06 point wide) is flagged, while at `100 Tz` it is not; character spacing `Tc` and word
   spacing `Tw` do not change the size and do not count. Set the option to 0 to turn the check off or to a larger value
   to be stricter (`PdfLayoutOptions.Text` carries the option for the layout). A size of exactly zero is `ZeroSize`.
-- **`GlyphDrawsNothing`** (text). The glyph's text is not white space, a control character, or a format character, but
-  the glyph draws nothing. For an **embedded TrueType or OpenType font with TrueType outlines**, its `glyf` entry has
-  length 0 or states 0 contours (a composite glyph is never reported); for an **embedded CFF font**, the charstring has
-  only numbers, stem hints, hint masks, moves, and the end operator (a line, a curve, a subroutine call, or an accent
-  composition makes it not provably empty, so it is not reported). Only the structure is read; outlines are never drawn.
-  For a **Type 3 font**, the glyph procedure is interpreted and the glyph is flagged when nothing it paints can show: no
-  fill, stroke, image, shading, or text, or only paint that is fully transparent, entirely clipped out, in hidden
-  optional content, or a fill whose path bounds have no area. The first occurrence of such a glyph is found when the
-  result is read; the answer is remembered per font, glyph, and alpha context, so later occurrences are flagged as they
-  are shown. A space, a no-break space, and other white space are exempt, as are glyphs with no Unicode text, and glyphs
-  of standard fonts, Type 1 programs, and fonts without a program are not examined.
+- **`GlyphDrawsNothing`** (text). The glyph's text is not white space, a control character, a format character, or a
+  combining mark, but the glyph draws nothing. For an **embedded TrueType or OpenType font with TrueType outlines**, its
+  `glyf` entry has length 0 or states 0 contours (a composite glyph is never reported); for an **embedded CFF font**,
+  the charstring has only numbers, stem hints, hint masks, moves, and the end operator (a line, a curve, a subroutine
+  call, or an accent composition makes it not provably empty, so it is not reported). Only the structure is read;
+  outlines are never drawn. For a **Type 3 font**, the glyph procedure is interpreted and the glyph is flagged when
+  nothing it paints can show: no fill, stroke, image, shading, or text, or only paint that is fully transparent,
+  entirely clipped out, in hidden optional content, or a fill without an area (a bounds of no area, or a path of
+  collinear points such as a diagonal line). Text the procedure shows counts as painted whatever its Unicode value,
+  unless its embedded font gives it no outline. A glyph shown where its paint cannot show (inside an empty clip, outside
+  the clip, or in hidden optional content) is not judged, so the same glyph shown elsewhere is not wrongly flagged. The
+  first occurrence of such a glyph is found when the result is read; the answer is remembered per font, glyph, and alpha
+  context, so later occurrences are flagged as they are shown. A space, a no-break space, other white space, and
+  combining marks are exempt, as are glyphs with no Unicode text, and glyphs of standard fonts, Type 1 programs, and
+  fonts without a program are not examined.
 
 `PdfLetter.VisibleFraction` is a number from 0 to 1 for text that is partly clipped or partly outside the crop box:
 the area of the glyph's box inside the crop box and the clip bounds divided by the box's area. It does not make a

@@ -409,12 +409,13 @@ internal sealed class PaintTracker
             return;
         }
 
-        if (e.IsFilled)
+        // Paint of the None colorant leaves what is behind it as it is, so it records nothing
+        if (e.IsFilled && !_colors.Resolve(state.FillColor).PaintsNothing)
         {
             RecordFill(e, bounds);
         }
 
-        if (e.IsStroked)
+        if (e.IsStroked && !_colors.Resolve(state.StrokeColor).PaintsNothing)
         {
             RecordStroke(e, bounds);
         }

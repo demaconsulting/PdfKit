@@ -333,7 +333,8 @@ sections:
                   over the box, converting DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB, Lab, ICC based (through
                   its alternate space or its number of components), indexed, separation, and DeviceN colors (through the
                   tint transform, no ink being the white of the paper when the transform cannot say, and the None
-                  colorant painting nothing) to sRGB before comparing; never take a stroke (a hairline box, the rules of
+                  colorant painting nothing, also as a fill that leaves the background as it was) to sRGB before
+                  comparing; never take a stroke (a hairline box, the rules of
                   a table cell) for a background or a cover, so that text inside a stroked shape is compared with what
                   lies behind the shape; and never flag a letter whose background or color is unknown (an image, a
                   shading, a pattern, a curve, a rotated or translucent shape, a stroke the glyph touches, a partly
@@ -355,6 +356,7 @@ sections:
                   - PdfTextExtractor_Extract_FilledBoxWithBorder_FillIsTheBackground
                   - PdfTextExtractor_Extract_ColorSpaces_ConvertedToSrgbBeforeComparing
                   - PdfTextExtractor_Extract_NoneColorantAndUnusableTransform_PaintsNothingOrNoInk
+                  - PdfTextExtractor_Extract_NoneColorantFill_LeavesTheBackgroundAsItWas
 
               - id: PdfKitCore-PdfTextExtractor-HiddenLowContrast
                 title: >-
@@ -376,12 +378,17 @@ sections:
 
               - id: PdfKitCore-PdfTextExtractor-HiddenGlyphDrawsNothing
                 title: >-
-                  The PdfTextExtractor unit shall give a letter whose text is not white space, a control character, or a
-                  format character the reason GlyphDrawsNothing when its glyph draws nothing: a Type 3 glyph whose glyph
+                  The PdfTextExtractor unit shall give a letter whose text is not white space, a control character, a
+                  format character, or a combining mark the reason GlyphDrawsNothing when its glyph draws nothing: a
+                  Type 3 glyph whose glyph
                   procedure, interpreted for the letter, paints no visible fill, stroke, image, shading, or text (paint
-                  that is fully transparent, entirely clipped out, in hidden optional content, or a fill without area
-                  does not count), remembered per font, glyph, and alpha context so that every occurrence is flagged
-                  and the first one when the result is read; and a glyph of an embedded TrueType, OpenType, or CFF font
+                  that is fully transparent, entirely clipped out, in hidden optional content, or a fill without area,
+                  such as a path of collinear points, does not count; text shown by the procedure counts whatever its
+                  Unicode value, unless its embedded font gives it no outline), remembered per font, glyph, and alpha
+                  context so that every occurrence is flagged and the first one when the result is read, a verdict
+                  being taken only from an occurrence shown where its paint can show (never inside an empty clip,
+                  outside the clip, or in hidden optional content); and a glyph of an embedded TrueType, OpenType, or
+                  CFF font
                   program whose outline is empty (no glyph data or no contours; a charstring without a line, curve,
                   subroutine call, or accent composition), reading the structure of the program only and never drawing
                   it.
@@ -392,6 +399,9 @@ sections:
                   - PdfTextExtractor_Extract_Type3GlyphsThatPaintNothing_GlyphDrawsNothing
                   - PdfTextExtractor_Extract_RepeatedEmptyType3Glyph_EveryOccurrenceHidden
                   - PdfTextExtractor_Extract_Type3GlyphsThatPaintTextImageShading_NotHidden
+                  - PdfTextExtractor_Extract_Type3GlyphFirstShownWhereHidden_LaterVisibleOccurrenceNotHidden
+                  - PdfTextExtractor_Extract_Type3InnerWhitespaceGlyphAndDiagonalFill_PaintOnlyWhenItCanShow
+                  - PdfTextExtractor_Extract_EmptyGlyphOfWhitespaceFormatOrCombiningMark_NotHidden
                   - PdfTextExtractor_Extract_EmptyTrueTypeGlyph_GlyphDrawsNothing
                   - PdfTextExtractor_Extract_EmptyCffGlyph_GlyphDrawsNothing
 
@@ -430,8 +440,8 @@ sections:
                   (the font size, the horizontal scaling, the text matrix, and the graphics transformation, in any
                   rotation, but not character or word spacing), has a height above zero and below the minimum visible
                   font size of the options (1 point by default, 0 for no check) or a non-zero advance width below a
-                  quarter of it, leaving a size of zero to the reason ZeroSize, and refuse a minimum that is negative or
-                  not a number.
+                  quarter of it, leaving a size of zero to the reason ZeroSize, and refuse a minimum that is negative,
+                  infinite, or not a number.
                 justification: |
                   A soft mask can hide text, and text a fraction of a point high or squeezed to a sliver by a tiny
                   horizontal scaling cannot be read; both are documented heuristics, so the threshold is an option and

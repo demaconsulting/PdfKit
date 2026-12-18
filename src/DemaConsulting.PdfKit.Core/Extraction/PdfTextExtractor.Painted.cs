@@ -109,13 +109,22 @@ public sealed partial class PdfTextExtractor
 
     /// <summary>
     ///     Determines whether text has a character a reader would see: one that is not white space, a control
-    ///     character, or a format character.
+    ///     character, a format character, or a combining mark.
     /// </summary>
     /// <param name="text">The text, or null.</param>
     /// <returns><see langword="true"/> for text with a visible character.</returns>
     private static bool HasVisibleText(string? text) =>
         text is not null &&
-        text.EnumerateRunes().Any(rune => !Rune.IsWhiteSpace(rune) && !Rune.IsControl(rune) && Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format);
+        text.EnumerateRunes().Any(rune => !Rune.IsWhiteSpace(rune) && !Rune.IsControl(rune) && !IsInvisibleCategory(Rune.GetUnicodeCategory(rune)));
+
+    /// <summary>
+    ///     Determines whether a Unicode category is one whose characters may legitimately have an empty glyph: format
+    ///     characters (such as zero-width joiners) and combining marks (non-spacing, spacing combining, and enclosing).
+    /// </summary>
+    /// <param name="category">The category.</param>
+    /// <returns><see langword="true"/> for a format or mark category.</returns>
+    private static bool IsInvisibleCategory(UnicodeCategory category) =>
+        category is UnicodeCategory.Format or UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     /// <summary>
     ///     Gets the key of a Type 3 glyph's verdict: the font, the code, and which of the fill and stroke alphas are
@@ -127,14 +136,17 @@ public sealed partial class PdfTextExtractor
         new(e.Font, e.CharacterCode, (e.State.FillAlpha > 0 ? 1 : 0) | (e.State.StrokeAlpha > 0 ? 2 : 0));
 
     /// <summary>
-    ///     Notes that the glyph procedure of a Type 3 glyph just shown runs next, when its verdict is not known yet
-    ///     and its letter has text a reader would see.
+    ///     Notes that a Type 3 glyph just shown has a procedure that runs next, when its verdict is not known yet and
+    ///     its letter has text a reader would see. A glyph shown where nothing can show (hidden optional content, an
+    ///     empty clip, outside the clip) is not watched: its procedure's paint is hidden by that context, which says
+    ///     nothing about the glyph when it is shown elsewhere.
     /// </summary>
     /// <param name="e">The glyph event.</param>
     /// <param name="letter">The index of the glyph's letter.</param>
     private void NoteType3Letter(in PdfGlyphEvent e, int letter)
     {
-        if (!e.IsType3 || !HasVisibleText(e.Unicode) || e.RenderingMode is PdfTextRenderingMode.Invisible or PdfTextRenderingMode.Clip)
+        if (!e.IsType3 || !HasVisibleText(e.Unicode) || e.RenderingMode is PdfTextRenderingMode.Invisible or PdfTextRenderingMode.Clip ||
+            e.IsOptionalContentHidden || e.State.IsClipEmpty || e.IsClippedOut)
         {
             return;
         }
@@ -147,12 +159,15 @@ public sealed partial class PdfTextExtractor
     }
 
     /// <summary>
-    ///     Notes that text shown inside a Type 3 glyph procedure paints something, when it can show.
+    ///     Notes that text shown inside a Type 3 glyph procedure paints something, when it can show: it paints in a
+    ///     visible mode, is not clipped out or transparent, and is not a glyph whose embedded program gives it no outline.
+    ///     Its Unicode value does not matter, since a glyph mapped to white space may still be drawn.
     /// </summary>
     /// <param name="e">The glyph event.</param>
     private void NotePaintedGlyph(in PdfGlyphEvent e)
     {
-        if (_type3Run is { Painted: false } run && Type3Paint.IsVisible(e))
+        if (_type3Run is { Painted: false } run && Type3Paint.IsVisible(e) &&
+            !(!e.IsType3 && e.GlyphId is { } glyph && HasEmptyOutline(e.Font, glyph)))
         {
             run.Painted = true;
         }
@@ -349,8 +364,8 @@ public sealed partial class PdfTextExtractor
                 return false;
             }
 
-            // A fill needs an area inside the clip; a stroke, any line, curve, or rectangle (a hairline still draws)
-            var fills = e.IsFilled && state.FillAlpha > 0 && IsInsideClip(state, bounds);
+            // A fill needs an area inside the clip (not a collinear path); a stroke, any line, curve, or rectangle (a hairline still draws)
+            var fills = e.IsFilled && state.FillAlpha > 0 && IsInsideClip(state, bounds) && HasFillArea(e.Path);
             var strokes = e.IsStroked && state.StrokeAlpha > 0 &&
                 e.Path.Segments.Any(segment => segment.Kind is PdfPathSegmentKind.LineTo or PdfPathSegmentKind.CurveTo or PdfPathSegmentKind.Rectangle) &&
                 IsInsideClip(state, new PaintBox(bounds.Left - 0.5, bounds.Bottom - 0.5, bounds.Right + 0.5, bounds.Top + 0.5));
@@ -379,14 +394,86 @@ public sealed partial class PdfTextExtractor
         ///     Determines whether a glyph shown by a glyph procedure can show.
         /// </summary>
         /// <param name="e">The event.</param>
-        /// <returns><see langword="true"/> when the glyph paints, is not clipped out, and has text a reader would see (or none known).</returns>
+        /// <returns><see langword="true"/> when the glyph paints and is not clipped out.</returns>
         internal static bool IsVisible(in PdfGlyphEvent e)
         {
             var fills = e.RenderingMode is PdfTextRenderingMode.Fill or PdfTextRenderingMode.FillStroke or PdfTextRenderingMode.FillClip or PdfTextRenderingMode.FillStrokeClip;
             var strokes = e.RenderingMode is PdfTextRenderingMode.Stroke or PdfTextRenderingMode.FillStroke or PdfTextRenderingMode.StrokeClip or PdfTextRenderingMode.FillStrokeClip;
             return !e.IsOptionalContentHidden && !e.State.IsClipEmpty && !e.IsClippedOut &&
-                ((fills && e.State.FillAlpha > 0) || (strokes && e.State.StrokeAlpha > 0)) &&
-                (e.Unicode is null || HasVisibleText(e.Unicode));
+                ((fills && e.State.FillAlpha > 0) || (strokes && e.State.StrokeAlpha > 0));
+        }
+
+        /// <summary>
+        ///     Determines whether the fill of a path can have an area: a path of straight lines needs a subpath whose points
+        ///     are not all on one line (a diagonal line has bounds with an area but fills nothing); a path with a curve or
+        ///     a rectangle is taken to have one, since its bounds do.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <returns><see langword="false"/> when every subpath of straight lines is a point or lies on one line.</returns>
+        private static bool HasFillArea(PdfPath path)
+        {
+            if (path.Segments.Any(segment => segment.Kind is PdfPathSegmentKind.CurveTo or PdfPathSegmentKind.Rectangle))
+            {
+                return true;
+            }
+
+            var points = new List<PdfPoint>();
+            foreach (var segment in path.Segments)
+            {
+                if (segment.Kind == PdfPathSegmentKind.MoveTo)
+                {
+                    if (AreOffOneLine(points))
+                    {
+                        return true;
+                    }
+
+                    points.Clear();
+                }
+
+                for (var index = 0; index < segment.PointCount; index++)
+                {
+                    points.Add(segment.GetPoint(index));
+                }
+            }
+
+            return AreOffOneLine(points);
+        }
+
+        /// <summary>
+        ///     Determines whether points are not all on one line.
+        /// </summary>
+        /// <param name="points">The points.</param>
+        /// <returns><see langword="true"/> when some point is off the line through the first point and the farthest one.</returns>
+        private static bool AreOffOneLine(List<PdfPoint> points)
+        {
+            if (points.Count < 3)
+            {
+                return false;
+            }
+
+            var origin = points[0];
+            var far = points[0];
+            var farDistance = 0.0;
+            foreach (var point in points)
+            {
+                var distance = double.Hypot(point.X - origin.X, point.Y - origin.Y);
+                if (distance > farDistance)
+                {
+                    far = point;
+                    farDistance = distance;
+                }
+            }
+
+            // All points coincide
+            if (farDistance <= 1e-9)
+            {
+                return false;
+            }
+
+            // The distance of a point from the line through the origin and the farthest point
+            var dx = far.X - origin.X;
+            var dy = far.Y - origin.Y;
+            return points.Exists(point => Math.Abs((dx * (point.Y - origin.Y)) - (dy * (point.X - origin.X))) / farDistance > 1e-9 * Math.Max(1, farDistance));
         }
 
         /// <summary>

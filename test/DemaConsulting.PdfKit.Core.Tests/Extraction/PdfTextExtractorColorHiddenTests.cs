@@ -148,6 +148,30 @@ public class PdfTextExtractorColorHiddenTests
     }
 
     /// <summary>
+    ///     Proves that a fill in the <c>None</c> colorant leaves the background as it was: white text over such a fill on
+    ///     the white page is still the color of the page, and gray text over it on a gray fill is still the color of that
+    ///     fill, rather than the background becoming unknown.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_NoneColorantFill_LeavesTheBackgroundAsItWas()
+    {
+        // Arrange: white text over a None fill on the white page; gray text over a None fill on a gray fill; and white
+        // text that a None stroke crosses on the white page
+        using var document = Open(
+            "/Nil cs 1 sc 50 600 200 100 re f BT /F1 12 Tf 1 g 60 620 Td (a) Tj ET " +
+            "0.5 g 50 400 100 60 re f /Nil cs 1 sc 50 400 100 60 re f BT /F1 12 Tf 0.5 g 60 420 Td (b) Tj ET " +
+            "/Nil CS 1 SC 4 w 50 200 100 60 re S BT /F1 12 Tf 1 g 47 220 Td (c) Tj ET");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: every glyph is the color of what is behind the None paint
+        Assert.Equal(
+            [PdfHiddenReasons.SameColorAsBackground, PdfHiddenReasons.SameColorAsBackground, PdfHiddenReasons.SameColorAsBackground],
+            text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
     ///     Proves <see cref="PdfHiddenReasons.LowContrast"/> with the default minimum of 1.1: a light gray whose
     ///     contrast with white is below it is flagged, a color that matches within the tolerance is the same color
     ///     instead (never both), and light gray text such as 0.85 is not touched.

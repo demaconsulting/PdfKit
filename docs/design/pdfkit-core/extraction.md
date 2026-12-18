@@ -187,13 +187,13 @@ by scaling X, Y, and Z; the black point is ignored), ICC based through its `/Alt
 components, else by `/N` (a profile with a `/Range` other than 0 to 1 is unknown), indexed through its palette
 (`TryToAlternate`) and the base space, and separation and DeviceN through the tint transform to the alternate space
 (`TryToAlternate`); when the transform cannot be evaluated, tints that are all 0 (no ink) are the white of the paper,
-and a colorant named `None` (or DeviceN of only `None`) paints nothing, so it matches any known background. A pattern, a
-space the resources do not define, a damaged space, and any color that cannot be converted are unknown and never match;
-nesting is bounded (4 levels). The match is every sRGB channel within 0.03 (`ExtractionVisibility.ColorTolerance`, about
-8 of 255 levels, with a slack of 1e-9 for floating-point rounding, so 0.97 gray on white matches) after the color is
-composited over the background with its constant alpha; stroke-only modes use the stroke color, fill-and-stroke needs
-both, and a blend mode other than Normal never matches. The check is skipped for a glyph that already has a certain
-reason.
+and a colorant named `None` (or DeviceN of only `None`) paints nothing, so it matches any known background, and a fill
+or stroke in it is not recorded as paint (the background behind it stays as it was). A pattern, a space the resources do
+not define, a damaged space, and any color that cannot be converted are unknown and never match; nesting is bounded (4
+levels). The match is every sRGB channel within 0.03 (`ExtractionVisibility.ColorTolerance`, about 8 of 255 levels, with
+a slack of 1e-9 for floating-point rounding, so 0.97 gray on white matches) after the color is composited over the
+background with its constant alpha; stroke-only modes use the stroke color, fill-and-stroke needs both, and a blend mode
+other than Normal never matches. The check is skipped for a glyph that already has a certain reason.
 
 `LowContrast` (text only) covers the band beyond that tolerance: when the background is known under the same rules and
 the colors are not within the tolerance, the WCAG 2.x contrast ratio `(L1 + 0.05) / (L2 + 0.05)` of the relative
@@ -222,18 +222,21 @@ unit vector (`PointSize`, the font size scaled by everything), the width is the 
 the horizontal unit vector (so `Tz`, rotation, and every scale count, while `Tc` and `Tw` do not). It is set when the
 height is above zero and below `PdfTextExtractionOptions.MinimumVisibleFontSize` (default 1 point; 0 turns it off), or
 when a non-zero glyph width is below a quarter (`ExtractionVisibility.MinimumWidthFraction`) of it (a `1 Tz` sliver).
-`GlyphDrawsNothing` (text only; exempt: text of white space, control, or format characters only) is set for a glyph that
-draws nothing: an embedded font's glyph with an empty outline (`PdfDocumentFont.IsGlyphOutlineEmpty`: a TrueType glyph
-with no `glyf` data or no contours, a CFF charstring with no line, curve, subroutine call, or accent composition; the
-outline is never drawn, and the answer is remembered per font and glyph), or a Type 3 glyph whose glyph procedure was
-interpreted and painted nothing visible. The latter is decided while the procedure runs: the extractor watches the
-procedure's scope (`BeginContent` and `EndContent`) and its paint events, a path counts when it has a fill with an area
-or a stroke with a segment, an image when not degenerate, a shading when the clip has an area, text when it paints and
-is not white space, always inside the clip, in visible optional content, and with an alpha above zero for the channel
-painted; the verdict is remembered per font, code, and alpha context (at most 8,192 verdicts), so every later occurrence
-is flagged as it is shown, and the first one is added by `FindLate` when the result is read (a run stopped by a limit
-proves nothing). Partly clipped or partly off-page text is not hidden; `PdfLetter.VisibleFraction` is the fraction of
-the glyph's page-space box inside the crop box and the clip bounds (1 for a zero-area box inside both regions).
+`GlyphDrawsNothing` (text only; exempt: text of white space, control, format, or combining mark characters only) is set
+for a glyph that draws nothing: an embedded font's glyph with an empty outline (`PdfDocumentFont.IsGlyphOutlineEmpty`: a
+TrueType glyph with no `glyf` data or no contours, a CFF charstring with no line, curve, subroutine call, or accent
+composition; the outline is never drawn, and the answer is remembered per font and glyph), or a Type 3 glyph whose glyph
+procedure was interpreted and painted nothing visible. The latter is decided while the procedure runs: the extractor
+watches the procedure's scope (`BeginContent` and `EndContent`) and its paint events, a path counts when it has a fill
+with an area (not a path of collinear points) or a stroke with a segment, an image when not degenerate, a shading when
+the clip has an area, text when it paints and is not clipped out (whatever its Unicode value, except a glyph of an
+embedded font with no outline), always inside the clip, in visible optional content, and with an alpha above zero for
+the channel painted; a glyph is watched only when it is shown where its paint can show (not in hidden optional content,
+an empty clip, or outside the clip), so a hidden first occurrence never gives a verdict for visible ones; the verdict is
+remembered per font, code, and alpha context (at most 8,192 verdicts), so every later occurrence is flagged as it is
+shown, and the first one is added by `FindLate` when the result is read (a run stopped by a limit proves nothing).
+Partly clipped or partly off-page text is not hidden; `PdfLetter.VisibleFraction` is the fraction of the glyph's
+page-space box inside the crop box and the clip bounds (1 for a zero-area box inside both regions).
 
 **Paint tracker.** `PaintTracker` (internal) records, in paint order and in page space, up to 4,096 paints: opaque solid
 rectangles and opaque images (covers and known backgrounds) and everything else as unknown paints over their bounds (a

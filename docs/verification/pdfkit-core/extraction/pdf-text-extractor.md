@@ -355,6 +355,11 @@ a black fill is the color of the fill (nothing is painted); a separation whose t
 paper's white at tint 0 and unknown at tint 1. This scenario is tested by
 `PdfTextExtractor_Extract_NoneColorantAndUnusableTransform_PaintsNothingOrNoInk`.
 
+**PdfTextExtractor_Extract_NoneColorantFill_LeavesTheBackgroundAsItWas**: white text over a fill in the `None`
+colorant on the white page, and gray text over such a fill on a gray fill, are still the color of what is behind the
+fill; white text that a `None` stroke crosses is too. This scenario is tested by
+`PdfTextExtractor_Extract_NoneColorantFill_LeavesTheBackgroundAsItWas`.
+
 **PdfTextExtractor_Extract_DefaultMinimumContrast_FlagsOnlyAlmostInvisibleText** (boundary): on the white page, 0.99 and
 0.97 gray are `SameColorAsBackground` only, 0.96 gray (contrast 1.09) is `LowContrast` only, and 0.95 gray (1.12), 0.85
 gray (1.42), and black are not hidden; the counts are 3 hidden glyphs and 1 for `LowContrast`. This scenario is tested
@@ -433,6 +438,22 @@ paints an image, or paints a shading are not hidden, and a glyph shown in render
 run) is hidden only for its mode. This scenario is tested by
 `PdfTextExtractor_Extract_Type3GlyphsThatPaintTextImageShading_NotHidden`.
 
+**PdfTextExtractor_Extract_Type3GlyphFirstShownWhereHidden_LaterVisibleOccurrenceNotHidden**: a Type 3 glyph that fills
+a square, shown first inside an empty clip, inside a clip far from it, and in hidden optional content, and then in plain
+view, is never hidden for drawing nothing, and the last occurrence is not hidden at all. This scenario is tested by
+`PdfTextExtractor_Extract_Type3GlyphFirstShownWhereHidden_LaterVisibleOccurrenceNotHidden`.
+
+**PdfTextExtractor_Extract_Type3InnerWhitespaceGlyphAndDiagonalFill_PaintOnlyWhenItCanShow**: a Type 3 glyph whose
+procedure shows a space in the test font is not hidden; one whose procedure fills a diagonal line (bounds with an area,
+no filled area) is `GlyphDrawsNothing`. This scenario is tested by
+`PdfTextExtractor_Extract_Type3InnerWhitespaceGlyphAndDiagonalFill_PaintOnlyWhenItCanShow`.
+
+**PdfTextExtractor_Extract_EmptyGlyphOfWhitespaceFormatOrCombiningMark_NotHidden**: in an embedded TrueType font whose
+codes all have empty glyphs, those whose text is a combining acute accent, a spacing combining mark, an enclosing
+circle, a no-break space, and a zero-width joiner are not hidden; the one whose text is a letter is
+`GlyphDrawsNothing`. This scenario is tested by
+`PdfTextExtractor_Extract_EmptyGlyphOfWhitespaceFormatOrCombiningMark_NotHidden`.
+
 **PdfTextExtractor_Extract_EmptyTrueTypeGlyph_GlyphDrawsNothing**: in an embedded TrueType font, glyphs without data and
 with a header of no contours are `GlyphDrawsNothing`; a glyph with an outline is not, and neither is a space whose glyph
 is empty. This scenario is tested by `PdfTextExtractor_Extract_EmptyTrueTypeGlyph_GlyphDrawsNothing`.
@@ -456,7 +477,7 @@ half-point text rotated 90 degrees, 12-point text rotated 90 degrees at 1 Tz, an
 across are. This scenario is tested by `PdfTextExtractor_Extract_RotatedText_MeasuredAlongItsAxes`.
 
 **PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException** (error path): a
-negative or NaN minimum is refused by the constructor and by `Extract`. This scenario is tested by
+negative, infinite, or NaN minimum is refused by the constructor and by `Extract`. This scenario is tested by
 `PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException`.
 
 **PdfTextExtractor_Extract_PartlyClippedText_ReportsVisibleFraction** (boundary): glyphs inside have the fraction 1, one

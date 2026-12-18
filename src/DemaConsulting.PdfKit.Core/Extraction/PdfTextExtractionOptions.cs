@@ -206,15 +206,15 @@ public sealed record PdfTextExtractionOptions
     ///         option unless <see cref="HiddenText"/> excludes hidden text.
     ///     </para>
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to NaN or a negative value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to NaN, an infinity, or a negative value.</exception>
     public double MinimumVisibleFontSize
     {
         get => _minimumVisibleFontSize;
         init
         {
-            if (double.IsNaN(value) || value < 0)
+            if (!double.IsFinite(value) || value < 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The minimum visible font size must be a number from 0 up.");
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The minimum visible font size must be a finite number from 0 up.");
             }
 
             _minimumVisibleFontSize = value;

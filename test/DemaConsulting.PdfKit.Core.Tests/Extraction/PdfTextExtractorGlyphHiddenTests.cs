@@ -78,6 +78,93 @@ public class PdfTextExtractorGlyphHiddenTests
     }
 
     /// <summary>
+    ///     Proves that a Type 3 glyph first shown where its procedure's paint cannot show (an empty clip, a clip that
+    ///     excludes it, hidden optional content) is not remembered as drawing nothing: the same glyph shown later where
+    ///     it can show is not hidden for drawing nothing.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_Type3GlyphFirstShownWhereHidden_LaterVisibleOccurrenceNotHidden()
+    {
+        // Arrange: glyph b (a filled square) shown inside an empty clip, then inside a clip far from it, then inside
+        // hidden optional content, and finally in plain view
+        using var document = OptionalContentTestFile.Open(
+            "q 0 0 0 0 re W n BT /T3 10 Tf 72 700 Td (b) Tj ET Q q 0 0 10 10 re W n BT /T3 10 Tf 72 650 Td (b) Tj ET Q " +
+            "/OC /Off BDC BT /T3 10 Tf 72 600 Td (b) Tj ET EMC BT /T3 10 Tf 72 550 Td (b) Tj ET",
+            resources: "/Font << /F1 5 0 R /T3 6 0 R >> /Properties << /On 10 0 R /Off 11 0 R >>",
+            more: AddType3);
+
+        // Act: extract with the default options
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: no occurrence is hidden for drawing nothing, and the last one is not hidden at all
+        Assert.Equal(4, text.Letters.Count);
+        Assert.All(text.Letters, letter => Assert.Equal(PdfHiddenReasons.None, letter.HiddenReasons & PdfHiddenReasons.GlyphDrawsNothing));
+        Assert.Equal(PdfHiddenReasons.None, text.Letters[3].HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Proves that a Type 3 glyph whose procedure shows a glyph whose text is a space, which can still be drawn, is
+    ///     not hidden for drawing nothing, and that a glyph whose fill is a path of collinear points (a diagonal line,
+    ///     which has no area) is.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_Type3InnerWhitespaceGlyphAndDiagonalFill_PaintOnlyWhenItCanShow()
+    {
+        // Arrange: glyph h (shows a space in the test font) and glyph g (fills a diagonal line)
+        using var document = OpenType3("(hg) Tj");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: h is not hidden; g draws nothing
+        Assert.Equal(
+            [PdfHiddenReasons.None, PdfHiddenReasons.GlyphDrawsNothing],
+            text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that an empty glyph of an embedded TrueType font whose text is white space, a format character, or a
+    ///     combining mark (non-spacing, spacing, or enclosing) is exempt from <see cref="PdfHiddenReasons.GlyphDrawsNothing"/>,
+    ///     while an empty glyph of a letter is not.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_EmptyGlyphOfWhitespaceFormatOrCombiningMark_NotHidden()
+    {
+        // Arrange: a font whose every code maps to a glyph without data, with a ToUnicode map that gives A a combining
+        // acute accent, B a spacing combining mark, C an enclosing circle, D a no-break space, and E a zero-width joiner;
+        // F keeps its letter
+        var program = SyntheticFontBuilder.GlyphFont(
+                [
+                    SyntheticFontBuilder.SimpleGlyph([(50, 0, true), (450, 0, true), (450, 700, true)]),
+                    [],
+                    SyntheticFontBuilder.SimpleGlyph([(50, 0, true), (450, 0, true), (450, 700, true), (50, 700, true)]),
+                    [],
+                    SyntheticFontBuilder.FillerGlyph(12),
+                ])
+            .AddTable("cmap", SyntheticFontBuilder.CmapFormat4(3, 1, [(0x41, 1), (0x42, 1), (0x43, 1), (0x44, 1), (0x45, 1), (0x46, 1)]))
+            .Build();
+        const string CMap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+                            "endcodespacerange 5 beginbfchar <41> <0301> <42> <0903> <43> <20DD> <44> <00A0> <45> <200D> endbfchar endcmap end end";
+        using var document = ExtractionTestFile.Open(
+            "BT /F2 12 Tf 72 700 Td (ABCDEF) Tj ET",
+            "/Font << /F2 6 0 R >>",
+            objects: builder => builder
+                .Object(6, "<< /Type /Font /Subtype /TrueType /BaseFont /Synthetic /Encoding /WinAnsiEncoding /FirstChar 65 /LastChar 70 /ToUnicode 9 0 R " +
+                    "/Widths [500 500 500 500 500 500] /FontDescriptor << /Type /FontDescriptor /FontName /Synthetic /Flags 32 /Ascent 800 /Descent -200 /FontFile2 8 0 R >> >>")
+                .Stream(8, $"/Length1 {program.Length}", program)
+                .Stream(9, string.Empty, PdfTestFileBuilder.Latin1(CMap)));
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: only F, whose text is a letter, draws nothing
+        Assert.Equal(6, text.Letters.Count);
+        Assert.Equal(
+            [PdfHiddenReasons.None, PdfHiddenReasons.None, PdfHiddenReasons.None, PdfHiddenReasons.None, PdfHiddenReasons.None, PdfHiddenReasons.GlyphDrawsNothing],
+            text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
     ///     Proves that text shown by a Type 3 glyph procedure, an image it paints, and a shading it paints count as
     ///     painting, so such glyphs are not hidden, and that an invisible rendering mode is its own reason.
     /// </summary>
@@ -172,8 +259,8 @@ public class PdfTextExtractorGlyphHiddenTests
     }
 
     /// <summary>
-    ///     Opens a document that shows a string in a Type 3 font with seven glyph procedures (a to f and the space), and
-    ///     the test font as an alternative.
+    ///     Opens a document that shows a string in a Type 3 font with eight glyph procedures (a to g and the space, see
+    ///     <see cref="AddType3"/>), and the test font as an alternative.
     /// </summary>
     /// <param name="show">The show operation, for example <c>(abc) Tj</c>.</param>
     /// <returns>The opened document.</returns>
@@ -181,18 +268,33 @@ public class PdfTextExtractorGlyphHiddenTests
         ExtractionTestFile.Open(
             $"BT /T3 10 Tf 72 700 Td {show} ET",
             "/Font << /T3 6 0 R >>",
-            objects: builder => builder
-                .Object(6, "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] " +
-                    "/CharProcs << /a 7 0 R /b 8 0 R /c 9 0 R /d 10 0 R /e 11 0 R /f 12 0 R /space 13 0 R >> " +
-                    "/Encoding << /Type /Encoding /Differences [32 /space 97 /a /b /c /d /e /f] >> /FirstChar 32 /LastChar 102 " +
-                    $"/Widths [{string.Join(' ', Enumerable.Repeat(500, 71))}] /Resources << /ExtGState << /Z << /ca 0 >> >> >> >>")
-                .Stream(7, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0"))
-                .Stream(8, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 0 0 500 500 re f"))
-                .Stream(9, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 0 0 0 0 re f 0 0 m 500 0 l f"))
-                .Stream(10, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 /Z gs 0 0 500 500 re f"))
-                .Stream(11, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 q 0 0 0 0 re W n 0 0 500 500 re f Q"))
-                .Stream(12, string.Empty, PdfTestFileBuilder.Latin1("500 0 d1 0 0 m 500 500 l S"))
-                .Stream(13, string.Empty, PdfTestFileBuilder.Latin1("250 0 d0")));
+            objects: builder =>
+            {
+                builder.Object(5, ExtractionTestFile.TestFont());
+                AddType3(builder);
+            });
+
+    /// <summary>
+    ///     Adds the Type 3 font, object 6, and its glyph procedures, objects 20 to 28: a (nothing), b (a filled square), c
+    ///     (zero-area fills), d (a fill with alpha 0), e (a fill in an empty clip), f (a stroked line), the space
+    ///     (nothing), g (a fill of a diagonal line, which has no area), and h (shows a space in the test font, which
+    ///     paints in the font's own way).
+    /// </summary>
+    /// <param name="builder">The file builder.</param>
+    private static void AddType3(PdfTestFileBuilder builder) => builder
+        .Object(6, "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] " +
+            "/CharProcs << /a 20 0 R /b 21 0 R /c 22 0 R /d 23 0 R /e 24 0 R /f 25 0 R /space 26 0 R /g 27 0 R /h 28 0 R >> " +
+            "/Encoding << /Type /Encoding /Differences [32 /space 97 /a /b /c /d /e /f /g /h] >> /FirstChar 32 /LastChar 104 " +
+            $"/Widths [{string.Join(' ', Enumerable.Repeat(500, 73))}] /Resources << /Font << /F1 5 0 R >> /ExtGState << /Z << /ca 0 >> >> >> >>")
+        .Stream(20, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0"))
+        .Stream(21, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 0 0 500 500 re f"))
+        .Stream(22, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 0 0 0 0 re f 0 0 m 500 0 l f"))
+        .Stream(23, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 /Z gs 0 0 500 500 re f"))
+        .Stream(24, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 q 0 0 0 0 re W n 0 0 500 500 re f Q"))
+        .Stream(25, string.Empty, PdfTestFileBuilder.Latin1("500 0 d1 0 0 m 500 500 l S"))
+        .Stream(26, string.Empty, PdfTestFileBuilder.Latin1("250 0 d0"))
+        .Stream(27, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 0 0 m 500 500 l 250 250 l f"))
+        .Stream(28, string.Empty, PdfTestFileBuilder.Latin1("500 0 d0 BT /F1 500 Tf ( ) Tj ET"));
 
     /// <summary>
     ///     Opens a document that shows text in an embedded font that the font dictionary describes.
