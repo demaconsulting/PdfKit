@@ -16,13 +16,12 @@ sections:
               - id: PdfKitCore-PdfAProfile-Levels
                 title: >-
                   The PdfAProfile unit shall describe each of the 11 levels of PdfAConformance as data (part, letter,
-                  name, whether the checker applies the level, and, for the levels it applies, the tags, Unicode,
-                  language, header range, ICC version, extension schema, information equivalence, additional action,
-                  action, annotation, embedded file, and PDF/A-1 content rules), refuse an undefined level, and mark the
-                  levels of PDF/A-4 as not checked, without rule data, until their rules are added.
+                  name, tags, Unicode, language, header range, ICC version, extension schema, information equivalence,
+                  information dictionary, additional action, action, annotation, embedded file, and PDF/A-1 content
+                  rules), and refuse an undefined level.
                 justification: |
                   The checker has one rule set and a level is a row of data, so a part is added by adding data and its
-                  rules, not by copying the checker; a level without rules must not look like one with none.
+                  rules, not by copying the checker.
                 tests:
                   - PdfAProfile_All_OneProfilePerLevel_IdentityFollowsName
                   - PdfAProfile_For_UndefinedLevel_Throws
@@ -30,7 +29,8 @@ sections:
                   - PdfAProfile_For_Part1_RulesOfPdf14
                   - PdfAProfile_For_LaterParts_AllowWhatPart1Forbids
                   - PdfAProfile_For_EmbeddedFileRules_DifferByPart
-                  - PdfAProfile_For_UnsupportedLevels_MarkedAndWithoutRules
+                  - PdfAProfile_For_Part4_RulesOfPdf20
+                  - PdfAProfile_For_EarlierParts_HaveNoPart4Rules
 
               - id: PdfKitCore-PdfAProfile-ClaimMapping
                 title: >-

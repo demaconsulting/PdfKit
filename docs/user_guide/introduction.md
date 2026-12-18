@@ -314,8 +314,8 @@ and 1 otherwise; a clean result shows that the tested rules hold and is not a co
 and prints which level it checked (`Checked as PDF/A-2b (claimed by the XMP metadata)`), then one line per issue as
 `{Kind}: {Message} ({code})` (for example `pdfa.missing-output-intent`). Without `--level` it checks the level the XMP
 metadata claims; `--level` names one (`1a`, `1b`, `2a`, `2b`, `2u`, `3a`, `3b`, `3u`, `4`, `4e`, or `4f`, with or
-without the `A` or `PDF/A-` prefix, in any case). This version checks PDF/A-1, PDF/A-2, and PDF/A-3; a claim or level it
-does not check (PDF/A-4, or another part) is reported as `UnsupportedConformance` and nothing else is checked, so a file
+without the `A` or `PDF/A-` prefix, in any case). This version checks PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4 (with 4e
+and 4f); a claim of another part is reported as `UnsupportedConformance` and nothing else is checked, so a file
 that was not checked never looks clean. A file with no PDF/A claim is reported as `MissingIdentification` and also
 checked as PDF/A-3b. The exit code is 0 when there are no issues and 1 otherwise. It checks common violations of the
 level only and **is not a conformance validator**: the output says so on every run, and a clean result does not show
@@ -3652,10 +3652,10 @@ below, so you can test files from other producers.
 | PDF/A-1a, PDF/A-1b (ISO 19005-1) | PDF 1.4 | Yes | No |
 | PDF/A-2a, PDF/A-2b, PDF/A-2u (ISO 19005-2) | PDF 1.7 | Yes | No |
 | PDF/A-3a, PDF/A-3b, PDF/A-3u (ISO 19005-3) | PDF 1.7 | Yes | Yes |
-| PDF/A-4, PDF/A-4e, PDF/A-4f (ISO 19005-4) | PDF 2.0 | No: `UnsupportedConformance` | No |
+| PDF/A-4, PDF/A-4e, PDF/A-4f (ISO 19005-4) | PDF 2.0 | Yes | No |
 
-A level that this version does not check is listed in `PdfAConformance` so that a later version can check it; asking for
-it, or opening a file that claims it, gives one `PdfAIssue` of kind `UnsupportedConformance` and no other issue.
+Every member of `PdfAConformance` can be requested. A claim of a part that has no member (a part other than 1 to 4, such
+as PDF/A-5) gives one `PdfAIssue` of kind `UnsupportedConformance` and no other issue.
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -3688,12 +3688,14 @@ if (document.GetXmpInfo()?.PdfA is { } claim && claim.TryGetConformance(out var 
 
 **How do I tell "not checked" from "valid"?** An empty list always means that no rule of the *resolved* level was found
 broken. Every case in which no level could be resolved gives an issue: a file with no claim gives
-`MissingIdentification` (and is also checked as PDF/A-3b, the level PdfKit writes); a claim of a part other than 1 to 4,
-or of a level this version does not check, gives `UnsupportedConformance` alone, because the rules of an unknown level
-cannot be applied; a claim that is not a valid level of its part (for example PDF/A-2 with the conformance `X`) gives
-`IdentificationMismatch` and the file is checked as the base level (B) of that part. With an explicit level, a file
+`MissingIdentification` (and is also checked as PDF/A-3b, the level PdfKit writes); a claim of a part other than 1 to 4
+gives `UnsupportedConformance` alone, because the rules of an unknown part cannot be applied; a claim that is not a
+valid level of its part (for example PDF/A-2 with the conformance `X`, or PDF/A-4 without `pdfaid:rev` 2020) gives
+`IdentificationMismatch` and the file is checked as the base level (B; for PDF/A-4 the base level without a letter) of
+that part. With an explicit level, a file
 without a claim gives `MissingIdentification`, and a claim that does not satisfy the level (another part, or a weaker
-letter) gives `IdentificationMismatch` that names both. `PdfAIdentification.TryGetConformance` maps a claim to a
+letter; in PDF/A-4 the letter must match exactly) gives `IdentificationMismatch` that names both.
+`PdfAIdentification.TryGetConformance` maps a claim to a
 `PdfAConformance` member (`false` for a claim that is not a valid level).
 
 **How do I check a file against PDF/A-1?** Run `pdfkit check-pdfa file.pdf --level 1b`, or call `PdfAChecker.Check` with
@@ -3702,7 +3704,14 @@ the claim `1a` satisfies a request for `1b`. A file that PdfKit rejects for a JP
 still pass veraPDF (see *Stricter than veraPDF*), and a file that PdfKit accepts may fail veraPDF for rules it does not
 check, such as the `/CIDSet` of a subset CID font; run veraPDF for the verdict that counts.
 
-**What differs per part.** The three parts share one rule set; a level only changes how it is applied:
+**How do I check a file against PDF/A-4?** Run `pdfkit check-pdfa file.pdf --level 4` (or `4e`, `4f`), call
+`PdfAChecker.Check` with `PdfAConformance.A4`, `A4e`, or `A4f`, or leave the level out for a file whose XMP metadata
+claims PDF/A-4 (`pdfaid:part` 4, `pdfaid:rev` 2020, and for the engineering and file levels `pdfaid:conformance` `E` or
+`F`). A PDF/A-4 file has a `%PDF-2.n` header, no information dictionary (the metadata lives in the XMP packet), and for
+level F at least one embedded file; the checker reports each of these. Unlike the earlier parts, a file of one level of
+PDF/A-4 does not satisfy a request for another level of the part.
+
+**What differs per part.** The four parts share one rule set; a level only changes how it is applied:
 
 | Rule | PDF/A-1 | PDF/A-2 | PDF/A-3 |
 | --- | --- | --- | --- |
@@ -3715,15 +3724,36 @@ check, such as the `/CIDSet` of a subset CID font; run veraPDF for the verdict t
 | Cross-reference streams, object streams | forbidden | allowed | allowed |
 | JPEG 2000 (`JPXDecode`) | forbidden | allowed | allowed |
 | Information dictionary and XMP | must agree, one `dc:creator` | not required | not required |
+| XMP extension schemas | required | required | required |
 | Attachments | none | PDF/A-1 or PDF/A-2 files only | any format, associated |
 | Names of attachments | n/a | `/F` and `/UF` | `/F` and `/UF` |
 | Action types | GoTo, GoToR, Thread, URI, Named, SubmitForm | forbidden list below | the same |
 | Additional actions (`/AA`) | catalog, widgets, and fields | catalog and pages | the same |
 | Annotation types | those of PDF 1.4, no file attachment, sound, or movie | those of ISO 32000-1, no 3D | the same |
 
-All three forbid JavaScript, launch, sound, movie, reset-form, import-data, hide, set-OCG-state, rendition, transition,
-and 3D actions, and named actions other than page navigation; PDF/A-1 also forbids the actions of PDF 1.5 and later
-(for example GoToE). An associated file of PDF/A-3 has `/AFRelationship`, a media type, and an `/AF` entry.
+PDF/A-4, PDF/A-4e, and PDF/A-4f differ from these parts in the following rules:
+
+| Rule | PDF/A-4 (4e, 4f) |
+| --- | --- |
+| Identification | part 4, `pdfaid:rev` 2020, and the letter `E` or `F` (none for the base level) |
+| Header version | `%PDF-2.n` (2.0 to 2.9) |
+| Tags, Unicode, and `/Lang` | not required |
+| Information dictionary | absent unless the catalog has `/PieceInfo`; only `/ModDate` |
+| XMP extension schemas | not required |
+| Transparency, `/OCProperties`, streams, JPEG 2000 | allowed (the `/AS` entry stays forbidden) |
+| Output intent profile | ICC 2 or 4, `mntr` or `prtr` |
+| Attachments | base: PDF/A-1, PDF/A-2, or PDF/A-4 files; 4e and 4f: any format; 4f: at least one |
+| Details of attachments | `/F`, `/UF`, a relationship, and a media type; no `/AF` listing |
+| JavaScript | allowed |
+| Action types | the forbidden list below without JavaScript; 4e also allows SetOCGState and GoTo3DView |
+| Additional actions (`/AA`) | keys E, X, D, U, Fo, and Bl only |
+| Annotation types | those of ISO 32000-1 and projection; 4e adds 3D and rich media; 4f adds file attachment |
+
+Parts 1 to 3 forbid JavaScript, launch, sound, movie, reset-form, import-data, hide, set-OCG-state, rendition,
+transition, and 3D actions, and named actions other than page navigation; PDF/A-1 also forbids the actions of PDF 1.5
+and later (for example GoToE). PDF/A-4 forbids the same except JavaScript, and, in the levels other than 4e,
+set-OCG-state and 3D-view actions. An associated file of PDF/A-3 has `/AFRelationship`, a media type, and an `/AF`
+entry.
 
 For PDF/A-1 (ISO 19005-1, based on PDF 1.4) the checker reports each kind of transparency by name (an image soft mask, a
 graphics state soft mask, a blend mode other than Normal or Compatible, a constant alpha other than 1.0 of a graphics
@@ -3739,27 +3769,63 @@ PDF/A-3 file needs one added before veraPDF accepts it (the sample generator of 
 
 Shared by the parts: an identification that matches, no encryption, a file identifier in an opened file, embedded fonts,
 no LZW or Crypt filter, no external content or transfer functions, no `/NeedAppearances true`, no XFA, no automatic
-optional content states, and XMP extension schemas for the properties PDF/A does not predefine. The information
-dictionary and the XMP metadata are required to be equal in PDF/A-1 only (title, author with exactly one `dc:creator`,
-subject, keywords, creator, producer, and both dates, each when the information entry is present); PDF/A-2 and PDF/A-3
-do not require it.
+optional content states, and, in PDF/A-1 to PDF/A-3, XMP extension schemas for the properties PDF/A does not predefine.
+The information dictionary and the XMP metadata are required to be equal in PDF/A-1 only (title, author with exactly one
+`dc:creator`, subject, keywords, creator, producer, and both dates, each when the information entry is present);
+PDF/A-2 and PDF/A-3 do not require it, and PDF/A-4 forbids the information dictionary instead.
 
-**A PDF/A-2 attachment must be PDF/A.** For every embedded file of a PDF/A-2 file the checker reads the data (up to
-64 MiB), and the file must be a PDF that claims PDF/A-1 or PDF/A-2 and passes the check of the level it claims (the
-attachments of attachments are checked to a depth of 2). Otherwise the file gets an `EmbeddedFileNotPdfA` issue that
+For PDF/A-4 (ISO 19005-4, based on PDF 2.0) the checker reports a header other than `%PDF-2.n` (6.1.2-1), a missing or
+other `pdfaid:rev` than 2020 (6.7.3-5) and a conformance letter other than none, `E`, or `F` (6.7.3-3), a trailer with
+an information dictionary unless the catalog has `/PieceInfo` (6.1.3-4) and an information dictionary with an entry
+other than `/ModDate` (6.1.3-5; a dictionary that has only `/ModDate` is still reported without `/PieceInfo`), keys
+other than E, X, D, U, Fo, and Bl in the additional actions of the catalog, a page, or an annotation that is not a
+widget (6.6.3-1), annotation types and actions that the level does not allow (see the table above), attachments that are
+not PDF/A-1, PDF/A-2, or PDF/A-4 files in the base level (6.9-3), and a PDF/A-4f file without an embedded file (6.9-5).
+It does not require extension schema descriptions, tags, Unicode mappings, or a language, and it allows transparency,
+optional content, and JavaScript. A PDF/A-4 file keeps its metadata in the XMP packet only: a file that still has an
+information dictionary is reported for the dictionary, and the fix is to remove it from the trailer. PdfKit does not
+write PDF/A-4, so a PDF/A-4 file has to come from another producer (or, as in the sample generator of the repository,
+from a PDF/A-3 file whose identification, header, and trailer were changed).
+
+**A PDF/A-2 attachment must be PDF/A.** For every embedded file of a PDF/A-2 file, and of a PDF/A-4 file of the base
+level, the checker reads the data (up to 64 MiB), and the file must be a PDF that claims an allowed part (PDF/A-1 or
+PDF/A-2; for PDF/A-4 also PDF/A-4) and passes the check of the level it claims (the attachments of attachments are
+checked to a depth of 2). Otherwise the file gets an `EmbeddedFileNotPdfA` issue that
 says why: not a PDF file, claims PDF/A-3b, no claim, cannot be opened, fails its own check, or is nested too deeply.
-veraPDF validates an attachment completely; PdfKit checks only what it can see.
+veraPDF validates an attachment completely; PdfKit checks only what it can see. PDF/A-3, PDF/A-4e, and PDF/A-4f allow
+attachments of any format.
 
-**Not checked.** Color spaces and default color spaces, ICC profiles of `ICCBased` spaces, image details (alternates,
-OPI, interpolation, JPEG 2000 boxes), halftones and rendering intents, content stream operators and resources, fonts
-beyond "embedded, with a Unicode map for levels A and U" (glyph widths, CID and TrueType encodings, `.notdef`),
-implementation limits, stream, cross-reference, and end-of-line syntax, annotation flags and appearance dictionaries,
-form fields, the syntax of the XMP packet, optional content configuration details, digital signature rules, and the
-complete validation of embedded PDF files.
+**Not checked.** What none of the parts has a check for: color spaces and default color spaces, ICC profiles of
+`ICCBased` spaces, image details (alternates, OPI, interpolation, JPEG 2000 boxes), halftones and rendering intents,
+content stream operators and resources, fonts beyond "embedded, with a Unicode map for levels A and U" (glyph widths,
+CID and TrueType encodings, `.notdef`), implementation limits, stream, cross-reference, and end-of-line syntax,
+annotation flags and appearance dictionaries, the actions of widget annotations (PDF/A-2 to PDF/A-4), form fields, the
+syntax of the XMP packet, optional content configuration details, digital signature rules, and the complete validation
+of embedded PDF files. Per part, in addition: for PDF/A-1 the `/CIDSet` of subset CID fonts (6.3.5-3); for PDF/A-4 the
+names and order of optional content configurations (6.10), the `Requirements`, `AlternatePresentations`, and `PresSteps`
+entries (6.11 and 6.12), the structure of 3D and rich media content in level E, and page-level output intents. For all
+parts this table is what is checked, and the rest is left to veraPDF:
+
+| Area | PDF/A-1 | PDF/A-2 | PDF/A-3 | PDF/A-4 |
+| --- | --- | --- | --- | --- |
+| Identification, letter, revision | Checked | Checked | Checked | Checked |
+| Header, file identifier, encryption | Checked | Checked | Checked | Checked |
+| Output intent and ICC header | Checked | Checked | Checked | Checked |
+| XMP extension schemas | Checked | Checked | Checked | Not needed |
+| Information dictionary | Matches XMP | Not checked | Not checked | Absence rules |
+| Fonts embedded, Unicode (A, U) | Checked | Checked | Checked | Embedded only |
+| Filters, external streams | Checked | Checked | Checked | Checked |
+| Actions and named actions | Checked | Checked | Checked | Checked |
+| Additional actions | Catalog, fields | Catalog, pages | Catalog, pages | Allowed keys |
+| Annotation types | Checked | Checked | Checked | Checked |
+| Transparency, PDF 1.5 features | Forbidden | Allowed | Allowed | Allowed |
+| Embedded files | Forbidden | PDF/A files | Associated | By level |
+| Colors, glyphs, appearances | Not checked | Not checked | Not checked | Not checked |
 
 **Stricter than veraPDF.** The language of PDF/A-3a, an output intent that is always required (PDF/A asks for it only
 when device colors are used), the ban on the Crypt filter even with the Identity filter, the profile classes of the
-output intent, and, for PDF/A-1, JPEG 2000 images and object streams are PdfKit rules or readings that veraPDF does not
+output intent, an `/EmbeddedFiles` tree of PDF/A-4f with no file in it, and, for PDF/A-1, JPEG 2000 images and object
+streams are PdfKit rules or readings that veraPDF does not
 apply in the same way. A file that PdfKit reports can
 still pass veraPDF, and a file that PdfKit accepts can still fail it: PdfKit checks a subset.
 
@@ -7379,7 +7445,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `pdfa.external-content` | `PdfAIssue` | The document refers to external content. |
 | `pdfa.forbidden-feature` | `PdfAIssue` | The document uses a feature that PDF/A forbids. |
 | `pdfa.embedded-file-not-associated` | `PdfAIssue` | An embedded file lacks what the checked level requires. |
-| `pdfa.unsupported-conformance` | `PdfAIssue` | The claimed or requested PDF/A level is not checked. |
+| `pdfa.unsupported-conformance` | `PdfAIssue` | The claimed PDF/A part is not checked (a part other than 1 to 4). |
 | `pdfa.embedded-file-not-pdfa` | `PdfAIssue` | An embedded file that must be PDF/A is not. |
 | `signature.malformed` | `PdfSignatureIssue` | The signature dictionary is malformed. |
 | `signature.invalid-byte-range` | `PdfSignatureIssue` | The byte range of a signature is invalid. |
@@ -8626,8 +8692,8 @@ and `Severity`. `PdfUaIssueKind` is `NotTagged`, `UntaggedContent`, `MissingAlte
 ### PdfAConformance, PdfDocument.EnablePdfA, PdfIccProfiles, PdfAChecker, and PdfAIssue
 
 `public enum PdfAConformance`: `A3a = 0`, `A3b = 1`, `A3u = 2`, then `A1a`, `A1b`, `A2a`, `A2b`, `A2u`, `A4`, `A4e`, and
-`A4f` (values 3 to 10). The levels of all four parts can be named; this version checks PDF/A-1, PDF/A-2, and PDF/A-3 and
-reports the others as `UnsupportedConformance`. Only the PDF/A-3 members can be written.
+`A4f` (values 3 to 10). The levels of all four parts can be named and are checked; a claim of a part other than 1 to 4
+is reported as `UnsupportedConformance`. Only the PDF/A-3 members can be written.
 
 `PdfDocument.EnablePdfA(PdfAConformance conformance)` writes the PDF/A-3 identification and document-level entries now
 and at every save (throws `ArgumentOutOfRangeException` for any level that is not `A3a`, `A3b`, or `A3u`, with a message
@@ -8977,13 +9043,16 @@ what changed before.
 
 ## Changed Checker Behavior
 
-- **`PdfAChecker.Check(document)` checks the claimed level.** A file whose XMP metadata claims PDF/A-1 (1a or 1b) or
-  PDF/A-2 (2a, 2b, or 2u) is checked against that part now; it used to get an `IdentificationMismatch` issue for any
-  part other than 3. A claim of a part other than 1 to 4, and in this version also of PDF/A-4, gives one
+- **`PdfAChecker.Check(document)` checks the claimed level.** A file whose XMP metadata claims PDF/A-1 (1a or 1b),
+  PDF/A-2 (2a, 2b, or 2u), or PDF/A-4 (4, 4e, or 4f) is checked against that part now; it used to get an
+  `IdentificationMismatch` issue for any part other than 3. A claim of a part other than 1 to 4 gives one
   `UnsupportedConformance` issue and no other issue, so a file that was not checked is never reported as clean. A claim
-  that is not a valid level of its part (PDF/A-2 with the conformance `X`) gives `IdentificationMismatch` and the file
-  is checked as the base level of the part. A file with no claim still gets `MissingIdentification` and is also checked
-  as PDF/A-3b.
+  that is not a valid level of its part (PDF/A-2 with the conformance `X`, or PDF/A-4 without `pdfaid:rev` 2020) gives
+  `IdentificationMismatch` and the file is checked as the base level of the part. A file with no claim still gets
+  `MissingIdentification` and is also checked as PDF/A-3b.
+- **PDF/A-4 files are checked against PDF 2.0.** The header must be `%PDF-2.n`, the trailer has no information
+  dictionary unless the catalog has `/PieceInfo` (and then only `/ModDate`), no extension schema descriptions are
+  needed, JavaScript is allowed, and the keys of additional actions are limited; see *Checking PDF/A Files*.
 - **The Info and XMP equivalence is no longer checked for PDF/A-3.** `InformationMismatch` is reported only for the
   levels whose standard requires the information dictionary and the XMP metadata to agree (PDF/A-1, which this version
   checks); ISO 19005-2 and ISO 19005-3 have no such rule, and veraPDF does not apply one. A PDF/A-3 file
@@ -9003,12 +9072,16 @@ what changed before.
   reported as invalid now; only `mntr` and `prtr` are accepted. PdfKit's generated sRGB profile is a `mntr` profile.
 - **Messages changed.** The text of the issues for the header version, the identification, additional actions, and
   annotation types names the part that is checked; match on `Kind` or `Code`, not on the message.
+- **JavaScript is no longer reported for PDF/A-4 files** (PDF/A-1 to PDF/A-3 still forbid it); the rule is part of the
+  level, so a file that claims PDF/A-4 and holds JavaScript gets no `ForbiddenAction` issue for it.
 
 ## Added PDF/A Members
 
-- `PdfAChecker.Check(document, conformance)` with the levels `A1a`, `A1b`, `A2a`, `A2b`, `A2u`, `A3a`, `A3b`, and `A3u`,
-  and the explicit-level rules (see *Checking PDF/A Files*); the rules of PDF/A-1 (transparency, optional content,
-  embedded files, cross-reference streams, object streams, JPEG 2000, and others) are listed there.
+- `PdfAChecker.Check(document, conformance)` with the levels `A1a`, `A1b`, `A2a`, `A2b`, `A2u`, `A3a`, `A3b`, `A3u`,
+  `A4`, `A4e`, and `A4f`, and the explicit-level rules (see *Checking PDF/A Files*); the rules of PDF/A-1 (transparency,
+  optional content, embedded files, cross-reference streams, object streams, JPEG 2000, and others) and of PDF/A-4 (the
+  header, the revision, the information dictionary, additional action keys, and the attachment rules of each level) are
+  listed there.
 - `PdfAIssueKind.UnsupportedConformance` (`pdfa.unsupported-conformance`) and `PdfAIssueKind.EmbeddedFileNotPdfA`
   (`pdfa.embedded-file-not-pdfa`), with the constants `PdfErrorCodes.PdfAUnsupportedConformance` and
   `PdfErrorCodes.PdfAEmbeddedFileNotPdfA`.

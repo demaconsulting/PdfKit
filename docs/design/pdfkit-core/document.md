@@ -106,10 +106,10 @@ consumer needs a single `using` directive for the common types. It contains twen
   properties kept equal to the information dictionary, a `GTS_PDFA1` output intent with an sRGB profile generated in
   code, and the associated files, written at once and before every save.
 - **PdfAChecker** — the checker of common problems against the PDF/A level a document claims or a level the caller names
-  (`PdfAChecker`, `PdfAIssue`, `PdfAIssueKind`; PDF/A-1, PDF/A-2, and PDF/A-3 in this version): identification, output
+  (`PdfAChecker`, `PdfAIssue`, `PdfAIssueKind`; PDF/A-1 to PDF/A-4 in this version): identification, output
   intent,
-  metadata, fonts, forbidden content, encryption, and embedded files, with a claim or level that is not checked reported
-  as such.
+  metadata, fonts, forbidden content, encryption, and embedded files, with a claim of a part that is not checked
+  reported as such.
 - **PdfAProfile** — the internal per-level data (`PdfAProfile`): what each PDF/A level requires and allows, and the
   mapping of a claimed identification to a profile; the rule set of `PdfAChecker` reads it.
 - **PdfAction** — the actions of links (`PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
@@ -456,7 +456,7 @@ the values the document reports.
   description of the PDF/UA identification when used, the XMP properties of the information dictionary, a `GTS_PDFA1`
   output intent with the generated sRGB profile, and the associated file entries of the embedded files, at once and
   before every save; `PdfAChecker.Check` returns the common problems found against the level the document claims or the
-  level that is named (empty when none was found, which does not mean conformance), and reports a claim or level that
+  level that is named (empty when none was found, which does not mean conformance), and reports a claim of a part that
   this version does not check as `UnsupportedConformance`, so that an empty result is never a document that was not
   checked.
 - *Constraints*: `EnablePdfA` refuses every level that is not a PDF/A-3 level; an undefined level is refused by both; an

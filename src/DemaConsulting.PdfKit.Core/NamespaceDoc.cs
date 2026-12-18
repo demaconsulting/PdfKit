@@ -196,7 +196,8 @@ namespace DemaConsulting.PdfKit;
 ///         <item>
 ///             <description>
 ///                 Tell "not checked" from "valid": an empty result of <see cref="PdfAChecker.Check(PdfDocument, PdfAConformance?)"/>
-///                 means no rule of the resolved level was broken; a claim or level this version does not check gives one
+///                 means no rule of the resolved level was broken; a claim of a part this version does not check (a part
+///                 other than 1 to 4) gives one
 ///                 <see cref="PdfAIssueKind.UnsupportedConformance"/> issue (<see cref="PdfErrorCodes.PdfAUnsupportedConformance"/>),
 ///                 and a file with no claim gives <see cref="PdfAIssueKind.MissingIdentification"/>; use
 ///                 <see cref="PdfAIdentification.TryGetConformance(out PdfAConformance)"/> to map a claim to a level.

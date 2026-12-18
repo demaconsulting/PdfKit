@@ -16,7 +16,7 @@ N/A - standard test environment.
 
 - There is one profile per member of `PdfAConformance`, in the order of the enumeration, and the part, the letter, and
   the names of each follow the member name; an undefined level is refused.
-- The supported levels (PDF/A-1, PDF/A-2, and PDF/A-3) require tags for level A, Unicode for levels A and U, and a
+- The levels of PDF/A-1, PDF/A-2, and PDF/A-3 require tags for level A, Unicode for levels A and U, and a
   language for PDF/A-3a only, and share the header range 1.0 to 1.7, the extension schemas, the catalog additional
   action rule, and the forbidden actions; PDF/A-2 and PDF/A-3 share ICC version 4, the page additional action rule, and
   the annotation allow-list; the three parts differ in what embedded files need.
@@ -24,7 +24,12 @@ N/A - standard test environment.
   object streams, or JPEG 2000), the ICC version 2, the Info and XMP equivalence, the actions of form fields as
   forbidden, page additional actions as allowed, and the shorter action and annotation lists; PDF/A-2 and PDF/A-3 set
   none of these.
-- The levels this version does not check are marked as not supported and carry no rule data.
+- The levels of PDF/A-4 (4, 4e, and 4f) require no tags, Unicode, language, or extension schemas, set the header range
+  2.0 to 2.9, the restricted information dictionary, the additional action keys E, X, D, U, Fo, and Bl, and the embedded
+  file rules (file names, media type, relationship, no association; PDF/A-1, PDF/A-2, and PDF/A-4 attachments in the
+  base level only; a required embedded file in level F only); they allow JavaScript, and differ by letter in the
+  SetOCGState and GoTo3DView actions, the 3D and rich media annotations (level E), and the file attachment annotation
+  (level F); the earlier parts set none of these rules.
 - A claim maps to its profile when it is a valid level, to the base level of the part with a problem that names what the
   part allows when it is not, and to nothing for a part outside 1 to 4; a claim satisfies a level by the same part and
   an equal or stronger letter, or exactly in part 4.
@@ -55,9 +60,16 @@ not forbid GoToE. This scenario is tested by `PdfAProfile_For_LaterParts_AllowWh
 relationship, media type, or association; PDF/A-3 allows any format and needs all three. This scenario is tested by
 `PdfAProfile_For_EmbeddedFileRules_DifferByPart`.
 
-**PdfAProfile_For_UnsupportedLevels_MarkedAndWithoutRules**: the levels 4, 4e, and 4f are not supported and have no
-forbidden actions and no allowed annotations. This scenario is tested by
-`PdfAProfile_For_UnsupportedLevels_MarkedAndWithoutRules`.
+**PdfAProfile_For_Part4_RulesOfPdf20**: for each of 4, 4e, and 4f the shared values (the header range 2.0 to 2.9 with
+its text, ICC version 4, no extension schemas, the restricted information dictionary, the additional action keys, no
+transparency or optional content rule, JavaScript and rich media execution allowed, the file specification names, media
+type, and relationship but no association) and the values that differ by letter (attachment parts 1, 2, and 4 in the
+base level and none in E and F, the required embedded file in F, FileAttachment in F, 3D and RichMedia in E, SetOCGState
+and GoTo3DView forbidden except in E) are set. This scenario is tested by `PdfAProfile_For_Part4_RulesOfPdf20`.
+
+**PdfAProfile_For_EarlierParts_HaveNoPart4Rules**: PDF/A-1b, PDF/A-2b, and PDF/A-3b have no limit on the additional
+action keys, no restriction of the information dictionary, no required embedded file, and the header maximum 1.7. This
+scenario is tested by `PdfAProfile_For_EarlierParts_HaveNoPart4Rules`.
 
 **PdfAProfile_Resolve_Claim_MapsToProfile**: 20 claims (each level of each part, a letter that the part does not have, a
 lower-case letter, no letter, part 4 without or with another revision, and parts 0 and 5) map to the expected profile
@@ -76,6 +88,7 @@ revision 2020 satisfies. This scenario is tested by `PdfAProfile_IsSatisfiedBy_C
 - **`PdfKitCore-PdfAProfile-Levels`**: PdfAProfile_All_OneProfilePerLevel_IdentityFollowsName,
   PdfAProfile_For_UndefinedLevel_Throws, PdfAProfile_For_SupportedLevels_RequirementsByLetter,
   PdfAProfile_For_Part1_RulesOfPdf14, PdfAProfile_For_LaterParts_AllowWhatPart1Forbids,
-  PdfAProfile_For_EmbeddedFileRules_DifferByPart, PdfAProfile_For_UnsupportedLevels_MarkedAndWithoutRules
+  PdfAProfile_For_EmbeddedFileRules_DifferByPart, PdfAProfile_For_Part4_RulesOfPdf20,
+  PdfAProfile_For_EarlierParts_HaveNoPart4Rules
 - **`PdfKitCore-PdfAProfile-ClaimMapping`**: PdfAProfile_Resolve_Claim_MapsToProfile,
   PdfAProfile_Resolve_InvalidClaims_ProblemNamesWhatIsAllowed, PdfAProfile_IsSatisfiedBy_Claim_ByPartAndLetter

@@ -28,7 +28,7 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 /// </summary>
 /// <remarks>
 ///     The command runs <see cref="PdfAChecker"/> and prints which level it checked, then one line per issue, with its
-///     kind, its message, and its code. A claim or level that the checker does not check is reported by the checker as
+///     kind, its message, and its code. A claim of a part that the checker does not check is reported by the checker as
 ///     an issue, so the output never looks clean for a file that was not checked. The checker looks for common
 ///     violations only, so the output states that it is not a conformance validator and recommends veraPDF. When there
 ///     are issues the summary is reported through <see cref="Context.WriteError"/>, which sets exit code 1.

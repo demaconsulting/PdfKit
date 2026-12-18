@@ -59,7 +59,7 @@ public enum PdfAIssueKind
     /// <summary>An embedded file has no <c>/AFRelationship</c>, no media type, no <c>/F</c> and <c>/UF</c> names, or is not an associated file listed in an <c>/AF</c> array, as far as the checked level requires.</summary>
     EmbeddedFileNotAssociated,
 
-    /// <summary>The claimed or requested level is not checked: the XMP metadata names a part other than 1 to 4, or the level is one this version cannot check yet. Nothing else is reported, so the result is not a verdict.</summary>
+    /// <summary>The claimed level is not checked: the XMP metadata names a part other than 1 to 4. Nothing else is reported, so the result is not a verdict.</summary>
     UnsupportedConformance,
 
     /// <summary>An embedded file that the checked level requires to be a PDF/A file is not: it is not a PDF, claims another part or level, fails the check of its own level, or cannot be verified.</summary>

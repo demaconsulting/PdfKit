@@ -5,7 +5,7 @@ package PdfKitTool_CheckPdfACommand {
     private import PdfKitTool_Context::*;
 
     part def CheckPdfACommand {
-        doc /* The check-pdfa command: checks a PDF file for common violations of the PDF/A level it claims, or of the level named with --level, names the level that was checked, and never reports a claim or level that is not checked as clean; not a conformance validator. */
+        doc /* The check-pdfa command: checks a PDF file for common violations of the PDF/A level it claims, or of the level named with --level, names the level that was checked, and never reports a claim of a part that is not checked as clean; not a conformance validator. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Tool/Commands/CheckPdfACommand.cs");

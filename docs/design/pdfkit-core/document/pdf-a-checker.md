@@ -15,9 +15,9 @@ verification).
 
 The checker has one rule set and the level selects how the rules apply: each level is a row of data in the internal
 `PdfAProfile` unit (see its design), and `PdfAChecker` and `PdfAObjectScan` read the profile instead of testing for a
-part. This version checks PDF/A-1 (levels A and B), PDF/A-2 (levels A, B, and U) and PDF/A-3 (levels A, B, and U). The
-levels of PDF/A-4 are members of `PdfAConformance` so that a later version can check them; for them, and for a claim of
-a part that does not exist, the checker reports one `UnsupportedConformance` issue and applies no rule. That is the
+part. This version checks PDF/A-1 (levels A and B), PDF/A-2 (levels A, B, and U), PDF/A-3 (levels A, B, and U), and
+PDF/A-4 (the base level, E, and F). Every member of `PdfAConformance` is checked; for a claim of a part that does not
+exist (not 1 to 4) the checker reports one `UnsupportedConformance` issue and applies no rule. That is the
 contract against a silent pass: an empty result is returned only for a level that was resolved and checked. The unit is
 additive, except that `Check(document)` became `Check(document, conformance = null)` (see the migration chapter of the
 user guide).
@@ -49,20 +49,23 @@ holds the profile, the visited objects (a set of object identifiers and a stack)
    - no claim (no XMP, unreadable XMP, or no `pdfaid:part`): `MissingIdentification`, and the document is also checked
      as the level `EnablePdfA` chose or PDF/A-3b, so the result is never empty for an unmarked document;
    - a part that has no profile (not 1 to 4): `UnsupportedConformance` and nothing else;
-   - a known part with a letter or revision that is not valid for it (`PdfAProfile.Resolve` gives a problem):
-     `IdentificationMismatch` with the problem text, and the profile of the base level of the part;
-   - a profile that is not supported (PDF/A-4 in this version): `UnsupportedConformance` and nothing else.
+   - a known part with a letter or revision that is not valid for it (`PdfAProfile.Resolve` gives a problem, for
+     example PDF/A-4 without `pdfaid:rev` 2020): `IdentificationMismatch` with the problem text, and the profile of the
+     base level of the part.
 
-   With a requested level the rules of that level apply: a level that is not supported gives `UnsupportedConformance`
-   alone; a document without a claim gives `MissingIdentification`; and a claim that does not satisfy the level
-   (`PdfAProfile.IsSatisfiedBy`) gives `IdentificationMismatch` that names both ("The XMP metadata claims PDF/A-3b; the
-   document is checked as PDF/A-2b."). The check continues with the rules of the requested level. When the profile is
-   not supported nothing else is run.
+   With a requested level the rules of that level apply: a document without a claim gives `MissingIdentification`; and
+   a claim that does not satisfy the level (`PdfAProfile.IsSatisfiedBy`; in PDF/A-4 the letter must match exactly) gives
+   `IdentificationMismatch` that names both ("The XMP metadata claims PDF/A-3b; the document is checked as
+   PDF/A-2b."). The check continues with the rules of the requested level.
 2. *Run the rules of the profile* (`Run`), in this order:
    1. Level A: not tagged (`PdfStructureTree.IsTagged`, when the profile `RequiresTags`, `NotTagged`) and no `/Lang`
       when it `RequiresLanguage` (PDF/A-3a only: a PdfKit rule that veraPDF does not apply, `MissingLanguage`).
-   2. The file: encryption (`IsEncrypted` or an `/Encrypt` entry, `Encrypted`); for an opened file only, a header
-      version outside the profile's range (`VersionNotSupported`: 1.0 to 1.7 for PDF/A-1, PDF/A-2, and PDF/A-3), no
+   2. The file: the information dictionary when the profile `RestrictsInformationDictionary` (PDF/A-4, also for a
+      document that was not saved yet): an `/Info` entry in the trailer without `/PieceInfo` in the catalog is one
+      `ForbiddenFeature` issue (veraPDF 6.1.3-4), and an information dictionary with an entry other than `/ModDate` is
+      one more that names the entries (6.1.3-5); encryption (`IsEncrypted` or an `/Encrypt` entry, `Encrypted`); for an
+      opened file only, a header version outside the profile's range (`VersionNotSupported`: 1.0 to 1.7 for PDF/A-1,
+      PDF/A-2, and PDF/A-3, and 2.0 to 2.9, `%PDF-2.n`, for PDF/A-4), no
       `/ID` of two strings (`MissingFileIdentifier`), and, when the profile forbids them (PDF/A-1, which is based on PDF
       1.4), a cross-reference stream or a hybrid-reference section in a revision (`PdfRevision.IsCrossReferenceStream`
       or `HybridStreamOffset`, `ForbiddenFeature`) and objects stored in object streams (`PdfDocument.HasObjectStreams`,
@@ -75,7 +78,8 @@ holds the profile, the visited objects (a set of object identifiers and a stack)
       profile (`InvalidOutputIntent`): profiles are compared by the object a reference names, and a direct profile
       stream by identity, so two different direct streams are two profiles; an intent without a profile stream is
       already reported and does not take part in the comparison.
-   4. The metadata, when the profile `RequiresExtensionSchemas`: every namespace used by a property of a description
+   4. The metadata, when the profile `RequiresExtensionSchemas` (PDF/A-1 to PDF/A-3; PDF/A-4 has no extension schema
+      rules): every namespace used by a property of a description
       that PDF/A does not predefine and no complete extension schema description (schema name, namespace, prefix, and a
       property, in a `pdfaExtension:schemas` bag) covers (`MissingExtensionSchema`); and, when it
       `RequiresInfoXmpEquivalence` (PDF/A-1 only), every information entry that is present, an empty string included,
@@ -95,9 +99,15 @@ holds the profile, the visited objects (a set of object identifiers and a stack)
       with a predefined CMap other than the identity ones (`MissingUnicodeMapping`); then once per document: the
       forbidden actions of the profile by name (`ForbiddenActions`: `JavaScript`, including a `/JS` entry, `Launch`,
       `Sound`, `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetOCGState`, `Rendition`, `Trans`, and `GoTo3DView`, and
-      for PDF/A-1 also `GoToE`, `SetState`, `NoOp`, `RichMediaExecute`, and `GoToDp`; and a named action other than
+      for PDF/A-1 also `GoToE`, `SetState`, `NoOp`, `RichMediaExecute`, and `GoToDp`; PDF/A-4 forbids `Launch`, `Sound`,
+      `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetState`, `NoOp`, `Rendition`, `Trans`, `SetOCGState`, and
+      `GoTo3DView`, but allows `JavaScript` (a `/JS` entry counts only when the profile forbids `JavaScript`), and level
+      E also allows `SetOCGState` and `GoTo3DView`; and a named action other than
       `NextPage`, `PrevPage`, `FirstPage`, and `LastPage`; `ForbiddenAction`), annotation types that the profile does
-      not allow (an allow-list, below), the count of pages with `/AA` when the profile forbids it, and graphics states
+      not allow (an allow-list, below), the count of pages with `/AA` when the profile forbids it, the keys of an `/AA`
+      dictionary of the catalog, a page, or an annotation that is not a widget that the profile does not allow
+      (`AllowedAdditionalActionKeys`, PDF/A-4: only `E`, `X`, `D`, `U`, `Fo`, and `Bl`; one issue that names the keys
+      found, `ForbiddenFeature`), and graphics states
       with `/TR` other than `Identity` or `Default` or `/TR2` other than `Default` (`ForbiddenFeature`), the count of
       streams with the `LZWDecode` or `Crypt` filter (`ForbiddenFilter`), and the count of streams with `/F`,
       `/FFilter`, or `/FDecodeParms` (`ExternalContent`). The scan also applies the rules that a profile switches on
@@ -115,9 +125,10 @@ holds the profile, the visited objects (a set of object identifiers and a stack)
    7. The embedded files, from `PdfDocument.EmbeddedFiles` (`CheckEmbeddedFiles`), unless the profile forbids them
       (PDF/A-1, reported by the scan): a file whose specification lacks `/F` or `/UF` (when the profile requires the
       names), `/AFRelationship`, a media type, or a place in an `/AF` array (when it requires them) is one
-      `EmbeddedFileNotAssociated` issue that names what is missing; and, when the profile limits attachments to PDF/A
-      files (`AttachmentParts`, PDF/A-2: parts 1 and 2), a file that is not one gets one `EmbeddedFileNotPdfA` issue
-      that gives the reason.
+      `EmbeddedFileNotAssociated` issue that names what is missing; when the profile `RequiresEmbeddedFile` (PDF/A-4f,
+      veraPDF 6.9-5) and the document has no embedded file, one `EmbeddedFileNotAssociated` issue; and, when the profile
+      limits attachments to PDF/A files (`AttachmentParts`, PDF/A-2: parts 1 and 2; the base level of PDF/A-4: parts 1,
+      2, and 4), a file that is not one gets one `EmbeddedFileNotPdfA` issue that gives the reason.
 
 **Attachment check (`CheckAttachment`)**: decodes at most 64 MiB of the file (`GetBytes(maxBytes)`); the data must have
 `%PDF-` within its first 1024 bytes, open with `PdfDocument.Open`, claim a level (`GetXmpInfo().PdfA`) that is a valid
@@ -161,7 +172,7 @@ inventory does not list.
 `ObjectDisposedException` when the document has been disposed, and `PdfFormatException` when the catalog cannot be
 loaded. Unreadable metadata, an unreadable information dictionary (left out of the comparison with the XMP metadata), an
 object that cannot be loaded, a profile that cannot be decoded, and an attachment that cannot be read or opened are
-reported or skipped, never thrown. A claim or level that is not checked is reported as `UnsupportedConformance`, and a
+reported or skipped, never thrown. A claim of a part that is not checked is reported as `UnsupportedConformance`, and a
 document without a claim as `MissingIdentification`, so no case that leaves the level unresolved returns an empty list.
 The checker does not change the document, except that reading `EmbeddedFiles` first writes the pending files of the
 embedded file builder into the name tree, as every reader of them does. It is stateless and thread-safe for a document
@@ -170,32 +181,55 @@ checked, because saving writes the identifier and synchronizes the metadata.
 
 #### Coverage per Part
 
-| Rule | PDF/A-1 | PDF/A-2 | PDF/A-3 | PDF/A-4 |
-| --- | --- | --- | --- | --- |
-| Identification, tags, Unicode | Checked | Checked | Checked | Not yet |
-| `/Lang` | Not required | Not required | Level A (PdfKit) | |
-| Header version | 1.0 to 1.7 | 1.0 to 1.7 | 1.0 to 1.7 | |
-| Cross-reference streams (6.1.4-3) | Forbidden | Allowed | Allowed | |
-| Object streams | Forbidden (PdfKit) | Allowed | Allowed | |
-| `JPXDecode` | Forbidden (PdfKit) | Allowed | Allowed | |
-| Transparency (6.4, 6.5.3-1) | Forbidden | Allowed | Allowed | |
-| `/OCProperties` (6.1.13-1) | Forbidden | Allowed | Allowed | |
-| Info and XMP (6.7.3) | Must agree | None | None | |
-| Output intent ICC version | 2 | 2 or 4 | 2 or 4 | |
-| Embedded files | Forbidden (6.1.11) | PDF/A-1 or 2 | Any, associated | |
-| `/F` and `/UF` of attachments | n/a | Required | Required | |
-| Additional actions (`/AA`) | Catalog, fields | Catalog, pages | The same | |
-| Action types | 6 allowed | Forbidden list | The same | |
-| Annotation types | PDF 1.4 list | ISO 32000-1 list | The same | |
+| Rule | PDF/A-1 | PDF/A-2 | PDF/A-3 |
+| --- | --- | --- | --- |
+| Identification, tags, Unicode | Checked | Checked | Checked |
+| `/Lang` | Not required | Not required | Level A (PdfKit) |
+| Header version | 1.0 to 1.7 | 1.0 to 1.7 | 1.0 to 1.7 |
+| Cross-reference streams (6.1.4-3) | Forbidden | Allowed | Allowed |
+| Object streams | Forbidden (PdfKit) | Allowed | Allowed |
+| `JPXDecode` | Forbidden (PdfKit) | Allowed | Allowed |
+| Transparency (6.4, 6.5.3-1) | Forbidden | Allowed | Allowed |
+| `/OCProperties` (6.1.13-1) | Forbidden | Allowed | Allowed |
+| Info and XMP (6.7.3) | Must agree | None | None |
+| Extension schemas | Required | Required | Required |
+| Output intent ICC version | 2 | 2 or 4 | 2 or 4 |
+| Embedded files | Forbidden (6.1.11) | PDF/A-1 or 2 | Any, associated |
+| `/F` and `/UF` of attachments | n/a | Required | Required |
+| Relationship, media type | n/a | Not required | Required |
+| `/AF` listing of attachments | n/a | Not required | Required |
+| Additional actions (`/AA`) | Catalog, fields | Catalog, pages | The same |
+| Action types | 6 allowed | Forbidden list | The same |
+| Annotation types | PDF 1.4 list | ISO 32000-1 list | The same |
+
+PDF/A-4 (4e, 4f) differs from the others in these rules:
+
+| Rule | PDF/A-4 (4e, 4f) |
+| --- | --- |
+| Identification | `pdfaid:rev` 2020; letters E and F; no tags, Unicode, or language rules |
+| Header version | `%PDF-2.n` (2.0 to 2.9) |
+| Info dictionary (6.1.3-4, 6.1.3-5) | Absent unless `/PieceInfo`; only `/ModDate` |
+| Extension schemas | None |
+| Cross-reference and object streams, `JPXDecode`, transparency, `/OCProperties` | Allowed (`/AS` still forbidden) |
+| Output intent ICC version | 2 or 4 |
+| Embedded files | Base: PDF/A-1, 2, or 4 files; 4e and 4f: any; 4f: at least one (6.9-5) |
+| Attachment details | `/F`, `/UF`, relationship, and media type; no `/AF` listing |
+| Additional actions (`/AA`) | Keys E, X, D, U, Fo, and Bl only (6.6.3-1) |
+| Action types | The forbidden list without JavaScript; 4e also allows SetOCGState and GoTo3DView |
+| Annotation types | ISO 32000-1 list and Projection; 4e adds 3D and RichMedia; 4f adds FileAttachment |
 
 Not checked in any part: color spaces and default color spaces, ICC profiles of `ICCBased` spaces, image details,
 halftones, rendering intents, content stream operators, fonts beyond "embedded, with a Unicode map for levels A and U"
 (for PDF/A-1 also the `/CIDSet` that each subset CID font needs, 6.3.5-3, which PdfKit does not write and the checker
-does not look for), implementation limits, stream, cross-reference, and end-of-line syntax, annotation flags and
-appearances, form fields, the syntax of the XMP packet, digital signatures, optional content configuration details, and
-the complete validation of embedded PDF files. PdfKit is stricter than veraPDF 1.30 in these places: `/Lang` for
+does not look for; for PDF/A-4 also the `.notdef` glyph, 6.2.10.9-1), implementation limits, stream, cross-reference,
+and end-of-line syntax, annotation flags and appearances, the actions of widget annotations (6.4.1-1, all parts but
+PDF/A-1), form fields, the syntax of the XMP packet, digital signatures, optional content configuration details (the
+names and the order of PDF/A-4, 6.10), `Requirements`, `AlternatePresentations`, and `PresSteps` entries (PDF/A-4,
+6.11 and 6.12), the structure of 3D and rich media content, page-level output intents (PDF/A-4), and the complete
+validation of embedded PDF files. PdfKit is stricter than veraPDF 1.30 in these places: `/Lang` for
 PDF/A-3a, an output intent that is always required, the ban on the Crypt filter even with the Identity filter, an
-attachment that cannot be verified, and for PDF/A-1 the `JPXDecode` filter and object streams, which veraPDF does not
+attachment that cannot be verified, an `/EmbeddedFiles` tree of PDF/A-4f with no file in it, and for PDF/A-1 the
+`JPXDecode` filter and object streams, which veraPDF does not
 report on their own (a file with object streams has a cross-reference stream, which veraPDF reports).
 
 #### Dependencies

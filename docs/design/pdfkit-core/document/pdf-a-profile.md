@@ -11,10 +11,10 @@ intent), which constructs it forbids or allows (actions, annotation types, addit
 pages), and what it asks of embedded files (the file names, a media type, a relationship, an association, and whether an
 attachment must be a PDF/A file of certain parts). The unit also maps the identification that the XMP metadata claims to
 a profile. It is internal to the Core library; the only public trace is `PdfAIdentification.TryGetConformance`, which
-reports whether a claim is a valid level and which one. A part whose rules this version does not implement has a profile
-with `IsSupported` false and no rule data, so the checker reports that it did not check the level instead of applying
-rules that were never defined. Adding the rules of another part means adding its profile data and, where the part brings
-a new kind of rule, one member and its check.
+reports whether a claim is a valid level and which one. Every member of `PdfAConformance` has a profile; a part with no
+profile (a claim of PDF/A-5 or more) is reported as not checked instead of applying rules that were never defined.
+Adding the rules of another part means adding its profile data and, where the part brings a new kind of rule, one
+member and its check.
 
 Source file (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAProfile.cs` (the profile record, the table, and the claim
 resolution).
@@ -22,10 +22,12 @@ resolution).
 #### Data Model
 
 - **PdfAProfile** (internal sealed record, immutable): `Level`, `Part`, `Letter` (`A`, `B`, `U`, `E`, `F`, or null for
-  the base level of PDF/A-4), `IsSupported`, `PartName` (`PDF/A-2`) and `Name` (`PDF/A-2b`) for messages,
+  the base level of PDF/A-4), `PartName` (`PDF/A-2`) and `Name` (`PDF/A-2b`) for messages,
   `RequiresTags`, `RequiresUnicode`, `RequiresLanguage`, `MinHeaderVersion`, `MaxHeaderVersion`, `HeaderVersionText`,
   `MaxIccMajorVersion`, `RequiresExtensionSchemas`, `RequiresInfoXmpEquivalence`, `ForbidsCatalogAdditionalActions`,
-  `ForbidsPageAdditionalActions`, `ForbidsFormFieldActions`, `ForbidsTransparency`, `ForbidsCrossReferenceStreams`,
+  `ForbidsPageAdditionalActions`, `AllowedAdditionalActionKeys` (null: no limit on the keys),
+  `RestrictsInformationDictionary`, `RequiresEmbeddedFile`, `ForbidsFormFieldActions`, `ForbidsTransparency`,
+  `ForbidsCrossReferenceStreams`,
   `ForbidsObjectStreams`, `ForbidsJpx`, `ForbidsOptionalContent`, `ForbidsEmbeddedFiles`, `ForbiddenActions`,
   `AllowedAnnotations`, `RequiresFileSpecificationNames`,
   `RequiresMediaType`, `RequiresRelationship`, `RequiresAssociation`, and `AttachmentParts` (null: an attachment may be
@@ -42,7 +44,14 @@ resolution).
   cross-reference streams, object streams, JPEG 2000, optional content, and embedded files, so it needs no file
   specification rules), and has its own action and annotation lists (the forbidden actions of the other parts and
   `GoToE`, `SetState`, `NoOp`, `RichMediaExecute`, and `GoToDp`; the annotation types of PDF 1.4 without
-  `FileAttachment`, sound, and movie). The levels of PDF/A-4 are the unsupported profiles.
+  `FileAttachment`, sound, and movie). PDF/A-4 (the `Part4` factory, with the base level, E, and F) has the header
+  `%PDF-2.n` (2.0 to 2.9), no extension schemas, no language, tags, or Unicode, the restricted information dictionary
+  (`/Info` only with `/PieceInfo`, only `/ModDate`), additional actions of the catalog, pages, and annotations with the
+  keys E, X, D, U, Fo, and Bl only, the forbidden actions without `JavaScript` (level E also without `SetOCGState` and
+  `GoTo3DView`), the annotation list of PDF/A-2 and PDF/A-3 without `FileAttachment` and with `Projection` (level E adds
+  `3D` and `RichMedia`, level F adds `FileAttachment`), file specification names, a media type, and a relationship but
+  no association for attachments, attachments of PDF/A-1, PDF/A-2, and PDF/A-4 only in the base level (any format in
+  levels E and F), and, in level F, at least one embedded file.
 
 #### Key Methods
 

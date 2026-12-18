@@ -2191,9 +2191,9 @@ sections:
       - id: PdfKitCore-PdfAChecker-Parts
         title: >-
           The library shall check a document against the PDF/A level it claims, or against a level named by the caller,
-          for PDF/A-2 and PDF/A-3 (levels A, B, and U), and shall report a claim or level that it does not check, and a
-          document without a claim, with an issue, so that an empty result never stands for a document that was not
-          checked, and the document that passes is never mistaken for one that conforms.
+          for PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4 (every level of each part), and shall report a claim of a part it
+          does not check, and a document without a claim, with an issue, so that an empty result never stands for a
+          document that was not checked, and the document that passes is never mistaken for one that conforms.
         tags: [system]
         justification: |
           Archival workflows receive files from many producers; they need the level a file claims checked against the
@@ -2203,18 +2203,23 @@ sections:
           - PdfKitCore-Document-PdfAOutput
         tests:
           - PdfKitCore_PdfAChecker_ClaimedLevels_ValidatedPerPart
+          - PdfKitCore_PdfAChecker_ClaimedPart4Levels_ValidatedPerLevel
           - PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty
+          - PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules
 
       - id: PdfKitCore-PdfAOutput-VeraPdf
         title: >-
           The PDF/A-3a output combined with PDF/UA-1, the PDF/A-3b output, and the PDF/A-3u output of the library, and
-          the PDF/A-1a, PDF/A-1b, PDF/A-2a, PDF/A-2b, and PDF/A-2u samples (also a PDF/A-2b sample with a PDF/A-2b and
-          one with a PDF/A-1b attachment), shall pass veraPDF validation, and veraPDF shall reject the negative
-          controls of PDF/A-3, PDF/A-2, and PDF/A-1 (a font that is not embedded; an attachment that is not PDF/A,
-          JavaScript, and a PDF 2.0 header; an untagged level A file, an image soft mask, a blend mode and alpha, a
-          transparency group, optional content, an embedded file, an information title that differs from the XMP
-          title, a cross-reference stream, and LZW) for the rule each one breaks, the same rule that the checker of the
-          library reports for the same samples.
+          the PDF/A-1a, PDF/A-1b, PDF/A-2a, PDF/A-2b, PDF/A-2u, PDF/A-4, PDF/A-4e, and PDF/A-4f samples (also a PDF/A-2b
+          sample with a PDF/A-2b and one with a PDF/A-1b attachment, a PDF/A-4 sample with a PDF/A-4 attachment, and a
+          PDF/A-4 sample that runs JavaScript), shall pass veraPDF validation, and veraPDF shall reject the negative
+          controls of PDF/A-3, PDF/A-2, PDF/A-1, and PDF/A-4 (a font that is not embedded; an attachment that is not
+          PDF/A, JavaScript, and a PDF 2.0 header; an untagged level A file, an image soft mask, a blend mode and
+          alpha, a transparency group, optional content, an embedded file, an information title that differs from the
+          XMP title, a cross-reference stream, and LZW; an information dictionary, a missing revision, a PDF 1.7
+          header, an attachment that is not PDF/A, a level F file without an embedded file, and an additional action
+          key that PDF/A-4 does not allow) for the rule each one breaks, the same rule that the checker of the library
+          reports for the same samples.
         tags: [system]
         justification: |
           The checkers of the library report common violations only and are not conformance validators, so a regression
@@ -2222,10 +2227,11 @@ sections:
           an independent validator. The build writes sample documents through the public API of the library, the way a
           consumer such as PrintMark does, validates them with veraPDF, and asserts the reports with FileAssert; the
           evidence is produced on the Ubuntu leg of the Build job, where the pinned veraPDF Docker image runs. PdfKit
-          writes PDF/A-3 only, so the samples of PDF/A-1 and PDF/A-2 are PDF/A-3 documents with the identification of
-          the part changed through the public API (PDF/A-1 samples also get a /CIDSet for each subset CID font). The
-          JPEG 2000 and object stream rules of PDF/A-1 are rules of the checker that veraPDF 1.30 does not report, so
-          the tests of the checker cover them and no sample is validated.
+          writes PDF/A-3 only, so the samples of the other parts are PDF/A-3 documents with the identification of the
+          part changed through the public API (PDF/A-1 samples also get a /CIDSet for each subset CID font, and the
+          PDF/A-4 samples a PDF 2.0 header, pdfaid:rev 2020, and no information dictionary). The JPEG 2000 and object
+          stream rules of PDF/A-1 are rules of the checker that veraPDF 1.30 does not report, so the tests of the
+          checker cover them and no sample is validated.
         children:
           - PdfKit-OTS-VeraPdf-Validation
           - PdfKit-OTS-VeraPdf-ViolationDetection
@@ -2241,6 +2247,11 @@ sections:
           - VeraPdf_PdfA2b_PdfA1Attachment_Compliant
           - VeraPdf_PdfA1b_Compliant
           - VeraPdf_PdfA1a_Compliant
+          - VeraPdf_PdfA4_Compliant
+          - VeraPdf_PdfA4e_Compliant
+          - VeraPdf_PdfA4f_Compliant
+          - VeraPdf_PdfA4_JavaScript_Compliant
+          - VeraPdf_PdfA4_PdfAAttachment_Compliant
 
       - id: PdfKitCore-InternalLayering
         title: >-

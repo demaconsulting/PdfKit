@@ -468,7 +468,7 @@ sections:
         title: >-
           The tool shall check a PDF file for common violations of the PDF/A level it claims, or of the level named
           with `--level`, when run with the `check-pdfa` command, state that this is not a conformance validator,
-          report a claim or level it does not check instead of passing it, and return a non-zero exit code when there
+          report a claim of a part it does not check instead of passing it, and return a non-zero exit code when there
           are issues.
         tags: [system]
         justification: |

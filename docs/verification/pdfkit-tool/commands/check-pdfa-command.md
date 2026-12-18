@@ -6,7 +6,8 @@
 `CheckPdfACommand.Run` through the `CommandTestSupport` helper, which supplies a `Context` that writes to a log file in
 a temporary folder and returns the captured output with the exit code. The documents (a plain document, a clean PDF/A-3b
 document, a PDF/A-3b document with a standard font, and clean documents whose XMP identification claims PDF/A-1b,
-PDF/A-2b, PDF/A-4, and part 9) are generated with PdfKit, so no fixture files are needed; PdfKit writes PDF/A-3 only, so
+PDF/A-2b, PDF/A-4 (also 4e and 4f, made with a PDF 2.0 header and no information dictionary), part 5, and part 9) are
+generated with PdfKit, so no fixture files are needed; PdfKit writes PDF/A-3 only, so
 a document of another part is the PDF/A-3b document with the identification in its XMP metadata changed. The tests
 assert on the printed lines and the exit code. No test doubles are used.
 
@@ -22,7 +23,7 @@ N/A - standard test environment. Each test creates a unique temporary folder and
   metadata)`); a file without a claim is reported and named as checked as PDF/A-3b.
 - `--level` accepts the level with or without the `A` or `PDF/A-` prefix and in any case, checks that level, and names
   it (`requested with --level`); a value that is not a level is rejected with a message that lists the levels.
-- A claim or a level that is not checked gives the unsupported issue with its code, exit code 1, and neither a checked
+- A claim of a part that is not checked gives the unsupported issue with its code, exit code 1, and neither a checked
   level nor a success line.
 - A document with issues gives exit code 1 and a failure summary with the issue count; a document without issues
   gives exit code 0 and a success line that names the checked level.
@@ -57,11 +58,17 @@ empty text give an `ArgumentException` with the message
 the exit code is 1, the output names PDF/A-2b as requested, contains the mismatch line with its code, and has no success
 line. This scenario is tested by `CheckPdfACommand_Run_LevelOtherThanClaim_ReportsMismatch`.
 
-**CheckPdfACommand_Run_UnsupportedClaimOrLevel_ReportedNotClean** (error path): A document that claims PDF/A-4, one that
-claims part 9, and a clean PDF/A-3b document checked with `--level 4` each give exit code 1, one issue line
-`UnsupportedConformance:` with `(pdfa.unsupported-conformance)`, the summary `PDF/A check failed: 1 issue found.`, and
-neither `Checked as` nor `No common`. This scenario is tested by
-`CheckPdfACommand_Run_UnsupportedClaimOrLevel_ReportedNotClean`.
+**CheckPdfACommand_Run_UnsupportedClaim_ReportedNotClean** (error path): Documents that claim part 5 and part 9 each
+give exit code 1, one issue line `UnsupportedConformance:` that names the checked parts (PDF/A-1 to PDF/A-4) with
+`(pdfa.unsupported-conformance)`, the summary `PDF/A check failed: 1 issue found.`, and neither `Checked as` nor
+`No common`. This scenario is tested by `CheckPdfACommand_Run_UnsupportedClaim_ReportedNotClean`.
+
+**CheckPdfACommand_Run_Part4_ChecksClaimedLevelAndReportsViolations**: A clean document for each of PDF/A-4, PDF/A-4e,
+and PDF/A-4f (PDF 2.0, `pdfaid:rev` 2020, no information dictionary; level F with an attached file) is checked without a
+level and gives exit code 0, `Checked as {level} (claimed by the XMP metadata)`, and the success line of the level; the
+same document with an information dictionary gives exit code 1 and the `ForbiddenFeature` line that names it; a file
+that claims PDF/A-4f without an embedded file gives exit code 1 and the `EmbeddedFileNotAssociated` line. This scenario
+is tested by `CheckPdfACommand_Run_Part4_ChecksClaimedLevelAndReportsViolations`.
 
 **CheckPdfACommand_Run_Part1_ChecksClaimedLevelAndReportsViolations**: A clean document that claims PDF/A-1b is checked
 without a level and gives exit code 0, `Checked as PDF/A-1b (claimed by the XMP metadata)`, and the success line of

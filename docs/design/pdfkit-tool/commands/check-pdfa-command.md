@@ -6,7 +6,7 @@
 of the PDF/A level it claims, or of a level the user names with `--level`, with `PdfAChecker`, and report each issue, so
 that a user or a pipeline can see whether the document breaks any of the rules that PdfKit tests. It is not a
 conformance validator, and its output says so and recommends veraPDF. It never reports a file that was not checked as
-clean: a claim or level that the checker does not check comes back from the checker as an issue, and the command then
+clean: a claim of a part that the checker does not check comes back from the checker as an issue, and the command then
 names no checked level and prints no success line.
 
 #### Data Model

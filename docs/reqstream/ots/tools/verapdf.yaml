@@ -13,8 +13,8 @@ sections:
           - id: PdfKit-OTS-VeraPdf-Validation
             title: >-
               veraPDF shall validate PDF files against the PDF/A-1a, PDF/A-1b, PDF/A-2a, PDF/A-2b, PDF/A-2u,
-              PDF/A-3a, PDF/A-3b, PDF/A-3u, and PDF/UA-1 validation profiles and report the profile, the compliance,
-              and the number of failed rules in an XML report.
+              PDF/A-3a, PDF/A-3b, PDF/A-3u, PDF/A-4, PDF/A-4e, PDF/A-4f, and PDF/UA-1 validation profiles and report
+              the profile, the compliance, and the number of failed rules in an XML report.
             justification: |
               veraPDF is the validator that the PDF/A and PDF/UA standards communities use to certify conformance, so
               it is the independent check of the PDF/A and PDF/UA output of PdfKit, which the PdfAChecker and
@@ -34,6 +34,11 @@ sections:
               - VeraPdf_PdfA2b_PdfA1Attachment_Compliant
               - VeraPdf_PdfA1b_Compliant
               - VeraPdf_PdfA1a_Compliant
+              - VeraPdf_PdfA4_Compliant
+              - VeraPdf_PdfA4e_Compliant
+              - VeraPdf_PdfA4f_Compliant
+              - VeraPdf_PdfA4_JavaScript_Compliant
+              - VeraPdf_PdfA4_PdfAAttachment_Compliant
 
           - id: PdfKit-OTS-VeraPdf-ViolationDetection
             title: veraPDF shall report a file that violates its validation profile as not compliant, with the failed
@@ -47,7 +52,10 @@ sections:
               image soft mask (rule 6.4-2), a blend mode and alpha (rules 6.4-4, 6.4-5, and 6.4-6), a transparency
               group (rule 6.4-3), optional content (rule 6.1.13-1), an embedded file (rules 6.1.11-1 and 6.1.11-2), an
               information title that differs from the XMP title (rule 6.7.3-2), a cross-reference stream (rule
-              6.1.4-3), or the LZW filter (rule 6.1.10-1); FileAssert asserts that veraPDF reports each as not
+              6.1.4-3), or the LZW filter (rule 6.1.10-1); and PDF/A-4 samples that keep the information dictionary
+              (rules 6.1.3-4 and 6.1.3-5), have no pdfaid:rev (rule 6.7.3-5), have a PDF 1.7 header (rule 6.1.2-1), have
+              an attachment that is not PDF/A (rule 6.9-3), are level F without an embedded file (rule 6.9-5), or have a
+              page action with the key O (rule 6.6.3-1); FileAssert asserts that veraPDF reports each as not
               compliant, for that rule.
             tags: [ots]
             tests:
@@ -64,3 +72,9 @@ sections:
               - VeraPdf_PdfA1b_InformationMismatch_Detected
               - VeraPdf_PdfA1b_CrossReferenceStream_Detected
               - VeraPdf_PdfA1b_Lzw_Detected
+              - VeraPdf_PdfA4_InformationDictionary_Detected
+              - VeraPdf_PdfA4_RevisionMissing_Detected
+              - VeraPdf_PdfA4_Header17_Detected
+              - VeraPdf_PdfA4_Attachment_Detected
+              - VeraPdf_PdfA4f_AttachmentMissing_Detected
+              - VeraPdf_PdfA4_AdditionalActions_Detected

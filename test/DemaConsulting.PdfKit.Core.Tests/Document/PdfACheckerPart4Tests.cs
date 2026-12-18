@@ -526,7 +526,7 @@ public class PdfACheckerPart4Tests
     [Fact]
     public void PdfAChecker_Check_Part4SharedRules_KeptAndDropped()
     {
-        // Arrange: an untagged document with an unembedded font without a mapping, an alpha, and optional content
+        // Arrange: an untagged document with a non-embedded font without a mapping, an alpha, and optional content
         var probe = new PdfDictionary
         {
             ["Type"] = new PdfName("Font"),

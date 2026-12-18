@@ -5,19 +5,22 @@ in the veraPDF OTS Software Requirements document.
 
 ### Required Functionality
 
-veraPDF validates PDF files against the PDF/A-1, PDF/A-2, PDF/A-3, and PDF/UA-1 validation profiles and writes an XML
-report with the profile, the verdict, and the failed rules. It also reports a file that violates a profile as not
+veraPDF validates PDF files against the PDF/A-1, PDF/A-2, PDF/A-3, PDF/A-4, and PDF/UA-1 validation profiles and writes
+an XML report with the profile, the verdict, and the failed rules. It also reports a file that violates a profile as not
 compliant, with the rule it breaks.
 
 ### Verification Approach
 
 veraPDF has no self-validation, so it is verified by the evidence of its CI run. On the Ubuntu leg of the Build job the
 sample generator writes the PDF/A-3a with PDF/UA-1, PDF/A-3b, and PDF/A-3u samples, the PDF/A-2a, PDF/A-2b, and PDF/A-2u
-samples (also PDF/A-2b samples with a PDF/A-2b and a PDF/A-1b attachment), the PDF/A-1a and PDF/A-1b samples, and
+samples (also PDF/A-2b samples with a PDF/A-2b and a PDF/A-1b attachment), the PDF/A-1a and PDF/A-1b samples, the
+PDF/A-4, PDF/A-4e, and PDF/A-4f samples (also a PDF/A-4 sample with JavaScript and one with a PDF/A-4 attachment), and
 negative controls that each break one rule (a PDF/A-3b file with a font that is not embedded, PDF/A-2b files with an
-attachment that is not PDF/A, JavaScript, and a PDF 2.0 header, and PDF/A-1 files that are untagged at level A or have
+attachment that is not PDF/A, JavaScript, and a PDF 2.0 header, PDF/A-1 files that are untagged at level A or have
 a soft mask, a blend mode and alpha, a transparency group, optional content, an embedded file, an information title that
-differs from the XMP title, a cross-reference stream, or the LZW filter), veraPDF validates them, and
+differs from the XMP title, a cross-reference stream, or the LZW filter, and PDF/A-4 files that keep the information
+dictionary, have no `pdfaid:rev`, have a PDF 1.7 header, have an attachment that is not PDF/A, are level F without an
+embedded file, or have a page action with a key that PDF/A-4 does not allow), veraPDF validates them, and
 `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf` asserts on the XML reports. The compliant
 samples show that veraPDF runs each profile and parses the files; the negative controls show that veraPDF does not
 accept everything and name the rule each one breaks. The evidence exists only where the pinned veraPDF Docker image
@@ -120,6 +123,53 @@ changed to PDF/A-1b) with the PDF/A-1b profile.
 **Scenario**: veraPDF validates the tagged PDF/A-1a sample with the PDF/A-1a profile.
 
 **Expected**: The report names `PDF/A-1a validation profile` and has the same compliant verdict and zero failures.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
+
+#### VeraPdf_PdfA4_Compliant
+
+**Scenario**: veraPDF validates the untagged PDF/A-4 sample (a PDF/A-3b document that PdfKit wrote for PDF 2.0, whose
+XMP identification was changed to part 4 with `pdfaid:rev` 2020 and no conformance letter, and whose information
+dictionary was removed) with the PDF/A-4 profile.
+
+**Expected**: The report names `PDF/A-4 validation profile` and has the same compliant verdict and zero failures.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
+
+#### VeraPdf_PdfA4e_Compliant
+
+**Scenario**: veraPDF validates the PDF/A-4e sample (the same document with the conformance `E`) with the PDF/A-4e
+profile.
+
+**Expected**: The report names `PDF/A-4e validation profile` and has the same compliant verdict and zero failures.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
+
+#### VeraPdf_PdfA4f_Compliant
+
+**Scenario**: veraPDF validates the PDF/A-4f sample (the same document with the conformance `F` and the Markdown source
+attached as an associated file) with the PDF/A-4f profile.
+
+**Expected**: The report names `PDF/A-4f validation profile` and has the same compliant verdict and zero failures, so
+the attachment of any format that level F allows and needs is accepted.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
+
+#### VeraPdf_PdfA4_JavaScript_Compliant
+
+**Scenario**: veraPDF validates the PDF/A-4 sample whose open action runs JavaScript with the PDF/A-4 profile.
+
+**Expected**: The report names `PDF/A-4 validation profile` and has the same compliant verdict and zero failures, so the
+JavaScript that PDF/A-2 forbids is accepted by PDF/A-4.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
+
+#### VeraPdf_PdfA4_PdfAAttachment_Compliant
+
+**Scenario**: veraPDF validates the PDF/A-4 sample that has a PDF/A-4 document attached with the PDF/A-4 profile.
+
+**Expected**: The report names `PDF/A-4 validation profile` and has the same compliant verdict and zero failures, so the
+PDF/A attachment that the base level allows is accepted.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
 
@@ -252,14 +302,77 @@ has `failedToParse="0"`.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
 
+#### VeraPdf_PdfA4_InformationDictionary_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-4 file whose trailer keeps an information dictionary with
+a title, with the PDF/A-4 profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.1.3` with the test numbers `4` (the
+`Info` key without a `PieceInfo` entry) and `5` (an entry other than `ModDate`), and has `failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
+#### VeraPdf_PdfA4_RevisionMissing_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-4 file without `pdfaid:rev`, with the PDF/A-4 profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.7.3` with the test number `5`, and has
+`failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
+#### VeraPdf_PdfA4_Header17_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-4 file whose header names PDF 1.7, with the PDF/A-4
+profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.1.2` with the test number `1` (the
+header shall be `%PDF-2.n`), and has `failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
+#### VeraPdf_PdfA4_Attachment_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-4 file with the Markdown source attached, with the
+PDF/A-4 profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.9` with the test number `3` (an
+embedded file shall be PDF/A-1, PDF/A-2, or PDF/A-4), and has `failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
+#### VeraPdf_PdfA4f_AttachmentMissing_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-4f file without an embedded file, with the PDF/A-4f
+profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.9` with the test number `5` (a
+PDF/A-4f file shall have an `EmbeddedFiles` entry), and has `failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
+#### VeraPdf_PdfA4_AdditionalActions_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-4 file whose page has an additional action with the key
+`O`, with the PDF/A-4 profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.6.3` with the test number `1` (only
+the keys E, X, D, U, Fo, and Bl are allowed), and has `failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
 ### Requirements Coverage
 
 - **`PdfKit-OTS-VeraPdf-Validation`**: VeraPdf_PdfA3a_Compliant, VeraPdf_PdfUa1_Compliant, VeraPdf_PdfA3b_Compliant,
   VeraPdf_PdfA3u_Compliant, VeraPdf_PdfA2b_Compliant, VeraPdf_PdfA2u_Compliant, VeraPdf_PdfA2a_Compliant,
   VeraPdf_PdfA2b_PdfAAttachment_Compliant, VeraPdf_PdfA2b_PdfA1Attachment_Compliant, VeraPdf_PdfA1b_Compliant,
-  VeraPdf_PdfA1a_Compliant
+  VeraPdf_PdfA1a_Compliant, VeraPdf_PdfA4_Compliant, VeraPdf_PdfA4e_Compliant, VeraPdf_PdfA4f_Compliant,
+  VeraPdf_PdfA4_JavaScript_Compliant, VeraPdf_PdfA4_PdfAAttachment_Compliant
 - **`PdfKit-OTS-VeraPdf-ViolationDetection`**: VeraPdf_NonCompliant_Detected, VeraPdf_PdfA2b_Attachment_Detected,
   VeraPdf_PdfA2b_JavaScript_Detected, VeraPdf_PdfA2b_Pdf20Header_Detected, VeraPdf_PdfA1a_Untagged_Detected,
   VeraPdf_PdfA1b_SoftMask_Detected, VeraPdf_PdfA1b_BlendModeAlpha_Detected, VeraPdf_PdfA1b_TransparencyGroup_Detected,
   VeraPdf_PdfA1b_OptionalContent_Detected, VeraPdf_PdfA1b_Attachment_Detected,
-  VeraPdf_PdfA1b_InformationMismatch_Detected, VeraPdf_PdfA1b_CrossReferenceStream_Detected, VeraPdf_PdfA1b_Lzw_Detected
+  VeraPdf_PdfA1b_InformationMismatch_Detected, VeraPdf_PdfA1b_CrossReferenceStream_Detected,
+  VeraPdf_PdfA1b_Lzw_Detected, VeraPdf_PdfA4_InformationDictionary_Detected, VeraPdf_PdfA4_RevisionMissing_Detected,
+  VeraPdf_PdfA4_Header17_Detected, VeraPdf_PdfA4_Attachment_Detected, VeraPdf_PdfA4f_AttachmentMissing_Detected,
+  VeraPdf_PdfA4_AdditionalActions_Detected

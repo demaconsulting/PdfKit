@@ -1123,10 +1123,11 @@ sections:
               GTS_PDFA1 output intent with an embedded sRGB profile generated in code, and its embedded files as
               associated files, at once and at every save, so that a tagged document can be written as PDF/A-3a and
               PDF/UA-1, and shall report the common problems of a document against the PDF/A level it claims or is
-              checked against (PDF/A-1, PDF/A-2, and PDF/A-3: identification, output intent, metadata, fonts, forbidden
-              content, encryption, and embedded files; for PDF/A-1 also transparency and what PDF 1.4 does not have)
-              without reporting transparency for PDF/A-2 and PDF/A-3, and shall report a claim or level it does
-              not check as not checked.
+              checked against (PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4: identification, output intent, metadata, fonts,
+              forbidden content, encryption, and embedded files; for PDF/A-1 also transparency and what PDF 1.4 does
+              not have; for PDF/A-4 the information dictionary, the header of PDF 2.0, the additional action keys, and
+              the attachments of levels E and F) without reporting transparency for PDF/A-2, PDF/A-3, and PDF/A-4, and
+              shall report a claim of a part it does not check as not checked.
             justification: |
               Compliance documents are archived as PDF/A, and the writer and the checker must agree on what the entries
               are, so that a producer can write and verify an archival file without another tool.
@@ -1154,6 +1155,8 @@ sections:
               - PdfKitCore-PdfAChecker-Part1Transparency
               - PdfKitCore-PdfAChecker-Part1Basis
               - PdfKitCore-PdfAChecker-Part1ActionsAndAnnotations
+              - PdfKitCore-PdfAChecker-Part4Basis
+              - PdfKitCore-PdfAChecker-Part4ActionsAndAnnotations
             tests:
               - DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked
               - DocumentSubsystem_PdfAChecker_LevelsOfParts_ClaimedAndExplicitChecked

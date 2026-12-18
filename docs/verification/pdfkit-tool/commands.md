@@ -42,7 +42,9 @@ switched-off merge has none; the tagged merge has both copies of the heading and
 
 **CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes**: `verify` is run on a signed document and on
 a copy with a changed byte, `check-ua` on a PDF/UA document and on an untagged one, and `check-pdfa` on a PDF/A document
-and on a plain one. The good files give exit code 0 and the bad files exit code 1. This scenario is tested by
+and on a plain one, and on documents of PDF/A-1, PDF/A-2, and PDF/A-4 and one of a part that is not checked. The good
+files give exit code 0 and the bad files exit code 1; an explicit `--level` that the file does not claim (and any claim
+of a part that is not checked) gives exit code 1. This scenario is tested by
 `CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes`.
 
 **CommandsSubsystem_OutputProtection_InputAsOutput_RefusedByEveryWritingCommand**: `merge`, `pages`, `metadata`, and

@@ -400,7 +400,7 @@ internal static class CommandTestSupport
     /// <param name="revision">The <c>pdfaid:rev</c> to claim, or null for none.</param>
     /// <returns>The bytes of the document.</returns>
     public static byte[] CreateCleanPdfADocument(int part, string? conformance, int? revision = null) =>
-        Retarget(CreateCleanPdfADocument(), part, conformance, revision, false);
+        ChangeIdentification(CreateCleanPdfADocument(), part, conformance, revision, false);
 
     /// <summary>
     ///     Creates a clean one-page PDF/A-4 document the way a writer of PDF/A-4 would: PDF 2.0, <c>pdfaid:rev</c> 2020,
@@ -421,7 +421,7 @@ internal static class CommandTestSupport
         }
 
         document.EnablePdfA(PdfAConformance.A3b);
-        return Retarget(document.ToArray(), 4, conformance, 2020, true);
+        return ChangeIdentification(document.ToArray(), 4, conformance, 2020, true);
     }
 
     /// <summary>
@@ -433,7 +433,7 @@ internal static class CommandTestSupport
     /// <param name="revision">The <c>pdfaid:rev</c> to claim, or null for none.</param>
     /// <param name="removeInformation">Whether to remove the information dictionary from the trailer.</param>
     /// <returns>The bytes of the changed document.</returns>
-    private static byte[] Retarget(byte[] bytes, int part, string? conformance, int? revision, bool removeInformation)
+    private static byte[] ChangeIdentification(byte[] bytes, int part, string? conformance, int? revision, bool removeInformation)
     {
         XNamespace pdfaId = "http://www.aiim.org/pdfa/ns/id/";
         using var document = PdfDocument.Open(bytes);
