@@ -43,7 +43,7 @@ resolution).
   and of form fields but allows them for pages, forbids the content that PDF 1.4 does not have (transparency,
   cross-reference streams, object streams, JPEG 2000, optional content, and embedded files, so it needs no file
   specification rules), and has its own action and annotation lists (the forbidden actions of the other parts and
-  `GoToE`, `SetState`, `NoOp`, `RichMediaExecute`, and `GoToDp`; the annotation types of PDF 1.4 without
+  `GoToE`; the annotation types of PDF 1.4 without
   `FileAttachment`, sound, and movie). PDF/A-4 (the `Part4` factory, with the base level, E, and F) has the header
   `%PDF-2.n` (2.0 to 2.9), no extension schemas, no language, tags, or Unicode, the restricted information dictionary
   (`/Info` only with `/PieceInfo`, only `/ModDate`), additional actions of the catalog, pages, and annotations with the

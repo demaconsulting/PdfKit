@@ -69,6 +69,11 @@ public class PdfAProfileTests
         Assert.True(profile.ForbidsPageAdditionalActions);
         Assert.True(profile.RequiresFileSpecificationNames);
         Assert.Contains("JavaScript", profile.ForbiddenActions);
+        Assert.Contains("SetState", profile.ForbiddenActions);
+        Assert.Contains("NoOp", profile.ForbiddenActions);
+        Assert.Contains("RichMediaExecute", profile.ForbiddenActions);
+        Assert.Contains("GoToDp", profile.ForbiddenActions);
+        Assert.DoesNotContain("GoToE", profile.ForbiddenActions);
         Assert.Contains("Polygon", profile.AllowedAnnotations);
         Assert.DoesNotContain("Movie", profile.AllowedAnnotations);
     }

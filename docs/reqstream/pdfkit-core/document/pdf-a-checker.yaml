@@ -166,10 +166,11 @@ sections:
               - id: PdfKitCore-PdfAChecker-ForbiddenContent
                 title: >-
                   The PdfAChecker unit shall report content that PDF/A-1, PDF/A-2, and PDF/A-3 forbid (LZW and crypt
-                  filters, external streams, JavaScript, launch and other forbidden actions, named actions other than
-                  page navigation, form flags, automatic optional content states, and transfer functions), shall report
-                  the same content for PDF/A-4 except JavaScript, which it allows, and shall not report transparency for
-                  PDF/A-2, PDF/A-3, and PDF/A-4, which allow it.
+                  filters, external streams, JavaScript, launch and other forbidden actions, which for PDF/A-2 and
+                  PDF/A-3 are all the actions other than GoTo, GoToR, GoToE, Thread, URI, Named, and SubmitForm, named
+                  actions other than page navigation, form flags, automatic optional content states, and transfer
+                  functions), shall report the same content for PDF/A-4 except JavaScript, which it allows, and shall
+                  not report transparency for PDF/A-2, PDF/A-3, and PDF/A-4, which allow it.
                 justification: |
                   These are the features that the parts forbid and that can be found in the object model.
                 tests:
@@ -177,6 +178,7 @@ sections:
                   - PdfAChecker_Check_EmbeddedFilesAndTransparency_ReportsOnlyFiles
                   - PdfAChecker_Check_ClaimedLevel_SelectsTheRulesOfThePart
                   - PdfAChecker_Check_Part4Actions_JavaScriptAllowedOthersForbidden
+                  - PdfAChecker_Check_Part1Actions_AllowListEnforced
 
               - id: PdfKitCore-PdfAChecker-ActionsAndAnnotations
                 title: >-

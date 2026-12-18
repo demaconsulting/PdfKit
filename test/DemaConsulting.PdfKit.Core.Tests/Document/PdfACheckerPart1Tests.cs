@@ -283,8 +283,9 @@ public class PdfACheckerPart1Tests
     }
 
     /// <summary>
-    ///     Proves the action allow-list of PDF/A-1: the actions it does not list (including the ones the later parts
-    ///     allow, such as GoToE) are reported by name, and the ones it lists are not.
+    ///     Proves the action allow-lists of PDF/A-1 and PDF/A-2: the actions a part does not list are reported by name, and
+    ///     the ones it lists are not. PDF/A-1 also forbids GoToE, which the later parts allow; PDF/A-2 forbids the
+    ///     deprecated and newer actions (SetState, NoOp, RichMediaExecute, and GoToDp) like PDF/A-1.
     /// </summary>
     /// <param name="action">The action type.</param>
     /// <param name="forbidden">Whether PDF/A-1 forbids it.</param>
@@ -296,8 +297,10 @@ public class PdfACheckerPart1Tests
     [InlineData("URI", false, false)]
     [InlineData("SubmitForm", false, false)]
     [InlineData("GoToE", true, false)]
-    [InlineData("SetState", true, false)]
-    [InlineData("NoOp", true, false)]
+    [InlineData("SetState", true, true)]
+    [InlineData("NoOp", true, true)]
+    [InlineData("RichMediaExecute", true, true)]
+    [InlineData("GoToDp", true, true)]
     [InlineData("Hide", true, true)]
     [InlineData("JavaScript", true, true)]
     [InlineData("Launch", true, true)]
@@ -310,10 +313,12 @@ public class PdfACheckerPart1Tests
         // Act
         var part1 = Issues(1, Add);
         var part2 = Issues(2, Add);
+        var part3 = Issues(3, Add);
 
         // Assert
         Assert.Equal(forbidden, part1.Count == 1);
         Assert.Equal(forbiddenInPart2, part2.Count == 1);
+        Assert.Equal(forbiddenInPart2, part3.Count == 1);
         if (forbidden)
         {
             Assert.Equal($"The document uses the {action} action, which PDF/A forbids.", part1[0].Message);

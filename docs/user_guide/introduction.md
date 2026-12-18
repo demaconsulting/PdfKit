@@ -3745,14 +3745,16 @@ PDF/A-4, PDF/A-4e, and PDF/A-4f differ from these parts in the following rules:
 | Attachments | base: PDF/A-1, PDF/A-2, or PDF/A-4 files; 4e and 4f: any format; 4f: at least one |
 | Details of attachments | `/F`, `/UF`, a relationship, and a media type; no `/AF` listing |
 | JavaScript | allowed |
-| Action types | the forbidden list below without JavaScript; 4e also allows SetOCGState and GoTo3DView |
+| Action types | the list below less JavaScript, RichMediaExecute, GoToDp; 4e: and SetOCGState, GoTo3DView |
 | Additional actions (`/AA`) | keys E, X, D, U, Fo, and Bl only |
 | Annotation types | those of ISO 32000-1 and projection; 4e adds 3D and rich media; 4f adds file attachment |
 
-Parts 1 to 3 forbid JavaScript, launch, sound, movie, reset-form, import-data, hide, set-OCG-state, rendition,
-transition, and 3D actions, and named actions other than page navigation; PDF/A-1 also forbids the actions of PDF 1.5
-and later (for example GoToE). PDF/A-4 forbids the same except JavaScript, and, in the levels other than 4e,
-set-OCG-state and 3D-view actions. An associated file of PDF/A-3 has `/AFRelationship`, a media type, and an `/AF`
+Parts 1 to 3 forbid JavaScript, launch, sound, movie, reset-form, import-data, hide, set-state, no-op, set-OCG-state,
+rendition, transition, 3D-view, rich-media-execute, and go-to-DPart actions, and named actions other than page
+navigation (as veraPDF's allow-list does: only go-to, go-to-remote, go-to-embedded, thread, URI, named, and submit-form
+actions are allowed); PDF/A-1 also forbids go-to-embedded (GoToE), which later parts allow. PDF/A-4 forbids the same
+except JavaScript, rich-media-execute, and go-to-DPart, and, in the levels other than 4e, set-OCG-state and 3D-view
+actions. An associated file of PDF/A-3 has `/AFRelationship`, a media type, and an `/AF`
 entry.
 
 For PDF/A-1 (ISO 19005-1, based on PDF 1.4) the checker reports each kind of transparency by name (an image soft mask, a
@@ -9058,6 +9060,11 @@ what changed before.
   checks); ISO 19005-2 and ISO 19005-3 have no such rule, and veraPDF does not apply one. A PDF/A-3 file
   whose information differs from its XMP metadata used to get one issue per entry and gets none. A PDF/A-1 file also
   needs exactly one `dc:creator` when the information has an author.
+- **PDF/A-2 and PDF/A-3 forbid more actions.** The checker now follows the allow-list of veraPDF (rule 6.5.1-1), which
+  accepts only go-to, go-to-remote, go-to-embedded, thread, URI, named, and submit-form actions in these parts. The
+  deprecated set-state and no-op actions and the rich-media-execute and go-to-DPart actions are reported as
+  `ForbiddenAction` now; a PDF/A-3 or PDF/A-2 file that uses them used to get no issue and gets one per action type.
+  PDF/A-1 and PDF/A-4 are unchanged.
 - **Annotation types are an allow-list.** PDF/A-2 and PDF/A-3 allow the annotation types of ISO 32000-1 other than
   sound, movie, screen, and 3D; PDF/A-1 allows those of PDF 1.4 without file attachments, sound, and movie; an
   annotation of another subtype (a type that the standard does not define) is reported

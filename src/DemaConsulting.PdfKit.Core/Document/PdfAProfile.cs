@@ -450,7 +450,8 @@ internal sealed record PdfAProfile
         ForbidsPageAdditionalActions = true,
         ForbiddenActions = new HashSet<string>(StringComparer.Ordinal)
         {
-            "JavaScript", "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetOCGState", "Rendition", "Trans", "GoTo3DView",
+            "JavaScript", "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetState", "NoOp", "SetOCGState", "Rendition", "Trans",
+            "GoTo3DView", "RichMediaExecute", "GoToDp",
         },
         AllowedAnnotations = new HashSet<string>(StringComparer.Ordinal)
         {

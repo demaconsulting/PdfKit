@@ -44,7 +44,8 @@ part, the letter, the part name, and the name of each follow the member name (A2
 is tested by `PdfAProfile_For_UndefinedLevel_Throws`.
 
 **PdfAProfile_For_SupportedLevels_RequirementsByLetter**: for each of the six levels of PDF/A-2 and PDF/A-3 the flags
-for tags, Unicode, and language follow the letter and the part, and the shared values are set. This scenario is tested
+for tags, Unicode, and language follow the letter and the part, and the shared values are set (including the forbidden
+actions SetState, NoOp, RichMediaExecute, and GoToDp but not GoToE). This scenario is tested
 by `PdfAProfile_For_SupportedLevels_RequirementsByLetter`.
 
 **PdfAProfile_For_Part1_RulesOfPdf14**: PDF/A-1a and PDF/A-1b require tags and Unicode by letter and no language, set

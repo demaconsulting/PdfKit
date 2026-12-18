@@ -386,9 +386,10 @@ by `PdfAChecker_Check_Part1OptionalContent_ReportedInsteadOfAutomaticStates`.
 specification with `/EF` each give the same single issue for PDF/A-1; PDF/A-2 judges the attachment by what it is; a
 document without them is clean. This scenario is tested by `PdfAChecker_Check_Part1EmbeddedFiles_ReportedOnce`.
 
-**PdfAChecker_Check_Part1Actions_AllowListEnforced**: GoTo, GoToR, Thread, URI, and SubmitForm are accepted for PDF/A-1;
-GoToE, SetState, and NoOp are reported for PDF/A-1 but not for PDF/A-2; Hide, JavaScript, Launch, and Rendition are
-reported by both. This scenario is tested by `PdfAChecker_Check_Part1Actions_AllowListEnforced`.
+**PdfAChecker_Check_Part1Actions_AllowListEnforced**: GoTo, GoToR, Thread, URI, and SubmitForm are accepted for PDF/A-1,
+PDF/A-2, and PDF/A-3; GoToE is reported for PDF/A-1 but not for PDF/A-2 or PDF/A-3; SetState, NoOp, RichMediaExecute,
+GoToDp, Hide, JavaScript, Launch, and Rendition are reported by all three. This scenario is tested by
+`PdfAChecker_Check_Part1Actions_AllowListEnforced`.
 
 **PdfAChecker_Check_Part1NamedActions_PageNavigationOnly**: `NextPage` is accepted and `Print` is reported for PDF/A-1.
 This scenario is tested by `PdfAChecker_Check_Part1NamedActions_PageNavigationOnly`.

@@ -98,9 +98,11 @@ holds the profile, the visited objects (a set of object identifiers and a stack)
       destinations counts as none) unless it is a non-symbolic simple font with a standard encoding or a composite font
       with a predefined CMap other than the identity ones (`MissingUnicodeMapping`); then once per document: the
       forbidden actions of the profile by name (`ForbiddenActions`: `JavaScript`, including a `/JS` entry, `Launch`,
-      `Sound`, `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetOCGState`, `Rendition`, `Trans`, and `GoTo3DView`, and
-      for PDF/A-1 also `GoToE`, `SetState`, `NoOp`, `RichMediaExecute`, and `GoToDp`; PDF/A-4 forbids `Launch`, `Sound`,
-      `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetState`, `NoOp`, `Rendition`, `Trans`, `SetOCGState`, and
+      `Sound`, `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetState`, `NoOp`, `SetOCGState`, `Rendition`, `Trans`,
+      `GoTo3DView`, `RichMediaExecute`, and `GoToDp` for PDF/A-2 and PDF/A-3, which allow only `GoTo`, `GoToR`,
+      `GoToE`, `Thread`, `URI`, `Named`, and `SubmitForm` as veraPDF does, and for PDF/A-1 also `GoToE`; PDF/A-4 forbids
+      `Launch`, `Sound`, `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetState`, `NoOp`, `Rendition`, `Trans`,
+      `SetOCGState`, and
       `GoTo3DView`, but allows `JavaScript` (a `/JS` entry counts only when the profile forbids `JavaScript`), and level
       E also allows `SetOCGState` and `GoTo3DView`; and a named action other than
       `NextPage`, `PrevPage`, `FirstPage`, and `LastPage`; `ForbiddenAction`), annotation types that the profile does

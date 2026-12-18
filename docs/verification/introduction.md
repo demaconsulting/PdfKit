@@ -79,7 +79,10 @@ not software items, and have no verification design here.
       of damage
     - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile
       generated in code, and associated files
-    - **PdfAChecker (Unit)** — checker of common PDF/A-3 problems
+    - **PdfAChecker (Unit)** — checker of common problems against the claimed or a named PDF/A level (PDF/A-1 to
+      PDF/A-4)
+    - **PdfAProfile (Unit)** — per-level data of the PDF/A rules and the mapping of a claimed identification to a
+      profile
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
