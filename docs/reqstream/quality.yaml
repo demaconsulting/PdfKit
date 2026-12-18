@@ -54,11 +54,13 @@ sections:
           - PdfKit-OTS-SonarScanner-Analysis
 
       - id: Quality-PeerReview
-        title: The repository shall rely on ReviewMark to enforce peer-review tracking and reporting.
+        title: The repository shall rely on ReviewMark to generate its review plan and review report.
         tags: [quality]
         justification: |
-          Peer-review compliance depends on ReviewMark's indexing, enforcement,
-          elaboration, linting, and directory-override capabilities. This grouping
+          Peer-review tracking depends on ReviewMark's review-plan and review-report generation, indexing,
+          elaboration, linting, and directory-override capabilities. ReviewMark's enforcement capability is
+          verified, but the repository's CI does not enable it yet (formal reviews are AI-only, and ReviewMark
+          evidence is reserved for human reviews), so no build gate checks review currency today. This grouping
           requirement links those OTS requirements to the quality root so they
           participate in orphan detection without being falsely reported as
           disconnected from library or tool functionality.

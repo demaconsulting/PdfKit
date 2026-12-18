@@ -73,6 +73,10 @@ document without XMP metadata. An `InvalidOperationException` is thrown. This sc
 is written, and the input is unchanged. This scenario is tested by
 `MetadataCommand_Run_XmpOutIsAnInput_ThrowsArgumentException`.
 
+**MetadataCommand_Run_OutputIsXmpInput_ThrowsArgumentException**: The PDF output (`-o`) names the `--xmp` input file,
+plainly or with a `sub/..` spelling. Each is refused with "is the input file" before any file is written, and the XMP
+file is unchanged. This scenario is tested by `MetadataCommand_Run_OutputIsXmpInput_ThrowsArgumentException`.
+
 **MetadataCommand_Run_IsoDate_IsAccepted**: Dates in each documented ISO 8601 format (date only; minutes, seconds, or
 fraction, with no zone, `Z`, or an offset) are set as `CreationDate` and print in ISO 8601 with their offset. This
 scenario is tested by `MetadataCommand_Run_IsoDate_IsAccepted`.

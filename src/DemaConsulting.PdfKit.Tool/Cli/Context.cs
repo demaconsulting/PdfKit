@@ -20,6 +20,7 @@
 
 using System.Text;
 using DemaConsulting.FileScope;
+using DemaConsulting.PdfKit.Tool.Commands;
 
 namespace DemaConsulting.PdfKit.Tool.Cli;
 
@@ -113,7 +114,9 @@ internal sealed class Context : IDisposable
     /// </summary>
     /// <param name="args">Command-line arguments.</param>
     /// <returns>A new Context instance.</returns>
-    /// <exception cref="ArgumentException">Thrown when arguments are invalid.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when arguments are invalid, or when the log file is a file that the command uses.
+    /// </exception>
     /// <exception cref="InvalidOperationException">Thrown when the specified log file cannot be opened.</exception>
     public static Context Create(string[] args)
     {
@@ -140,6 +143,8 @@ internal sealed class Context : IDisposable
         {
             try
             {
+                // The log replaces an existing file, so it must not name any file the command reads or writes
+                result.RequireLogDistinct(parser.LogFile);
                 result.OpenLogFile(parser.LogFile);
             }
             catch
@@ -151,6 +156,74 @@ internal sealed class Context : IDisposable
         }
 
         return result;
+    }
+
+    /// <summary>
+    ///     Requires that the log file is not a file that the command line names for the command, so that opening
+    ///     (and so replacing) the log can never destroy an input or an output of the command.
+    /// </summary>
+    /// <param name="logFile">The log file path.</param>
+    /// <remarks>
+    ///     <para>
+    ///         The log is created while the context is created, before the command parses its arguments and opens
+    ///         its files, so the check cannot rely on what the command declares: every argument that follows the
+    ///         command name, and the <c>--results</c> file, is a candidate. An argument names the same file as the log
+    ///         under the rule of <see cref="PdfFile.NamesSameFile"/> (links, other spellings, and hard links
+    ///         included). The text before a trailing page range of an argument is a candidate too, for an input such as
+    ///         <c>report.pdf:1-3</c>. An argument that is not a path, such as a <c>Key=Value</c> pair, names no
+    ///         file and is skipped, so only a value that is spelled exactly like the log path is refused although it
+    ///         is not a file name.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">Thrown when the log file is named as a file of the command.</exception>
+    private void RequireLogDistinct(string logFile)
+    {
+        var candidates = new List<string>(CommandArguments);
+        if (ResultsFile != null)
+        {
+            candidates.Add(ResultsFile);
+        }
+
+        var culprit = candidates.SelectMany(Candidates).FirstOrDefault(candidate => NamesLogFile(logFile, candidate));
+        if (culprit != null)
+        {
+            throw new ArgumentException(
+                $"The log file '{logFile}' is the file '{culprit}' that the command uses; choose a different log file");
+        }
+    }
+
+    /// <summary>
+    ///     Lists the paths an argument may name: the argument, and the text before a trailing page range.
+    /// </summary>
+    /// <param name="argument">The argument.</param>
+    /// <returns>The candidate paths.</returns>
+    private static IEnumerable<string> Candidates(string argument)
+    {
+        yield return argument;
+        var colon = argument.LastIndexOf(':');
+        if (colon > 0 && PageRangeParser.LooksLikeRange(argument[(colon + 1)..]))
+        {
+            yield return argument[..colon];
+        }
+    }
+
+    /// <summary>
+    ///     Decides whether a candidate path names the log file.
+    /// </summary>
+    /// <param name="logFile">The log file path.</param>
+    /// <param name="candidate">The candidate path.</param>
+    /// <returns><see langword="true"/> when both name one file; <see langword="false"/> for a malformed path.</returns>
+    private bool NamesLogFile(string logFile, string candidate)
+    {
+        try
+        {
+            return !string.IsNullOrWhiteSpace(candidate) && PdfFile.NamesSameFile(Files, candidate, logFile);
+        }
+        catch (ArgumentException)
+        {
+            // A malformed path names no file; a malformed log path is reported when the log is opened
+            return false;
+        }
     }
 
     /// <summary>

@@ -22,7 +22,9 @@ Second, the pipeline invokes ReviewMark to generate
 Pandoc converts each to HTML; if either file were absent or malformed, Pandoc would fail.
 WeasyPrint renders both to PDF and FileAssert asserts their content
 (`WeasyPrint_ReviewPlanPdf`, `WeasyPrint_ReviewReportPdf`). A CI build failure at any step is
-evidence that ReviewMark did not produce the required review documents.
+evidence that ReviewMark did not produce the required review documents. The pipeline does not pass `--enforce` to
+ReviewMark, so the pipeline does not verify review currency; the `--enforce` capability is verified only by the
+self-validation scenario `ReviewMark_Enforce`.
 
 ### Test Scenarios
 

@@ -87,7 +87,7 @@ package OtsTools {
     }
 
     part def ReviewMark {
-        doc /* OTS tool: DemaConsulting.ReviewMark, file review enforcement tool. */
+        doc /* OTS tool: DemaConsulting.ReviewMark, file review planning and reporting tool. */
 
         metadata info : SoftwareInfo {
             designFiles = ("docs/design/ots/tools/reviewmark.md");

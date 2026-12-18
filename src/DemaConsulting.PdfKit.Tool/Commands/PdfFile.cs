@@ -204,8 +204,7 @@ internal static class PdfFile
             throw new ArgumentException("An output file is required (-o|--output)");
         }
 
-        var realOutput = RealPath(files, output);
-        if (inputs.Any(input => IsSame(files, input, output, realOutput)))
+        if (inputs.Any(input => NamesSameFile(files, input, output)))
         {
             throw new ArgumentException($"The output file '{output}' is the input file; choose a different output file");
         }
@@ -214,16 +213,26 @@ internal static class PdfFile
     }
 
     /// <summary>
-    ///     Decides whether an input path and the output path name the same file.
+    ///     Decides whether two paths name the same file.
     /// </summary>
     /// <param name="files">The file scope that resolves the paths.</param>
-    /// <param name="input">The input path as the user wrote it.</param>
-    /// <param name="output">The output path as the user wrote it.</param>
-    /// <param name="realOutput">The real path of the output.</param>
+    /// <param name="first">The first path as the user wrote it.</param>
+    /// <param name="second">The second path as the user wrote it.</param>
     /// <returns><see langword="true"/> when both paths name one file.</returns>
-    private static bool IsSame(Scope files, string input, string output, string realOutput) =>
-        PathIdentity.Comparer.Equals(RealPath(files, input), realOutput) ||
-        (files.TryIsSameFile(input, output, out var same, out _) && same);
+    /// <remarks>
+    ///     The rule of <see cref="RequireOutput"/>: the real paths are equal under <see cref="PathIdentity"/>, or both
+    ///     files exist and have the same identity (a hard link). Neither file has to exist.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when a path is malformed and the scope cannot resolve it.</exception>
+    public static bool NamesSameFile(Scope files, string first, string second)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        return PathIdentity.Comparer.Equals(RealPath(files, first), RealPath(files, second)) ||
+               (files.TryIsSameFile(first, second, out var same, out _) && same);
+    }
 
     /// <summary>
     ///     Finds the real path of a path, so that two spellings of one file compare equal.
@@ -233,6 +242,7 @@ internal static class PdfFile
     /// <returns>The real path, or the lexically resolved path when FileScope cannot determine a real path.</returns>
     private static string RealPath(Scope files, string path) =>
         files.TryGetRealPath(path, out var real, out _) ? real : files.Resolve(path);
+
     /// <summary>
     ///     Saves a document to a file, creating the folder of the file when it does not exist.
     /// </summary>

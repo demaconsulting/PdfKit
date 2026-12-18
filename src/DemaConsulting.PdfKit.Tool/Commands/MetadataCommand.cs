@@ -105,8 +105,11 @@ internal static class MetadataCommand
             throw new ArgumentException("--output requires --set, --remove, or --xmp; without them the command only prints");
         }
 
-        // Check the arguments before any file is read; the XMP output is held to the same rules as the PDF output
-        var output = modifies ? PdfFile.RequireOutput(context.Files, outputOption, [path]) : null;
+        // Check the arguments before any file is read; the PDF output must differ from the PDF input and from the XMP
+        // input file (which is read before the output is written), and the XMP output is held to the same rules
+        var output = modifies
+            ? PdfFile.RequireOutput(context.Files, outputOption, new[] { path, xmpFile }.OfType<string>())
+            : null;
         var xmpOut = reader.GetValue("--xmp-out");
         if (xmpOut != null)
         {

@@ -59,13 +59,21 @@ scope resolves the path, creates the missing folder, and replaces an existing lo
 is opened. The old log is therefore replaced, not appended to, and only when the new one opens, so a log that cannot be
 opened, for example because the folder is read-only or, on Windows, another process holds the previous log open, keeps
 the previous one. A link or hard link at the path is replaced as a name and never written through, so the file it points
-to is not changed. The stream is wrapped in a `StreamWriter` (UTF-8 without a byte order mark, `AutoFlush`), so that
-every entry written before a crash survives; the tool needs no stream of its own and no suppression of the banned-API
-rule. On Windows the open log cannot be read by another process that does not share delete access, because the handle
-holds delete access (a known platform note of FileScope); the tool reads the log only after it was closed. Throws
-`ArgumentException` for unknown options before the command and for malformed arguments; throws
-`InvalidOperationException` if the folder cannot be created or the log file cannot be opened. When opening the log file
-fails, `Create` disposes the context, so the scope is not leaked.
+to is not changed. The log is also held to the rule that the tool never overwrites an input: before opening it, `Create`
+checks the log path against every argument that follows the command name (and against the `--results` file) with
+`PdfFile.NamesSameFile`, the same file-identity rule as `PdfFile.RequireOutput` (real paths, so links, junctions, and
+other spellings, and the identity of hard links), and also against the text before a trailing page range such as
+`report.pdf:1-3`. It cannot rely on what a command declares, because the log is created before the command parses its
+arguments. An argument that is not a path names no file and is skipped (a malformed path raises `PathException`, which
+is treated as naming no file). When a candidate is the log, `Create` throws `ArgumentException` ("The log file '{log}'
+is the file '{argument}' that the command uses; choose a different log file") without creating or replacing anything.
+The stream is wrapped in a `StreamWriter` (UTF-8 without a byte order mark, `AutoFlush`), so that every entry written
+before a crash survives; the tool needs no stream of its own and no suppression of the banned-API rule. On Windows the
+open log cannot be read by another process that does not share delete access, because the handle holds delete access (a
+known platform note of FileScope); the tool reads the log only after it was closed. Throws `ArgumentException` for
+unknown options before the command and for malformed arguments; throws `InvalidOperationException` if the folder cannot
+be created or the log file cannot be opened. When opening the log file fails, `Create` disposes the context, so the
+scope is not leaked.
 
 **WriteLine**: Writes a message to standard output and to the log file.
 
