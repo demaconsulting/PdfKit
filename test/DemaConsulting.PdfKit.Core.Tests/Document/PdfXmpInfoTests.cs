@@ -355,4 +355,36 @@ public class PdfXmpInfoTests
         Assert.False(parsed);
         Assert.Equal(default, value);
     }
+
+    /// <summary>
+    ///     Proves that the claim a document's XMP metadata makes maps to a conformance level of the checker when it is a
+    ///     valid level of a part, and not otherwise, for claims read from real metadata.
+    /// </summary>
+    /// <param name="part">The claimed part.</param>
+    /// <param name="conformance">The claimed letter.</param>
+    /// <param name="revision">The claimed revision.</param>
+    /// <param name="expected">The level the claim maps to, or null when it is not a valid level.</param>
+    [Theory]
+    [InlineData(2, "B", null, PdfAConformance.A2b)]
+    [InlineData(2, "A", null, PdfAConformance.A2a)]
+    [InlineData(3, "U", null, PdfAConformance.A3u)]
+    [InlineData(1, "B", null, PdfAConformance.A1b)]
+    [InlineData(4, "F", 2020, PdfAConformance.A4f)]
+    [InlineData(4, null, 2020, PdfAConformance.A4)]
+    [InlineData(4, "F", null, null)]
+    [InlineData(2, "x", null, null)]
+    [InlineData(5, "B", null, null)]
+    public void PdfXmpInfo_TryGetConformance_ClaimReadFromMetadata_MapsToLevel(int part, string? conformance, int? revision, PdfAConformance? expected)
+    {
+        // Arrange: a document whose metadata makes the claim
+        using var document = PdfATestDocuments.Claiming(part, conformance, revision);
+
+        // Act: read the claim and map it
+        var claim = document.GetXmpInfo()!.PdfA!;
+        var mapped = claim.TryGetConformance(out var level);
+
+        // Assert
+        Assert.Equal(expected is not null, mapped);
+        Assert.Equal(expected ?? default, level);
+    }
 }

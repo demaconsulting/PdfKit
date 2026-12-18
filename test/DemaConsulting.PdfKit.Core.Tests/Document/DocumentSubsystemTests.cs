@@ -1948,6 +1948,45 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the Document subsystem checks the levels of PDF/A-2 and PDF/A-3 end to end: a document written
+    ///     as PDF/A-3 is saved, given the claim of each level, saved again, and reopened, and is checked against the
+    ///     claimed level and against the level named explicitly, in memory and after the save, while a level this version
+    ///     does not check is reported and never passes.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PdfAChecker_LevelsOfParts_ClaimedAndExplicitChecked()
+    {
+        // Arrange: the levels with the part, letter, and whether the document is tagged
+        var levels = new (int Part, string Letter, PdfAConformance Level, bool Tagged)[]
+        {
+            (2, "A", PdfAConformance.A2a, true),
+            (2, "B", PdfAConformance.A2b, false),
+            (2, "U", PdfAConformance.A2u, false),
+            (3, "A", PdfAConformance.A3a, true),
+            (3, "B", PdfAConformance.A3b, false),
+            (3, "U", PdfAConformance.A3u, false),
+        };
+
+        foreach (var (part, letter, level, tagged) in levels)
+        {
+            // Act: write the claim, save, and reopen
+            using var claimed = PdfATestDocuments.Claiming(part, letter, tagged: tagged);
+            using var reopened = PdfDocument.Open(claimed.ToArray());
+
+            // Assert: clean as claimed and as the level, before and after the save; the claim is read back
+            Assert.Empty(PdfAChecker.Check(claimed));
+            Assert.Empty(PdfAChecker.Check(reopened));
+            Assert.Empty(PdfAChecker.Check(reopened, level));
+            Assert.True(reopened.GetXmpInfo()!.PdfA!.TryGetConformance(out var read));
+            Assert.Equal(level, read);
+        }
+
+        // Assert: a level that is not checked is reported, not passed
+        using var clean = PdfATestDocuments.Claiming(2, "B");
+        Assert.Equal(PdfAIssueKind.UnsupportedConformance, Assert.Single(PdfAChecker.Check(clean, PdfAConformance.A4)).Kind);
+    }
+
+    /// <summary>
     ///     Proves that the Document subsystem writes review annotations end to end: a highlight over the letters of a
     ///     word extracted from the page marks the same word when it is read back, a note with a reply and a review state
     ///     resolves through the reader, and annotations added to the saved file by an incremental update keep the

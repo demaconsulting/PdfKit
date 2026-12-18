@@ -148,7 +148,7 @@ public class PdfAOutputTests
         Assert.Contains("smaller", PdfIccProfiles.CheckHeader(Changed(profile => profile.AsSpan(0, 4).Clear()), 3));
         Assert.Contains("smaller", PdfIccProfiles.CheckHeader(Changed(profile => BinaryPrimitives.WriteUInt32BigEndian(profile, 127)), 3));
         Assert.Contains("version", PdfIccProfiles.CheckHeader(Changed(profile => profile[8] = 3), 3));
-        Assert.Contains("class 'xntr'", PdfIccProfiles.CheckHeader(Changed(profile => profile[12] = (byte)'x'), 3));
+        Assert.Contains("is not mntr or prtr", PdfIccProfiles.CheckHeader(Changed(profile => profile[12] = (byte)'x'), 3));
         Assert.Contains("class 'scnr'", PdfIccProfiles.CheckHeader(Changed(profile => "scnr"u8.CopyTo(profile.AsSpan(12))), 3));
         Assert.Contains("class 'spac'", PdfIccProfiles.CheckHeader(Changed(profile => "spac"u8.CopyTo(profile.AsSpan(12))), 3));
         Assert.Null(PdfIccProfiles.CheckHeader(Changed(profile => "prtr"u8.CopyTo(profile.AsSpan(12))), 3));
