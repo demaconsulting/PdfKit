@@ -70,10 +70,12 @@ internal static class SampleAssets
 
     /// <summary>
     ///     Creates an image from RGBA pixels (16 by 16, a white-to-blue gradient with a transparency gradient), which
-    ///     a document embeds with a soft mask.
+    ///     a document embeds with a soft mask, or from the same pixels without the alpha channel, which a document embeds
+    ///     as an opaque image.
     /// </summary>
+    /// <param name="withAlpha">Whether the image has the transparency gradient (a soft mask); PDF/A-1 forbids it.</param>
     /// <returns>The image.</returns>
-    public static PdfImage CreatePixelImage()
+    public static PdfImage CreatePixelImage(bool withAlpha = true)
     {
         const int size = 16;
         var pixels = new byte[size * size * 4];
@@ -89,7 +91,18 @@ internal static class SampleAssets
             }
         }
 
-        return PdfImage.FromPixels(pixels, size, size, PdfPixelFormat.Rgba32);
+        if (withAlpha)
+        {
+            return PdfImage.FromPixels(pixels, size, size, PdfPixelFormat.Rgba32);
+        }
+
+        var opaque = new byte[size * size * 3];
+        for (var pixel = 0; pixel < size * size; pixel++)
+        {
+            Array.Copy(pixels, pixel * 4, opaque, pixel * 3, 3);
+        }
+
+        return PdfImage.FromPixels(opaque, size, size, PdfPixelFormat.Rgb24);
     }
 
     /// <summary>

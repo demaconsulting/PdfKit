@@ -253,7 +253,10 @@ jobs:
       # The sample generator writes PDF/A-3a with PDF/UA-1, PDF/A-3b, and PDF/A-3u documents (and a deliberately
       # broken PDF/A-3b file as a negative control), PDF/A-2a, PDF/A-2b, and PDF/A-2u documents with negative controls
       # for the rules of PDF/A-2 that the checker covers (an attachment that is not PDF/A, JavaScript, a PDF 2.0
-      # header), through the public API of PdfKit. PdfKit writes PDF/A-3 only, so the samples of the other parts are
+      # header), and PDF/A-1a and PDF/A-1b documents with negative controls for the rules of PDF/A-1 that the checker
+      # covers (transparency, optional content, an embedded file, an information dictionary that differs from the XMP
+      # metadata, a cross-reference stream, LZW, and an untagged level A file), through the public API of PdfKit.
+      # PdfKit writes PDF/A-3 only, so the samples of the other parts are
       # PDF/A-3 documents whose identification was changed (see docs/design/ots/tools/verapdf.md). veraPDF validates
       # each with its profile and writes an XML report to artifacts/verapdf/. Exit codes of the veraPDF CLI, as
       # documented at https://docs.verapdf.org/cli/validation/#exit-codes: 0 = all files validated and compliant; 1 =
@@ -310,6 +313,18 @@ jobs:
           validate 2b pdfa-2b-attachment.pdf verapdf-2b-attachment.xml
           validate 2b pdfa-2b-javascript.pdf verapdf-2b-javascript.xml
           validate 2b pdfa-2b-pdf20.pdf verapdf-2b-pdf20.xml
+          validate 2b pdfa-2b-attachment-pdfa1.pdf verapdf-2b-attachment-pdfa1.xml
+          validate 1b pdfa-1b.pdf verapdf-1b.xml
+          validate 1a pdfa-1a.pdf verapdf-1a.xml
+          validate 1a pdfa-1a-untagged.pdf verapdf-1a-untagged.xml
+          validate 1b pdfa-1b-soft-mask.pdf verapdf-1b-soft-mask.xml
+          validate 1b pdfa-1b-alpha.pdf verapdf-1b-alpha.xml
+          validate 1b pdfa-1b-group.pdf verapdf-1b-group.xml
+          validate 1b pdfa-1b-ocg.pdf verapdf-1b-ocg.xml
+          validate 1b pdfa-1b-attachment.pdf verapdf-1b-attachment.xml
+          validate 1b pdfa-1b-info.pdf verapdf-1b-info.xml
+          validate 1b pdfa-1b-cross-reference-stream.pdf verapdf-1b-cross-reference-stream.xml
+          validate 1b pdfa-1b-lzw.pdf verapdf-1b-lzw.xml
 
       - name: Assert veraPDF validation with FileAssert
         if: matrix.os == 'ubuntu-latest'

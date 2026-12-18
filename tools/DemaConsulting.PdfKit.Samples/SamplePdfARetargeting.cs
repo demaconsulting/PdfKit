@@ -20,6 +20,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Xml.Linq;
+using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Samples;
 
@@ -45,12 +46,18 @@ internal static class SamplePdfARetargeting
     /// <summary>
     ///     Gives a saved PDF/A-3 document the identification of another part.
     /// </summary>
+    /// <remarks>
+    ///     PDF/A-1 needs one more change: it requires a <c>/CIDSet</c> in the descriptor of every subset CID font
+    ///     (ISO 19005-1, 6.3.5), which PdfKit does not write because PDF/A-2 and later make it optional, so it is added
+    ///     here, listing every CID.
+    /// </remarks>
     /// <param name="bytes">The saved PDF/A-3 document.</param>
     /// <param name="part">The part to claim.</param>
     /// <param name="conformance">The conformance letter to claim, or null for none.</param>
     /// <param name="change">Changes the opened document before it is saved again (to add the defect of a negative control), or null.</param>
+    /// <param name="options">The options of the final save, or null for the defaults (a classic cross-reference table).</param>
     /// <returns>The bytes of the changed document.</returns>
-    public static byte[] Apply(byte[] bytes, int part, string? conformance, Action<PdfDocument>? change = null)
+    public static byte[] Apply(byte[] bytes, int part, string? conformance, Action<PdfDocument>? change = null, PdfSaveOptions? options = null)
     {
         using var document = PdfDocument.Open(bytes);
         var xmp = document.GetXmpMetadataDocument() ?? throw new InvalidOperationException("The sample has no XMP metadata.");
@@ -64,7 +71,75 @@ internal static class SamplePdfARetargeting
         }
 
         document.SetXmpMetadata(xmp);
+        if (part == 1)
+        {
+            AddCidSets(document);
+        }
+
         change?.Invoke(document);
-        return document.ToArray();
+        return document.ToArray(options);
     }
+
+    /// <summary>
+    ///     Adds a <c>/CIDSet</c> that lists every CID to the font descriptor of each CID font that has none.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    private static void AddCidSets(PdfDocument document)
+    {
+        var seen = new HashSet<PdfObjectId>();
+        var pending = new Stack<PdfObject>();
+        pending.Push(document.Catalog);
+        PdfReference? cidSet = null;
+        while (pending.Count > 0)
+        {
+            var value = pending.Pop();
+            if (value is PdfReference reference)
+            {
+                if (!seen.Add(reference.Id))
+                {
+                    continue;
+                }
+
+                value = document.Resolve(reference);
+            }
+
+            switch (value)
+            {
+                case PdfStream stream:
+                    pending.Push(stream.Dictionary);
+                    break;
+                case PdfDictionary dictionary:
+                    if (IsCidFont(dictionary) && document.Resolve(dictionary.Get("FontDescriptor")) is PdfDictionary descriptor && !descriptor.ContainsKey("CIDSet"))
+                    {
+                        // One stream serves every descriptor: all 65,536 CIDs, which is more than any font here has
+                        cidSet ??= document.AddObject(PdfStream.Create(Enumerable.Repeat((byte)0xFF, 8192).ToArray(), [new PdfName("FlateDecode")]));
+                        descriptor["CIDSet"] = cidSet;
+                    }
+
+                    foreach (var (_, item) in dictionary)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+                case PdfArray array:
+                    foreach (var item in array)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether a dictionary is a CID font (<c>CIDFontType0</c> or <c>CIDFontType2</c>).
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <returns><see langword="true"/> for a CID font dictionary.</returns>
+    private static bool IsCidFont(PdfDictionary dictionary) =>
+        dictionary.Get("Subtype") is PdfName { Value: "CIDFontType0" or "CIDFontType2" };
 }

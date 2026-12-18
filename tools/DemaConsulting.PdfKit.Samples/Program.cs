@@ -46,6 +46,18 @@ internal static class Program
         ("pdfa-2b-attachment.pdf", SampleDocuments.CreatePdfA2WithMarkdownAttachment),
         ("pdfa-2b-javascript.pdf", SampleDocuments.CreatePdfA2WithJavaScript),
         ("pdfa-2b-pdf20.pdf", SampleDocuments.CreatePdfA2WithHeader20),
+        ("pdfa-2b-attachment-pdfa1.pdf", SampleDocuments.CreatePdfA2WithPdfA1Attachment),
+        ("pdfa-1b.pdf", SampleDocuments.CreatePdfA1b),
+        ("pdfa-1a.pdf", SampleDocuments.CreateTaggedPdfA1a),
+        ("pdfa-1a-untagged.pdf", SampleDocuments.CreateUntaggedPdfA1a),
+        ("pdfa-1b-soft-mask.pdf", SampleDocuments.CreatePdfA1WithSoftMask),
+        ("pdfa-1b-alpha.pdf", SampleDocuments.CreatePdfA1WithAlpha),
+        ("pdfa-1b-group.pdf", SampleDocuments.CreatePdfA1WithTransparencyGroup),
+        ("pdfa-1b-ocg.pdf", SampleDocuments.CreatePdfA1WithOptionalContent),
+        ("pdfa-1b-attachment.pdf", SampleDocuments.CreatePdfA1WithAttachment),
+        ("pdfa-1b-info.pdf", SampleDocuments.CreatePdfA1WithInformationMismatch),
+        ("pdfa-1b-cross-reference-stream.pdf", SampleDocuments.CreatePdfA1WithCrossReferenceStream),
+        ("pdfa-1b-lzw.pdf", SampleDocuments.CreatePdfA1WithLzw),
     ];
 
     /// <summary>

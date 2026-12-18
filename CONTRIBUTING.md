@@ -211,6 +211,18 @@ vp --flavour 2b  --format mrr /data/pdfa-2b-attachment-pdfa.pdf > artifacts/vera
 vp --flavour 2b  --format mrr /data/pdfa-2b-attachment.pdf      > artifacts/verapdf/verapdf-2b-attachment.xml
 vp --flavour 2b  --format mrr /data/pdfa-2b-javascript.pdf      > artifacts/verapdf/verapdf-2b-javascript.xml
 vp --flavour 2b  --format mrr /data/pdfa-2b-pdf20.pdf           > artifacts/verapdf/verapdf-2b-pdf20.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-attachment-pdfa1.pdf > artifacts/verapdf/verapdf-2b-attachment-pdfa1.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b.pdf          > artifacts/verapdf/verapdf-1b.xml
+vp --flavour 1a  --format mrr /data/pdfa-1a.pdf          > artifacts/verapdf/verapdf-1a.xml
+vp --flavour 1a  --format mrr /data/pdfa-1a-untagged.pdf > artifacts/verapdf/verapdf-1a-untagged.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-soft-mask.pdf    > artifacts/verapdf/verapdf-1b-soft-mask.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-alpha.pdf    > artifacts/verapdf/verapdf-1b-alpha.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-group.pdf    > artifacts/verapdf/verapdf-1b-group.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-ocg.pdf      > artifacts/verapdf/verapdf-1b-ocg.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-attachment.pdf > artifacts/verapdf/verapdf-1b-attachment.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-info.pdf     > artifacts/verapdf/verapdf-1b-info.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-cross-reference-stream.pdf > artifacts/verapdf/verapdf-1b-cross-reference-stream.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-lzw.pdf      > artifacts/verapdf/verapdf-1b-lzw.xml
 
 # Assert on the reports; the broken files must be reported as not compliant, for the rule each one breaks
 dotnet fileassert verapdf
@@ -236,6 +248,18 @@ verapdf --flavour 2b  --format mrr "$s/pdfa-2b-attachment-pdfa.pdf" > artifacts/
 verapdf --flavour 2b  --format mrr "$s/pdfa-2b-attachment.pdf"      > artifacts/verapdf/verapdf-2b-attachment.xml
 verapdf --flavour 2b  --format mrr "$s/pdfa-2b-javascript.pdf"      > artifacts/verapdf/verapdf-2b-javascript.xml
 verapdf --flavour 2b  --format mrr "$s/pdfa-2b-pdf20.pdf"           > artifacts/verapdf/verapdf-2b-pdf20.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-attachment-pdfa1.pdf" > artifacts/verapdf/verapdf-2b-attachment-pdfa1.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b.pdf"          > artifacts/verapdf/verapdf-1b.xml
+verapdf --flavour 1a  --format mrr "$s/pdfa-1a.pdf"          > artifacts/verapdf/verapdf-1a.xml
+verapdf --flavour 1a  --format mrr "$s/pdfa-1a-untagged.pdf" > artifacts/verapdf/verapdf-1a-untagged.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-soft-mask.pdf"    > artifacts/verapdf/verapdf-1b-soft-mask.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-alpha.pdf"    > artifacts/verapdf/verapdf-1b-alpha.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-group.pdf"    > artifacts/verapdf/verapdf-1b-group.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-ocg.pdf"      > artifacts/verapdf/verapdf-1b-ocg.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-attachment.pdf" > artifacts/verapdf/verapdf-1b-attachment.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-info.pdf"     > artifacts/verapdf/verapdf-1b-info.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-cross-reference-stream.pdf" > artifacts/verapdf/verapdf-1b-cross-reference-stream.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-lzw.pdf"      > artifacts/verapdf/verapdf-1b-lzw.xml
 dotnet fileassert verapdf
 ```
 
