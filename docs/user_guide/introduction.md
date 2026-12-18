@@ -8417,9 +8417,9 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
 # Migrating from 0.1.0-beta.10
 
 The next release, 0.1.0-beta.11, changes the text of the layout model, the hidden-text detection, the reading and
-writing of tagged structure, and the verification and signing of signatures. The library is before 1.0, so the changes can
-break source compatibility, and no binary compatibility is kept for a beta: rebuild what you compile against it. This
-chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what changed before.
+writing of tagged structure, and the verification and signing of signatures. The library is before 1.0, so the changes
+can break source compatibility, and no binary compatibility is kept for a beta: rebuild what you compile against it.
+This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what changed before.
 
 ## Changed Signatures
 
