@@ -511,6 +511,29 @@ public class PdfContentParserTests
     }
 
     /// <summary>
+    ///     Proves that content made only of array openers is read in bounded time and memory: the parser stops
+    ///     attempting arrays after a fixed number of failures instead of throwing an exception through the nesting
+    ///     limit for every opener (found by fuzzing: 100,000 openers allocated about 2 GiB).
+    /// </summary>
+    [Fact]
+    public void PdfContentParser_Parse_ManyOpenersWithoutClosers_AllocationBounded()
+    {
+        // Arrange: 100,000 array openers followed by an operator
+        var content = Bytes(new string('[', 100_000) + " x");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act: parse it
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert: the operator is still read, the limit is reported, and the work stayed small (the unbounded
+        // version allocated about 2 GiB)
+        Assert.Equal("x", Assert.Single(operations).Operator);
+        Assert.Contains(issues, issue => issue.Message.Contains("more than 512 arrays or dictionaries", StringComparison.OrdinalIgnoreCase));
+        Assert.True(allocated < 256L * 1024 * 1024, $"Parsing allocated {allocated / 1024 / 1024} MiB.");
+    }
+
+    /// <summary>
     ///     Proves that an operator longer than 64 bytes is skipped with its operands, and one of 64 bytes accepted.
     /// </summary>
     [Fact]

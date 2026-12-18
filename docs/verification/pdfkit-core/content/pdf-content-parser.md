@@ -121,6 +121,11 @@ contents read as operands. This scenario is tested by `PdfContentParser_Parse_Ma
 **PdfContentParser_Parse_NestingBeyondLimit_OuterLevelSkipped** (boundary): 65 nested arrays lose their outermost
 level, 64 are accepted. This scenario is tested by `PdfContentParser_Parse_NestingBeyondLimit_OuterLevelSkipped`.
 
+**PdfContentParser_Parse_ManyOpenersWithoutClosers_AllocationBounded** (boundary, error path): 100,000 array openers
+followed by an operator are read in bounded memory (under 256 MiB, where a failed read for every opener allocated about
+2 GiB): after 512 failed arrays one issue reports the limit, the later openers are not parsed, and the operator is
+still read. This scenario is tested by `PdfContentParser_Parse_ManyOpenersWithoutClosers_AllocationBounded`.
+
 **PdfContentParser_Parse_LongOperator_SkippedWithOperands** (boundary): an operator of 65 bytes is skipped with its
 operands and reported at its offset; one of 64 bytes is accepted. This scenario is tested by
 `PdfContentParser_Parse_LongOperator_SkippedWithOperands`.
