@@ -30,7 +30,7 @@ namespace DemaConsulting.PdfKit.Samples;
 ///     The documents use fixed dates, fonts, images, and text, so the content does not depend on the machine. The class
 ///     is stateless and thread-safe.
 /// </remarks>
-internal static class SampleDocuments
+internal static partial class SampleDocuments
 {
     /// <summary>
     ///     The date written as the creation and modification date of every sample.
@@ -48,14 +48,23 @@ internal static class SampleDocuments
     ///     labels, a TrueType and a CFF font, a JPEG and a PNG image, and the embedded Markdown source.
     /// </summary>
     /// <returns>The bytes of the document.</returns>
-    public static byte[] CreateTaggedPdfA3aUa1()
+    public static byte[] CreateTaggedPdfA3aUa1() => BuildTagged("PdfKit PDF/A-3a and PDF/UA-1 sample", true);
+
+    /// <summary>
+    ///     Builds the tagged sample that <see cref="CreateTaggedPdfA3aUa1"/> describes, with the choices the samples of
+    ///     the other parts need.
+    /// </summary>
+    /// <param name="title">The document title.</param>
+    /// <param name="withMarkdownSource">Whether the Markdown source is embedded as an associated file.</param>
+    /// <returns>The bytes of the PDF/A-3a document.</returns>
+    private static byte[] BuildTagged(string title, bool withMarkdownSource)
     {
         using var document = PdfDocument.Create();
         var body = SampleAssets.LoadTrueTypeFont();
         var heading = SampleAssets.LoadCffFont();
         var structure = document.StructureBuilder;
         document.Language = "en-US";
-        Describe(document, "PdfKit PDF/A-3a and PDF/UA-1 sample");
+        Describe(document, title);
 
         var first = document.AddPage(PdfPageSize.Letter);
         var second = document.AddPage(PdfPageSize.Letter);
@@ -82,8 +91,12 @@ internal static class SampleDocuments
 
         content.Finish();
         next.Finish();
-        AddMarkdownSource(document);
-        structure.EnablePdfUa("PdfKit PDF/A-3a and PDF/UA-1 sample");
+        if (withMarkdownSource)
+        {
+            AddMarkdownSource(document);
+        }
+
+        structure.EnablePdfUa(title);
         document.EnablePdfA(PdfAConformance.A3a);
         return document.ToArray();
     }
@@ -99,13 +112,27 @@ internal static class SampleDocuments
     /// </param>
     /// <returns>The bytes of the document.</returns>
     [SuppressMessage("Major Code Smell", "S1075:URIs should not be hardcoded", Justification = "The link target is fixed sample data and is never fetched.")]
-    public static byte[] CreateUntagged(PdfAConformance conformance, bool withStandardFont)
+    public static byte[] CreateUntagged(PdfAConformance conformance, bool withStandardFont) =>
+        BuildUntagged(conformance, withStandardFont, true, null, null);
+
+    /// <summary>
+    ///     Builds the untagged sample that <see cref="CreateUntagged"/> describes, with the choices the samples of the
+    ///     other parts need.
+    /// </summary>
+    /// <param name="conformance">The PDF/A-3 level that PdfKit writes.</param>
+    /// <param name="withStandardFont">Whether the document also shows text in the standard font Helvetica.</param>
+    /// <param name="withMarkdownSource">Whether the Markdown source is embedded as an associated file.</param>
+    /// <param name="title">The document title, or null for the title of the PDF/A-3 sample.</param>
+    /// <param name="configure">Changes the document before it is saved, or null.</param>
+    /// <returns>The bytes of the document.</returns>
+    [SuppressMessage("Major Code Smell", "S1075:URIs should not be hardcoded", Justification = "The link target is fixed sample data and is never fetched.")]
+    private static byte[] BuildUntagged(PdfAConformance conformance, bool withStandardFont, bool withMarkdownSource, string? title, Action<PdfDocument>? configure)
     {
         using var document = PdfDocument.Create();
         var body = SampleAssets.LoadTrueTypeFont();
         var heading = SampleAssets.LoadCffFont();
         var level = conformance == PdfAConformance.A3u ? "3u" : "3b";
-        Describe(document, withStandardFont ? "PdfKit PDF/A-3b negative control" : $"PdfKit PDF/A-{level} sample");
+        Describe(document, title ?? (withStandardFont ? "PdfKit PDF/A-3b negative control" : $"PdfKit PDF/A-{level} sample"));
 
         var first = document.AddPage(PdfPageSize.A4);
         var second = document.AddPage(PdfPageSize.A4);
@@ -144,7 +171,12 @@ internal static class SampleDocuments
         next.BeginText().SetFont(body, 11).MoveText(72, 720).ShowText("More text in the TrueType font.", true).EndText();
         next.Finish();
 
-        AddMarkdownSource(document);
+        if (withMarkdownSource)
+        {
+            AddMarkdownSource(document);
+        }
+
+        configure?.Invoke(document);
         document.EnablePdfA(conformance);
         return document.ToArray();
     }

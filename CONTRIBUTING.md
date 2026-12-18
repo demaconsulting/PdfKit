@@ -204,8 +204,15 @@ vp --flavour ua1 --format mrr /data/pdfa-3a-ua1.pdf    > artifacts/verapdf/verap
 vp --flavour 3b  --format mrr /data/pdfa-3b.pdf        > artifacts/verapdf/verapdf-3b.xml
 vp --flavour 3u  --format mrr /data/pdfa-3u.pdf        > artifacts/verapdf/verapdf-3u.xml
 vp --flavour 3b  --format mrr /data/pdfa-3b-broken.pdf > artifacts/verapdf/verapdf-3b-broken.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b.pdf        > artifacts/verapdf/verapdf-2b.xml
+vp --flavour 2u  --format mrr /data/pdfa-2u.pdf        > artifacts/verapdf/verapdf-2u.xml
+vp --flavour 2a  --format mrr /data/pdfa-2a.pdf        > artifacts/verapdf/verapdf-2a.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-attachment-pdfa.pdf > artifacts/verapdf/verapdf-2b-attachment-pdfa.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-attachment.pdf      > artifacts/verapdf/verapdf-2b-attachment.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-javascript.pdf      > artifacts/verapdf/verapdf-2b-javascript.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-pdf20.pdf           > artifacts/verapdf/verapdf-2b-pdf20.xml
 
-# Assert on the reports; the broken file must be reported as not compliant
+# Assert on the reports; the broken files must be reported as not compliant, for the rule each one breaks
 dotnet fileassert verapdf
 ```
 
@@ -222,6 +229,13 @@ verapdf --flavour ua1 --format mrr "$s/pdfa-3a-ua1.pdf"    > artifacts/verapdf/v
 verapdf --flavour 3b  --format mrr "$s/pdfa-3b.pdf"        > artifacts/verapdf/verapdf-3b.xml
 verapdf --flavour 3u  --format mrr "$s/pdfa-3u.pdf"        > artifacts/verapdf/verapdf-3u.xml
 verapdf --flavour 3b  --format mrr "$s/pdfa-3b-broken.pdf" > artifacts/verapdf/verapdf-3b-broken.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b.pdf"        > artifacts/verapdf/verapdf-2b.xml
+verapdf --flavour 2u  --format mrr "$s/pdfa-2u.pdf"        > artifacts/verapdf/verapdf-2u.xml
+verapdf --flavour 2a  --format mrr "$s/pdfa-2a.pdf"        > artifacts/verapdf/verapdf-2a.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-attachment-pdfa.pdf" > artifacts/verapdf/verapdf-2b-attachment-pdfa.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-attachment.pdf"      > artifacts/verapdf/verapdf-2b-attachment.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-javascript.pdf"      > artifacts/verapdf/verapdf-2b-javascript.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-pdf20.pdf"           > artifacts/verapdf/verapdf-2b-pdf20.xml
 dotnet fileassert verapdf
 ```
 

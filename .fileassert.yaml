@@ -14,7 +14,8 @@
 #
 # NOTE: the verapdf tests judge the veraPDF reports (artifacts/verapdf/*.xml) that the Ubuntu leg of the Build
 # job writes from the PdfKit sample documents (tools/DemaConsulting.PdfKit.Samples); they provide the system
-# evidence that the PDF/A and PDF/UA output of PdfKit validates, and the OTS evidence for veraPDF.
+# evidence that the PDF/A (parts 2 and 3) and PDF/UA output of PdfKit validates, that veraPDF rejects the negative
+# controls for the rule each one breaks, and the OTS evidence for veraPDF.
 
 tests:
 
@@ -100,6 +101,135 @@ tests:
             count: 0
           - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
             count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA2b_Compliant
+    description: "veraPDF validated the PDF/A-2b sample against the PDF/A-2b profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-2b.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-2b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA2u_Compliant
+    description: "veraPDF validated the PDF/A-2u sample against the PDF/A-2u profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-2u.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-2u validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA2a_Compliant
+    description: "veraPDF validated the tagged PDF/A-2a sample against the PDF/A-2a profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-2a.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-2a validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA2b_PdfAAttachment_Compliant
+    description: "veraPDF validated the PDF/A-2b sample with a PDF/A-2b attachment against the PDF/A-2b profile without
+      a failed rule, so the attachment that PDF/A-2 allows is accepted"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-2b-attachment-pdfa.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-2b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA2b_Attachment_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-2b file with an attachment that is not PDF/A, for rule
+      6.8-5"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-2b-attachment.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-2b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.8' and @testNumber='5' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA2b_JavaScript_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-2b file whose open action runs JavaScript, for rule
+      6.5.1-1"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-2b-javascript.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-2b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.5.1' and @testNumber='1' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA2b_Pdf20Header_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-2b file whose header names PDF 2.0, for rule 6.1.2-1"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-2b-pdf20.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-2b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.1.2' and @testNumber='1' and @status='failed']"
+            min: 1
           - query: "//batchSummary[@failedToParse='0']"
             count: 1
 

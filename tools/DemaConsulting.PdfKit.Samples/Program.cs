@@ -39,6 +39,13 @@ internal static class Program
         ("pdfa-3b.pdf", () => SampleDocuments.CreateUntagged(PdfAConformance.A3b, false)),
         ("pdfa-3u.pdf", () => SampleDocuments.CreateUntagged(PdfAConformance.A3u, false)),
         ("pdfa-3b-broken.pdf", () => SampleDocuments.CreateUntagged(PdfAConformance.A3b, true)),
+        ("pdfa-2b.pdf", () => SampleDocuments.CreatePdfA2("B")),
+        ("pdfa-2u.pdf", () => SampleDocuments.CreatePdfA2("U")),
+        ("pdfa-2a.pdf", SampleDocuments.CreateTaggedPdfA2a),
+        ("pdfa-2b-attachment-pdfa.pdf", SampleDocuments.CreatePdfA2WithPdfAAttachment),
+        ("pdfa-2b-attachment.pdf", SampleDocuments.CreatePdfA2WithMarkdownAttachment),
+        ("pdfa-2b-javascript.pdf", SampleDocuments.CreatePdfA2WithJavaScript),
+        ("pdfa-2b-pdf20.pdf", SampleDocuments.CreatePdfA2WithHeader20),
     ];
 
     /// <summary>
