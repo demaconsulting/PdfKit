@@ -500,9 +500,35 @@ public class CMapParserTests
         Assert.False(cmap.TryGetUnicode(0x13, out _));
         Assert.Null(cmap.GetUnicode(6));
 
-        // Assert: a CMap of only empty mappings has mappings
+        // Assert: a CMap of only empty mappings has mappings, but no mapping to text; one with a real mapping has both
         Assert.True(onlyEmpty.HasUnicodeMappings);
+        Assert.False(onlyEmpty.HasUnicodeText);
+        Assert.True(cmap.HasUnicodeText);
         Assert.True(onlyEmpty.TryGetUnicode(0x41, out _));
+    }
+
+    /// <summary>
+    ///     Proves that a CMap whose only mappings with text are in its parent has Unicode text, and that one whose own
+    ///     and inherited mappings are all empty ranges or characters does not.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_UnicodeText_OwnRangeAndParent_Counted()
+    {
+        // Arrange: an empty-range CMap, one that inherits a real mapping, and one that inherits only an empty one
+        var emptyRange = Parse(Wrap("1 beginbfrange <10> <12> <> endbfrange"));
+        var realParent = Parse(Wrap("1 beginbfchar <41> <0041> endbfchar"));
+        var emptyParent = Parse(Wrap("1 beginbfchar <41> <> endbfchar"));
+        var child = Parse(Wrap("1 beginbfchar <42> <> endbfchar"));
+        var other = Parse(Wrap("1 beginbfchar <42> <> endbfchar"));
+        child.AttachParent(realParent);
+        other.AttachParent(emptyParent);
+
+        // Act / Assert: an empty range has mappings but no text; text counts from a parent too
+        Assert.True(emptyRange.HasUnicodeMappings);
+        Assert.False(emptyRange.HasUnicodeText);
+        Assert.True(child.HasUnicodeText);
+        Assert.True(other.HasUnicodeMappings);
+        Assert.False(other.HasUnicodeText);
     }
 
     /// <summary>

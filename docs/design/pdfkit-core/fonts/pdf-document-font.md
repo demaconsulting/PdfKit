@@ -37,9 +37,11 @@ CIDFont, encoding CMap, CIDToGIDMap, character collection description), `PdfDocu
   (at most 100 strings).
 
 Private state: the resolver, the `StreamCache` the font was loaded with, the ToUnicode `CMap` (null when absent,
-dangling, not a stream, undecodable, or without mappings; one with only empty destinations counts as having mappings;
-shared with the other fonts of the cache that name the same stream; the internal `HasToUnicode` tells whether it is set,
-which `PdfAObjectScan` uses for the PDF/A level A and U check), the `SimpleFontEncoding` of simple fonts, the encoding
+dangling, not a stream, undecodable, or without mappings; one with only empty destinations is kept, because its empty
+destinations still give those codes no text;
+shared with the other fonts of the cache that name the same stream; the internal `HasToUnicode` tells whether it maps at
+least one code to non-empty text (`CMap.HasUnicodeText`), so a map of only empty destinations is not usable, which
+`PdfAObjectScan` uses for the PDF/A level A and U check), the `SimpleFontEncoding` of simple fonts, the encoding
 `CMap` of composite fonts (Identity-H when unusable), the CIDToGIDMap (`ushort[]`, at most 65,536 entries; null for
 Identity), the simple widths (`double[256]`, NaN where not stated), the stated `/MissingWidth`, and for composite fonts
 `/DW` (default 1000), `/DW2` (default 880 and −1000), and the `/W` and `/W2` tables (`CidMetrics<T>`: a dictionary of

@@ -8482,12 +8482,15 @@ This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists 
     word them "low contrast with the background" and "glyph draws nothing".
 - **Damaged and unusual document structures are read more strictly.** Nothing changes in signatures.
   - The embedded files and page labels report a name or number tree that is nested deeper than 32 levels as a
-    `LimitReached` issue and `IsTruncated` (the deeper entries were left out without a word before).
+    `LimitReached` issue named `EmbeddedFileTreeDepth` or `PageLabelTreeDepth` (limit value 32) and `IsTruncated` (the
+    deeper entries were left out without a word before); the entry limits keep the names `EmbeddedFileEntries` and
+    `PageLabelEntries`. The parent tree of the structure tree reports it as a `LimitReached` issue named
+    `ParentTreeDepth` (limit value 32).
   - A `/ToUnicode` map entry with an empty destination (`<41> <>`) now gives its code no text:
     `PdfDocumentFont.GetUnicode` returns null for it instead of falling back to the glyph name or the program's
     character map, and a map of only such entries is honored instead of ignored.
-  - `PdfAChecker` reports `MissingUnicodeMapping` for a font whose `/ToUnicode` entry is dangling, not a stream, or not
-    a usable CMap; it compares an empty information entry with the XMP metadata (`InformationMismatch`); and it counts
+  - `PdfAChecker` reports `MissingUnicodeMapping` for a font whose `/ToUnicode` entry is dangling, not a stream, not
+    a usable CMap, or a CMap that maps no code to any text (only empty destinations); it compares an empty information entry with the XMP metadata (`InformationMismatch`); and it counts
     two different direct profile streams in the output intents as two profiles.
   - Fonts with a CFF program whose charstring ends with `endchar` after two or three operands, or whose `kern` table
     states more pairs than its first subtable holds, or whose `GPOS` Coverage or ClassDef ranges are unsorted or

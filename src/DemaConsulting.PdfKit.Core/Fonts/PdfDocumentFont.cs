@@ -164,19 +164,28 @@ public sealed partial class PdfDocumentFont
     private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
-    ///     The ToUnicode CMap, or null when the font has none that maps any code.
+    ///     The ToUnicode CMap, or null when the font has none that states any mapping. A CMap whose every mapping has an
+    ///     empty destination is kept, so that those codes explicitly give no text, but it is not
+    ///     <see cref="HasToUnicode"/>.
     /// </summary>
     private CMap? _toUnicode;
 
     /// <summary>
+    ///     Whether <see cref="_toUnicode"/> maps at least one code to non-empty text.
+    /// </summary>
+    private bool _toUnicodeMapsText;
+
+    /// <summary>
     ///     Gets a value indicating whether the font has a usable ToUnicode CMap: a <c>/ToUnicode</c> stream that
-    ///     decodes and states at least one mapping.
+    ///     decodes and maps at least one code to non-empty text.
     /// </summary>
     /// <remarks>
-    ///     A missing entry, a dangling reference, a value that is not a stream, a stream that cannot be decoded, and a
-    ///     CMap without mappings all leave this false; <see cref="Issues"/> describes the damaged ones.
+    ///     A missing entry, a dangling reference, a value that is not a stream, a stream that cannot be decoded, a CMap
+    ///     without mappings, and a CMap whose every mapping has an explicit empty destination all leave this false (the
+    ///     last one maps nothing to text; its empty destinations still give those codes no text when the text of a code
+    ///     is looked up); <see cref="Issues"/> describes the damaged ones.
     /// </remarks>
-    internal bool HasToUnicode => _toUnicode is not null;
+    internal bool HasToUnicode => _toUnicodeMapsText;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfDocumentFont"/> class before its entries are loaded.
@@ -616,6 +625,7 @@ public sealed partial class PdfDocumentFont
         if (cmap.HasUnicodeMappings)
         {
             _toUnicode = cmap;
+            _toUnicodeMapsText = cmap.HasUnicodeText;
         }
         else
         {

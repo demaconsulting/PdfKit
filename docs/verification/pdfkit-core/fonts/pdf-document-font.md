@@ -65,7 +65,8 @@ ToUnicode map has no text. This scenario is tested by `PdfDocumentFont_GetUnicod
 
 **PdfDocumentFont_GetUnicode_EmptyToUnicodeDestination_SuppressesFallbacks** (boundary): in a WinAnsi font whose
 ToUnicode map gives 0x41 an empty destination, code 0x41 has no text although the encoding names it A, other codes still
-follow the map and then the encoding, and a map of only the empty destination is honored without a warning. This
+follow the map and then the encoding, and a map of only the empty destination is honored without a warning (it still
+suppresses the fallbacks, but `HasToUnicode` is false for it and true for the map with a real mapping). This
 scenario is tested by `PdfDocumentFont_GetUnicode_EmptyToUnicodeDestination_SuppressesFallbacks`.
 
 **PdfDocumentFont_GetUnicode_UseCMapParentAndCycle** (error path): a ToUnicode stream whose `/UseCMap` references a

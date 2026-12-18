@@ -51,6 +51,7 @@ sections:
                 tests:
                   - CMapParser_Parse_BfChar_MapsTextSurrogatesLigaturesAndNames
                   - CMapParser_Parse_EmptyDestinations_AreExplicitNoText
+                  - CMapParser_Parse_UnicodeText_OwnRangeAndParent_Counted
 
               - id: PdfKitCore-CMapParser-BfRange
                 title: >-

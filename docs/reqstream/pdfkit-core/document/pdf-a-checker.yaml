@@ -63,7 +63,8 @@ sections:
                 title: >-
                   The PdfAChecker unit shall report a font whose font program is not embedded, and for levels A and U a
                   font without a usable Unicode mapping (a /ToUnicode entry that is missing, dangling, not a stream, or
-                  a CMap that cannot be read or maps nothing counts as none), but not for level B.
+                  a CMap that cannot be read or maps nothing to text, including one whose every mapping is an empty
+                  destination, counts as none), but not for level B.
                 justification: |
                   PDF/A requires embedded fonts, and the levels A and U require Unicode text that a damaged /ToUnicode
                   entry does not provide.

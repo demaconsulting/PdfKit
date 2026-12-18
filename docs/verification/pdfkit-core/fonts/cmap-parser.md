@@ -57,7 +57,12 @@ codes, and an empty span is refused. This scenario is tested by `CMap_ReadCode_N
 **CMapParser_Parse_EmptyDestinations_AreExplicitNoText** (boundary): empty destinations in a bfchar, a bfrange, and a
 destination array are explicit mappings to no text (`TryGetUnicode` is true with a null text), codes the CMap does not
 mention are not (false), the first mapping of a code wins even when it is empty, and a CMap of only empty destinations
-has mappings. This scenario is tested by `CMapParser_Parse_EmptyDestinations_AreExplicitNoText`.
+has mappings (`HasUnicodeMappings`) but no text (`HasUnicodeText`). This scenario is tested by
+`CMapParser_Parse_EmptyDestinations_AreExplicitNoText`.
+
+**CMapParser_Parse_UnicodeText_OwnRangeAndParent_Counted** (boundary): a CMap of only an empty range has mappings but no
+text, a CMap whose parent has a real mapping has text, and one whose own and inherited mappings are all empty does not.
+This scenario is tested by `CMapParser_Parse_UnicodeText_OwnRangeAndParent_Counted`.
 
 **CMap_ManyRanges_ConcurrentFirstLookups_AllCorrect** (boundary): twenty fresh CMaps of 200 CID and Unicode ranges are
 each looked up for the first time by eight parallel workers, and every lookup returns the expected CID and text. This

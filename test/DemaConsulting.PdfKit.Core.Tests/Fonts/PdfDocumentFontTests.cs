@@ -204,6 +204,11 @@ public class PdfDocumentFontTests
         Assert.Null(emptyFont.GetUnicode(0x41));
         Assert.Equal("B", emptyFont.GetUnicode(0x42));
         Assert.Empty(emptyFont.Issues);
+
+        // Assert: the map with a real mapping is a usable text source; the one of only empty destinations still
+        // suppresses the fallbacks above but is not usable, because it maps nothing to text
+        Assert.True(mixedFont.HasToUnicode);
+        Assert.False(emptyFont.HasToUnicode);
     }
 
     /// <summary>

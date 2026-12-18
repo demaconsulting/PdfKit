@@ -277,15 +277,16 @@ public class PdfACheckerTests
             Probe("Dangling", new PdfReference(9999, 0));
             Probe("NotStream", new PdfInteger(1));
             Probe("Garbage", built.AddObject(PdfStream.Create("this is not a CMap"u8)));
+            Probe("OnlyEmpty", built.AddObject(PdfStream.Create(System.Text.Encoding.ASCII.GetBytes(Valid.Replace("<41> <0041>", "<41> <>", StringComparison.Ordinal)))));
             Probe("Good", built.AddObject(PdfStream.Create(System.Text.Encoding.ASCII.GetBytes(Valid))));
         });
 
         // Act
         var messages = PdfAChecker.Check(document).Where(issue => issue.Kind == PdfAIssueKind.MissingUnicodeMapping).Select(issue => issue.Message).ToList();
 
-        // Assert: the three unusable maps are reported, the valid one is not
-        Assert.Equal(3, messages.Count);
-        Assert.All(new[] { "Dangling", "NotStream", "Garbage" }, name => Assert.Contains(messages, message => message.Contains(name, StringComparison.Ordinal)));
+        // Assert: the four unusable maps are reported (one maps every code it states to no text), the valid one is not
+        Assert.Equal(4, messages.Count);
+        Assert.All(new[] { "Dangling", "NotStream", "Garbage", "OnlyEmpty" }, name => Assert.Contains(messages, message => message.Contains(name, StringComparison.Ordinal)));
         Assert.DoesNotContain(messages, message => message.Contains("Good", StringComparison.Ordinal));
     }
 

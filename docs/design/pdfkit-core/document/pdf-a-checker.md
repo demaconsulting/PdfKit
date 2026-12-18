@@ -54,8 +54,9 @@ that holds the visited objects (a set of object identifiers and a stack), the co
    configuration (`ForbiddenFeature`).
 7. The scan of the objects reachable from the catalog and the information dictionary: a font whose font program is not
    embedded, once per font (`FontNotEmbedded`); for levels A and U a font without a usable `/ToUnicode` (a stream that
-   decodes and states at least one mapping, `PdfDocumentFont.HasToUnicode`; a dangling reference, a value that is not a
-   stream, or an unreadable or empty CMap counts as none) unless it is a
+   decodes and maps at least one code to non-empty text, `PdfDocumentFont.HasToUnicode`; a dangling reference, a value
+   that is not a stream, or an unreadable CMap, or a CMap with no mapping or only empty destinations counts as none)
+   unless it is a
    non-symbolic simple font with a standard encoding or a composite font with a predefined CMap other than the identity
    ones (`MissingUnicodeMapping`); then once per document: the forbidden actions by name (`JavaScript`, including a
    `/JS` entry; `Launch`, `Sound`, `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetOCGState`, `Rendition`, `Trans`,

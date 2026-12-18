@@ -65,8 +65,9 @@ changed title, author, subject, and modification date are four issues naming the
 `PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata`.
 
 **PdfAChecker_Check_UnusableToUnicode_ReportedMissing** (error path): at level A3u, fonts whose `/ToUnicode` is a
-dangling reference, an integer, or a stream of text that is not a CMap are each reported as lacking a Unicode mapping,
-and a font with a valid CMap is not. This scenario is tested by `PdfAChecker_Check_UnusableToUnicode_ReportedMissing`.
+dangling reference, an integer, a stream of text that is not a CMap, or a CMap whose only mapping has an empty
+destination are each reported as lacking a Unicode mapping, and a font with a valid CMap is not. This scenario is tested
+by `PdfAChecker_Check_UnusableToUnicode_ReportedMissing`.
 
 **PdfAChecker_Check_DirectProfiles_DistinguishedByIdentity** (error path): two output intents with different direct
 profile streams are reported as different profiles, and with one direct stream shared by both they are not. This

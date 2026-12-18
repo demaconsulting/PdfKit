@@ -86,7 +86,8 @@ start text; it returns true when the CMap states a mapping, with a null text for
 text), and false when it states none; a result beyond U+10FFFF, a surrogate, or a text that would grow past
 `MaxUnicodeLength` (a last character incremented into a surrogate pair) gives false with a null text.
 **CMap.GetUnicode(code)** is the text of `TryGetUnicode`, or null. **CMap.HasUnicodeMappings** is true when the CMap or
-its parents state any Unicode mapping, an empty destination included.
+its parents state any Unicode mapping, an empty destination included. **CMap.HasUnicodeText** is true only when the CMap
+or its parents map at least one code to non-empty text, so a CMap of only empty destinations is not a text source.
 
 **CMap.AttachParent(parent)**: sets the parent, appends its effective ranges, and inherits its writing mode unless
 the CMap set its own. **CMap.CreateIdentity(vertical)** and **CMap.CreateUnknownPredefined(name)**: two-byte

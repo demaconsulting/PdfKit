@@ -184,6 +184,20 @@ internal sealed class CMap
         _unicodeChars.Count > 0 || _unicodeRanges.Count > 0 || (Parent?.HasUnicodeMappings ?? false);
 
     /// <summary>
+    ///     Gets a value indicating whether the CMap maps at least one code to non-empty Unicode text, itself or through
+    ///     its parent.
+    /// </summary>
+    /// <remarks>
+    ///     Unlike <see cref="HasUnicodeMappings"/>, mappings with an empty destination (which explicitly give their
+    ///     code no text) do not count: a CMap that has only those states no Unicode text for any code, so it is no
+    ///     use as a text source. Scans every mapping, so callers that need the answer repeatedly keep it.
+    /// </remarks>
+    public bool HasUnicodeText =>
+        _unicodeChars.Values.Any(text => text.Length > 0) ||
+        _unicodeRanges.Any(range => range.Start.Length > 0) ||
+        (Parent?.HasUnicodeText ?? false);
+
+    /// <summary>
     ///     Creates the predefined Identity-H or Identity-V CMap.
     /// </summary>
     /// <remarks>
