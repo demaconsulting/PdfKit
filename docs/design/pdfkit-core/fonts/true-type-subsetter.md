@@ -58,7 +58,8 @@ subset.
 
 **TrueTypeSubsetter.ExtractFace(SfntFace face)**: copies every table of a face except `DSIG` into a standalone
 program, for fonts embedded whole and faces of collections (whose offsets are relative to the collection). `DSIG` is
-dropped because the signature no longer matches the reassembled file.
+dropped because the signature no longer matches the reassembled file. A table whose tag has a byte above 0x7F is dropped
+as well: the reader accepts any four bytes as a tag, but `SfntWriter.Write` only writes ASCII tags.
 
 **SfntWriter.Write(IReadOnlyList&lt;(string Tag, byte[] Data)&gt; tables)**: validates the tags (four ASCII
 characters, distinct) and the `head` length, sorts the tables by tag (ordinal), writes the offset table with
