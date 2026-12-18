@@ -108,11 +108,53 @@ internal static class CmsSignatureReader
     /// </summary>
     /// <param name="encoded">The DER or BER encoded ContentInfo.</param>
     /// <param name="signedBytes">Supplies the signed bytes (the ByteRange data) when they are needed.</param>
-    /// <returns>The findings; never throws for malformed content.</returns>
+    /// <returns>
+    ///     The findings; never throws for malformed content, and whatever the platform's cryptography reports for it
+    ///     (<see cref="CryptographicException"/>, <see cref="ArgumentException"/>, <see cref="FormatException"/>, which
+    ///     differ between Windows, Linux, and macOS) becomes a signature that is not decoded or not valid.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="signedBytes"/> is null.</exception>
     public static CmsSignatureContent Read(ReadOnlyMemory<byte> encoded, Func<byte[]> signedBytes)
     {
         ArgumentNullException.ThrowIfNull(signedBytes);
+
+        // An exception of the caller's own callback (for example a damaged byte range) is not a platform failure
+        Exception? callbackFailure = null;
+        byte[] GuardedSignedBytes()
+        {
+            try
+            {
+                return signedBytes();
+            }
+            catch (Exception ex)
+            {
+                callbackFailure = ex;
+                throw;
+            }
+        }
+
+        try
+        {
+            return ReadCore(encoded, GuardedSignedBytes);
+        }
+        catch (Exception ex) when (callbackFailure is null && IsPlatformFailure(ex))
+        {
+            return Failed("The signature cannot be read: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether an exception is how the platform's cryptography reports malformed data. The platforms
+    ///     differ: a damaged certificate in a signature is a <see cref="CryptographicException"/> (an ASN.1 error) when
+    ///     it is loaded on Linux, and an <see cref="ArgumentException"/> when its extensions are read on Windows.
+    /// </summary>
+    /// <param name="exception">The exception.</param>
+    /// <returns><see langword="true"/> for the exceptions that malformed data can cause.</returns>
+    internal static bool IsPlatformFailure(Exception exception) =>
+        exception is CryptographicException or ArgumentException or FormatException;
+
+    private static CmsSignatureContent ReadCore(ReadOnlyMemory<byte> encoded, Func<byte[]> signedBytes)
+    {
 
         // Decode the structure: a SignedData with exactly one SignerInfo
         var cms = new SignedCms();
@@ -168,7 +210,7 @@ internal static class CmsSignatureReader
                 detached.SignerInfos[0].CheckSignature(verifySignatureOnly: true);
                 isSignatureValid = true;
             }
-            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
+            catch (Exception ex) when (IsPlatformFailure(ex))
             {
                 // The Pkcs implementation reads the signer certificate while it checks the signature, and a
                 // certificate with a damaged extension (for example an empty object identifier) makes it throw

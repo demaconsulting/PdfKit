@@ -360,7 +360,7 @@ public static class PdfSignatureVerifier
             {
                 return VerifyField(field);
             }
-            catch (Exception ex) when (ex is PdfException or CryptographicException or AsnContentException or InvalidOperationException)
+            catch (Exception ex) when (ex is PdfException or InvalidOperationException || CmsSignatureReader.IsPlatformFailure(ex))
             {
                 return new PdfSignatureInfo
                 {

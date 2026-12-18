@@ -47,9 +47,10 @@ public class CmsSignatureReaderTests
     }
 
     /// <summary>
-    ///     Proves that a signer certificate with a damaged extension (an object identifier that the platform reads as
-    ///     empty) makes the signature unverifiable instead of throwing the ArgumentException of the platform (found by
-    ///     fuzzing).
+    ///     Proves that a signer certificate with a damaged extension (a non-minimal object identifier) makes the
+    ///     signature unverifiable instead of throwing. The platforms reject such a certificate differently (Windows with
+    ///     an ArgumentException when the extensions are read, Linux with a CryptographicException when the certificate
+    ///     is loaded), so the test asserts only the outcome that is the same everywhere (found by fuzzing).
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]

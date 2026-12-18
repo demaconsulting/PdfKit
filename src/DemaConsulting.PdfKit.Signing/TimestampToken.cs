@@ -51,11 +51,42 @@ internal static class TimestampToken
     /// <param name="digestOf">
     ///     Computes the digest of the timestamped data with the token's hash algorithm; called at most once.
     /// </param>
-    /// <returns>The findings.</returns>
+    /// <returns>
+    ///     The findings; whatever the platform's cryptography reports for a damaged token (see
+    ///     <see cref="CmsSignatureReader.IsPlatformFailure"/>) is reported as a token that does not decode.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="digestOf"/> is null.</exception>
     public static TimestampTokenCheck Check(ReadOnlyMemory<byte> token, Func<HashAlgorithmName, byte[]> digestOf)
     {
         ArgumentNullException.ThrowIfNull(digestOf);
+
+        // An exception of the caller's own callback is not a platform failure
+        Exception? callbackFailure = null;
+        byte[] GuardedDigestOf(HashAlgorithmName name)
+        {
+            try
+            {
+                return digestOf(name);
+            }
+            catch (Exception ex)
+            {
+                callbackFailure = ex;
+                throw;
+            }
+        }
+
+        try
+        {
+            return CheckCore(token, GuardedDigestOf);
+        }
+        catch (Exception ex) when (callbackFailure is null && CmsSignatureReader.IsPlatformFailure(ex))
+        {
+            return NotDecoded(token);
+        }
+    }
+
+    private static TimestampTokenCheck CheckCore(ReadOnlyMemory<byte> token, Func<HashAlgorithmName, byte[]> digestOf)
+    {
 
         // Decode the token; trailing bytes after the token are not accepted
         Rfc3161TimestampToken? decoded;
@@ -95,7 +126,7 @@ internal static class TimestampToken
                 out authority,
                 [.. certificates]);
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (CmsSignatureReader.IsPlatformFailure(ex))
         {
             isSignatureValid = false;
         }
