@@ -48,6 +48,7 @@ sections:
                 tests:
                   - PdfUaChecker_Check_DocumentLevelEntries_ReportedOneByOne
                   - PdfUaChecker_Check_PdfUaPartNotOne_ReportsMissingIdentification
+                  - PdfUaChecker_Check_UnreadableInformationDictionary_ReportsMissingTitle
 
               - id: PdfKitCore-PdfUaChecker-Annotations
                 title: >-

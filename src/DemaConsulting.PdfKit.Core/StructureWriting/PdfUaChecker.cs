@@ -87,7 +87,17 @@ public static class PdfUaChecker
             // Unreadable metadata counts as absent
         }
 
-        if (string.IsNullOrWhiteSpace(document.Info.Title) && !PdfUaMetadata.HasTitle(xmp))
+        string? infoTitle = null;
+        try
+        {
+            infoTitle = document.Info.Title;
+        }
+        catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException)
+        {
+            // An unreadable information dictionary counts as absent
+        }
+
+        if (string.IsNullOrWhiteSpace(infoTitle) && !PdfUaMetadata.HasTitle(xmp))
         {
             issues.Add(new PdfUaIssue(PdfUaIssueKind.MissingTitle, "The document has no title in its XMP metadata or information dictionary."));
         }

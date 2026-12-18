@@ -271,7 +271,17 @@ public static class PdfAChecker
             // Unreadable metadata is reported as such by the identification check
         }
 
-        var information = document.Info;
+        PdfDocumentInfo information;
+        try
+        {
+            information = document.Info;
+        }
+        catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException)
+        {
+            // An unreadable information dictionary cannot be compared with the XMP metadata
+            return;
+        }
+
         var creators = info.Creators;
         var pairs = new (string Entry, string Property, string? Value, string? Xmp)[]
         {

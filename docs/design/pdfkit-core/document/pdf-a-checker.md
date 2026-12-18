@@ -77,8 +77,9 @@ stream is decoded. A font dictionary of the subtypes `Type0`, `Type1`, `TrueType
 #### Error Handling
 
 `Check` throws `ArgumentNullException` for a null document, `ObjectDisposedException` when the document has been
-disposed, and `PdfFormatException` when the catalog cannot be loaded. Unreadable metadata, an object that cannot be
-loaded, and a profile that cannot be decoded are reported or skipped, never thrown. The checker does not change the
+disposed, and `PdfFormatException` when the catalog cannot be loaded. Unreadable metadata, an unreadable information
+dictionary (left out of the comparison with the XMP metadata), an object that cannot be loaded, and a profile that
+cannot be decoded are reported or skipped, never thrown. The checker does not change the
 document, except that reading `EmbeddedFiles` first writes the pending files of the embedded file builder into the name
 tree, as every reader of them does. It is stateless and thread-safe for a document that is safe on the calling thread. A
 document that was built in memory should be saved and reopened before it is checked, because saving writes the

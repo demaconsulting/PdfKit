@@ -64,6 +64,11 @@ changed title, author, subject, and modification date are four issues naming the
 `Report` is reported, while an empty keywords entry that the XMP has nothing for is not. This scenario is tested by
 `PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata`.
 
+**PdfAChecker_Check_UnreadableInformationDictionary_DoesNotThrow** (error path): well-formed XMP metadata with an
+information dictionary that cannot be read (a hexadecimal string that holds a character that is not a digit) is checked
+without an exception, the information entries are left out of the comparison, and the missing identification is
+reported. This scenario is tested by `PdfAChecker_Check_UnreadableInformationDictionary_DoesNotThrow`.
+
 **PdfAChecker_Check_UnusableToUnicode_ReportedMissing** (error path): at level A3u, fonts whose `/ToUnicode` is a
 dangling reference, an integer, a stream of text that is not a CMap, or a CMap whose only mapping has an empty
 destination are each reported as lacking a Unicode mapping, and a font with a valid CMap is not. This scenario is tested

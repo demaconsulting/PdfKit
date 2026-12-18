@@ -96,6 +96,30 @@ public class PdfUaCheckerTests
     }
 
     /// <summary>
+    ///     Proves that an information dictionary that cannot be read (here a hexadecimal string with a character that
+    ///     is not a digit) counts as absent instead of making the check throw (found by fuzzing).
+    /// </summary>
+    [Fact]
+    public void PdfUaChecker_Check_UnreadableInformationDictionary_ReportsMissingTitle()
+    {
+        // Arrange: a document whose information dictionary is damaged
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Producer <12zz> >>")
+            .Object(2, "<< /Type /Pages /Count 1 /Kids [4 0 R] >>")
+            .Object(3, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .ClassicXref("/Root 3 0 R /Info 1 0 R")
+            .Build());
+
+        // Act: check it
+        var kinds = PdfUaChecker.Check(document).Select(issue => issue.Kind).ToList();
+
+        // Assert: the title is missing, and the check completed
+        Assert.Throws<PdfFormatException>(() => document.Info);
+        Assert.Contains(PdfUaIssueKind.MissingTitle, kinds);
+    }
+
+    /// <summary>
     ///     Proves that identification with a part other than 1 (an empty part, or part 2) is not PDF/UA-1 identification,
     ///     and that part 1 is, written as an element or as an attribute.
     /// </summary>
