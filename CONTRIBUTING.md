@@ -223,6 +223,17 @@ vp --flavour 1b  --format mrr /data/pdfa-1b-attachment.pdf > artifacts/verapdf/v
 vp --flavour 1b  --format mrr /data/pdfa-1b-info.pdf     > artifacts/verapdf/verapdf-1b-info.xml
 vp --flavour 1b  --format mrr /data/pdfa-1b-cross-reference-stream.pdf > artifacts/verapdf/verapdf-1b-cross-reference-stream.xml
 vp --flavour 1b  --format mrr /data/pdfa-1b-lzw.pdf      > artifacts/verapdf/verapdf-1b-lzw.xml
+vp --flavour 4   --format mrr /data/pdfa-4.pdf           > artifacts/verapdf/verapdf-4.xml
+vp --flavour 4e  --format mrr /data/pdfa-4e.pdf          > artifacts/verapdf/verapdf-4e.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f.pdf          > artifacts/verapdf/verapdf-4f.xml
+vp --flavour 4   --format mrr /data/pdfa-4-javascript.pdf        > artifacts/verapdf/verapdf-4-javascript.xml
+vp --flavour 4   --format mrr /data/pdfa-4-attachment-pdfa.pdf   > artifacts/verapdf/verapdf-4-attachment-pdfa.xml
+vp --flavour 4   --format mrr /data/pdfa-4-info.pdf              > artifacts/verapdf/verapdf-4-info.xml
+vp --flavour 4   --format mrr /data/pdfa-4-rev-missing.pdf       > artifacts/verapdf/verapdf-4-rev-missing.xml
+vp --flavour 4   --format mrr /data/pdfa-4-header-17.pdf         > artifacts/verapdf/verapdf-4-header-17.xml
+vp --flavour 4   --format mrr /data/pdfa-4-attachment.pdf        > artifacts/verapdf/verapdf-4-attachment.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f-attachment-missing.pdf > artifacts/verapdf/verapdf-4f-attachment-missing.xml
+vp --flavour 4   --format mrr /data/pdfa-4-additional-actions.pdf > artifacts/verapdf/verapdf-4-additional-actions.xml
 
 # Assert on the reports; the broken files must be reported as not compliant, for the rule each one breaks
 dotnet fileassert verapdf
@@ -260,6 +271,17 @@ verapdf --flavour 1b  --format mrr "$s/pdfa-1b-attachment.pdf" > artifacts/verap
 verapdf --flavour 1b  --format mrr "$s/pdfa-1b-info.pdf"     > artifacts/verapdf/verapdf-1b-info.xml
 verapdf --flavour 1b  --format mrr "$s/pdfa-1b-cross-reference-stream.pdf" > artifacts/verapdf/verapdf-1b-cross-reference-stream.xml
 verapdf --flavour 1b  --format mrr "$s/pdfa-1b-lzw.pdf"      > artifacts/verapdf/verapdf-1b-lzw.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4.pdf"           > artifacts/verapdf/verapdf-4.xml
+verapdf --flavour 4e  --format mrr "$s/pdfa-4e.pdf"          > artifacts/verapdf/verapdf-4e.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f.pdf"          > artifacts/verapdf/verapdf-4f.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-javascript.pdf"        > artifacts/verapdf/verapdf-4-javascript.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-attachment-pdfa.pdf"   > artifacts/verapdf/verapdf-4-attachment-pdfa.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-info.pdf"              > artifacts/verapdf/verapdf-4-info.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-rev-missing.pdf"       > artifacts/verapdf/verapdf-4-rev-missing.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-header-17.pdf"         > artifacts/verapdf/verapdf-4-header-17.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-attachment.pdf"        > artifacts/verapdf/verapdf-4-attachment.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f-attachment-missing.pdf" > artifacts/verapdf/verapdf-4f-attachment-missing.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-additional-actions.pdf" > artifacts/verapdf/verapdf-4-additional-actions.xml
 dotnet fileassert verapdf
 ```
 

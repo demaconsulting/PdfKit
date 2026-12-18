@@ -58,6 +58,17 @@ internal static class Program
         ("pdfa-1b-info.pdf", SampleDocuments.CreatePdfA1WithInformationMismatch),
         ("pdfa-1b-cross-reference-stream.pdf", SampleDocuments.CreatePdfA1WithCrossReferenceStream),
         ("pdfa-1b-lzw.pdf", SampleDocuments.CreatePdfA1WithLzw),
+        ("pdfa-4.pdf", SampleDocuments.CreatePdfA4),
+        ("pdfa-4e.pdf", SampleDocuments.CreatePdfA4e),
+        ("pdfa-4f.pdf", SampleDocuments.CreatePdfA4f),
+        ("pdfa-4-javascript.pdf", SampleDocuments.CreatePdfA4WithJavaScript),
+        ("pdfa-4-attachment-pdfa.pdf", SampleDocuments.CreatePdfA4WithPdfAAttachment),
+        ("pdfa-4-info.pdf", SampleDocuments.CreatePdfA4WithInformation),
+        ("pdfa-4-rev-missing.pdf", SampleDocuments.CreatePdfA4WithoutRevision),
+        ("pdfa-4-header-17.pdf", SampleDocuments.CreatePdfA4WithHeader17),
+        ("pdfa-4-attachment.pdf", SampleDocuments.CreatePdfA4WithMarkdownAttachment),
+        ("pdfa-4f-attachment-missing.pdf", SampleDocuments.CreatePdfA4fWithoutAttachment),
+        ("pdfa-4-additional-actions.pdf", SampleDocuments.CreatePdfA4WithPageOpenAction),
     ];
 
     /// <summary>

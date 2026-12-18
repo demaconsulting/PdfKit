@@ -14,8 +14,8 @@
 #
 # NOTE: the verapdf tests judge the veraPDF reports (artifacts/verapdf/*.xml) that the Ubuntu leg of the Build
 # job writes from the PdfKit sample documents (tools/DemaConsulting.PdfKit.Samples); they provide the system
-# evidence that the PDF/A (parts 1, 2, and 3) and PDF/UA output of PdfKit validates, that veraPDF rejects the negative
-# controls for the rule each one breaks, and the OTS evidence for veraPDF.
+# evidence that the PDF/A (parts 1, 2, 3, and 4) and PDF/UA output of PdfKit validates, that veraPDF rejects the
+# negative controls for the rule each one breaks, and the OTS evidence for veraPDF.
 
 tests:
 
@@ -462,6 +462,214 @@ tests:
           - query: "//validationReport[@isCompliant='true']"
             count: 0
           - query: "//rule[@clause='6.1.10' and @testNumber='1' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4_Compliant
+    description: "veraPDF validated the PDF/A-4 sample (PDF 2.0, no information dictionary, pdfaid:rev 2020) against the
+      PDF/A-4 profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4 validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4e_Compliant
+    description: "veraPDF validated the PDF/A-4e sample against the PDF/A-4e profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4e.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4e validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4f_Compliant
+    description: "veraPDF validated the PDF/A-4f sample, with the Markdown source attached, against the PDF/A-4f profile
+      without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4f.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4f validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4_JavaScript_Compliant
+    description: "veraPDF validated the PDF/A-4 sample whose open action runs JavaScript against the PDF/A-4 profile
+      without a failed rule, so the JavaScript that PDF/A-4 allows is accepted"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4-javascript.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4 validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4_PdfAAttachment_Compliant
+    description: "veraPDF validated the PDF/A-4 sample with a PDF/A-4 attachment against the PDF/A-4 profile without a
+      failed rule, so the attachment that PDF/A-4 allows is accepted"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4-attachment-pdfa.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4 validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4_InformationDictionary_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-4 file whose trailer keeps an information dictionary
+      with
+      a title, for rules 6.1.3-4 and 6.1.3-5"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4-info.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4 validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.1.3' and @testNumber='4' and @status='failed']"
+            min: 1
+          - query: "//rule[@clause='6.1.3' and @testNumber='5' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4_RevisionMissing_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-4 file without pdfaid:rev, for rule 6.7.3-5"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4-rev-missing.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4 validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.7.3' and @testNumber='5' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4_Header17_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-4 file whose header names PDF 1.7, for rule 6.1.2-1"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4-header-17.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4 validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.1.2' and @testNumber='1' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4_Attachment_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-4 file with an attachment that is not PDF/A, for rule
+      6.9-3"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4-attachment.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4 validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.9' and @testNumber='3' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4f_AttachmentMissing_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-4f file without an embedded file, for rule 6.9-5"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4f-attachment-missing.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4f validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.9' and @testNumber='5' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4_AdditionalActions_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-4 file whose page has an additional action with the key
+      O, for rule 6.6.3-1"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4-additional-actions.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4 validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.6.3' and @testNumber='1' and @status='failed']"
             min: 1
           - query: "//batchSummary[@failedToParse='0']"
             count: 1

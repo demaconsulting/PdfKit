@@ -49,31 +49,52 @@ internal static class SamplePdfARetargeting
     /// <remarks>
     ///     PDF/A-1 needs one more change: it requires a <c>/CIDSet</c> in the descriptor of every subset CID font
     ///     (ISO 19005-1, 6.3.5), which PdfKit does not write because PDF/A-2 and later make it optional, so it is added
-    ///     here, listing every CID.
+    ///     here, listing every CID. PDF/A-4 needs the revision (<c>pdfaid:rev</c> 2020) and no information dictionary in
+    ///     the trailer; the PDF 2.0 header is set on the created document before the first save.
     /// </remarks>
     /// <param name="bytes">The saved PDF/A-3 document.</param>
     /// <param name="part">The part to claim.</param>
     /// <param name="conformance">The conformance letter to claim, or null for none.</param>
     /// <param name="change">Changes the opened document before it is saved again (to add the defect of a negative control), or null.</param>
     /// <param name="options">The options of the final save, or null for the defaults (a classic cross-reference table).</param>
+    /// <param name="revision">The revision to claim (<c>pdfaid:rev</c>; 2020 for PDF/A-4), or null for none.</param>
+    /// <param name="removeInformation">Whether to remove the information dictionary from the trailer, which PDF/A-4 requires (the XMP metadata keeps the data).</param>
     /// <returns>The bytes of the changed document.</returns>
-    public static byte[] Apply(byte[] bytes, int part, string? conformance, Action<PdfDocument>? change = null, PdfSaveOptions? options = null)
+    public static byte[] Apply(
+        byte[] bytes,
+        int part,
+        string? conformance,
+        Action<PdfDocument>? change = null,
+        PdfSaveOptions? options = null,
+        int? revision = null,
+        bool removeInformation = false)
     {
         using var document = PdfDocument.Open(bytes);
         var xmp = document.GetXmpMetadataDocument() ?? throw new InvalidOperationException("The sample has no XMP metadata.");
         var description = xmp.Descendants(PdfAId + "part").First().Parent ?? throw new InvalidOperationException("The identification has no parent.");
         description.Elements(PdfAId + "part").Remove();
         description.Elements(PdfAId + "conformance").Remove();
+        description.Elements(PdfAId + "rev").Remove();
         description.Add(new XElement(PdfAId + "part", part));
         if (conformance is not null)
         {
             description.Add(new XElement(PdfAId + "conformance", conformance));
         }
 
+        if (revision is { } year)
+        {
+            description.Add(new XElement(PdfAId + "rev", year));
+        }
+
         document.SetXmpMetadata(xmp);
         if (part == 1)
         {
             AddCidSets(document);
+        }
+
+        if (removeInformation)
+        {
+            document.Trailer.Remove("Info");
         }
 
         change?.Invoke(document);
