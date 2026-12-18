@@ -888,6 +888,50 @@ public class PdfStructureBuilderTests
     }
 
     /// <summary>
+    ///     Proves that the title preference the builder writes is the value <see cref="PdfViewerPreferences.DisplayDocTitle"/>
+    ///     reads after the save, that an explicit false set through the viewer preferences is replaced by true unless
+    ///     <see cref="PdfStructureBuilder.DisplayDocumentTitle"/> is off, and that turning the option off restores what
+    ///     the viewer preferences held.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_DisplayDocumentTitle_ViewerPreferencesApi_SeesBuilderValueAndExplicitFalseIsReplaced()
+    {
+        // Arrange: a tagged page with an explicit false set through the API, one with the option off and the same false,
+        // and one that sets nothing
+        var replaced = TaggedPage(out var replacedDocument, out _);
+        using var firstDisposer = replacedDocument;
+        replacedDocument.ViewerPreferences.DisplayDocTitle = false;
+        replacedDocument.ViewerPreferences.HideToolbar = true;
+        var kept = TaggedPage(out var keptDocument, out _);
+        using var secondDisposer = keptDocument;
+        kept.DisplayDocumentTitle = false;
+        keptDocument.ViewerPreferences.DisplayDocTitle = false;
+        _ = TaggedPage(out var plainDocument, out _);
+        using var thirdDisposer = plainDocument;
+        Assert.Null(plainDocument.ViewerPreferences.DisplayDocTitle);
+
+        // Act: save all three
+        _ = replacedDocument.ToArray();
+        _ = keptDocument.ToArray();
+        _ = plainDocument.ToArray();
+
+        // Assert: the builder's true is replaced over the explicit false, and the option off keeps the caller's false
+        Assert.True(replacedDocument.ViewerPreferences.DisplayDocTitle);
+        Assert.True(replacedDocument.ViewerPreferences.HideToolbar);
+        Assert.False(keptDocument.ViewerPreferences.DisplayDocTitle);
+        Assert.True(plainDocument.ViewerPreferences.IsPresent);
+        Assert.True(plainDocument.ViewerPreferences.DisplayDocTitle);
+
+        // Act: turn the option off and save again
+        replaced.DisplayDocumentTitle = false;
+        _ = replacedDocument.ToArray();
+
+        // Assert: the entry the builder replaced is restored, the other preference stays
+        Assert.False(replacedDocument.ViewerPreferences.DisplayDocTitle);
+        Assert.True(replacedDocument.ViewerPreferences.HideToolbar);
+    }
+
+    /// <summary>
     ///     Proves that turning the title display off after a save removes only the entry the builder wrote, keeps the
     ///     other viewer preferences, and removes a preferences dictionary the builder created.
     /// </summary>

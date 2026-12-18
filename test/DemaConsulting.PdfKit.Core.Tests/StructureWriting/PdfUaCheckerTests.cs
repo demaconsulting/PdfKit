@@ -63,6 +63,43 @@ public class PdfUaCheckerTests
     }
 
     /// <summary>
+    ///     Proves that the display-title check reads the value through <see cref="PdfDocument.ViewerPreferences"/>: it
+    ///     follows a property set, a removal, and a raw edit of the catalog made after the view was first read, whether the
+    ///     dictionary is direct or indirect, and a value that is not a boolean does not count.
+    /// </summary>
+    [Fact]
+    public void PdfUaChecker_Check_DisplayTitle_ReadThroughViewerPreferences_FollowsTheApi()
+    {
+        // Arrange: a document that has the title preference, and the view read once
+        using var document = Build((built, _, _) =>
+        {
+            built.Language = "en";
+            built.StructureBuilder.EnablePdfUa("Title");
+        });
+        Assert.True(document.ViewerPreferences.DisplayDocTitle);
+        bool NotSet() => PdfUaChecker.Check(document).Any(issue => issue.Kind == PdfUaIssueKind.DisplayTitleNotSet);
+
+        // Act and assert: the preference is set, so nothing is reported
+        Assert.False(NotSet());
+
+        // Act and assert: false and a removed value are reported, and true is not
+        document.ViewerPreferences.DisplayDocTitle = false;
+        Assert.True(NotSet());
+        document.ViewerPreferences.DisplayDocTitle = null;
+        Assert.True(NotSet());
+        document.ViewerPreferences.DisplayDocTitle = true;
+        Assert.False(NotSet());
+
+        // Act and assert: raw edits made after the view was read are seen, and a value that is not a boolean is reported
+        document.Catalog["ViewerPreferences"] = new PdfDictionary { ["DisplayDocTitle"] = new PdfName("true") };
+        Assert.True(NotSet());
+        document.Catalog["ViewerPreferences"] = document.AddObject(new PdfDictionary { ["DisplayDocTitle"] = PdfBoolean.True });
+        Assert.False(NotSet());
+        document.Catalog.Remove("ViewerPreferences");
+        Assert.True(NotSet());
+    }
+
+    /// <summary>
     ///     Proves that a document written with the PDF/UA helper, a language, and nothing else wrong reports nothing, and
     ///     that each document-level entry is checked on its own.
     /// </summary>

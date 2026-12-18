@@ -54,8 +54,10 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <strong>Raw object access.</strong> <see cref="Catalog"/>, <see cref="Trailer"/>, <see cref="GetObject"/>,
 ///         <see cref="Resolve(PdfObject?)"/>, <see cref="AddObject"/>, and <see cref="SetObject"/> give access to the
-///         object graph for everything the typed model does not cover (for example <c>/ViewerPreferences</c>,
-///         <c>/OutputIntents</c>, or the security store of a signed file). The library guarantees that a document
+///         object graph for everything the typed model does not cover (for example <c>/OutputIntents</c>,
+///         <c>/OpenAction</c>, or the security store of a signed file; the viewer preferences, the page layout, and the
+///         page mode have typed members, <see cref="ViewerPreferences"/>, <see cref="PageLayout"/>, and
+///         <see cref="PageMode"/>). The library guarantees that a document
 ///         returns its own cached instance for an object number, that every edit made in place to an array or a
 ///         dictionary is saved, that a stream is immutable and is replaced with <see cref="SetObject"/>, and that a
 ///         save never changes the document in memory. The caller owns the validity of what it writes (the library
@@ -119,6 +121,11 @@ namespace DemaConsulting.PdfKit;
 ///
 ///     // Document level: information, the typed XMP properties (null without an XMP packet), language, and the page labels
 ///     Console.WriteLine($"{document.Info.Title} by {document.Info.Author}: {document.PageCount} pages, language {document.Language}");
+///
+///     // What a viewer does on open: whether the title is shown, and whether the bookmarks open (null means the file does not say)
+///     var showsTitle = document.ViewerPreferences.DisplayDocTitle == true;
+///     var opensWithBookmarks = document.PageMode == PdfPageMode.UseOutlines;
+///     Console.WriteLine($"Title shown: {showsTitle}, bookmarks open: {opensWithBookmarks}, layout {document.PageLayout}");
 ///     var xmp = document.GetXmpInfo();
 ///     Console.WriteLine($"XMP title {xmp?.Title}, creators {string.Join(", ", xmp?.Creators ?? [])}, PDF/A part {xmp?.PdfA?.Part}");
 ///     Console.WriteLine($"Page 2 is labeled '{document.Pages[1].Label}'; label 'ii' is page index {(document.PageLabels.TryGetPageIndex("ii", out var index) ? index : -1)}");
@@ -382,8 +389,10 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///         and open the result to read the model again. The entries of the
     ///         features that have a builder (<c>/Outlines</c>, <c>/Names</c>, <c>/StructTreeRoot</c>,
     ///         <c>/PageLabels</c>, <c>/Metadata</c>, and <c>/AF</c>) belong to that builder once it is used. Use it for
-    ///         the entries PdfKit does not type, for example <c>/Lang</c>, <c>/ViewerPreferences</c>,
-    ///         <c>/OutputIntents</c>, <c>/OpenAction</c>, and <c>/DSS</c>.
+    ///         the entries PdfKit does not type, for example <c>/OutputIntents</c>, <c>/OpenAction</c>, and
+    ///         <c>/DSS</c>; <c>/Lang</c>, <c>/ViewerPreferences</c>, <c>/PageLayout</c>, and <c>/PageMode</c> have typed
+    ///         members (<see cref="Language"/>, <see cref="ViewerPreferences"/>, <see cref="PageLayout"/>, and
+    ///         <see cref="PageMode"/>) that read and write the catalog live.
     ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>

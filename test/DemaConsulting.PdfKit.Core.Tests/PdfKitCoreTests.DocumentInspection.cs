@@ -3,8 +3,8 @@ using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 namespace DemaConsulting.PdfKit.Core.Tests;
 
 /// <summary>
-///     System-level tests of the document inspection read API: the font inventory, the JavaScript inventory, and the
-///     linearization.
+///     System-level tests of the document inspection read API: the font inventory, the JavaScript inventory, the
+///     linearization, and the viewer settings (viewer preferences, page layout, and page mode).
 /// </summary>
 /// <remarks>
 ///     Like the other system tests, the tests use only the public API: a document built with PdfKit and saved, and a
@@ -137,5 +137,74 @@ public partial class PdfKitCoreTests
         // Assert: the ring of actions is read to its end, each script once
         Assert.Equal(["one();", "two();"], ringScripts.Select(script => script.Source));
         Assert.False(ringScripts.IsTruncated);
+    }
+
+    /// <summary>
+    ///     Proves the release-pipeline assertions "the title is shown" and "the bookmarks open" without a PDF/UA check: a
+    ///     document built with PdfKit and given the settings passes them after a save, a document without settings does
+    ///     not, a document that the PDF/UA builder completed shows its title, and a hand-written file with unusable
+    ///     entries reads without failing and reports them.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ViewerPreferences_TitleAndBookmarks_ReadAndWritten()
+    {
+        // Arrange: a document with an outline that asks for the title and the bookmarks, one without settings, one tagged
+        // for PDF/UA, and a file whose entries are damaged
+        using var configured = PdfDocument.Create();
+        var page = configured.AddPage(PdfPageSize.A4);
+        configured.OutlineBuilder.Add("Chapter 1", PdfDestinationTarget.Fit(page));
+        configured.Info.Title = "Annual report";
+        configured.ViewerPreferences.DisplayDocTitle = true;
+        configured.ViewerPreferences.HideToolbar = false;
+        configured.PageMode = PdfPageMode.UseOutlines;
+        configured.PageLayout = PdfPageLayout.OneColumn;
+        using var plain = PdfDocument.Create();
+        plain.AddPage(PdfPageSize.A4);
+        using var tagged = PdfDocument.Create();
+        var taggedPage = tagged.AddPage(PdfPageSize.A4);
+        var content = taggedPage.BeginContent();
+        using (var element = tagged.StructureBuilder.BeginElement(PdfStandardStructureType.P))
+        {
+            using (content.Tag(element))
+            {
+                content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Text").EndText();
+            }
+
+            content.Finish();
+        }
+
+        using var damaged = ViewerPreferencesTestFile.Open(
+            "/PageMode /Bogus /PageLayout 7 /ViewerPreferences << /DisplayDocTitle (yes) /Direction /R2L >>");
+
+        // Act: save and reopen the three built documents, as a release pipeline sees them
+        using var configuredFile = PdfDocument.Open(configured.ToArray());
+        using var plainFile = PdfDocument.Open(plain.ToArray());
+        using var taggedFile = PdfDocument.Open(tagged.ToArray());
+
+        // Assert: the configured document passes both assertions, with the other settings read back
+        Assert.True(configuredFile.ViewerPreferences.DisplayDocTitle == true);
+        Assert.True(configuredFile.PageMode == PdfPageMode.UseOutlines);
+        Assert.False(configuredFile.ViewerPreferences.HideToolbar);
+        Assert.Equal(PdfPageLayout.OneColumn, configuredFile.PageLayout);
+        Assert.Empty(configuredFile.ViewerPreferences.Issues);
+
+        // Assert: the plain document fails both, without being treated as damaged
+        Assert.False(plainFile.ViewerPreferences.DisplayDocTitle == true);
+        Assert.False(plainFile.ViewerPreferences.IsPresent);
+        Assert.Equal(PdfPageMode.UseNone, plainFile.PageMode);
+        Assert.Empty(plainFile.ViewerPreferences.Issues);
+
+        // Assert: the PDF/UA builder's title preference is seen through the API, and the PDF/UA check agrees
+        Assert.True(taggedFile.ViewerPreferences.DisplayDocTitle == true);
+        Assert.DoesNotContain(PdfUaIssueKind.DisplayTitleNotSet, PdfUaChecker.Check(taggedFile).Select(issue => issue.Kind));
+        Assert.Contains(PdfUaIssueKind.DisplayTitleNotSet, PdfUaChecker.Check(plainFile).Select(issue => issue.Kind));
+
+        // Assert: the damaged file reads the defaults and null where it must, keeps the good entry, and reports the bad one
+        Assert.Equal(PdfPageMode.UseNone, damaged.PageMode);
+        Assert.Equal(PdfPageLayout.SinglePage, damaged.PageLayout);
+        Assert.Null(damaged.ViewerPreferences.DisplayDocTitle);
+        Assert.Equal(PdfReadingDirection.RightToLeft, damaged.ViewerPreferences.Direction);
+        var issue = Assert.Single(damaged.ViewerPreferences.Issues);
+        Assert.Equal(PdfIssueKind.MetadataDefect, issue.Kind);
     }
 }

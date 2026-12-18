@@ -92,6 +92,12 @@ consumer needs a single `using` directive for the common types. It contains twen
   hint stream) read from the first object of the file, and a validity verdict (not repaired, the recorded length matches
   the file, exactly the two cross-reference sections of a linearized file in their order), cheap enough to be a
   property. `PdfDocument.Linearization` gives it to consumers.
+- **PdfViewerPreferences** — the viewer settings of a document: the live, typed, writable view of the catalog's
+  `/ViewerPreferences` dictionary (`PdfViewerPreferences`, with the enumerations `PdfNonFullScreenPageMode`,
+  `PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`, and `PdfDuplexMode` and the record `PdfPageRange`), and the
+  catalog's page layout and page mode (`PdfPageLayout` and `PdfPageMode`), read without throwing (a value the file does
+  not state, or states wrongly, is null, with a warning) and written into the catalog so that full and incremental saves
+  keep the change. `PdfDocument.ViewerPreferences`, `PageLayout`, and `PageMode` give it to consumers.
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
@@ -397,6 +403,28 @@ the values the document reports.
 - *Constraints*: Never throws for malformed data (a first object that cannot be read is not linearized) and reports no
   issues; constant work (one object); cached after the first access; `ObjectDisposedException` once the document is
   disposed.
+
+**PdfViewerPreferences and its companions**: the viewer settings of a document.
+
+- *Type*: The sealed public class `PdfViewerPreferences` (created once per document by
+  `PdfDocument.ViewerPreferences`), the enumerations `PdfPageLayout`, `PdfPageMode`, `PdfNonFullScreenPageMode`,
+  `PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`, and `PdfDuplexMode`, and the record `PdfPageRange`.
+- *Role*: Provider and editor, consumed by applications and by `PdfUaChecker`.
+- *Contract*: `PdfDocument.ViewerPreferences` is never null and is a *live view*: every property reads the catalog's
+  `/ViewerPreferences` dictionary when called and every setter writes it (a direct dictionary is created when there is
+  none; an existing direct or indirect dictionary is edited in place, so full and incremental saves both write the
+  change; null removes the entry and an emptied dictionary and never creates one). Every viewer preference is nullable:
+  null means the file does not say (missing, the wrong type, or an unknown value), and an unusable entry is also one
+  `MetadataDefect` warning in `Issues` that names it, so `DisplayDocTitle == true` is the title-display check.
+  `PdfDocument.PageLayout` and `PageMode` are not nullable and read `SinglePage` and `UseNone` for a missing or unusable
+  entry; setting writes the explicit name. `GetPrintPageRanges` and `SetPrintPageRanges` convert between the file's
+  one-based pairs and zero-based inclusive `PdfPageRange` values (at most 10,000 pairs). The structure builder writes
+  the title display preference when it completes, and it is seen through this view; an explicit `false` set earlier is
+  replaced by `true` unless `PdfStructureBuilder.DisplayDocumentTitle` is false.
+- *Constraints*: Reading never throws for damaged data; setters refuse an enumeration value that is not a member and a
+  number of copies below 1 (`ArgumentOutOfRangeException`) and unwritable page ranges (`ArgumentException`); every
+  member throws `ObjectDisposedException` once the document is disposed; not thread-safe; the caller owns the document's
+  version for an entry that a later PDF version introduced.
 
 **PdfXmpInfo and its companions**: the typed XMP metadata of a document.
 

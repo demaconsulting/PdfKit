@@ -94,6 +94,9 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
 - Whether a file is linearized is reported with the recorded parameters and whether the linearization still holds,
   through the file reader, the revisions, and saving: a linearized file is valid with two revisions, an incremental
   update of it is a later revision that makes it not valid, and a full save of it is not linearized.
+- The viewer preferences, the page layout, and the page mode are read and written through the catalog, the change
+  tracking, and saving: edits to an indirect preferences dictionary and to the layout are saved by a full save and by an
+  incremental update that keeps the original revision, and read back with the outline and the page mode untouched.
 
 ### Test Scenarios
 
@@ -408,6 +411,15 @@ the document; its title is edited and the document is saved incrementally and in
 again, has three revisions, reports a later revision, and is not valid, and keeps the edited title; the full save is not
 linearized and keeps the title. This scenario is tested by
 `DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid`.
+
+**DocumentSubsystem_ViewerPreferences_WrittenAndSaved_ReadBackFullAndIncremental**: a file written independently with an
+indirect preferences dictionary (title display false, reading direction left to right), an outline with one item, and
+the page mode `UseOutlines` is opened and read; the title display is set true, the direction is removed, the print
+scaling is set, and the layout is set to two columns with the right column first; the document is saved incrementally
+and in full. The update keeps the original bytes and has two revisions; both saved files read the title display true, no
+direction, the print scaling, the layout, the unchanged page mode and outline item, and no issues; the original file
+still reads the title display false and the default layout. This scenario is tested by
+`DocumentSubsystem_ViewerPreferences_WrittenAndSaved_ReadBackFullAndIncremental`.
 
 **DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline**: a two-page file with the name
 `old` gets the name `new` (page 2), a link to `new`, and an outline item that names `old` in an incremental update; a

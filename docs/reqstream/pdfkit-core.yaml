@@ -2081,6 +2081,22 @@ sections:
         tests:
           - PdfKitCore_Linearization_FastWebViewDocument_ValidUntilUpdated
 
+      - id: PdfKitCore-ViewerPreferences
+        title: >-
+          The library shall read and write the viewer preferences (title display, toolbar and window settings, reading
+          direction, page boxes, and the print dialog defaults), the page layout, and the page mode of a document, with
+          values the file does not state reading as null (and a damaged value reported as an issue) and the defaults
+          for the layout and the mode, so that a release check can assert that the title is shown and that the bookmarks
+          open without running a PDF/UA check, and that a tool can set them.
+        tags: [system]
+        justification: |
+          Publishing guidelines ask for the title instead of the file name and for the bookmarks to open; the only
+          earlier way to see the title setting was a full PDF/UA check, and nothing read or set the other entries.
+        children:
+          - PdfKitCore-Document-ViewerPreferences
+        tests:
+          - PdfKitCore_ViewerPreferences_TitleAndBookmarks_ReadAndWritten
+
       - id: PdfKitCore-OutlineWriting
         title: >-
           The library shall write the outline (bookmarks) of a document: nested items with titles, destinations (a page

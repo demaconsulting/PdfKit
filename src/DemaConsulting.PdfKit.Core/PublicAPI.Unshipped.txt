@@ -1016,3 +1016,89 @@ DemaConsulting.PdfKit.PdfLinearization.HasMatchingFileLength.get -> bool
 DemaConsulting.PdfKit.PdfLinearization.IsValid.get -> bool
 DemaConsulting.PdfKit.PdfLinearization.PageCount.get -> int
 DemaConsulting.PdfKit.PdfLinearization.Version.get -> double
+DemaConsulting.PdfKit.PdfDocument.PageLayout.get -> DemaConsulting.PdfKit.PdfPageLayout
+DemaConsulting.PdfKit.PdfDocument.PageLayout.set -> void
+DemaConsulting.PdfKit.PdfDocument.PageMode.get -> DemaConsulting.PdfKit.PdfPageMode
+DemaConsulting.PdfKit.PdfDocument.PageMode.set -> void
+DemaConsulting.PdfKit.PdfDocument.ViewerPreferences.get -> DemaConsulting.PdfKit.PdfViewerPreferences!
+DemaConsulting.PdfKit.PdfDuplexMode
+DemaConsulting.PdfKit.PdfDuplexMode.DuplexFlipLongEdge = 2 -> DemaConsulting.PdfKit.PdfDuplexMode
+DemaConsulting.PdfKit.PdfDuplexMode.DuplexFlipShortEdge = 1 -> DemaConsulting.PdfKit.PdfDuplexMode
+DemaConsulting.PdfKit.PdfDuplexMode.Simplex = 0 -> DemaConsulting.PdfKit.PdfDuplexMode
+DemaConsulting.PdfKit.PdfNonFullScreenPageMode
+DemaConsulting.PdfKit.PdfNonFullScreenPageMode.UseNone = 0 -> DemaConsulting.PdfKit.PdfNonFullScreenPageMode
+DemaConsulting.PdfKit.PdfNonFullScreenPageMode.UseOptionalContent = 3 -> DemaConsulting.PdfKit.PdfNonFullScreenPageMode
+DemaConsulting.PdfKit.PdfNonFullScreenPageMode.UseOutlines = 1 -> DemaConsulting.PdfKit.PdfNonFullScreenPageMode
+DemaConsulting.PdfKit.PdfNonFullScreenPageMode.UseThumbs = 2 -> DemaConsulting.PdfKit.PdfNonFullScreenPageMode
+DemaConsulting.PdfKit.PdfPageBox
+DemaConsulting.PdfKit.PdfPageBox.ArtBox = 4 -> DemaConsulting.PdfKit.PdfPageBox
+DemaConsulting.PdfKit.PdfPageBox.BleedBox = 2 -> DemaConsulting.PdfKit.PdfPageBox
+DemaConsulting.PdfKit.PdfPageBox.CropBox = 1 -> DemaConsulting.PdfKit.PdfPageBox
+DemaConsulting.PdfKit.PdfPageBox.MediaBox = 0 -> DemaConsulting.PdfKit.PdfPageBox
+DemaConsulting.PdfKit.PdfPageBox.TrimBox = 3 -> DemaConsulting.PdfKit.PdfPageBox
+DemaConsulting.PdfKit.PdfPageLayout
+DemaConsulting.PdfKit.PdfPageLayout.OneColumn = 1 -> DemaConsulting.PdfKit.PdfPageLayout
+DemaConsulting.PdfKit.PdfPageLayout.SinglePage = 0 -> DemaConsulting.PdfKit.PdfPageLayout
+DemaConsulting.PdfKit.PdfPageLayout.TwoColumnLeft = 2 -> DemaConsulting.PdfKit.PdfPageLayout
+DemaConsulting.PdfKit.PdfPageLayout.TwoColumnRight = 3 -> DemaConsulting.PdfKit.PdfPageLayout
+DemaConsulting.PdfKit.PdfPageLayout.TwoPageLeft = 4 -> DemaConsulting.PdfKit.PdfPageLayout
+DemaConsulting.PdfKit.PdfPageLayout.TwoPageRight = 5 -> DemaConsulting.PdfKit.PdfPageLayout
+DemaConsulting.PdfKit.PdfPageMode
+DemaConsulting.PdfKit.PdfPageMode.FullScreen = 3 -> DemaConsulting.PdfKit.PdfPageMode
+DemaConsulting.PdfKit.PdfPageMode.UseAttachments = 5 -> DemaConsulting.PdfKit.PdfPageMode
+DemaConsulting.PdfKit.PdfPageMode.UseNone = 0 -> DemaConsulting.PdfKit.PdfPageMode
+DemaConsulting.PdfKit.PdfPageMode.UseOptionalContent = 4 -> DemaConsulting.PdfKit.PdfPageMode
+DemaConsulting.PdfKit.PdfPageMode.UseOutlines = 1 -> DemaConsulting.PdfKit.PdfPageMode
+DemaConsulting.PdfKit.PdfPageMode.UseThumbs = 2 -> DemaConsulting.PdfKit.PdfPageMode
+DemaConsulting.PdfKit.PdfPageRange
+DemaConsulting.PdfKit.PdfPageRange.FirstPageIndex.get -> int
+DemaConsulting.PdfKit.PdfPageRange.FirstPageIndex.init -> void
+DemaConsulting.PdfKit.PdfPageRange.LastPageIndex.get -> int
+DemaConsulting.PdfKit.PdfPageRange.LastPageIndex.init -> void
+DemaConsulting.PdfKit.PdfPageRange.PdfPageRange(int FirstPageIndex, int LastPageIndex) -> void
+DemaConsulting.PdfKit.PdfPrintScaling
+DemaConsulting.PdfKit.PdfPrintScaling.AppDefault = 0 -> DemaConsulting.PdfKit.PdfPrintScaling
+DemaConsulting.PdfKit.PdfPrintScaling.None = 1 -> DemaConsulting.PdfKit.PdfPrintScaling
+DemaConsulting.PdfKit.PdfReadingDirection
+DemaConsulting.PdfKit.PdfReadingDirection.LeftToRight = 0 -> DemaConsulting.PdfKit.PdfReadingDirection
+DemaConsulting.PdfKit.PdfReadingDirection.RightToLeft = 1 -> DemaConsulting.PdfKit.PdfReadingDirection
+DemaConsulting.PdfKit.PdfViewerPreferences
+DemaConsulting.PdfKit.PdfViewerPreferences.CenterWindow.get -> bool?
+DemaConsulting.PdfKit.PdfViewerPreferences.CenterWindow.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.Dictionary.get -> DemaConsulting.PdfKit.Objects.PdfDictionary?
+DemaConsulting.PdfKit.PdfViewerPreferences.Direction.get -> DemaConsulting.PdfKit.PdfReadingDirection?
+DemaConsulting.PdfKit.PdfViewerPreferences.Direction.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.DisplayDocTitle.get -> bool?
+DemaConsulting.PdfKit.PdfViewerPreferences.DisplayDocTitle.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.Duplex.get -> DemaConsulting.PdfKit.PdfDuplexMode?
+DemaConsulting.PdfKit.PdfViewerPreferences.Duplex.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.EnforcePrintScaling.get -> bool?
+DemaConsulting.PdfKit.PdfViewerPreferences.EnforcePrintScaling.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.FitWindow.get -> bool?
+DemaConsulting.PdfKit.PdfViewerPreferences.FitWindow.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.GetPrintPageRanges() -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPageRange!>?
+DemaConsulting.PdfKit.PdfViewerPreferences.HideMenubar.get -> bool?
+DemaConsulting.PdfKit.PdfViewerPreferences.HideMenubar.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.HideToolbar.get -> bool?
+DemaConsulting.PdfKit.PdfViewerPreferences.HideToolbar.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.HideWindowUI.get -> bool?
+DemaConsulting.PdfKit.PdfViewerPreferences.HideWindowUI.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.IsPresent.get -> bool
+DemaConsulting.PdfKit.PdfViewerPreferences.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfViewerPreferences.NonFullScreenPageMode.get -> DemaConsulting.PdfKit.PdfNonFullScreenPageMode?
+DemaConsulting.PdfKit.PdfViewerPreferences.NonFullScreenPageMode.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.NumCopies.get -> int?
+DemaConsulting.PdfKit.PdfViewerPreferences.NumCopies.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.PickTrayByPdfSize.get -> bool?
+DemaConsulting.PdfKit.PdfViewerPreferences.PickTrayByPdfSize.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.PrintArea.get -> DemaConsulting.PdfKit.PdfPageBox?
+DemaConsulting.PdfKit.PdfViewerPreferences.PrintArea.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.PrintClip.get -> DemaConsulting.PdfKit.PdfPageBox?
+DemaConsulting.PdfKit.PdfViewerPreferences.PrintClip.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.PrintScaling.get -> DemaConsulting.PdfKit.PdfPrintScaling?
+DemaConsulting.PdfKit.PdfViewerPreferences.PrintScaling.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.SetPrintPageRanges(System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfPageRange!>? ranges) -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.ViewArea.get -> DemaConsulting.PdfKit.PdfPageBox?
+DemaConsulting.PdfKit.PdfViewerPreferences.ViewArea.set -> void
+DemaConsulting.PdfKit.PdfViewerPreferences.ViewClip.get -> DemaConsulting.PdfKit.PdfPageBox?
+DemaConsulting.PdfKit.PdfViewerPreferences.ViewClip.set -> void

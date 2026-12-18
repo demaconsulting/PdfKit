@@ -31,6 +31,7 @@ input-files:
   - docs/design/pdfkit-core/document/pdf-font-inventory.md
   - docs/design/pdfkit-core/document/pdf-java-script-inventory.md
   - docs/design/pdfkit-core/document/pdf-linearization.md
+  - docs/design/pdfkit-core/document/pdf-viewer-preferences.md
   - docs/design/pdfkit-core/document/pdf-xmp-info.md
   - docs/design/pdfkit-core/document/pdf-action.md
   - docs/design/pdfkit-core/document/pdf-named-destination-builder.md

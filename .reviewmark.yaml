@@ -667,6 +667,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.PageLabels.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Outline.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Linearization.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.ViewerPreferences.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
@@ -1064,6 +1065,30 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfLinearization.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfLinearization.Reader.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfLinearizationTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfViewerPreferences Review (one per unit)
+  - id: PdfKitCore-Document-PdfViewerPreferences
+    title: Review that PdfKitCore Document PdfViewerPreferences Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-viewer-preferences.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-viewer-preferences.md"       # unit design
+      - "docs/verification/pdfkit-core/document/pdf-viewer-preferences.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfViewerPreferences.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfViewerPreferences.Entries.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLayout.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageMode.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfNonFullScreenPageMode.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfReadingDirection.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageBox.cs"                    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPrintScaling.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDuplexMode.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageRange.cs"                  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfViewerPreferencesTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfXmpInfo Review (one per unit)
   - id: PdfKitCore-Document-PdfXmpInfo

@@ -27,8 +27,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues, `ValidatePages`,
 and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and `Document/PdfRevision.cs`,
 `Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member), and `Document/PdfDocument.PageLabels.cs` (the page
-labels members), `Document/PdfDocument.Outline.cs` (the outline member), and `Document/PdfDocument.Linearization.cs`
-(the linearization member). The `PdfDocument` files are one partial
+labels members), `Document/PdfDocument.Outline.cs` (the outline member), `Document/PdfDocument.Linearization.cs`
+(the linearization member), and `Document/PdfDocument.ViewerPreferences.cs` (the viewer preferences, page layout, and
+page mode members). The `PdfDocument` files are one partial
 class.
 
 #### Data Model
@@ -362,6 +363,16 @@ on first access and caches the result, a null result included (`_linearization`,
 describes the file as it was opened and does not change when the document is edited or saved in memory. The rule is in
 the design of the *PdfLinearization* unit.
 
+**ViewerPreferences, PageLayout, and PageMode** (properties, in `PdfDocument.ViewerPreferences.cs`): `ViewerPreferences`
+refuses a disposed document with `ObjectDisposedException` and returns the one `PdfViewerPreferences` instance, created
+on first access (`_viewerPreferences`); the object is a live view of the catalog's `/ViewerPreferences` dictionary, so
+nothing is cached about its values and it is never null. `PageLayout` and `PageMode` read the catalog's entry on each
+call through the name tables of `PdfViewerPreferences` (`PageLayoutNames` and `PageModeNames`) and give `SinglePage` and
+`UseNone` for a missing entry, a value that is not a name, an unknown name, and a `PdfException` while loading the
+catalog; the setters refuse a disposed document, convert the value with the table (`ArgumentOutOfRangeException` for a
+value that is not a member, before the catalog is touched), and write the explicit name into the catalog, so a full and
+an incremental save both write it. The rules are in the design of the *PdfViewerPreferences* unit.
+
 **GetXmpInfo()** (in `PdfDocument.Metadata.cs`): throws `ObjectDisposedException` when disposed; returns null when the
 catalog's `/Metadata` is not a stream; otherwise decodes the stream with `GetDecodedData`, decodes the text as
 `GetXmpMetadata` does, parses it with `ParseXml`, and gives the result to `PdfXmpInfo.Read`. A `PdfException` or an
@@ -430,6 +441,8 @@ The class is not thread-safe: object loading updates shared caches.
   of their own).
 - **PdfLinearization** — the linearization `Linearization` reads from the object store and the revisions, which reports
   no issues.
+- **PdfViewerPreferences** — the live typed view `ViewerPreferences` returns, and the name tables `PageLayout` and
+  `PageMode` read and write the catalog's layout and mode names with.
 - **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`
   (part of .NET) — parsing and writing XML.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs

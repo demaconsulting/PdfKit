@@ -229,7 +229,8 @@ and `PdfAIssueKind`, `PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoT
 `PdfNamedAction`, `PdfDestination`, and `PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`,
 `PdfOutlineItemBuilder`, `PdfFontInventory`, `PdfFontInventoryItem`, `PdfFontInventoryOptions`,
 `PdfJavaScriptInventory`, `PdfJavaScript`, `PdfJavaScriptLocation`, `PdfJavaScriptInventoryOptions`,
-`PdfLinearization`, and the exceptions)
+`PdfLinearization`, `PdfViewerPreferences`, `PdfPageLayout`, `PdfPageMode`, `PdfNonFullScreenPageMode`,
+`PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`, `PdfDuplexMode`, `PdfPageRange`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
 Filters, Security, Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting internals are in
 `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
@@ -480,6 +481,17 @@ The system exposes the following public API to external consumers:
   `HasLaterRevisions`, and `IsValid`, which is true when the document was not repaired, the recorded length matches the
   file, and the file has exactly the two cross-reference sections of a linearized file in order; the library never
   writes a linearized file, so an incremental save of a linearized document makes it not valid and a full save drops it)
+- **Viewer settings**: `PdfDocument.ViewerPreferences` (`PdfViewerPreferences`, never null, `IsPresent`; a live view of
+  the catalog's `/ViewerPreferences` dictionary, not a snapshot) with nullable typed properties `HideToolbar`,
+  `HideMenubar`, `HideWindowUI`, `FitWindow`, `CenterWindow`, `DisplayDocTitle`, `NonFullScreenPageMode`, `Direction`,
+  `ViewArea`, `ViewClip`, `PrintArea`, `PrintClip`, `PrintScaling`, `Duplex`, `PickTrayByPdfSize`, `NumCopies`, and
+  `EnforcePrintScaling` (null when the file does not say: missing, the wrong type, or an unknown value, which also gives
+  a `MetadataDefect` warning in `Issues`), `GetPrintPageRanges()` and `SetPrintPageRanges(...)` (zero-based inclusive
+  `PdfPageRange` values), `Dictionary` (the live dictionary), and setters that write the entry (null removes it);
+  `PdfDocument.PageLayout` (`PdfPageLayout`) and `PdfDocument.PageMode` (`PdfPageMode`), not nullable, reading the
+  specification's defaults (a single page, no panel) for a missing or unusable entry and writing the explicit name; the
+  enumerations `PdfPageLayout`, `PdfPageMode`, `PdfNonFullScreenPageMode`, `PdfReadingDirection`, `PdfPageBox`,
+  `PdfPrintScaling`, and `PdfDuplexMode`, and the record `PdfPageRange`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

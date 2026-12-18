@@ -40,8 +40,9 @@ metadata: the identification `pdfuaid:part` = 1 (namespace `http://www.aiim.org/
 1. The document-level entries, each on its own: no `/Lang` in the catalog (`MissingLanguage`); no title in the
    information dictionary and none in the XMP metadata (`MissingTitle`; unreadable metadata and an unreadable
    information dictionary count as absent); `/DisplayDocTitle` not true in the viewer preferences
-   (`DisplayTitleNotSet`); no `pdfuaid:part` with the value 1 in the XMP metadata (`MissingPdfUaIdentification`; another
-   part, or an empty one, is not PDF/UA-1).
+   (`DisplayTitleNotSet`, read through `document.ViewerPreferences.DisplayDocTitle is not true`, so an absent, false,
+   or malformed value is reported, as it always was); no `pdfuaid:part` with the value 1 in the XMP metadata
+   (`MissingPdfUaIdentification`; another part, or an empty one, is not PDF/UA-1).
 2. The tree is read with `PdfStructureTree.Read`. A document that is not tagged adds `NotTagged` and ends the check, so
    no structural problems are reported for it. A tree marked as suspect, truncated, or with read issues adds
    `UnreliableStructure`.
@@ -78,7 +79,8 @@ stateless and thread-safe for a document that is safe on the calling thread. `Pd
 - **Structure subsystem** — `PdfStructureTree`, its elements, and `PdfStructureContent` (coverage and unreferenced
   annotations of a page).
 - **Document subsystem** — `PdfDocument` (catalog, information dictionary, XMP metadata, pages), `PdfPage`,
-  `PdfAnnotation`, and `NameTreeReader` (tolerant resolution of a page's `/Tabs`).
+  `PdfAnnotation`, `PdfViewerPreferences` (reached through `PdfDocument.ViewerPreferences`, for the title display
+  setting), and `NameTreeReader` (tolerant resolution of a page's `/Tabs`).
 - **Fonts subsystem** — `PdfDocumentFont` (the kind and embedded program of the font of a letter).
 - **Objects subsystem** — `PdfDictionary`, `PdfName`, `PdfString`, and `PdfBoolean`.
 

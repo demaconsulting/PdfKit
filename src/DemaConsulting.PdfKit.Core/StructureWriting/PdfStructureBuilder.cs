@@ -391,6 +391,15 @@ public sealed partial class PdfStructureBuilder
     ///     Gets or sets a value indicating whether saving asks readers to show the document title instead of the file
     ///     name (<c>/ViewerPreferences</c> <c>/DisplayDocTitle true</c>); the default is <see langword="true"/>.
     /// </summary>
+    /// <remarks>
+    ///     The builder writes the value that <see cref="PdfViewerPreferences.DisplayDocTitle"/> of
+    ///     <see cref="PdfDocument.ViewerPreferences"/> reads, when it completes, which happens before every save, so a
+    ///     caller sees it through that member after the first save (or after the file is opened). When this
+    ///     property is true, completing the builder sets the entry to <see langword="true"/>, which replaces an explicit
+    ///     <see langword="false"/> the caller set there; set this property to false to keep a value the caller owns.
+    ///     Turning it off after the builder wrote the entry restores the value the entry had before, or removes the
+    ///     dictionary the builder created.
+    /// </remarks>
     public bool DisplayDocumentTitle { get; set; } = true;
 
     /// <summary>

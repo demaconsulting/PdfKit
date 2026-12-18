@@ -73,6 +73,8 @@ not software items, and have no verification design here.
       of each script
     - **PdfLinearization (Unit)** — whether the file is linearized (fast web view): the recorded parameters and whether
       the linearization still holds
+    - **PdfViewerPreferences (Unit)** — the viewer preferences, page layout, and page mode of a document, read and
+      written, tolerant of damage
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
     - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile

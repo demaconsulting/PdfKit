@@ -986,6 +986,28 @@ sections:
             tests:
               - DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid
 
+          - id: PdfKitCore-Document-ViewerPreferences
+            title: >-
+              The Document subsystem shall read and write the viewer preferences, the page layout, and the page mode
+              of a document through the catalog, so that edits to a direct or an indirect preferences dictionary and to
+              the layout are saved by a full save and by an incremental update that keeps the original revision, and
+              read back with the outline and the other catalog entries untouched.
+            justification: |
+              Publishing tools set the opening view of a document and must be able to change it in an update of a file
+              that must not be rewritten; the subsystem combines the catalog, the change tracking, and saving.
+            children:
+              - PdfKitCore-PdfViewerPreferences-Read
+              - PdfKitCore-PdfViewerPreferences-Tolerance
+              - PdfKitCore-PdfViewerPreferences-Write
+              - PdfKitCore-PdfViewerPreferences-PageRanges
+              - PdfKitCore-PdfViewerPreferences-Enforce
+              - PdfKitCore-PdfViewerPreferences-Arguments
+              - PdfKitCore-PdfViewerPreferences-LiveView
+              - PdfKitCore-PdfDocument-ViewerPreferences
+              - PdfKitCore-PdfDocument-PageLayoutMode
+            tests:
+              - DocumentSubsystem_ViewerPreferences_WrittenAndSaved_ReadBackFullAndIncremental
+
           - id: PdfKitCore-Document-OutlineWriting
             title: >-
               The Document subsystem shall write the outline (bookmarks) of a document from items added through the

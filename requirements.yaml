@@ -64,6 +64,7 @@ includes:
   - docs/reqstream/pdfkit-core/document/pdf-font-inventory.yaml
   - docs/reqstream/pdfkit-core/document/pdf-java-script-inventory.yaml
   - docs/reqstream/pdfkit-core/document/pdf-linearization.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-viewer-preferences.yaml
   - docs/reqstream/pdfkit-core/document/pdf-xmp-info.yaml
   - docs/reqstream/pdfkit-core/document/pdf-action.yaml
   - docs/reqstream/pdfkit-core/document/pdf-named-destination-builder.yaml

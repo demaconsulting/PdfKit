@@ -552,6 +552,22 @@ is not the first object, unchanged in the document that was saved incrementally 
 file it was opened from), and throws `ObjectDisposedException` after disposal. These scenarios are tested by the tests
 of the same names, which belong to the *PdfLinearization* unit.
 
+**PdfViewerPreferences_Read_NoDictionary_NotPresentAndEverythingNull**,
+**PdfViewerPreferences_LiveView_RawEditsAfterFirstRead_Seen**, and
+**PdfViewerPreferences_Disposed_EveryMember_ThrowsObjectDisposed** (boundary, error path): the viewer preferences member
+is never null and is the same instance on every access, present or not (a document without the dictionary reads as not
+present with every value null), it is a live view (a catalog edit after the first read is seen), and it throws
+`ObjectDisposedException` after disposal. These scenarios are tested by the tests of the same names, which belong to the
+*PdfViewerPreferences* unit.
+
+**PdfDocument_PageLayoutMode_ReadEntries_DefaultsAndEveryName**,
+**PdfDocument_PageLayoutMode_UnusableValue_ReadsAsDefault**, and
+**PdfDocument_PageLayoutMode_Set_WritesExplicitNameAndSaves** (boundary, error path): the page layout and the page mode
+read their defaults (a single page, no panel) for a missing entry and for an unknown name, a number, a string, the PDF
+null object, and a missing object, read every name, write the explicit name (the default included), keep it through a
+full and an incremental save, refuse a value that is not a member, and throw `ObjectDisposedException` after disposal.
+These scenarios are tested by the tests of the same names, which belong to the *PdfViewerPreferences* unit.
+
 **PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches** and
 **PdfPageLabels_Default_NoLabels_DecimalPageNumbers** (boundary, error path): the page labels member is the same
 instance on every access, never null (not present, `IsPresent` false, with no ranges and no issues, for a document

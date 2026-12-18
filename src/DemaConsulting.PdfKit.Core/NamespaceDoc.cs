@@ -120,6 +120,17 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 <b>Viewer preferences, page layout, and page mode</b>: <see cref="PdfDocument.ViewerPreferences"/>
+///                 (<see cref="PdfViewerPreferences"/>, never null) is a live, typed view of the catalog's viewer preferences
+///                 with nullable properties (null when the file does not say) such as
+///                 <see cref="PdfViewerPreferences.DisplayDocTitle"/>, <see cref="PdfViewerPreferences.HideToolbar"/>, and
+///                 <see cref="PdfViewerPreferences.Duplex"/>, and <see cref="PdfDocument.PageLayout"/> and
+///                 <see cref="PdfDocument.PageMode"/> give the layout and the opening panel with the specification's defaults;
+///                 all of them can be set and are written by a full or an incremental save.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
 ///                 <see cref="PdfLinkAnnotation"/>, <see cref="PdfTextAnnotation"/>, and <see cref="PdfFreeTextAnnotation"/>;
 ///                 <see cref="PdfAnnotation.GetReviewState"/> resolves a reviewer's decision), with <see cref="PdfAction"/> and
@@ -201,8 +212,19 @@ namespace DemaConsulting.PdfKit;
 ///                 Open a file and read its metadata: <see cref="PdfDocument.Open(string, string, PdfOpenOptions)"/> (a wrong or
 ///                 missing password throws <see cref="PdfPasswordException"/>), <see cref="PdfDocument.Pages"/>,
 ///                 <see cref="PdfDocument.Info"/>, <see cref="PdfDocument.GetXmpInfo"/>, <see cref="PdfDocument.Outline"/>,
-///                 <see cref="PdfDocument.PageLabels"/>, and <see cref="PdfDocument.Form"/> (the example of
+///                 <see cref="PdfDocument.PageLabels"/>, <see cref="PdfDocument.Form"/>,
+///                 <see cref="PdfDocument.ViewerPreferences"/>, <see cref="PdfDocument.PageMode"/>, and
+///                 <see cref="PdfDocument.Linearization"/> (the example of
 ///                 <see cref="PdfDocument"/> reads them all).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Check that the title is shown or that the bookmarks open, or set what a viewer shows on open:
+///                 <c>document.ViewerPreferences.DisplayDocTitle == true</c> (<see cref="PdfViewerPreferences"/>, null when the
+///                 file does not say), <c>document.PageMode == PdfPageMode.UseOutlines</c>
+///                 (<see cref="PdfDocument.PageMode"/>, <see cref="PdfDocument.PageLayout"/>), and the same properties set to
+///                 write them, in a full save or an incremental update (the example of <see cref="PdfViewerPreferences"/>).
 ///             </description>
 ///         </item>
 ///         <item>

@@ -642,6 +642,38 @@ sections:
                   - PdfLinearization_Detection_OrdinaryAndCreatedAndLaterObject_ReadsAsNotLinearized
                   - PdfLinearization_Updates_IncrementalSave_NotValidAfterwards
 
+              - id: PdfKitCore-PdfDocument-ViewerPreferences
+                title: >-
+                  The PdfDocument unit shall give the viewer preferences of the document as one object that is never
+                  null and is the same instance on every access, present or not, that reads and writes the catalog
+                  live, and throw the disposed-object exception once the document is disposed.
+                justification: |
+                  Consumers ask the document what a viewer will show; an object that is always there, with a presence
+                  flag, spares null handling and a live view needs no refresh after the catalog or the PDF/UA builder
+                  writes the dictionary.
+                tests:
+                  - PdfViewerPreferences_Read_NoDictionary_NotPresentAndEverythingNull
+                  - PdfViewerPreferences_LiveView_RawEditsAfterFirstRead_Seen
+                  - PdfViewerPreferences_Disposed_EveryMember_ThrowsObjectDisposed
+
+              - id: PdfKitCore-PdfDocument-PageLayoutMode
+                title: >-
+                  The PdfDocument unit shall give the page layout and the page mode of the catalog as enumerations that
+                  are not nullable, reading a missing entry, a value that is not a name, an unknown name, and a catalog
+                  that cannot be loaded as the specification's defaults (a single page, no panel), write the explicit
+                  name when a value is set (a full and an incremental save both keep it), refuse a value that is not a
+                  defined member with ArgumentOutOfRangeException, and throw the disposed-object exception once the
+                  document is disposed.
+                justification: |
+                  The defaults are normative and every viewer applies them, so a consumer that asks whether the
+                  bookmarks open needs no null handling; what is set must be stored and read back, even when it is
+                  the default.
+                tests:
+                  - PdfDocument_PageLayoutMode_ReadEntries_DefaultsAndEveryName
+                  - PdfDocument_PageLayoutMode_UnusableValue_ReadsAsDefault
+                  - PdfDocument_PageLayoutMode_Set_WritesExplicitNameAndSaves
+                  - PdfViewerPreferences_Disposed_EveryMember_ThrowsObjectDisposed
+
               - id: PdfKitCore-PdfDocument-PageLabels
                 title: >-
                   The PdfDocument unit shall give the page labels of the document, read on first access and cached,

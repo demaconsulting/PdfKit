@@ -2111,4 +2111,58 @@ public class DocumentSubsystemTests
             fonts.Select(font => (font.Name, font.Kind, font.IsEmbedded, font.IsSubset, font.IsStandard14, Pages: string.Join(',', font.PageIndexes))),
             savedFonts.Select(font => (font.Name, font.Kind, font.IsEmbedded, font.IsSubset, font.IsStandard14, Pages: string.Join(',', font.PageIndexes))));
     }
+
+    /// <summary>
+    ///     Proves that the viewer settings work with the catalog, the incremental and full save, the outline, and the
+    ///     change tracking: an opened file with an indirect preferences dictionary and an outline is edited, a full save
+    ///     and an incremental update both read the edits back, the original revision is untouched, and the page mode of a
+    ///     file with an outline reads as the bookmarks being shown.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ViewerPreferences_WrittenAndSaved_ReadBackFullAndIncremental()
+    {
+        // Arrange: a file with an indirect preferences dictionary, an outline, and a page mode, as another producer wrote it
+        var original = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R /PageMode /UseOutlines /ViewerPreferences 6 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(5, "<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>")
+            .Object(6, "<< /DisplayDocTitle false /Direction /L2R >>")
+            .Object(7, "<< /Title (Chapter) /Parent 5 0 R /Dest [3 0 R /Fit] >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(original);
+        Assert.Equal(PdfPageMode.UseOutlines, document.PageMode);
+        Assert.Single(document.Outline);
+
+        // Act: edit the dictionary and the layout, then save in full and as an update
+        document.ViewerPreferences.DisplayDocTitle = true;
+        document.ViewerPreferences.Direction = null;
+        document.ViewerPreferences.PrintScaling = PdfPrintScaling.None;
+        document.PageLayout = PdfPageLayout.TwoColumnRight;
+        var updatedBytes = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var full = PdfDocument.Open(document.ToArray());
+        using var updated = PdfDocument.Open(updatedBytes);
+
+        // Assert: the update keeps the original bytes and adds a revision
+        Assert.True(updatedBytes.AsSpan(0, original.Length).SequenceEqual(original));
+        Assert.Equal(2, updated.Revisions.Count);
+
+        // Assert: both saved files read the same edited settings, and the outline and page mode are untouched
+        foreach (var saved in new[] { full, updated })
+        {
+            Assert.True(saved.ViewerPreferences.DisplayDocTitle);
+            Assert.Null(saved.ViewerPreferences.Direction);
+            Assert.Equal(PdfPrintScaling.None, saved.ViewerPreferences.PrintScaling);
+            Assert.Equal(PdfPageLayout.TwoColumnRight, saved.PageLayout);
+            Assert.Equal(PdfPageMode.UseOutlines, saved.PageMode);
+            Assert.Equal("Chapter", saved.Outline[0].Title);
+            Assert.Empty(saved.ViewerPreferences.Issues);
+        }
+
+        // Assert: the first revision still reads the original values
+        using var first = PdfDocument.Open(original);
+        Assert.False(first.ViewerPreferences.DisplayDocTitle);
+        Assert.Equal(PdfPageLayout.SinglePage, first.PageLayout);
+    }
 }

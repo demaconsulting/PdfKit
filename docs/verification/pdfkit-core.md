@@ -104,6 +104,12 @@ are:
   with PdfKit, and the documents saved from the linearized file by PdfKit in full and incrementally, opened with
   `PdfDocument`. Expected values are the validity and the reasons it is lost. The test resides in
   `PdfKitCoreTests.DocumentInspection.cs`.
+- **Viewer preferences, page layout, and page mode**: documents made with PdfKit (an outline, the information title, and
+  the settings set through `PdfDocument.ViewerPreferences`, `PageMode`, and `PageLayout`; a plain document; and a tagged
+  document completed by the structure builder), saved and reopened with `PdfDocument`, and a hand-written file from the
+  `ViewerPreferencesTestFile` helper with unusable entries (PDF syntax written by the independent `PdfTestFileBuilder`).
+  Expected values are the settings written, the defaults, and the one issue the damaged entry gives. The test resides in
+  `PdfKitCoreTests.DocumentInspection.cs`.
 - **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
   (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
   a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
@@ -1149,6 +1155,19 @@ and saves a document with PdfKit. Opens the first file, edits its title, and sav
 of it. Asserts that both linearized files are valid fast web views whose recorded page count is the real one, that the
 updated file is not valid and says why (a later revision and a length that no longer matches), and that the full copy
 and the document made with PdfKit are not linearized.
+
+### Viewer Preferences: Title and Bookmarks Read and Written
+
+**Test**: `PdfKitCore_ViewerPreferences_TitleAndBookmarks_ReadAndWritten`
+
+Builds a document with an outline and the information title and sets the title display, the bookmarks page mode, a
+one-column layout, and a visible toolbar through the viewer settings; builds a plain document and a tagged document
+completed by the structure builder; writes a file whose page mode and layout are unusable, whose title display is a
+string, and whose reading direction is valid. Saves and reopens the three built documents. Asserts that the configured
+document passes the assertions "the title is shown" and "the bookmarks open" with the other settings and no issues, that
+the plain document fails both without being damaged, that the tagged document shows its title through the API and the
+PDF/UA check agrees with it for both documents, and that the damaged file reads the defaults, null for the string, the
+valid direction, and exactly one metadata issue.
 
 ### Outline Writing: Nested Bookmarks Read Back After Full and Incremental Save
 

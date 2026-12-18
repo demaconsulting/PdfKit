@@ -792,7 +792,7 @@ using var document = PdfDocument.Open("report.pdf");
 
 // Typed lookups that follow references
 var language = document.Catalog.Get<PdfString>("Lang", document)?.ToText();   // "en-US", or null
-var pageMode = document.Catalog.Get<PdfName>("PageMode", document)?.Value;    // "UseOutlines", or null
+var pageMode = document.Catalog.Get<PdfName>("PageMode", document)?.Value;    // "UseOutlines", or null (see also document.PageMode)
 var outlines = document.Catalog.Get<PdfDictionary>("Outlines", document);
 
 // The stored value itself, without following the reference
@@ -1116,9 +1116,10 @@ document checks the issue, as shown.
 ## Inspecting a Document
 
 Some questions about a file are not about its content but about how it was made: which fonts it uses and whether they
-are embedded, whether it carries JavaScript, whether it is a linearized fast web view, and in later sections other
-properties a release pipeline asserts. The members that answer them read the
-file as it is, never render it, and never decode the pixels or shape the text of anything.
+are embedded, whether it carries JavaScript, whether it is a linearized fast web view, and how a viewer opens it (the
+viewer preferences, the page layout, and the page mode). The members that answer them read the
+file as it is, never render it, and never decode the pixels or shape the text of anything; the viewer settings can also
+be written.
 
 ### Fonts Used by a Document
 
@@ -1331,6 +1332,118 @@ the file with a tool that does so as the last step, after every PdfKit save.
 was opened: editing or saving the document in memory does not change it. Reading is cheap, never throws for malformed
 data, and reports no issues, because "not linearized" is an answer about a file and not damage. A disposed document
 throws `ObjectDisposedException`.
+
+### Viewer Preferences, Page Layout and Page Mode
+
+Three catalog entries tell a viewer how to open the document: the viewer preferences (`/ViewerPreferences`: whether to
+show the title instead of the file name, hide the toolbar, fit the window, and how the print dialog starts), the page
+layout (`/PageLayout`), and the page mode (`/PageMode`, which panel opens next to the pages). Unlike the other sections
+of this chapter, these are read **and written**: the same properties that answer "does the document open with the
+bookmarks?" set it.
+
+**How do I check that the title is displayed instead of the file name?** Read `DisplayDocTitle` of
+`PdfDocument.ViewerPreferences`. It is `null` when the file does not say, so compare with `true`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+var showsTitle = document.ViewerPreferences.DisplayDocTitle == true;
+var opensWithBookmarks = document.PageMode == PdfPageMode.UseOutlines;
+```
+
+This reads the setting directly; it does not need a PDF/UA check (`PdfUaChecker` reads the same value and reports
+`DisplayTitleNotSet` when it is not `true`).
+
+**How do I check that the document opens with the bookmarks shown?** Compare `PdfDocument.PageMode` with
+`PdfPageMode.UseOutlines`, as above. The other modes are `UseNone` (neither the bookmarks nor the thumbnails),
+`UseThumbs`, `FullScreen`, `UseOptionalContent` (the layers panel), and `UseAttachments`. `PdfDocument.PageLayout`
+(`SinglePage`, `OneColumn`, `TwoColumnLeft`, `TwoColumnRight`, `TwoPageLeft`, `TwoPageRight`) is read the same way. When
+the mode is `FullScreen`, `ViewerPreferences.NonFullScreenPageMode` says what shows after the viewer leaves full screen.
+
+**How do I set what a viewer shows when the document opens?** Set the properties. Each setter writes the entry, and a
+full save and an incremental save both keep it:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+document.ViewerPreferences.DisplayDocTitle = true;
+document.ViewerPreferences.HideToolbar = false;
+document.PageMode = PdfPageMode.UseOutlines;
+document.PageLayout = PdfPageLayout.OneColumn;
+
+// An update that keeps the original bytes (and so any digital signature) unchanged
+document.Save("release-updated.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
+**How do I set the print defaults?** `Duplex` (`PdfDuplexMode`), `NumCopies` (at least 1), `PrintScaling`
+(`PdfPrintScaling`), `PickTrayByPdfSize`, `PrintArea` and `PrintClip` (`PdfPageBox`), and the page ranges, which are
+zero-based inclusive `PdfPageRange` values (the file stores one-based pairs):
+
+```csharp
+using DemaConsulting.PdfKit;
+
+document.ViewerPreferences.Duplex = PdfDuplexMode.DuplexFlipLongEdge;
+document.ViewerPreferences.NumCopies = 2;
+document.ViewerPreferences.PrintScaling = PdfPrintScaling.None;
+document.ViewerPreferences.SetPrintPageRanges([new PdfPageRange(0, 2), new PdfPageRange(9, 9)]); // pages 1-3 and 10
+IReadOnlyList<PdfPageRange>? ranges = document.ViewerPreferences.GetPrintPageRanges();
+```
+
+**What is the complete list?** The booleans `HideToolbar`, `HideMenubar`, `HideWindowUI`, `FitWindow`, `CenterWindow`,
+`DisplayDocTitle`, and `PickTrayByPdfSize` (`/PickTrayByPDFSize`); the enumerations `NonFullScreenPageMode`, `Direction`
+(`PdfReadingDirection`, `/Direction`), `ViewArea`, `ViewClip`, `PrintArea`, and `PrintClip` (`PdfPageBox`),
+`PrintScaling`, and `Duplex`; `NumCopies`; the page ranges (`GetPrintPageRanges` and `SetPrintPageRanges`); and
+`EnforcePrintScaling` (whether the `/Enforce` array, PDF 2.0, names `/PrintScaling`; other names in the array are kept).
+Any other key is reached through `ViewerPreferences.Dictionary`, the live dictionary (`null` when the document has
+none).
+
+**Null, defaults, and why they differ.** Every viewer preference is nullable, and `null` means *the file does not say*:
+the entry is missing, has the wrong type, or has a name or number this library does not know. Several defaults are
+application-dependent (the print dialog starts from its own state for the duplex mode, the number of copies, the page
+ranges, and the scaling), so a default would hide the difference between "the author chose `false`" and "nobody said".
+`PdfDocument.PageLayout` and `PdfDocument.PageMode` are **not nullable**: the specification fixes their defaults (a
+single page, no panel), every viewer applies them, and an absent entry carries nothing a caller acts on, so a missing,
+unknown, or malformed entry reads as `SinglePage` and `UseNone` without an issue (the raw entry stays visible in
+`Catalog`). Setting them writes the explicit name, even the default, so what you set is stored and reads back.
+
+**How do I find out why a value reads as null?** `ViewerPreferences.Issues` is a snapshot with one `MetadataDefect`
+warning for each entry that is present but not usable (the wrong type, an unknown name, a `NumCopies` below 1, page
+ranges that are not ordered pairs of page numbers or that have more than 10,000 pairs, or a value that cannot be
+loaded), and one when the catalog's `/ViewerPreferences` is not a dictionary. An absent entry is not a problem, and
+nothing throws for damaged data.
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+foreach (var issue in document.ViewerPreferences.Issues)
+{
+    Console.WriteLine($"{issue.Code}: {issue.Message}");
+}
+```
+
+**Writing.** `IsPresent` says whether the catalog has the dictionary. Setting a property creates a direct dictionary
+when there is none (or when the catalog's entry is not a dictionary), and edits an existing direct or indirect
+dictionary in place, so an incremental save writes the changed catalog or object. Setting `null` removes the entry,
+removes `/ViewerPreferences` from the catalog when it becomes empty, and never creates the dictionary. A setter refuses
+a value that is not a defined member of its enumeration, and `NumCopies` below 1, with `ArgumentOutOfRangeException`;
+`SetPrintPageRanges` refuses an empty list, a negative index, and a range that ends before it starts with
+`ArgumentException`. Nothing is changed when a setter throws. The library does not change `PdfDocument.Version` for an
+entry that a later PDF version introduced (`/PrintScaling` is PDF 1.6, `/Duplex` and `/NumCopies` are PDF 1.7, and
+`/Enforce` is PDF 2.0): you own the version, as for any other change you make to it.
+
+**It is a live view.** `PdfDocument.ViewerPreferences` is the same object every time and keeps no values: each property
+reads the dictionary when you call it, so a change made to `Catalog` or to `ViewerPreferences.Dictionary` is seen at
+once (unlike `PageLabels` and `Form`, which are read once). Reading is a dictionary lookup, and a disposed document
+throws `ObjectDisposedException` from every member.
+
+**The PDF/UA builder.** `PdfStructureBuilder` writes `/DisplayDocTitle true` into the same dictionary when it
+completes, which happens before every save, so after a save `DisplayDocTitle` reads `true`. If you set an explicit
+`false` and also use the structure builder with its default `DisplayDocumentTitle` of `true`, the builder's `true`
+replaces your `false` at completion; set `DisplayDocumentTitle` to `false` to keep a value you own (turning it off
+later restores the value the entry had before, or removes the dictionary the builder created).
 
 ## Extracting Text
 
@@ -5757,7 +5870,8 @@ A link to a named destination (see *Named Destinations and Links to Them*) is ta
 Everything above is added to the document as you go; saving completes the bookkeeping, every time the document is saved
 and reusing its objects: the parent tree (a balanced number tree) and `/ParentTreeNextKey`, `/StructParents` on the
 pages and tagged forms, the ID tree, the role map and class map, `/MarkInfo` with `/Marked true`, the catalog's `/Lang`
-(set with `document.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (switch it off with
+(set with `document.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (read it with
+`document.ViewerPreferences.DisplayDocTitle`; switch it off with
 `structure.DisplayDocumentTitle = false`), and `/Tabs /S` on the pages that have tagged content or annotations (switch
 it off with `structure.TabOrderFollowsStructure = false`). The PDF version is raised to 1.4 when it is lower, because
 tagged PDF needs PDF 1.4; a created document is 1.7 and keeps it. Pages imported from another document do not bring
@@ -5873,7 +5987,7 @@ form XObject).
 
 Most of what a PDF holds has a typed model: pages, annotations, forms, outlines, fonts, images, structure, and
 signatures. The raw object graph is for everything else (the entries PdfKit does not type, such as
-`/ViewerPreferences`, `/OutputIntents`, `/OpenAction`, or the security store `/DSS` of a signed file), for tools that
+`/OutputIntents`, `/OpenAction`, or the security store `/DSS` of a signed file), for tools that
 rewrite streams, and for code that needs the file layout (revisions and byte positions). It is ordinary public API, not
 an experimental tier: the members below are stable, and this chapter states what the library guarantees and what you
 own when you use them. Prefer a typed model when there is one; use the raw layer when there is none.
@@ -7414,6 +7528,11 @@ new.
 - `string? Language`: the catalog's `/Lang` text, or `null`.
 - `PdfLinearization? Linearization`: the linearization (fast web view) of the file as it was opened, or `null` when the
   file is not linearized; cached (see *Linearization*).
+- `PdfViewerPreferences ViewerPreferences`, `PdfPageLayout PageLayout { get; set; }`, and `PdfPageMode PageMode { get;
+  set; }`: the live, typed view of the catalog's viewer preferences (never `null`; `IsPresent` is false without the
+  dictionary; every value `null` when the file does not say), and the layout and the opening panel, not nullable, with
+  the defaults `SinglePage` and `UseNone`; all are set by writing the catalog entry (see *Viewer Preferences, Page
+  Layout and Page Mode*).
 - `PdfPageLabels PageLabels`, `string GetPageLabel(int pageIndex)`, and `bool TryGetPageIndex(string label, out int
   pageIndex)`: the page label snapshot (never `null`; `IsPresent` is false without labels), the label of a page (the
   decimal page number without labels), and the first page that has a label (see *Page Labels*).
@@ -8186,6 +8305,28 @@ constructor: `double Version`, `long FileLength`, `int FirstPageObjectNumber`, `
 absent), `int PageCount`, `bool HasHintStream`, `bool HasMatchingFileLength`, `bool HasLaterRevisions`, and
 `bool IsValid`.
 
+### PdfViewerPreferences and its enumerations
+
+`public sealed class PdfViewerPreferences` (see *Viewer Preferences, Page Layout and Page Mode*), returned by
+`PdfDocument.ViewerPreferences` (never `null`, the same instance every time, with no public constructor), a live view of
+the catalog's `/ViewerPreferences` dictionary: `bool IsPresent`, `PdfDictionary? Dictionary`,
+`IReadOnlyList<PdfIssue> Issues` (a snapshot of `MetadataDefect` warnings, one per unusable entry), and the properties,
+each `get; set;` and `null` when the file does not say (setting `null` removes the entry): `bool? HideToolbar`,
+`HideMenubar`, `HideWindowUI`, `FitWindow`, `CenterWindow`, `DisplayDocTitle`, `PickTrayByPdfSize`,
+`EnforcePrintScaling`; `PdfNonFullScreenPageMode? NonFullScreenPageMode`; `PdfReadingDirection? Direction`;
+`PdfPageBox? ViewArea`, `ViewClip`, `PrintArea`, `PrintClip`; `PdfPrintScaling? PrintScaling`; `PdfDuplexMode? Duplex`;
+and `int? NumCopies` (at least 1). `IReadOnlyList<PdfPageRange>? GetPrintPageRanges()` builds a new list each call and
+`void SetPrintPageRanges(IEnumerable<PdfPageRange>? ranges)` writes it (`null` removes the entry; an empty list, a
+negative index, a range that ends before it starts, and more than 10,000 ranges throw `ArgumentException`). A setter
+throws `ArgumentOutOfRangeException` for an enumeration value that is not a member, and every member throws
+`ObjectDisposedException` once the document is disposed. The enumerations: `PdfPageLayout` (`SinglePage`, `OneColumn`,
+`TwoColumnLeft`, `TwoColumnRight`, `TwoPageLeft`, `TwoPageRight`), `PdfPageMode` (`UseNone`, `UseOutlines`, `UseThumbs`,
+`FullScreen`, `UseOptionalContent`, `UseAttachments`), `PdfNonFullScreenPageMode` (`UseNone`, `UseOutlines`,
+`UseThumbs`, `UseOptionalContent`), `PdfReadingDirection` (`LeftToRight`, `RightToLeft`), `PdfPageBox` (`MediaBox`,
+`CropBox`, `BleedBox`, `TrimBox`, `ArtBox`), `PdfPrintScaling` (`AppDefault`, `None`), and `PdfDuplexMode` (`Simplex`,
+`DuplexFlipShortEdge`, `DuplexFlipLongEdge`).
+`public sealed record PdfPageRange(int FirstPageIndex, int LastPageIndex)`: zero-based and inclusive.
+
 ### PdfAction and PdfDestination
 
 `public class PdfAction`: an action; `Type`, `Dictionary`, and `ObjectId`.
@@ -8814,6 +8955,14 @@ This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists 
   file length, first page, page count, and hint stream, and `IsValid`, which is false when the length no longer matches,
   an incremental update follows the linearized revision, or the document was repaired; the library never writes a
   linearized file, so a save drops or invalidates it (see *Linearization*).
+- `PdfDocument.ViewerPreferences` (`PdfViewerPreferences`), `PdfDocument.PageLayout`, and `PdfDocument.PageMode`: the
+  viewer preferences of the catalog as a live, typed, writable view with nullable values (`null` when the file does not
+  say, with a `MetadataDefect` warning in `Issues` for an unusable entry), and the page layout and page mode with the
+  specification's defaults; the setters write the catalog, in a full save and in an incremental update; the enumerations
+  `PdfPageLayout`, `PdfPageMode`, `PdfNonFullScreenPageMode`, `PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`,
+  and `PdfDuplexMode`, and the record `PdfPageRange` are new. `PdfUaChecker` reads the title display setting through the
+  new view (no behavior change); the PDF/UA structure builder still writes it, and the value reads back through
+  `DisplayDocTitle` (see *Viewer Preferences, Page Layout and Page Mode*).
 - `PdfTextExtractionOptions.MinimumContrast` (a WCAG contrast ratio, 1 to 21, 1.1 by default, 1 turns it off) and the
   reasons `PdfHiddenReasons.LowContrast` and `PdfHiddenReasons.GlyphDrawsNothing` (see *Heuristic Reasons* under *Hidden
   Text and Optional Content*; `PdfLayoutOptions.Text` carries the option to the layout).
