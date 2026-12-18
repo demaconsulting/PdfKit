@@ -642,6 +642,46 @@ public class PdfJavaScriptInventoryTests
     }
 
     /// <summary>
+    ///     Proves that the caller's node budget bounds the name-tree read itself: with a budget of one node a large
+    ///     tree is not read at all (no script is listed, even though the walk would otherwise list one before it ended),
+    ///     and the inventory is truncated with the <c>MaxNodes</c> limit named, not the shared tree limit.
+    /// </summary>
+    [Fact]
+    public void PdfJavaScriptInventory_Read_MaxNodes_BoundsTheNameTreeRead()
+    {
+        // Arrange: a name tree of ten scripts and a budget of one node
+        var pairs = string.Join(' ', Enumerable.Range(0, 10).Select(index => $"(s{index}) {20 + index} 0 R"));
+        var file = new JavaScriptTestFile()
+            .Catalog("/Names << /JavaScript 10 0 R >>")
+            .Page()
+            .Object(10, $"<< /Names [{pairs}] >>");
+        for (var index = 0; index < 10; index++)
+        {
+            file.Object(20 + index, JavaScriptTestFile.Script($"s{index}();"));
+        }
+
+        using var document = file.Open();
+
+        // Act
+        var limited = Read(document, PdfJavaScriptInventoryOptions.Default with { MaxNodes = 1 });
+        var partial = Read(document, PdfJavaScriptInventoryOptions.Default with { MaxNodes = 4 });
+        var complete = Read(document);
+
+        // Assert: nothing is read with one node, and the limit is the caller's
+        Assert.True(limited.IsEmpty);
+        Assert.True(limited.IsTruncated);
+        var issue = Assert.Single(limited.Issues);
+        Assert.Equal("MaxNodes", issue.LimitName);
+        Assert.Equal(1, issue.LimitValue);
+
+        // Assert: a small budget lists fewer scripts than the whole tree, and a large one lists all ten
+        Assert.True(partial.IsTruncated);
+        Assert.True(partial.Count < 10);
+        Assert.Equal(10, complete.Count);
+        Assert.False(complete.IsTruncated);
+    }
+
+    /// <summary>
     ///     Proves that a form that was read only in part makes the inventory truncated, because a field beyond the
     ///     form's limit was not examined.
     /// </summary>

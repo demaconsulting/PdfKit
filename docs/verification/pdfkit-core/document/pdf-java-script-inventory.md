@@ -147,6 +147,11 @@ actions and a third with a script, read with a budget of 2 nodes, gives an empty
 `LimitReached` issue named `MaxNodes` with the value 2; the default budget finds the script. This scenario is tested by
 `PdfJavaScriptInventory_Read_MaxNodes_EmptyButTruncatedIsInconclusive`.
 
+**PdfJavaScriptInventory_Read_MaxNodes_BoundsTheNameTreeRead** (boundary): a name tree of ten scripts read with a budget
+of 1 node gives an empty, truncated inventory with one limit issue named `MaxNodes` with the value 1 (the tree itself
+is not read past the budget); a budget of 4 lists fewer than ten scripts and is truncated; the default budget lists all
+ten and is not truncated. This scenario is tested by `PdfJavaScriptInventory_Read_MaxNodes_BoundsTheNameTreeRead`.
+
 **PdfJavaScriptInventory_Read_TruncatedForm_PropagatesTruncation**: a field with 1,001 widgets makes the form truncated;
 the inventory is empty, truncated, and has one `LimitReached` issue named after the form's limit, `FormWidgets`. This
 scenario is tested by `PdfJavaScriptInventory_Read_TruncatedForm_PropagatesTruncation`.

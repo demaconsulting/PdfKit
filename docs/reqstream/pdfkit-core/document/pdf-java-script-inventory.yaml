@@ -103,6 +103,7 @@ sections:
                 tests:
                   - PdfJavaScriptInventory_Read_MaxScripts_StopsAndReportsLimit
                   - PdfJavaScriptInventory_Read_MaxNodes_EmptyButTruncatedIsInconclusive
+                  - PdfJavaScriptInventory_Read_MaxNodes_BoundsTheNameTreeRead
                   - PdfJavaScriptInventory_Read_TruncatedForm_PropagatesTruncation
 
               - id: PdfKitCore-PdfJavaScriptInventory-Issues

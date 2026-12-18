@@ -47,10 +47,13 @@ token, reads `document.Pages` (which refuses a disposed document), and runs the 
 **Walker.Run**: reads the catalog, then each page in order (polling the token), then the form fields. The walker stops
 as soon as the node budget or the script limit is spent.
 
-**ReadCatalog**: the `/Names` `/JavaScript` name tree is read with `NameTreeReader.ReadAll` (a cutoff of entries or
-depth is a limit issue named `JavaScriptNameTreeEntries` or `JavaScriptNameTreeDepth`); each value is an action and the
-key is the script's name. The `/OpenAction` is an action unless it is an array (a destination). The `/AA` of the catalog
-is read as an additional-actions dictionary.
+**ReadCatalog**: the `/Names` `/JavaScript` name tree is read with `NameTreeReader.ReadAll`, given the caller's token
+and a budget of the smaller of the tree reader's own limit and `MaxNodes`, so the tree read is bounded by the same work
+bound as the rest of the read and polls the token. A cutoff of entries is the `MaxNodes` limit issue (and ends the read)
+when `MaxNodes` set the budget, and otherwise a limit issue named `JavaScriptNameTreeEntries`; a cutoff of depth is a
+limit issue named `JavaScriptNameTreeDepth`. Each value is an action and the key is the script's name. The `/OpenAction`
+is an action unless it is an array (a destination). The `/AA` of the catalog is read as an additional-actions
+dictionary.
 
 **ReadPage**: the page's `/AA`, then each entry of its raw `/Annots` array (the page's own dictionary: annotations are
 not inherited). An annotation dictionary is read once however many pages or entries list it; its `/A` is an action and

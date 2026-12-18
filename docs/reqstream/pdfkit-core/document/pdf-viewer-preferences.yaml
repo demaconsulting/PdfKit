@@ -77,6 +77,7 @@ sections:
                   belong in one place so that a written range always reads back as the same range.
                 tests:
                   - PdfViewerPreferences_PageRanges_SetAndValidate_WritesPairsAndRefusesInvalid
+                  - PdfViewerPreferences_GetPrintPageRanges_LargestPageNumber_ReadsAndBeyondIsMalformed
                   - PdfViewerPreferences_Tolerance_MalformedPageRanges_ReadAsNullWithIssue
 
               - id: PdfKitCore-PdfViewerPreferences-Enforce

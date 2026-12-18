@@ -489,11 +489,33 @@ public class PdfViewerPreferencesTests
         Assert.Throws<ArgumentException>(() => preferences.SetPrintPageRanges(Enumerable.Repeat(new PdfPageRange(0, 0), PdfViewerPreferences.MaxPrintPageRanges + 1)));
         Assert.Equal([new PdfPageRange(0, 2), new PdfPageRange(5, 5)], preferences.GetPrintPageRanges());
 
-        // Act and assert: the largest index is written without overflow, and null removes the entry and the dictionary
+        // Act and assert: the largest index is written without overflow and reads back, and null removes the entry
+        // and the dictionary
         preferences.SetPrintPageRanges([new PdfPageRange(0, int.MaxValue - 1)]);
         Assert.Equal([new PdfPageRange(0, int.MaxValue - 1)], preferences.GetPrintPageRanges());
+        preferences.SetPrintPageRanges([new PdfPageRange(int.MaxValue, int.MaxValue)]);
+        Assert.Equal(int.MaxValue + 1L, ((PdfInteger)Assert.IsType<PdfArray>(preferences.Dictionary["PrintPageRange"])[0]).Value);
+        Assert.Equal([new PdfPageRange(int.MaxValue, int.MaxValue)], preferences.GetPrintPageRanges());
+        Assert.Empty(preferences.Issues);
         preferences.SetPrintPageRanges(null);
         Assert.False(preferences.IsPresent);
+    }
+
+    /// <summary>
+    ///     Proves that a stored page number of 2,147,483,648 (the one-based number of the largest zero-based index)
+    ///     reads as that index, so every range the setter writes reads back, and that the next number is malformed.
+    /// </summary>
+    [Fact]
+    public void PdfViewerPreferences_GetPrintPageRanges_LargestPageNumber_ReadsAndBeyondIsMalformed()
+    {
+        // Arrange: a range ending at the largest accepted page number, and one past it
+        using var largest = ViewerPreferencesTestFile.OpenWithPreferences("/PrintPageRange [1 2147483648]");
+        using var beyond = ViewerPreferencesTestFile.OpenWithPreferences("/PrintPageRange [1 2147483649]");
+
+        // Act and assert: the first reads as zero to int.MaxValue; the second is malformed and reported
+        Assert.Equal([new PdfPageRange(0, int.MaxValue)], largest.ViewerPreferences.GetPrintPageRanges());
+        Assert.Null(beyond.ViewerPreferences.GetPrintPageRanges());
+        Assert.NotEmpty(beyond.ViewerPreferences.Issues);
     }
 
     /// <summary>

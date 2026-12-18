@@ -123,9 +123,14 @@ document without one, and removing an absent entry leaves the others alone. This
 **PdfViewerPreferences_PageRanges_SetAndValidate_WritesPairsAndRefusesInvalid** (boundary, error path): two ranges are
 written as the one-based pairs `1 3 6 6` and read back as the same ranges, each call returning a new list; an empty
 list, a null range, a negative index, a range that runs backwards, and 10,001 ranges are refused with
-`ArgumentException` and leave the earlier value; the largest index is written without overflow; null removes the entry
+`ArgumentException` and leave the earlier value; the largest index (`int.MaxValue`, stored as the page number
+2,147,483,648) is written without overflow and reads back as the same range; null removes the entry
 and the dictionary. This scenario is tested by
 `PdfViewerPreferences_PageRanges_SetAndValidate_WritesPairsAndRefusesInvalid`.
+
+**PdfViewerPreferences_GetPrintPageRanges_LargestPageNumber_ReadsAndBeyondIsMalformed** (boundary): a stored range
+`[1 2147483648]` reads as the zero-based range 0 to `int.MaxValue`; `[1 2147483649]` reads as null with an issue. This
+scenario is tested by `PdfViewerPreferences_GetPrintPageRanges_LargestPageNumber_ReadsAndBeyondIsMalformed`.
 
 **PdfViewerPreferences_Enforce_Set_ChangesOnlyThePrintScalingName**: true adds the name once and keeps another name,
 false removes it, null removes it and keeps the other name; from an array that holds only the print scaling, false

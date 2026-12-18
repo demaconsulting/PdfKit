@@ -86,3 +86,8 @@ budget is refused. This scenario is tested by `NameTreeReader_ReadAll_BudgetAndD
 **NameTreeReader_ReadAll_ManyDuplicateKids_BudgetStops** (boundary): a root whose `/Kids` lists one leaf 10,000 times
 gives its one pair either way, truncated with a budget of 100 and complete with the default; the test asserts results,
 never timing or memory. This scenario is tested by `NameTreeReader_ReadAll_ManyDuplicateKids_BudgetStops`.
+
+**NameTreeReader_ReadAll_CancelledToken_ThrowsOperationCanceled** (error path): a root with three kids behind a resolver
+that cancels the token when the first kid is loaded ends the read with `OperationCanceledException` before the other
+kids are loaded; a token that is already cancelled ends it before anything is loaded. This scenario is tested by
+`NameTreeReader_ReadAll_CancelledToken_ThrowsOperationCanceled`.

@@ -369,6 +369,60 @@ public class NameTreeReaderTests
     }
 
     /// <summary>
+    ///     Proves that <c>ReadAll</c> polls its cancellation token while it reads: a token cancelled during the read
+    ///     (here when the first kid is loaded) ends it with <see cref="OperationCanceledException"/> instead of reading
+    ///     the remaining kids, and a token that is already cancelled ends it before anything is read.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_ReadAll_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: a root with three kids behind a resolver that cancels the token when a kid is first loaded
+        using var source = new CancellationTokenSource();
+        var inner = new TestObjectResolver();
+        var kids = new List<PdfObject>();
+        for (var number = 2; number <= 4; number++)
+        {
+            kids.Add(inner.Add(number, new PdfDictionary { ["Names"] = new PdfArray([Key("k" + number), new PdfInteger(number)]) }));
+        }
+
+        var resolver = new CancelOnLoadResolver(inner, source);
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray(kids) };
+
+        // Act and assert: the read stops after the load that cancels, before the later kids are loaded
+        Assert.Throws<OperationCanceledException>(() => NameTreeReader.ReadAll(root, resolver, 100, out _, source.Token));
+        Assert.Equal(1, resolver.Loads);
+
+        // Act and assert: an already-cancelled token ends the read before it loads anything
+        var before = resolver.Loads;
+        Assert.Throws<OperationCanceledException>(() => NameTreeReader.ReadAll(root, resolver, 100, out _, source.Token));
+        Assert.Equal(before, resolver.Loads);
+    }
+
+    /// <summary>
+    ///     A resolver that cancels a token on its first object load and counts the loads.
+    /// </summary>
+    /// <param name="inner">The resolver that holds the objects.</param>
+    /// <param name="source">The token source to cancel.</param>
+    private sealed class CancelOnLoadResolver(TestObjectResolver inner, CancellationTokenSource source) : IPdfObjectResolver
+    {
+        /// <summary>
+        ///     Gets the number of objects loaded so far.
+        /// </summary>
+        public int Loads { get; private set; }
+
+        /// <inheritdoc />
+        public PdfObject GetObject(PdfObjectId id)
+        {
+            Loads++;
+            source.Cancel();
+            return inner.GetObject(id);
+        }
+
+        /// <inheritdoc />
+        public PdfObject Resolve(PdfObject? value) => value is PdfReference reference ? GetObject(reference.Id) : value ?? PdfNull.Instance;
+    }
+
+    /// <summary>
     ///     Proves that <c>ReadAll</c> charges the entry budget before resolving each kid entry and each pair and reports
     ///     truncation, and that the depth limit ignores deeper leaves.
     /// </summary>
@@ -391,8 +445,8 @@ public class NameTreeReaderTests
         }
 
         // Act: read with the budget one short of all entries, with all of them, an invalid budget, and the deep chain
-        var limited = NameTreeReader.ReadAll(root, resolver, 8, out var limitedCutoff);
-        var enough = NameTreeReader.ReadAll(root, resolver, 9, out var enoughCutoff);
+        var limited = NameTreeReader.ReadAll(root, resolver, 8, out var limitedCutoff, TestContext.Current.CancellationToken);
+        var enough = NameTreeReader.ReadAll(root, resolver, 9, out var enoughCutoff, TestContext.Current.CancellationToken);
         var tooDeep = NameTreeReader.ReadAll(deep, resolver, out var tooDeepCutoff);
 
         // Assert: the short budget keeps the pairs read and reports the entry limit; the full one is complete; the deep leaf is ignored and reported as the depth limit
@@ -402,7 +456,7 @@ public class NameTreeReaderTests
         Assert.Equal(NameTreeReader.Cutoff.None, enoughCutoff);
         Assert.Empty(tooDeep);
         Assert.Equal(NameTreeReader.Cutoff.Depth, tooDeepCutoff);
-        Assert.Throws<ArgumentOutOfRangeException>(() => NameTreeReader.ReadAll(root, resolver, 0, out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => NameTreeReader.ReadAll(root, resolver, 0, out _, TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -424,7 +478,7 @@ public class NameTreeReaderTests
         var root = new PdfDictionary { [PdfNames.Kids] = kids };
 
         // Act: read with a budget of 100 entries and with the default
-        var limited = NameTreeReader.ReadAll(root, resolver, 100, out var limitedCutoff);
+        var limited = NameTreeReader.ReadAll(root, resolver, 100, out var limitedCutoff, TestContext.Current.CancellationToken);
         var complete = NameTreeReader.ReadAll(root, resolver, out var completeCutoff);
 
         // Assert: the leaf once either way; only the small budget is cut off

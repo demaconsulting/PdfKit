@@ -131,7 +131,8 @@ public sealed partial class PdfViewerPreferences
     /// <remarks>
     ///     The value is an array of integer pairs of one-based page numbers (ISO 32000-2 §12.2). It is malformed when
     ///     it is not an array, has an odd number of elements, holds more than <see cref="MaxPrintPageRanges"/> pairs,
-    ///     or has an element that is not a page number of at least 1 or a pair whose last page is before its first.
+    ///     or has an element that is not a page number of at least 1 (and at most <c>int.MaxValue + 1</c>, the page
+    ///     number of the largest zero-based index) or a pair whose last page is before its first.
     ///     An empty array is a valid value with no ranges.
     /// </remarks>
     /// <param name="document">The document that resolves indirect elements; must not be null.</param>
@@ -149,15 +150,17 @@ public sealed partial class PdfViewerPreferences
             var ranges = new List<PdfPageRange>(array.Count / 2);
             for (var index = 0; index < array.Count; index += 2)
             {
-                // Both elements of a pair are page numbers counted from 1, and the range must not run backwards
-                if (document.Resolve(array[index]) is not PdfInteger { Value: >= 1 and <= int.MaxValue } first ||
-                    document.Resolve(array[index + 1]) is not PdfInteger { Value: >= 1 and <= int.MaxValue } last ||
+                // Both elements of a pair are page numbers counted from 1, and the range must not run backwards; the
+                // largest page number is int.MaxValue + 1, the one-based number of the largest zero-based index, so every
+                // range the setter can write reads back
+                if (document.Resolve(array[index]) is not PdfInteger { Value: >= 1 and <= int.MaxValue + 1L } first ||
+                    document.Resolve(array[index + 1]) is not PdfInteger { Value: >= 1 and <= int.MaxValue + 1L } last ||
                     last.Value < first.Value)
                 {
                     return null;
                 }
 
-                ranges.Add(new PdfPageRange((int)first.Value - 1, (int)last.Value - 1));
+                ranges.Add(new PdfPageRange((int)(first.Value - 1), (int)(last.Value - 1)));
             }
 
             return ranges;

@@ -175,13 +175,28 @@ public sealed partial class PdfJavaScriptInventory
                 return;
             }
 
-            var pairs = NameTreeReader.ReadAll(root, document, out var cutoff);
+            // The tree read honors the caller's work bound and token: it may not read more entries than the node
+            // budget allows (and never more than the shared name-tree limit), and it polls the token as it goes
+            var treeBudget = (int)Math.Min(NameTreeReader.MaxNodes, Math.Max(1, options.MaxNodes - _spent));
+            var pairs = NameTreeReader.ReadAll(root, document, treeBudget, out var cutoff, cancellationToken);
             if (cutoff.HasFlag(NameTreeReader.Cutoff.Entries))
             {
-                _log.AddLimit(
-                    $"The JavaScript name tree has more than {NameTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries; later scripts are not listed.",
-                    "JavaScriptNameTreeEntries",
-                    NameTreeReader.MaxNodes);
+                if (treeBudget < NameTreeReader.MaxNodes)
+                {
+                    // The caller's budget ended the read; nothing after the tree is read either
+                    _stopped = true;
+                    _log.AddLimit(
+                        $"The read spent its budget of {options.MaxNodes.ToString(CultureInfo.InvariantCulture)} nodes; the scripts after it are not listed.",
+                        nameof(PdfJavaScriptInventoryOptions.MaxNodes),
+                        options.MaxNodes);
+                }
+                else
+                {
+                    _log.AddLimit(
+                        $"The JavaScript name tree has more than {NameTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries; later scripts are not listed.",
+                        "JavaScriptNameTreeEntries",
+                        NameTreeReader.MaxNodes);
+                }
             }
 
             if (cutoff.HasFlag(NameTreeReader.Cutoff.Depth))
