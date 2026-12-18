@@ -79,3 +79,4 @@ sections:
               - CmsSignatureBuilder_BuildAsync_InvalidToken_Throws
               - CmsSignatureBuilder_BuildAsync_TokenOfOtherDigestAlgorithm_Throws
               - CmsSignatureBuilder_BuildAsync_TokenFromNonTimeStampingCertificate_Throws
+              - CmsSignatureBuilder_BuildAsync_TokenFromMixedPurposeCertificate_Throws

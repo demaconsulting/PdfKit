@@ -260,14 +260,25 @@ internal static class TestCertificates
     /// <param name="usage">The object identifier of the only extended key usage, or null for no such extension.</param>
     /// <param name="critical">Whether the extended key usage extension is critical.</param>
     /// <returns>The certificate with its private key.</returns>
-    public static X509Certificate2 CreateAuthority(string subject, string? usage, bool critical)
+    public static X509Certificate2 CreateAuthority(string subject, string? usage, bool critical) =>
+        CreateAuthorityWithUsages(subject, usage is null ? [] : [usage], critical);
+
+    /// <summary>
+    ///     Creates an ECDSA certificate issued by the root with a time-stamping style key usage and an extended key
+    ///     usage extension that lists the given purposes.
+    /// </summary>
+    /// <param name="subject">The subject name.</param>
+    /// <param name="usages">The object identifiers of the extended key usages, or none for no such extension.</param>
+    /// <param name="critical">Whether the extended key usage extension is critical.</param>
+    /// <returns>The certificate with its private key.</returns>
+    public static X509Certificate2 CreateAuthorityWithUsages(string subject, string[] usages, bool critical)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
-        if (usage is not null)
+        if (usages.Length > 0)
         {
-            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(usage)], critical));
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([.. usages.Select(usage => new Oid(usage))], critical));
         }
 
         using var issuerKey = Root.GetRSAPrivateKey()!;

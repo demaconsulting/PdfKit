@@ -181,6 +181,34 @@ public class PdfSignatureVerifierTests
         Assert.True(anyPurpose.IsValid);
         Assert.True(tsaChain.IsValid);
     }
+
+    /// <summary>
+    ///     Proves that a document timestamp whose token is signed by a certificate that lists time stamping together
+    ///     with another purpose is not accepted as a valid timestamp, although its imprint is right.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfSignatureVerifier_Verify_TimestampAuthorityWithOtherPurposes_NotAccepted()
+    {
+        // Arrange: a document timestamp whose token is replaced in place by one signed by a mixed-purpose certificate
+        var stamped = await PdfDocumentSigner.AddDocumentTimestampAsync(
+            SigningTestDocuments.SimpleDocument(), new TestTimestampAuthority(), null, TestContext.Current.CancellationToken);
+        var range = Assert.Single(PdfSignatureVerifier.Verify(stamped).Signatures).ByteRange.ToValues();
+        var imprint = SHA256.HashData(SignatureByteRange.GetSignedBytes(stamped, range));
+        using var mixed = TestCertificates.CreateAuthorityWithUsages("CN=Mixed TSA", [CmsObjectIdentifiers.TimeStamping, "1.3.6.1.5.5.7.3.3"], true);
+        var forged = TestTimestampAuthority.CreateToken(
+            imprint, TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, DateTimeOffset.UtcNow, authority: mixed);
+        Encoding.ASCII.GetBytes(Convert.ToHexString(forged).PadRight((int)(range[2] - range[1] - 2), '0')).CopyTo(stamped, range[1] + 1);
+
+        // Act: verify
+        var timestamp = Assert.Single(PdfSignatureVerifier.Verify(stamped).Signatures);
+
+        // Assert: the token covers the document but does not verify, so the timestamp is not valid
+        Assert.True(timestamp.Timestamp!.IsImprintValid);
+        Assert.False(timestamp.Timestamp.IsSignatureValid);
+        Assert.False(timestamp.Timestamp.IsValid);
+        Assert.Contains(timestamp.Issues, issue => issue.Kind == PdfSignatureIssueKind.InvalidTimestamp);
+    }
     /// <summary>
     ///     Proves that an unsupported signature encoding is reported without checking the signature.
     /// </summary>

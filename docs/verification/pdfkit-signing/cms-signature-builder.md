@@ -63,3 +63,7 @@ SHA-256 token over the same value is embedded with its time. This scenario is te
 **CmsSignatureBuilder_BuildAsync_TokenFromNonTimeStampingCertificate_Throws** (error path): a token with the right
 SHA-256 imprint signed by an ordinary leaf certificate that has no time-stamping usage is refused. This scenario is
 tested by `CmsSignatureBuilder_BuildAsync_TokenFromNonTimeStampingCertificate_Throws`.
+
+**CmsSignatureBuilder_BuildAsync_TokenFromMixedPurposeCertificate_Throws** (error path): a token with the right SHA-256
+imprint signed by a certificate whose critical extended key usage lists time stamping and code signing is refused. This
+scenario is tested by `CmsSignatureBuilder_BuildAsync_TokenFromMixedPurposeCertificate_Throws`.

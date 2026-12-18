@@ -8508,6 +8508,10 @@ This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists 
   policy's verification time, and every chain of an authority is built for the time-stamping purpose
   (id-kp-timeStamping) unless the policy names application policies of its own. A `TimestampChainPolicy` is used as
   given, so set its `VerificationTime` (for example to the token's time) yourself.
+- **A timestamp token must come from a certificate reserved for time stamping.** A token signed by a certificate
+  that has no critical extended key usage with id-kp-timeStamping, or that lists another purpose beside it (RFC 3161
+  §2.3), is refused when `PdfDocumentSigner` is given it by an `IPdfTimestampClient`, and a signature or document
+  timestamp with such a token is not a valid timestamp when it is verified.
 - **A signature timestamp must use the requested digest algorithm.** `PdfDocumentSigner` refuses a token from an
   `IPdfTimestampClient` whose message imprint uses another algorithm than the signature's `PdfDigestAlgorithm` (a SHA-1
   token for a SHA-256 signature was embedded before).

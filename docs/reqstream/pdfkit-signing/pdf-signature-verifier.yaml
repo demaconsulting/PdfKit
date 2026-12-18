@@ -95,7 +95,8 @@ sections:
               chain policy, or the signer chain policy when none is given) of signature timestamps and document
               timestamps; the chain of an authority shall be built for the time-stamping purpose and, when it falls back
               to the signer chain policy, judged at the time the token certifies, and a token signed by a certificate
-              that is not a time-stamping certificate shall not be accepted.
+              that is not a time-stamping certificate, or lists another purpose beside time stamping, shall not be
+              accepted.
             justification: |
               Timestamps prove when a signature or document existed; their authority must be trusted separately, for
               that purpose and as of the time it vouches for.
@@ -103,6 +104,7 @@ sections:
               - PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain
               - PdfSignatureVerifier_Verify_TimestampChain_EvaluatedAtTokenTime
               - PdfSignatureVerifier_Verify_TimestampAuthorityNotForTimeStamping_NotAccepted
+              - PdfSignatureVerifier_Verify_TimestampAuthorityWithOtherPurposes_NotAccepted
 
           - id: PdfKitSigning-PdfSignatureVerifier-WeakTimestamp
             title: >-

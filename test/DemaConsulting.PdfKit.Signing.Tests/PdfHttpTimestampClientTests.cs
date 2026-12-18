@@ -216,6 +216,33 @@ public class PdfHttpTimestampClientTests
     }
 
     /// <summary>
+    ///     Proves that the extended key usage of the authority certificate must list id-kp-timeStamping alone
+    ///     (RFC 3161 §2.3: a key reserved for that purpose): a certificate whose critical extended key usage also
+    ///     lists another purpose gives a token whose imprint is right but whose signature is not accepted, while a
+    ///     certificate with the one purpose is.
+    /// </summary>
+    [Fact]
+    public void TimestampToken_Check_AuthorityCertificate_TimeStampingMixedWithOtherPurpose_SignatureNotValid()
+    {
+        // Arrange: tokens for the same data signed by a certificate for time stamping alone and by one that also lists code signing
+        var data = "data"u8.ToArray();
+        var oid = TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256);
+        byte[] TokenFrom(X509Certificate2? authority) =>
+            TestTimestampAuthority.CreateToken(SHA256.HashData(data), oid, null, DateTimeOffset.UtcNow, authority: authority);
+        using var mixed = TestCertificates.CreateAuthorityWithUsages("CN=Mixed TSA", ["1.3.6.1.5.5.7.3.8", "1.3.6.1.5.5.7.3.3"], true);
+
+        // Act: check both tokens
+        var alone = TimestampToken.Check(TokenFrom(null), name => Hash(name, data));
+        var withOther = TimestampToken.Check(TokenFrom(mixed), name => Hash(name, data));
+
+        // Assert: the token of the dedicated certificate is valid; the other one decodes and covers the data but does not verify
+        Assert.True(alone.IsDecoded && alone.IsImprintValid && alone.IsSignatureValid);
+        Assert.True(withOther.IsDecoded);
+        Assert.True(withOther.IsImprintValid);
+        Assert.False(withOther.IsSignatureValid);
+    }
+
+    /// <summary>
     ///     Proves that a token with a SHA-1 message imprint is still checked but reported as weak, and a SHA-256 one is not.
     /// </summary>
     [Fact]

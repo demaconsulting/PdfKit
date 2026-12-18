@@ -295,6 +295,29 @@ public class CmsSignatureBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a signature timestamp token signed by a certificate whose extended key usage lists
+    ///     time stamping together with another purpose is refused although its imprint is right.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_BuildAsync_TokenFromMixedPurposeCertificate_Throws()
+    {
+        // Arrange: a client whose token is correct in every respect but the extra purpose of the certificate that signed it
+        var token = TestContext.Current.CancellationToken;
+        var signer = TestCertificates.Signer();
+        var digest = SHA256.HashData(Content);
+        var plain = await CmsSignatureBuilder.BuildAsync(signer, PdfDigestAlgorithm.Sha256, digest, null, null, token);
+        var value = Decode(plain.Encoded).SignerInfos[0].GetSignature();
+        using var mixed = TestCertificates.CreateAuthorityWithUsages("CN=Mixed TSA", ["1.3.6.1.5.5.7.3.8", "1.3.6.1.5.5.7.3.3"], true);
+        var forged = new FixedTokenClient(TestTimestampAuthority.CreateToken(
+            SHA256.HashData(value), TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, DateTimeOffset.UtcNow, authority: mixed));
+
+        // Act / Assert: the token is refused
+        await Assert.ThrowsAsync<PdfSigningException>(() => CmsSignatureBuilder.BuildAsync(
+            signer, PdfDigestAlgorithm.Sha256, digest, null, forged, token));
+    }
+
+    /// <summary>
     ///     Decodes an encoded CMS.
     /// </summary>
     /// <param name="encoded">The encoding.</param>

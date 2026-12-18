@@ -68,6 +68,11 @@ with a malformed or invalid timestamp issue; a chain for a certificate with a co
 time-stamping purpose with `NotValidForUsage` and passes without the purpose, and the time-stamping certificate's chain
 passes. This scenario is tested by `PdfSignatureVerifier_Verify_TimestampAuthorityNotForTimeStamping_NotAccepted`.
 
+**PdfSignatureVerifier_Verify_TimestampAuthorityWithOtherPurposes_NotAccepted** (error path): a document timestamp whose
+token is replaced in place by one signed by a certificate whose critical extended key usage lists time stamping and code
+signing covers the document but is not a valid timestamp, with an invalid timestamp issue. This scenario is tested by
+`PdfSignatureVerifier_Verify_TimestampAuthorityWithOtherPurposes_NotAccepted`.
+
 **PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak**: a document timestamp whose token is replaced in
 place by a SHA-1 token over the same covered bytes is valid and intact, with a `WeakAlgorithm` issue. This scenario is
 tested by `PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak`.

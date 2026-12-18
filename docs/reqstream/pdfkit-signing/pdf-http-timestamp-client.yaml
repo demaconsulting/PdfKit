@@ -51,7 +51,8 @@ sections:
               whether its imprint is the digest of the timestamped data, and whether its signature verifies, reporting a
               token that does not decode or does not bind its signer certificate as not decoded, and a token whose
               signer certificate is not a time-stamping certificate (no critical id-kp-timeStamping extended key usage)
-              as not decoded.
+              as not decoded, and a token whose signer certificate lists another purpose beside id-kp-timeStamping as
+              having a signature that does not verify.
             justification: |
               The signer checks tokens before embedding them and the verifier reports them; imprint and signature are
               reported separately so the reason for a failure is clear, and a certificate trusted for another purpose
@@ -62,6 +63,7 @@ sections:
               - TimestampToken_Check_ValidToken_ReportsTimeAndAuthority
               - TimestampToken_Check_InvalidTokens_ReportsFindings
               - TimestampToken_Check_AuthorityCertificate_OnlyCriticalTimeStampingUsageAccepted
+              - TimestampToken_Check_AuthorityCertificate_TimeStampingMixedWithOtherPurpose_SignatureNotValid
 
           - id: PdfKitSigning-PdfHttpTimestampClient-WeakImprint
             title: >-
