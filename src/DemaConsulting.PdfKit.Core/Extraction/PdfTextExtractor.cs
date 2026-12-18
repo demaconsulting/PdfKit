@@ -64,15 +64,18 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Hidden text.</b> Every letter reports why a reader cannot see it, if so
 ///         (<see cref="PdfLetter.HiddenReasons"/>: invisible render mode, zero alpha, clipped out, outside the crop
-///         box, in optional content that is off, zero size, and the documented heuristics: the color of the background,
-///         covered by a later opaque rectangle or image, soft masked, below the minimum size), and the page counts its
-///         hidden glyphs
+///         box, in optional content that is off, zero size, and the documented heuristics: the color of the background
+///         (in sRGB, also inside stroked shapes) or almost that color (low contrast), covered by a later opaque
+///         rectangle or image, soft masked, below the minimum size as rendered, and glyphs that draw nothing), and the
+///         page counts its hidden glyphs
 ///         (<see cref="PdfTextStatistics.HiddenGlyphCount"/>). <see cref="PdfTextExtractionOptions.HiddenText"/> chooses
 ///         whether hidden letters are kept, marked with an issue, or excluded; the default keeps them. Detection is
 ///         conservative and from the content alone, without rendering: text over images, shadings, patterns, or curved
-///         or translucent shapes, and text of low contrast, are not detected. Whether a glyph is covered by later
-///         content is known only when the page is done, so it is added when <see cref="GetResult"/> reads the letters
-///         (and with <see cref="PdfHiddenTextHandling.Exclude"/> the covered letters leave the result then).
+///         or translucent shapes, and text of a contrast above <see cref="PdfTextExtractionOptions.MinimumContrast"/>,
+///         are not detected. Whether a glyph is covered by later
+///         content (or, for a Type 3 glyph, whether its procedure paints anything) is known only when the page is done,
+///         so it is added when <see cref="GetResult"/> reads the letters
+///         (and with <see cref="PdfHiddenTextHandling.Exclude"/> those letters leave the result then).
 ///         <see cref="PdfLetter.VisibleFraction"/> tells how much of a partly clipped letter can be seen.
 ///     </para>
 ///     <para>
@@ -259,6 +262,8 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         PdfHiddenReasons.Occluded,
         PdfHiddenReasons.SoftMasked,
         PdfHiddenReasons.BelowMinimumSize,
+        PdfHiddenReasons.LowContrast,
+        PdfHiddenReasons.GlyphDrawsNothing,
     ];
 
     /// <summary>
@@ -336,7 +341,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     {
         // Occlusion is known only after the later content ran, so it is decided here, on a snapshot, without changing
         // what the extractor recorded
-        var late = FindOccluded();
+        var late = FindLate();
         var hiddenCount = late?.HiddenCount ?? _hiddenCount;
         var reasonCounts = late?.ReasonCounts ?? _hiddenReasonCounts;
 
@@ -641,10 +646,14 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="e">The event.</param>
     public override void ShowGlyph(in PdfGlyphEvent e)
     {
+        // A Type 3 glyph procedure follows the glyph that selects it at once, so one not run leaves nothing pending
+        _pendingType3 = null;
+
         // Glyphs drawn by Type 3 glyph procedures belong to the Type 3 glyph; invisible text is optional; after the
         // text limit no more letters are recorded
         if (IsSkippedGlyph(e))
         {
+            NotePaintedGlyph(e);
             return;
         }
 
@@ -653,7 +662,8 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         var matrix = e.TextRenderingMatrix;
         var pointSize = double.Hypot(matrix.C, matrix.D);
         var hidden = ExtractionVisibility.Classify(e.State, e.Bounds, e.IsOptionalContentHidden, _page.CropBox, e.RenderingMode, pointSize <= double.Epsilon);
-        hidden |= ExtractionVisibility.ClassifyHeuristic(e, hidden, pointSize, _options.MinimumVisibleFontSize, _paint);
+        hidden |= ClassifyGlyphContent(e);
+        hidden |= ExtractionVisibility.ClassifyHeuristic(e, hidden, _options, _paint);
         _glyphsSeen++;
         if (IsExcludedAsHidden(hidden))
         {
@@ -716,6 +726,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         };
         _letters.Add(letter);
         _letterPaintCount.Add(_currentAnnotation is null ? _paint.Count : -1);
+        NoteType3Letter(e, _letters.Count - 1);
 
         // Count a glyph whose text is unknown, or private use text that gives no meaning, unless an applied replacement
         // text stands for it in the plain text

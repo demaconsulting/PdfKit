@@ -244,6 +244,29 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the text command's hidden option names the reasons of the stricter heuristics: light gray text of low
+    ///     contrast and text squeezed to a sliver by a horizontal scaling.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_Hidden_NamesLowContrastAndSliverReasons()
+    {
+        // Arrange: a visible line, light gray text, and a sliver at 1 Tz
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write(
+            "strict.pdf",
+            CreateHiddenTextDocument(
+                "BT /F1 12 Tf 72 700 Td (Visible words) Tj 0.96 g 0 -80 Td (pale) Tj 0 g 1 Tz 0 -80 Td (sliver) Tj ET"));
+
+        // Act: print the text marked
+        var markExit = RunTool(folder, out var marked, "text", "strict.pdf", "--hidden", "mark");
+
+        // Assert: the reasons are named with their counts
+        Assert.Equal(0, markExit);
+        Assert.Contains("[hidden: pale]", marked, StringComparison.Ordinal);
+        Assert.Contains("page 1: 10 hidden glyphs (below the minimum size: 6, low contrast with the background: 4)", marked, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the info command reports the language, page labels, embedded files, and PDF/A and PDF/UA
     ///     identification of a file through the built tool, and prints none of them for a plain file.
     /// </summary>

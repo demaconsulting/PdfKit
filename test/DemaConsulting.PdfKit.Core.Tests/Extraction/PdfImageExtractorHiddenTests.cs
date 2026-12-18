@@ -133,7 +133,7 @@ public class PdfImageExtractorHiddenTests
         // (150, 150) of a 100 x 100 image reaches past the crop box on two sides), one half clipped by a clip to
         // [0 0 50 200], and one entirely outside
         using var document = Open(
-            "q 50 0 0 50 10 10 cm /Im0 Do Q " +
+            "q 50 0 0 50 110 10 cm /Im0 Do Q " +
             "q 100 0 0 100 150 150 cm /Im0 Do Q " +
             "q 0 0 50 200 re W n 100 0 0 100 0 0 cm /Im0 Do Q " +
             "q 50 0 0 50 300 300 cm /Im0 Do Q",
@@ -222,6 +222,108 @@ public class PdfImageExtractorHiddenTests
             images.Select(image => image.HiddenReasons.HasFlag(PdfHiddenReasons.Occluded)).ToArray());
         Assert.Equal(images.Select(image => image.HiddenReasons).ToArray(), again.Select(image => image.HiddenReasons).ToArray());
         Assert.Equal(PdfHiddenReasons.Occluded, images[0].HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfPageImage.VisibleFraction"/> takes off the part that later opaque rectangles and
+    ///     images cover: half covered is a half, two overlapping covers count their union once, an image cover counts like a
+    ///     rectangle, and a translucent fill, a stroke, and a curved shape cover nothing; full coverage keeps the
+    ///     <see cref="PdfHiddenReasons.Occluded"/> reason and gives 0.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_PartlyCoveredImage_VisibleFractionTakesOffTheCover()
+    {
+        // Arrange: six 100 by 100 images, each followed by its cover: a rectangle over the left half; two rectangles that
+        // overlap (x 100 to 150 and 120 to 170 over an image from 100 to 200); a 50 wide image over the left half; a half
+        // transparent rectangle; a stroked rectangle and an oval; and a rectangle over all of it
+        using var document = Open(
+            "q 100 0 0 100 0 0 cm /Im0 Do Q 0.5 g 0 0 50 100 re f " +
+            "q 100 0 0 100 100 0 cm /Im0 Do Q 0.5 g 100 0 50 100 re f 120 0 50 100 re f " +
+            "q 100 0 0 100 200 0 cm /Im0 Do Q q 50 0 0 100 200 0 cm /Im0 Do Q " +
+            "q 100 0 0 100 300 0 cm /Im0 Do Q q /Half gs 0.5 g 300 0 50 100 re f Q " +
+            "q 100 0 0 100 400 0 cm /Im0 Do Q 0 G 4 w 400 0 100 100 re S 0.5 g 400 0 m 400 100 450 100 450 0 c f " +
+            "q 100 0 0 100 500 0 cm /Im0 Do Q 0.5 g 500 -10 120 120 re f",
+            "/ExtGState << /Half << /ca 0.5 >> >>");
+        var page = document.Pages[0];
+        var extractor = new PdfImageExtractor(page);
+
+        // Act: run the page and read the result twice
+        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        var images = extractor.GetResult();
+        var again = extractor.GetResult();
+
+        // Assert: the fractions of the six images (the cover images are drawn too: 7 in all), and that the second read is
+        // the same
+        Assert.Equal(7, images.Count);
+        Assert.Equal(0.5, images[0].VisibleFraction, 9);
+        Assert.Equal(0.3, images[1].VisibleFraction, 9);
+        Assert.Equal(0.5, images[2].VisibleFraction, 9);
+        Assert.Equal(1.0, images[3].VisibleFraction, 9);
+        Assert.Equal(1.0, images[4].VisibleFraction, 9);
+        Assert.Equal(1.0, images[5].VisibleFraction, 9);
+        Assert.Equal(0.0, images[6].VisibleFraction, 9);
+        Assert.Equal(PdfHiddenReasons.Occluded, images[6].HiddenReasons);
+        Assert.All(images.Take(6), image => Assert.False(image.IsHidden));
+        Assert.Equal(images.Select(image => image.VisibleFraction).ToArray(), again.Select(image => image.VisibleFraction).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that the covered part is taken from the visible part of an image: a cover over the clipped away half
+    ///     changes nothing, and a cover over half of what is visible leaves a quarter; and that a rotated image keeps its
+    ///     fraction under a partial cover but is occluded by one that contains its bounds.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_CoverOfClippedAndRotatedImages_UsesVisiblePartAndOutline()
+    {
+        // Arrange: an image of 100 by 100 clipped to its left half, then a cover over its right half; a second image clipped
+        // the same way with a cover over the left quarter of the whole image; a rotated image with a cover over part of its
+        // bounds, and the same with a cover over all its bounds
+        using var document = Open(
+            "q 0 0 50 100 re W n 100 0 0 100 0 0 cm /Im0 Do Q 0.5 g 50 0 50 100 re f " +
+            "q 0 200 50 100 re W n 100 0 0 100 0 200 cm /Im0 Do Q 0.5 g 0 200 25 100 re f " +
+            "q 70 70 -70 70 300 0 cm /Im0 Do Q 0.5 g 300 0 70 70 re f " +
+            "q 70 70 -70 70 500 0 cm /Im0 Do Q 0.5 g 430 0 140 140 re f");
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the first keeps its visible half; the second has half visible and a quarter of the image (half of the
+        // visible part) covered; the rotated images use their bounds only for a cover that contains them
+        Assert.Equal(0.5, images[0].VisibleFraction, 9);
+        Assert.Equal(0.25, images[1].VisibleFraction, 9);
+        Assert.Equal(1.0, images[2].VisibleFraction, 9);
+        Assert.Equal(0.0, images[3].VisibleFraction, 9);
+        Assert.Equal(PdfHiddenReasons.None, images[2].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.Occluded, images[3].HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Proves that the work of the coverage computation is bounded: an image under thousands of small covers is
+    ///     read with a constant number of probes, and its fraction is the part of the covers that were combined.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_ImageUnderThousandsOfCovers_WorkStaysBounded()
+    {
+        // Arrange: one large image (it spans more than the cells a record is entered into) and 3,000 small covers over it
+        var content = new System.Text.StringBuilder("q 500 0 0 500 50 50 cm /Im0 Do Q ");
+        for (var cover = 0; cover < 3_000; cover++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"0.5 g {60 + ((cover % 50) * 9)} {60 + ((cover / 50) * 7)} 2 2 re f ");
+        }
+
+        using var document = Open(content.ToString());
+        var page = document.Pages[0];
+        var extractor = new PdfImageExtractor(page);
+
+        // Act: run the page and read the result
+        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        var image = Assert.Single(extractor.GetResult());
+
+        // Assert: some covers were combined (each 4 square points of 250,000), no more than the bound; the probes are
+        // bounded by a constant
+        Assert.InRange(image.VisibleFraction, 1.0 - (PaintTracker.MaxCovers * 4.0 / 250_000.0) - 1e-9, 1.0 - (4.0 / 250_000.0) + 1e-9);
+        var bound = 2L * (PaintTracker.MaxCoverProbes + (2 * PaintTracker.MaxProbesPerList));
+        Assert.True(extractor.PaintProbes <= bound, $"{extractor.PaintProbes} probes exceed {bound}");
     }
 
     /// <summary>

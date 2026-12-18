@@ -14,19 +14,24 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Certain</b> (nothing of the glyph is drawn): <see cref="InvisibleRenderMode"/>, <see cref="Transparent"/>,
 ///         <see cref="ClippedOut"/>, <see cref="OutsideCropBox"/>, <see cref="OptionalContentHidden"/>, and
-///         <see cref="ZeroSize"/>. <b>Heuristic</b> (documented thresholds, nothing is rasterized): the four reasons
-///         below. <see cref="SameColorAsBackground"/> compares the text color with the opaque solid fill behind it (or
-///         the white page) within a tolerance of 0.03 per RGB channel; <see cref="Occluded"/> needs one later opaque
+///         <see cref="ZeroSize"/>; <see cref="GlyphDrawsNothing"/> is certain too, but it rests on the structure of
+///         the font's glyph (an empty outline, a Type 3 procedure that paints nothing). <b>Heuristic</b> (documented
+///         thresholds, nothing is rasterized): the other reasons below. <see cref="SameColorAsBackground"/> compares
+///         the text color with the opaque solid fill behind it (or the white page) within a tolerance of 0.03 per sRGB
+///         channel, and <see cref="LowContrast"/> covers the band beyond it up to the WCAG contrast ratio
+///         <see cref="PdfTextExtractionOptions.MinimumContrast"/>; <see cref="Occluded"/> needs one later opaque
 ///         rectangle or image whose bounds contain the glyph box; <see cref="SoftMasked"/> only notes that a soft mask
-///         is in effect (the mask is not evaluated); <see cref="BelowMinimumSize"/> compares the size on the page with
-///         <see cref="PdfTextExtractionOptions.MinimumVisibleFontSize"/>. Text drawn over images, shadings, patterns,
-///         curved or rotated shapes, or translucent paint is never reported as same color or occluded, because
-///         what lies behind or in front of it is not known. The details and limits are in the user guide.
+///         is in effect (the mask is not evaluated); <see cref="BelowMinimumSize"/> compares the rendered height and
+///         width of the glyph with <see cref="PdfTextExtractionOptions.MinimumVisibleFontSize"/>. Text drawn over
+///         images, shadings, patterns, curved or rotated shapes, or translucent paint is never reported as same
+///         color, low contrast, or occluded, because what lies behind or in front of it is not known. Strokes never
+///         count as a background or a cover. The details and limits are in the user guide.
 ///     </para>
 ///     <para>
 ///         <b>Not detected</b> (so a page without hidden glyphs is not proof that all its text is visible): text over
 ///         a background that is not an opaque solid rectangle, text covered by shapes other than opaque rectangles and
-///         images, text whose color is almost but not within the tolerance of its background, and text of low contrast.
+///         images, text whose contrast with its background is above the minimum, glyphs of fonts without a readable
+///         program, and text that only a renderer's rasterization would show to be unreadable.
 ///         Partly clipped or partly off-page text is not hidden; <see cref="PdfLetter.VisibleFraction"/> reports how
 ///         much of it can be seen.
 ///     </para>
@@ -75,13 +80,17 @@ public enum PdfHiddenReasons
     ZeroSize = 32,
 
     /// <summary>
-    ///     Heuristic, text only: the color the glyph paints matches, within 0.03 in each RGB channel, the color of the
+    ///     Heuristic, text only: the color the glyph paints matches, within 0.03 in each sRGB channel, the color of the
     ///     opaque solid fill painted before it that is the newest paint over its box and covers the whole box, or the
-    ///     white of the page when nothing was painted over the box (white on white). The color is reduced cheaply from
-    ///     DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB, ICC based (by its number of components), and indexed
-    ///     spaces; any other color (Lab, separation, patterns) is unknown and never matches. Text that only strokes
-    ///     uses the stroke color; text that fills and strokes needs both to match; a constant alpha below 1 is
-    ///     composited over the background first.
+    ///     white of the page when nothing was painted over the box (white on white). Both colors are first converted to
+    ///     sRGB: from DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB, Lab, ICC based (by its alternate space, or its
+    ///     number of components), indexed, separation, and DeviceN spaces (the last two through their tint transform; no
+    ///     ink, all tints 0, is the white of the paper when the transform cannot say, and the <c>None</c> colorant
+    ///     paints nothing, so it always matches); a pattern or a color that cannot be converted is unknown and never
+    ///     matches. Text that only strokes uses the stroke color; text that fills and strokes needs both to match; a
+    ///     constant alpha below 1 is composited over the background first. Strokes (a hairline box, the rules of a
+    ///     table cell) are never the background: text inside them is compared with what lies behind the box. A glyph
+    ///     that matches is not also <see cref="LowContrast"/>.
     /// </summary>
     SameColorAsBackground = 64,
 
@@ -103,8 +112,34 @@ public enum PdfHiddenReasons
     SoftMasked = 256,
 
     /// <summary>
-    ///     Text only: the glyph's size on the page is above zero but below
-    ///     <see cref="PdfTextExtractionOptions.MinimumVisibleFontSize"/> (1 point by default).
+    ///     Heuristic, text only: the glyph as rendered is too small to read: its height (the font size scaled by the
+    ///     text matrix and the graphics transformation, <see cref="PdfLetter.PointSize"/>) is above zero but below
+    ///     <see cref="PdfTextExtractionOptions.MinimumVisibleFontSize"/> (1 point by default), or its advance width (the
+    ///     glyph's width scaled by the font size, the horizontal scaling <c>Tz</c>, the text matrix, and the graphics
+    ///     transformation; character and word spacing do not count) is below a quarter of that minimum, which catches
+    ///     text squeezed to a sliver by a tiny horizontal scaling. Glyphs of width zero are not measured for width.
     /// </summary>
     BelowMinimumSize = 512,
+
+    /// <summary>
+    ///     Heuristic, text only: the color of the glyph is not the same as that of its background (see
+    ///     <see cref="SameColorAsBackground"/>, which is reported instead when the colors match) but the WCAG 2.x
+    ///     contrast ratio between them, from the relative luminance of the two sRGB colors, is below
+    ///     <see cref="PdfTextExtractionOptions.MinimumContrast"/> (1.1 by default; a ratio runs from 1 to 21). The
+    ///     background is determined and the colors are converted exactly as for <see cref="SameColorAsBackground"/>;
+    ///     text that fills and strokes needs both channels below the minimum.
+    /// </summary>
+    LowContrast = 1024,
+
+    /// <summary>
+    ///     Text only: the glyph draws nothing although its text is not white space or a control character. For a
+    ///     Type 3 font, the glyph procedure (the <c>CharProc</c>) was interpreted and paints nothing visible: no fill,
+    ///     stroke, image, shading, or text, or only paint that cannot show (fully transparent, entirely clipped out,
+    ///     in hidden optional content, a path without area that is not stroked). For an embedded TrueType or OpenType
+    ///     font with TrueType outlines, the glyph has no outline data or no contours; for an embedded CFF font, the
+    ///     charstring has no line or curve operator and no subroutine call or accent composition. The outlines are
+    ///     never drawn: only their structure is read. Glyphs of other fonts (standard 14 fonts, Type 1 programs, fonts
+    ///     without a program) are not examined.
+    /// </summary>
+    GlyphDrawsNothing = 2048,
 }

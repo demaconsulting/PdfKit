@@ -173,9 +173,9 @@ public sealed record PdfLetter
     /// <remarks>
     ///     Computed for every letter, whatever <see cref="PdfTextExtractionOptions.HiddenText"/> says; the option only
     ///     decides whether hidden letters are kept. Detection is conservative and from the content alone; the
-    ///     heuristic reasons (same color as the background, occluded, soft masked, below the minimum size) are
-    ///     described by <see cref="PdfHiddenReasons"/>, and text over content that is not an opaque solid rectangle is
-    ///     not judged by color. <see cref="IsInvisible"/>
+    ///     heuristic reasons (same color as the background, low contrast, occluded, soft masked, below the minimum
+    ///     size, glyph draws nothing) are described by <see cref="PdfHiddenReasons"/>, and text over content that is
+    ///     not an opaque solid rectangle is not judged by color. <see cref="IsInvisible"/>
     ///     stays what it was (rendering mode 3); mode 7 also gives <see cref="PdfHiddenReasons.InvisibleRenderMode"/>.
     /// </remarks>
     public PdfHiddenReasons HiddenReasons { get; internal init; }

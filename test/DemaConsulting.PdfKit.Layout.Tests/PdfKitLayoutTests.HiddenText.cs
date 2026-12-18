@@ -86,4 +86,53 @@ public partial class PdfKitLayoutTests
         Assert.Equal("Quarterly report", excluded.GetText());
         Assert.Equal(40, excluded.Statistics.HiddenGlyphCount);
     }
+
+    /// <summary>
+    ///     Proves that the reasons of the stricter heuristics flow through the layout's hidden text modes without any
+    ///     layout change: text of low contrast, a horizontally squeezed sliver, and the glyphs of a Type 3 font that
+    ///     draw nothing are counted by the default, flagged and named by Mark, and left out by Exclude and by
+    ///     <see cref="PdfBlockTextOptions.ExcludeHiddenText"/>.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_HiddenText_LowContrastSliverAndEmptyGlyphs_CountedMarkedAndExcluded()
+    {
+        // Arrange: a visible heading, light gray text (0.96) on the white page, a sliver at 1 Tz, and two glyphs of a Type 3
+        // font whose procedure paints nothing
+        var procedure = "500 0 d0";
+        using var document = RawPdfFile.Open(
+            "BT /F1 12 Tf 72 720 Td (Quarterly report) Tj ET BT /F1 12 Tf 0.96 g 72 600 Td (Pale note) Tj ET " +
+            "BT /F1 12 Tf 0 g 1 Tz 72 500 Td (Squeezed) Tj ET BT /T3 12 Tf 100 Tz 72 400 Td (aa) Tj ET",
+            "/Font << /F1 5 0 R /T3 6 0 R >>",
+            new Dictionary<int, string>
+            {
+                [5] = RawPdfFile.Helvetica,
+                [6] = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 7 0 R >> " +
+                    "/Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [500] >>",
+                [7] = $"<< /Length {procedure.Length} >>\nstream\n{procedure}\nendstream",
+            });
+
+        // Act: analyze the document with each handling
+        var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
+
+        // Assert: the default keeps the text and counts the 9 + 8 + 2 hidden glyphs
+        Assert.Contains("Pale note", included.GetText(), StringComparison.Ordinal);
+        Assert.Equal(19, included.Statistics.HiddenGlyphCount);
+        Assert.Empty(included.Issues);
+
+        // Assert: Mark flags the three hidden blocks and names the three new reasons in the issue
+        var page = Assert.Single(marked.Pages);
+        Assert.Equal(["Quarterly report"], page.Blocks.Where(block => !block.IsHidden).Select(block => block.Text));
+        Assert.Equal(
+            [PdfHiddenReasons.BelowMinimumSize, PdfHiddenReasons.LowContrast, PdfHiddenReasons.GlyphDrawsNothing],
+            page.Blocks.Where(block => block.IsHidden).Select(block => block.HiddenReasons).Order().ToArray());
+        Assert.Equal(
+            "page 1 contains 19 hidden characters (below the minimum size: 8, low contrast with the background: 9, glyph draws nothing: 2)",
+            Assert.Single(marked.Issues).Message);
+
+        // Assert: Exclude, and the option of the block text, leave the visible text only
+        Assert.Equal("Quarterly report", excluded.GetText());
+        Assert.Equal("Quarterly report", included.GetText(new PdfBlockTextOptions { ExcludeHiddenText = true }));
+    }
 }
