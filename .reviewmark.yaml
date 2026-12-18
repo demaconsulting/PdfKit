@@ -666,6 +666,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.EmbeddedFiles.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.PageLabels.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Outline.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Linearization.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
@@ -1047,6 +1048,22 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfJavaScriptLocation.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfJavaScriptInventoryOptions.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfJavaScriptInventoryTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfLinearization Review (one per unit)
+  - id: PdfKitCore-Document-PdfLinearization
+    title: Review that PdfKitCore Document PdfLinearization Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-linearization.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-linearization.md"       # unit design
+      - "docs/verification/pdfkit-core/document/pdf-linearization.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfLinearization.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfLinearization.Reader.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfLinearizationTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfXmpInfo Review (one per unit)
   - id: PdfKitCore-Document-PdfXmpInfo

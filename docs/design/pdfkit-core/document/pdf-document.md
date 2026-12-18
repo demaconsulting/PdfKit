@@ -27,7 +27,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues, `ValidatePages`,
 and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and `Document/PdfRevision.cs`,
 `Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member), and `Document/PdfDocument.PageLabels.cs` (the page
-labels members), and `Document/PdfDocument.Outline.cs` (the outline member). The `PdfDocument` files are one partial
+labels members), `Document/PdfDocument.Outline.cs` (the outline member), and `Document/PdfDocument.Linearization.cs`
+(the linearization member). The `PdfDocument` files are one partial
 class.
 
 #### Data Model
@@ -355,6 +356,12 @@ catalog's `/Lang` and returns its text (`PdfString.ToText`) when it is a non-emp
 values and a `PdfException` while loading the catalog give null. The value is read on each call and not checked to be a
 language tag.
 
+**Linearization** (property, in `PdfDocument.Linearization.cs`): throws `ObjectDisposedException` when disposed; returns
+null for a created document (no store); otherwise calls `PdfLinearization.Read` with the object store and the revisions
+on first access and caches the result, a null result included (`_linearization`, `_linearizationRead`). The value
+describes the file as it was opened and does not change when the document is edited or saved in memory. The rule is in
+the design of the *PdfLinearization* unit.
+
 **GetXmpInfo()** (in `PdfDocument.Metadata.cs`): throws `ObjectDisposedException` when disposed; returns null when the
 catalog's `/Metadata` is not a stream; otherwise decodes the stream with `GetDecodedData`, decodes the text as
 `GetXmpMetadata` does, parses it with `ParseXml`, and gives the result to `PdfXmpInfo.Read`. A `PdfException` or an
@@ -421,6 +428,8 @@ The class is not thread-safe: object loading updates shared caches.
 - **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads (and the ranges `SetPageLabels`
   checks and converts) and the typed XMP view `GetXmpInfo` creates (both report their defects as `MetadataDefect` issues
   of their own).
+- **PdfLinearization** — the linearization `Linearization` reads from the object store and the revisions, which reports
+  no issues.
 - **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`
   (part of .NET) — parsing and writing XML.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs

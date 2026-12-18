@@ -1005,3 +1005,14 @@ DemaConsulting.PdfKit.PdfJavaScriptLocation.PageAdditionalAction = 3 -> DemaCons
 override DemaConsulting.PdfKit.PdfJavaScript.ToString() -> string!
 static DemaConsulting.PdfKit.PdfJavaScriptInventory.Read(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfJavaScriptInventory!
 static DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions.Default.get -> DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions!
+DemaConsulting.PdfKit.PdfDocument.Linearization.get -> DemaConsulting.PdfKit.PdfLinearization?
+DemaConsulting.PdfKit.PdfLinearization
+DemaConsulting.PdfKit.PdfLinearization.FileLength.get -> long
+DemaConsulting.PdfKit.PdfLinearization.FirstPageIndex.get -> int
+DemaConsulting.PdfKit.PdfLinearization.FirstPageObjectNumber.get -> int
+DemaConsulting.PdfKit.PdfLinearization.HasHintStream.get -> bool
+DemaConsulting.PdfKit.PdfLinearization.HasLaterRevisions.get -> bool
+DemaConsulting.PdfKit.PdfLinearization.HasMatchingFileLength.get -> bool
+DemaConsulting.PdfKit.PdfLinearization.IsValid.get -> bool
+DemaConsulting.PdfKit.PdfLinearization.PageCount.get -> int
+DemaConsulting.PdfKit.PdfLinearization.Version.get -> double

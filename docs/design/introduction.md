@@ -30,7 +30,8 @@ editable content operations that it writes back, decodes the fonts of existing d
 the glyphs, paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts
 the text of a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP
 metadata, and reads the annotations of pages with their links, lists the fonts the pages use and whether each is
-embedded, lists the JavaScript a document carries and where, and reads the logical structure of tagged documents (the
+embedded, lists the JavaScript a document carries and where, reports whether a document is linearized and whether that
+still holds, and reads the logical structure of tagged documents (the
 structure tree linked to the pages' content, in logical reading order, with a usability verdict), and writes tagged PDF
 (the structure elements a caller describes, tagged page and form content, artifacts, links, and the bookkeeping of a
 valid Tagged PDF, with PDF/UA identification and a checker; PdfKit lays nothing out and infers no structure).
@@ -86,6 +87,8 @@ here.
       14 state of each, and the pages that use it, read statically within bounds
     - **PdfJavaScriptInventory (Unit)** — the JavaScript a document carries: location, trigger, page, field, and source
       of each script, read statically within bounds and never run
+    - **PdfLinearization (Unit)** — whether the file is linearized (fast web view): the recorded parameters and a
+      validity verdict, read from the first object and the revisions
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
     - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile
@@ -399,6 +402,7 @@ src/
 │   │                               PdfFontInventoryOptions.cs,
 │   │                               PdfJavaScriptInventory.cs, PdfJavaScriptInventory.Reader.cs, PdfJavaScript.cs,
 │   │                               PdfJavaScriptLocation.cs, PdfJavaScriptInventoryOptions.cs,
+│   │                               PdfLinearization.cs, PdfLinearization.Reader.cs, PdfDocument.Linearization.cs,
 │   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
 │   │                               PdfAConformance.cs, PdfIccProfiles.cs, SRgbProfileBuilder.cs, PdfAMetadata.cs,
 │   │                               PdfDocument.PdfA.cs, PdfAChecker.cs, PdfAObjectScan.cs, PdfAIssue.cs,

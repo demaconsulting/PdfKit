@@ -544,6 +544,14 @@ object; the member throws `ObjectDisposedException` after disposal. This scenari
 string and reads back, null removes the entry, and a disposed document refuses the change. This scenario is tested by
 `PdfDocument_Language_Set_WritesAndRemovesCatalogEntry`.
 
+**PdfLinearization_Property_CachedAndDisposed_SameInstanceThenThrows**,
+**PdfLinearization_Detection_OrdinaryAndCreatedAndLaterObject_ReadsAsNotLinearized**, and
+**PdfLinearization_Updates_IncrementalSave_NotValidAfterwards** (boundary, error path): the linearization member is the
+same instance on every access, null for a created document, an ordinary file, and a file whose parameter-like dictionary
+is not the first object, unchanged in the document that was saved incrementally (which keeps the linearization of the
+file it was opened from), and throws `ObjectDisposedException` after disposal. These scenarios are tested by the tests
+of the same names, which belong to the *PdfLinearization* unit.
+
 **PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches** and
 **PdfPageLabels_Default_NoLabels_DecimalPageNumbers** (boundary, error path): the page labels member is the same
 instance on every access, never null (not present, `IsPresent` false, with no ranges and no issues, for a document

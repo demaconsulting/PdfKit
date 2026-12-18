@@ -99,6 +99,11 @@ are:
   helper (PDF syntax written by the independent `PdfTestFileBuilder`) with an open action script, a form field script,
   and a ring of actions, opened with `PdfDocument`. Expected values are the locations, triggers, field names, and
   sources written. The test resides in `PdfKitCoreTests.DocumentInspection.cs`.
+- **Linearization**: linearized files written by the `LinearizedTestFile` helper (a real two-section layout in PDF
+  syntax written independently of the PdfKit writer, as a classic table and as cross-reference streams), a document made
+  with PdfKit, and the documents saved from the linearized file by PdfKit in full and incrementally, opened with
+  `PdfDocument`. Expected values are the validity and the reasons it is lost. The test resides in
+  `PdfKitCoreTests.DocumentInspection.cs`.
 - **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
   (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
   a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
@@ -1134,6 +1139,16 @@ whose form field runs a keystroke script, and a file whose two actions follow ea
 saved document has an empty inventory that is not truncated (the assertion "no JavaScript" passes), that the file with
 scripts is not empty and lists the open action script (no trigger) and the field's keystroke script (trigger `K`, field
 `amount`) with their sources, and that the ring is read to its end with each script once and no truncation.
+
+### Linearization: Valid Until Updated
+
+**Test**: `PdfKitCore_Linearization_FastWebViewDocument_ValidUntilUpdated`
+
+Writes a linearized file as another producer would (a classic table and a cross-reference stream variant) and creates
+and saves a document with PdfKit. Opens the first file, edits its title, and saves an incremental update and a full copy
+of it. Asserts that both linearized files are valid fast web views whose recorded page count is the real one, that the
+updated file is not valid and says why (a later revision and a length that no longer matches), and that the full copy
+and the document made with PdfKit are not linearized.
 
 ### Outline Writing: Nested Bookmarks Read Back After Full and Incremental Save
 

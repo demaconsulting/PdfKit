@@ -1116,8 +1116,8 @@ document checks the issue, as shown.
 ## Inspecting a Document
 
 Some questions about a file are not about its content but about how it was made: which fonts it uses and whether they
-are embedded, whether it carries JavaScript, and in later sections other properties a release pipeline asserts. The
-members that answer them read the
+are embedded, whether it carries JavaScript, whether it is a linearized fast web view, and in later sections other
+properties a release pipeline asserts. The members that answer them read the
 file as it is, never render it, and never decode the pixels or shape the text of anything.
 
 ### Fonts Used by a Document
@@ -1275,6 +1275,62 @@ inventory.
 **When it is read.** `Read` is a method, not a property, because it visits every page, and its result is not cached:
 call it again after an edit. The interactive form it uses is the document's cached `Form`, which does not follow an
 edit; save and open the result to read a changed form.
+
+### Linearization
+
+**How do I check that a document is a valid fast web view?** Read `PdfDocument.Linearization`, which is `null` for a
+file that is not linearized, and test `IsValid`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+var isFastWebView = document.Linearization is { IsValid: true };
+
+if (document.Linearization is { IsValid: false } stale)
+{
+    // Say why: the file was changed after it was linearized
+    Console.WriteLine(stale.HasLaterRevisions ? "an update follows the linearized revision" : "the file length changed");
+}
+```
+
+A linearized file is organized so that a viewer can show its first page while the rest is still downloading. Its first
+indirect object is the linearization parameter dictionary, and the file has two cross-reference sections: one near the
+start for the first page and one at the end for everything else. `PdfLinearization` reports the values the producer
+recorded:
+
+- `Version` (`/Linearized`, 1.0), `FileLength` (`/L`), `FirstPageObjectNumber` (`/O`), `FirstPageIndex` (`/P`, the
+  zero-based index of the page shown first; 0 when the entry is absent), and `PageCount` (`/N`).
+- `HasHintStream`: whether `/H` records the primary hint stream (an array of two or four integers). The hint stream
+  itself is not read.
+- `HasMatchingFileLength` and `HasLaterRevisions`: the two reasons a linearization is lost, reported separately, and
+  `IsValid`, the verdict.
+
+**Detection.** A file is linearized when the first indirect object after the `%PDF-` header line (comment lines and
+white space are skipped, and bytes before the header are tolerated) is a dictionary with a numeric `/Linearized` entry
+and integer `/L`, `/O`, and `/N` entries. A `/Linearized` entry in any other object does not count, and a first object
+without a usable `/L`, `/O`, or `/N` is read as not linearized, because such a file cannot give fast web view. A
+document created with `PdfDocument.Create` is never linearized. The dictionary holds no strings, so an encrypted file is
+read like any other.
+
+**The validity rule.** `IsValid` is true only when all of these hold: the document was not repaired (`IsRepaired`);
+`FileLength` equals the length of the whole file as it was opened (`HasMatchingFileLength`, so one byte added by a
+transfer after the last end-of-file marker breaks it, as it does in viewers); the file has exactly two cross-reference
+sections, which means no incremental update follows the linearized revision (`HasLaterRevisions` is `false`); and the
+newest section, the one for the first page, starts before the oldest one in the file. This is the structural test the
+library can make. It does not verify the hint tables or the offsets `/E` and `/T`, and it does not check `PageCount`
+against the page tree, so a producer that wrote wrong hints is not detected.
+
+**Saving.** The library never writes a linearized file. An incremental save of a linearized document appends a third
+cross-reference section and changes the length, so the saved file reads with `HasLaterRevisions` true, a length that no
+longer matches, and `IsValid` false (see *Incremental Updates*). A full save rewrites the file without a linearization
+dictionary, so the saved file reads as not linearized (`Linearization` is `null`). To keep a fast web view, linearize
+the file with a tool that does so as the last step, after every PdfKit save.
+
+**When it is read.** `Linearization` is read on first access and cached, like `Revisions`, and describes the file as it
+was opened: editing or saving the document in memory does not change it. Reading is cheap, never throws for malformed
+data, and reports no issues, because "not linearized" is an answer about a file and not damage. A disposed document
+throws `ObjectDisposedException`.
 
 ## Extracting Text
 
@@ -6274,6 +6330,7 @@ Invalid combinations of options throw `ArgumentException` before anything is wri
 `CrossReferenceFormat`, `UseObjectStreams`, `RemoveEncryption`, or `Encryption` changed for an incremental save, and
 `RemoveEncryption` together with `Encryption`. An encrypted document is saved in full only as a decrypted copy
 (`RemoveEncryption`) or protected anew (`Encryption`); otherwise the save throws `PdfUnsupportedFeatureException`.
+A save never writes a linearized ("fast web view") file; see *Linearization*.
 
 ## Incremental Updates
 
@@ -6312,6 +6369,9 @@ An incremental update has these rules:
   incremental save of the same instance writes another update of the original file, holding every change since it was
   opened. To add update after update, open the saved output and edit that.
 - **Objects stay in place.** Removed pages and replaced objects remain in the earlier revisions of the file.
+- **Linearization is lost.** The library never writes a linearized ("fast web view") file. An update appended to a
+  linearized file adds a third cross-reference section and changes the file length, so the result is no longer a valid
+  linearization, and a full save writes a file that is not linearized at all (see *Linearization*).
 
 `PdfSaveResult` reports what was written, for any save. Its offsets count from the first byte the save wrote, so for
 an incremental update to an empty stream or a file they are positions in the complete updated file:
@@ -7352,6 +7412,8 @@ new.
 - `PdfXmpInfo? GetXmpInfo()`: the typed view of the XMP metadata; `null` when there is none; never throws for metadata
   it cannot read (see *Typed XMP Properties*).
 - `string? Language`: the catalog's `/Lang` text, or `null`.
+- `PdfLinearization? Linearization`: the linearization (fast web view) of the file as it was opened, or `null` when the
+  file is not linearized; cached (see *Linearization*).
 - `PdfPageLabels PageLabels`, `string GetPageLabel(int pageIndex)`, and `bool TryGetPageIndex(string label, out int
   pageIndex)`: the page label snapshot (never `null`; `IsPresent` is false without labels), the label of a page (the
   decimal page number without labels), and the first page that has a label (see *Page Labels*).
@@ -8117,6 +8179,13 @@ at least 1.
 `static Default`, `MaxScripts` (1,000, at least 1), `MaxSourceLength` (32,768, at least 0), and `MaxNodes` (1,048,576,
 at least 1).
 
+### PdfLinearization
+
+`public sealed record PdfLinearization` (see *Linearization*), returned by `PdfDocument.Linearization`, with no public
+constructor: `double Version`, `long FileLength`, `int FirstPageObjectNumber`, `int FirstPageIndex` (0 when `/P` is
+absent), `int PageCount`, `bool HasHintStream`, `bool HasMatchingFileLength`, `bool HasLaterRevisions`, and
+`bool IsValid`.
+
 ### PdfAction and PdfDestination
 
 `public class PdfAction`: an action; `Type`, `Dictionary`, and `ObjectId`.
@@ -8741,6 +8810,10 @@ This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists 
   and source, and the assertion "no JavaScript" (`IsEmpty && !IsTruncated`); the new issue kind
   `PdfIssueKind.JavaScriptDefect` (value 27) with the code `PdfErrorCodes.JavaScriptDefect` (`javascript.defect`) (see
   *JavaScript in a Document*).
+- `PdfDocument.Linearization` and `PdfLinearization`: whether the file is linearized (fast web view), with the recorded
+  file length, first page, page count, and hint stream, and `IsValid`, which is false when the length no longer matches,
+  an incremental update follows the linearized revision, or the document was repaired; the library never writes a
+  linearized file, so a save drops or invalidates it (see *Linearization*).
 - `PdfTextExtractionOptions.MinimumContrast` (a WCAG contrast ratio, 1 to 21, 1.1 by default, 1 turns it off) and the
   reasons `PdfHiddenReasons.LowContrast` and `PdfHiddenReasons.GlyphDrawsNothing` (see *Heuristic Reasons* under *Hidden
   Text and Optional Content*; `PdfLayoutOptions.Text` carries the option to the layout).

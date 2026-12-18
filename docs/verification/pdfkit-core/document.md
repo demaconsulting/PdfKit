@@ -91,6 +91,9 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
   forms, and a saved copy lists the same fonts.
 - The JavaScript a document carries is listed with its location, trigger, page, field name, and source, through the
   catalog, the name tree, the pages, the annotations, and the form, and a saved copy lists the same scripts.
+- Whether a file is linearized is reported with the recorded parameters and whether the linearization still holds,
+  through the file reader, the revisions, and saving: a linearized file is valid with two revisions, an incremental
+  update of it is a later revision that makes it not valid, and a full save of it is not linearized.
 
 ### Test Scenarios
 
@@ -398,6 +401,13 @@ tree, open action, catalog action, page action, link, widget, and loose field; t
 the loose field's is `loose`; there are no issues and no truncation. A full save of the document, opened again, gives
 the same locations, triggers, names, pages, field names, and sources. This scenario is tested by
 `DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers`.
+
+**DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid**: a linearized file (written by
+the `LinearizedTestFile` helper) is opened and read as a valid linearization with two revisions and the page count of
+the document; its title is edited and the document is saved incrementally and in full. The incremental update, opened
+again, has three revisions, reports a later revision, and is not valid, and keeps the edited title; the full save is not
+linearized and keeps the title. This scenario is tested by
+`DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid`.
 
 **DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline**: a two-page file with the name
 `old` gets the name `new` (page 2), a link to `new`, and an outline item that names `old` in an incremental update; a

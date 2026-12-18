@@ -112,6 +112,14 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 <b>Fast web view</b>: <see cref="PdfDocument.Linearization"/> reports whether the file is linearized
+///                 (<see langword="null"/> when it is not) and, as a <see cref="PdfLinearization"/>, its recorded parameters and
+///                 whether the linearization still holds (<see cref="PdfLinearization.IsValid"/>); a save never writes a
+///                 linearized file.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
 ///                 <see cref="PdfLinkAnnotation"/>, <see cref="PdfTextAnnotation"/>, and <see cref="PdfFreeTextAnnotation"/>;
 ///                 <see cref="PdfAnnotation.GetReviewState"/> resolves a reviewer's decision), with <see cref="PdfAction"/> and
@@ -214,6 +222,15 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfJavaScript.Trigger"/>, <see cref="PdfJavaScript.PageIndex"/>, and
 ///                 <see cref="PdfJavaScript.Source"/> for the scripts it has (the example of
 ///                 <see cref="PdfJavaScriptInventory"/>).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Check that a document is a valid fast web view (linearized): <see cref="PdfDocument.Linearization"/> is
+///                 null when the file is not linearized, and <c>Linearization is { IsValid: true }</c>
+///                 (<see cref="PdfLinearization.IsValid"/>) when it is and still holds; <see cref="PdfLinearization.HasMatchingFileLength"/>
+///                 and <see cref="PdfLinearization.HasLaterRevisions"/> say why it does not (the example of
+///                 <see cref="PdfLinearization"/>).
 ///             </description>
 ///         </item>
 ///         <item>

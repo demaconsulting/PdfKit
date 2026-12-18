@@ -2064,6 +2064,23 @@ sections:
         tests:
           - PdfKitCore_JavaScriptInventory_DocumentWithScripts_NotEmptyAndCleanDocumentEmpty
 
+      - id: PdfKitCore-Linearization
+        title: >-
+          The library shall report whether a document is linearized (fast web view) and whether the linearization still
+          holds — the recorded file length, first page, page count, and hint stream, and a validity verdict that is
+          false when the length no longer matches, an incremental update follows the linearized revision, or the
+          document was repaired — so that a release check can assert that a published PDF is a valid fast web view
+          and that saving the document has removed the claim.
+        tags: [system]
+        justification: |
+          Documents published for web download are often required to be linearized; the only earlier way to tell was
+          to read the first bytes of the file, and nothing told whether a later update had made the linearization
+          stale.
+        children:
+          - PdfKitCore-Document-Linearization
+        tests:
+          - PdfKitCore_Linearization_FastWebViewDocument_ValidUntilUpdated
+
       - id: PdfKitCore-OutlineWriting
         title: >-
           The library shall write the outline (bookmarks) of a document: nested items with titles, destinations (a page

@@ -71,6 +71,8 @@ not software items, and have no verification design here.
       14 state of each, and the pages that use it
     - **PdfJavaScriptInventory (Unit)** — the JavaScript a document carries: location, trigger, page, field, and source
       of each script
+    - **PdfLinearization (Unit)** — whether the file is linearized (fast web view): the recorded parameters and whether
+      the linearization still holds
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
     - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile

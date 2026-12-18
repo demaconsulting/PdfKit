@@ -228,7 +228,8 @@ types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`, `
 and `PdfAIssueKind`, `PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`,
 `PdfNamedAction`, `PdfDestination`, and `PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`,
 `PdfOutlineItemBuilder`, `PdfFontInventory`, `PdfFontInventoryItem`, `PdfFontInventoryOptions`,
-`PdfJavaScriptInventory`, `PdfJavaScript`, `PdfJavaScriptLocation`, `PdfJavaScriptInventoryOptions`, and the exceptions)
+`PdfJavaScriptInventory`, `PdfJavaScript`, `PdfJavaScriptLocation`, `PdfJavaScriptInventoryOptions`,
+`PdfLinearization`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
 Filters, Security, Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting internals are in
 `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
@@ -473,6 +474,12 @@ The system exposes the following public API to external consumers:
   `Source`, `IsSourceTruncated`, `IsChained`, and `ObjectId`), and the record `PdfJavaScriptInventoryOptions`
   (`MaxScripts`, `MaxSourceLength`, and `MaxNodes`); the issue kind `JavaScriptDefect` (value 27, code
   `javascript.defect`) and the limits `MaxScripts`, `MaxSourceLength`, and `MaxNodes` of `LimitReached`
+- **Linearization**: `PdfDocument.Linearization` (`PdfLinearization?`: null when the file is not linearized; read on
+  first access and cached; describes the file as it was opened) and the record `PdfLinearization` (`Version`,
+  `FileLength`, `FirstPageObjectNumber`, `FirstPageIndex`, `PageCount`, `HasHintStream`, `HasMatchingFileLength`,
+  `HasLaterRevisions`, and `IsValid`, which is true when the document was not repaired, the recorded length matches the
+  file, and the file has exactly the two cross-reference sections of a linearized file in order; the library never
+  writes a linearized file, so an incremental save of a linearized document makes it not valid and a full save drops it)
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

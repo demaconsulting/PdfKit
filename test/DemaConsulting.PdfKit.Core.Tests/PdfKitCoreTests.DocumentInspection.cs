@@ -3,15 +3,53 @@ using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 namespace DemaConsulting.PdfKit.Core.Tests;
 
 /// <summary>
-///     System-level tests of the document inspection read API: the font inventory and the JavaScript inventory.
+///     System-level tests of the document inspection read API: the font inventory, the JavaScript inventory, and the
+///     linearization.
 /// </summary>
 /// <remarks>
 ///     Like the other system tests, the tests use only the public API: a document built with PdfKit and saved, and a
-///     whole PDF file written by the independent <see cref="PdfTestFileBuilder"/> in PDF syntax and opened with
+///     whole PDF file written by the independent <see cref="PdfTestFileBuilder"/> or <see cref="LinearizedTestFile"/> in
+///     PDF syntax and opened with
 ///     <see cref="PdfDocument"/>.
 /// </remarks>
 public partial class PdfKitCoreTests
 {
+    /// <summary>
+    ///     Proves the release-pipeline assertion "the document is a fast web view": a linearized file passes it, the same
+    ///     file passes it no longer once an update is appended, a copy rewritten in full is not linearized, and a document
+    ///     built with PdfKit is not linearized.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Linearization_FastWebViewDocument_ValidUntilUpdated()
+    {
+        // Arrange: a linearized file as another producer wrote it, with and without cross-reference streams, and a built document
+        var plain = new LinearizedTestFile().ToBytes();
+        var streams = new LinearizedTestFile { UseXrefStreams = true }.ToBytes();
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4);
+        using var builtFile = PdfDocument.Open(built.ToArray());
+        using var original = PdfDocument.Open(plain);
+        using var originalStreams = PdfDocument.Open(streams);
+
+        // Act: update the first file and save an incremental update and a full copy
+        original.Info.Title = "Updated";
+        using var updated = PdfDocument.Open(original.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        using var rewritten = PdfDocument.Open(original.ToArray());
+
+        // Assert: both linearized files pass the assertion, and the page count recorded is the real one
+        Assert.True(original.Linearization is { IsValid: true });
+        Assert.True(originalStreams.Linearization is { IsValid: true });
+        Assert.Equal(original.PageCount, original.Linearization.PageCount);
+
+        // Assert: the updated file no longer passes it, and says why
+        Assert.False(updated.Linearization is { IsValid: true });
+        Assert.True(updated.Linearization is { HasLaterRevisions: true, HasMatchingFileLength: false });
+
+        // Assert: the rewritten copy and the built document are not linearized at all
+        Assert.Null(rewritten.Linearization);
+        Assert.Null(builtFile.Linearization);
+    }
+
     /// <summary>
     ///     Proves the release-pipeline assertion "all fonts are embedded": a document drawn with an embedded font passes
     ///     it, a document that also uses a standard font fails it and names the font and its pages, and a Type 3 font does

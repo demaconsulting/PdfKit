@@ -87,6 +87,11 @@ consumer needs a single `using` directive for the common types. It contains twen
   additional actions, of the additional actions of pages, of the actions of annotations, and of the additional actions
   of form fields, following action chains, that lists each script with its location, trigger, page, field name, and
   bounded source, within fixed bounds, without running anything. `PdfJavaScriptInventory.Read` gives it to consumers.
+- **PdfLinearization** — whether the document's file is linearized (fast web view) and whether that still holds
+  (`PdfLinearization`): the parameters of the linearization parameter dictionary (file length, first page, page count,
+  hint stream) read from the first object of the file, and a validity verdict (not repaired, the recorded length matches
+  the file, exactly the two cross-reference sections of a linearized file in their order), cheap enough to be a
+  property. `PdfDocument.Linearization` gives it to consumers.
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
@@ -376,6 +381,22 @@ the values the document reports.
   `MaxSourceLength`, `MaxNodes`, and the limits of the form and the name tree) in `Issues`, with `IsTruncated`; a script
   with no readable source is still listed; a cancelled token throws `OperationCanceledException`;
   `ObjectDisposedException` once the document is disposed.
+
+**PdfLinearization**: the linearization (fast web view) of a document's file.
+
+- *Type*: The sealed public record `PdfLinearization` (created only by `PdfDocument.Linearization`).
+- *Role*: Provider, consumed by applications.
+- *Contract*: `PdfDocument.Linearization` is null unless the first indirect object of the file is a dictionary with a
+  numeric `/Linearized` entry and integer `/L`, `/O`, and `/N` entries; then it gives the version, file length, first
+  page object number, first page index (`/P`, default 0), page count, and whether the hint stream is recorded, and
+  `HasMatchingFileLength`, `HasLaterRevisions`, and `IsValid`. `IsValid` is true when the document was not repaired,
+  the recorded length equals the length of the whole file, the file has exactly two cross-reference sections, and the
+  first-page section starts before the main section; it does not verify the hint tables or the offsets `/E` and `/T`.
+  A PdfKit incremental save of a linearized file is a later revision with a changed length (not valid); a full save is
+  not linearized. The value describes the file as it was opened.
+- *Constraints*: Never throws for malformed data (a first object that cannot be read is not linearized) and reports no
+  issues; constant work (one object); cached after the first access; `ObjectDisposedException` once the document is
+  disposed.
 
 **PdfXmpInfo and its companions**: the typed XMP metadata of a document.
 

@@ -967,6 +967,25 @@ sections:
             tests:
               - DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers
 
+          - id: PdfKitCore-Document-Linearization
+            title: >-
+              The Document subsystem shall report whether a document's file is linearized (fast web view) from its
+              first object, with the recorded file length, first page, page count, and hint stream, and whether the
+              linearization still holds, so that a linearized file is valid with two revisions, an incremental update
+              of it is reported as a later revision and makes it not valid, and a full save of it is not linearized.
+            justification: |
+              A release pipeline that publishes a document for fast web view must be able to assert it, and to see
+              that a later save has changed it; the subsystem combines the file reader, the revisions, and saving to
+              answer.
+            children:
+              - PdfKitCore-PdfLinearization-Detection
+              - PdfKitCore-PdfLinearization-Parameters
+              - PdfKitCore-PdfLinearization-Validity
+              - PdfKitCore-PdfLinearization-Updates
+              - PdfKitCore-PdfDocument-Linearization
+            tests:
+              - DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid
+
           - id: PdfKitCore-Document-OutlineWriting
             title: >-
               The Document subsystem shall write the outline (bookmarks) of a document from items added through the

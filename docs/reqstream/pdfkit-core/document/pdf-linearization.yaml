@@ -1,0 +1,79 @@
+---
+# PdfLinearization Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfLinearization unit of the Document subsystem: the read-only report of whether a
+#   document is linearized (fast web view) and whether the linearization still holds (PdfLinearization, read through
+#   PdfDocument.Linearization)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfLinearization Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfLinearization-Detection
+                title: >-
+                  The PdfLinearization unit shall report a file as linearized only when the first indirect object after
+                  the header line (comment lines and white space skipped, bytes before the header tolerated) is a
+                  dictionary with a numeric /Linearized entry and direct integer /L, /O (at least 1), and /N entries,
+                  read from the file data without decryption, and shall report no linearization (null) for an ordinary
+                  file, for a file whose /Linearized entry is in any other object, for a first object that is not such a
+                  dictionary or cannot be parsed, and for a document created in memory, without throwing.
+                justification: |
+                  Fast web view is a property of how the file starts, so one parsed object decides it; a dictionary that
+                  lacks the length, first page, or page count cannot give fast web view, and a malformed file must not
+                  make a read-only question fail.
+                tests:
+                  - PdfLinearization_Detection_RequiredParameterMissing_ReadsAsNotLinearized
+                  - PdfLinearization_Detection_FirstObjectNotAParameterDictionary_ReadsAsNotLinearized
+                  - PdfLinearization_Detection_OrdinaryAndCreatedAndLaterObject_ReadsAsNotLinearized
+                  - PdfLinearization_Detection_JunkBeforeHeaderAndCommentLines_StillLinearized
+                  - PdfLinearization_Detection_EncryptedFile_ReadsWithoutDecryption
+
+              - id: PdfKitCore-PdfLinearization-Parameters
+                title: >-
+                  The PdfLinearization unit shall give the values of the parameter dictionary: the version
+                  (/Linearized), the file length (/L), the object number of the first page (/O), the zero-based index of
+                  the first page (/P, 0 when absent or unusable), the page count (/N), and whether the primary hint
+                  stream is recorded (/H is an array of two or four integers), for a file with a classic cross-reference
+                  table and for a file with cross-reference streams.
+                justification: |
+                  Tools that report fast web view status need the values the producer recorded, not only a verdict.
+                tests:
+                  - PdfLinearization_Parameters_LinearizedFile_ReportsEveryValueAndIsValid
+                  - PdfLinearization_Parameters_NoFirstPageIndexAndNoHint_UsesDefaults
+                  - PdfLinearization_Parameters_VersionWritten_ReadAsNumber
+
+              - id: PdfKitCore-PdfLinearization-Validity
+                title: >-
+                  The PdfLinearization unit shall report the linearization as valid only when the document was not
+                  repaired, the recorded file length equals the length of the whole file as opened (reported as
+                  HasMatchingFileLength), the file has exactly two cross-reference sections (more than two is reported
+                  as HasLaterRevisions), and the newest section starts before the oldest in the file, and shall not
+                  verify the hint tables or the offsets /E and /T.
+                justification: |
+                  A viewer refuses a linearization when the file was changed after it was written, so a published
+                  document must be checked against exactly that; the unit reports each reason separately so that a
+                  caller can say why a document is not a fast web view, and it states what it does not check.
+                tests:
+                  - PdfLinearization_Parameters_LinearizedFile_ReportsEveryValueAndIsValid
+                  - PdfLinearization_Validity_RecordedLengthDiffers_NotMatchingAndNotValid
+                  - PdfLinearization_Validity_TrailingByteAppended_NotMatchingAndNotValid
+                  - PdfLinearization_Validity_TwoSectionsInOrdinaryOrder_NotValid
+                  - PdfLinearization_Validity_RepairedFile_NotValid
+
+              - id: PdfKitCore-PdfLinearization-Updates
+                title: >-
+                  The PdfLinearization unit shall report a PdfKit incremental update of a linearized file as a later
+                  revision with a file length that no longer matches (not valid), report a file saved in full as not
+                  linearized, and describe the file as it was opened, so that the document in memory does not change
+                  when it is edited or saved.
+                justification: |
+                  The library never writes a linearized file, so a pipeline that saves a document must be able to
+                  rely on
+                  the result saying that the fast web view is gone instead of silently keeping a stale claim.
+                tests:
+                  - PdfLinearization_Updates_IncrementalSave_NotValidAfterwards
+                  - PdfLinearization_Updates_FullSave_SavedFileNotLinearized

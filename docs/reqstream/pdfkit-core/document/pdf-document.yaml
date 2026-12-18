@@ -627,6 +627,21 @@ sections:
                   - PdfDocument_Language_CatalogLang_TextOrNull
                   - PdfDocument_Language_Set_WritesAndRemovesCatalogEntry
 
+              - id: PdfKitCore-PdfDocument-Linearization
+                title: >-
+                  The PdfDocument unit shall give the linearization of the file it was opened from, read on first access
+                  and cached so that every access returns the same instance, as null (not an empty value) when the file
+                  is not linearized and for a document created in memory, without changing when the document is edited
+                  or saved in memory, and throw the disposed-object exception once the document is disposed.
+                justification: |
+                  Consumers ask the document whether it is a fast web view; one cheap read of the first object, kept for
+                  the life of the document, spares a repeated parse, and a null result says plainly that nothing is
+                  linearized.
+                tests:
+                  - PdfLinearization_Property_CachedAndDisposed_SameInstanceThenThrows
+                  - PdfLinearization_Detection_OrdinaryAndCreatedAndLaterObject_ReadsAsNotLinearized
+                  - PdfLinearization_Updates_IncrementalSave_NotValidAfterwards
+
               - id: PdfKitCore-PdfDocument-PageLabels
                 title: >-
                   The PdfDocument unit shall give the page labels of the document, read on first access and cached,

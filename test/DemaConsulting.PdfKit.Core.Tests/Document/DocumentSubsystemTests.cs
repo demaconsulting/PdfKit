@@ -1992,6 +1992,44 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the linearization works with the file reader, the revisions, and saving: a linearized file reads as
+    ///     valid with two revisions, an incremental update of it is reported as a later revision and makes it not valid,
+    ///     and a full save of it is not linearized.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid()
+    {
+        // Arrange: a linearized file, opened, and the same document edited and saved incrementally and in full
+        var bytes = new LinearizedTestFile().ToBytes();
+        using var document = PdfDocument.Open(bytes);
+        var original = document.Linearization;
+        document.Info.Title = "Edited";
+
+        // Act
+        var incremental = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        var full = document.ToArray();
+        using var updated = PdfDocument.Open(incremental);
+        using var rewritten = PdfDocument.Open(full);
+
+        // Assert: the original file is a valid fast web view of its two revisions and three pages
+        Assert.NotNull(original);
+        Assert.True(original.IsValid);
+        Assert.Equal(2, document.Revisions.Count);
+        Assert.Equal(document.PageCount, original.PageCount);
+
+        // Assert: the incremental update is a third revision and the linearization no longer holds
+        Assert.Equal(3, updated.Revisions.Count);
+        Assert.NotNull(updated.Linearization);
+        Assert.True(updated.Linearization.HasLaterRevisions);
+        Assert.False(updated.Linearization.IsValid);
+        Assert.Equal("Edited", updated.Info.Title);
+
+        // Assert: the full save is not linearized
+        Assert.Null(rewritten.Linearization);
+        Assert.Equal("Edited", rewritten.Info.Title);
+    }
+
+    /// <summary>
     ///     Proves that the JavaScript inventory works with the catalog, the name tree, the page tree, the annotations, the
     ///     interactive form, and saving: a document that has a script at every location lists them all with their
     ///     triggers, pages, and field names, and a full save of it gives the same inventory.
