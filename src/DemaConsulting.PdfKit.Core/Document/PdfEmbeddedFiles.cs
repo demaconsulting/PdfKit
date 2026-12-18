@@ -108,8 +108,8 @@ public sealed partial class PdfEmbeddedFiles : IReadOnlyList<PdfEmbeddedFile>
     ///     Gets the defects found while reading, in the order found: those of kind
     ///     <see cref="PdfIssueKind.EmbeddedFileDefect"/>, and <see cref="PdfIssueKind.LimitReached"/>
     ///     for a limit with <see cref="PdfIssue.LimitName"/> <c>EmbeddedFileEntries</c>,
-    ///     <c>EmbeddedFiles</c>, <c>EmbeddedFileAnnotationScan</c>, <c>EmbeddedFileAssociated</c>, or
-    ///     <c>PortfolioSchemaFields</c>; empty when there are none.
+    ///     <c>EmbeddedFileTreeDepth</c>, <c>EmbeddedFiles</c>, <c>EmbeddedFileAnnotationScan</c>,
+    ///     <c>EmbeddedFileAssociated</c>, or <c>PortfolioSchemaFields</c>; empty when there are none.
     /// </summary>
     /// <remarks>
     ///     A snapshot is returned on each call. Each distinct message is reported once. At most 100 defects are kept,

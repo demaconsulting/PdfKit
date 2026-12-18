@@ -1129,8 +1129,8 @@ public sealed partial class PdfStructureBuilder
             throw new InvalidOperationException("The document's structure tree root is not an indirect object; it cannot be appended to.");
         }
 
-        existingPairs = NumberTreeReader.ReadAll(existing.Get(ParentTreeKey), _document, out var truncated);
-        if (truncated)
+        existingPairs = NumberTreeReader.ReadAll(existing.Get(ParentTreeKey), _document, out var cutoff);
+        if (cutoff != NameTreeReader.Cutoff.None)
         {
             throw new InvalidOperationException("The document's parent tree is too large to read completely; it cannot be appended to.");
         }

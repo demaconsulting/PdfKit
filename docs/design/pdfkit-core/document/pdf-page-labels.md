@@ -48,8 +48,9 @@ is at least 1.
 
 **Read(catalog, document)** (internal): returns the absent snapshot of **CreateAbsent(document)** (`IsPresent` false, no
 ranges) when the catalog has no `/PageLabels` dictionary; otherwise reads
-every pair of the tree with `NumberTreeReader.ReadAll` (a truncated read is a `LimitReached` issue named
-`PageLabelEntries`), orders the pairs by key, and reads one range for each. A negative key or one beyond `int.MaxValue`
+every pair of the tree with `NumberTreeReader.ReadAll` (the read reports why it ended early as a `Cutoff`: the entry
+budget is a `LimitReached` issue named `PageLabelEntries` with limit value 1,048,576, a branch below the depth limit one
+named `PageLabelTreeDepth` with limit value 32), orders the pairs by key, and reads one range for each. A negative key or one beyond `int.MaxValue`
 and a value that is not a dictionary are skipped with a `MetadataDefect`. When 100,000 ranges are kept, the next one is
 a `LimitReached` issue named `PageLabelRanges` and the read ends, so the ranges with the lowest start pages are kept. A
 first range that does not start at page index 0 is one `MetadataDefect`, because the earlier pages then have the default
@@ -104,7 +105,7 @@ when there is none) and discards the snapshot. Both throw `ObjectDisposedExcepti
 Malformed data never throws: entries that cannot be used are skipped or read as absent and reported as `PdfIssue` values
 of kind `MetadataDefect` (a bad key or value, an unknown style, a bad first number or prefix, a cut prefix, a first
 range that does not start at the first page, a first number too large for its style), and every limit that cuts the read
-short is reported as `LimitReached` with the `LimitName` `PageLabelEntries` or `PageLabelRanges`, with `IsTruncated`
+short is reported as `LimitReached` with the `LimitName` `PageLabelEntries`, `PageLabelTreeDepth`, or `PageLabelRanges`, with `IsTruncated`
 set. `NameTreeReader.TryResolve` turns `PdfException` into absence; `ObjectDisposedException` propagates. The lookups
 throw `ArgumentOutOfRangeException` for an index outside the pages, `ArgumentNullException` for a null label,
 `PdfFormatException` when the page tree cannot be read, and `ObjectDisposedException` when the document is disposed. A

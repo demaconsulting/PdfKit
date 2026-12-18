@@ -62,6 +62,12 @@ lookups run; with the
 default limit nothing is reported. This scenario is tested by
 `PdfStructureTree_FindElement_ParentTreeOverNodeLimit_Reported`.
 
+**PdfStructureTree_FindElement_ParentTreeOverDepthLimit_ReportedAsDepthLimit** (boundary): a parent tree whose leaf lies
+33 levels below the root, read with the default limits, gives one issue of source `ParentTreeDepthExceeded` (a
+`LimitReached` issue named `ParentTreeDepth` with the value 32 and the code `limit.nesting-depth`) that does not
+mention entries, and the leaf's pair is not read. This scenario is tested by
+`PdfStructureTree_FindElement_ParentTreeOverDepthLimit_ReportedAsDepthLimit`.
+
 **PdfStructureTree_IsUsable_SuspectsNoReferencesTruncated_False**: a good tree is usable; with `/Suspects true`,
 without content references, or read with one node it is not. This scenario is tested by
 `PdfStructureTree_IsUsable_SuspectsNoReferencesTruncated_False`.

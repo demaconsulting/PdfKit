@@ -35,7 +35,9 @@ lets tests prove the bound with small budgets.
    resolves to a node not yet visited in this pass (a reference-identity set) is skipped when its `/Limits` are an
    array of two string or name keys that exclude the key (a byte-wise ordinal comparison), otherwise its `/Names` pairs
    are compared with the key (charged as above) and, when it is above `MaxDepth`, a frame for its `/Kids` is pushed so
-   its kids are searched next. Kids without valid limits are always searched.
+   its kids are searched next. A node at `MaxDepth` is searched for its own pairs only, and is not marked as visited, so
+   a shorter path to it later in `/Kids` still searches its kids: the answer does not depend on the order of the kids
+   (the budget bounds any repeated visit). Kids without valid limits are always searched.
 3. Pass 2 (only when pass 1 found nothing and excluded some kid): the same search without the limits, so wrong limits
    cannot hide a key.
 4. Both passes stop when the shared budget is spent, whether on a kid entry or on a pair, and the lookup then finds
@@ -44,13 +46,17 @@ lets tests prove the bound with small budgets.
 **TryResolve(value, resolver)**: resolves a value and returns `null` instead of throwing a `PdfException`; used here
 and by `PdfAnnotation`, `PdfAction`, `PdfDestination`, and `PdfDocument`'s destination lookups.
 
-**ReadAll(root, resolver, out isTruncated)** and **ReadAll(root, resolver, maxNodes, out isTruncated)** (added after
+**ReadAll(root, resolver, out cutoff)** and **ReadAll(root, resolver, maxNodes, out cutoff)** (added after
 `0.1.0-beta.1`): reads every pair of the tree for callers that list entries (the embedded files), the name-keyed sibling
 of `NumberTreeReader.ReadAll` with the same walk: the `/Limits` are ignored, the root costs one unit, each `/Kids` entry
 and each `/Names` pair is charged one unit before it is resolved, the walk uses the lazy kids frames to at most
-`MaxDepth` levels, a node is read once (a reference-identity set), and a spent budget stops the read with `isTruncated`
-set; a node at `MaxDepth` with a non-empty `/Kids` array has its kids ignored, which also sets `isTruncated` (the read
-goes on with the rest of the tree). The result is a list in tree order of resolved keys (a string or a name; other keys
+`MaxDepth` levels, a node is read once (a reference-identity set), and a spent budget stops the read with
+`Cutoff.Entries` set. A node at `MaxDepth` with a non-empty `/Kids` array is not read from that position (neither its
+pairs nor its kids) and is not marked as read, so a shorter path to it later in `/Kids` still reads it in full, whatever
+the order of the kids; the node counts as `Cutoff.Depth` only when no path read it in the end (the read goes on with the
+rest of the tree). `Cutoff` is a set of flags (`None`, `Depth`, `Entries`), so a caller reports the entry limit and the
+depth limit with their own limit values; both can be set by one read. The result is a list in tree order of resolved
+keys (a string or a name; other keys
 and an odd last element are skipped) and unresolved values; a key that occurs twice is kept twice, because the caller
 decides what a repeat means.
 

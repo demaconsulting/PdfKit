@@ -213,6 +213,32 @@ public class PdfPageLabelsTests
     }
 
     /// <summary>
+    ///     Proves that a number tree nested deeper than the fixed depth limit of the reader is reported as that depth
+    ///     limit (its own limit name and value), not as the 1,048,576 entry limit.
+    /// </summary>
+    [Fact]
+    public void PdfPageLabels_Ranges_TreeDeeperThanLimit_ReportsDepthLimitNotEntryLimit()
+    {
+        // Arrange: a chain of single-kid nodes (objects 10 up), the leaf with the range 33 levels below the root
+        var levels = NumberTreeReader.MaxDepth + 1;
+        var objects = Enumerable.Range(0, levels).Select(level => $"<< /Kids [{11 + level} 0 R] >>")
+            .Append("<< /Nums [0 << /S /r >>] >>")
+            .ToArray();
+        using var document = PageLabelTestFile.Open(1, "/PageLabels 10 0 R", objects);
+
+        // Act: read the labels
+        var labels = document.PageLabels;
+
+        // Assert: one depth limit issue, no entry limit issue, the cut reported as truncation, and the deep range unread
+        var issue = Assert.Single(labels.Issues);
+        Assert.Equal((PdfIssueKind.LimitReached, "PageLabelTreeDepth", (long?)NumberTreeReader.MaxDepth), (issue.Kind, issue.LimitName, issue.LimitValue));
+        Assert.Contains("32 levels", issue.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("1048576", issue.Message, StringComparison.Ordinal);
+        Assert.True(labels.IsTruncated);
+        Assert.Empty(labels);
+    }
+
+    /// <summary>
     ///     Proves that damaged entries are skipped or read as absent with one issue each: a negative key, a range that is
     ///     not a dictionary, an unknown style, a first number that is not a positive integer, and a prefix that is not a
     ///     string.

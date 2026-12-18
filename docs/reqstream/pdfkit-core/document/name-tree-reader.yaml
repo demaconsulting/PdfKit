@@ -40,6 +40,7 @@ sections:
                 tests:
                   - NameTreeReader_Find_Cycle_Terminates
                   - NameTreeReader_Find_DepthLimit_DeeperLeavesIgnored
+                  - NameTreeReader_Find_SharedNodeAtDepthLimit_FoundWhateverTheKidOrder
                   - NameTreeReader_Find_NodeBudget_StopsSearch
                   - NameTreeReader_Find_ManyDuplicateKids_BudgetStopsSearch
                   - NameTreeReader_Find_LeavesSharingHugeNames_BudgetStopsSearch
@@ -61,4 +62,5 @@ sections:
                   - NameTreeReader_ReadAll_KidsAndWrongLimits_EveryPairInOrder
                   - NameTreeReader_ReadAll_CycleAndDamage_ReadOnceAndSkipped
                   - NameTreeReader_ReadAll_BudgetAndDepth_TruncatedAndIgnored
+                  - NameTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder
                   - NameTreeReader_ReadAll_ManyDuplicateKids_BudgetStops

@@ -143,8 +143,8 @@ public sealed partial class PdfPageLabels : IReadOnlyList<PdfPageLabelRange>
     /// <summary>
     ///     Gets the defects found while reading, in the order found: those of kind
     ///     <see cref="PdfIssueKind.MetadataDefect"/>, and <see cref="PdfIssueKind.LimitReached"/>
-    ///     for a limit with <see cref="PdfIssue.LimitName"/> <c>PageLabelEntries</c> or
-    ///     <c>PageLabelRanges</c>; empty when there are none.
+    ///     for a limit with <see cref="PdfIssue.LimitName"/> <c>PageLabelEntries</c>,
+    ///     <c>PageLabelTreeDepth</c>, or <c>PageLabelRanges</c>; empty when there are none.
     /// </summary>
     /// <remarks>
     ///     A snapshot is returned on each call. Each distinct message is reported once. At most 100 defects are kept,

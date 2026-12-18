@@ -41,6 +41,15 @@ tested by `NameTreeReader_Find_Cycle_Terminates`.
 **NameTreeReader_Find_DepthLimit_DeeperLeavesIgnored** (boundary): a leaf 32 levels down is found, 33 is not. This
 scenario is tested by `NameTreeReader_Find_DepthLimit_DeeperLeavesIgnored`.
 
+**NameTreeReader_Find_SharedNodeAtDepthLimit_FoundWhateverTheKidOrder** (boundary): a node holding the key in a kid, met
+at the depth limit through a path of 31 single-kid nodes and also as a direct kid of the root, in both orders of the
+root's kids, is found either way. This scenario is tested by
+`NameTreeReader_Find_SharedNodeAtDepthLimit_FoundWhateverTheKidOrder`.
+
+**NameTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder** (boundary): the same tree read with `ReadAll`
+gives the one pair and no cutoff in both orders. This scenario is tested by
+`NameTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder`.
+
 **NameTreeReader_Find_NodeBudget_StopsSearch** (boundary): in a tree of nine entries (the root, four kid entries, and
 four pairs, the key in the last pair), a budget of eight misses the key, a budget of nine finds it, the default is
 1,048,576, and a zero budget is refused. This scenario is tested by `NameTreeReader_Find_NodeBudget_StopsSearch`.

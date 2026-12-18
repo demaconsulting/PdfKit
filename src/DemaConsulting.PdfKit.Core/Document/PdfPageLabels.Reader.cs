@@ -41,13 +41,21 @@ public sealed partial class PdfPageLabels
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     private void ReadRanges(PdfDictionary root)
     {
-        var pairs = NumberTreeReader.ReadAll(root, _document, out var truncated);
-        if (truncated)
+        var pairs = NumberTreeReader.ReadAll(root, _document, out var cutoff);
+        if (cutoff.HasFlag(NameTreeReader.Cutoff.Entries))
         {
             _log.AddLimit(
-                $"The page label number tree has more than {NumberTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries or is nested deeper than {NumberTreeReader.MaxDepth.ToString(CultureInfo.InvariantCulture)} levels; later ranges are not read.",
+                $"The page label number tree has more than {NumberTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries; later ranges are not read.",
                 "PageLabelEntries",
                 NumberTreeReader.MaxNodes);
+        }
+
+        if (cutoff.HasFlag(NameTreeReader.Cutoff.Depth))
+        {
+            _log.AddLimit(
+                $"The page label number tree is nested deeper than {NumberTreeReader.MaxDepth.ToString(CultureInfo.InvariantCulture)} levels; the ranges below that depth are not read.",
+                "PageLabelTreeDepth",
+                NumberTreeReader.MaxDepth);
         }
 
         // Ranges are applied in order of start page, whatever the order of the tree's pairs

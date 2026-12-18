@@ -41,5 +41,7 @@ sections:
                 tests:
                   - NumberTreeReader_ReadAll_Cycle_Terminates
                   - NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored
+                  - NumberTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder
+                  - NumberTreeReader_ReadAll_DepthAndBudget_BothReasonsReported
                   - NumberTreeReader_ReadAll_NodeBudget_StopsAndReportsTruncation
                   - NumberTreeReader_ReadAll_ManyDuplicateKids_BudgetStopsAndReportsTruncation

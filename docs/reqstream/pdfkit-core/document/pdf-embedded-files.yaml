@@ -109,12 +109,14 @@ sections:
                   at most 10,000 files, at most 1,000,000 page annotation entries scanned, at most 1,000 entries read
                   from each associated files array, at most 1,000 portfolio schema fields, at most 100 collection item
                   entries per file, and names and descriptions cut at fixed lengths, listing the files read when a limit
-                  is reached and marking the snapshot as truncated.
+                  is reached and marking the snapshot as truncated, with the entry limit and the depth limit of the name
+                  tree reported as separate limits.
                 justification: |
                   A hostile document can list millions of files, annotations, or fields; fixed bounds keep the listing
                   within memory and time while the files before the limit stay usable.
                 tests:
                   - PdfEmbeddedFiles_TooManyEntries_Truncated_LimitIssue
+                  - PdfEmbeddedFiles_NameTree_DeeperThanLimit_ReportsDepthLimitNotEntryLimit
                   - PdfEmbeddedFiles_TooManyFiles_ListedUpToLimit
                   - PdfEmbeddedFiles_DuplicateKeysAndLongNames_ReportedAndCut
                   - PdfEmbeddedFiles_AnnotationScanBeyondLimit_StoppedAndReported

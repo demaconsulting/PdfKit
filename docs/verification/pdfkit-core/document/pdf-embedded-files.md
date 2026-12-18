@@ -103,6 +103,11 @@ an `/AF` array that lists one file 1,001 times gives the file and one limit issu
 the value 1,000 and the snapshot truncated; a name tree of 10,001 distinct files lists 10,000 and reports the limit
 `EmbeddedFiles`. These scenarios are tested by the tests of the same names.
 
+**PdfEmbeddedFiles_NameTree_DeeperThanLimit_ReportsDepthLimitNotEntryLimit** (boundary): a name tree whose file lies 33
+levels below the root gives one `LimitReached` issue named `EmbeddedFileTreeDepth` with the value 32 (not
+`EmbeddedFileEntries` and not the value 1,048,576), the truncated flag, and no files. This scenario is tested by
+`PdfEmbeddedFiles_NameTree_DeeperThanLimit_ReportsDepthLimitNotEntryLimit`.
+
 **PdfEmbeddedFiles_DamagedParams_WarnsAndNull** (error path): a date that cannot be parsed, a date that is a number, a
 negative size, and a checksum that is not a string read as absent with one defect each, and the checksum is not
 verified. This scenario is tested by `PdfEmbeddedFiles_DamagedParams_WarnsAndNull`.

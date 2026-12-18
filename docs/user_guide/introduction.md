@@ -3164,10 +3164,11 @@ limits of the name tree reader (32 levels, 1,048,576 entries, cycles and shared 
 listed, at most 1,000,000 page annotation entries are scanned, at most 1,000 entries of each `/AF` array are read, and
 names are cut at 4,096 characters. A specification that names an external file, or has no embedded stream, is skipped
 and reported. Each defect is an issue of kind `EmbeddedFileDefect` in `Issues`, each limit an issue of kind
-`LimitReached` whose `LimitName` says which one (`EmbeddedFileEntries`, `EmbeddedFiles`,
+`LimitReached` whose `LimitName` says which one (`EmbeddedFileEntries`, `EmbeddedFileTreeDepth`, `EmbeddedFiles`,
 `EmbeddedFileAnnotationScan`, `EmbeddedFileAssociated`, or `PortfolioSchemaFields`), and `IsTruncated` is then set. The
 list is a snapshot, read when first requested. A tree nested deeper than 32 levels is read down to that depth, and the
-deeper entries are reported as the limit `EmbeddedFileEntries` with `IsTruncated` set.
+deeper entries are reported as the limit `EmbeddedFileTreeDepth` (limit value 32) with `IsTruncated` set; the limit
+`EmbeddedFileEntries` (limit value 1,048,576) is reserved for a tree with too many entries.
 
 ## Embedding Files
 

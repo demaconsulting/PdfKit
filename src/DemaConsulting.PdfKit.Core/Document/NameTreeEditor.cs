@@ -56,8 +56,8 @@ internal sealed class NameTreeEditor(PdfDocument document, PdfName treeKey, Tree
 
         // The tree's existing entries first, so that the new ones replace those with the same key
         var merged = new SortedDictionary<byte[], PdfObject>(KeyOrder);
-        var existing = NameTreeReader.ReadAll(names.Get(treeKey), document, out var truncated);
-        if (truncated)
+        var existing = NameTreeReader.ReadAll(names.Get(treeKey), document, out var cutoff);
+        if (cutoff != NameTreeReader.Cutoff.None)
         {
             throw new InvalidOperationException($"The existing /{treeKey.Value} name tree is too large to merge.");
         }

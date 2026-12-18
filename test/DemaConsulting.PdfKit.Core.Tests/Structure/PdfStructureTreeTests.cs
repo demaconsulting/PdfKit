@@ -277,6 +277,41 @@ public class PdfStructureTreeTests
     }
 
     /// <summary>
+    ///     Proves that a parent tree nested deeper than the fixed depth limit of the number tree reader is reported as
+    ///     that depth limit (with its own limit name and value), not as the entry limit of the read options.
+    /// </summary>
+    [Fact]
+    public void PdfStructureTree_FindElement_ParentTreeOverDepthLimit_ReportedAsDepthLimit()
+    {
+        // Arrange: a parent tree of single-kid nodes (objects 300 up), the leaf with the pairs 33 levels below the root
+        const int First = 300;
+        var levels = NumberTreeReader.MaxDepth + 1;
+        using var document = OpenParentTreeDocument(
+            $"/ParentTree {First} 0 R",
+            builder =>
+            {
+                for (var level = 0; level < levels; level++)
+                {
+                    builder.Object(First + level, $"<< /Kids [{First + level + 1} 0 R] >>");
+                }
+
+                builder.Object(First + levels, "<< /Nums [0 [102 0 R 103 0 R]] >>");
+            });
+
+        // Act: read the tree with the default limits
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: one depth issue naming the fixed depth, not the entry budget, and the leaf's pair not read
+        var issue = Assert.Single(tree.Issues);
+        Assert.Equal("ParentTreeDepthExceeded", issue.Context["source"]);
+        Assert.Equal((PdfIssueKind.LimitReached, "ParentTreeDepth", (long?)NumberTreeReader.MaxDepth), (issue.Kind, issue.LimitName, issue.LimitValue));
+        Assert.Equal(PdfErrorCodes.LimitNestingDepth, issue.Code);
+        Assert.Contains("32 levels", issue.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("entries", issue.Message, StringComparison.Ordinal);
+        Assert.Null(tree.FindElement(document.Pages[0], 0));
+    }
+
+    /// <summary>
     ///     Proves the usability verdict: usable for a complete tree with content references, not usable when the mark
     ///     information says suspects, when no content is referenced, or when the read was truncated.
     /// </summary>
@@ -489,23 +524,28 @@ public class PdfStructureTreeTests
     ///     annotation, the elements of all three, and the given parent tree entry.
     /// </summary>
     /// <param name="parentTree">The root's <c>/ParentTree</c> entry in PDF syntax, or an empty string.</param>
+    /// <param name="more">Adds further objects (the nodes of the parent tree, for example), or null.</param>
     /// <returns>The opened document; the caller disposes it.</returns>
-    private static PdfDocument OpenParentTreeDocument(string parentTree) =>
+    private static PdfDocument OpenParentTreeDocument(string parentTree, Action<PdfTestFileBuilder>? more = null) =>
         TaggedTestFile.Open(
             "/StructTreeRoot 100 0 R",
             [TaggedTestFile.Tagged("P", 0, "Hi") + TaggedTestFile.Tagged("P", 1, "Yo", 680) + "q /Fm1 Do Q\n"],
-            builder => builder
-                .Object(100, $"<< /K [101 0 R] {parentTree} >>")
-                .Object(101, $"<< /S /Document /Pg {TaggedTestFile.PageRef(0)} /K [102 0 R 103 0 R 104 0 R 105 0 R] >>")
-                .Object(102, "<< /S /P /K 0 >>")
-                .Object(103, "<< /S /P /K 1 >>")
-                .Object(104, "<< /S /Figure /K << /Type /MCR /MCID 0 /Stm 110 0 R >> >>")
-                .Object(105, "<< /S /Link /K << /Type /OBJR /Obj 120 0 R >> >>")
-                .Stream(
-                    110,
-                    $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 1 /Resources << /Font << /F1 {TaggedTestFile.FontObject} 0 R >> >>",
-                    PdfTestFileBuilder.Latin1(TaggedTestFile.Tagged("Figure", 0, "F", 600)))
-                .Object(120, "<< /Type /Annot /Subtype /Link /Rect [72 600 100 620] /StructParent 2 >>"),
+            builder =>
+            {
+                builder
+                    .Object(100, $"<< /K [101 0 R] {parentTree} >>")
+                    .Object(101, $"<< /S /Document /Pg {TaggedTestFile.PageRef(0)} /K [102 0 R 103 0 R 104 0 R 105 0 R] >>")
+                    .Object(102, "<< /S /P /K 0 >>")
+                    .Object(103, "<< /S /P /K 1 >>")
+                    .Object(104, "<< /S /Figure /K << /Type /MCR /MCID 0 /Stm 110 0 R >> >>")
+                    .Object(105, "<< /S /Link /K << /Type /OBJR /Obj 120 0 R >> >>")
+                    .Stream(
+                        110,
+                        $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 1 /Resources << /Font << /F1 {TaggedTestFile.FontObject} 0 R >> >>",
+                        PdfTestFileBuilder.Latin1(TaggedTestFile.Tagged("Figure", 0, "F", 600)))
+                    .Object(120, "<< /Type /Annot /Subtype /Link /Rect [72 600 100 620] /StructParent 2 >>");
+                more?.Invoke(builder);
+            },
             ["/StructParents 0 /Annots [120 0 R]"],
             "/XObject << /Fm1 110 0 R >>");
 }

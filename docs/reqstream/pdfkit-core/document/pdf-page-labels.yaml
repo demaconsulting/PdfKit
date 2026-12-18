@@ -76,11 +76,13 @@ sections:
                 title: >-
                   The PdfPageLabels unit shall read the number tree within the bounds of the number tree reader, keep
                   at most 100,000 ranges (those with the lowest start pages) and cut a prefix at 1,024 characters,
-                  reporting each cut, and report a limit as a limit-reached issue with the truncated flag set.
+                  reporting each cut, and report a limit as a limit-reached issue with the truncated flag set, naming
+                  the entry limit or the depth limit of the tree that was reached.
                 justification: |
                   A hostile file must not make the label snapshot grow without bound or hide that it was cut short.
                 tests:
                   - PdfPageLabels_Bounds_TooManyRanges_TruncatedWithLimitIssue
+                  - PdfPageLabels_Ranges_TreeDeeperThanLimit_ReportsDepthLimitNotEntryLimit
                   - PdfPageLabels_Bounds_LongPrefix_CutWithIssue
 
               - id: PdfKitCore-PdfPageLabels-Issues

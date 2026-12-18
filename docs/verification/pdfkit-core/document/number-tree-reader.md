@@ -41,6 +41,15 @@ key, untruncated. This scenario is tested by `NumberTreeReader_ReadAll_Cycle_Ter
 truncation, a leaf 33 levels down is not read and truncation is reported. This
 scenario is tested by `NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored`.
 
+**NumberTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder** (boundary): a node holding its pair in a
+kid, met at the depth limit through a path of 31 single-kid nodes and also as a direct kid of the root, in both orders
+of the root's kids, gives the pair and no cutoff either way. This scenario is tested by
+`NumberTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder`.
+
+**NumberTreeReader_ReadAll_DepthAndBudget_BothReasonsReported** (boundary): a read that meets a node cut off at the depth
+limit and then spends its budget inside a later leaf reports both the depth and the entry cutoff and keeps the pair read
+before the budget ended. This scenario is tested by `NumberTreeReader_ReadAll_DepthAndBudget_BothReasonsReported`.
+
 **NumberTreeReader_ReadAll_NodeBudget_StopsAndReportsTruncation** (boundary): a tree of seven entries (the root, two
 kid entries, and four pairs) read with a budget of six gives three pairs and reports truncation, a budget of seven reads
 it all, the default is 1,048,576,

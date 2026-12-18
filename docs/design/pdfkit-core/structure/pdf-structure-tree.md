@@ -102,7 +102,9 @@ and as the ID tree key).
 **FindElement(page | form, mcid)**: the parent tree value of the dictionary's `/StructParents`, an array; its entry at
 the MCID, resolved, mapped to the element read. **FindElement(annotation)**: the value of `/StructParent`, an element
 dictionary. The parent tree is read once, by `Read`, with `NumberTreeReader.ReadAll` and the node limit; when the
-limit cuts it short, a `NodeLimitReached` issue is part of `Issues` (the tree's `IsTruncated` describes the walk and is
+limit cuts it short, a `NodeLimitReached` issue is part of `Issues`, and when the tree is nested deeper than the reader
+follows (32 levels), a `ParentTreeDepthExceeded` issue (a `LimitReached` issue with `LimitName` `ParentTreeDepth`, limit
+value 32, and code `limit.nesting-depth`) is part of `Issues` (the tree's `IsTruncated` describes the walk and is
 not changed). `Issues` is a snapshot that never changes after `Read`. **FindElement(letter |
 image)**: `ContentOwnerKey.Classify` of the marked content walks outward to the first `/Artifact` sequence (no element)
 or sequence with an MCID in a page or form scope, then looks up the page (the scope's page) or form (the scope's

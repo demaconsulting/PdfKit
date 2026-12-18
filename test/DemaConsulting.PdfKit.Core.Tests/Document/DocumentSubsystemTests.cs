@@ -1458,14 +1458,14 @@ public class DocumentSubsystemTests
         var root = document.Catalog.Get("PageLabels");
 
         // Act: read the whole tree, and again with a budget of two tree entries (the root and its first kid entry)
-        var labels = NumberTreeReader.ReadAll(root, document, out var truncated);
-        var bounded = NumberTreeReader.ReadAll(root, document, 2, out var boundedTruncated);
+        var labels = NumberTreeReader.ReadAll(root, document, out var cutoff);
+        var bounded = NumberTreeReader.ReadAll(root, document, 2, out var boundedCutoff);
 
         // Assert: every key with its value as written (references kept), and the bounded read cut and reported
-        Assert.False(truncated);
+        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
         Assert.Equal([0L, 3L, 9L], labels.Keys.Order());
         Assert.Equal("D", document.Resolve<PdfDictionary>(labels[3])!.Get<PdfName>("S")!.Value);
-        Assert.True(boundedTruncated);
+        Assert.Equal(NameTreeReader.Cutoff.Entries, boundedCutoff);
         Assert.True(bounded.Count < labels.Count);
     }
 

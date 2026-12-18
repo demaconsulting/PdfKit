@@ -63,6 +63,36 @@ public class PdfEmbeddedFilesTests
     }
 
     /// <summary>
+    ///     Proves that a name tree nested deeper than the fixed depth limit of the reader is reported as that depth
+    ///     limit (its own limit name and value), not as the 1,048,576 entry limit.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFiles_NameTree_DeeperThanLimit_ReportsDepthLimitNotEntryLimit()
+    {
+        // Arrange: a chain of single-kid nodes (objects 10 up), the leaf with a file 33 levels below the root
+        var levels = NameTreeReader.MaxDepth + 1;
+        var objects = Enumerable.Range(0, levels).Select(level => $"<< /Kids [{11 + level} 0 R] >>")
+            .Append($"<< /Names [(deep.txt) {11 + levels} 0 R] >>")
+            .Append(EmbeddedFileTestFile.Spec("(deep.txt)", 60))
+            .ToArray();
+        using var document = EmbeddedFileTestFile.Open(
+            "/Names << /EmbeddedFiles 10 0 R >>",
+            objects,
+            more: builder => AddStreams(builder, 60, "D"));
+
+        // Act: read the list
+        var files = document.EmbeddedFiles;
+
+        // Assert: one depth limit issue, no entry limit issue, the cut reported as truncation, and the deep file unlisted
+        var issue = Assert.Single(files.Issues);
+        Assert.Equal((PdfIssueKind.LimitReached, "EmbeddedFileTreeDepth", (long?)NameTreeReader.MaxDepth), (issue.Kind, issue.LimitName, issue.LimitValue));
+        Assert.Contains("32 levels", issue.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("1048576", issue.Message, StringComparison.Ordinal);
+        Assert.True(files.IsTruncated);
+        Assert.Empty(files);
+    }
+
+    /// <summary>
     ///     Proves that the Unicode name is preferred over the plain name and is decoded from UTF-16, that the plain name
     ///     is used without it, and that the tree key is the name of last resort.
     /// </summary>

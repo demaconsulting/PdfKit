@@ -117,8 +117,10 @@ each page's `/AF` in page order. This gives the documented order: tree files, an
 `/AF`, page `/AF`.
 
 **ReadNameTree**: resolves `/Names` then takes the raw `/EmbeddedFiles` root and reads every pair with
-`NameTreeReader.ReadAll` (keys are strings or names, values unresolved). A truncated read is a `LimitReached` issue
-named `EmbeddedFileEntries`. For each pair, the key is decoded (a string through `PdfString.ToText`, a name by its
+`NameTreeReader.ReadAll` (keys are strings or names, values unresolved). The read reports why it ended early as a
+`Cutoff` (the entry budget, the depth limit, or both): the entry budget is a `LimitReached` issue named
+`EmbeddedFileEntries` (limit value 1,048,576), a branch below the depth limit one named `EmbeddedFileTreeDepth` (limit
+value 32). For each pair, the key is decoded (a string through `PdfString.ToText`, a name by its
 value) and cut at 4,096 characters, a repeated key is counted (one `EmbeddedFileDefect` for the document, each file
 still listed), and the value goes to `AddFileSpecification`. Reading stops once the file limit is reached.
 
@@ -176,7 +178,8 @@ field key and a sort key are cut at 4,096 characters like other names and keys, 
 Malformed data never throws: entries that cannot be used are skipped and reported as `PdfIssue` values of kind
 `EmbeddedFileDefect` (a specification without an embedded stream, an external file name, a repeated tree key, an invalid
 date, size, or checksum, a cut name or description, a damaged portfolio field, or unreadable pages), and every limit
-that cuts the read short is reported as `LimitReached` with the `LimitName` `EmbeddedFileEntries`, `EmbeddedFiles`,
+that cuts the read short is reported as `LimitReached` with the `LimitName` `EmbeddedFileEntries`,
+`EmbeddedFileTreeDepth`, `EmbeddedFiles`,
 `EmbeddedFileAnnotationScan`, `EmbeddedFileAssociated`, or `PortfolioSchemaFields`, with `IsTruncated` set.
 `NameTreeReader.TryResolve` turns `PdfException` into absence; `ObjectDisposedException` propagates
 (`PdfDocument.EmbeddedFiles` throws it once the document is disposed, and the data methods once the document is disposed

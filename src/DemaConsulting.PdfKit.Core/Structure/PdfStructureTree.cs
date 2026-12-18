@@ -272,13 +272,21 @@ public sealed class PdfStructureTree
 
             // The parent tree is read now, bounded like the tree, so that its defects are part of the snapshot's issues
             cancellationToken.ThrowIfCancellationRequested();
-            parentTree = NumberTreeReader.ReadAll(root.Get(ParentTreeKey), document, options.MaxNodes, out var truncated);
-            if (truncated)
+            parentTree = NumberTreeReader.ReadAll(root.Get(ParentTreeKey), document, options.MaxNodes, out var cutoff);
+            if (cutoff.HasFlag(NameTreeReader.Cutoff.Entries))
             {
                 reader.Report(
                     StructureIssueKind.NodeLimitReached,
                     null,
-                    $"The parent tree has more than {options.MaxNodes} entries (kid entries and pairs) or is nested deeper than {NumberTreeReader.MaxDepth} levels; the rest is not read, so reverse lookups beyond it find nothing.");
+                    $"The parent tree has more than {options.MaxNodes} entries (kid entries and pairs); the rest is not read, so reverse lookups beyond it find nothing.");
+            }
+
+            if (cutoff.HasFlag(NameTreeReader.Cutoff.Depth))
+            {
+                reader.Report(
+                    StructureIssueKind.ParentTreeDepthExceeded,
+                    null,
+                    $"The parent tree is nested deeper than {NumberTreeReader.MaxDepth} levels; the rest is not read, so reverse lookups beyond it find nothing.");
             }
         }
 

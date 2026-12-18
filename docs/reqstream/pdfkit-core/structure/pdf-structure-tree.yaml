@@ -55,7 +55,7 @@ sections:
                   XObject, an annotation, an extracted letter, or an extracted image through the parent tree, and find
                   none when the parent tree, the key, or the entry is missing or of the wrong kind, reading the parent
                   tree with the tree within the node limit and reporting a node limit issue when the limit cuts it
-                  short.
+                  short, or a parent tree depth issue when the tree is nested deeper than the number tree reader follows.
                 justification: |
                   Going from content back to its structure element needs the parent tree (ISO 32000-2 §14.7.5.4); a
                   hostile parent tree must not exhaust the reader, and callers must know when lookups may miss.
@@ -63,6 +63,7 @@ sections:
                   - PdfStructureTree_FindElement_ParentTree_PageFormAndAnnotation
                   - PdfStructureTree_FindElement_MissingParentTree_ReturnsNull
                   - PdfStructureTree_FindElement_ParentTreeOverNodeLimit_Reported
+                  - PdfStructureTree_FindElement_ParentTreeOverDepthLimit_ReportedAsDepthLimit
 
               - id: PdfKitCore-PdfStructureTree-Usability
                 title: >-
