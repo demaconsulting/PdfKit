@@ -66,13 +66,15 @@ sections:
                   with the header fields, a tag table with 4-byte aligned tags inside the profile (copyright,
                   description, white point, the three colorants, and the three tone curves as a sampled sRGB curve),
                   and expose its bytes, and shall check the header of a profile (size, signature, version, class, and
-                  color space against the component count).
+                  color space against the component count), limiting the version to the highest major version a part
+                  allows and the class to display and output profiles.
                 justification: |
                   No profile of unclear license is shipped; the generated profile must be a valid profile that
                   validators accept.
                 tests:
                   - PdfAOutput_SRgbProfile_Layout_IsAValidIccDisplayProfile
                   - PdfAOutput_CheckHeader_InvalidHeaders_Described
+                  - PdfAOutput_CheckHeader_MaxMajorVersion_LimitsTheProfileVersion
 
               - id: PdfKitCore-PdfAOutput-AssociatedFiles
                 title: >-
@@ -87,10 +89,16 @@ sections:
 
               - id: PdfKitCore-PdfAOutput-Arguments
                 title: >-
-                  The PdfAOutput unit shall refuse an undefined conformance level and a disposed document, report no
-                  level for a document that was not enabled, and, for an encrypted document, refuse the save as it is
-                  and write the identification into a decrypted copy.
+                  The PdfAOutput unit shall refuse a conformance level that is not one of the PDF/A-3 levels (the
+                  members of the other parts, which are checked and not written, and an undefined value) without
+                  changing the level that was enabled, list the members of PdfAConformance with the values of the
+                  PDF/A-3 levels unchanged, refuse a disposed document, report no level for a document that was not
+                  enabled, and, for an encrypted document, refuse the save as it is and write the identification into a
+                  decrypted copy.
                 justification: |
-                  PDF/A forbids encryption, and a wrong level must not be written silently.
+                  PDF/A forbids encryption, a wrong level must not be written silently, and PdfKit writes PDF/A-3 only
+                  even though the checker names the levels of the other parts.
                 tests:
                   - PdfAOutput_EnablePdfA_InvalidUse_Refused
+                  - PdfAOutput_EnablePdfA_LevelOfAnotherPart_Throws
+                  - PdfAOutput_PdfAConformance_Values_Pdf3FirstThenOtherParts

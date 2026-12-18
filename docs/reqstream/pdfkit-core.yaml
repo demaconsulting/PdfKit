@@ -2174,7 +2174,7 @@ sections:
         title: >-
           The library shall write a document as PDF/A-3 (level A, B, or U, combinable with PDF/UA-1) on request — the
           identification, the synchronized metadata with the extension schema of the PDF/UA identification, an sRGB
-          output intent with a profile generated in code, and associated files — and shall report the common PDF/A-3
+          output intent with a profile generated in code, and associated files — and shall report the common PDF/A
           problems of a document, so that a tagged report with its source embedded is written, saved, reopened, and
           checked without a further tool.
         tags: [system]
@@ -2188,17 +2188,39 @@ sections:
         tests:
           - PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked
 
+      - id: PdfKitCore-PdfAChecker-Parts
+        title: >-
+          The library shall check a document against the PDF/A level it claims, or against a level named by the caller,
+          for PDF/A-2 and PDF/A-3 (levels A, B, and U), and shall report a claim or level that it does not check, and a
+          document without a claim, with an issue, so that an empty result never stands for a document that was not
+          checked, and the document that passes is never mistaken for one that conforms.
+        tags: [system]
+        justification: |
+          Archival workflows receive files from many producers; they need the level a file claims checked against the
+          rules of that level, and a result that tells "not checked" from "valid". The checker is not a validator, so
+          the verdicts on the sample documents are cross-checked with veraPDF in the build.
+        children:
+          - PdfKitCore-Document-PdfAOutput
+        tests:
+          - PdfKitCore_PdfAChecker_ClaimedLevels_ValidatedPerPart
+          - PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty
+
       - id: PdfKitCore-PdfAOutput-VeraPdf
         title: >-
-          The PDF/A-3a output combined with PDF/UA-1, the PDF/A-3b output, and the PDF/A-3u output of the library shall
-          pass veraPDF validation.
+          The PDF/A-3a output combined with PDF/UA-1, the PDF/A-3b output, and the PDF/A-3u output of the library, and
+          the PDF/A-2a, PDF/A-2b, and PDF/A-2u samples (also one with a PDF/A attachment), shall pass veraPDF
+          validation, and veraPDF shall reject the negative controls of PDF/A-3 and PDF/A-2 (a font that is not
+          embedded, an attachment that is not PDF/A, JavaScript, and a PDF 2.0 header) for the rule each one breaks, the
+          same rule that the checker of the library reports for the same samples.
         tags: [system]
         justification: |
           The checkers of the library report common violations only and are not conformance validators, so a regression
           in the output intent, the XMP metadata, the ICC profile, the fonts, or the tagging would go unnoticed without
           an independent validator. The build writes sample documents through the public API of the library, the way a
           consumer such as PrintMark does, validates them with veraPDF, and asserts the reports with FileAssert; the
-          evidence is produced on the Ubuntu leg of the Build job, where the pinned veraPDF Docker image runs.
+          evidence is produced on the Ubuntu leg of the Build job, where the pinned veraPDF Docker image runs. PdfKit
+          writes PDF/A-3 only, so the samples of PDF/A-2 are PDF/A-3 documents with the identification of the part
+          changed through the public API.
         children:
           - PdfKit-OTS-VeraPdf-Validation
           - PdfKit-OTS-VeraPdf-ViolationDetection
@@ -2207,6 +2229,10 @@ sections:
           - VeraPdf_PdfUa1_Compliant
           - VeraPdf_PdfA3b_Compliant
           - VeraPdf_PdfA3u_Compliant
+          - VeraPdf_PdfA2b_Compliant
+          - VeraPdf_PdfA2u_Compliant
+          - VeraPdf_PdfA2a_Compliant
+          - VeraPdf_PdfA2b_PdfAAttachment_Compliant
 
       - id: PdfKitCore-InternalLayering
         title: >-

@@ -68,6 +68,19 @@ sections:
                   - PdfXmpInfo_GetXmpInfo_ElementForm_AlternativesSequencesAndBags
                   - PdfXmpInfo_PdfAIdentification_ToStringAndEquality_ByValue
 
+              - id: PdfKitCore-PdfXmpInfo-PdfAConformance
+                title: >-
+                  The PdfXmpInfo unit shall map a PDF/A identification to the PdfAConformance level it names when it is
+                  a valid level of part 1 to 4 (a conformance letter the part has, and pdfaid:rev 2020 for part 4), and
+                  report that it is not for a part outside 1 to 4, a letter the part does not have, or part 4 without
+                  pdfaid:rev 2020.
+                justification: |
+                  A caller relates a claim that was read to the level the checker validates, and must not re-implement
+                  the mapping the checker needs anyway.
+                tests:
+                  - PdfXmpInfo_TryGetConformance_ClaimReadFromMetadata_MapsToLevel
+                  - PdfAProfile_Resolve_Claim_MapsToProfile
+
               - id: PdfKitCore-PdfXmpInfo-PdfUa
                 title: >-
                   The PdfXmpInfo unit shall give the PDF/UA part and revision (pdfuaid:part and pdfuaid:rev) as

@@ -11,8 +11,8 @@ validators; veraPDF is.
 ### Features Used
 
 - The Greenfield command-line application (`verapdf`), delivered as the official Docker image `verapdf/cli` (its entry
-  point is `verapdf`), run with `--flavour` for the profiles `3a`, `3b`, `3u`, and `ua1`, and with `--format mrr` for
-  the machine-readable XML report
+  point is `verapdf`), run with `--flavour` for the profiles `2a`, `2b`, `2u`, `3a`, `3b`, `3u`, and `ua1`, and with
+  `--format mrr` for the machine-readable XML report
 - The report attributes `profileName`, `isCompliant`, `failedRules`, `failedChecks`, and `failedToParse`, and the
   `clause` of a failed rule
 
@@ -30,16 +30,25 @@ updates to the version and also refreshes the digest of the same version when ve
 request runs the validation before it is merged. Do not extend the Dockerfile.
 
 After the build and the tests, the leg runs the sample generator `tools/DemaConsulting.PdfKit.Samples`, which uses the
-public API of PdfKitCore only, the way a consumer such as PrintMark does. It writes four documents:
-`pdfa-3a-ua1.pdf` (tagged, with headings, paragraphs, a table with header cells, figures with an alternate
-description, a list, a link to a named destination, review annotations, an outline, page labels, a TrueType and a CFF
-font subset, JPEG, PNG, and pixel images, and the Markdown source as an associated file), `pdfa-3b.pdf` and
-`pdfa-3u.pdf` (untagged, with the same kinds of fonts, images, annotations, and attachment), and
-`pdfa-3b-broken.pdf`, a negative control that shows text in the standard font Helvetica, whose font program is not
-embedded. veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with `3b`,
-`pdfa-3u.pdf` with `3u`, and `pdfa-3b-broken.pdf` with `3b`, and writes the XML reports `artifacts/verapdf/*.xml`.
-The exit code of veraPDF for a file that is not compliant is not an error of the step; the step fails only when
-veraPDF produces no validation report.
+public API of PdfKitCore only, the way a consumer such as PrintMark does. It writes these documents: `pdfa-3a-ua1.pdf`
+(tagged, with headings, paragraphs, a table with header cells, figures with an alternate description, a list, a link to
+a named destination, review annotations, an outline, page labels, a TrueType and a CFF font subset, JPEG, PNG, and pixel
+images, and the Markdown source as an associated file), `pdfa-3b.pdf` and `pdfa-3u.pdf` (untagged, with the same kinds
+of fonts, images, annotations, and attachment), and `pdfa-3b-broken.pdf`, a negative control that shows text in the
+standard font Helvetica, whose font program is not embedded. PdfKit writes PDF/A-3 only, so the PDF/A-2 samples are
+PDF/A-3 documents that the generator saves, opens again, and gives the identification of PDF/A-2 in the XMP metadata
+(`SamplePdfARetargeting`, with the public API only): `pdfa-2b.pdf` and `pdfa-2u.pdf` (the untagged content without an
+attachment, because PDF/A-2 allows only PDF/A attachments), `pdfa-2a.pdf` (the tagged content without the attachment),
+`pdfa-2b-attachment-pdfa.pdf` (a PDF/A-2b document that has `pdfa-2b.pdf` attached, which PDF/A-2 allows), and three
+negative controls of PDF/A-2b, each with one construct the part forbids: `pdfa-2b-attachment.pdf` (the Markdown source
+attached, which is not PDF/A), `pdfa-2b-javascript.pdf` (an open action that runs JavaScript), and `pdfa-2b-pdf20.pdf`
+(a header that names PDF 2.0). veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with
+`3b`, `pdfa-3u.pdf` with `3u`, `pdfa-3b-broken.pdf` with `3b`, the four PDF/A-2 samples that must be compliant with
+`2b`, `2u`, `2a`, and `2b`, the three PDF/A-2b negative controls with `2b`, and writes the XML reports
+`artifacts/verapdf/*.xml`. The checker verdicts on the same samples are tested in the unit and system tests of
+PdfKitCore (see the verification), so the checker and veraPDF are compared on each sample. The exit code of veraPDF for
+a file that is not compliant is not an error of the step; the step fails only when veraPDF produces no validation
+report.
 
 veraPDF has no self-validation. The build then runs
 `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf`, which applies the tests tagged `verapdf`
@@ -53,5 +62,5 @@ then either build the pinned image with `docker build --tag pdfkit-verapdf .gith
 `docker run --rm --volume "$PWD/artifacts/verapdf-samples:/data:ro" pdfkit-verapdf --flavour 3a --format mrr /data/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml`,
 or install veraPDF natively (<https://docs.verapdf.org/install/>) and pass the host paths instead, as in
 `verapdf --flavour 3a --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml`.
-Run the other four reports the same way (see the workflow or CONTRIBUTING.md for the names), then
+Run the other reports the same way (see the workflow or CONTRIBUTING.md for the names), then
 `dotnet fileassert verapdf`.

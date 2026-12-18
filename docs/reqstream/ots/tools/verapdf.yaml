@@ -12,8 +12,9 @@ sections:
         requirements:
           - id: PdfKit-OTS-VeraPdf-Validation
             title: >-
-              veraPDF shall validate PDF files against the PDF/A-3a, PDF/A-3b, PDF/A-3u, and PDF/UA-1 validation
-              profiles and report the profile, the compliance, and the number of failed rules in an XML report.
+              veraPDF shall validate PDF files against the PDF/A-2a, PDF/A-2b, PDF/A-2u, PDF/A-3a, PDF/A-3b, PDF/A-3u,
+              and PDF/UA-1 validation profiles and report the profile, the compliance, and the number of failed rules in
+              an XML report.
             justification: |
               veraPDF is the validator that the PDF/A and PDF/UA standards communities use to certify conformance, so
               it is the independent check of the PDF/A and PDF/UA output of PdfKit, which the PdfAChecker and
@@ -26,14 +27,23 @@ sections:
               - VeraPdf_PdfUa1_Compliant
               - VeraPdf_PdfA3b_Compliant
               - VeraPdf_PdfA3u_Compliant
+              - VeraPdf_PdfA2b_Compliant
+              - VeraPdf_PdfA2u_Compliant
+              - VeraPdf_PdfA2a_Compliant
+              - VeraPdf_PdfA2b_PdfAAttachment_Compliant
 
           - id: PdfKit-OTS-VeraPdf-ViolationDetection
             title: veraPDF shall report a file that violates its validation profile as not compliant, with the failed
               rule.
             justification: |
               A validator that accepted every file would make the compliant results above worthless. The negative
-              control is a PDF/A-3b sample that PdfKit writes with a font whose program is not embedded; FileAssert
-              asserts that veraPDF reports it as not compliant, for the rule that forbids the missing font program.
+              controls are PDF/A samples that PdfKit writes with one construct the part forbids: a PDF/A-3b sample with
+              a font whose program is not embedded (rule 6.2.11.4.1), and PDF/A-2b samples with an attachment that is
+              not PDF/A (rule 6.8-5), an open action that runs JavaScript (rule 6.5.1-1), and a PDF 2.0 header (rule
+              6.1.2-1); FileAssert asserts that veraPDF reports each as not compliant, for that rule.
             tags: [ots]
             tests:
               - VeraPdf_NonCompliant_Detected
+              - VeraPdf_PdfA2b_Attachment_Detected
+              - VeraPdf_PdfA2b_JavaScript_Detected
+              - VeraPdf_PdfA2b_Pdf20Header_Detected

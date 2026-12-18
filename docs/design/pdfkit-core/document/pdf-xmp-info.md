@@ -27,7 +27,8 @@ issue model.
   `IsWellFormed`, `IsTruncated`, and `Issues`. The properties have private setters that only the reader uses before the
   object is returned, so the object is immutable and thread-safe apart from the log.
 - **PdfAIdentification** (public sealed record): `Part`, `Conformance`, `Revision`, and `Amendment`, with a `ToString`
-  that gives the short name such as `PDF/A-2b`.
+  that gives the short name such as `PDF/A-2b`, and `TryGetConformance(out PdfAConformance)`, which maps the claim to
+  the `PdfAConformance` level it names through `PdfAProfile.Resolve` (`true` for a valid level of part 1 to 4 only).
 - **XmpDate** (internal static class): `TryParse` of the XMP date forms.
 - Bounds (internal constants): 1,000 `rdf:Description` elements, 1,000 `rdf:li` items per property, 65,536 characters
   per value, and 100 defect issues (in `IssueLog`). The decoded size of the stream is already limited by the

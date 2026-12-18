@@ -1233,20 +1233,43 @@ output is the next scenario.
 
 ### PDF/A-3 and PDF/UA-1 Output: Sample Documents Validated with veraPDF
 
-**Tests**: `VeraPdf_PdfA3a_Compliant`, `VeraPdf_PdfUa1_Compliant`, `VeraPdf_PdfA3b_Compliant`, and
-`VeraPdf_PdfA3u_Compliant` (FileAssert tests of `.fileassert.yaml`, tagged `verapdf`)
+**Tests**: `VeraPdf_PdfA3a_Compliant`, `VeraPdf_PdfUa1_Compliant`, `VeraPdf_PdfA3b_Compliant`,
+`VeraPdf_PdfA3u_Compliant`, `VeraPdf_PdfA2b_Compliant`, `VeraPdf_PdfA2u_Compliant`, `VeraPdf_PdfA2a_Compliant`, and
+`VeraPdf_PdfA2b_PdfAAttachment_Compliant` (FileAssert tests of `.fileassert.yaml`, tagged `verapdf`)
 
 The sample generator `tools/DemaConsulting.PdfKit.Samples`, which uses the public API of PdfKitCore only, writes a
 tagged PDF/A-3a document with PDF/UA-1 (headings, paragraphs, a table with header cells, figures with an alternate
 description, a list, a link to a named destination, a text note and a highlight, an outline, page labels, a TrueType and
 a CFF font subset, JPEG, PNG, and pixel images, and the Markdown source as a `Source` associated file), and an untagged
-PDF/A-3b and an untagged PDF/A-3u document with the same kinds of fonts, images, annotations, and attachment. On the
-Ubuntu leg of the Build job veraPDF 1.30.4 validates the first with the profiles PDF/A-3a and PDF/UA-1, the second with
-PDF/A-3b, and the third with PDF/A-3u, and writes XML reports. FileAssert asserts that each report names its profile,
-states `isCompliant="true"`, and has no failed rule, no failed check, and no file that failed to parse. The negative
-control `VeraPdf_NonCompliant_Detected` (see the veraPDF OTS verification) shows that veraPDF rejects a PDF/A-3b file
-that PdfKit writes with a standard font that is not embedded. The scenarios run in the build only where the
-veraPDF Docker image runs, and can be run locally as described in the veraPDF OTS design.
+PDF/A-3b and an untagged PDF/A-3u document with the same kinds of fonts, images, annotations, and attachment. It also
+writes PDF/A-2 samples: PdfKit writes PDF/A-3 only, so each is a PDF/A-3 document that is saved, opened again, and given
+the identification of PDF/A-2 in its XMP metadata, with the content of PDF/A-2 (no attachment other than a PDF/A one):
+an untagged 2b and 2u, a tagged 2a, and a 2b with a PDF/A-2b document attached. On the Ubuntu leg of the Build job
+veraPDF 1.30.4 validates the PDF/A-3a document with the profiles PDF/A-3a and PDF/UA-1, the others with the profile of
+their level, and writes XML reports. FileAssert asserts that each report names its profile, states `isCompliant="true"`,
+and has no failed rule, no failed check, and no file that failed to parse. The negative controls (see the veraPDF OTS
+verification) show that veraPDF rejects a PDF/A-3b file that PdfKit writes with a standard font that is not embedded
+(`VeraPdf_NonCompliant_Detected`) and PDF/A-2b files with an attachment that is not PDF/A
+(`VeraPdf_PdfA2b_Attachment_Detected`, rule 6.8-5), an open action that runs JavaScript
+(`VeraPdf_PdfA2b_JavaScript_Detected`, rule 6.5.1-1), and a PDF 2.0 header (`VeraPdf_PdfA2b_Pdf20Header_Detected`, rule
+6.1.2-1). The checker of the library gives the matching verdict on the same documents, built in memory (see the
+verification of the `PdfAChecker` unit). The scenarios run in the build only where the veraPDF Docker image runs, and
+can be run locally as described in the veraPDF OTS design.
+
+### PDF/A Checking: Claimed Levels, Unsupported Claims, and Sample Verdicts
+
+**Tests**: `PdfKitCore_PdfAChecker_ClaimedLevels_ValidatedPerPart`,
+`PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty`, and
+`PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`
+
+Through the public API, a report document (embedded font, a highlight, a link, an outline, page labels, and tags for level
+A) is saved and reopened with the claim of each of the levels 2a, 2b, 2u, 3a, 3b, and 3u: `PdfAChecker.Check` reports
+nothing as claimed and as that level, the claim maps to the level with `TryGetConformance`, and checking against another
+part reports the mismatch. Files without metadata or without a claim report the missing identification, files that claim
+parts 1, 4, and 5 report exactly one unsupported issue with the code `pdfa.unsupported-conformance`, and a clean
+document that is checked against each level this version does not check reports exactly one unsupported issue, so that an
+empty result is never a document that was not checked. The third test builds, in memory, the documents that mirror the
+samples of the build and asserts the checker verdict that matches the rule veraPDF reports for the sample.
 
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 

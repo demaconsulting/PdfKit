@@ -23,6 +23,7 @@ package PdfKitCore_DocumentSubsystem {
     public import PdfKitCore_PdfXmpInfo::*;
     public import PdfKitCore_PdfAOutput::*;
     public import PdfKitCore_PdfAChecker::*;
+    public import PdfKitCore_PdfAProfile::*;
     public import PdfKitCore_PdfAction::*;
     public import PdfKitCore_PdfNamedDestinationBuilder::*;
     public import PdfKitCore_ReviewAnnotationWriter::*;
@@ -65,6 +66,7 @@ package PdfKitCore_DocumentSubsystem {
         part pdfXmpInfo : PdfXmpInfo;
         part pdfAOutput : PdfAOutput;
         part pdfAChecker : PdfAChecker;
+        part pdfAProfile : PdfAProfile;
         part pdfAction : PdfAction;
         part pdfNamedDestinationBuilder : PdfNamedDestinationBuilder;
         part reviewAnnotationWriter : ReviewAnnotationWriter;

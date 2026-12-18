@@ -4,75 +4,121 @@
 
 #### Purpose
 
-The `PdfAChecker` unit looks for common problems that keep a document from conforming to PDF/A-3 (ISO 19005-3) and
-reports them as `PdfAIssue` values, in the way `PdfUaChecker` does for PDF/UA. It is a checker, not a validator: it
-reports what a consumer of the object model can see, and an empty result means that none of the listed problems was
-found, not that the document conforms. Color spaces, glyph widths, annotation appearances, the details of the XMP
-packet, and most other requirements are not checked, so a PDF/A validator such as veraPDF is still needed for
-conformance. The rules follow the requirements of ISO 19005-3 that can be decided from the object model, and PdfKit's
-PDF/A-3a output was validated with veraPDF 1.30 (see the verification). Transparency is allowed in PDF/A-3 and is not
-checked; LZW, JavaScript, external content, the automatic optional content states, and the other forbidden features are.
-The unit is additive.
+The `PdfAChecker` unit looks for common problems that keep a document from conforming to the PDF/A level it claims, or
+to a level the caller names (ISO 19005), and reports them as `PdfAIssue` values, in the way `PdfUaChecker` does for
+PDF/UA. It is a checker, not a validator: it reports what a consumer of the object model can see, and an empty result
+means that no rule of the level that was resolved was found broken, not that the document conforms. Color spaces, glyph
+widths, annotation appearances, the details of the XMP packet, and most other requirements are not checked, so a PDF/A
+validator such as veraPDF is still needed for conformance. The rules follow the requirements of ISO 19005 that can be
+decided from the object model, and are cross-checked against veraPDF 1.30 on the sample documents (see the
+verification).
 
-Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAChecker.cs` (the public checker and the document-level
-checks), `PdfAObjectScan.cs` (the internal scan of the reachable objects), `PdfAIssue.cs`, and `PdfAIssueKind.cs`. The
-checker also uses `PdfAMetadata.FindNamespacesWithoutDescription` and `PdfIccProfiles.CheckHeader` of the `PdfAOutput`
-unit.
+The checker has one rule set and the level selects how the rules apply: each level is a row of data in the internal
+`PdfAProfile` unit (see its design), and `PdfAChecker` and `PdfAObjectScan` read the profile instead of testing for a
+part. This version checks PDF/A-2 (levels A, B, and U) and PDF/A-3 (levels A, B, and U). The levels of PDF/A-1 and
+PDF/A-4 are members of `PdfAConformance` so that a later version can check them; for them, and for a claim of a part
+that does not exist, the checker reports one `UnsupportedConformance` issue and applies no rule. That is the contract
+against a silent pass: an empty result is returned only for a level that was resolved and checked. The unit is additive,
+except that `Check(document)` became `Check(document, conformance = null)` (see the migration chapter of the user
+guide).
+
+Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAChecker.cs` (the public method, the identification
+resolution, and the order of the rules), `PdfAChecker.Parts.cs` (the level A, file, output intent, metadata, and catalog
+rules), `PdfAChecker.EmbeddedFiles.cs` (the embedded file and attachment rules), `PdfAObjectScan.cs` (the internal scan
+of the reachable objects), `PdfAIssue.cs`, and `PdfAIssueKind.cs`. The checker also uses `PdfAMetadata` and
+`PdfIccProfiles` of the `PdfAOutput` unit and `PdfAProfile`.
 
 #### Data Model
 
-`PdfAChecker` is a static class without state. A problem is a `PdfAIssue`: an immutable record of a `PdfAIssueKind` and
-a message. The kinds are `MissingIdentification`, `IdentificationMismatch`, `NotTagged`, `MissingLanguage`,
-`MissingOutputIntent`, `InvalidOutputIntent`, `MissingExtensionSchema`, `InformationMismatch`, `MissingFileIdentifier`,
-`VersionNotSupported`, `Encrypted`, `FontNotEmbedded`, `MissingUnicodeMapping`, `ForbiddenFilter`, `ForbiddenAction`,
-`ExternalContent`, `ForbiddenFeature`, and `EmbeddedFileNotAssociated`. `PdfAObjectScan` is an internal single-use class
-that holds the visited objects (a set of object identifiers and a stack), the counts, and the names found.
+`PdfAChecker` is a static partial class without state. A problem is a `PdfAIssue`: an immutable record of a
+`PdfAIssueKind` and a message, with the stable `Code` of the kind. The kinds are `MissingIdentification`,
+`IdentificationMismatch`, `NotTagged`, `MissingLanguage`, `MissingOutputIntent`, `InvalidOutputIntent`,
+`MissingExtensionSchema`, `InformationMismatch`, `MissingFileIdentifier`, `VersionNotSupported`, `Encrypted`,
+`FontNotEmbedded`, `MissingUnicodeMapping`, `ForbiddenFilter`, `ForbiddenAction`, `ExternalContent`, `ForbiddenFeature`,
+`EmbeddedFileNotAssociated`, `UnsupportedConformance` (`pdfa.unsupported-conformance`), and `EmbeddedFileNotPdfA`
+(`pdfa.embedded-file-not-pdfa`). Messages state the problem in terms of the checked part (for example "PDF/A-2 needs PDF
+1.0 to 1.7"); callers match `Kind` and `Code`, not the message. `PdfAObjectScan` is an internal single-use class that
+holds the profile, the visited objects (a set of object identifiers and a stack), the counts, and the names found.
 
 #### Key Methods
 
-**Check(document)**: returns the problems in this order:
+**Check(document, conformance = null)**: refuses a null document (`ArgumentNullException`) and an undefined level
+(`ArgumentOutOfRangeException`), then runs `CheckNested(document, conformance, 0)`:
 
-1. The identification, from `GetXmpInfo`: no XMP, unreadable XMP, or no `pdfaid:part` (`MissingIdentification`); a part
-   other than 3 or a conformance other than `A`, `B`, or `U` (`IdentificationMismatch`). The level used for the rules
-   below is the conformance of the metadata, else the level `EnablePdfA` chose, else `B`.
-2. For level A: not tagged (`PdfStructureTree.IsTagged`, `NotTagged`) and no `/Lang` (`MissingLanguage`).
-3. The file: encryption (`IsEncrypted` or an `/Encrypt` entry, `Encrypted`); for an opened file only, a header version
-   after 1.7 (`VersionNotSupported`) and no `/ID` of two strings (`MissingFileIdentifier`).
-4. The output intents: none of the subtype `GTS_PDFA1` (`MissingOutputIntent`); for each, no
-   `/OutputConditionIdentifier`, no `/DestOutputProfile` stream, no `/N`, a stream that cannot be decoded, or a profile
-   whose header `CheckHeader` refuses, and more than one distinct profile (`InvalidOutputIntent`): profiles are compared
-   by the object a reference names, and a direct profile stream by identity, so two different direct streams are two
-   profiles; an intent without a profile stream is already reported and does not take part in the comparison.
-5. The metadata: every namespace used by a property of a description that PDF/A does not predefine and no complete
-   extension schema description (schema name, namespace, prefix, and a property, in a `pdfaExtension:schemas` bag)
-   covers (`MissingExtensionSchema`); and every information entry that is present, an empty string included, whose
-   XMP property is different or absent (`InformationMismatch`; an empty entry agrees only with an XMP property that is
-   present and empty, which the checker finds in the packet because the typed reader gives null for both an absent and
-   an empty property), with the
-   author compared to the creators joined with `; ` or to one creator, and the dates compared as instants to the second.
-6. The catalog: `/AA`, `/NeedAppearances true`, `XFA`, and `/AS` in the default or another optional content
-   configuration (`ForbiddenFeature`).
-7. The scan of the objects reachable from the catalog and the information dictionary: a font whose font program is not
-   embedded, once per font (`FontNotEmbedded`); for levels A and U a font without a usable `/ToUnicode` (a stream that
-   decodes and maps at least one code to non-empty text, `PdfDocumentFont.HasToUnicode`; a dangling reference, a value
-   that is not a stream, or an unreadable CMap, or a CMap with no mapping or only empty destinations counts as none)
-   unless it is a
-   non-symbolic simple font with a standard encoding or a composite font with a predefined CMap other than the identity
-   ones (`MissingUnicodeMapping`); then once per document: the forbidden actions by name (`JavaScript`, including a
-   `/JS` entry; `Launch`, `Sound`, `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetOCGState`, `Rendition`, `Trans`,
-   `GoTo3DView`, and a named action other than `NextPage`, `PrevPage`, `FirstPage`, and `LastPage`; `ForbiddenAction`),
-   annotations of the subtypes `Sound`, `Movie`, `Screen`, `3D`, and `RichMedia`, and graphics states with `/TR` other
-   than `Identity` or `Default` or `/TR2` other than `Default` (`ForbiddenFeature`), the count of streams with the
-   `LZWDecode` or `Crypt` filter (`ForbiddenFilter`), and the count of streams with `/F`, `/FFilter`, or `/FDecodeParms`
-   (`ExternalContent`).
-8. The embedded files, from `PdfDocument.EmbeddedFiles`: a file without `/AFRelationship`, without a media type, or not
-   listed in an `/AF` array (`EmbeddedFileNotAssociated`, one issue per file naming the missing parts).
+1. *Resolve the profile* (`ResolveProfile`). Without a requested level the claim of `GetXmpInfo().PdfA` decides:
+   - no claim (no XMP, unreadable XMP, or no `pdfaid:part`): `MissingIdentification`, and the document is also checked
+     as the level `EnablePdfA` chose or PDF/A-3b, so the result is never empty for an unmarked document;
+   - a part that has no profile (not 1 to 4): `UnsupportedConformance` and nothing else;
+   - a known part with a letter or revision that is not valid for it (`PdfAProfile.Resolve` gives a problem):
+     `IdentificationMismatch` with the problem text, and the profile of the base level of the part;
+   - a profile that is not supported (PDF/A-1 and PDF/A-4 in this version): `UnsupportedConformance` and nothing else.
+
+   With a requested level the rules of that level apply: a level that is not supported gives `UnsupportedConformance`
+   alone; a document without a claim gives `MissingIdentification`; and a claim that does not satisfy the level
+   (`PdfAProfile.IsSatisfiedBy`) gives `IdentificationMismatch` that names both ("The XMP metadata claims PDF/A-3b; the
+   document is checked as PDF/A-2b."). The check continues with the rules of the requested level. When the profile is
+   not supported nothing else is run.
+2. *Run the rules of the profile* (`Run`), in this order:
+   1. Level A: not tagged (`PdfStructureTree.IsTagged`, when the profile `RequiresTags`, `NotTagged`) and no `/Lang`
+      when it `RequiresLanguage` (PDF/A-3a only: a PdfKit rule that veraPDF does not apply, `MissingLanguage`).
+   2. The file: encryption (`IsEncrypted` or an `/Encrypt` entry, `Encrypted`); for an opened file only, a header
+      version outside the profile's range (`VersionNotSupported`: 1.0 to 1.7 for PDF/A-2 and PDF/A-3) and no `/ID` of
+      two strings (`MissingFileIdentifier`).
+   3. The output intents: none of the subtype `GTS_PDFA1` (`MissingOutputIntent`); for each, no
+      `/OutputConditionIdentifier`, no `/DestOutputProfile` stream, no `/N`, a stream that cannot be decoded, or a
+      profile whose header `CheckHeader` refuses (a major version above the profile's maximum or not 2 or 4, a class
+      other than `mntr` or `prtr`, a size, signature, or color space that does not fit), and more than one distinct
+      profile (`InvalidOutputIntent`): profiles are compared by the object a reference names, and a direct profile
+      stream by identity, so two different direct streams are two profiles; an intent without a profile stream is
+      already reported and does not take part in the comparison.
+   4. The metadata, when the profile `RequiresExtensionSchemas`: every namespace used by a property of a description
+      that PDF/A does not predefine and no complete extension schema description (schema name, namespace, prefix, and a
+      property, in a `pdfaExtension:schemas` bag) covers (`MissingExtensionSchema`); and, when it
+      `RequiresInfoXmpEquivalence` (PDF/A-1 only, so no level of this version), every information entry that is present,
+      an empty string included, whose XMP property is different or absent (`InformationMismatch`; an empty entry agrees
+      only with an XMP property that is present and empty, which the checker finds in the packet because the typed
+      reader gives null for both an absent and an empty property), with the author compared to the creators joined with
+      `; ` or to one creator, and the dates compared as instants to the second.
+   5. The catalog: `/AA` when the profile forbids it, `/NeedAppearances true`, `XFA`, and `/AS` in the default or
+      another optional content configuration (`ForbiddenFeature`).
+   6. The scan of the objects reachable from the catalog and the information dictionary: a font whose font program is
+      not embedded, once per font (`FontNotEmbedded`); when the profile `RequiresUnicode` a font without a usable
+      `/ToUnicode` (a stream that decodes and maps at least one code to non-empty text, `PdfDocumentFont.HasToUnicode`;
+      a dangling reference, a value that is not a stream, or an unreadable CMap, or a CMap with no mapping or only empty
+      destinations counts as none) unless it is a non-symbolic simple font with a standard encoding or a composite font
+      with a predefined CMap other than the identity ones (`MissingUnicodeMapping`); then once per document: the
+      forbidden actions of the profile by name (`ForbiddenActions`: `JavaScript`, including a `/JS` entry, `Launch`,
+      `Sound`, `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetOCGState`, `Rendition`, `Trans`, and `GoTo3DView`; and a
+      named action other than `NextPage`, `PrevPage`, `FirstPage`, and `LastPage`; `ForbiddenAction`), annotation types
+      that the profile does not allow (an allow-list, below), the count of pages with `/AA` when the profile forbids it,
+      and graphics states with `/TR` other than `Identity` or `Default` or `/TR2` other than `Default`
+      (`ForbiddenFeature`), the count of streams with the `LZWDecode` or `Crypt` filter (`ForbiddenFilter`), and the
+      count of streams with `/F`, `/FFilter`, or `/FDecodeParms` (`ExternalContent`).
+   7. The embedded files, from `PdfDocument.EmbeddedFiles` (`CheckEmbeddedFiles`): a file whose specification lacks `/F`
+      or `/UF` (when the profile requires the names), `/AFRelationship`, a media type, or a place in an `/AF` array
+      (when it requires them) is one `EmbeddedFileNotAssociated` issue that names what is missing; and, when the profile
+      limits attachments to PDF/A files (`AttachmentParts`, PDF/A-2: parts 1 and 2), a file that is not one gets one
+      `EmbeddedFileNotPdfA` issue that gives the reason.
+
+**Attachment check (`CheckAttachment`)**: decodes at most 64 MiB of the file (`GetBytes(maxBytes)`); the data must have
+`%PDF-` within its first 1024 bytes, open with `PdfDocument.Open`, claim a level (`GetXmpInfo().PdfA`) that is a valid
+level of an allowed part, and pass `CheckNested(nested, claimedLevel, depth + 1)` with no issue. The nesting is limited
+to a depth of 2: an attachment of an attachment of an attachment is reported as one that cannot be verified. Every
+failure becomes a reason of the issue ("is not a PDF file", "does not claim a PDF/A level in its XMP metadata", "claims
+PDF/A-3b", "claims PDF/A-1b but fails its check (1 issue; the first: ...)", "cannot be verified because it cannot be
+opened as a PDF file", "is nested more than 2 levels deep and cannot be verified"); a `PdfException` is caught and
+becomes a reason, never an exception. In this version an attachment that claims PDF/A-1 fails with the unsupported issue
+of its own check, because PDF/A-1 is not checked yet. veraPDF validates an attachment completely and PdfKit checks only
+what it can see, which the message says.
 
 **PdfAObjectScan.Run()**: pushes the catalog and the information dictionary, then pops objects until none is left or two
 million objects were visited. A reference is visited once (by identifier) and resolved; a stream contributes its
 dictionary; every dictionary value and array item is pushed. No recursion is used, so nesting is not limited, and no
 stream is decoded. A font dictionary of the subtypes `Type0`, `Type1`, `TrueType`, and `MMType1` is loaded with
-`PdfDocumentFont.Load`, whose `Program` is null when no font program is embedded (the standard fonts).
+`PdfDocumentFont.Load`, whose `Program` is null when no font program is embedded (the standard fonts). An annotation is
+a dictionary with `/Type /Annot`, an entry of an `/Annots` array, or (for the subtypes `Sound`, `Movie`, `Screen`, `3D`,
+and `RichMedia`, which no other dictionary has) a dictionary without `/Type`; its subtype must be in the profile's allow
+list. Another kind of dictionary with a similar subtype, such as an image, is not an annotation.
 
 **Relation to `PdfFontInventory`.** The checker does not use the font inventory and the inventory does not use the
 checker. The scopes differ: the scan reaches every object reachable from the catalog and also needs the ToUnicode state
@@ -92,20 +138,43 @@ inventory does not list.
 
 #### Error Handling
 
-`Check` throws `ArgumentNullException` for a null document, `ObjectDisposedException` when the document has been
-disposed, and `PdfFormatException` when the catalog cannot be loaded. Unreadable metadata, an unreadable information
-dictionary (left out of the comparison with the XMP metadata), an object that cannot be loaded, and a profile that
-cannot be decoded are reported or skipped, never thrown. The checker does not change the
-document, except that reading `EmbeddedFiles` first writes the pending files of the embedded file builder into the name
-tree, as every reader of them does. It is stateless and thread-safe for a document that is safe on the calling thread. A
-document that was built in memory should be saved and reopened before it is checked, because saving writes the
-identifier and synchronizes the metadata.
+`Check` throws `ArgumentNullException` for a null document, `ArgumentOutOfRangeException` for an undefined level,
+`ObjectDisposedException` when the document has been disposed, and `PdfFormatException` when the catalog cannot be
+loaded. Unreadable metadata, an unreadable information dictionary (left out of the comparison with the XMP metadata), an
+object that cannot be loaded, a profile that cannot be decoded, and an attachment that cannot be read or opened are
+reported or skipped, never thrown. A claim or level that is not checked is reported as `UnsupportedConformance`, and a
+document without a claim as `MissingIdentification`, so no case that leaves the level unresolved returns an empty list.
+The checker does not change the document, except that reading `EmbeddedFiles` first writes the pending files of the
+embedded file builder into the name tree, as every reader of them does. It is stateless and thread-safe for a document
+that is safe on the calling thread. A document that was built in memory should be saved and reopened before it is
+checked, because saving writes the identifier and synchronizes the metadata.
+
+#### Coverage per Part
+
+| Rule | PDF/A-2 | PDF/A-3 | PDF/A-1 | PDF/A-4 |
+| --- | --- | --- | --- | --- |
+| Identification, tags, Unicode | Checked | Checked | Not yet | Not yet |
+| `/Lang` | Not required | Level A (PdfKit rule) | | |
+| Header version | 1.0 to 1.7 | 1.0 to 1.7 | | |
+| Info and XMP equivalence | None | None | Profile data | |
+| Output intent profile | ICC 2 or 4, `mntr` or `prtr` | The same | | |
+| Embedded files | PDF/A-1 or PDF/A-2 only | Any, associated | | |
+| `/F` and `/UF` of attachments | Required | Required | | |
+| Additional actions (`/AA`) | Catalog and pages | The same | | |
+| Actions, annotation types | Forbidden list, allow-list | The same | | |
+
+Not checked in any part: color spaces and default color spaces, ICC profiles of `ICCBased` spaces, image details,
+halftones, rendering intents, content stream operators, fonts beyond "embedded, with a Unicode map for levels A and U",
+implementation limits, stream, cross-reference, and end-of-line syntax, annotation flags and appearances, form fields,
+the syntax of the XMP packet, digital signatures, optional content configuration details, and the complete validation of
+embedded PDF files. PdfKit is stricter than veraPDF in four places: `/Lang` for PDF/A-3a, an output intent that is
+always required, the ban on the Crypt filter even with the Identity filter, and an attachment that cannot be verified.
 
 #### Dependencies
 
 - **Document subsystem** — `PdfDocument` (catalog, trailer, information, XMP info and document, embedded files,
-  language, revisions, resolving), `PdfXmpInfo`, `PdfDocumentInfo`, `PdfEmbeddedFiles`, and the `PdfAOutput` unit's
-  `PdfAMetadata` and `PdfIccProfiles`.
+  language, revisions, resolving, open from bytes), `PdfXmpInfo`, `PdfAIdentification`, `PdfDocumentInfo`,
+  `PdfEmbeddedFiles`, the `PdfAOutput` unit's `PdfAMetadata` and `PdfIccProfiles`, and the `PdfAProfile` unit.
 - **Structure subsystem** — `PdfStructureTree` (is the document tagged).
 - **Fonts subsystem** — `PdfDocumentFont` (the embedded font program of a font dictionary).
 - **Objects subsystem** — the object model walked by the scan.

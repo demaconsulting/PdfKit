@@ -49,9 +49,15 @@ samples from 0 to 65535 and is monotonic with the sRGB value at the middle, and 
 scenario is tested by `PdfAOutput_SRgbProfile_Layout_IsAValidIccDisplayProfile`.
 
 **PdfAOutput_CheckHeader_InvalidHeaders_Described** (error path): a short profile, a missing signature, an oversized
-length, a length of zero or below the header size, a version other than 2 or 4, an unknown class, and a component count
-that does not match the color space are
-each described, and version 4 is accepted. This scenario is tested by `PdfAOutput_CheckHeader_InvalidHeaders_Described`.
+length, a length of zero or below the header size, a version other than 2 or 4, an unknown class or a scanner or
+abstract class (only `mntr` and `prtr` are accepted), and a component count that does not match the color space are
+each described, and version 4 and the class `prtr` are accepted. This scenario is tested by
+`PdfAOutput_CheckHeader_InvalidHeaders_Described`.
+
+**PdfAOutput_CheckHeader_MaxMajorVersion_LimitsTheProfileVersion** (boundary): the generated version 2 profile passes
+with a maximum of 2, a version 4 profile is refused with "the profile version 4 is not 2" and passes with a maximum of
+4, and version 3 is refused whatever the maximum. This scenario is tested by
+`PdfAOutput_CheckHeader_MaxMajorVersion_LimitsTheProfileVersion`.
 
 **PdfAOutput_EnablePdfA_IncompleteOrOtherPrefixExtensionSchema_CompleteDescriptionWritten** (error path): PDF/UA
 metadata with the prefix `pdfuaid` or another prefix, and with no description, a lone `pdfaSchema:namespaceURI`, or a
@@ -90,3 +96,12 @@ by `PdfAOutput_EnablePdfA_EmbeddedFiles_BecomeAssociatedFiles`.
 document refuses the call and the property; a document that was not enabled reports no level; an encrypted document
 refuses the plain save and its decrypted copy carries part 3 and no encryption issue. This scenario is tested by
 `PdfAOutput_EnablePdfA_InvalidUse_Refused`.
+
+**PdfAOutput_EnablePdfA_LevelOfAnotherPart_Throws** (error path): each of the members of the other parts (`A1a`, `A1b`,
+`A2a`, `A2b`, `A2u`, `A4`, `A4e`, `A4f`) and the undefined value 99 give `ArgumentOutOfRangeException` for the parameter
+`conformance` with the message that only the PDF/A-3 levels can be written, and the level that was enabled (`A3u`) is
+unchanged. This scenario is tested by `PdfAOutput_EnablePdfA_LevelOfAnotherPart_Throws`.
+
+**PdfAOutput_PdfAConformance_Values_Pdf3FirstThenOtherParts**: the members are `A3a` 0, `A3b` 1, `A3u` 2, then `A1a` 3,
+`A1b` 4, `A2a` 5, `A2b` 6, `A2u` 7, `A4` 8, `A4e` 9, and `A4f` 10, so that the values of the shipped members do not
+change. This scenario is tested by `PdfAOutput_PdfAConformance_Values_Pdf3FirstThenOtherParts`.

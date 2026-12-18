@@ -3701,14 +3701,18 @@ letter) gives `IdentificationMismatch` that names both. `PdfAIdentification.TryG
 | Rule | PDF/A-2 | PDF/A-3 |
 | --- | --- | --- |
 | Header version | 1.0 to 1.7 | 1.0 to 1.7 |
-| Tags and Unicode | level A needs tags and Unicode, level U Unicode | the same |
-| `/Lang` | not required | required for level A (a PdfKit rule; veraPDF does not apply it) |
-| Output intent profile | ICC version 2 or 4, class `mntr` or `prtr`, always required | the same |
-| Embedded files | PDF/A-1 or PDF/A-2 files only (`EmbeddedFileNotPdfA`), with `/F` and `/UF` | any format; `/F` and `/UF`, `/AFRelationship`, a media type, and an `/AF` entry |
-| Additional actions (`/AA`) | forbidden in the catalog and in pages | the same |
-| Actions | JavaScript, launch, sound, movie, reset-form, import-data, hide, set-OCG-state, rendition, transition, 3D, and named actions other than page navigation are forbidden | the same |
-| Annotation types | only the types of ISO 32000-1, without sound, movie, screen, and 3D | the same |
-| Transparency, JPEG 2000, object streams | allowed | allowed |
+| Tags and Unicode | A: both; U: Unicode | the same |
+| `/Lang` | not required | level A (a PdfKit rule) |
+| Output intent profile | ICC 2 or 4, `mntr` or `prtr` | the same |
+| Attachments | PDF/A-1 or PDF/A-2 files only | any format, associated |
+| Names of attachments | `/F` and `/UF` | `/F` and `/UF` |
+| Additional actions (`/AA`) | catalog and pages | the same |
+| Annotation types | those of ISO 32000-1, no 3D | the same |
+| Transparency, JPEG 2000 | allowed | allowed |
+
+Both forbid JavaScript, launch, sound, movie, reset-form, import-data, hide, set-OCG-state, rendition, transition, and
+3D actions, and named actions other than page navigation. An associated file of PDF/A-3 has `/AFRelationship`, a media
+type, and an `/AF` entry; object streams are allowed in both.
 
 Shared by both: an identification that matches, no encryption, a file identifier in an opened file, embedded fonts, no
 LZW or Crypt filter, no external content or transfer functions, no `/NeedAppearances true`, no XFA, no automatic
@@ -7334,7 +7338,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `pdfua.notdef-glyph` | `PdfUaIssue` | The text of a page shows the `.notdef` glyph of a font. |
 | `pdfua.missing-annotation-description` | `PdfUaIssue` | A visible annotation has no description. |
 | `pdfa.missing-identification` | `PdfAIssue` | The XMP metadata does not identify the document as PDF/A. |
-| `pdfa.identification-mismatch` | `PdfAIssue` | The PDF/A identification disagrees with the checked level, or is not a valid level of its part. |
+| `pdfa.identification-mismatch` | `PdfAIssue` | The identification disagrees with the checked level or part. |
 | `pdfa.not-tagged` | `PdfAIssue` | The document is not tagged, which the conformance level requires. |
 | `pdfa.missing-language` | `PdfAIssue` | The catalog has no `/Lang` entry, which the conformance level requires. |
 | `pdfa.missing-output-intent` | `PdfAIssue` | The document has no output intent. |
@@ -7350,9 +7354,9 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `pdfa.forbidden-action` | `PdfAIssue` | The document uses an action that PDF/A forbids. |
 | `pdfa.external-content` | `PdfAIssue` | The document refers to external content. |
 | `pdfa.forbidden-feature` | `PdfAIssue` | The document uses a feature that PDF/A forbids. |
-| `pdfa.embedded-file-not-associated` | `PdfAIssue` | An embedded file lacks what the checked level requires of it. |
-| `pdfa.unsupported-conformance` | `PdfAIssue` | The claimed or requested PDF/A level is not checked by this version, so there is no verdict. |
-| `pdfa.embedded-file-not-pdfa` | `PdfAIssue` | An embedded file that the checked level requires to be PDF/A is not. |
+| `pdfa.embedded-file-not-associated` | `PdfAIssue` | An embedded file lacks what the checked level requires. |
+| `pdfa.unsupported-conformance` | `PdfAIssue` | The claimed or requested PDF/A level is not checked. |
+| `pdfa.embedded-file-not-pdfa` | `PdfAIssue` | An embedded file that must be PDF/A is not. |
 | `signature.malformed` | `PdfSignatureIssue` | The signature dictionary is malformed. |
 | `signature.invalid-byte-range` | `PdfSignatureIssue` | The byte range of a signature is invalid. |
 | `signature.contents-mismatch` | `PdfSignatureIssue` | The signature contents do not match the signed range. |
@@ -8937,7 +8941,7 @@ library is before 1.0, so the changes can break source compatibility, and no bin
 rebuild what you compile against it. This chapter lists what changes after 0.1.0-beta.11; the chapters after it list
 what changed before.
 
-## Changed Signatures
+## Changed Check Signature
 
 - `PdfAChecker.Check(PdfDocument)` → `PdfAChecker.Check(PdfDocument, PdfAConformance? = null)`. A call `Check(document)`
   compiles unchanged and checks the level the XMP metadata claims; pass a `PdfAConformance` to check a level you name.
@@ -8947,7 +8951,7 @@ what changed before.
   them. `PdfDocument.EnablePdfA` still writes PDF/A-3 only and now throws `ArgumentOutOfRangeException` for the new
   members (it threw only for undefined values before).
 
-## Changed Behavior
+## Changed Checker Behavior
 
 - **`PdfAChecker.Check(document)` checks the claimed level.** A file whose XMP metadata claims PDF/A-2 (2a, 2b, or 2u)
   is checked against PDF/A-2 now; it used to get an `IdentificationMismatch` issue for any part other than 3. A claim of
@@ -8973,7 +8977,7 @@ what changed before.
 - **Messages changed.** The text of the issues for the header version, the identification, additional actions, and
   annotation types names the part that is checked; match on `Kind` or `Code`, not on the message.
 
-## Added
+## Added PDF/A Members
 
 - `PdfAChecker.Check(document, conformance)` with the levels `A2a`, `A2b`, `A2u`, `A3a`, `A3b`, and `A3u`, and the
   explicit-level rules (see *Checking PDF/A Files*).

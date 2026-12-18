@@ -105,9 +105,12 @@ consumer needs a single `using` directive for the common types. It contains twen
   `PdfDocument.PdfA`): the identification, the extension schema description of the PDF/UA identification, the XMP
   properties kept equal to the information dictionary, a `GTS_PDFA1` output intent with an sRGB profile generated in
   code, and the associated files, written at once and before every save.
-- **PdfAChecker** — the checker of common PDF/A-3 problems (`PdfAChecker`, `PdfAIssue`, `PdfAIssueKind`):
-  identification, output intent, metadata, fonts, forbidden content, encryption, and embedded files that are not
-  associated files.
+- **PdfAChecker** — the checker of common problems against the PDF/A level a document claims or a level the caller names
+  (`PdfAChecker`, `PdfAIssue`, `PdfAIssueKind`; PDF/A-2 and PDF/A-3 in this version): identification, output intent,
+  metadata, fonts, forbidden content, encryption, and embedded files, with a claim or level that is not checked reported
+  as such.
+- **PdfAProfile** — the internal per-level data (`PdfAProfile`): what each PDF/A level requires and allows, and the
+  mapping of a claimed identification to a profile; the rule set of `PdfAChecker` reads it.
 - **PdfAction** — the actions of links (`PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
   `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`), and the description of
   a destination to write (`PdfDestinationTarget`).
@@ -440,20 +443,25 @@ the values the document reports.
   descriptions, 1,000 items per property, and 65,536 characters per value are read; defects are `MetadataDefect` issues
   and the description limit a `LimitReached` issue.
 
-**PdfAOutput and PdfAChecker**: PDF/A-3 output and its checker.
+**PdfAOutput and PdfAChecker**: PDF/A-3 output and the checker of PDF/A levels.
 
 - *Type*: `PdfDocument.EnablePdfA(PdfAConformance)` and `PdfDocument.PdfA`, the enumeration `PdfAConformance` (`A3a`,
-  `A3b`, `A3u`), the static class `PdfIccProfiles` (`SRgb`, `SRgbName`), the static class `PdfAChecker` with
-  `Check(PdfDocument)`, the record `PdfAIssue`, and the enumeration `PdfAIssueKind`.
-- *Role*: Provider, consumed by applications that produce archival documents.
+  `A3b`, `A3u`, and the levels `A1a`, `A1b`, `A2a`, `A2b`, `A2u`, `A4`, `A4e`, `A4f` that are checked, not written), the
+  static class `PdfIccProfiles` (`SRgb`, `SRgbName`), the static class `PdfAChecker` with
+  `Check(PdfDocument, PdfAConformance?)`, the record `PdfAIssue`, the enumeration `PdfAIssueKind`, and
+  `PdfAIdentification.TryGetConformance`.
+- *Role*: Provider, consumed by applications that produce or receive archival documents.
 - *Contract*: `EnablePdfA` writes the identification (`pdfaid:part` 3 and `pdfaid:conformance`), the extension schema
   description of the PDF/UA identification when used, the XMP properties of the information dictionary, a `GTS_PDFA1`
   output intent with the generated sRGB profile, and the associated file entries of the embedded files, at once and
-  before every save; `PdfAChecker.Check` returns the common PDF/A-3 problems found (empty when none, which does not mean
-  conformance).
-- *Constraints*: A conformance level that is not defined is refused; an encrypted document cannot be saved without
-  removing or replacing the encryption, and PDF/A output cannot be encrypted; the checker never throws for damaged
-  metadata or objects; additive.
+  before every save; `PdfAChecker.Check` returns the common problems found against the level the document claims or the
+  level that is named (empty when none was found, which does not mean conformance), and reports a claim or level that
+  this version does not check as `UnsupportedConformance`, so that an empty result is never a document that was not
+  checked.
+- *Constraints*: `EnablePdfA` refuses every level that is not a PDF/A-3 level; an undefined level is refused by both; an
+  encrypted document cannot be saved without removing or replacing the encryption, and PDF/A output cannot be
+  encrypted; the checker never throws for damaged metadata, objects, or attachments; additive except for the
+  `Check` signature.
 
 **System.Xml and System.Xml.Linq** (consumed, part of .NET): `XmlReader` with prohibited DTD processing and no
 resolver, `XmlWriter`, and `XDocument` for the XMP metadata.

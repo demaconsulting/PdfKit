@@ -272,9 +272,15 @@ untagged file, and with 0 and `No PDF/UA issues found.` for a clean PDF/UA file.
 `PdfKitTool_CheckUaCommand_Files_ExitCodeFollowsIssues`.
 
 **PdfKitTool_CheckPdfACommand_Files_ExitCodeFollowsIssues**: `check-pdfa` exits with 1 and reports
-`MissingIdentification` for a file that is not PDF/A, and with 0 and `No common PDF/A-3 violations found.` for a clean
+`MissingIdentification` for a file that is not PDF/A, and with 0 and `No common PDF/A-3b violations found.` for a clean
 PDF/A-3b file; both outputs state that the check is not a conformance validator and name veraPDF. This scenario is
 tested by `PdfKitTool_CheckPdfACommand_Files_ExitCodeFollowsIssues`.
+
+**PdfKitTool_CheckPdfACommand_Level_ChecksNamedLevelAndNeverPassesUnchecked**: a clean file that claims PDF/A-2b exits 0
+without `--level` (`No common PDF/A-2b violations found.`) and with `--level 2b`; with `--level 3b` it exits 1 with
+`IdentificationMismatch`; and with `--level 4`, a level this version does not check, it exits 1 with
+`UnsupportedConformance` and never prints the success line. This scenario is tested by
+`PdfKitTool_CheckPdfACommand_Level_ChecksNamedLevelAndNeverPassesUnchecked`.
 
 **PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne**: A missing file, a page
 range past the end of the file, a file that is not a PDF, and an unknown command each give exit code 1 and an
