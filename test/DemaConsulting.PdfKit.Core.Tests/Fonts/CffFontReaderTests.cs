@@ -265,6 +265,27 @@ public class CffFontReaderTests
     }
 
     /// <summary>
+    ///     Proves that a glyph whose charstring is only the end operator is empty, that a glyph outside the font and a
+    ///     program whose CharStrings INDEX cannot be read have no empty glyph, and that the answer is repeatable (the
+    ///     INDEX is read once).
+    /// </summary>
+    [Fact]
+    public void CffFontReader_IsCharStringEmpty_EndOnlyCharstrings_EmptyOthersNot()
+    {
+        // Arrange: three glyphs whose charstrings are the end operator, and a program with a truncated INDEX
+        var program = ReadUsable(CffProgram(3));
+        var truncated = ReadUsable(CffProgram(3)[..^1]);
+
+        // Act / Assert: every glyph of the font is empty, asked twice; glyphs outside the font and a damaged INDEX are not
+        Assert.True(program.IsCharStringEmpty(0));
+        Assert.True(program.IsCharStringEmpty(2));
+        Assert.True(program.IsCharStringEmpty(2));
+        Assert.False(program.IsCharStringEmpty(3));
+        Assert.False(program.IsCharStringEmpty(-1));
+        Assert.False(truncated.IsCharStringEmpty(0));
+    }
+
+    /// <summary>
     ///     Proves that programs whose header, INDEXes, or Top DICT are unusable are reported as unusable with a
     ///     warning, and that no prefix of a valid program makes the reader throw.
     /// </summary>

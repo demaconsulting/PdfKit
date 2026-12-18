@@ -70,6 +70,11 @@ public sealed partial class PdfDocumentFont
     private int _programUnitsPerEm;
 
     /// <summary>
+    ///     The probe of the TrueType outlines of an embedded TrueType or OpenType program, or null.
+    /// </summary>
+    private GlyphOutlineProbe? _glyphOutlines;
+
+    /// <summary>
     ///     Gets the font matrix the embedded Type 1 or CFF program states (glyph space to text space for its
     ///     outlines), or null when the font embeds no such program or the program states no usable matrix.
     /// </summary>
@@ -148,7 +153,21 @@ public sealed partial class PdfDocumentFont
         _macRomanCmap = info.MacRomanCmap;
         _programAdvances = info.Advances;
         _programUnitsPerEm = info.UnitsPerEm;
+        _glyphOutlines = info.Outlines;
     }
+
+    /// <summary>
+    ///     Determines whether a glyph of the embedded font program has no outline to draw, from the structure of the
+    ///     program alone (see <see cref="GlyphOutlineProbe"/>).
+    /// </summary>
+    /// <param name="glyphId">The glyph ID in the program (<see cref="GetGlyphId"/>).</param>
+    /// <returns>
+    ///     <see langword="true"/> when the program is an embedded TrueType, OpenType, or CFF font whose glyph has no
+    ///     outline data, no contours, or a charstring without a line or curve; <see langword="false"/> for a glyph that
+    ///     draws, one that cannot be told, and a font without such a program.
+    /// </returns>
+    internal bool IsGlyphOutlineEmpty(int glyphId) =>
+        _cffProgram is { } cff ? cff.IsCharStringEmpty(glyphId) : _glyphOutlines?.IsGlyphEmpty(glyphId) == true;
 
     /// <summary>
     ///     Decodes an embedded font program and reads the parts that map codes to glyphs and widths.
@@ -239,6 +258,10 @@ public sealed partial class PdfDocumentFont
         if (directory.Tables.TryGetValue("CFF ", out var cff))
         {
             ReadCffProgram(info, data.AsMemory(cff.Offset, cff.Length));
+        }
+        else
+        {
+            info.Outlines = GlyphOutlineProbe.Create(directory);
         }
 
         ReadSfntAdvances(info, directory);
@@ -621,5 +644,11 @@ public sealed partial class PdfDocumentFont
         ///     Gets or sets the font units per em of <see cref="Advances"/>.
         /// </summary>
         public int UnitsPerEm { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the probe of the TrueType outlines (the <c>glyf</c> table), or null when the program has
+        ///     none.
+        /// </summary>
+        public GlyphOutlineProbe? Outlines { get; set; }
     }
 }

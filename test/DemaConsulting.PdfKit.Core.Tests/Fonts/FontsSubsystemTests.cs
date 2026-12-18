@@ -883,6 +883,38 @@ public class FontsSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the structure of the embedded programs of the real Open Sans (TrueType) and Source Sans 3
+    ///     (OpenType CFF) tells the glyph of the space, which draws nothing, from the glyphs of letters, which do.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_EmptyOutlines_OpenSansAndSourceSans3_SpaceIsEmptyLettersAreNot()
+    {
+        // Arrange: Open Sans as a WinAnsi TrueType font and Source Sans 3 as a WinAnsi Type 1 font with an OpenType program
+        var resolver = new TestObjectResolver();
+        var openSansDictionary = EmbeddingFont("TrueType", "FontFile2", FontFixtures.OpenSans(), null, 32);
+        openSansDictionary["Encoding"] = new PdfName("WinAnsiEncoding");
+        var openSans = PdfDocumentFont.Load(openSansDictionary, resolver);
+        var sourceSansDictionary = EmbeddingFont("Type1", "FontFile3", FontFixtures.SourceSans3(), "OpenType", 32);
+        sourceSansDictionary["Encoding"] = new PdfName("WinAnsiEncoding");
+        var sourceSans = PdfDocumentFont.Load(sourceSansDictionary, resolver);
+
+        // Act / Assert: the space is empty in both; letters and the glyph of a missing code are not reported empty
+        foreach (var font in new[] { openSans, sourceSans })
+        {
+            Assert.True(font.IsGlyphOutlineEmpty(font.GetGlyphId(' ') ?? -1));
+            Assert.False(font.IsGlyphOutlineEmpty(font.GetGlyphId('W') ?? -1));
+            Assert.False(font.IsGlyphOutlineEmpty(font.GetGlyphId('i') ?? -1));
+            Assert.False(font.IsGlyphOutlineEmpty(-1));
+            Assert.False(font.IsGlyphOutlineEmpty(1_000_000));
+        }
+
+        // Assert: a font without an embedded program has no glyph to tell
+        Assert.False(PdfDocumentFont.Load(
+            new PdfDictionary { ["Type"] = new PdfName("Font"), ["Subtype"] = new PdfName("Type1"), ["BaseFont"] = new PdfName("Helvetica") },
+            resolver).IsGlyphOutlineEmpty(1));
+    }
+
+    /// <summary>
     ///     Creates a simple font dictionary with a font descriptor embedding a program.
     /// </summary>
     /// <param name="subtype">The font subtype.</param>

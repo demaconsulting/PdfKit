@@ -137,11 +137,29 @@ internal sealed class CffFontReader
     private readonly int[]? _encodingGlyphIds;
 
     /// <summary>
+    ///     The program bytes.
+    /// </summary>
+    private readonly ReadOnlyMemory<byte> _data;
+
+    /// <summary>
+    ///     The position of the CharStrings INDEX, or -1 when it could not be read.
+    /// </summary>
+    private readonly int _charStringsOffset;
+
+    /// <summary>
+    ///     The position and length of each charstring, read when first needed; null until then.
+    /// </summary>
+    private (int Offset, int Length)[]? _charStrings;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="CffFontReader"/> class from its parsed parts.
     /// </summary>
     /// <param name="parts">The parsed program.</param>
-    private CffFontReader(Parts parts)
+    /// <param name="data">The program bytes.</param>
+    private CffFontReader(Parts parts, ReadOnlyMemory<byte> data)
     {
+        _data = data;
+        _charStringsOffset = parts.CharStringsOffset;
         FontName = parts.FontName;
         IsCidKeyed = parts.IsCidKeyed;
         FontMatrix = parts.FontMatrix;
@@ -214,7 +232,7 @@ internal sealed class CffFontReader
         try
         {
             var parts = ReadParts(data.Span, warnings);
-            return parts is null ? null : new CffFontReader(parts);
+            return parts is null ? null : new CffFontReader(parts, data);
         }
         catch (PdfFormatException exception)
         {
@@ -259,6 +277,43 @@ internal sealed class CffFontReader
         _encodingGlyphIds is not null && code is >= 0 and < 256 ? _encodingGlyphIds[code] : 0;
 
     /// <summary>
+    ///     Determines whether a glyph's charstring draws nothing (see <see cref="GlyphOutlineProbe.IsCharStringEmpty"/>).
+    /// </summary>
+    /// <param name="glyphId">The GID.</param>
+    /// <returns><see langword="true"/> when the charstring is provably empty; false when it draws, cannot be told, or does not exist.</returns>
+    public bool IsCharStringEmpty(int glyphId)
+    {
+        if (glyphId < 0 || glyphId >= GlyphCount || _charStringsOffset < 0)
+        {
+            return false;
+        }
+
+        var charStrings = _charStrings;
+        if (charStrings is null)
+        {
+            try
+            {
+                var position = _charStringsOffset;
+                charStrings = ReadIndex(_data.Span, ref position);
+            }
+            catch (PdfFormatException)
+            {
+                return false;
+            }
+
+            _charStrings = charStrings;
+        }
+
+        if (glyphId >= charStrings.Length)
+        {
+            return false;
+        }
+
+        var (offset, length) = charStrings[glyphId];
+        return GlyphOutlineProbe.IsCharStringEmpty(_data.Span.Slice(offset, length));
+    }
+
+    /// <summary>
     ///     Reads every structure of the program.
     /// </summary>
     /// <param name="data">The program bytes.</param>
@@ -294,6 +349,7 @@ internal sealed class CffFontReader
             IsCidKeyed = topDict.ContainsKey(RosOperator),
             FontMatrix = ReadFontMatrix(topDict, warnings),
             GlyphCount = ReadGlyphCount(data, topDict, warnings),
+            CharStringsOffset = TryGetOffset(topDict, CharStringsOperator, data.Length, out var charStrings) ? charStrings : -1,
         };
 
         // The charset names (or gives the CIDs of) every glyph; the encoding exists only in name-keyed programs
@@ -1035,6 +1091,11 @@ internal sealed class CffFontReader
         ///     Gets or sets the glyph count.
         /// </summary>
         public int GlyphCount { get; init; }
+
+        /// <summary>
+        ///     Gets the position of the CharStrings INDEX, or -1 when the Top DICT gives none.
+        /// </summary>
+        public int CharStringsOffset { get; init; } = -1;
 
         /// <summary>
         ///     Gets or sets the SID or CID of each glyph; empty until the charset is read.
