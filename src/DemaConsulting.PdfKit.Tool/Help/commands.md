@@ -41,7 +41,7 @@ Every PDF command is the first argument that is not an option, followed by its o
 | `decrypt` | Writes an unencrypted copy. |
 | `verify` | Verifies signatures and timestamps. |
 | `check-ua` | Checks for PDF/UA accessibility issues. |
-| `check-pdfa` | Checks for common PDF/A-3 violations; not a conformance validator. |
+| `check-pdfa` | Checks for common violations of the claimed or a named PDF/A level; not a conformance validator. |
 
 Run `{{tool}} help <command>` for the options and examples of one command; [[page-ranges]] explains the page
 lists. The global options of [[command-line]] (`--silent`, `--log`, and the others) work with every command,

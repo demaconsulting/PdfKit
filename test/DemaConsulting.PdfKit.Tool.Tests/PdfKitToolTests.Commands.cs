@@ -622,9 +622,38 @@ public partial class PdfKitToolTests
         Assert.Equal(1, plain);
         Assert.Contains("MissingIdentification", plainOutput, StringComparison.Ordinal);
         Assert.Equal(0, clean);
-        Assert.Contains("No common PDF/A-3 violations found.", cleanOutput, StringComparison.Ordinal);
+        Assert.Contains("No common PDF/A-3b violations found.", cleanOutput, StringComparison.Ordinal);
         Assert.Contains("not a conformance validator", plainOutput, StringComparison.Ordinal);
         Assert.Contains("veraPDF", cleanOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that check-pdfa --level checks the named level, that a clean PDF/A-2b file passes as claimed and as
+    ///     requested, and that a level that is not checked fails with the unsupported issue instead of passing.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_CheckPdfACommand_Level_ChecksNamedLevelAndNeverPassesUnchecked()
+    {
+        // Arrange: a clean file that claims PDF/A-2b
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("part2.pdf", CreateCleanPdfADocument(2, "B"));
+
+        // Act: check it as claimed, as PDF/A-2b, as PDF/A-3b, and as PDF/A-4
+        var claimed = RunTool(folder, out var claimedOutput, "check-pdfa", "part2.pdf");
+        var requested = RunTool(folder, out var requestedOutput, "check-pdfa", "part2.pdf", "--level", "2b");
+        var other = RunTool(folder, out var otherOutput, "check-pdfa", "part2.pdf", "--level", "3b");
+        var unsupported = RunTool(folder, out var unsupportedOutput, "check-pdfa", "part2.pdf", "--level", "4");
+
+        // Assert
+        Assert.Equal(0, claimed);
+        Assert.Contains("No common PDF/A-2b violations found.", claimedOutput, StringComparison.Ordinal);
+        Assert.Equal(0, requested);
+        Assert.Contains("Checked as PDF/A-2b (requested with --level)", requestedOutput, StringComparison.Ordinal);
+        Assert.Equal(1, other);
+        Assert.Contains("IdentificationMismatch", otherOutput, StringComparison.Ordinal);
+        Assert.Equal(1, unsupported);
+        Assert.Contains("UnsupportedConformance", unsupportedOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("No common", unsupportedOutput, StringComparison.Ordinal);
     }
 
     /// <summary>

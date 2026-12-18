@@ -20,6 +20,7 @@
 
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Xml.Linq;
 using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Signing;
@@ -386,6 +387,38 @@ internal static class CommandTestSupport
         document.Info.Title = "Clean PDF/A sample";
         document.AddPage(PdfPageSize.Letter).BeginContent().Finish();
         document.EnablePdfA(PdfAConformance.A3b);
+        return document.ToArray();
+    }
+
+    /// <summary>
+    ///     Creates the clean PDF/A-3b document of <see cref="CreateCleanPdfADocument()"/> with another PDF/A identification
+    ///     in its XMP metadata (PdfKit writes PDF/A-3 only, so a file of another part is a PDF/A-3 file whose claim was
+    ///     changed after it was saved).
+    /// </summary>
+    /// <param name="part">The part to claim.</param>
+    /// <param name="conformance">The conformance letter to claim, or null for none.</param>
+    /// <param name="revision">The <c>pdfaid:rev</c> to claim, or null for none.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateCleanPdfADocument(int part, string? conformance, int? revision = null)
+    {
+        XNamespace pdfaId = "http://www.aiim.org/pdfa/ns/id/";
+        using var document = PdfDocument.Open(CreateCleanPdfADocument());
+        var xmp = document.GetXmpMetadataDocument() ?? throw new InvalidOperationException("The document has no XMP metadata.");
+        var description = xmp.Descendants(pdfaId + "part").First().Parent!;
+        description.Elements(pdfaId + "part").Remove();
+        description.Elements(pdfaId + "conformance").Remove();
+        description.Add(new XElement(pdfaId + "part", part));
+        if (conformance is not null)
+        {
+            description.Add(new XElement(pdfaId + "conformance", conformance));
+        }
+
+        if (revision is not null)
+        {
+            description.Add(new XElement(pdfaId + "rev", revision.Value));
+        }
+
+        document.SetXmpMetadata(xmp);
         return document.ToArray();
     }
 

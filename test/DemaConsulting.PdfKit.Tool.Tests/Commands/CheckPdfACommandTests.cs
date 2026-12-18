@@ -62,9 +62,144 @@ public class CheckPdfACommandTests
         // Act: check it
         var (output, exitCode) = Run(folder, CheckPdfACommand.Run, path);
 
-        // Assert: no issues
+        // Assert: no issues, and the first line names the level that was checked and why
         Assert.True(exitCode == 0, output);
-        Assert.Contains("No common PDF/A-3 violations found.", output, StringComparison.Ordinal);
+        Assert.Contains("Checked as PDF/A-3b (claimed by the XMP metadata)", output, StringComparison.Ordinal);
+        Assert.Contains("No common PDF/A-3b violations found.", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a file that claims PDF/A-2b is checked as PDF/A-2b and the success message names that level.
+    /// </summary>
+    [Fact]
+    public void CheckPdfACommand_Run_ClaimedPart2_ChecksClaimedLevel()
+    {
+        // Arrange: a clean file whose XMP metadata claims PDF/A-2b
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("part2.pdf", CreateCleanPdfADocument(2, "B"));
+
+        // Act: check it without a level
+        var (output, exitCode) = Run(folder, CheckPdfACommand.Run, path);
+
+        // Assert: the claimed level was checked, and the result is level-specific
+        Assert.True(exitCode == 0, output);
+        Assert.Contains("Checked as PDF/A-2b (claimed by the XMP metadata)", output, StringComparison.Ordinal);
+        Assert.Contains("No common PDF/A-2b violations found.", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that <c>--level</c> accepts the level with or without the prefix, in any case, and checks that level.
+    /// </summary>
+    /// <param name="level">The value of the option.</param>
+    [Theory]
+    [InlineData("2b")]
+    [InlineData("A2b")]
+    [InlineData("PDF/A-2b")]
+    [InlineData("pdf/a-2B")]
+    [InlineData(" 2B ")]
+    public void CheckPdfACommand_Run_LevelOptionForms_AllNameTheSameLevel(string level)
+    {
+        // Arrange: a clean PDF/A-2b file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("part2.pdf", CreateCleanPdfADocument(2, "B"));
+
+        // Act: check it against the level
+        var (output, exitCode) = Run(folder, CheckPdfACommand.Run, path, "--level", level);
+
+        // Assert
+        Assert.True(exitCode == 0, output);
+        Assert.Contains("Checked as PDF/A-2b (requested with --level)", output, StringComparison.Ordinal);
+        Assert.Contains("No common PDF/A-2b violations found.", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a value that is not a level is rejected and names the values that are.
+    /// </summary>
+    /// <param name="value">The value of the option.</param>
+    [Theory]
+    [InlineData("5")]
+    [InlineData("2")]
+    [InlineData("1u")]
+    [InlineData("b")]
+    [InlineData("")]
+    public void CheckPdfACommand_Run_InvalidLevel_ThrowsArgumentException(string value)
+    {
+        // Arrange
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("clean.pdf", CreateCleanPdfADocument());
+
+        // Act and assert
+        var exception = Assert.Throws<ArgumentException>(() => Run(folder, CheckPdfACommand.Run, path, "--level", value));
+        Assert.Equal($"Invalid --level value '{value}'; use 1a, 1b, 2a, 2b, 2u, 3a, 3b, 3u, 4, 4e, or 4f", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a file checked against a level it does not claim gets a mismatch and the requested level is named.
+    /// </summary>
+    [Fact]
+    public void CheckPdfACommand_Run_LevelOtherThanClaim_ReportsMismatch()
+    {
+        // Arrange: a clean PDF/A-3b file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("clean.pdf", CreateCleanPdfADocument());
+
+        // Act: check it as PDF/A-2b
+        var (output, exitCode) = Run(folder, CheckPdfACommand.Run, path, "--level", "2b");
+
+        // Assert
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Checked as PDF/A-2b (requested with --level)", output, StringComparison.Ordinal);
+        Assert.Contains("IdentificationMismatch: The XMP metadata claims PDF/A-3b; the document is checked as PDF/A-2b. (pdfa.identification-mismatch)", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("No common", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a claim or a level that is not checked is reported as unsupported, never as a clean result, and that
+    ///     no level is named as checked.
+    /// </summary>
+    [Fact]
+    public void CheckPdfACommand_Run_UnsupportedClaimOrLevel_ReportedNotClean()
+    {
+        // Arrange: a file that claims PDF/A-4 and a file that claims a part that does not exist
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var part4 = folder.Write("part4.pdf", CreateCleanPdfADocument(4, null, 2020));
+        var part9 = folder.Write("part9.pdf", CreateCleanPdfADocument(9, "B"));
+        var clean = folder.Write("clean.pdf", CreateCleanPdfADocument());
+
+        // Act: check the claims, and a clean file against a level that is not checked
+        var (claimed4, exit4) = Run(folder, CheckPdfACommand.Run, part4);
+        var (claimed9, exit9) = Run(folder, CheckPdfACommand.Run, part9);
+        var (requested, exitRequested) = Run(folder, CheckPdfACommand.Run, clean, "--level", "1b");
+
+        // Assert: each gives the unsupported issue and its code, fails the run, and names no checked level
+        Assert.Equal([1, 1, 1], [exit4, exit9, exitRequested]);
+        foreach (var output in new[] { claimed4, claimed9, requested })
+        {
+            Assert.Contains("UnsupportedConformance:", output, StringComparison.Ordinal);
+            Assert.Contains("(pdfa.unsupported-conformance)", output, StringComparison.Ordinal);
+            Assert.Contains("PDF/A check failed: 1 issue found.", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Checked as", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("No common", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a file without a PDF/A claim is reported and named as checked as PDF/A-3b.
+    /// </summary>
+    [Fact]
+    public void CheckPdfACommand_Run_NoClaim_ChecksAsPdfA3b()
+    {
+        // Arrange
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act
+        var (output, exitCode) = Run(folder, CheckPdfACommand.Run, path);
+
+        // Assert
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Checked as PDF/A-3b (the file claims no PDF/A level)", output, StringComparison.Ordinal);
+        Assert.Contains("MissingIdentification:", output, StringComparison.Ordinal);
     }
 
     /// <summary>

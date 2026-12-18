@@ -212,6 +212,7 @@ public class CommandsSubsystemTests
         var tagged = folder.Write("tagged.pdf", CreateCleanPdfUaDocument());
         var plain = folder.Write("plain.pdf", CreateDocument(1));
         var pdfa = folder.Write("pdfa.pdf", CreateCleanPdfADocument());
+        var pdfa2 = folder.Write("pdfa2.pdf", CreateCleanPdfADocument(2, "B"));
 
         // Act / Assert: verify, check-ua, and check-pdfa pass for good files and fail for bad ones
         Assert.Equal(0, Dispatch(folder, "verify", good).ExitCode);
@@ -220,6 +221,12 @@ public class CommandsSubsystemTests
         Assert.Equal(1, Dispatch(folder, "check-ua", plain).ExitCode);
         Assert.Equal(0, Dispatch(folder, "check-pdfa", pdfa).ExitCode);
         Assert.Equal(1, Dispatch(folder, "check-pdfa", plain).ExitCode);
+
+        // The claimed level is checked, an explicit level is applied, and a level that is not checked fails
+        Assert.Equal(0, Dispatch(folder, "check-pdfa", pdfa2).ExitCode);
+        Assert.Equal(0, Dispatch(folder, "check-pdfa", pdfa2, "--level", "2b").ExitCode);
+        Assert.Equal(1, Dispatch(folder, "check-pdfa", pdfa2, "--level", "3b").ExitCode);
+        Assert.Equal(1, Dispatch(folder, "check-pdfa", pdfa2, "--level", "1b").ExitCode);
     }
 
     /// <summary>

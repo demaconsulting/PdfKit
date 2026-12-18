@@ -210,7 +210,7 @@ internal static class Program
         context.WriteLine("  decrypt <file> -o <out>    Write an unencrypted copy");
         context.WriteLine("  verify <file>              Verify signatures and timestamps");
         context.WriteLine("  check-ua <file>            Check for PDF/UA accessibility issues");
-        context.WriteLine("  check-pdfa <file>          Check for common PDF/A-3 violations (not a validator; use veraPDF)");
+        context.WriteLine("  check-pdfa <file>          Check for common PDF/A violations (--level; not a validator; use veraPDF)");
         context.WriteLine("");
         context.WriteLine("Options:");
         context.WriteLine("  -v, --version              Display version information");

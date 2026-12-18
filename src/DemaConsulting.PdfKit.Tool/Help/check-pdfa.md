@@ -1,6 +1,6 @@
 ---
 title: check-pdfa
-summary: Check a PDF file for common PDF/A-3 violations (not a conformance validator).
+summary: Check a file for common violations of a PDF/A level (not a validator).
 aliases:
   - pdfa
 tags:
@@ -18,9 +18,26 @@ examples:
     content: '{{tool}} check-pdfa sample.pdf'
     exit: 1
     expect: 'PDF/A check failed'
+  - name: level
+    kind: command
+    language: shell
+    description: A level that this version does not check is reported, never silently passed. Exits 1.
+    content: '{{tool}} check-pdfa sample.pdf --level 1b'
+    exit: 1
+    expect: 'UnsupportedConformance'
 ---
-`{{tool}} check-pdfa <file> [--password <text>]` checks a file for common violations of PDF/A-3 (ISO 19005-3) that
-PdfKit can test, and prints one line per issue as `Kind: message (code)` ([[#check]]).
+`{{tool}} check-pdfa <file> [--level <level>] [--password <text>]` checks a file for common violations of the PDF/A
+level it claims, or of the level `--level` names, that PdfKit can test, and prints one line per issue as
+`Kind: message (code)` ([[#check]]).
+
+`--level` is one of `1a`, `1b`, `2a`, `2b`, `2u`, `3a`, `3b`, `3u`, `4`, `4e`, or `4f`; the prefixes `A` and `PDF/A-`
+and any case are accepted (`2b`, `A2b`, and `PDF/A-2b` are the same level). Without it the command checks the level the
+XMP metadata claims. A file without a claim gets `MissingIdentification` and is also checked as PDF/A-3b. The first line
+says which level was checked and why, for example `Checked as PDF/A-2b (claimed by the XMP metadata)`.
+
+This version checks PDF/A-2 and PDF/A-3. A claim or a level that it does not check (PDF/A-1, PDF/A-4, or a part that
+does not exist) is reported as `UnsupportedConformance` and nothing else is checked, so a file that was not checked
+never looks clean ([[#level]]).
 
 **This is not a conformance validator.** It looks for common violations only. A clean result shows that none of
 the tested rules was broken; it does not show that the file conforms to PDF/A. Use veraPDF (<https://verapdf.org>) to
@@ -28,8 +45,9 @@ validate or certify PDF/A conformance.
 
 The checks cover, among others: the PDF/A identification in the XMP metadata; the tagged structure and language of
 level A; the file identifier, header version, and encryption; the output intent and its ICC profile; the XMP
-extension schemas and the agreement of the XMP properties with the information dictionary; embedded fonts and their
-Unicode maps; filters, actions, and features that PDF/A forbids; and the association of embedded files.
+extension schemas; embedded fonts and their Unicode maps; filters, actions, annotation types, and features that PDF/A
+forbids; and the embedded files that the level requires (associated files for PDF/A-3, PDF/A attachments for PDF/A-2).
 
-When there are no issues the command prints `No common PDF/A-3 violations found.` and exits 0. With issues it prints
-`PDF/A check failed: N issues found.` and exits 1. The note about veraPDF is printed in both cases.
+When there are no issues the command prints `No common PDF/A-2b violations found.` (the level that was checked) and
+exits 0. With issues it prints `PDF/A check failed: N issues found.` and exits 1. The note about veraPDF is printed in
+both cases.
