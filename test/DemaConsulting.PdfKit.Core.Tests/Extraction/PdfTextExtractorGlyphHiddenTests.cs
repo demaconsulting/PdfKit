@@ -259,6 +259,66 @@ public class PdfTextExtractorGlyphHiddenTests
     }
 
     /// <summary>
+    ///     Proves that a Type 3 glyph that draws nothing inside an annotation appearance is handled late like one in the
+    ///     page's content: when hidden text is excluded its letter, its text, and an annotation whose letters are all
+    ///     excluded are taken out together, and when it is marked everything stays and the letter is marked.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_EmptyType3GlyphInAnnotationAppearance_LateExclusionKeepsTextInStep()
+    {
+        // Arrange: page text, a stamp that shows only the empty glyph a, a stamp that shows abba, and a stamp with text
+        using var document = AppearanceTestFile.Open(
+            "10 0 R 12 0 R 14 0 R",
+            builder =>
+            {
+                AddType3(builder);
+                Stamp(builder, 10, 600, "BT /T3 10 Tf 0 2 Td (a) Tj ET");
+                Stamp(builder, 12, 580, "BT /T3 10 Tf 0 2 Td (abba) Tj ET");
+                Stamp(builder, 14, 560, AppearanceTestFile.Text("Shown"));
+            },
+            "BT /F1 10 Tf 72 700 Td (Page) Tj ET");
+
+        // Act: extract with annotation appearances, marking and excluding hidden text
+        var marked = PdfTextExtractor.Extract(
+            document.Pages[0],
+            new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Stamps, HiddenText = PdfHiddenTextHandling.Mark },
+            TestContext.Current.CancellationToken);
+        var excluded = PdfTextExtractor.Extract(
+            document.Pages[0],
+            new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Stamps, HiddenText = PdfHiddenTextHandling.Exclude },
+            TestContext.Current.CancellationToken);
+
+        // Assert: marking keeps all text and marks the three empty glyphs; excluding takes them out of the letters, the
+        // plain text, and the annotation texts alike, and the stamp left without letters has no entry and no line
+        Assert.Equal("Page\na\nabba\nShown", marked.Text);
+        Assert.Equal(["a", "abba", "Shown"], marked.AnnotationTexts.Select(entry => entry.Text).ToArray());
+        Assert.Equal(3, marked.Letters.Count(letter => letter.HiddenReasons == PdfHiddenReasons.GlyphDrawsNothing));
+        Assert.Equal(3, marked.Statistics.HiddenGlyphCount);
+
+        Assert.Equal("Page\nbb\nShown", excluded.Text);
+        Assert.Equal(["bb", "Shown"], excluded.AnnotationTexts.Select(entry => entry.Text).ToArray());
+        Assert.Equal(["bb", "Shown"], excluded.AnnotationTexts.Select(entry => string.Concat(excluded.Letters.Where(letter => letter.SourceAnnotation == entry.Annotation).Select(letter => letter.Text))).ToArray());
+        Assert.Equal(11, excluded.Letters.Count);
+        Assert.DoesNotContain(excluded.Letters, letter => letter.HiddenReasons != PdfHiddenReasons.None);
+        Assert.Equal(3, excluded.Statistics.HiddenGlyphCount);
+    }
+
+    /// <summary>
+    ///     Adds a stamp annotation, object <paramref name="number"/>, whose appearance, the next object, uses the Type 3
+    ///     font of <see cref="AddType3"/> and the test font.
+    /// </summary>
+    /// <param name="builder">The file builder.</param>
+    /// <param name="number">The object number of the annotation.</param>
+    /// <param name="bottom">The bottom of its rectangle.</param>
+    /// <param name="content">The content of the appearance.</param>
+    private static void Stamp(PdfTestFileBuilder builder, int number, int bottom, string content) => builder
+        .Object(number, $"<< /Type /Annot /Subtype /Stamp /Rect [100 {bottom} 200 {bottom + 12}] /AP << /N {number + 1} 0 R >> >>")
+        .Stream(
+            number + 1,
+            "/Type /XObject /Subtype /Form /BBox [0 0 100 12] /Resources << /Font << /F1 5 0 R /T3 6 0 R >> >>",
+            PdfTestFileBuilder.Latin1(content));
+
+    /// <summary>
     ///     Opens a document that shows a string in a Type 3 font with eight glyph procedures (a to g and the space, see
     ///     <see cref="AddType3"/>), and the test font as an alternative.
     /// </summary>

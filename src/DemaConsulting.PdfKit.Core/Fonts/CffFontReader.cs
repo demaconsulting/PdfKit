@@ -147,9 +147,20 @@ internal sealed class CffFontReader
     private readonly int _charStringsOffset;
 
     /// <summary>
-    ///     The position and length of each charstring, read when first needed; null until then.
+    ///     The position and length of each charstring, read once when first needed (an INDEX that cannot be read is
+    ///     remembered as having no charstrings, so a damaged INDEX is never parsed again).
     /// </summary>
-    private (int Offset, int Length)[]? _charStrings;
+    private readonly Lazy<(int Offset, int Length)[]> _charStrings;
+
+    /// <summary>
+    ///     The number of times the CharStrings INDEX was parsed (a hook for the tests of the read-once behavior).
+    /// </summary>
+    private int _charStringParses;
+
+    /// <summary>
+    ///     Gets the number of times the CharStrings INDEX was parsed, which is at most one.
+    /// </summary>
+    internal int CharStringParseCount => Volatile.Read(ref _charStringParses);
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="CffFontReader"/> class from its parsed parts.
@@ -160,6 +171,7 @@ internal sealed class CffFontReader
     {
         _data = data;
         _charStringsOffset = parts.CharStringsOffset;
+        _charStrings = new Lazy<(int Offset, int Length)[]>(ReadCharStrings, LazyThreadSafetyMode.ExecutionAndPublication);
         FontName = parts.FontName;
         IsCidKeyed = parts.IsCidKeyed;
         FontMatrix = parts.FontMatrix;
@@ -288,22 +300,7 @@ internal sealed class CffFontReader
             return false;
         }
 
-        var charStrings = _charStrings;
-        if (charStrings is null)
-        {
-            try
-            {
-                var position = _charStringsOffset;
-                charStrings = ReadIndex(_data.Span, ref position);
-            }
-            catch (PdfFormatException)
-            {
-                return false;
-            }
-
-            _charStrings = charStrings;
-        }
-
+        var charStrings = _charStrings.Value;
         if (glyphId >= charStrings.Length)
         {
             return false;
@@ -311,6 +308,24 @@ internal sealed class CffFontReader
 
         var (offset, length) = charStrings[glyphId];
         return GlyphOutlineProbe.IsCharStringEmpty(_data.Span.Slice(offset, length));
+    }
+
+    /// <summary>
+    ///     Reads the CharStrings INDEX, once.
+    /// </summary>
+    /// <returns>The position and length of each charstring; empty when the INDEX cannot be read.</returns>
+    private (int Offset, int Length)[] ReadCharStrings()
+    {
+        Interlocked.Increment(ref _charStringParses);
+        try
+        {
+            var position = _charStringsOffset;
+            return ReadIndex(_data.Span, ref position);
+        }
+        catch (PdfFormatException)
+        {
+            return [];
+        }
     }
 
     /// <summary>

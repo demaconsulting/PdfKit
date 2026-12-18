@@ -286,6 +286,38 @@ public class CffFontReaderTests
     }
 
     /// <summary>
+    ///     Proves that a CharStrings INDEX that cannot be read when first needed (the program bytes were damaged after
+    ///     the structure was validated) is parsed once and remembered as failed: many glyph queries, also from several
+    ///     threads, give the same answers without exceptions and without parsing again.
+    /// </summary>
+    [Fact]
+    public void CffFontReader_IsCharStringEmpty_MalformedIndex_ParsedOnce()
+    {
+        // Arrange: two programs of three empty glyphs; the bytes of one are damaged after the read (its CharStrings
+        // INDEX gets an invalid offset size) while its glyph count is already known
+        var damagedBytes = CffProgram(3);
+        var damaged = ReadUsable(damagedBytes);
+        var index = damagedBytes.AsSpan().IndexOf(new byte[] { 0, 3, 1, 1, 2, 3, 4, 0x0E, 0x0E, 0x0E });
+        Assert.True(index > 0);
+        damagedBytes[index + 2] = 9;
+        var sound = ReadUsable(CffProgram(3));
+        Assert.Equal(3, damaged.GlyphCount);
+
+        // Act: query every glyph many times, from several threads
+        Parallel.For(0, 64, glyph =>
+        {
+            Assert.False(damaged.IsCharStringEmpty(glyph % 4));
+            Assert.Equal(glyph % 4 < 3, sound.IsCharStringEmpty(glyph % 4));
+        });
+
+        // Assert: each INDEX was parsed once, the damaged one included, and later queries do not parse again
+        Assert.Equal(1, damaged.CharStringParseCount);
+        Assert.Equal(1, sound.CharStringParseCount);
+        Assert.False(damaged.IsCharStringEmpty(0));
+        Assert.Equal(1, damaged.CharStringParseCount);
+    }
+
+    /// <summary>
     ///     Proves that programs whose header, INDEXes, or Top DICT are unusable are reported as unusable with a
     ///     warning, and that no prefix of a valid program makes the reader throw.
     /// </summary>

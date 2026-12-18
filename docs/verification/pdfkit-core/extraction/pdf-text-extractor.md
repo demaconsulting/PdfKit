@@ -448,6 +448,13 @@ procedure shows a space in the test font is not hidden; one whose procedure fill
 no filled area) is `GlyphDrawsNothing`. This scenario is tested by
 `PdfTextExtractor_Extract_Type3InnerWhitespaceGlyphAndDiagonalFill_PaintOnlyWhenItCanShow`.
 
+**PdfTextExtractor_Extract_EmptyType3GlyphInAnnotationAppearance_LateExclusionKeepsTextInStep**: with page text and
+three stamps whose appearances show an empty Type 3 glyph alone, that glyph around two others, and plain text, marking
+keeps the text, the annotation texts, and the three marked letters; excluding leaves "Page", "bb", and "Shown" in the
+text, the annotation texts of the two remaining stamps equal to their letters, the stamp left without letters has no
+entry and no line, and three hidden glyphs are counted. This scenario is tested by
+`PdfTextExtractor_Extract_EmptyType3GlyphInAnnotationAppearance_LateExclusionKeepsTextInStep`.
+
 **PdfTextExtractor_Extract_EmptyGlyphOfWhitespaceFormatOrCombiningMark_NotHidden**: in an embedded TrueType font whose
 codes all have empty glyphs, those whose text is a combining acute accent, a spacing combining mark, an enclosing
 circle, a no-break space, and a zero-width joiner are not hidden; the one whose text is a letter is

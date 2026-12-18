@@ -395,7 +395,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
                 hiddenCount,
                 new ReadOnlyDictionary<PdfHiddenReasons, int>(new Dictionary<PdfHiddenReasons, int>(reasonCounts)),
                 _privateUseCount),
-            [.. _annotationTexts],
+            late?.AnnotationTexts ?? [.. _annotationTexts],
             _page.DisplayTransform);
     }
 

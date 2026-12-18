@@ -404,6 +404,7 @@ sections:
                   - PdfTextExtractor_Extract_EmptyGlyphOfWhitespaceFormatOrCombiningMark_NotHidden
                   - PdfTextExtractor_Extract_EmptyTrueTypeGlyph_GlyphDrawsNothing
                   - PdfTextExtractor_Extract_EmptyCffGlyph_GlyphDrawsNothing
+                  - PdfTextExtractor_Extract_EmptyType3GlyphInAnnotationAppearance_LateExclusionKeepsTextInStep
 
               - id: PdfKitCore-PdfTextExtractor-HiddenOccluded
                 title: >-

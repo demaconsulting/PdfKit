@@ -303,7 +303,11 @@ which stop a run early). `FindLate` does this on a snapshot, never changing the 
 reads agree: the letters found are copied with the extra reasons, the hidden count and the count of each reason are
 adjusted, and with `Exclude` the letters are dropped and the text rebuilt from the pieces `AppendText` recorded
 (`_segments`, kept only for `Exclude`): a piece goes with its letter, and a replacement text with its span only when
-every letter of the span is gone; the text of annotations that follows the page's own text is kept as it is. `GetResult`
+every letter of the span is gone. Annotation appearance text is kept in segments too (`TextSegment.Annotation` is the
+position of the annotation's entry), so the rebuild also takes the text of a taken-out letter out of the annotation's
+`PdfAnnotationText`, drops an entry whose letters are all gone together with its line break, and joins what stays with
+one line break each, leaving the plain text, the letters, and `AnnotationTexts` in step; the values of form fields are
+kept as they are. `GetResult`
 adds, after the unmapped-glyph summaries and within the issue budget, the one `HiddenText` summary of
 `ExtractionIssueMapper.CreateHiddenText` for `Mark` and `Exclude` when something is hidden. The static `Extract` methods
 pass `options.OptionalContent` to the interpreter they create. The constructor refuses an undefined `HiddenText` with

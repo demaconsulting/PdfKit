@@ -495,9 +495,11 @@ public sealed partial class PdfTextExtractor
     /// <param name="span">The number of the span whose replacement the text is, or -1.</param>
     private void AppendText(string text, int letter, int span)
     {
-        if (_options.HiddenText == PdfHiddenTextHandling.Exclude && _currentAnnotation is null)
+        if (_options.HiddenText == PdfHiddenTextHandling.Exclude)
         {
-            _segments.Add(new TextSegment(_text.Length, text.Length, letter, span));
+            // The text of an annotation's appearance is remembered with the position its entry will have, so that
+            // late exclusion keeps the entry and the plain text in step
+            _segments.Add(new TextSegment(_text.Length, text.Length, letter, span, _currentAnnotation is null ? -1 : _annotationTexts.Count));
         }
 
         _text.Append(text);
@@ -552,7 +554,7 @@ public sealed partial class PdfTextExtractor
 
         if (_options.HiddenText != PdfHiddenTextHandling.Exclude)
         {
-            return new LateResult(letters, _text.ToString(), hidden, counts);
+            return new LateResult(letters, _text.ToString(), hidden, counts, [.. _annotationTexts]);
         }
 
         var drop = new bool[letters.Length];
@@ -561,15 +563,18 @@ public sealed partial class PdfTextExtractor
             drop[index] = true;
         }
 
-        return new LateResult([.. letters.Where((_, index) => !drop[index])], RebuildText(drop), hidden, counts);
+        var (text, annotationTexts) = RebuildText(drop);
+        return new LateResult([.. letters.Where((_, index) => !drop[index])], text, hidden, counts, annotationTexts);
     }
 
     /// <summary>
-    ///     Rebuilds the plain text without the pieces of the letters taken out; text of annotations is kept as it is.
+    ///     Rebuilds the plain text and the annotation texts without the pieces of the letters taken out. The text of an
+    ///     annotation appearance loses the pieces of its letters like the page's text does, and an annotation whose
+    ///     letters are all taken out gives no entry and no line of text; the values of form fields are kept as they are.
     /// </summary>
     /// <param name="drop">For each letter, whether it is taken out.</param>
-    /// <returns>The plain text.</returns>
-    private string RebuildText(bool[] drop)
+    /// <returns>The plain text and the annotation texts.</returns>
+    private (string Text, PdfAnnotationText[] AnnotationTexts) RebuildText(bool[] drop)
     {
         // A replacement text stays while a letter of its span stays
         var alive = new HashSet<int>();
@@ -581,43 +586,82 @@ public sealed partial class PdfTextExtractor
             }
         }
 
-        var builder = new StringBuilder(_text.Length);
-        var end = 0;
+        // The pieces that stay, of the page and of each annotation appearance (by the position of its entry)
+        var page = new StringBuilder();
+        var appearances = new Dictionary<int, StringBuilder>();
         foreach (var segment in _segments)
         {
-            end = segment.Start + segment.Length;
             var keep = segment.Letter >= 0 ? !drop[segment.Letter] : segment.Span < 0 || alive.Contains(segment.Span);
-            if (keep)
+            if (!keep)
             {
+                continue;
+            }
+
+            if (segment.Annotation < 0)
+            {
+                page.Append(_text, segment.Start, segment.Length);
+            }
+            else
+            {
+                if (!appearances.TryGetValue(segment.Annotation, out var builder))
+                {
+                    builder = new StringBuilder();
+                    appearances[segment.Annotation] = builder;
+                }
+
                 builder.Append(_text, segment.Start, segment.Length);
             }
         }
 
-        // What follows the page's own text is the text of the annotations, with the line break that separated it
-        var tail = _text.ToString(end, _text.Length - end);
-        if (builder.Length == 0 && tail.StartsWith('\n'))
+        // Each annotation's text is on a line of its own after what precedes it
+        var annotationTexts = new List<PdfAnnotationText>();
+        for (var entry = 0; entry < _annotationTexts.Count; entry++)
         {
-            tail = tail[1..];
+            var original = _annotationTexts[entry];
+            var text = original.Text;
+            if (original.Source == PdfAnnotationTextSource.Appearance)
+            {
+                text = appearances.TryGetValue(entry, out var kept) ? kept.ToString() : string.Empty;
+            }
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            annotationTexts.Add(text == original.Text ? original : new PdfAnnotationText(original.Annotation, original.FieldName, original.Field, text, original.Source));
+            if (page.Length > 0)
+            {
+                page.Append('\n');
+            }
+
+            page.Append(text);
         }
 
-        return builder.Append(tail).ToString();
+        return (page.ToString(), [.. annotationTexts]);
     }
 
     /// <summary>
-    ///     One piece of the page's plain text.
+    ///     One piece of the plain text.
     /// </summary>
     /// <param name="Start">The offset in the text builder.</param>
     /// <param name="Length">The length.</param>
     /// <param name="Letter">The index of the letter that owns the piece, or -1.</param>
     /// <param name="Span">The number of the span whose replacement the piece is, or -1.</param>
-    private readonly record struct TextSegment(int Start, int Length, int Letter, int Span);
+    /// <param name="Annotation">The position of the entry of the annotation whose appearance wrote the piece, or -1 for the page.</param>
+    private readonly record struct TextSegment(int Start, int Length, int Letter, int Span, int Annotation);
 
     /// <summary>
-    ///     The result of the late decision of the occluded letters.
+    ///     The result of the late decision of the hidden letters.
     /// </summary>
     /// <param name="Letters">The letters.</param>
     /// <param name="Text">The plain text, before normalization.</param>
     /// <param name="HiddenCount">The number of hidden glyphs.</param>
     /// <param name="ReasonCounts">The number of hidden glyphs per single reason.</param>
-    private sealed record LateResult(PdfLetter[] Letters, string Text, int HiddenCount, Dictionary<PdfHiddenReasons, int> ReasonCounts);
+    /// <param name="AnnotationTexts">The texts of the annotations.</param>
+    private sealed record LateResult(
+        PdfLetter[] Letters,
+        string Text,
+        int HiddenCount,
+        Dictionary<PdfHiddenReasons, int> ReasonCounts,
+        PdfAnnotationText[] AnnotationTexts);
 }
