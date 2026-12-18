@@ -89,6 +89,8 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
 - A highlight and a link give the text of the page under them, without the letters of annotation appearances.
 - The fonts a document's pages use are listed with their embedding and pages, through the page tree, resources, and
   forms, and a saved copy lists the same fonts.
+- The JavaScript a document carries is listed with its location, trigger, page, field name, and source, through the
+  catalog, the name tree, the pages, the annotations, and the form, and a saved copy lists the same scripts.
 
 ### Test Scenarios
 
@@ -387,6 +389,15 @@ a form that uses an embedded subset TrueType font, and whose page 2 uses that fo
 pages 0 and 1; the embedded font is used by the pages 1 and 2. A full save of the document, opened again, gives the same
 names, kinds, flags, and pages. This scenario is tested by
 `DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages`.
+
+**DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers**: a hand-written one-page document (written in
+PDF syntax by the `JavaScriptTestFile` helper) with a script in the name tree, the open action, the catalog's `/AA`, the
+page's `/AA`, a link's `/A`, a text field merged with its widget (`/AA` `K`), and a form field that no page lists (`/AA`
+`C`) is read with `PdfJavaScriptInventory.Read`. All seven location kinds are found, seven scripts in the order name
+tree, open action, catalog action, page action, link, widget, and loose field; the widget's field name is `total` and
+the loose field's is `loose`; there are no issues and no truncation. A full save of the document, opened again, gives
+the same locations, triggers, names, pages, field names, and sources. This scenario is tested by
+`DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers`.
 
 **DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline**: a two-page file with the name
 `old` gets the name `new` (page 2), a link to `new`, and an outline item that names `old` in an incremental update; a

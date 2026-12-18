@@ -227,12 +227,12 @@ types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`, `
 `PdfXmpInfo`, and `PdfAIdentification`, the PDF/A types `PdfAConformance`, `PdfIccProfiles`, `PdfAChecker`, `PdfAIssue`,
 and `PdfAIssueKind`, `PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`,
 `PdfNamedAction`, `PdfDestination`, and `PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`,
-`PdfOutlineItemBuilder`, `PdfFontInventory`, `PdfFontInventoryItem`, `PdfFontInventoryOptions`, and the exceptions) are
-in the root namespace `DemaConsulting.PdfKit`; the object model is in
-`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, Fonts, Images, Content, Interpretation,
-Structure, and StructureWriting internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`,
-`.Fonts`, `.Images`, `.Content`, `.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without
-breaking consumers.
+`PdfOutlineItemBuilder`, `PdfFontInventory`, `PdfFontInventoryItem`, `PdfFontInventoryOptions`,
+`PdfJavaScriptInventory`, `PdfJavaScript`, `PdfJavaScriptLocation`, `PdfJavaScriptInventoryOptions`, and the exceptions)
+are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
+Filters, Security, Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting internals are in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
+`.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without breaking consumers.
 
 ### Internal Layering
 
@@ -465,6 +465,14 @@ The system exposes the following public API to external consumers:
   `PdfDocumentFontKind`, `IsEmbedded`, `IsSubset`, `IsStandard14`, `ObjectId`, `Dictionary`, and `PageIndexes`), and the
   record `PdfFontInventoryOptions` (`MaxFonts` and `MaxNodes`); the issue kind `FontDefect` and the limits
   `MaxFonts` and `MaxNodes` of `LimitReached`
+- **JavaScript inventory**:
+  `PdfJavaScriptInventory.Read(PdfDocument, PdfJavaScriptInventoryOptions?, CancellationToken)` (static; a fresh,
+  immutable snapshot, not cached) with `PdfJavaScriptInventory` (a read-only list of `PdfJavaScript` objects with
+  `Count`, `IsEmpty`, `IsTruncated`, and `Issues`; the assertion "no JavaScript" is `IsEmpty && !IsTruncated`),
+  `PdfJavaScript` (`Location` of the enumeration `PdfJavaScriptLocation`, `Trigger`, `Name`, `PageIndex`, `FieldName`,
+  `Source`, `IsSourceTruncated`, `IsChained`, and `ObjectId`), and the record `PdfJavaScriptInventoryOptions`
+  (`MaxScripts`, `MaxSourceLength`, and `MaxNodes`); the issue kind `JavaScriptDefect` (value 27, code
+  `javascript.defect`) and the limits `MaxScripts`, `MaxSourceLength`, and `MaxNodes` of `LimitReached`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

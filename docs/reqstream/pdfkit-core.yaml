@@ -2047,6 +2047,23 @@ sections:
         tests:
           - PdfKitCore_FontInventory_StandardAndEmbeddedFonts_AllEmbeddedAssertion
 
+      - id: PdfKitCore-JavaScriptInventory
+        title: >-
+          The library shall list the JavaScript a document carries — each script with its location (the catalog's name
+          tree, open action, or additional actions, a page, an annotation, or a form field), trigger, page, field name,
+          and source text — without running any of it, so that a release check can assert that a published PDF contains
+          no JavaScript, bounded in scripts, source length, and work, reporting damaged entries as typed issues and an
+          interrupted scan as truncated.
+        tags: [system]
+        justification: |
+          Security-conscious release pipelines must be able to assert that a document contains no active content; the
+          only earlier way was to walk raw objects, and the only check was the PDF/A one that applies only to documents
+          validated against that standard.
+        children:
+          - PdfKitCore-Document-JavaScriptInventory
+        tests:
+          - PdfKitCore_JavaScriptInventory_DocumentWithScripts_NotEmptyAndCleanDocumentEmpty
+
       - id: PdfKitCore-OutlineWriting
         title: >-
           The library shall write the outline (bookmarks) of a document: nested items with titles, destinations (a page

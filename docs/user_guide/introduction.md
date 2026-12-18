@@ -1116,7 +1116,8 @@ document checks the issue, as shown.
 ## Inspecting a Document
 
 Some questions about a file are not about its content but about how it was made: which fonts it uses and whether they
-are embedded, and in later sections other properties a release pipeline asserts. The members that answer them read the
+are embedded, whether it carries JavaScript, and in later sections other properties a release pipeline asserts. The
+members that answer them read the
 file as it is, never render it, and never decode the pixels or shape the text of anything.
 
 ### Fonts Used by a Document
@@ -1193,6 +1194,87 @@ afterwards). A cancelled `CancellationToken` throws `OperationCanceledException`
 cached: call it again after an edit. For a document created or modified with PdfKit it completes the embedded fonts
 first, as a save does, so a document that uses a `PdfEmbeddedFont` reports it as embedded before it is saved. The
 snapshot is immutable; `Dictionary` is the document's live object.
+
+### JavaScript in a Document
+
+**How do I check that a document contains no JavaScript?** Call `PdfJavaScriptInventory.Read` and test `IsEmpty` and
+`IsTruncated`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+var scripts = PdfJavaScriptInventory.Read(document);
+
+foreach (var script in scripts)
+{
+    var page = script.PageIndex is { } index ? $" on page {index + 1}" : string.Empty;
+    Console.WriteLine($"{script.Location} {script.Trigger}{page}: {script.Source}");
+}
+
+if (!scripts.IsEmpty || scripts.IsTruncated)
+{
+    throw new InvalidOperationException("The document contains JavaScript, or could not be checked completely.");
+}
+```
+
+`PdfJavaScriptInventory` is a read-only list of `PdfJavaScript`, one for each JavaScript action at each place a viewer
+can run it, in the order the read meets them. The read is static and never runs a script, parses its source, or follows
+a link. Each item has:
+
+- `Location`, a `PdfJavaScriptLocation`: `DocumentNameTree` (the catalog's `/Names` `/JavaScript` name tree),
+  `DocumentOpenAction` (the catalog's `/OpenAction`, when it is an action and not a destination),
+  `DocumentAdditionalAction` (the catalog's `/AA`), `PageAdditionalAction` (a page's `/AA`), `AnnotationAction` (an
+  annotation's `/A`), `AnnotationAdditionalAction` (an annotation's `/AA`), and `FormFieldAdditionalAction` (a form
+  field's `/AA`).
+- `Trigger`, the key of the `/AA` dictionary as stored, without the slash (`O` and `C` of a page; `K`, `F`, `V`, and `C`
+  of a field; `WC` of the catalog; and so on), and `null` for a script in the name tree, the open action, or an
+  annotation's `/A`. The same key means different events on a page, a field, and the catalog, so read it with
+  `Location`.
+- `Name` (the key in the name tree), `PageIndex` (zero-based, for the actions of a page and of its annotations), and
+  `FieldName` (the fully qualified name of the field of a widget annotation or of a field's action).
+- `Source`, the script text, and `IsSourceTruncated`; `IsChained`, whether the script was reached through the `/Next`
+  entry of another action; and `ObjectId`, the action object (`null` for a direct dictionary).
+
+**What is read.** The catalog's name tree, open action, and `/AA`; the `/AA` of every page; the `/A` and `/AA` of every
+annotation of every page, whatever its subtype, so link and widget annotations are covered; and the `/AA` of every form
+field. A field that is also a widget on a page is listed once, as an annotation with its `PageIndex` and `FieldName`;
+the `/AA` of a field that no page annotation represents (a parent field, or a field whose widget no page lists) is a
+`FormFieldAdditionalAction`. Every action is followed along `/Next` (one action, or an array of them, to any depth): a
+JavaScript action behind a URI or go-to action is found, `IsChained` is true for it, and a chain that returns to an
+action it visited ends there and is reported. An action is JavaScript when its `/S` is `/JavaScript` or it has a `/JS`
+entry; Launch, URI, go-to, named, and the other kinds of actions are never listed. An action shared by several
+annotations is listed for each of them.
+
+**What is not read.** XFA form scripts, JavaScript inside embedded files or rich media, the form's `/CO` calculation
+order, a form field that no `/Fields` array reaches, and objects that nothing reaches. `PdfAChecker` reports a `/JS`
+entry in any object it scans, so it can complement the inventory for a document that claims PDF/A.
+
+**Reading `IsEmpty`.** A script that is listed is there whatever `IsTruncated` says, so `Count > 0` is conclusive. An
+empty inventory is proof that the document has no JavaScript only when it was not truncated: a spent limit (below), or a
+form that was itself read only in part, means the read stopped before it examined every place. The assertion is
+`IsEmpty && !IsTruncated`, as in the example.
+
+**The source.** `Source` is decoded as a PDF text string, whether the action stores it as a `/JS` string or as a stream
+(after its filters): UTF-16 or UTF-8 with a byte order mark, otherwise PDFDocEncoding. It is cut at `MaxSourceLength`
+characters (never inside a surrogate pair), and `IsSourceTruncated` says so; a stream that would decode to more than
+four bytes for each character of the limit is not decoded at all, and the script is listed with an empty, truncated
+source. `MaxSourceLength = 0` keeps no source and only finds the scripts.
+
+**Bounds and issues.** `PdfJavaScriptInventoryOptions` limits the work on a hostile file: `MaxScripts` (1,000 by
+default) bounds the scripts listed (the read ends at the first script beyond it), `MaxSourceLength` (32,768 characters)
+the source kept for each, and `MaxNodes` (1,048,576) the work of the read, counted in annotation entries, action
+dictionaries, additional-action entries, and form fields. A spent limit is a `LimitReached` issue named after the
+option, and sets `IsTruncated`; the scripts found so far are kept. Damage never throws: an action that is not a
+dictionary, a chain that cycles, an annotation entry that is not a dictionary, a JavaScript action without source, and a
+`/JS` stream that cannot be decoded are `JavaScriptDefect` warnings (code `javascript.defect`) in `Issues`, a snapshot
+taken by `Read`; a script without readable source is still listed, with an empty `Source`, because active content must
+not disappear from an audit. A cancelled `CancellationToken` throws `OperationCanceledException` and returns no partial
+inventory.
+
+**When it is read.** `Read` is a method, not a property, because it visits every page, and its result is not cached:
+call it again after an edit. The interactive form it uses is the document's cached `Form`, which does not follow an
+edit; save and open the result to read a changed form.
 
 ## Extracting Text
 
@@ -1399,6 +1481,7 @@ example in a `default` branch) and never assume the list is complete.
 | `AnnotationDefect` | A damaged `/Annots` array or entry, reported by `PdfPage.ReadAnnotations()` |
 | `FormDefect` | A defect of the interactive form, reported in `PdfForm.Issues` (see *Reading Forms*) |
 | `EmbeddedFileDefect` | A defect of the embedded files, reported in `PdfEmbeddedFiles.Issues` |
+| `JavaScriptDefect` | A defect of the JavaScript inventory, reported in `PdfJavaScriptInventory.Issues` |
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
@@ -1649,8 +1732,8 @@ to page space with the inverse of `PdfPage.DisplayTransform` (`PdfMatrix.TryInve
 Extraction of a hostile or very large page can take long even within its limits. The extraction and reading methods
 take a `CancellationToken` as an optional last argument: `PdfTextExtractor.Extract` and `ExtractAnnotationAppearances`,
 `PdfImageExtractor.Extract`, `PdfContentInterpreter.Run` and `RunForm`, `PdfStructureTree.Read`,
-`PdfFontInventory.Read`, `PdfStructureContent.Link` and `LinkExtracted`, and `PdfLogicalStructure.Read` and `ReadPage`.
-Leave it out for no cancellation.
+`PdfFontInventory.Read`, `PdfJavaScriptInventory.Read`, `PdfStructureContent.Link` and `LinkExtracted`, and
+`PdfLogicalStructure.Read` and `ReadPage`. Leave it out for no cancellation.
 
 ```csharp
 using var source = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -6943,6 +7026,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `form.defect` | `PdfIssue` | A defect of the interactive form. |
 | `annotation.appearance` | `PdfIssue` | A summary or defect of annotation appearance extraction. |
 | `embedded-file.defect` | `PdfIssue` | A defect of the embedded files. |
+| `javascript.defect` | `PdfIssue` | A defect found while reading the JavaScript inventory of a document. |
 | `metadata.defect` | `PdfIssue` | A defect of document-level metadata. |
 | `image.defect` | `PdfIssue` | A defect of an image's description. |
 | `annotation.defect` | `PdfIssue` | A damaged `/Annots` array or entry. |
@@ -7110,6 +7194,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `AnnotationAppearance` | `annotation.appearance` |
 | `AnnotationDefect` | `annotation.defect` |
 | `EmbeddedFileDefect` | `embedded-file.defect` |
+| `JavaScriptDefect` | `javascript.defect` |
 | `MetadataDefect` | `metadata.defect` |
 | `ImageDefect` | `image.defect` |
 | `UaNotTagged` | `pdfua.not-tagged` |
@@ -8020,6 +8105,18 @@ cancellationToken = default)`, `Count`, the indexer, `AllEmbedded`, `IsTruncated
 `public sealed record PdfFontInventoryOptions`: `static Default`, `MaxFonts` (10,000) and `MaxNodes` (1,048,576), each
 at least 1.
 
+### PdfJavaScriptInventory, PdfJavaScript, PdfJavaScriptLocation, and PdfJavaScriptInventoryOptions
+
+`public sealed class PdfJavaScriptInventory : IReadOnlyList<PdfJavaScript>` (see *JavaScript in a Document*):
+`static PdfJavaScriptInventory Read(PdfDocument document, PdfJavaScriptInventoryOptions? options = null, CancellationToken cancellationToken = default)`,
+`Count`, `IsEmpty`, the indexer, `IsTruncated`, and `Issues`. `public sealed class PdfJavaScript`:
+`PdfJavaScriptLocation Location`, `string? Trigger`, `string? Name`, `int? PageIndex`, `string? FieldName`,
+`string Source`, `IsSourceTruncated`, `IsChained`, and `PdfObjectId? ObjectId`. `public enum PdfJavaScriptLocation`:
+`DocumentNameTree`, `DocumentOpenAction`, `DocumentAdditionalAction`, `PageAdditionalAction`, `AnnotationAction`,
+`AnnotationAdditionalAction`, and `FormFieldAdditionalAction`. `public sealed record PdfJavaScriptInventoryOptions`:
+`static Default`, `MaxScripts` (1,000, at least 1), `MaxSourceLength` (32,768, at least 0), and `MaxNodes` (1,048,576,
+at least 1).
+
 ### PdfAction and PdfDestination
 
 `public class PdfAction`: an action; `Type`, `Dictionary`, and `ObjectId`.
@@ -8639,6 +8736,11 @@ This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists 
 
 - `PdfFontInventory.Read`, `PdfFontInventory`, `PdfFontInventoryItem`, and `PdfFontInventoryOptions`: the fonts a
   document uses, whether each is embedded (`AllEmbedded`), and the pages that use it (see *Fonts Used by a Document*).
+- `PdfJavaScriptInventory.Read`, `PdfJavaScriptInventory`, `PdfJavaScript`, `PdfJavaScriptLocation`, and
+  `PdfJavaScriptInventoryOptions`: the JavaScript a document carries, with each script's location, trigger, page, field,
+  and source, and the assertion "no JavaScript" (`IsEmpty && !IsTruncated`); the new issue kind
+  `PdfIssueKind.JavaScriptDefect` (value 27) with the code `PdfErrorCodes.JavaScriptDefect` (`javascript.defect`) (see
+  *JavaScript in a Document*).
 - `PdfTextExtractionOptions.MinimumContrast` (a WCAG contrast ratio, 1 to 21, 1.1 by default, 1 turns it off) and the
   reasons `PdfHiddenReasons.LowContrast` and `PdfHiddenReasons.GlyphDrawsNothing` (see *Heuristic Reasons* under *Hidden
   Text and Optional Content*; `PdfLayoutOptions.Text` carries the option to the layout).

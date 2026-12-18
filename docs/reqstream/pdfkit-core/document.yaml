@@ -941,6 +941,32 @@ sections:
             tests:
               - DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages
 
+          - id: PdfKitCore-Document-JavaScriptInventory
+            title: >-
+              The Document subsystem shall list the JavaScript a document carries, on request and without running it,
+              from the catalog's name tree, open action, and additional actions, the pages' additional actions, the
+              actions and additional actions of the annotations of the pages, and the additional actions of the form
+              fields, each with its location, trigger, page, field name, and source, following action chains safely and
+              bounded in scripts, source length, and work, so that a document with a script at every location lists them
+              all, before and after a full save.
+            justification: |
+              Release pipelines assert that a published PDF contains no JavaScript; one inventory lets every consumer
+              share the same locations, rules, and bounds instead of walking raw objects.
+            children:
+              - PdfKitCore-PdfJavaScriptInventory-Locations
+              - PdfKitCore-PdfJavaScriptInventory-Fields
+              - PdfKitCore-PdfJavaScriptInventory-Chains
+              - PdfKitCore-PdfJavaScriptInventory-Source
+              - PdfKitCore-PdfJavaScriptInventory-JavaScriptOnly
+              - PdfKitCore-PdfJavaScriptInventory-Bounds
+              - PdfKitCore-PdfJavaScriptInventory-Issues
+              - PdfKitCore-PdfJavaScriptInventory-Fresh
+              - PdfKitCore-PdfJavaScriptInventory-Cancellation
+              - PdfKitCore-PdfJavaScriptInventory-Arguments
+              - PdfKitCore-PdfJavaScriptInventory-IssueKind
+            tests:
+              - DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers
+
           - id: PdfKitCore-Document-OutlineWriting
             title: >-
               The Document subsystem shall write the outline (bookmarks) of a document from items added through the

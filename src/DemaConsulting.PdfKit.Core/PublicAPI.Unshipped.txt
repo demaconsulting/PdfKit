@@ -968,3 +968,40 @@ DemaConsulting.PdfKit.PdfFontInventoryOptions.MaxNodes.init -> void
 override DemaConsulting.PdfKit.PdfFontInventoryItem.ToString() -> string!
 static DemaConsulting.PdfKit.PdfFontInventory.Read(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.PdfFontInventoryOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfFontInventory!
 static DemaConsulting.PdfKit.PdfFontInventoryOptions.Default.get -> DemaConsulting.PdfKit.PdfFontInventoryOptions!
+const DemaConsulting.PdfKit.PdfErrorCodes.JavaScriptDefect = "javascript.defect" -> string!
+DemaConsulting.PdfKit.PdfIssueKind.JavaScriptDefect = 27 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfJavaScript
+DemaConsulting.PdfKit.PdfJavaScript.FieldName.get -> string?
+DemaConsulting.PdfKit.PdfJavaScript.IsChained.get -> bool
+DemaConsulting.PdfKit.PdfJavaScript.IsSourceTruncated.get -> bool
+DemaConsulting.PdfKit.PdfJavaScript.Location.get -> DemaConsulting.PdfKit.PdfJavaScriptLocation
+DemaConsulting.PdfKit.PdfJavaScript.Name.get -> string?
+DemaConsulting.PdfKit.PdfJavaScript.ObjectId.get -> DemaConsulting.PdfKit.Objects.PdfObjectId?
+DemaConsulting.PdfKit.PdfJavaScript.PageIndex.get -> int?
+DemaConsulting.PdfKit.PdfJavaScript.Source.get -> string!
+DemaConsulting.PdfKit.PdfJavaScript.Trigger.get -> string?
+DemaConsulting.PdfKit.PdfJavaScriptInventory
+DemaConsulting.PdfKit.PdfJavaScriptInventory.Count.get -> int
+DemaConsulting.PdfKit.PdfJavaScriptInventory.GetEnumerator() -> System.Collections.Generic.IEnumerator<DemaConsulting.PdfKit.PdfJavaScript!>!
+DemaConsulting.PdfKit.PdfJavaScriptInventory.IsEmpty.get -> bool
+DemaConsulting.PdfKit.PdfJavaScriptInventory.IsTruncated.get -> bool
+DemaConsulting.PdfKit.PdfJavaScriptInventory.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfJavaScriptInventory.this[int index].get -> DemaConsulting.PdfKit.PdfJavaScript!
+DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions
+DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions.MaxNodes.get -> int
+DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions.MaxNodes.init -> void
+DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions.MaxScripts.get -> int
+DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions.MaxScripts.init -> void
+DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions.MaxSourceLength.get -> int
+DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions.MaxSourceLength.init -> void
+DemaConsulting.PdfKit.PdfJavaScriptLocation
+DemaConsulting.PdfKit.PdfJavaScriptLocation.AnnotationAction = 4 -> DemaConsulting.PdfKit.PdfJavaScriptLocation
+DemaConsulting.PdfKit.PdfJavaScriptLocation.AnnotationAdditionalAction = 5 -> DemaConsulting.PdfKit.PdfJavaScriptLocation
+DemaConsulting.PdfKit.PdfJavaScriptLocation.DocumentAdditionalAction = 2 -> DemaConsulting.PdfKit.PdfJavaScriptLocation
+DemaConsulting.PdfKit.PdfJavaScriptLocation.DocumentNameTree = 0 -> DemaConsulting.PdfKit.PdfJavaScriptLocation
+DemaConsulting.PdfKit.PdfJavaScriptLocation.DocumentOpenAction = 1 -> DemaConsulting.PdfKit.PdfJavaScriptLocation
+DemaConsulting.PdfKit.PdfJavaScriptLocation.FormFieldAdditionalAction = 6 -> DemaConsulting.PdfKit.PdfJavaScriptLocation
+DemaConsulting.PdfKit.PdfJavaScriptLocation.PageAdditionalAction = 3 -> DemaConsulting.PdfKit.PdfJavaScriptLocation
+override DemaConsulting.PdfKit.PdfJavaScript.ToString() -> string!
+static DemaConsulting.PdfKit.PdfJavaScriptInventory.Read(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfJavaScriptInventory!
+static DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions.Default.get -> DemaConsulting.PdfKit.PdfJavaScriptInventoryOptions!

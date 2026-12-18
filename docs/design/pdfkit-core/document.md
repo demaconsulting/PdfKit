@@ -82,6 +82,11 @@ consumer needs a single `using` directive for the common types. It contains twen
   `PdfFontInventoryOptions`): a static, cheap walk of the resources that lists each distinct font once with its name,
   kind, whether its font program is embedded, whether it is a subset or a standard 14 font, and the pages that use it,
   within fixed bounds. `PdfFontInventory.Read` gives it to consumers.
+- **PdfJavaScriptInventory** — the JavaScript a document carries (`PdfJavaScriptInventory`, `PdfJavaScript`,
+  `PdfJavaScriptLocation`, `PdfJavaScriptInventoryOptions`): a static read of the catalog's name tree, open action, and
+  additional actions, of the additional actions of pages, of the actions of annotations, and of the additional actions
+  of form fields, following action chains, that lists each script with its location, trigger, page, field name, and
+  bounded source, within fixed bounds, without running anything. `PdfJavaScriptInventory.Read` gives it to consumers.
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
@@ -351,6 +356,26 @@ the values the document reports.
   resource dictionary once, and is bounded by `MaxFonts` (10,000) and `MaxNodes` (1,048,576); defects are `FontDefect`
   issues and limits `LimitReached` issues (`MaxFonts`, `MaxNodes`) in `Issues`, with `IsTruncated`; a cancelled token
   throws `OperationCanceledException`; `ObjectDisposedException` once the document is disposed.
+
+**PdfJavaScriptInventory and its companions**: the JavaScript a document carries.
+
+- *Type*: The sealed public classes `PdfJavaScriptInventory` (created only by the static `PdfJavaScriptInventory.Read`,
+  a read-only list of the scripts) and `PdfJavaScript`, the enumeration `PdfJavaScriptLocation`, and the record
+  `PdfJavaScriptInventoryOptions`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: A fresh, immutable snapshot of every JavaScript action the catalog (name tree, open action, additional
+  actions), the pages (additional actions), the annotations the pages list (action and additional actions, any subtype),
+  and the form fields (additional actions) carry, each followed along `/Next`, in the order the read meets them, each
+  with its location, trigger, page index, field name, and source text decoded as a text string and cut at a limit. A
+  field merged with a widget that a page lists is listed once, as an annotation. Only JavaScript is listed, and nothing
+  is run. `Count > 0` is conclusive; the assertion "no JavaScript" is `IsEmpty && !IsTruncated`. XFA scripts, scripts
+  in embedded files and rich media, and objects nothing reaches are not covered.
+- *Constraints*: Never throw for malformed data; the read is iterative, follows each chain with a visited set, and is
+  bounded by `MaxScripts` (1,000), `MaxSourceLength` (32,768 characters), and `MaxNodes` (1,048,576); defects are
+  `JavaScriptDefect` issues (code `javascript.defect`) and limits `LimitReached` issues (`MaxScripts`,
+  `MaxSourceLength`, `MaxNodes`, and the limits of the form and the name tree) in `Issues`, with `IsTruncated`; a script
+  with no readable source is still listed; a cancelled token throws `OperationCanceledException`;
+  `ObjectDisposedException` once the document is disposed.
 
 **PdfXmpInfo and its companions**: the typed XMP metadata of a document.
 

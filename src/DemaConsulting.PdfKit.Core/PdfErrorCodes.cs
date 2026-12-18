@@ -56,7 +56,7 @@ namespace DemaConsulting.PdfKit;
 ///             </description>
 ///         </item>
 ///         <item>
-///             <term><c>content.*</c>, <c>resource.*</c>, <c>text.*</c>, <c>structure.*</c>, <c>font.defect</c>, <c>annotation.*</c>, <c>form.defect</c>, <c>embedded-file.defect</c>, <c>metadata.defect</c>, <c>optional-content.defect</c> (issues)</term>
+///             <term><c>content.*</c>, <c>resource.*</c>, <c>text.*</c>, <c>structure.*</c>, <c>font.defect</c>, <c>annotation.*</c>, <c>form.defect</c>, <c>embedded-file.defect</c>, <c>javascript.defect</c>, <c>metadata.defect</c>, <c>optional-content.defect</c> (issues)</term>
 ///             <description>
 ///                 A defect in content that is otherwise readable, tolerated by the reader. Keep going; log or count it.
 ///             </description>
@@ -603,6 +603,13 @@ public static class PdfErrorCodes
     ///     A defect of the document's embedded files (an extraction issue).
     /// </summary>
     public const string EmbeddedFileDefect = "embedded-file.defect";
+
+    /// <summary>
+    ///     A defect found while reading the JavaScript inventory of a document: an action that is not a dictionary, a
+    ///     <c>/Next</c> chain that returns to an action it already visited, or a script whose source cannot be read (an
+    ///     inventory issue, <see cref="PdfIssueKind.JavaScriptDefect"/>).
+    /// </summary>
+    public const string JavaScriptDefect = "javascript.defect";
 
     /// <summary>
     ///     A defect of document-level metadata (an extraction issue).

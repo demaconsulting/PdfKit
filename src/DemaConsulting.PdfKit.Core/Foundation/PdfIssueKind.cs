@@ -235,4 +235,12 @@ public enum PdfIssueKind
     ///     <see cref="PdfDocument.DeclaredPageCount"/> has the declared count.
     /// </summary>
     PagesNotRecoverable = 26,
+
+    /// <summary>
+    ///     A defect found while reading the JavaScript inventory of a document (<see cref="PdfJavaScriptInventory.Issues"/>):
+    ///     an action entry that is not a dictionary, a <c>/Next</c> chain that returns to an action it already visited,
+    ///     a script action without source, or a <c>/JS</c> stream that cannot be decoded. The damaged part is skipped;
+    ///     an action that is JavaScript is still listed. The kind is a warning.
+    /// </summary>
+    JavaScriptDefect = 27,
 }

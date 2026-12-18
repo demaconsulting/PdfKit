@@ -104,6 +104,14 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 <b>JavaScript in a document</b>: <see cref="PdfJavaScriptInventory.Read(PdfDocument, PdfJavaScriptInventoryOptions, CancellationToken)"/>
+///                 lists the scripts a viewer could run (<see cref="PdfJavaScriptInventory"/>), each a
+///                 <see cref="PdfJavaScript"/> with its <see cref="PdfJavaScriptLocation"/>, trigger, page, field, and source
+///                 text, without running any of it.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
 ///                 <see cref="PdfLinkAnnotation"/>, <see cref="PdfTextAnnotation"/>, and <see cref="PdfFreeTextAnnotation"/>;
 ///                 <see cref="PdfAnnotation.GetReviewState"/> resolves a reviewer's decision), with <see cref="PdfAction"/> and
@@ -196,6 +204,16 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfFontInventoryItem.IsEmbedded"/>, <see cref="PdfFontInventoryItem.Name"/>, and
 ///                 <see cref="PdfFontInventoryItem.PageIndexes"/> for the fonts that are not (the example of
 ///                 <see cref="PdfFontInventory"/>).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Check that a document contains no JavaScript: <see cref="PdfJavaScriptInventory.Read(PdfDocument, PdfJavaScriptInventoryOptions, CancellationToken)"/>
+///                 and <c>IsEmpty &amp;&amp; !IsTruncated</c> (<see cref="PdfJavaScriptInventory.IsEmpty"/>,
+///                 <see cref="PdfJavaScriptInventory.IsTruncated"/>), then <see cref="PdfJavaScript.Location"/>,
+///                 <see cref="PdfJavaScript.Trigger"/>, <see cref="PdfJavaScript.PageIndex"/>, and
+///                 <see cref="PdfJavaScript.Source"/> for the scripts it has (the example of
+///                 <see cref="PdfJavaScriptInventory"/>).
 ///             </description>
 ///         </item>
 ///         <item>

@@ -82,6 +82,14 @@ test for a font file stream in the font descriptor, and the inventory's `IsEmbed
 test of the `PdfFontInventory` unit proves the agreement. A Type 3 font is embedded for the inventory, and the scan does
 not load a `Type3` font.
 
+**Relation to `PdfJavaScriptInventory`.** The checker does not use the JavaScript inventory and the inventory does not
+use the checker. The scan reports every kind of forbidden action in every object reachable from the catalog, without
+locations, and the inventory lists only JavaScript, with its location, trigger, page, field, and source, from the
+catalog, the pages, the annotations, and the form fields. On the documents the inventory covers the two agree on whether
+JavaScript is present (the scan tests for the same `/JS` entry), and a test of the `PdfJavaScriptInventory` unit proves
+the agreement. The scan also finds a `/JS` entry in objects that nothing reaches through those places, which the
+inventory does not list.
+
 #### Error Handling
 
 `Check` throws `ArgumentNullException` for a null document, `ObjectDisposedException` when the document has been

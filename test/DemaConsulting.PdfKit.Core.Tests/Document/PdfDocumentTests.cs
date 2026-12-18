@@ -2800,6 +2800,9 @@ public class PdfDocumentTests
         Assert.Equal(15, (int)PdfIssueKind.PageAccessFailure);
         Assert.Equal(23, (int)PdfIssueKind.ConflictingTrailers);
         Assert.Equal(26, (int)PdfIssueKind.PagesNotRecoverable);
+        Assert.Equal(27, (int)PdfIssueKind.JavaScriptDefect);
+        Assert.Equal("javascript.defect", PdfErrorCodes.JavaScriptDefect);
+        Assert.Equal(PdfErrorCodes.JavaScriptDefect, new PdfIssue(PdfIssueKind.JavaScriptDefect, PdfIssueSeverity.Warning, "x").Code);
     }
 
     /// <summary>

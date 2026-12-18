@@ -3,7 +3,7 @@ using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 namespace DemaConsulting.PdfKit.Core.Tests;
 
 /// <summary>
-///     System-level tests of the document inspection read API: the font inventory.
+///     System-level tests of the document inspection read API: the font inventory and the JavaScript inventory.
 /// </summary>
 /// <remarks>
 ///     Like the other system tests, the tests use only the public API: a document built with PdfKit and saved, and a
@@ -51,5 +51,53 @@ public partial class PdfKitCoreTests
         Assert.True(missing.IsStandard14);
         Assert.Equal([1], missing.PageIndexes);
         Assert.Empty(failing.Issues);
+    }
+
+    /// <summary>
+    ///     Proves the release-pipeline assertion "no JavaScript": a document built with PdfKit passes it, a file with an
+    ///     open action script and a form field script fails it and shows where each script is, and the scan of a file
+    ///     with a hostile chain of actions ends.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_JavaScriptInventory_DocumentWithScripts_NotEmptyAndCleanDocumentEmpty()
+    {
+        // Arrange: a document built with PdfKit and saved, a file with scripts, and a file whose actions follow each other in a ring
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4).BeginContent().BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Plain").EndText().Finish();
+        using var clean = PdfDocument.Open(built.ToArray());
+        using var scripted = new JavaScriptTestFile()
+            .Catalog("/OpenAction 10 0 R /AcroForm << /Fields [20 0 R] >>")
+            .Page("/Annots [20 0 R]")
+            .Object(10, JavaScriptTestFile.Script("app.alert('hello');"))
+            .Object(11, JavaScriptTestFile.Script("AFNumber_Keystroke(2);"))
+            .Object(20, JavaScriptTestFile.TextField("amount", "/AA << /K 11 0 R >>"))
+            .Open();
+        using var ring = new JavaScriptTestFile()
+            .Catalog("/OpenAction 10 0 R")
+            .Page()
+            .Object(10, JavaScriptTestFile.Script("one();", "/Next 11 0 R"))
+            .Object(11, JavaScriptTestFile.Script("two();", "/Next [10 0 R 11 0 R]"))
+            .Open();
+
+        // Act
+        var cleanScripts = PdfJavaScriptInventory.Read(clean, null, TestContext.Current.CancellationToken);
+        var foundScripts = PdfJavaScriptInventory.Read(scripted, null, TestContext.Current.CancellationToken);
+        var ringScripts = PdfJavaScriptInventory.Read(ring, null, TestContext.Current.CancellationToken);
+
+        // Assert: the built document passes the assertion
+        Assert.True(cleanScripts.IsEmpty && !cleanScripts.IsTruncated);
+
+        // Assert: the other fails it, with the location, trigger, field, and source of each script
+        Assert.False(foundScripts.IsEmpty);
+        Assert.Equal(
+            [
+                (PdfJavaScriptLocation.DocumentOpenAction, (string?)null, (string?)null, "app.alert('hello');"),
+                (PdfJavaScriptLocation.AnnotationAdditionalAction, "K", "amount", "AFNumber_Keystroke(2);"),
+            ],
+            foundScripts.Select(script => (script.Location, script.Trigger, script.FieldName, script.Source)));
+
+        // Assert: the ring of actions is read to its end, each script once
+        Assert.Equal(["one();", "two();"], ringScripts.Select(script => script.Source));
+        Assert.False(ringScripts.IsTruncated);
     }
 }

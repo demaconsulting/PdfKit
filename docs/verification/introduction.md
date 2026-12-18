@@ -69,6 +69,8 @@ not software items, and have no verification design here.
       actions, read within bounds
     - **PdfFontInventory (Unit)** — the fonts the pages of a document use: name, kind, embedding, subset, and standard
       14 state of each, and the pages that use it
+    - **PdfJavaScriptInventory (Unit)** — the JavaScript a document carries: location, trigger, page, field, and source
+      of each script
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
     - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile

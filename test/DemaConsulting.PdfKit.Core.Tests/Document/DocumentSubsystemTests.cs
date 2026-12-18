@@ -1992,6 +1992,51 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the JavaScript inventory works with the catalog, the name tree, the page tree, the annotations, the
+    ///     interactive form, and saving: a document that has a script at every location lists them all with their
+    ///     triggers, pages, and field names, and a full save of it gives the same inventory.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers()
+    {
+        // Arrange: a script in the name tree, open action, catalog action, page action, link, widget, and loose field
+        using var document = new JavaScriptTestFile()
+            .Catalog("/Names << /JavaScript 10 0 R >> /OpenAction 13 0 R /AA << /WC 14 0 R >> /AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .Page("/AA << /O 15 0 R >> /Annots [22 0 R 20 0 R]")
+            .Object(10, "<< /Names [(start) 30 0 R] >>")
+            .Object(13, JavaScriptTestFile.Script("open();"))
+            .Object(14, JavaScriptTestFile.Script("closing();"))
+            .Object(15, JavaScriptTestFile.Script("pageOpened();"))
+            .Object(16, JavaScriptTestFile.Script("linked();"))
+            .Object(17, JavaScriptTestFile.Script("keyed();"))
+            .Object(18, JavaScriptTestFile.Script("calculated();"))
+            .Object(20, JavaScriptTestFile.TextField("total", "/AA << /K 17 0 R >>"))
+            .Object(21, JavaScriptTestFile.TextField("loose", "/AA << /C 18 0 R >>"))
+            .Object(22, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A 16 0 R >>")
+            .Object(30, JavaScriptTestFile.Script("named();"))
+            .Open();
+
+        // Act: read the inventory, then again from a full save of the document
+        var scripts = PdfJavaScriptInventory.Read(document, null, TestContext.Current.CancellationToken);
+        using var saved = PdfDocument.Open(document.ToArray());
+        var savedScripts = PdfJavaScriptInventory.Read(saved, null, TestContext.Current.CancellationToken);
+
+        // Assert: every location is found, each script once
+        Assert.Equal(Enum.GetValues<PdfJavaScriptLocation>().Order(), scripts.Select(script => script.Location).Distinct().Order());
+        Assert.Equal(7, scripts.Count);
+        Assert.Equal(["named();", "open();", "closing();", "pageOpened();", "linked();", "keyed();", "calculated();"], scripts.Select(script => script.Source));
+        Assert.Equal("total", scripts.Single(script => script.Location == PdfJavaScriptLocation.AnnotationAdditionalAction).FieldName);
+        Assert.Equal("loose", scripts.Single(script => script.Location == PdfJavaScriptLocation.FormFieldAdditionalAction).FieldName);
+        Assert.False(scripts.IsTruncated);
+        Assert.Empty(scripts.Issues);
+
+        // Assert: the saved copy reports the same scripts
+        Assert.Equal(
+            scripts.Select(script => (script.Location, script.Trigger, script.Name, script.PageIndex, script.FieldName, script.Source)),
+            savedScripts.Select(script => (script.Location, script.Trigger, script.Name, script.PageIndex, script.FieldName, script.Source)));
+    }
+
+    /// <summary>
     ///     Proves that the font inventory works with the page tree, the resources of pages and forms, and saving: a document
     ///     that mixes a standard font and an embedded font reports which fonts are not embedded and the pages that use
     ///     them, and a saved copy gives the same inventory.

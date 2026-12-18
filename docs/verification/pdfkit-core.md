@@ -95,6 +95,10 @@ are:
   a hand-written file with a Type 3 font from the `FontInventoryTestFile` helper (PDF syntax written by the independent
   `PdfTestFileBuilder`), opened with `PdfDocument`. Expected values are the names, the embedding, and the pages written.
   The test resides in `PdfKitCoreTests.DocumentInspection.cs`.
+- **JavaScript inventory**: a document made with PdfKit and saved, and hand-written files from the `JavaScriptTestFile`
+  helper (PDF syntax written by the independent `PdfTestFileBuilder`) with an open action script, a form field script,
+  and a ring of actions, opened with `PdfDocument`. Expected values are the locations, triggers, field names, and
+  sources written. The test resides in `PdfKitCoreTests.DocumentInspection.cs`.
 - **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
   (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
   a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
@@ -1120,6 +1124,16 @@ Creates a document drawn with an embedded synthetic font only, a second document
 and a hand-written file whose only font is a Type 3 font; saves and reopens the created documents. Asserts that the
 embedded-only document and the Type 3 file are all embedded and not truncated, and that the mixed document is not: the
 one font that is not embedded is Helvetica, a standard 14 font used by the second page only, with no issues.
+
+### JavaScript Inventory: Scripts Found, Clean Document Empty, Ring of Actions Ends
+
+**Test**: `PdfKitCore_JavaScriptInventory_DocumentWithScripts_NotEmptyAndCleanDocumentEmpty`
+
+Creates a document drawn with Helvetica, saves it, and reopens it; writes a file whose open action runs a script and
+whose form field runs a keystroke script, and a file whose two actions follow each other in a ring. Asserts that the
+saved document has an empty inventory that is not truncated (the assertion "no JavaScript" passes), that the file with
+scripts is not empty and lists the open action script (no trigger) and the field's keystroke script (trigger `K`, field
+`amount`) with their sources, and that the ring is read to its end with each script once and no truncation.
 
 ### Outline Writing: Nested Bookmarks Read Back After Full and Incremental Save
 
