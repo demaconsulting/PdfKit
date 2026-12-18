@@ -4,7 +4,7 @@
 # PURPOSE:
 # - Define requirements for the PdfAChecker unit of the Document subsystem: the checks for common PDF/A problems of
 #   the level a document claims or is checked against (PdfAChecker, PdfAIssue, PdfAIssueKind), a checker and not a
-#   validator; this version checks PDF/A-2 and PDF/A-3 and reports every other claim or level as not checked
+#   validator; this version checks PDF/A-1, PDF/A-2, and PDF/A-3 and reports every other claim or level as not checked
 
 sections:
   - title: PdfKitCore Requirements
@@ -16,9 +16,9 @@ sections:
               - id: PdfKitCore-PdfAChecker-Clean
                 title: >-
                   The PdfAChecker unit shall report nothing for a document written with PDF/A-3 output and for a
-                  document of each level of PDF/A-2 and PDF/A-3 that meets the rules checked for its level, refuse a
-                  null document, and report a document without PDF/A output with the missing identification, the
-                  missing output intent, and the fonts that are not embedded.
+                  document of each level of PDF/A-1, PDF/A-2, and PDF/A-3 that meets the rules checked for its level,
+                  refuse a null document, and report a document without PDF/A output with the missing identification,
+                  the missing output intent, and the fonts that are not embedded.
                 justification: |
                   The checker must agree with the writer, a caller learns first that the identification is missing, and
                   a document that meets the rules of its part must not be reported.
@@ -49,17 +49,17 @@ sections:
               - id: PdfKitCore-PdfAChecker-Unsupported
                 title: >-
                   The PdfAChecker unit shall report a claimed or requested level that this version does not check (a
-                  part other than 1 to 4, and the levels of PDF/A-1 and PDF/A-4 until they are checked) as one
+                  part other than 1 to 4, and the levels of PDF/A-4 until they are checked) as one
                   UnsupportedConformance issue with the stable code pdfa.unsupported-conformance and apply no other
                   rule, so that a document that was not checked never gives an empty result, and shall report a claim of
-                  PDF/A-1 with a letter it does not have together with that issue.
+                  PDF/A-4 with a letter it does not have together with that issue.
                 justification: |
                   An empty result reads as a pass; a document whose level cannot be checked needs an explicit issue so
                   that "not checked" is never mistaken for "valid".
                 tests:
                   - PdfAChecker_Check_UnsupportedLevel_ReportedAloneNeverEmpty
                   - PdfAChecker_Check_UnsupportedLevelRequested_ReportedAlone
-                  - PdfAChecker_Check_InvalidClaimOfUnsupportedPart_ReportsClaimAndUnsupported
+                  - PdfAChecker_Check_InvalidClaim_ReportsClaimAndUnsupportedOrChecksBaseLevel
                   - PdfAChecker_Check_WrongIdentification_ReportsUnsupportedOrMismatch
 
               - id: PdfKitCore-PdfAChecker-Identification
@@ -67,7 +67,7 @@ sections:
                   The PdfAChecker unit shall report a PDF/A identification that is not a valid level of its part or that
                   differs from the checked level, and, for level A, a document that is not tagged (and for PDF/A-3a a
                   document without a language), but not for levels B and U, and shall not require a language for
-                  PDF/A-2.
+                  PDF/A-1 and PDF/A-2.
                 justification: |
                   Level A adds tags to the other levels, PdfKit requires a language for PDF/A-3a only, and the
                   identification decides which rules apply.
@@ -75,21 +75,23 @@ sections:
                   - PdfAChecker_Check_WrongIdentification_ReportsUnsupportedOrMismatch
                   - PdfAChecker_Check_LevelA_NeedsTagsAndLanguage
                   - PdfAChecker_Check_LanguageOfLevelA_RequiredByPart3Only
-                  - PdfAChecker_Check_Part2Letters_TagsAndUnicode
+                  - PdfAChecker_Check_Letters_TagsAndUnicode
+                  - PdfAChecker_Check_ExplicitPart1_ComparedWithTheClaim
 
               - id: PdfKitCore-PdfAChecker-OutputIntent
                 title: >-
                   The PdfAChecker unit shall report a missing GTS_PDFA1 output intent (also one of another subtype) and
                   an output intent without an identifier, without a profile, with a profile that has no component
-                  count, an invalid header (a version other than 2 or 4, or a class other than display or output) or a
-                  color space that does not match it, or two different profiles (two different direct profile streams
-                  included).
+                  count, an invalid header (a version other than 2 or 4, or for PDF/A-1 other than 2, or a class other
+                  than display or output) or a color space that does not match it, or two different profiles (two
+                  different direct profile streams included).
                 justification: |
-                  PDF/A requires one valid output intent profile.
+                  PDF/A requires one valid output intent profile, and ISO 19005-1 limits it to ICC version 2.
                 tests:
                   - PdfAChecker_Check_OutputIntents_ProblemsDescribed
                   - PdfAChecker_Check_DirectProfiles_DistinguishedByIdentity
                   - PdfAChecker_Check_OutputIntentProfile_ClassAndVersion
+                  - PdfAChecker_Check_Part1OutputIntentProfile_Version2Only
 
               - id: PdfKitCore-PdfAChecker-Metadata
                 title: >-
@@ -97,15 +99,17 @@ sections:
                   describing them, and, for a level whose profile requires the information dictionary and the XMP
                   metadata to agree (PDF/A-1; the rule is data of the profile and is not applied to PDF/A-2 and
                   PDF/A-3), every information entry that is present (an empty one included) and that the XMP metadata
-                  lacks or has with another value, comparing the same instant in another offset as equal.
+                  lacks or has with another value, comparing the same instant in another offset as equal, and an author
+                  when the XMP metadata lists more than one creator.
                 justification: |
                   PDF/A requires extension schema descriptions; only ISO 19005-1 requires metadata that agrees with the
-                  information dictionary, so the equivalence is a rule of the profile.
+                  information dictionary (with one dc:creator), so the equivalence is a rule of the profile.
                 tests:
                   - PdfAChecker_Check_SchemasWithoutDescription_ReportedUntilDescribed
                   - PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry
                   - PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata
                   - PdfAChecker_Check_UnreadableInformationDictionary_DoesNotThrow
+                  - PdfAChecker_Check_Part1InformationEquivalence_TitleAndSingleCreator
 
               - id: PdfKitCore-PdfAChecker-Fonts
                 title: >-
@@ -120,12 +124,13 @@ sections:
                   - PdfAChecker_Check_FontsWithoutProgramOrUnicode_ReportedByLevel
                   - PdfAChecker_Check_UnusableToUnicode_ReportedMissing
                   - PdfAChecker_Check_PlainDocument_ReportsMissingIdentificationIntentAndFont
-                  - PdfAChecker_Check_Part2Letters_TagsAndUnicode
+                  - PdfAChecker_Check_Letters_TagsAndUnicode
 
               - id: PdfKitCore-PdfAChecker-FileStructure
                 title: >-
                   The PdfAChecker unit shall report encryption and, for an opened file, a header version outside the
-                  range of the checked part (1.0 to 1.7 for PDF/A-2 and PDF/A-3), naming the part and the range.
+                  range of the checked part (1.0 to 1.7 for PDF/A-1, PDF/A-2, and PDF/A-3), naming the part and the
+                  range.
                 justification: |
                   Each part of PDF/A is based on a version of PDF, and a file that names another version cannot conform.
                 tests:
@@ -134,12 +139,12 @@ sections:
 
               - id: PdfKitCore-PdfAChecker-ForbiddenContent
                 title: >-
-                  The PdfAChecker unit shall report content that PDF/A-2 and PDF/A-3 forbid (LZW and crypt filters,
-                  external streams, JavaScript, launch and other forbidden actions, named actions other than page
-                  navigation, form flags, automatic optional content states, and transfer functions), and shall not
-                  report transparency, which both parts allow.
+                  The PdfAChecker unit shall report content that PDF/A-1, PDF/A-2, and PDF/A-3 forbid (LZW and crypt
+                  filters, external streams, JavaScript, launch and other forbidden actions, named actions other than
+                  page navigation, form flags, automatic optional content states, and transfer functions), and shall not
+                  report transparency for PDF/A-2 and PDF/A-3, which allow it.
                 justification: |
-                  These are the features that PDF/A-2 and PDF/A-3 forbid and that can be found in the object model.
+                  These are the features that every part forbids and that can be found in the object model.
                 tests:
                   - PdfAChecker_Check_ForbiddenContent_Reported
                   - PdfAChecker_Check_EmbeddedFilesAndTransparency_ReportsOnlyFiles
@@ -147,10 +152,10 @@ sections:
 
               - id: PdfKitCore-PdfAChecker-ActionsAndAnnotations
                 title: >-
-                  The PdfAChecker unit shall report additional actions of the catalog and, once with a count, of pages,
-                  and annotation types that the checked part does not allow (an allow-list of the types of ISO 32000-1
-                  without sound, movie, screen, and 3D), found by their type entry or in the annotation array of a page,
-                  without taking another kind of dictionary for an annotation.
+                  The PdfAChecker unit shall report additional actions of the catalog and, once with a count, of pages
+                  (not for PDF/A-1), and annotation types that the checked part does not allow (an allow-list of the
+                  types of ISO 32000-1 without sound, movie, screen, and 3D), found by their type entry or in the
+                  annotation array of a page, without taking another kind of dictionary for an annotation.
                 justification: |
                   Additional actions and the annotation types are rules that differ by part, so they are data of the
                   profile and must be found wherever an annotation is listed.
@@ -178,7 +183,7 @@ sections:
                   the part allows (a file that is not a PDF, does not claim PDF/A, claims another part or an invalid
                   level, cannot be opened, fails the check of the level it claims, or is nested more than 2 levels deep)
                   as EmbeddedFileNotPdfA with the stable code pdfa.embedded-file-not-pdfa and the reason, and accept an
-                  attachment that claims PDF/A-2 and passes its check.
+                  attachment that claims PDF/A-1 or PDF/A-2 and passes its check.
                 justification: |
                   ISO 19005-2 allows only PDF/A-1 and PDF/A-2 files as attachments; the check is bounded so that a
                   hostile attachment cannot exhaust the checker.
@@ -186,3 +191,52 @@ sections:
                   - PdfAChecker_Check_Part2Attachments_AcceptedOnlyWhenPdfA
                   - PdfAChecker_Check_NestedAttachments_CheckedToDepthTwo
                   - PdfAChecker_Check_ClaimedLevel_SelectsTheRulesOfThePart
+
+              - id: PdfKitCore-PdfAChecker-Part1Transparency
+                title: >-
+                  The PdfAChecker unit shall report, for PDF/A-1, each kind of transparency that the document uses (an
+                  image soft mask, a graphics state soft mask, a blend mode other than Normal or Compatible, a constant
+                  alpha other than 1.0 of a graphics state or an annotation, and a transparency group on a page or a
+                  form) as one ForbiddenFeature issue that names it, and shall not report the values that PDF/A-1
+                  allows.
+                justification: |
+                  PDF/A-1 (ISO 19005-1, 6.4) forbids transparency, which the later parts allow; veraPDF reports each
+                  kind as its own rule, which the samples of the build confirm.
+                tests:
+                  - PdfAChecker_Check_Part1Transparency_ReportedByKind
+                  - PdfAChecker_Check_Part1AllowedTransparencyValues_NotReported
+                  - PdfAProfile_For_Part1_RulesOfPdf14
+                  - PdfAProfile_For_LaterParts_AllowWhatPart1Forbids
+
+              - id: PdfKitCore-PdfAChecker-Part1Basis
+                title: >-
+                  The PdfAChecker unit shall report, for PDF/A-1, what PDF 1.4 does not have: a cross-reference stream
+                  and object streams of an opened file, streams with the JPXDecode filter (counted in one issue), the
+                  catalog entry /OCProperties (instead of the automatic states rule), and embedded files however they
+                  are embedded (once), and shall not report them for PDF/A-2 and PDF/A-3, which allow them.
+                justification: |
+                  ISO 19005-1 is based on PDF 1.4. veraPDF 1.30 reports the cross-reference stream, the optional content
+                  catalog entry, and embedded files, but not the JPXDecode filter and not object streams on their own,
+                  so those two rules are checker rules that the tests of the checker cover.
+                tests:
+                  - PdfAChecker_Check_Part1CrossReferenceAndObjectStreams_Reported
+                  - PdfAChecker_Check_Part1Jpx_ReportedOnceWithCount
+                  - PdfAChecker_Check_Part1OptionalContent_ReportedInsteadOfAutomaticStates
+                  - PdfAChecker_Check_Part1EmbeddedFiles_ReportedOnce
+                  - PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot
+
+              - id: PdfKitCore-PdfAChecker-Part1ActionsAndAnnotations
+                title: >-
+                  The PdfAChecker unit shall apply for PDF/A-1 the action types GoTo, GoToR, Thread, URI, Named, and
+                  SubmitForm only (reporting others by name, GoToE included), named actions of page navigation only,
+                  actions and additional actions of widget annotations and form fields as forbidden, additional actions
+                  of pages as allowed and of the catalog as forbidden, and the annotation types of PDF 1.4 without file
+                  attachments, sound, and movie.
+                justification: |
+                  The allow-lists of ISO 19005-1 are shorter than those of the later parts; they are data of the
+                  profile.
+                tests:
+                  - PdfAChecker_Check_Part1Actions_AllowListEnforced
+                  - PdfAChecker_Check_Part1NamedActions_PageNavigationOnly
+                  - PdfAChecker_Check_Part1AdditionalActions_PageAllowedCatalogAndFieldsForbidden
+                  - PdfAChecker_Check_Part1Annotations_PdfAnnotationTypesOfVersion14

@@ -35,6 +35,7 @@ sections:
                   which, and a file that was not checked must never look clean.
                 tests:
                   - CheckPdfACommand_Run_ClaimedPart2_ChecksClaimedLevel
+                  - CheckPdfACommand_Run_Part1_ChecksClaimedLevelAndReportsViolations
                   - CheckPdfACommand_Run_LevelOptionForms_AllNameTheSameLevel
                   - CheckPdfACommand_Run_InvalidLevel_ThrowsArgumentException
                   - CheckPdfACommand_Run_LevelOtherThanClaim_ReportsMismatch

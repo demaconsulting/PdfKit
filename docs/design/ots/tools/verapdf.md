@@ -11,8 +11,8 @@ validators; veraPDF is.
 ### Features Used
 
 - The Greenfield command-line application (`verapdf`), delivered as the official Docker image `verapdf/cli` (its entry
-  point is `verapdf`), run with `--flavour` for the profiles `2a`, `2b`, `2u`, `3a`, `3b`, `3u`, and `ua1`, and with
-  `--format mrr` for the machine-readable XML report
+  point is `verapdf`), run with `--flavour` for the profiles `1a`, `1b`, `2a`, `2b`, `2u`, `3a`, `3b`, `3u`, and `ua1`,
+  and with `--format mrr` for the machine-readable XML report
 - The report attributes `profileName`, `isCompliant`, `failedRules`, `failedChecks`, and `failedToParse`, and the
   `clause` of a failed rule
 
@@ -35,19 +35,33 @@ public API of PdfKitCore only, the way a consumer such as PrintMark does. It wri
 a named destination, review annotations, an outline, page labels, a TrueType and a CFF font subset, JPEG, PNG, and pixel
 images, and the Markdown source as an associated file), `pdfa-3b.pdf` and `pdfa-3u.pdf` (untagged, with the same kinds
 of fonts, images, annotations, and attachment), and `pdfa-3b-broken.pdf`, a negative control that shows text in the
-standard font Helvetica, whose font program is not embedded. PdfKit writes PDF/A-3 only, so the PDF/A-2 samples are
-PDF/A-3 documents that the generator saves, opens again, and gives the identification of PDF/A-2 in the XMP metadata
-(`SamplePdfARetargeting`, with the public API only): `pdfa-2b.pdf` and `pdfa-2u.pdf` (the untagged content without an
-attachment, because PDF/A-2 allows only PDF/A attachments), `pdfa-2a.pdf` (the tagged content without the attachment),
-`pdfa-2b-attachment-pdfa.pdf` (a PDF/A-2b document that has `pdfa-2b.pdf` attached, which PDF/A-2 allows), and three
-negative controls of PDF/A-2b, each with one construct the part forbids: `pdfa-2b-attachment.pdf` (the Markdown source
-attached, which is not PDF/A), `pdfa-2b-javascript.pdf` (an open action that runs JavaScript), and `pdfa-2b-pdf20.pdf`
-(a header that names PDF 2.0). veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with
-`3b`, `pdfa-3u.pdf` with `3u`, `pdfa-3b-broken.pdf` with `3b`, the four PDF/A-2 samples that must be compliant with
-`2b`, `2u`, `2a`, and `2b`, the three PDF/A-2b negative controls with `2b`, and writes the XML reports
-`artifacts/verapdf/*.xml`. The checker verdicts on the same samples are tested in the unit and system tests of
-PdfKitCore (see the verification), so the checker and veraPDF are compared on each sample. The exit code of veraPDF for
-a file that is not compliant is not an error of the step; the step fails only when veraPDF produces no validation
+standard font Helvetica, whose font program is not embedded. PdfKit writes PDF/A-3 only, so the PDF/A-2 and PDF/A-1
+samples are PDF/A-3 documents that the generator saves, opens again, and gives the identification of the part in the XMP
+metadata (`SamplePdfARetargeting`, with the public API only): `pdfa-2b.pdf` and `pdfa-2u.pdf` (the untagged content
+without an attachment, because PDF/A-2 allows only PDF/A attachments), `pdfa-2a.pdf` (the tagged content without the
+attachment), `pdfa-2b-attachment-pdfa.pdf` (a PDF/A-2b document that has `pdfa-2b.pdf` attached, which PDF/A-2 allows),
+`pdfa-2b-attachment-pdfa1.pdf` (a PDF/A-2b document that has `pdfa-1b.pdf` attached, which PDF/A-2 also allows), and
+three negative controls of PDF/A-2b, each with one construct the part forbids: `pdfa-2b-attachment.pdf` (the Markdown
+source attached, which is not PDF/A), `pdfa-2b-javascript.pdf` (an open action that runs JavaScript), and
+`pdfa-2b-pdf20.pdf` (a header that names PDF 2.0). The PDF/A-1 samples are made the same way from documents that PdfKit
+writes for PDF 1.4 (version 1.4 before the first save, no review annotation and no image with a soft mask, because both
+need transparency), and the retargeting adds a `/CIDSet` that lists every CID to the font descriptor of each CID font,
+which PDF/A-1 requires for subset fonts (rule 6.3.5-3) and PdfKit does not write: `pdfa-1b.pdf` (untagged),
+`pdfa-1a.pdf` (tagged, without the PDF/UA identification and its extension schema), and the negative controls
+`pdfa-1a-untagged.pdf` (an untagged document that claims level A), `pdfa-1b-soft-mask.pdf` (an image with a soft mask),
+`pdfa-1b-alpha.pdf` (the blend mode Multiply and the constant alpha 0.5), `pdfa-1b-group.pdf` (a transparency group on a
+page), `pdfa-1b-ocg.pdf` (`/OCProperties`), `pdfa-1b-attachment.pdf` (the Markdown source attached), `pdfa-1b-info.pdf`
+(an information title that differs from the XMP title), `pdfa-1b-cross-reference-stream.pdf` (saved with a
+cross-reference stream), and `pdfa-1b-lzw.pdf` (an image that uses the LZWDecode filter, encoded by the generator with
+literal codes). veraPDF 1.30.4 does not report the JPEG 2000 filter or object streams for PDF/A-1 on their own (a file
+with object streams is rejected for its cross-reference stream), so those two rules of the PdfKit checker have no sample
+here; the tests of the checker cover them. veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`,
+`pdfa-3b.pdf` with `3b`, `pdfa-3u.pdf` with `3u`, `pdfa-3b-broken.pdf` with `3b`, the PDF/A-2 samples that must be
+compliant with `2b`, `2u`, `2a`, `2b`, and `2b`, the three PDF/A-2b negative controls with `2b`, `pdfa-1b.pdf` and
+`pdfa-1a.pdf` with `1b` and `1a`, the PDF/A-1 negative controls with `1a` (the untagged one) and `1b`, and writes the
+XML reports `artifacts/verapdf/*.xml`. The checker verdicts on the same samples are tested in the unit and system tests
+of PdfKitCore (see the verification), so the checker and veraPDF are compared on each sample. The exit code of veraPDF
+for a file that is not compliant is not an error of the step; the step fails only when veraPDF produces no validation
 report.
 
 veraPDF has no self-validation. The build then runs

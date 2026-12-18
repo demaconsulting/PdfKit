@@ -25,17 +25,24 @@ resolution).
   the base level of PDF/A-4), `IsSupported`, `PartName` (`PDF/A-2`) and `Name` (`PDF/A-2b`) for messages,
   `RequiresTags`, `RequiresUnicode`, `RequiresLanguage`, `MinHeaderVersion`, `MaxHeaderVersion`, `HeaderVersionText`,
   `MaxIccMajorVersion`, `RequiresExtensionSchemas`, `RequiresInfoXmpEquivalence`, `ForbidsCatalogAdditionalActions`,
-  `ForbidsPageAdditionalActions`, `ForbiddenActions`, `AllowedAnnotations`, `RequiresFileSpecificationNames`,
+  `ForbidsPageAdditionalActions`, `ForbidsFormFieldActions`, `ForbidsTransparency`, `ForbidsCrossReferenceStreams`,
+  `ForbidsObjectStreams`, `ForbidsJpx`, `ForbidsOptionalContent`, `ForbidsEmbeddedFiles`, `ForbiddenActions`,
+  `AllowedAnnotations`, `RequiresFileSpecificationNames`,
   `RequiresMediaType`, `RequiresRelationship`, `RequiresAssociation`, and `AttachmentParts` (null: an attachment may be
   of any format).
 - **PdfAClaimResolution** (internal record struct): the profile of a claim (the base level of the part for an invalid
   claim, null for a part outside 1 to 4) and the problem with the claim.
-- The table: one profile per `PdfAConformance` member, built once at type initialization. PDF/A-2 and PDF/A-3 share the
+- The table: one profile per `PdfAConformance` member, built once at type initialization. The supported parts share the
   values that `Supported` sets (extension schemas, additional actions of the catalog and pages, the forbidden actions,
   the annotation allow-list, `/F` and `/UF`, header 1.0 to 1.7, ICC version 4) and differ in what a part changes:
   PDF/A-2 needs no language, no media type, relationship, or association, and allows PDF/A-1 and PDF/A-2 attachments
-  only; PDF/A-3 needs a language for level A and associated files of any format. The levels of PDF/A-1 and PDF/A-4 are
-  the unsupported profiles.
+  only; PDF/A-3 needs a language for level A and associated files of any format; PDF/A-1 (the `Part1` factory) needs no
+  language, Unicode for level A only, ICC version 2, the Info and XMP equivalence, no additional actions of the catalog
+  and of form fields but allows them for pages, forbids the content that PDF 1.4 does not have (transparency,
+  cross-reference streams, object streams, JPEG 2000, optional content, and embedded files, so it needs no file
+  specification rules), and has its own action and annotation lists (the forbidden actions of the other parts and
+  `GoToE`, `SetState`, `NoOp`, `RichMediaExecute`, and `GoToDp`; the annotation types of PDF 1.4 without
+  `FileAttachment`, sound, and movie). The levels of PDF/A-4 are the unsupported profiles.
 
 #### Key Methods
 

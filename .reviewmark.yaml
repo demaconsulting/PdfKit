@@ -975,6 +975,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAIssueKind.cs"            # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerPartsTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerPart1Tests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/PdfATestDocuments.cs"  # unit test support
 
   # PdfKitCore-Document-PdfAProfile Review (one per unit)

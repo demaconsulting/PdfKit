@@ -106,7 +106,8 @@ consumer needs a single `using` directive for the common types. It contains twen
   properties kept equal to the information dictionary, a `GTS_PDFA1` output intent with an sRGB profile generated in
   code, and the associated files, written at once and before every save.
 - **PdfAChecker** — the checker of common problems against the PDF/A level a document claims or a level the caller names
-  (`PdfAChecker`, `PdfAIssue`, `PdfAIssueKind`; PDF/A-2 and PDF/A-3 in this version): identification, output intent,
+  (`PdfAChecker`, `PdfAIssue`, `PdfAIssueKind`; PDF/A-1, PDF/A-2, and PDF/A-3 in this version): identification, output
+  intent,
   metadata, fonts, forbidden content, encryption, and embedded files, with a claim or level that is not checked reported
   as such.
 - **PdfAProfile** — the internal per-level data (`PdfAProfile`): what each PDF/A level requires and allows, and the

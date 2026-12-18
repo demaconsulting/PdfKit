@@ -456,9 +456,9 @@ has the relationship `Source`, the catalog has one output intent, and the PDF/A 
 scenario is tested by `DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked`.
 
 **DocumentSubsystem_PdfAChecker_LevelsOfParts_ClaimedAndExplicitChecked**: a document written as PDF/A-3 is given the
-claim of each of the levels 2a, 2b, 2u, 3a, 3b, and 3u, saved, and reopened; it reports nothing as claimed and as the
-level named, before and after the save, the claim maps back to the level, and a level that this version does not check
-(PDF/A-4) is reported as unsupported for a clean document. This scenario is tested by
+claim of each of the levels 1a, 1b, 2a, 2b, 2u, 3a, 3b, and 3u, saved, and reopened; it reports nothing as claimed and
+as the level named, before and after the save, the claim maps back to the level, and a level that this version does not
+check (PDF/A-4) is reported as unsupported for a clean document. This scenario is tested by
 `DocumentSubsystem_PdfAChecker_LevelsOfParts_ClaimedAndExplicitChecked`.
 
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
