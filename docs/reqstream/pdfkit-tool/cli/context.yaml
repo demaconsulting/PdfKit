@@ -93,6 +93,22 @@ sections:
                   - Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
                   - Context_Create_LogFlag_OpenFails_KeepsPreviousLog
 
+              - id: PdfKitTool-Context-LogNotInput
+                title: >-
+                  The Context class shall refuse a log file that is the same file as an argument of the command or the
+                  results file, before it creates or replaces the log.
+                justification: |
+                  The log is created while the command line is read, before the command opens its files, and an
+                  existing log is replaced. A log path that names an input or an output of the command (for example
+                  pdfkit merge -o out.pdf in.pdf --log in.pdf) would destroy that file before the command reads it,
+                  and the tool never overwrites an input. The check does not depend on what each command declares:
+                  every argument of the command, and the results file, is compared with the log by file identity, so
+                  links, other spellings, and hard links are recognized, and nothing is touched when one matches.
+                tests:
+                  - Context_Create_LogFlag_NamesFileOfCommand_ThrowsArgumentExceptionAndKeepsFile
+                  - Context_Create_LogFlag_DifferentFromFilesOfCommand_OpensLog
+                  - PdfKitTool_LogFlag_NamesFileOfCommand_RefusesAndKeepsFile
+
               - id: PdfKitTool-Context-Files
                 title: >-
                   The Context class shall own one trusted file scope, based on the working directory at the

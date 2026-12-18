@@ -81,6 +81,14 @@ recognized. A hard link has a real path of its own, so the output is also compar
 (`Scope.TryIsSameFile`), which recognizes two hard links of one file: an output that is a hard link to an input is
 refused. `Save` and `WriteText` still replace an output and never write through it (see below), as a second safeguard.
 
+**NamesSameFile**: Decides whether two paths name the same file, by the rule above (equal real paths, or the same file
+identity). `RequireOutput` uses it for each input, and `Context.Create` uses it to keep the `--log` file apart from
+every file of the command line. Neither file has to exist.
+
+- *Parameters*: `Scope files`; `string first`; `string second`.
+- *Returns*: `bool`.
+- *Preconditions*: none of the arguments is null; a malformed path raises FileScope's `PathException`.
+
 **Save**: Saves a document to a file.
 
 - *Parameters*: `Scope files`; `PdfDocument document`; `string output`; `PdfSaveOptions? options` — `null` for the

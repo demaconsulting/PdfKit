@@ -171,7 +171,9 @@ and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate fi
 - *Constraints*: A command never overwrites its input: an output that is the same file as an input is an error (exit
   code 1). Two paths are the same file when their real paths are equal or the files have the same identity, so a
   symbolic link, a junction on a folder, a hard link, a dot-segment spelling, or (on Windows and macOS) a different
-  letter case does not hide an input. A missing file, a
+  letter case does not hide an input. The `--log` file is also never an input or output of the command: `Context.Create`
+  refuses (exit code 1, before the log is created or replaced) a `--log` path that is the same file as any argument that
+  follows the command name or as the `--results` file. A missing file, a
   file that is not a readable PDF document, and a missing or wrong password are errors with exit code 1.
 
 ## Dependencies

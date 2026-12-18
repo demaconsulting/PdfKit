@@ -231,7 +231,7 @@ test, and document the libraries and the tool but never ship (PdfKitCore and Pdf
 - **LintMark** — Markdown lint and auto-fix tool
 - **Pandoc** — Markdown-to-HTML conversion tool
 - **ReqStream** — requirements traceability tool
-- **ReviewMark** — file review enforcement tool
+- **ReviewMark** — file review planning and reporting tool
 - **SarifMark** — SARIF report conversion tool
 - **SbomMark** — package SBOM generation and checking tool
 - **SonarMark** — SonarCloud quality report tool

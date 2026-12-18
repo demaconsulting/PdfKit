@@ -9038,6 +9038,9 @@ pdfkit --log output.log
 The folder of the log file is created when it does not exist, for example with `--log artifacts/logs/tool.log`. An
 existing log file is replaced, not appended to, and only once the new log is open, so a log that cannot be opened
 keeps the previous one. A link or hard link at the log path is replaced as a name; the file it points to is not changed.
+The log file must not be a file the command uses: a `--log` path that names an input or an output of the command (or the
+`--results` file), however it is spelled, is refused with an error before any file is touched, so
+`pdfkit merge -o result.pdf input.pdf --log input.pdf` never destroys `input.pdf`.
 
 ## Error Handling
 

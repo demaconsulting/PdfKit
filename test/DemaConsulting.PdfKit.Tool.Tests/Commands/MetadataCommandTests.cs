@@ -203,6 +203,26 @@ public class MetadataCommandTests
     }
 
     /// <summary>
+    ///     Test that the PDF output may not be the XMP input file, however its path is spelled, and that the XMP file is
+    ///     left as it is.
+    /// </summary>
+    [Fact]
+    public void MetadataCommand_Run_OutputIsXmpInput_ThrowsArgumentException()
+    {
+        // Arrange: a PDF and an XMP input file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("a.pdf", CreateDocument(1));
+        var xmpIn = folder.PathOf("in.xml");
+        File.WriteAllText(xmpIn, Xmp);
+        var spelled = Path.Join(folder.Path, "sub", "..", "in.xml");
+
+        // Act / Assert: the PDF output may not replace the XMP input, however it is spelled
+        Assert.Contains("is the input file", Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "-o", xmpIn, "--xmp", xmpIn)).Message, StringComparison.Ordinal);
+        Assert.Contains("is the input file", Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "-o", spelled, "--xmp", xmpIn)).Message, StringComparison.Ordinal);
+        Assert.Equal(Xmp, File.ReadAllText(xmpIn));
+    }
+
+    /// <summary>
     ///     Test that dates in the documented ISO 8601 formats are accepted, with a zone or as UTC.
     /// </summary>
     [Theory]
