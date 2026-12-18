@@ -37,11 +37,15 @@ sections:
             title: >-
               The Functions subsystem shall load a function from the object a document stores it as (a dictionary or
               stream, direct or by reference), also as a list of functions from an entry that holds one function or an
-              array of them, keep the loaded function usable after the document is disposed, and give null, never an
-              exception, for a missing or unsupported function, a damaged entry, or a program that does not parse.
+              array of them, keep the loaded function usable after the document is disposed, and for a missing or
+              unsupported function, a damaged entry, or a program that does not parse, either throw a PdfException from
+              Load and LoadAll, or report a failure result with its reason (false, never an exception) from TryLoad and
+              TryLoadAll.
             justification: |
               Documents are damaged and hostile; the model must say "no function" and leave the decision to the
-              consumer, and a shading holds its functions either as one function or as an array.
+              consumer, who chooses between an exception for a function that must be there (Load) and a result for
+              damage that is an ordinary outcome (TryLoad), and a shading holds its functions either as one function
+              or as an array.
             children:
               - PdfKitCore-PdfFunction-Load
               - PdfKitCore-PdfFunction-FailureReason

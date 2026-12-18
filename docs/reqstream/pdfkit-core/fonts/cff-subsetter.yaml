@@ -84,8 +84,8 @@ sections:
                   Subrs operator has the wrong operands or locates the local subroutines inside the Private DICT, or
                   whose kept charstrings hold a reserved or unsupported operator, a missing, computed, or recursive
                   subroutine call, a truncated operand or hint mask, a charstring that returns or ends without an
-                  endchar, a stack that is too deep, an unknown accent
-                  component, or more steps than the walk budget allows.
+                  endchar, an endchar with other than 0, 1, 4, or 5 operands, a stack that is too deep, an unknown
+                  accent component, or more steps than the walk budget allows.
                 justification: |
                   Charstrings are not validated when the font is read, and subsets are built when a document is saved;
                   rejecting what cannot be followed safely lets the caller embed the whole font, and bounding the work
@@ -94,5 +94,6 @@ sections:
                   - CffSubsetter_Subset_MalformedInput_ThrowsPdfFormatException
                   - CffSubsetter_Subset_MalformedPrivateDict_ThrowsPdfFormatException
                   - CffSubsetter_Subset_DamagedCharStrings_ThrowPdfFormatException
+                  - CffSubsetter_Subset_EndCharOperandCount_OnlyValidCountsAccepted
                   - CffSubsetter_Subset_EndCharInSubroutine_IsAcceptedAndTruncationRejected
                   - CffSubsetter_Subset_ExponentialCalls_ThrowsPdfFormatException

@@ -20,8 +20,9 @@ N/A - standard test environment.
 - Every header, metric, `OS/2`, and `post` value is read as written; values a table version lacks are absent.
 - The PostScript name is sanitized, truncated to 120 characters, and falls back as specified.
 - Kerning pairs come from the GPOS `kern` feature (PairPos formats 1 and 2, also through Extension lookups) when the
-  face has a usable one, else only from horizontal format 0 subtables of version 0 `kern` tables, never both, bounded
-  by the table; a malformed GPOS table never throws and leaves the face on its `kern` table.
+  face has a usable one, else only from horizontal format 0 subtables of version 0 `kern` tables, never both, bounded by
+  the subtable (the last one by the table); a GPOS subtable with unsorted or overlapping format 2 ranges is skipped; a
+  malformed GPOS table never throws and leaves the face on its `kern` table.
 - Every structural defect is a `PdfFormatException` with an offset inside the data; every unsupported format is a
   `PdfUnsupportedFeatureException`.
 - The lenient directory read keeps the tables present in an embedded subset without requiring any, cuts or drops
@@ -120,6 +121,11 @@ the format 0 header, and an empty table give no kerning. This scenario is tested
 **SfntKernTable_Read_PairCountBeyondTable_BoundedByTableLength** (boundary): a stated count of 60000 with two pairs
 present reads two pairs. This scenario is tested by `SfntKernTable_Read_PairCountBeyondTable_BoundedByTableLength`.
 
+**SfntKernTable_Read_StatedCountBeyondSubtableLength_BoundedBySubtable** (boundary, error path): a first subtable that
+holds one pair but states three, followed by a second subtable, gives only the first subtable's pair; the second
+subtable's bytes are not read as pairs. This scenario is tested by
+`SfntKernTable_Read_StatedCountBeyondSubtableLength_BoundedBySubtable`.
+
 **SfntKernTable_Read_FirstSubtableVertical_UsesSecondSubtable**: a horizontal subtable after a vertical one is used.
 This scenario is tested by `SfntKernTable_Read_FirstSubtableVertical_UsesSecondSubtable`.
 
@@ -155,6 +161,11 @@ each byte set to 0x00, 0x7F, and 0xFF in turn, is read and queried without an ex
 one more of each gives no kerning; a class matrix of 65535 by 65535 classes is skipped; a pair set that states 65535
 records but holds one reads that one. This scenario is tested by
 `SfntGposKerning_Read_LimitsAndCountsBeyondTable_Bounded`.
+
+**SfntGposKerning_Read_UnorderedOrOverlappingRanges_SubtableSkipped** (error path): a PairPos subtable whose format 2
+Coverage ranges, or format 2 ClassDef ranges, are written out of order or overlap is skipped (no kerning), while the
+same subtable with its ranges in order kerns. This scenario is tested by
+`SfntGposKerning_Read_UnorderedOrOverlappingRanges_SubtableSkipped`.
 
 **SfntFace_GetKerning_GposAndKernTable_GposTakesPrecedence**: with both tables only the GPOS adjustments apply; the
 `kern` table serves a face without GPOS, with GPOS but no `kern` feature, or with a damaged GPOS table; the GPOS table

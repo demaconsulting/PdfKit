@@ -20,7 +20,8 @@ N/A - standard test environment.
   function, load from references and evaluate to the expected components, clipped to their domain.
 - A shading-style array of functions loads as a list.
 - A function that contains itself, a sampled function with a short table, and a program with an unclosed block are not
-  loaded, and a program that divides by zero fails its evaluation with outputs of 0, none of them with an exception.
+  loaded (`TryLoad` returns false with a reason), and a program that divides by zero fails its evaluation with outputs
+  of 0, none of them with an exception.
 
 ### Test Scenarios
 
@@ -31,5 +32,6 @@ and beyond its domain, and the calculator function inverts its input. This scena
 
 **FunctionsSubsystem_ArraysAndHostileFunctions_NullOrFailedWithoutThrowing**: an array of three functions loads as a
 list; a function that is its own piece, a sampled function whose table is too short, and a program with an unclosed
-block give null; a program that divides by zero loads and fails its evaluation with an output of 0. This scenario is
+block are not loaded (`TryLoad` returns false); a program that divides by zero loads and fails its evaluation with an
+output of 0. This scenario is
 tested by `FunctionsSubsystem_ArraysAndHostileFunctions_NullOrFailedWithoutThrowing`.

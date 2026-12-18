@@ -334,14 +334,15 @@ public class NameTreeReaderTests
         // Act: read with the budget one short of all entries, with all of them, an invalid budget, and the deep chain
         var limited = NameTreeReader.ReadAll(root, resolver, 8, out var limitedTruncated);
         var enough = NameTreeReader.ReadAll(root, resolver, 9, out var enoughTruncated);
-        var tooDeep = NameTreeReader.ReadAll(deep, resolver, out _);
+        var tooDeep = NameTreeReader.ReadAll(deep, resolver, out var tooDeepTruncated);
 
-        // Assert: the short budget keeps the pairs read and reports truncation; the full one is complete; the deep leaf is ignored
+        // Assert: the short budget keeps the pairs read and reports truncation; the full one is complete; the deep leaf is ignored and reported
         Assert.Equal(3, limited.Count);
         Assert.True(limitedTruncated);
         Assert.Equal(4, enough.Count);
         Assert.False(enoughTruncated);
         Assert.Empty(tooDeep);
+        Assert.True(tooDeepTruncated);
         Assert.Throws<ArgumentOutOfRangeException>(() => NameTreeReader.ReadAll(root, resolver, 0, out _));
     }
 

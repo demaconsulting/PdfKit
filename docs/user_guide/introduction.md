@@ -2616,7 +2616,8 @@ fonts or a common alias such as `Arial,Bold`), its `Descriptor` (a `PdfFontDescr
 `FontMatrix`, `IsVertical`, `IsSymbolic`, the embedded `Program` (a `PdfFontProgram`), `DetectedProgramKind` (the format
 the program's data actually has), and for Type 3 fonts its glyph procedures.
 
-Text is found in this order: the font's ToUnicode map; for simple fonts, the encoding and its differences (over the
+Text is found in this order: the font's ToUnicode map (a code the map gives an empty destination has no text, and no
+other source is consulted for it); for simple fonts, the encoding and its differences (over the
 embedded program's built-in encoding when the font names no base encoding), through the glyph names of the Adobe Glyph
 List (plus Unicode space names the list lacks, such as `thinspace` for U+2009) and common producer conventions; then the
 character map of an embedded TrueType or OpenType program. A composite font without a ToUnicode map gives no text,
@@ -3165,7 +3166,8 @@ names are cut at 4,096 characters. A specification that names an external file, 
 and reported. Each defect is an issue of kind `EmbeddedFileDefect` in `Issues`, each limit an issue of kind
 `LimitReached` whose `LimitName` says which one (`EmbeddedFileEntries`, `EmbeddedFiles`,
 `EmbeddedFileAnnotationScan`, `EmbeddedFileAssociated`, or `PortfolioSchemaFields`), and `IsTruncated` is then set. The
-list is a snapshot, read when first requested.
+list is a snapshot, read when first requested. A tree nested deeper than 32 levels is read down to that depth, and the
+deeper entries are reported as the limit `EmbeddedFileEntries` with `IsTruncated` set.
 
 ## Embedding Files
 
@@ -3286,14 +3288,14 @@ after `EnablePdfA` (`encryption.pdfa-forbidden`).
 
 `PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind`, `Code`, `Severity`, and `Message`). It reports a
 missing or wrong identification, a missing or invalid output intent and profile, schemas without an extension schema
-description, information that differs from the XMP metadata, fonts that are not embedded or (levels A and U) have no
-Unicode mapping, level A documents that are not tagged or have no language, encryption, a header version after 1.7, a
-missing file identifier, LZW and crypt filters, external content, forbidden actions, forbidden catalog entries and
-annotation types, and embedded files that are not associated files. It is a checker, not a validator: an empty result
-does not mean that the document conforms (color spaces, glyph widths, annotation appearances, and many other
-requirements are not checked), so use a validator such as veraPDF for conformance. Check the saved file, because saving
-writes entries such as the file identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and
-PDF/UA-1 profiles of veraPDF 1.30.4.
+description, information that differs from the XMP metadata (an empty entry included), fonts that are not embedded or
+(levels A and U) have no usable Unicode mapping (a missing, dangling, or unreadable `/ToUnicode` map counts as none),
+level A documents that are not tagged or have no language, encryption, a header version after 1.7, a missing file
+identifier, LZW and crypt filters, external content, forbidden actions, forbidden catalog entries and annotation types,
+and embedded files that are not associated files. It is a checker, not a validator: an empty result does not mean that
+the document conforms (color spaces, glyph widths, annotation appearances, and many other requirements are not checked),
+so use a validator such as veraPDF for conformance. Check the saved file, because saving writes entries such as the file
+identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and PDF/UA-1 profiles of veraPDF 1.30.4.
 
 ## Reading Tagged Structure
 
@@ -8469,6 +8471,19 @@ chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what 
   - Code that `switch`es over `PdfHiddenReasons` or lists the reasons must handle the new members (`LowContrast` = 1024
     and `GlyphDrawsNothing` = 2048); the existing values are unchanged. `pdfkit text --hidden mark` and the layout issue
     word them "low contrast with the background" and "glyph draws nothing".
+- **Damaged and unusual document structures are read more strictly.** Nothing changes in signatures.
+  - The embedded files and page labels report a name or number tree that is nested deeper than 32 levels as a
+    `LimitReached` issue and `IsTruncated` (the deeper entries were left out without a word before).
+  - A `/ToUnicode` map entry with an empty destination (`<41> <>`) now gives its code no text:
+    `PdfDocumentFont.GetUnicode` returns null for it instead of falling back to the glyph name or the program's
+    character map, and a map of only such entries is honored instead of ignored.
+  - `PdfAChecker` reports `MissingUnicodeMapping` for a font whose `/ToUnicode` entry is dangling, not a stream, or not
+    a usable CMap; it compares an empty information entry with the XMP metadata (`InformationMismatch`); and it counts
+    two different direct profile streams in the output intents as two profiles.
+  - Fonts with a CFF program whose charstring ends with `endchar` after two or three operands, or whose `kern` table
+    states more pairs than its first subtable holds, or whose `GPOS` Coverage or ClassDef ranges are unsorted or
+    overlap, are no longer subset or kerned from the damaged data: such a CFF font is embedded whole, and the damaged
+    kerning subtable is ignored.
 
 ## New Layout APIs
 

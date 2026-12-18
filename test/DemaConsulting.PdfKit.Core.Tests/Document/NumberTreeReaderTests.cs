@@ -118,10 +118,11 @@ public class NumberTreeReaderTests
         }
 
         // Act: read the tree
-        var entries = NumberTreeReader.ReadAll(node, resolver, out _);
+        var entries = NumberTreeReader.ReadAll(node, resolver, out var truncated);
 
-        // Assert: read only within the depth limit
+        // Assert: read only within the depth limit, and the cut-off reported as truncation
         Assert.Equal(found, entries.ContainsKey(42));
+        Assert.Equal(!found, truncated);
     }
 
     /// <summary>

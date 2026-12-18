@@ -39,31 +39,37 @@ sections:
                 title: >-
                   The PdfAChecker unit shall report a missing GTS_PDFA1 output intent (also one of another subtype) and
                   an output intent without an identifier, without a profile, with a profile that has no component
-                  count, an invalid header or a color space that does not match it, or two different profiles.
+                  count, an invalid header or a color space that does not match it, or two different profiles (two
+                  different direct profile streams included).
                 justification: |
                   PDF/A requires one valid output intent profile.
                 tests:
                   - PdfAChecker_Check_OutputIntents_ProblemsDescribed
+                  - PdfAChecker_Check_DirectProfiles_DistinguishedByIdentity
 
               - id: PdfKitCore-PdfAChecker-Metadata
                 title: >-
                   The PdfAChecker unit shall report the schemas that the XMP metadata uses without PDF/A predefining or
-                  describing them, and every information entry that the XMP metadata lacks or has with another value,
-                  comparing the same instant in another offset as equal.
+                  describing them, and every information entry that is present (an empty one included) and that the
+                  XMP metadata lacks or has with another value, comparing the same instant in another offset as equal.
                 justification: |
                   PDF/A requires extension schema descriptions and metadata that agrees with the information dictionary.
                 tests:
                   - PdfAChecker_Check_SchemasWithoutDescription_ReportedUntilDescribed
                   - PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry
+                  - PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata
 
               - id: PdfKitCore-PdfAChecker-Fonts
                 title: >-
                   The PdfAChecker unit shall report a font whose font program is not embedded, and for levels A and U a
-                  font without a Unicode mapping, but not for level B.
+                  font without a usable Unicode mapping (a /ToUnicode entry that is missing, dangling, not a stream, or
+                  a CMap that cannot be read or maps nothing counts as none), but not for level B.
                 justification: |
-                  PDF/A requires embedded fonts, and the levels A and U require Unicode text.
+                  PDF/A requires embedded fonts, and the levels A and U require Unicode text that a damaged /ToUnicode
+                  entry does not provide.
                 tests:
                   - PdfAChecker_Check_FontsWithoutProgramOrUnicode_ReportedByLevel
+                  - PdfAChecker_Check_UnusableToUnicode_ReportedMissing
                   - PdfAChecker_Check_PlainDocument_ReportsMissingIdentificationIntentAndFont
 
               - id: PdfKitCore-PdfAChecker-ForbiddenContent

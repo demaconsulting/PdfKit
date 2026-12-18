@@ -22,7 +22,7 @@ N/A - standard test environment.
   sharing one huge `/Names` array included, so neither a huge `/Kids` array nor a shared huge `/Names` array can be
   searched beyond the budget.
 - Every pair of a tree is read in order by `ReadAll`, whatever the limits say, within the same bounds, with truncation
-  reported.
+  (by the budget or by the depth limit) reported.
 
 #### Test Scenarios
 
@@ -70,7 +70,8 @@ and a root that is not a dictionary are empty; a null resolver is refused. This 
 `NameTreeReader_ReadAll_CycleAndDamage_ReadOnceAndSkipped`.
 
 **NameTreeReader_ReadAll_BudgetAndDepth_TruncatedAndIgnored** (boundary): in a tree of nine entries a budget of eight
-reads three pairs and reports truncation, nine reads all four without it, a leaf 33 levels down is ignored, and a zero
+reads three pairs and reports truncation, nine reads all four without it, a leaf 33 levels down is ignored and reported
+as truncation, and a zero
 budget is refused. This scenario is tested by `NameTreeReader_ReadAll_BudgetAndDepth_TruncatedAndIgnored`.
 
 **NameTreeReader_ReadAll_ManyDuplicateKids_BudgetStops** (boundary): a root whose `/Kids` lists one leaf 10,000 times

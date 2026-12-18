@@ -22,7 +22,8 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///         (calls can fan out exponentially). Anything the scanner cannot follow safely (an operator that is reserved or
 ///         not supported, such as <c>index</c> and <c>roll</c>; a subroutine number that is unknown or out of range; a
 ///         truncated operand; an exhausted budget; a charstring that returns or runs out of data without
-///         <c>endchar</c>, directly or inside a subroutine) throws a <see cref="PdfFormatException"/>, so the caller can embed
+///         <c>endchar</c>, directly or inside a subroutine; an <c>endchar</c> with other than 0, 1, 4, or 5 operands)
+///         throws a <see cref="PdfFormatException"/>, so the caller can embed
 ///         the font whole instead of risking a subset with a missing subroutine. Not thread-safe; one instance scans
 ///         the charstrings of one font.
 ///     </para>
@@ -467,15 +468,24 @@ internal sealed class CffCharStringScanner
     /// <summary>
     ///     Records the base and accent of the four-argument endchar, if the stack holds one.
     /// </summary>
-    /// <exception cref="PdfFormatException">Thrown when the codes are not tracked integers.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the operand count is not 0, 1, 4, or 5, or the codes are not tracked integers.
+    /// </exception>
     private void RecordComposition()
     {
-        // endchar takes [width] adx ady bchar achar; only the codes matter
-        if (_stack.Count is not (4 or 5))
+        // endchar takes [width] and optionally adx ady bchar achar, so 0, 1, 4, or 5 operands; other counts are
+        // malformed, and the caller embeds the font whole rather than subsetting a program it cannot trust
+        if (_stack.Count is 0 or 1)
         {
             return;
         }
 
+        if (_stack.Count is not (4 or 5))
+        {
+            throw Unsupported(string.Create(CultureInfo.InvariantCulture, $"A CFF endchar has {_stack.Count} operands; it takes 0, 1, 4, or 5."));
+        }
+
+        // Only the codes matter
         if (_stack[^2] is { } baseCode && _stack[^1] is { } accentCode)
         {
             Composition = ((int)baseCode, (int)accentCode);

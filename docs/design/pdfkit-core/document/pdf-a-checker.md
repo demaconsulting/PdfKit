@@ -40,16 +40,20 @@ that holds the visited objects (a set of object identifiers and a stack), the co
    after 1.7 (`VersionNotSupported`) and no `/ID` of two strings (`MissingFileIdentifier`).
 4. The output intents: none of the subtype `GTS_PDFA1` (`MissingOutputIntent`); for each, no
    `/OutputConditionIdentifier`, no `/DestOutputProfile` stream, no `/N`, a stream that cannot be decoded, or a profile
-   whose header `CheckHeader` refuses, and more than one distinct profile (`InvalidOutputIntent`).
+   whose header `CheckHeader` refuses, and more than one distinct profile (`InvalidOutputIntent`): profiles are compared
+   by the object a reference names, and a direct profile stream by identity, so two different direct streams are two
+   profiles; an intent without a profile stream is already reported and does not take part in the comparison.
 5. The metadata: every namespace used by a property of a description that PDF/A does not predefine and no complete
    extension schema description (schema name, namespace, prefix, and a property, in a `pdfaExtension:schemas` bag)
-   covers (`MissingExtensionSchema`); and every information entry that has a value whose
-   XMP property is missing or different (`InformationMismatch`), with the author compared to the creators joined with
-   `; ` or to one creator, and the dates compared as instants to the second.
+   covers (`MissingExtensionSchema`); and every information entry that is present, an empty string included, whose
+   XMP property is different (`InformationMismatch`; a missing XMP property agrees only with an empty entry), with the
+   author compared to the creators joined with `; ` or to one creator, and the dates compared as instants to the second.
 6. The catalog: `/AA`, `/NeedAppearances true`, `XFA`, and `/AS` in the default or another optional content
    configuration (`ForbiddenFeature`).
 7. The scan of the objects reachable from the catalog and the information dictionary: a font whose font program is not
-   embedded, once per font (`FontNotEmbedded`); for levels A and U a font without `/ToUnicode` unless it is a
+   embedded, once per font (`FontNotEmbedded`); for levels A and U a font without a usable `/ToUnicode` (a stream that
+   decodes and states at least one mapping, `PdfDocumentFont.HasToUnicode`; a dangling reference, a value that is not a
+   stream, or an unreadable or empty CMap counts as none) unless it is a
    non-symbolic simple font with a standard encoding or a composite font with a predefined CMap other than the identity
    ones (`MissingUnicodeMapping`); then once per document: the forbidden actions by name (`JavaScript`, including a
    `/JS` entry; `Launch`, `Sound`, `Movie`, `ResetForm`, `ImportData`, `Hide`, `SetOCGState`, `Rendition`, `Trans`,

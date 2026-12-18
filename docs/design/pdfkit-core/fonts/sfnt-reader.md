@@ -89,7 +89,9 @@ replacement character, which sanitizing removes.
 
 **SfntKernTable.Read(ReadOnlySpan&lt;byte&gt; table)**: reads a version 0 `kern` table. The subtables are walked to
 the first one that is format 0, horizontal, and neither minimum values nor cross-stream. The pair count is bounded by
-the bytes up to the end of the table (some fonts state a 16-bit subtable length that overflowed), pairs are sorted
+the bytes of that subtable: up to its declared length, except for the last subtable, which may run to the end of the
+table (some fonts state a 16-bit subtable length that overflowed and no subtable follows to be confused with), so the
+bytes of a following subtable are never read as pairs; pairs are sorted
 stably, and the first of duplicate pairs is kept. **GetKerning(left, right)** is a binary search that returns font
 units, or 0.
 
@@ -101,7 +103,9 @@ units, or 0.
   Extension subtables (format 1, wrapped type 2, 32-bit offset) resolved to their PairPos subtable, other types skipped.
   Each PairPos subtable header is validated (format 1 or 2, a Coverage table of format 1 or 2 inside the table, reserved
   value format bits clear, format 1 pair set offsets inside the table, format 2 ClassDef tables of format 1 or 2 and a
-  class matrix inside the table and not above `MaxClassPairs`); an invalid subtable is skipped.
+  class matrix inside the table and not above `MaxClassPairs`); the ranges of a format 2 Coverage or ClassDef table must
+  be sorted by start and must not overlap (`AreRangesOrdered`), because the lookup binary-searches them; an invalid
+  subtable is skipped.
 - *Postconditions*: never throws; returns `Empty` when the table is missing, too short, of another version, has a
   damaged script, feature, or lookup list, exceeds `MaxLookups` or `MaxSubtables`, or has no usable kern subtable.
 
