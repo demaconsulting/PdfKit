@@ -2529,6 +2529,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutPageTextTests.cs"  # unit tests (text under regions)
       - "test/DemaConsulting.PdfKit.Layout.Tests/BlockContinuationTests.cs"  # unit tests (paragraph continuation)
       - "test/DemaConsulting.PdfKit.Layout.Tests/HeadingInferenceTests.cs"  # unit tests (heading levels)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/VisibleBodySizeTests.cs"  # unit tests (visible-only body size)
       - "test/DemaConsulting.PdfKit.Layout.Tests/LayoutTextQualityTests.cs"  # unit tests (private use, ActualText)
       - "test/DemaConsulting.PdfKit.Layout.Tests/LayoutPageContentTests.cs"  # unit tests (content kind)
 
