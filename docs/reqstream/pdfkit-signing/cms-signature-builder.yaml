@@ -69,10 +69,13 @@ sections:
             title: >-
               The CmsSignatureBuilder unit shall request a timestamp over the signature value when a timestamp client is
               given and add the token as the signature-timestamp unsigned attribute, refusing a token that does not
-              decode, does not cover the signature value, or does not verify.
+              decode (which includes one signed by a certificate that is not a time-stamping certificate), does not
+              cover the signature value with the requested digest algorithm, or does not verify.
             justification: |
-              A signature timestamp (PAdES B-T) proves when the signature existed; an invalid token must not be
-              embedded.
+              A signature timestamp (PAdES B-T) proves when the signature existed; an invalid token, or one whose
+              imprint is of a weaker algorithm than the one requested, must not be embedded.
             tests:
               - CmsSignatureBuilder_BuildAsync_TimestampClient_AddsTokenAttribute
               - CmsSignatureBuilder_BuildAsync_InvalidToken_Throws
+              - CmsSignatureBuilder_BuildAsync_TokenOfOtherDigestAlgorithm_Throws
+              - CmsSignatureBuilder_BuildAsync_TokenFromNonTimeStampingCertificate_Throws

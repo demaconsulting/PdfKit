@@ -54,3 +54,12 @@ imprint is the digest of the signature value, and its time is returned. This sce
 
 **CmsSignatureBuilder_BuildAsync_InvalidToken_Throws** (error path): garbage, a wrong imprint, and a tampered token are
 refused. This scenario is tested by `CmsSignatureBuilder_BuildAsync_InvalidToken_Throws`.
+
+**CmsSignatureBuilder_BuildAsync_TokenOfOtherDigestAlgorithm_Throws** (error path): for a SHA-256 signature, a token
+whose imprint is the SHA-1 digest of the signature value (computed by a client that knows the value) is refused, while a
+SHA-256 token over the same value is embedded with its time. This scenario is tested by
+`CmsSignatureBuilder_BuildAsync_TokenOfOtherDigestAlgorithm_Throws`.
+
+**CmsSignatureBuilder_BuildAsync_TokenFromNonTimeStampingCertificate_Throws** (error path): a token with the right
+SHA-256 imprint signed by an ordinary leaf certificate that has no time-stamping usage is refused. This scenario is
+tested by `CmsSignatureBuilder_BuildAsync_TokenFromNonTimeStampingCertificate_Throws`.

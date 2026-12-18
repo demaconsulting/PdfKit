@@ -250,12 +250,26 @@ internal static class TestCertificates
     ///     Creates the time-stamping authority certificate, issued by the root.
     /// </summary>
     /// <returns>The certificate with its private key.</returns>
-    private static X509Certificate2 CreateTsa()
+    private static X509Certificate2 CreateTsa() => CreateAuthority("CN=PdfKit Test TSA", "1.3.6.1.5.5.7.3.8", true);
+
+    /// <summary>
+    ///     Creates an ECDSA certificate issued by the root with a time-stamping style key usage and an extended key
+    ///     usage of the caller's choice, to test what makes a certificate fit to time stamp.
+    /// </summary>
+    /// <param name="subject">The subject name.</param>
+    /// <param name="usage">The object identifier of the only extended key usage, or null for no such extension.</param>
+    /// <param name="critical">Whether the extended key usage extension is critical.</param>
+    /// <returns>The certificate with its private key.</returns>
+    public static X509Certificate2 CreateAuthority(string subject, string? usage, bool critical)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=PdfKit Test TSA", key, HashAlgorithmName.SHA256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
-        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.8")], true));
+        if (usage is not null)
+        {
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(usage)], critical));
+        }
+
         using var issuerKey = Root.GetRSAPrivateKey()!;
         var generator = X509SignatureGenerator.CreateForRSA(issuerKey, RSASignaturePadding.Pkcs1);
         using var issued = request.Create(Root.SubjectName, generator, NotBefore, NotAfter, RandomSerial());

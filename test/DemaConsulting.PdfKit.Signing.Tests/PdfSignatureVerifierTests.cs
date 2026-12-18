@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
@@ -59,6 +60,106 @@ public class PdfSignatureVerifierTests
             Fixtures.Load("pyhanko-encrypted-signed.pdf"), new PdfVerificationOptions { Password = "wrong" }));
     }
 
+    /// <summary>
+    ///     Proves that the stream overload refuses a stream longer than the maximum input size without reading it all:
+    ///     a stream that tells its length is refused before any read, a stream without an end is stopped just past the
+    ///     limit, and a stream within the limit is verified.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfSignatureVerifier_Verify_StreamLongerThanMaxInputSize_RefusedBounded()
+    {
+        // Arrange: a signed file, a limit just below its size, a stream without an end, and an invalid limit
+        var signed = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), cancellationToken: TestContext.Current.CancellationToken);
+        var tooSmall = new PdfVerificationOptions { MaxInputSize = 4096 };
+        var exact = new PdfVerificationOptions { MaxInputSize = signed.Length };
+        using var endless = new EndlessStream();
+        using var seekable = new MemoryStream(signed);
+
+        // Act / Assert: the endless stream is refused after a bounded read
+        Assert.Throws<PdfFormatException>(() => PdfSignatureVerifier.Verify(endless, tooSmall));
+        Assert.InRange(endless.BytesRead, 4097, 4096 + 81920);
+
+        // Assert: a stream that is longer than the limit is refused before it is read, and one of exactly the limit is not
+        Assert.Throws<PdfFormatException>(() => PdfSignatureVerifier.Verify(seekable, new PdfVerificationOptions { MaxInputSize = 4096 }));
+        Assert.Equal(0, seekable.Position);
+        Assert.True(Assert.Single(PdfSignatureVerifier.Verify(seekable, exact).Signatures).IsIntact);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfVerificationOptions { MaxInputSize = 1000 });
+        Assert.Equal(1_073_741_824, PdfVerificationOptions.Default.MaxInputSize);
+    }
+
+    /// <summary>
+    ///     Proves that the chain of a time-stamping authority that comes from the signer chain policy is evaluated at the
+    ///     time the token certifies: certificates that expired since are accepted although the policy's own time is after
+    ///     their validity, while a policy given for timestamps is used as given, with its own time.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfSignatureVerifier_Verify_TimestampChain_EvaluatedAtTokenTime()
+    {
+        // Arrange: a signature whose token certifies a time inside the validity of the test certificates, and a policy
+        // whose own verification time is after it
+        var token = TestContext.Current.CancellationToken;
+        var authority = new TestTimestampAuthority { Time = new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero) };
+        var pdf = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), new PdfSignatureOptions { TimestampClient = authority }, token);
+        var afterExpiry = TestCertificates.TrustPolicy();
+        afterExpiry.VerificationTime = new DateTime(2040, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        // Act: verify with the signer chain policy only, and with the same policy given for timestamps
+        var inherited = PdfSignatureVerifier.Verify(pdf, new PdfVerificationOptions { ChainPolicy = afterExpiry });
+        var asGiven = PdfSignatureVerifier.Verify(pdf, new PdfVerificationOptions { TimestampChainPolicy = afterExpiry });
+
+        // Assert: the inherited policy judges the authority at the token's time, so the chain is valid, while the signer's
+        // own chain is judged at the policy's time and has expired
+        var signature = Assert.Single(inherited.Signatures);
+        Assert.True(signature.Timestamp!.Chain!.IsValid);
+        Assert.False(signature.Chain!.IsValid);
+
+        // Assert: a policy given for timestamps keeps its own verification time
+        Assert.False(Assert.Single(asGiven.Signatures).Timestamp!.Chain!.IsValid);
+        Assert.Contains(asGiven.Signatures[0].Timestamp!.Chain!.Status, status => status.Status == X509ChainStatusFlags.NotTimeValid);
+    }
+
+    /// <summary>
+    ///     Proves that a document timestamp whose token is signed by a certificate that is not a time-stamping
+    ///     certificate is not accepted, and that the chain of an authority is built for the time-stamping purpose: a
+    ///     certificate issued for another purpose does not validate for it.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfSignatureVerifier_Verify_TimestampAuthorityNotForTimeStamping_NotAccepted()
+    {
+        // Arrange: a document timestamp whose token is replaced in place by one signed by an ordinary signer certificate
+        var stamped = await PdfDocumentSigner.AddDocumentTimestampAsync(
+            SigningTestDocuments.SimpleDocument(), new TestTimestampAuthority(), null, TestContext.Current.CancellationToken);
+        var range = Assert.Single(PdfSignatureVerifier.Verify(stamped).Signatures).ByteRange.ToValues();
+        var imprint = SHA256.HashData(SignatureByteRange.GetSignedBytes(stamped, range));
+        var forged = TestTimestampAuthority.CreateToken(
+            imprint, TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, DateTimeOffset.UtcNow, authority: TestCertificates.EcP256);
+        Encoding.ASCII.GetBytes(Convert.ToHexString(forged).PadRight((int)(range[2] - range[1] - 2), '0')).CopyTo(stamped, range[1] + 1);
+
+        // Act: verify, and build chains for a certificate meant for code signing, with and without the purpose
+        var timestamp = Assert.Single(PdfSignatureVerifier.Verify(stamped).Signatures);
+        using var codeSigning = TestCertificates.CreateAuthority("CN=Code Signer", "1.3.6.1.5.5.7.3.3", true);
+        var forPurpose = PdfSignatureVerifier.ValidateChain(
+            codeSigning, [], TestCertificates.TrustPolicy(), null, CmsObjectIdentifiers.TimeStamping);
+        var anyPurpose = PdfSignatureVerifier.ValidateChain(codeSigning, [], TestCertificates.TrustPolicy());
+        var tsaChain = PdfSignatureVerifier.ValidateChain(
+            TestCertificates.Tsa, [], TestCertificates.TrustPolicy(), null, CmsObjectIdentifiers.TimeStamping);
+
+        // Assert: the token is not accepted as a valid timestamp
+        Assert.False(timestamp.Timestamp!.IsValid);
+        Assert.False(timestamp.IsIntact);
+        Assert.Contains(timestamp.Issues, issue => issue.Kind is PdfSignatureIssueKind.MalformedCms or PdfSignatureIssueKind.InvalidTimestamp);
+
+        // Assert: a chain of a certificate for another purpose fails for time stamping and passes without that purpose
+        Assert.False(forPurpose.IsValid);
+        Assert.Contains(forPurpose.Status, status => status.Status == X509ChainStatusFlags.NotValidForUsage);
+        Assert.True(anyPurpose.IsValid);
+        Assert.True(tsaChain.IsValid);
+    }
     /// <summary>
     ///     Proves that an unsupported signature encoding is reported without checking the signature.
     /// </summary>
@@ -349,5 +450,57 @@ public class PdfSignatureVerifierTests
         Assert.Equal(expected, signature.CertificationLevel);
         Assert.Equal(expected is null, signature.Issues.Any(issue => issue.Kind == PdfSignatureIssueKind.InvalidCertification));
         Assert.DoesNotContain(verification.Signatures, item => item.FieldName != fieldName && item.Kind == PdfSignatureKind.Certification);
+    }
+
+    /// <summary>
+    ///     A readable stream that never ends and cannot report its length: it yields zero bytes forever and counts them.
+    /// </summary>
+    private sealed class EndlessStream : Stream
+    {
+        /// <summary>
+        ///     Gets the number of bytes read so far.
+        /// </summary>
+        public long BytesRead { get; private set; }
+
+        /// <inheritdoc />
+        public override bool CanRead => true;
+
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+
+        /// <inheritdoc />
+        public override bool CanWrite => false;
+
+        /// <inheritdoc />
+        public override long Length => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        /// <inheritdoc />
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Array.Clear(buffer, offset, count);
+            BytesRead += count;
+            return count;
+        }
+
+        /// <inheritdoc />
+        public override void Flush()
+        {
+        }
+
+        /// <inheritdoc />
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

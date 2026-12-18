@@ -38,7 +38,9 @@ and 32 bytes for the timestamp attribute wrapper.
    2²⁴ P-256 signatures), so the length alone never decides the form.
 4. A value in neither form, or one with no reading that verifies, is refused.
 5. With a timestamp client, request a token over the digest of the signature value and check it with the
-   PdfHttpTimestampClient unit's token check (decoded, imprint, signature); keep its normalized DER and time.
+   PdfHttpTimestampClient unit's token check (decoded, imprint, signature). The imprint is compared
+   with the digest that was requested, only when the token uses the requested digest algorithm: a token of another
+   algorithm (SHA-1 for example) has no digest to be compared with and is refused. Keep its normalized DER and time.
 6. Encode ContentInfo/SignedData version 1: the digest algorithm, detached id-data content, the certificates
    `[0] IMPLICIT` (signer certificate and chain, each once), and one SignerInfo version 1 identified by issuer and
    serial number, with the signed attributes (the SET OF with its tag replaced by `[0]`), the signature algorithm

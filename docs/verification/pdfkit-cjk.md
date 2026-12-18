@@ -38,7 +38,8 @@ and macOS.
   process.
 - A predefined CMap the package does not carry is reported as not available without suggesting the package.
 - The data the package serves is byte for byte the imported Adobe files, as their recorded checksums say, with the
-  licenses and provenance beside them.
+  licenses and provenance beside them; the packed package carries the data, the licenses, the provenance, and the
+  checksums at their documented paths (opened by the build with FileAssert after `dotnet pack`).
 
 ## Test Scenarios
 
@@ -91,8 +92,13 @@ CMap and its collection as not available without suggesting the package. This sc
 Every CMap the package lists is served by its public provider byte for byte as the imported Adobe file, whose SHA-256
 checksum is the one recorded in `SHA256SUMS`; the two license files of the sources, the provenance README, and the
 checksum list are in the folder the data is imported from, and the checksum list covers both licenses. This scenario is
-tested by `PdfKitCjk_Data_ServedCMaps_MatchRecordedChecksumsWithLicensesAccompanying`; the packed archive itself, which
-carries the licenses, the provenance, and the checksums through the project's pack items, is not opened by a test.
+tested by `PdfKitCjk_Data_ServedCMaps_MatchRecordedChecksumsWithLicensesAccompanying`.
+
+The packed archive is opened by the build, not by a unit test: after `dotnet pack`, a FileAssert test (the group
+`cjk-package` of `.fileassert.yaml`) opens the produced `DemaConsulting.PdfKit.CJK` package and asserts that both
+target-framework assemblies carry the embedded CMap resources and that the two license files, the provenance README,
+and the `SHA256SUMS` list are present at `licenses/thirdparty/` with their expected content, so a pack item that is
+dropped or misplaced fails the build. This scenario is tested by `PdfKitCjk_Package_ThirdPartyNoticesShipped`.
 
 ### Public Namespace: Every Public Type Is in the CJK Namespace
 

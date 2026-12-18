@@ -21,7 +21,8 @@ caller's arguments, with the standard constructors (default message, message, me
 values written as `/P` of the DocMDP transform parameters (ISO 32000-2 §12.8.2.2).
 
 `PdfFieldLockAction` (public enum): `All`, `Include`, and `Exclude`. `PdfFieldLock` (public sealed class, init-only):
-`Action` (`All` by default) and `Fields` (fully qualified names; empty by default).
+`Action` (`All` by default) and `Fields` (fully qualified names; empty by default; a read-only copy of the list given,
+taken when `Fields` is set, so later changes to the caller's list do not change the lock).
 
 ### Key Methods
 

@@ -247,6 +247,54 @@ public class CmsSignatureBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a signature timestamp token must use the requested digest algorithm: a client that answers a
+    ///     SHA-256 request with a token whose imprint is a SHA-1 digest of the same signature value is refused, while a
+    ///     SHA-256 token over the same value is accepted.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_BuildAsync_TokenOfOtherDigestAlgorithm_Throws()
+    {
+        // Arrange: the signature value, which RSA PKCS#1 v1.5 makes the same on every build of the same content
+        var token = TestContext.Current.CancellationToken;
+        var signer = TestCertificates.Signer();
+        var digest = SHA256.HashData(Content);
+        var plain = await CmsSignatureBuilder.BuildAsync(signer, PdfDigestAlgorithm.Sha256, digest, null, null, token);
+        var value = Decode(plain.Encoded).SignerInfos[0].GetSignature();
+        var time = new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero);
+        var sha1 = new FixedTokenClient(TestTimestampAuthority.CreateToken(SHA1.HashData(value), "1.3.14.3.2.26", null, time));
+        var sha256 = new FixedTokenClient(TestTimestampAuthority.CreateToken(SHA256.HashData(value), TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, time));
+
+        // Act / Assert: the SHA-1 token is refused, and the SHA-256 token over the same value is embedded
+        await Assert.ThrowsAsync<PdfSigningException>(() => CmsSignatureBuilder.BuildAsync(
+            signer, PdfDigestAlgorithm.Sha256, digest, null, sha1, token));
+        var stamped = await CmsSignatureBuilder.BuildAsync(signer, PdfDigestAlgorithm.Sha256, digest, null, sha256, token);
+        Assert.Equal(time, stamped.TimestampTime);
+    }
+
+    /// <summary>
+    ///     Proves that a signature timestamp token signed by a certificate that is not a time-stamping certificate (here
+    ///     an ordinary signer leaf that the test hierarchy trusts) is refused although its imprint is right.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_BuildAsync_TokenFromNonTimeStampingCertificate_Throws()
+    {
+        // Arrange: a client whose token is correct in every respect but the certificate that signed it
+        var token = TestContext.Current.CancellationToken;
+        var signer = TestCertificates.Signer();
+        var digest = SHA256.HashData(Content);
+        var plain = await CmsSignatureBuilder.BuildAsync(signer, PdfDigestAlgorithm.Sha256, digest, null, null, token);
+        var value = Decode(plain.Encoded).SignerInfos[0].GetSignature();
+        var forged = new FixedTokenClient(TestTimestampAuthority.CreateToken(
+            SHA256.HashData(value), TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, DateTimeOffset.UtcNow, authority: TestCertificates.EcP256));
+
+        // Act / Assert: the token is refused
+        await Assert.ThrowsAsync<PdfSigningException>(() => CmsSignatureBuilder.BuildAsync(
+            signer, PdfDigestAlgorithm.Sha256, digest, null, forged, token));
+    }
+
+    /// <summary>
     ///     Decodes an encoded CMS.
     /// </summary>
     /// <param name="encoded">The encoding.</param>
@@ -258,5 +306,21 @@ public class CmsSignatureBuilderTests
         AsnDecoder.ReadEncodedValue(encoded, AsnEncodingRules.DER, out _, out _, out var consumed);
         Assert.Equal(encoded.Length, consumed);
         return cms;
+    }
+
+    /// <summary>
+    ///     A timestamp client that always answers with one prepared token.
+    /// </summary>
+    /// <param name="token">The token to return.</param>
+    private sealed class FixedTokenClient(byte[] token) : IPdfTimestampClient
+    {
+        /// <inheritdoc />
+        public int EstimatedTokenSize => 4096;
+
+        /// <inheritdoc />
+        public Task<byte[]> GetTimestampTokenAsync(
+            ReadOnlyMemory<byte> hash,
+            PdfDigestAlgorithm digestAlgorithm,
+            CancellationToken cancellationToken) => Task.FromResult(token);
     }
 }

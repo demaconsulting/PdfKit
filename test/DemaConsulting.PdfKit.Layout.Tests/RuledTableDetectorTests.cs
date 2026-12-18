@@ -435,4 +435,65 @@ public class RuledTableDetectorTests
         Assert.Equal((100.0, 180.0, 1.0), (bar.Start, bar.End, bar.Thickness));
         Assert.Equal(document.Pages[0].ToDisplay(0, 500.5).Y, bar.Position, 3);
     }
+
+    /// <summary>
+    ///     Proves that the thickness of a filled ruling is decided by <see cref="PdfGeometricRegionOptions.MaxRulingThicknessRatio"/>
+    ///     times the body font size, not by a fixed cap: bars 8 points thick (beyond 6 points) are the lines of a table
+    ///     with a 30-point body font, and are not when the option is lowered to the thickness (8 points exceeds 0.2 times 30).
+    /// </summary>
+    [Fact]
+    public void RuledTableDetector_Detect_ThickBarsWithLargeFont_RatioDecidesThickness()
+    {
+        // Arrange: a grid of 8-point thick filled bars with 30-point text, drawn by hand
+        double[] columns = [200, 150, 150];
+        double[] rows = [60, 60, 60];
+        string[][] texts = [["Name", "Qty", "Price"], ["Bolt", "12", "0.40"], ["Nut", "30", "0.05"]];
+        void Draw(PdfContentBuilder content)
+        {
+            const double left = 72;
+            const double top = 700;
+            var (right, bottom) = (left + columns.Sum(), top - rows.Sum());
+            var y = top;
+            for (var row = 0; row <= rows.Length; row++)
+            {
+                content.Rectangle(left, y - 4, right - left, 8).Fill();
+                y -= row < rows.Length ? rows[row] : 0.0;
+            }
+
+            var x = left;
+            for (var column = 0; column <= columns.Length; column++)
+            {
+                content.Rectangle(x - 4, bottom, 8, top - bottom).Fill();
+                x += column < columns.Length ? columns[column] : 0.0;
+            }
+
+            y = top;
+            for (var row = 0; row < rows.Length; row++)
+            {
+                x = left;
+                for (var column = 0; column < columns.Length; column++)
+                {
+                    content.TextLines(PdfStandardFont.Helvetica, 30, x + 12, y - rows[row] + 18, 36, texts[row][column]);
+                    x += columns[column];
+                }
+
+                y -= rows[row];
+            }
+        }
+
+        static PdfLayoutOptions Ruled(double ratio) => new()
+        {
+            RegionDetection = PdfLayoutRegionDetection.TaggedThenGeometric,
+            GeometricRegions = new PdfGeometricRegionOptions { MaxRulingThicknessRatio = ratio, DetectWhitespaceTables = false, DetectLists = false },
+        };
+
+        // Act: analyze with the default ratio (0.3 of 30 points is 9) and with a ratio below the thickness (0.2 is 6)
+        var accepted = RegionTestPages.Analyze(Draw, Ruled(0.3));
+        var rejected = RegionTestPages.Analyze(Draw, Ruled(0.2));
+
+        // Assert: the thick bars are the table's lines only when the option accepts them
+        var table = Assert.IsType<PdfLayoutTable>(Assert.Single(accepted.Regions));
+        Assert.Equal((3, 3), (table.RowCount, table.ColumnCount));
+        Assert.Empty(rejected.Regions);
+    }
 }
