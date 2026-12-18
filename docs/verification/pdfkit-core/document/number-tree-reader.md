@@ -46,9 +46,10 @@ kid, met at the depth limit through a path of 31 single-kid nodes and also as a 
 of the root's kids, gives the pair and no cutoff either way. This scenario is tested by
 `NumberTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder`.
 
-**NumberTreeReader_ReadAll_DepthAndBudget_BothReasonsReported** (boundary): a read that meets a node cut off at the depth
-limit and then spends its budget inside a later leaf reports both the depth and the entry cutoff and keeps the pair read
-before the budget ended. This scenario is tested by `NumberTreeReader_ReadAll_DepthAndBudget_BothReasonsReported`.
+**NumberTreeReader_ReadAll_DepthAndBudget_BothReasonsReported** (boundary): a read that meets a node cut off at the
+depth limit and then spends its budget inside a later leaf reports both the depth and the entry cutoff and keeps the
+pair read before the budget ended. This scenario is tested by
+`NumberTreeReader_ReadAll_DepthAndBudget_BothReasonsReported`.
 
 **NumberTreeReader_ReadAll_NodeBudget_StopsAndReportsTruncation** (boundary): a tree of seven entries (the root, two
 kid entries, and four pairs) read with a budget of six gives three pairs and reports truncation, a budget of seven reads

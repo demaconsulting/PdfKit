@@ -8489,9 +8489,10 @@ This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists 
   - A `/ToUnicode` map entry with an empty destination (`<41> <>`) now gives its code no text:
     `PdfDocumentFont.GetUnicode` returns null for it instead of falling back to the glyph name or the program's
     character map, and a map of only such entries is honored instead of ignored.
-  - `PdfAChecker` reports `MissingUnicodeMapping` for a font whose `/ToUnicode` entry is dangling, not a stream, not
-    a usable CMap, or a CMap that maps no code to any text (only empty destinations); it compares an empty information entry with the XMP metadata (`InformationMismatch`); and it counts
-    two different direct profile streams in the output intents as two profiles.
+  - `PdfAChecker` reports `MissingUnicodeMapping` for a font whose `/ToUnicode` entry is dangling, not a stream, not a
+    usable CMap, or a CMap that maps no code to any text (only empty destinations); it compares an empty information
+    entry with the XMP metadata (`InformationMismatch`); and it counts two different direct profile streams in the
+    output intents as two profiles.
   - Fonts with a CFF program whose charstring ends with `endchar` after two or three operands, or whose `kern` table
     states more pairs than its first subtable holds, or whose `GPOS` Coverage or ClassDef ranges are unsorted or
     overlap, are no longer subset or kerned from the damaged data: such a CFF font is embedded whole, and the damaged

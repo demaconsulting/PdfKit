@@ -39,17 +39,17 @@ signing-certificate attribute) and refuses trailing bytes; compares the imprint 
 computed with the token's own hash algorithm; verifies the signature with `VerifySignatureForHash` over the token's own
 imprint, so a token for other data is an imprint mismatch rather than a broken signature; reports the time, policy,
 authority, and embedded certificates. A SHA-1 imprint is still checked, so existing tokens can be verified, and is
-reported as weak (`IsImprintWeak`). The time-stamping purpose of the authority certificate is enforced twice. The decoder
-itself, `Rfc3161TimestampToken.TryDecode` (and `VerifySignatureForHash` when the certificate is found among the
+reported as weak (`IsImprintWeak`). The time-stamping purpose of the authority certificate is enforced twice. The
+decoder itself, `Rfc3161TimestampToken.TryDecode` (and `VerifySignatureForHash` when the certificate is found among the
 candidates), refuses a token whose signer certificate does not carry exactly one extended key usage extension that is
-critical and lists id-kp-timeStamping (1.3.6.1.5.5.7.3.8, RFC 3161 §2.3), so a token signed by a certificate
-issued for another purpose (even one that is trusted) is not decoded and is reported as malformed. The decoder accepts
-further purposes beside id-kp-timeStamping, so `Check` additionally requires the signer certificate that verified the
-signature to list that purpose alone (`HasOnlyTimeStampingUsage`); a token signed by a certificate that also lists
-another purpose is decoded with a valid imprint but `IsSignatureValid` false. All three users of `Check` (the signature
-timestamp of `CmsSignatureBuilder`, the document timestamp of `PdfDocumentSigner`, and `PdfSignatureVerifier`) rely on
-`IsSignatureValid`, so the rule holds when a token is embedded and when one is verified. The verifier also
-builds the authority's chain for that purpose (see `ValidateChain`).
+critical and lists id-kp-timeStamping (1.3.6.1.5.5.7.3.8, RFC 3161 §2.3), so a token signed by a certificate issued for
+another purpose (even one that is trusted) is not decoded and is reported as malformed. The decoder accepts further
+purposes beside id-kp-timeStamping, so `Check` additionally requires the signer certificate that verified the signature
+to list that purpose alone (`HasOnlyTimeStampingUsage`); a token signed by a certificate that also lists another purpose
+is decoded with a valid imprint but `IsSignatureValid` false. All three users of `Check` (the signature timestamp of
+`CmsSignatureBuilder`, the document timestamp of `PdfDocumentSigner`, and `PdfSignatureVerifier`) rely on
+`IsSignatureValid`, so the rule holds when a token is embedded and when one is verified. The verifier also builds the
+authority's chain for that purpose (see `ValidateChain`).
 
 ### Error Handling
 

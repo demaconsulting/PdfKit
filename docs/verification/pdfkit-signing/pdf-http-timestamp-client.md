@@ -51,8 +51,8 @@ that is not critical, and by one without the extension, are not decoded. This sc
 `TimestampToken_Check_AuthorityCertificate_OnlyCriticalTimeStampingUsageAccepted`.
 
 **TimestampToken_Check_AuthorityCertificate_TimeStampingMixedWithOtherPurpose_SignatureNotValid** (error path): a token
-signed by a certificate whose critical extended key usage lists time stamping and code signing is decoded and covers
-the data, but its signature is not valid; the token of the dedicated time-stamping certificate is valid. This scenario is
+signed by a certificate whose critical extended key usage lists time stamping and code signing is decoded and covers the
+data, but its signature is not valid; the token of the dedicated time-stamping certificate is valid. This scenario is
 tested by `TimestampToken_Check_AuthorityCertificate_TimeStampingMixedWithOtherPurpose_SignatureNotValid`.
 
 **TimestampToken_Check_Sha1Imprint_ReportedWeak**: a valid token with a SHA-1 imprint is decoded, its imprint and
