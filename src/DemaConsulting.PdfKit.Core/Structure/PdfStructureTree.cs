@@ -532,7 +532,7 @@ public sealed class PdfStructureTree
                 _reader?.Report(
                     StructureIssueKind.NodeLimitReached,
                     null,
-                    $"The parent tree has more than {_options.MaxNodes} entries (kid entries and pairs); the rest is not read, so reverse lookups beyond it find nothing.");
+                    $"The parent tree has more than {_options.MaxNodes} entries (kid entries and pairs) or is nested deeper than {NumberTreeReader.MaxDepth} levels; the rest is not read, so reverse lookups beyond it find nothing.");
             }
         }
 

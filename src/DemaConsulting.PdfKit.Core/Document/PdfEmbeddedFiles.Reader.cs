@@ -97,7 +97,7 @@ public sealed partial class PdfEmbeddedFiles
         if (truncated)
         {
             _log.AddLimit(
-                $"The embedded files name tree has more than {NameTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries; later files are not listed.",
+                $"The embedded files name tree has more than {NameTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries or is nested deeper than {NameTreeReader.MaxDepth.ToString(CultureInfo.InvariantCulture)} levels; later files are not listed.",
                 "EmbeddedFileEntries",
                 NameTreeReader.MaxNodes);
         }

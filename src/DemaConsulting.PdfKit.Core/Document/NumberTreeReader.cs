@@ -54,7 +54,7 @@ internal static class NumberTreeReader
     /// </summary>
     /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
     /// <param name="resolver">The resolver for indirect nodes and keys; must not be null.</param>
-    /// <param name="isTruncated">Set when the entry budget ended the read before the whole tree was read.</param>
+    /// <param name="isTruncated">Set when the entry budget or the depth limit ended the read before the whole tree was read.</param>
     /// <returns>
     ///     The pairs by key, values unresolved (as written in the tree, so that a value is loaded only when it is
     ///     looked up); empty when the tree is absent or its root is not a dictionary.
@@ -75,7 +75,7 @@ internal static class NumberTreeReader
     /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
     /// <param name="resolver">The resolver for indirect nodes and keys; must not be null.</param>
     /// <param name="maxNodes">The largest number of tree entries (the root, each kid entry, and each pair) read; at least 1.</param>
-    /// <param name="isTruncated">Set when the budget ended the read before the whole tree was read.</param>
+    /// <param name="isTruncated">Set when the budget or the depth limit ended the read before the whole tree was read.</param>
     /// <returns>The pairs by key, values unresolved.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxNodes"/> is less than 1.</exception>
@@ -147,6 +147,11 @@ internal static class NumberTreeReader
             if (NameTreeReader.KidsFrame.Of(kid, frame.Depth, resolver) is { } kidFrame)
             {
                 stack.Push(kidFrame);
+            }
+            else if (NameTreeReader.KidsFrame.IsCutOff(kid, frame.Depth, resolver))
+            {
+                // Kids below the depth limit are never read, so the result is incomplete
+                isTruncated = true;
             }
         }
 

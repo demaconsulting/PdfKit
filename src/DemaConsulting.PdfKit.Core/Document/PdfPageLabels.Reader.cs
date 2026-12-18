@@ -45,7 +45,7 @@ public sealed partial class PdfPageLabels
         if (truncated)
         {
             _log.AddLimit(
-                $"The page label number tree has more than {NumberTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries; later ranges are not read.",
+                $"The page label number tree has more than {NumberTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries or is nested deeper than {NumberTreeReader.MaxDepth.ToString(CultureInfo.InvariantCulture)} levels; later ranges are not read.",
                 "PageLabelEntries",
                 NumberTreeReader.MaxNodes);
         }

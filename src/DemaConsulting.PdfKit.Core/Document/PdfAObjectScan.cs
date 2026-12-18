@@ -287,11 +287,11 @@ internal sealed class PdfAObjectScan
                 $"The font {font.BaseFontName} is not embedded; PDF/A requires every font program to be embedded (use PdfEmbeddedFont, not a standard font)."));
         }
 
-        if (_requiresUnicode && !dictionary.ContainsKey("ToUnicode") && NeedsUnicodeMapping(font, dictionary))
+        if (_requiresUnicode && !font.HasToUnicode && NeedsUnicodeMapping(font, dictionary))
         {
             _issues.Add(new PdfAIssue(
                 PdfAIssueKind.MissingUnicodeMapping,
-                $"The font {font.BaseFontName} has no /ToUnicode map and no standard encoding; PDF/A levels A and U require a Unicode mapping for all text."));
+                $"The font {font.BaseFontName} has no usable /ToUnicode map and no standard encoding; PDF/A levels A and U require a Unicode mapping for all text."));
         }
     }
 

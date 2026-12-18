@@ -17,7 +17,8 @@ N/A - standard test environment.
 - The pairs of leaf roots and of every kid are read in kid order, values as written, the first value of a repeated key
   kept, keys that are not integers skipped.
 - Wrong limits do not hide a key; damaged kids and keys are skipped.
-- Cycles end, leaves deeper than 32 levels are ignored, and the budget stops the read and reports it.
+- Cycles end, leaves deeper than 32 levels are ignored and reported as truncation, and the budget stops the read and
+  reports it.
 - Every kid entry is charged to the budget before it is read, repeated references and entries that are not
   dictionaries included, so a huge `/Kids` array cannot be walked beyond the budget.
 
@@ -36,7 +37,8 @@ This scenario is tested by `NumberTreeReader_ReadAll_WrongLimits_KeysStillRead`.
 **NumberTreeReader_ReadAll_Cycle_Terminates** (error path): kids that list the root and a leaf twice give the leaf's one
 key, untruncated. This scenario is tested by `NumberTreeReader_ReadAll_Cycle_Terminates`.
 
-**NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored** (boundary): a leaf 32 levels down is read, 33 is not. This
+**NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored** (boundary): a leaf 32 levels down is read without
+truncation, a leaf 33 levels down is not read and truncation is reported. This
 scenario is tested by `NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored`.
 
 **NumberTreeReader_ReadAll_NodeBudget_StopsAndReportsTruncation** (boundary): a tree of seven entries (the root, two

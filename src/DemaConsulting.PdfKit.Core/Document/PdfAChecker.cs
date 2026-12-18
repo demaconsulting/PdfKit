@@ -178,8 +178,30 @@ public static class PdfAChecker
             }
         }
 
-        var profiles = intents.Select(intent => (intent.Get("DestOutputProfile") as PdfReference)?.Id).Distinct().Count();
-        if (profiles > 1)
+        // PDF/A requires all intents to share one indirect profile object; compare by the object a reference names, and a
+        // direct (in-memory) profile stream by identity, so that two different direct profiles are not taken as one.
+        // An intent without a profile stream is already reported as invalid and takes no part in the comparison.
+        var indirectProfiles = new HashSet<PdfObjectId>();
+        var directProfiles = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        foreach (var intent in intents)
+        {
+            var raw = intent.Get("DestOutputProfile");
+            if (document.Resolve(raw) is not PdfStream profile)
+            {
+                continue;
+            }
+
+            if (raw is PdfReference reference)
+            {
+                indirectProfiles.Add(reference.Id);
+            }
+            else
+            {
+                directProfiles.Add(profile);
+            }
+        }
+
+        if (indirectProfiles.Count + directProfiles.Count > 1)
         {
             issues.Add(new PdfAIssue(PdfAIssueKind.InvalidOutputIntent, "The GTS_PDFA1 output intents refer to different ICC profiles; PDF/A allows one."));
         }
@@ -262,7 +284,9 @@ public static class PdfAChecker
         };
         foreach (var (entry, property, value, xmpValue) in pairs)
         {
-            if (!string.IsNullOrEmpty(value) && !string.Equals(value, xmpValue, StringComparison.Ordinal))
+            // An entry that is present, even with an empty string, must agree with the XMP property; an absent XMP
+            // property agrees with an empty entry only
+            if (value is not null && !string.Equals(value, xmpValue ?? string.Empty, StringComparison.Ordinal))
             {
                 issues.Add(new PdfAIssue(PdfAIssueKind.InformationMismatch, $"The information entry /{entry} is not the same as the XMP property {property}."));
             }

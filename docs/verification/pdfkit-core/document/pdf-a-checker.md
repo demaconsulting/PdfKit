@@ -21,9 +21,11 @@ N/A - standard test environment.
 - A clean PDF/A-3 document reports nothing and a null document is refused; a document without PDF/A output reports the
   identification, the output intent, and the standard font.
 - A wrong part or conformance is reported; level A needs tags and a language, levels B and U do not.
-- Each output intent defect is described; schemas without descriptions are reported until described; each information
-  entry that differs is reported, and the same instant in another offset is not.
-- Fonts without a program are reported at every level and fonts without a Unicode mapping at levels A and U only.
+- Each output intent defect is described, including two different direct profile streams; schemas without descriptions
+  are reported until described; each information entry that differs is reported, an empty entry included, and the same
+  instant in another offset is not.
+- Fonts without a program are reported at every level and fonts without a usable Unicode mapping (a missing, dangling,
+  non-stream, or garbage `/ToUnicode`) at levels A and U only.
 - Forbidden content, encryption, and a header version after 1.7 are reported once per kind; allowed named actions and
   transparency are not.
 - Embedded files that are not associated files are reported with what is missing.
@@ -57,6 +59,18 @@ tested by `PdfAChecker_Check_SchemasWithoutDescription_ReportedUntilDescribed`.
 **PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry**: the creation date in another offset is equal; a
 changed title, author, subject, and modification date are four issues naming the entries. This scenario is tested by
 `PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry`.
+
+**PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata** (boundary): an emptied title that the XMP still names
+`Report` is reported, while an empty keywords entry that the XMP has nothing for is not. This scenario is tested by
+`PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata`.
+
+**PdfAChecker_Check_UnusableToUnicode_ReportedMissing** (error path): at level A3u, fonts whose `/ToUnicode` is a
+dangling reference, an integer, or a stream of text that is not a CMap are each reported as lacking a Unicode mapping,
+and a font with a valid CMap is not. This scenario is tested by `PdfAChecker_Check_UnusableToUnicode_ReportedMissing`.
+
+**PdfAChecker_Check_DirectProfiles_DistinguishedByIdentity** (error path): two output intents with different direct
+profile streams are reported as different profiles, and with one direct stream shared by both they are not. This
+scenario is tested by `PdfAChecker_Check_DirectProfiles_DistinguishedByIdentity`.
 
 **PdfAChecker_Check_OutputIntents_ProblemsDescribed** (error path): no intent, an intent of another subtype, no
 identifier, no profile, a profile of 13 bytes, a profile with `/N 1`, a profile stream without `/N`, and two different

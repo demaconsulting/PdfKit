@@ -48,10 +48,11 @@ and by `PdfAnnotation`, `PdfAction`, `PdfDestination`, and `PdfDocument`'s desti
 `0.1.0-beta.1`): reads every pair of the tree for callers that list entries (the embedded files), the name-keyed sibling
 of `NumberTreeReader.ReadAll` with the same walk: the `/Limits` are ignored, the root costs one unit, each `/Kids` entry
 and each `/Names` pair is charged one unit before it is resolved, the walk uses the lazy kids frames to at most
-`MaxDepth` levels, a node is read once (a reference-identity set), and a spent budget stops the read with
-`isTruncated` set. The result is a list in tree order of resolved keys (a string or a name; other keys and an odd last
-element are skipped) and unresolved values; a key that occurs twice is kept twice, because the caller decides what a
-repeat means.
+`MaxDepth` levels, a node is read once (a reference-identity set), and a spent budget stops the read with `isTruncated`
+set; a node at `MaxDepth` with a non-empty `/Kids` array has its kids ignored, which also sets `isTruncated` (the read
+goes on with the rest of the tree). The result is a list in tree order of resolved keys (a string or a name; other keys
+and an odd last element are skipped) and unresolved values; a key that occurs twice is kept twice, because the caller
+decides what a repeat means.
 
 #### Error Handling
 
