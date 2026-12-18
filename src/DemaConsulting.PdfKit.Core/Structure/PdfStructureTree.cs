@@ -13,8 +13,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         A tagged document describes its logical content (headings, paragraphs, lists, tables, figures, links) as a
 ///         tree of structure elements whose leaves refer to marked-content sequences of the pages and to annotations.
-///         <see cref="Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/> reads that tree into a snapshot (its elements never change; only <see cref="Issues"/> can
-///         grow, by the one issue a node limit cut of the parent tree gives when a reverse lookup first reads it):
+///         <see cref="Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/> reads that tree, and its parent tree, into a snapshot that never changes afterwards
+///         (a node limit cut of the parent tree is among the <see cref="Issues"/>):
 ///         <see cref="Children"/> are the root's
 ///         elements, each <see cref="PdfStructureElement"/> lists its kids in logical order, and
 ///         <see cref="EnumerateElements"/> walks them all. To get the text and images of the elements, link the tree
@@ -23,7 +23,7 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <b>Reverse lookups.</b> The <c>FindElement</c> methods go from content to its element through the parent
-///         tree (<c>/ParentTree</c>, read once on first use): a page's or form's <c>/StructParents</c> key and an MCID,
+///         tree (<c>/ParentTree</c>, read once with the tree): a page's or form's <c>/StructParents</c> key and an MCID,
 ///         or an annotation's <c>/StructParent</c> key. <see cref="FindById(string)"/> uses the ID tree
 ///         (<c>/IDTree</c>).
 ///     </para>
@@ -98,9 +98,9 @@ public sealed class PdfStructureTree
     private readonly PdfStructureReadOptions _options;
 
     /// <summary>
-    ///     The parent tree's pairs, read on first use.
+    ///     The parent tree's pairs, read together with the tree.
     /// </summary>
-    private IReadOnlyDictionary<long, PdfObject>? _parentTree;
+    private readonly IReadOnlyDictionary<long, PdfObject> _parentTree;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfStructureTree"/> class.
@@ -110,15 +110,19 @@ public sealed class PdfStructureTree
     /// <param name="markInfo">The mark information.</param>
     /// <param name="root">The structure tree root, or null.</param>
     /// <param name="reader">The completed read, or null when there is no root.</param>
-    private PdfStructureTree(PdfDocument document, PdfStructureReadOptions options, PdfMarkInfo markInfo, PdfDictionary? root, StructureTreeReader? reader)
+    /// <param name="parentTree">The pairs of the parent tree, empty when there is none.</param>
+    private PdfStructureTree(PdfDocument document, PdfStructureReadOptions options, PdfMarkInfo markInfo, PdfDictionary? root, StructureTreeReader? reader, IReadOnlyDictionary<long, PdfObject> parentTree)
     {
         Document = document;
         _options = options;
         _reader = reader;
+        _parentTree = parentTree;
         MarkInfo = markInfo;
         Dictionary = root;
         Children = reader?.Roots ?? [];
-        Issues = reader?.Issues ?? [];
+
+        // A snapshot: the reader is complete, including the parent tree, so the issues never change afterwards
+        Issues = reader is null ? [] : [.. reader.Issues];
         ElementCount = reader?.Elements.Count ?? 0;
         ContentReferenceCount = reader?.ContentReferenceCount ?? 0;
         IsTruncated = reader?.IsTruncated ?? false;
@@ -201,7 +205,8 @@ public sealed class PdfStructureTree
     ///     <see cref="PdfIssue"/> of kind <see cref="PdfIssueKind.StructureDefect"/> (the finer reason is its
     ///     <see cref="PdfIssue.Code"/>, one of the <c>PdfErrorCodes.Structure*</c> constants, and the context entry
     ///     <c>source</c>) or, for a depth or node limit, of kind <see cref="PdfIssueKind.LimitReached"/> that names the
-    ///     option. A node limit cut of the parent tree is added when a reverse lookup first reads it.
+    ///     option. A node limit cut of the parent tree is included. The list is a snapshot taken by
+    ///     <see cref="Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/>; it never changes afterwards.
     /// </summary>
     public IReadOnlyList<PdfIssue> Issues { get; }
 
@@ -258,14 +263,26 @@ public sealed class PdfStructureTree
 
         // Walk the tree when there is one
         StructureTreeReader? reader = null;
+        IReadOnlyDictionary<long, PdfObject> parentTree = new Dictionary<long, PdfObject>();
         var root = NameTreeReader.TryResolve(catalog.Get(StructTreeRootKey), document) as PdfDictionary;
         if (root is not null)
         {
             reader = new StructureTreeReader(document, root, options, language);
             reader.Walk(cancellationToken);
+
+            // The parent tree is read now, bounded like the tree, so that its defects are part of the snapshot's issues
+            cancellationToken.ThrowIfCancellationRequested();
+            parentTree = NumberTreeReader.ReadAll(root.Get(ParentTreeKey), document, options.MaxNodes, out var truncated);
+            if (truncated)
+            {
+                reader.Report(
+                    StructureIssueKind.NodeLimitReached,
+                    null,
+                    $"The parent tree has more than {options.MaxNodes} entries (kid entries and pairs); the rest is not read, so reverse lookups beyond it find nothing.");
+            }
         }
 
-        return new PdfStructureTree(document, options, markInfo, root, reader);
+        return new PdfStructureTree(document, options, markInfo, root, reader, parentTree);
     }
 
     /// <summary>
@@ -521,19 +538,6 @@ public sealed class PdfStructureTree
         if (Dictionary is null || NameTreeReader.TryResolve(dictionary.Get(keyName), Document) is not PdfInteger key)
         {
             return null;
-        }
-
-        // The parent tree is read once, bounded like the tree, the first time a lookup needs it; a cut is reported
-        if (_parentTree is null)
-        {
-            _parentTree = NumberTreeReader.ReadAll(Dictionary.Get(ParentTreeKey), Document, _options.MaxNodes, out var truncated);
-            if (truncated)
-            {
-                _reader?.Report(
-                    StructureIssueKind.NodeLimitReached,
-                    null,
-                    $"The parent tree has more than {_options.MaxNodes} entries (kid entries and pairs); the rest is not read, so reverse lookups beyond it find nothing.");
-            }
         }
 
         return _parentTree.TryGetValue(key.Value, out var value) ? NameTreeReader.TryResolve(value, Document) : null;

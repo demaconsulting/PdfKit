@@ -53,6 +53,6 @@ thread-safe for a resolver that is safe on the calling thread.
 
 #### Callers
 
-- **PdfStructureTree** (Structure subsystem) — reads the `/ParentTree` once, on the first reverse lookup, with its
+- **PdfStructureTree** (Structure subsystem) — reads the `/ParentTree` once, together with the tree, with its
   node limit as the budget.
 - **PdfPageLabels** — reads the `/PageLabels` tree once with the default budget.

@@ -4,7 +4,7 @@
 
 The `PdfException` unit is verified with unit tests in `PdfExceptionTests.cs`. The exception types depend only on
 the .NET base class library, so no mocking or test doubles are used. Tests construct each type, throw it where the
-catch behavior matters, and assert on the message, the inner exception, the offset, and the type relationships. The
+catch behavior matters, and assert on the message, the inner exception, the offset, and the type relationships.
 The stack check is run with the stack nearly exhausted by the `StackTestRunner` test helper. The absence of any
 experimental or obsolete tier on the public API is verified by the system test
 `PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found`.
@@ -106,10 +106,8 @@ reports its page, and the PDF/A issue reports `pdfa.encrypted`, an error, and no
 `issue.other`; the codes of the extraction, UA, and PDF/A kinds are all different; `Other` and a kind the version does
 not know map to `issue.other`. This scenario is tested by `PdfIssue_KindsOfEveryFamily_MapToOneDefinedCode`.
 
-**PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity** (verified in the Signing tests): every
-`PdfSignatureIssueKind` has a distinct `signature.*` code of the catalog, no page and no object, errors for a signature
-that does not verify and warnings for weak, unsupported, untrusted, and incompletely analyzed ones, and an unknown kind
-maps to `issue.other`. This scenario is tested by `PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity`.
+The signature issue family belongs to the Signing library; the code and severity of each of its kinds is verified there
+(`PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity`, under the Signing requirements), not as evidence for this unit.
 
 **PdfErrorCodes_Constants_ListedInUserGuideCatalog**: the codes in the table of the *Error Codes* section of the user
 guide are exactly the constants of `PdfErrorCodes`, each listed once. This scenario is tested by

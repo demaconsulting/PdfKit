@@ -60,8 +60,9 @@ sections:
           - id: PdfKitCore-StructureWriting-Bookkeeping
             title: >-
               The StructureWriting subsystem shall write the parent tree, its next key, the page keys, the mark
-              information, the language, the title display preference, the tab order, the role map, and the class map
-              at every save, repeatably and reusing its objects, and shall refuse a save with elements still open.
+              information, the title display preference, the tab order, the role map, and the class map at every
+              save, repeatably and reusing its objects, shall keep the document language that the caller set, and
+              shall refuse a save with elements still open.
             justification: |
               A reader finds content from its element and its element from content only through complete
               bookkeeping (ISO 32000-2 §14.7.4, §14.7.5.4); saving again must not grow the file or leave stale

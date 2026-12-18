@@ -51,8 +51,8 @@ filter such as `JBIG2Decode`, a security handler such as `Adobe.PubSec`, a crypt
 description; its text comes from the file and is not part of the catalog.
 
 **PdfFormatException.Offset**: `long?` — the zero-based byte offset of the defect in the PDF data, or `null` when the
-defect has no single position (for example a reference cycle). For malformed JPEG or PNG data passed to `PdfImage`, it
-is the position in that image data. Invariant: when present, it is not negative.
+defect has no single position (for example a reference cycle). For malformed JPEG, JPEG 2000, PNG, or TIFF data passed
+to `PdfImage`, it is the position in that image data. Invariant: when present, it is not negative.
 
 **PdfFormatException.IsRefusal** (internal): `bool` — whether the exception reports a refusal rather than damage in
 the file: an object needed while it is itself being loaded, loads nested beyond the library's limit, or too little
@@ -92,8 +92,8 @@ they come from (the user guide lists every code with its meaning):
 - **format**: `format.malformed` (the default of `PdfFormatException`), `format.syntax`, `format.xref-invalid`,
   `format.object-stream-invalid`, `format.stream-invalid`, `format.predictor-row-size`, `format.image-invalid`,
   `format.page-tree-invalid`, `format.conflicting-trailers`, and `format.replaced-object`; set by the lexer, the object
-  parser, the cross-reference reader and repair, the object stream reader, the filters, the JPEG and PNG readers, and
-  the page tree; the last two are document issues.
+  parser, the cross-reference reader and repair, the object stream reader, the filters, the JPEG, JPEG 2000, PNG, and
+  TIFF readers, and the page tree; the last two are document issues.
 - **limit**: `limit.exceeded` (a count or work budget), `limit.decoded-size` (the decoded size of a stream or the
   decoding budget; the same code as an exception and as an issue), `limit.nesting-depth`, and `limit.issues-exceeded`.
   **Rule: a `limit.*` code means a budget was exhausted.** A bound on the shape of one input that costs nothing to
@@ -101,12 +101,19 @@ they come from (the user guide lists every code with its meaning):
   `format.stream-invalid` for too many declared entries and filters).
 - **encryption**: `encryption.password-required` (the default of `PdfPasswordException`),
   `encryption.password-incorrect`, `encryption.invalid`, `encryption.unsupported-handler`,
-  `encryption.unsupported-version`, `encryption.unsupported-method`, and `encryption.unsupported-write`; set by the
+  `encryption.unsupported-version`, `encryption.unsupported-method`, `encryption.unsupported-write`, and
+  `encryption.pdfa-forbidden` (a save with encryption of a PDF/A document); set by the
   standard security handler, the key derivation, the writers, and the signer.
 - **feature**: `feature.unsupported` (the default of `PdfUnsupportedFeatureException`), `filter.unsupported`,
   `image.unsupported`, `image.png-alpha`, `image.png-interlaced`, `image.png-palette-transparency`,
+  `image.tiff-unsupported`, `image.jpeg2000-unsupported`,
   `font.unsupported`, and `page-tree.unsupported`; set by the filter pipeline and `PdfStream`, the
-  JPEG and PNG readers, the sfnt reader, and the page editor.
+  JPEG, JPEG 2000, TIFF, and PNG readers, the sfnt reader, and the page editor.
+- **export**: `export.image-mask`, `export.soft-mask`, `export.mask`, `export.decode-array`,
+  `export.unsupported-color-space`, `export.unsupported-bit-depth`, `export.filter-chain`, `export.needs-decode`,
+  `export.parameter-mismatch`, `export.unknown-size`, `export.unsupported-ccitt`, `export.invalid-data`,
+  `export.corrupt-data`, and `export.length-mismatch`; the reasons `PdfPageImage.TryExportFile` gives when an image
+  cannot be written as a file unchanged. They are never exception codes: `TryExportFile` does not throw for data.
 - **font**: `font.program-invalid`, `font.invalid`, `font.defect`, `font.license-restricted` (the default of
   `PdfFontLicenseException`), and `font.license-bitmap-only`; set by the CFF, sfnt, and AFM readers, the standard font
   data, the encodings, the embedded font loader, and the interpreter's font issues.
@@ -129,8 +136,9 @@ they come from (the user guide lists every code with its meaning):
 - **text**: `text.no-font`, `text.unmapped-glyphs`, `text.hidden`, and `text.private-use`; set by the interpreter and
   the text extractor.
 - **extraction issue kinds with no content-issue counterpart**: `issue.other`, `page.invalid-contents`,
-  `page.access-failure`, `page-tree.cycle`, `page-tree.skipped-node`, `structure.defect`, `optional-content.defect`,
-  `form.defect`, `annotation.appearance`, `embedded-file.defect`, `metadata.defect`, and `image.defect`.
+  `page.access-failure`, `page-tree.cycle`, `page-tree.skipped-node`, `pages.none-recoverable`, `structure.defect`,
+  `optional-content.defect`, `form.defect`, `annotation.appearance`, `embedded-file.defect`, `metadata.defect`, and
+  `image.defect`.
 
 **Where the codes are set.** An exception gets its code at its throw site (`{ Code = … }`); a throw site that has no
 finer code keeps the default of its type, so every exception has one. The sites that set a code are the cross-reference,
@@ -194,9 +202,11 @@ N/A - the unit depends only on the .NET base class library (`System.Exception`, 
 
 - **Consumers** catch these types around calls into the library.
 - **PdfObject** (Objects subsystem) throws `PdfFormatException` when it detects a reference cycle.
-- **JpegReader** and **PngReader** (Images subsystem) throw `PdfFormatException` with the position in the image data
+- **JpegReader**, **Jpeg2000Reader**, **PngReader**, and **TiffReader** (Images subsystem) throw `PdfFormatException`
+  with the position in the image data
   for malformed images, and `PdfUnsupportedFeatureException` for image variants the library does not support,
-  including PNG images that would need their pixels decoded (an alpha channel, interlacing, or palette alpha).
+  including PNG images that would need their pixels decoded (an alpha channel, interlacing, or palette alpha) and TIFF
+  files that are not single-page CCITT fax data.
 - **PdfEmbeddedFont** (Fonts subsystem) throws `PdfFontLicenseException` with the font's permissions when a font's
   license forbids embedding, and the other types for malformed and unsupported fonts.
 - **ObjectParser**, **ObjectStore**, **PageTree**, and **StandardSecurityHandler** call `EnsureSufficientStack` at

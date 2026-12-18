@@ -118,9 +118,9 @@ sections:
           - id: PdfKitCore-PdfException-IssueModel
             title: >-
               The PdfException unit shall provide one issue interface with a stable code, a severity, a message, and the
-              page and object location where there is one, implemented by every issue family, with a code for every kind
-              of every family from the catalog, a catalog that the user guide lists completely, and a read result that
-              returns a value with its issues.
+              page and object location where there is one, implemented by every issue family of the library, with a code
+              for every kind of every family from the catalog, a catalog that the user guide lists completely, and a
+              read result that returns a value with its issues.
             justification: |
               Consumers must log, count, filter, and map the diagnostics of every family without a case for each, and a
               code that is in no catalog or is not documented cannot be relied on; reading with issues is a result, not
@@ -130,7 +130,6 @@ sections:
               - PdfIssue_KindsOfEveryFamily_MapToOneDefinedCode
               - PdfErrorCodes_Constants_ListedInUserGuideCatalog
               - PdfErrorCodes_Constants_NamedInUserGuideConstantsTable
-              - PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity
               - PdfStructureTree_Read_CyclicElement_ReportedAndTerminates
               - PdfStructureTree_Read_DeepNesting_DepthLimitTruncates
               - PdfAnnotation_AnnotsNotArray_NoAnnotationsAndIssue

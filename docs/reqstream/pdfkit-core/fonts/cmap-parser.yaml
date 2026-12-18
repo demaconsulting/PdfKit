@@ -126,18 +126,17 @@ sections:
 
               - id: PdfKitCore-CMapParser-ProviderDiscovery
                 title: >-
-                  The CMapParser unit shall, the first time a predefined CMap is needed that no registered provider has,
-                  try once to load the assembly DemaConsulting.PdfKit.CJK and to call its registration, doing nothing
-                  and never failing when the assembly is absent, and the CJK package shall also be registrable
-                  explicitly.
+                  The CMapParser unit shall, when a predefined CMap is needed that no registered provider has, leave it
+                  unavailable without failing, whether or not the optional CJK package is present, and shall obtain the
+                  CMaps of a provider that the application registers explicitly.
                 justification: |
-                  Referencing the optional package must be enough to decode CJK text, while an application that does not
-                  reference it, or that is trimmed, must neither fail nor pay for the data; explicit registration is the
+                  Referencing the optional package must be enough to decode CJK text (the CJK system requirements
+                  verify that end to end with the package present), while an application that does not reference it,
+                  or that is trimmed, must neither fail nor pay for the data; explicit registration is the
                   trimming-safe alternative.
                 tests:
                   - PredefinedCMaps_IsAvailable_NoProvider_OnlyIdentity
-                  - PdfKitCjk_ExtractText_NoRegistration_PackageIsDiscovered
-                  - PdfKitCjk_Register_ExplicitRegistration_DecodesText
+                  - PredefinedCMaps_Register_Provider_SuppliesCMapsAndParents
 
               - id: PdfKitCore-CMapParser-LargeRanges
                 title: >-
