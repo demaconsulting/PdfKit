@@ -160,7 +160,7 @@ revisions of the objects before them) and `/C` (a name or an array of names and 
 searches the own objects first, then the classes in order. The standard attributes are read once per element that has
 attributes, with their defaults, and one `InvalidAttribute` issue names every malformed one.
 
-**Reverse lookups.** The parent tree is read once, on the first lookup, with `NumberTreeReader` (bounded by the node
+**Reverse lookups.** The parent tree is read once, by `Read`, with `NumberTreeReader` (bounded by the node
 limit, a cut reported as a `NodeLimitReached` issue); a page's or form's `/StructParents` key gives an array indexed by
 MCID, an annotation's `/StructParent` key an element. The ID tree is searched with `NameTreeReader`. Both map element
 dictionaries back to the elements read by identity, so elements not reached by the walk are not returned. A letter's or

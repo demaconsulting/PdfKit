@@ -446,4 +446,31 @@ public class PdfUaCheckerTests
         // Act and assert
         Assert.Contains(PdfUaIssueKind.UnreliableStructure, PdfUaChecker.Check(suspect).Select(issue => issue.Kind));
     }
+
+    /// <summary>
+    ///     Proves that a parent tree larger than the read limit makes the structure unreliable: the cut is found when the
+    ///     tree is read, before the checker decides on reliability.
+    /// </summary>
+    [Fact]
+    public void PdfUaChecker_Check_TruncatedParentTree_ReportsUnreliable()
+    {
+        // Arrange: a good document, then a parent tree whose kid entries use up the default node limit
+        using var document = Build();
+        Assert.DoesNotContain(PdfUaIssueKind.UnreliableStructure, PdfUaChecker.Check(document).Select(issue => issue.Kind));
+        var root = (PdfDictionary)document.Resolve(document.Catalog["StructTreeRoot"]);
+        var kid = new PdfDictionary();
+        var kids = new PdfArray();
+        for (var index = 0; index <= PdfStructureReadOptions.Default.MaxNodes; index++)
+        {
+            kids.Add(kid);
+        }
+
+        root["ParentTree"] = new PdfDictionary { ["Kids"] = kids };
+
+        // Act
+        var kinds = PdfUaChecker.Check(document).Select(issue => issue.Kind);
+
+        // Assert
+        Assert.Contains(PdfUaIssueKind.UnreliableStructure, kinds);
+    }
 }

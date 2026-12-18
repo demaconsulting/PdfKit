@@ -130,7 +130,7 @@ public static class PdfErrorCodes
     public const string FormatPredictorRowSize = "format.predictor-row-size";
 
     /// <summary>
-    ///     JPEG or PNG image data is malformed.
+    ///     JPEG, JPEG 2000, PNG, or TIFF image data is malformed.
     /// </summary>
     public const string FormatImageInvalid = "format.image-invalid";
 

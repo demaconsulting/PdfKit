@@ -56,7 +56,8 @@ namespace DemaConsulting.PdfKit;
 ///         form gets a <c>/StructParents</c> key. A tagged form can be painted on one page, once, directly on the page.
 ///     </para>
 ///     <para>
-///         PDF 2.0 namespaces are not written. The version of the document is not raised: tagged PDF needs PDF 1.4. Not
+///         PDF 2.0 namespaces are not written. The version of the document is raised to 1.4 when a save writes structure
+///         and the version is lower, because tagged PDF needs PDF 1.4; a later version is kept. Not
 ///         thread-safe, like its document.
 ///     </para>
 /// </remarks>
@@ -242,6 +243,11 @@ public sealed partial class PdfStructureBuilder
     ///     The title display entry of the viewer preferences.
     /// </summary>
     private static readonly PdfName DisplayDocTitleKey = new("DisplayDocTitle");
+
+    /// <summary>
+    ///     The lowest PDF version that supports tagged PDF.
+    /// </summary>
+    private static readonly Version TaggedPdfVersion = new(1, 4);
 
     /// <summary>
     ///     The structure type names, by standard type.
@@ -545,7 +551,8 @@ public sealed partial class PdfStructureBuilder
     }
 
     /// <summary>
-    ///     Completes the structure for a save: checks that no element is open, finishes the tagged forms, and writes the
+    ///     Completes the structure for a save: raises the document version to 1.4 when it is lower (tagged PDF needs it),
+    ///     checks that no element is open, finishes the tagged forms, and writes the
     ///     parent tree, ID tree, root entries, page entries, and catalog entries. Does nothing when no element was begun.
     /// </summary>
     /// <exception cref="InvalidOperationException">
@@ -561,6 +568,12 @@ public sealed partial class PdfStructureBuilder
         if (_openElements > 0)
         {
             throw new InvalidOperationException($"The document cannot be saved with {_openElements} structure element(s) still open; end them first.");
+        }
+
+        // Tagged PDF needs PDF 1.4 (ISO 32000-2 §14.8): a lower version is raised, so the saved file never predates it
+        if (_document.Version < TaggedPdfVersion)
+        {
+            _document.Version = TaggedPdfVersion;
         }
 
         // Tagged forms: their marked-content references name the form and the page, and the form needs its key

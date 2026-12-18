@@ -50,6 +50,10 @@ public class ObjectSerializerTests
     [InlineData(-1.5e-6, "-0.0000015")]
     [InlineData(123456789.12345679, "123456789.12345679")]
     [InlineData(2.5e15, "2500000000000000.0")]
+    [InlineData(0.12345678912345, "0.1234567891")]
+    [InlineData(1.00000000004, "1.0")]
+    [InlineData(6e-11, "0.0000000001")]
+    [InlineData(-4e-11, "0.0")]
     public void ObjectSerializer_FormatReal_Values_WritesPlainDecimal(double value, string expected)
     {
         // Arrange / Act: format the value

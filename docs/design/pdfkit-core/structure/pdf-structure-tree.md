@@ -18,7 +18,7 @@ Source files: `src/DemaConsulting.PdfKit.Core/Structure/PdfStructureTree.cs`, `S
 `PdfStructureTree` (public sealed class, created only by `Read`): the document, the options, the mark information, the
 root dictionary (null when absent), the root's elements, the issues, the element and content reference counts, the
 truncation flag, the role map's name entries, the namespaces, `/ParentTreeNextKey`, the completed `StructureTreeReader`
-(which holds the elements and the caches later lookups share), and the parent tree's pairs, read on first use.
+(which holds the elements and the caches later lookups share), and the parent tree's pairs, read with the tree.
 Invariants: `IsPresent` equals `Dictionary is not null`; `IsTagged` implies `IsPresent`; `IsUsable` is
 `IsPresent && !MarkInfo.Suspects && ElementCount > 0 && ContentReferenceCount > 0 && !IsTruncated`.
 
@@ -101,9 +101,9 @@ and as the ID tree key).
 
 **FindElement(page | form, mcid)**: the parent tree value of the dictionary's `/StructParents`, an array; its entry at
 the MCID, resolved, mapped to the element read. **FindElement(annotation)**: the value of `/StructParent`, an element
-dictionary. The parent tree is read once with `NumberTreeReader.ReadAll` and the node limit; when the limit cuts it
-short, a `NodeLimitReached` issue is added to `Issues` (the tree's `IsTruncated` describes the walk and is not
-changed). **FindElement(letter |
+dictionary. The parent tree is read once, by `Read`, with `NumberTreeReader.ReadAll` and the node limit; when the
+limit cuts it short, a `NodeLimitReached` issue is part of `Issues` (the tree's `IsTruncated` describes the walk and is
+not changed). `Issues` is a snapshot that never changes after `Read`. **FindElement(letter |
 image)**: `ContentOwnerKey.Classify` of the marked content walks outward to the first `/Artifact` sequence (no element)
 or sequence with an MCID in a page or form scope, then looks up the page (the scope's page) or form (the scope's
 stream).

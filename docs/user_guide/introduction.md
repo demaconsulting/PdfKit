@@ -3331,14 +3331,13 @@ foreach (var element in logical.EnumerateElements())
 Reading never throws for malformed or hostile structure: damaged parts are skipped and reported in
 `PdfStructureTree.Issues`, each a `PdfIssue` of kind `StructureDefect` (or `LimitReached` for a depth or node limit)
 with its `ObjectId`, `Message`, and a `Code` that names the defect (`structure.cyclic-element`, `structure.invalid-kid`,
-and so on; the `source` context entry holds the reader's own name for it). Cycles are cut,
-elements listed under several parents are read once, nesting deeper than 256 levels and trees of more than 1,048,576
-nodes (kids, attribute objects, class names, and table header identifiers) are cut (`IsTruncated`; see
-`PdfStructureReadOptions`), role-map chains stop after 32 mappings, and content referenced many times is held once, so
-a hostile file costs bounded time and memory. In a truncated tree, the `TableHeaders` of the cell being read when the
-limit ran out, and the `GetClassAttributes` of a class first read then, may be cut short. The parent tree is read on
-the first reverse lookup within the same node limit; when the limit cuts it short, a `NodeLimitReached` issue is added
-to `Issues` then.
+and so on; the `source` context entry holds the reader's own name for it). Cycles are cut, elements listed under several
+parents are read once, nesting deeper than 256 levels and trees of more than 1,048,576 nodes (kids, attribute objects,
+class names, and table header identifiers) are cut (`IsTruncated`; see `PdfStructureReadOptions`), role-map chains stop
+after 32 mappings, and content referenced many times is held once, so a hostile file costs bounded time and memory. In a
+truncated tree, the `TableHeaders` of the cell being read when the limit ran out, and the `GetClassAttributes` of a
+class first read then, may be cut short. The parent tree is read with the tree within the same node limit; when the
+limit cuts it short, a `NodeLimitReached` issue is part of `Issues`, which does not change after `Read`.
 
 ### Structure Elements, Roles, and Attributes
 
@@ -5538,8 +5537,9 @@ and reusing its objects: the parent tree (a balanced number tree) and `/ParentTr
 pages and tagged forms, the ID tree, the role map and class map, `/MarkInfo` with `/Marked true`, the catalog's `/Lang`
 (set with `document.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (switch it off with
 `structure.DisplayDocumentTitle = false`), and `/Tabs /S` on the pages that have tagged content or annotations (switch
-it off with `structure.TabOrderFollowsStructure = false`). The PDF version is not raised: tagged PDF needs PDF 1.4, and
-a created document is 1.7. Pages imported from another document do not bring their structure.
+it off with `structure.TabOrderFollowsStructure = false`). The PDF version is raised to 1.4 when it is lower, because
+tagged PDF needs PDF 1.4; a created document is 1.7 and keeps it. Pages imported from another document do not bring
+their structure.
 
 ### Adding Tagged Pages to an Existing Document
 

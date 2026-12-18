@@ -15,7 +15,7 @@ N/A - standard test environment.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
-- Every object type is written in the exact expected syntax and reads back equal.
+- Every object type is written in the exact expected syntax and reads back equal (reals to ten decimal places).
 - Reals never use an exponent and always contain a decimal point.
 - Streams carry a direct, exact `/Length`, and only eligible streams are compressed on output, without changing the
   objects in memory.
@@ -37,7 +37,9 @@ maximum are written as keywords and invariant decimals. This scenario is tested 
 **ObjectSerializer_FormatReal_Values_WritesPlainDecimal** (boundary): 1E-07, 1E+20, 1E-11, negative zero, 0.1, -2.5,
 612, -1.5E-06, 123456789.12345679, and 2.5E+15 are written as `0.0000001`, `100000000000000000000.0`, `0.0`, `0.0`,
 `0.1`, `-2.5`, `612.0`, `-0.0000015`, `123456789.12345679`, and `2500000000000000.0`, and each reads back as a real of
-that value. This scenario is tested by `ObjectSerializer_FormatReal_Values_WritesPlainDecimal`.
+that value; the precision boundary is covered too: 0.12345678912345 is written as `0.1234567891`, 1.00000000004 as
+`1.0`, 6E-11 as `0.0000000001`, and -4E-11 as `0.0`, the documented rounding to ten decimal places. This scenario is
+tested by `ObjectSerializer_FormatReal_Values_WritesPlainDecimal`.
 
 **ObjectSerializer_FormatReal_NotFinite_ThrowsArgumentOutOfRangeException** (error path): infinity and NaN are
 refused. This scenario is tested by `ObjectSerializer_FormatReal_NotFinite_ThrowsArgumentOutOfRangeException`.

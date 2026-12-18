@@ -57,8 +57,9 @@ sections:
                 title: >-
                   The PdfStructureBuilder unit shall, when the document is saved, write the parent tree, the next key
                   (/ParentTreeNextKey), the ID tree, the tab order of the pages that have structure, and the title
-                  display preference, with the language settable on the catalog, and shall not write the preference or
-                  the tab order when they are switched off.
+                  display preference, leave the language that the caller set on the catalog (`PdfDocument.Language`)
+                  unchanged, raise a document version below 1.4 to 1.4 because tagged PDF needs it, and shall not
+                  write the preference or the tab order when they are switched off.
                 justification: |
                   Readers resolve content to its element through the parent tree and its keys (ISO 32000-2 §14.7.5.4),
                   and assistive technology follows the structure for the tab order and the title preference (ISO
@@ -66,6 +67,7 @@ sections:
                 tests:
                   - PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries
                   - PdfStructureBuilder_Complete_OptionsOff_WritesNeitherPreferenceNorTabs
+                  - PdfStructureBuilder_Complete_OldVersion_RaisedToTaggedPdfVersion
 
               - id: PdfKitCore-PdfStructureBuilder-SaveRules
                 title: >-

@@ -425,6 +425,74 @@ public class PdfStructureBuilderTests
     }
 
     /// <summary>
+    ///     Proves that saving a tagged document raises a version below 1.4 to 1.4 in the header (full save) and in the
+    ///     catalog (incremental save of an opened document), and keeps a later version.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_Complete_OldVersion_RaisedToTaggedPdfVersion()
+    {
+        // Arrange and act: tagged documents of version 1.3 and 2.0, saved in full
+        byte[] Save(Version version)
+        {
+            using var document = PdfDocument.Create();
+            document.Version = version;
+            var content = document.AddPage(PdfPageSize.A4).BeginContent();
+            using var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+            using (content.Tag(element))
+            {
+                Text(content);
+            }
+
+            content.Finish();
+            element.End();
+            var saved = document.ToArray();
+            Assert.Equal(version < new Version(1, 4) ? new Version(1, 4) : version, document.Version);
+            return saved;
+        }
+
+        var old = Save(new Version(1, 3));
+        var later = Save(new Version(2, 0));
+
+        // Assert: the headers
+        Assert.StartsWith("%PDF-1.4", System.Text.Encoding.ASCII.GetString(old, 0, 8), StringComparison.Ordinal);
+        Assert.StartsWith("%PDF-2.0", System.Text.Encoding.ASCII.GetString(later, 0, 8), StringComparison.Ordinal);
+        using (var reopened = PdfDocument.Open(old))
+        {
+            Assert.Equal(new Version(1, 4), reopened.Version);
+        }
+
+        // Arrange: an untagged 1.3 file, opened and given structure
+        byte[] plain;
+        using (var built = PdfDocument.Create())
+        {
+            built.Version = new Version(1, 3);
+            built.AddPage(PdfPageSize.A4);
+            plain = built.ToArray();
+        }
+
+        using var opened = PdfDocument.Open(plain);
+        Assert.Equal(new Version(1, 3), opened.Version);
+        var openedContent = opened.Pages[0].BeginContent();
+        using var openedElement = opened.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        using (openedContent.Tag(openedElement))
+        {
+            Text(openedContent);
+        }
+
+        openedContent.Finish();
+        openedElement.End();
+
+        // Act: an incremental save cannot change the header, so the catalog raises the version
+        var updated = opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+
+        // Assert
+        Assert.StartsWith("%PDF-1.3", System.Text.Encoding.ASCII.GetString(updated, 0, 8), StringComparison.Ordinal);
+        using var result = PdfDocument.Open(updated);
+        Assert.Equal(new Version(1, 3), result.HeaderVersion);
+        Assert.Equal(new Version(1, 4), result.Version);
+    }
+
+    /// <summary>
     ///     Proves that a save with an element still open is refused, and works once the element has ended.
     /// </summary>
     [Fact]

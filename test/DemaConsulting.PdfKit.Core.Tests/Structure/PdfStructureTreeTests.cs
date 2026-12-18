@@ -244,7 +244,7 @@ public class PdfStructureTreeTests
 
     /// <summary>
     ///     Proves that a parent tree larger than the node limit is read only up to the limit, and that the cut is
-    ///     reported as a node limit issue when a reverse lookup first reads it.
+    ///     reported as a node limit issue by the read itself, so the issues of the snapshot never change afterwards.
     /// </summary>
     [Fact]
     public void PdfStructureTree_FindElement_ParentTreeOverNodeLimit_Reported()
@@ -253,21 +253,22 @@ public class PdfStructureTreeTests
         // the tree's 9 kids use up exactly
         var filler = string.Join(' ', Enumerable.Range(3, 1_000).Select(key => $"{key} 102 0 R"));
         using var document = OpenParentTreeDocument($"/ParentTree << /Nums [0 [102 0 R 103 0 R] 1 [104 0 R] 2 105 0 R {filler}] >>");
-        var tree = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 9 }, TestContext.Current.CancellationToken);
-        var before = tree.Issues.Count;
 
-        // Act: look up the page's first MCID, which reads the parent tree
+        // Act: read the tree, then look up the page's first MCID
+        var tree = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 9 }, TestContext.Current.CancellationToken);
+        var issues = tree.Issues;
         var first = tree.FindElement(document.Pages[0], 0);
 
-        // Assert: the tree complete, the lookup answered, the parent tree's cut reported once on first read
+        // Assert: the tree complete, the parent tree's cut already reported by the read, the lookup answered, and the
+        // issues the same list afterwards
         Assert.False(tree.IsTruncated);
-        Assert.Equal(0, before);
         Assert.Equal(new PdfObjectId(102, 0), first?.ObjectId);
-        var issue = Assert.Single(tree.Issues);
+        var issue = Assert.Single(issues);
         Assert.Equal("NodeLimitReached", issue.Context["source"]);
         Assert.Contains("parent tree", issue.Message, StringComparison.Ordinal);
         Assert.NotNull(tree.FindElement(document.Pages[0], 1));
         Assert.Single(tree.Issues);
+        Assert.Same(issues, tree.Issues);
 
         // Assert: with the default limit the whole parent tree is read and nothing is reported
         var unlimited = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);

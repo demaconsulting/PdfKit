@@ -20,8 +20,9 @@ N/A - standard test environment; all documents are created in memory.
   name; elements are kids of their explicit parents in order; invalid arguments are refused without adding anything.
 - A type of the caller's own is mapped in the role map once, and a conflicting mapping is refused; classes are defined
   once and usable by elements.
-- A save writes the parent tree, next key, page keys, ID tree, tab order, title preference, and language, and not the
-  preference or the tab order when they are switched off; a save with an open element is refused; saving twice reuses
+- A save writes the parent tree, next key, page keys, ID tree, tab order, and title preference, and not the
+  preference or the tab order when they are switched off; the language the caller set is kept; a document version below
+  1.4 is raised to 1.4; a save with an open element is refused; saving twice reuses
   the tree objects and leaves the file the same size.
 - Identifiers are unique, can be changed and removed, and only those in use are in the ID tree.
 - Untagged drawing is allowed, recorded once per content builder, or refused before it is written, as set.
@@ -70,8 +71,13 @@ tested by `PdfStructureBuilder_DefineClass_AttributeNamedOwner_DoesNotOverwriteO
 
 **PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries**: a document with language `de-DE` and one tagged,
 identified paragraph on a page, saved: the parent tree's `/Nums` has key 0 with the paragraph, `/ParentTreeNextKey` is
-1, the root has an `/IDTree`, the page has `/StructParents 0` and `/Tabs /S`, and the catalog has the language and
+1, the root has an `/IDTree`, the page has `/StructParents 0` and `/Tabs /S`, and the catalog keeps the language and
 `/DisplayDocTitle true`. This scenario is tested by `PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries`.
+
+**PdfStructureBuilder_Complete_OldVersion_RaisedToTaggedPdfVersion** (boundary): a created document set to version 1.3
+with one tagged paragraph, saved in full, has version 1.4 and a `%PDF-1.4` header; a document set to 2.0 keeps 2.0; an
+opened 1.3 document that gets structure and is saved incrementally has the catalog `/Version /1.4`. This scenario is
+tested by `PdfStructureBuilder_Complete_OldVersion_RaisedToTaggedPdfVersion`.
 
 **PdfStructureBuilder_Complete_OptionsOff_WritesNeitherPreferenceNorTabs** (boundary): with the title preference and the
 tab order switched off and the language set and removed, a saved tagged page has no `/ViewerPreferences`, no `/Lang`,
