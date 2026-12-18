@@ -78,18 +78,17 @@ and before the graph limit issue; see *Issues*).
 `RegionDetection` asks for geometric regions) holds the outermost tables and lists that `StructureLayout` built (see
 that unit for the types and the algorithm), copied from `StructurePage.Regions` by `StructuredPage`, and, on a geometry
 page with `RegionDetection` other than `Tagged`, the regions of the GeometricRegions unit: `PrepareGeometry` reads the
-rulings of the page (`RulingCollector`, a second pass over the page's content, only when ruled tables are on and only once
-the body font size is known, as `GeometricRegions.Detect` asks;
-`AnalyzeLetters` reads the page given), calls `GeometricRegions.Detect` in place of the plain line and block grouping,
-adds a `LimitReached` issue for the limit it reports, and `FinishGeometry` applies the regions after the reading order
-(`RegionAssembly.Apply`) before the figure captions are assigned; `Analyze` joins the tables of the analyzed pages
-(`RegionAssembly.JoinTables`) before the paragraph continuation is linked. `Validate` resolves
-`StructuredRegions && RegionDetection != Geometric` into the settings and rejects an undefined `RegionDetection` and a
-null or invalid `GeometricRegions`. They are a collection next to the items, not item kinds: `Items`, `Blocks`,
-`Figures`, and `GetText` do not change for the tagged regions (and for every page without geometric detection), so a
-consumer that only reads blocks is not affected; a geometric region deliberately rebuilds the blocks of its cells and
-list items (see the geometric regions below), and a consumer that wants
-tables and lists emits each region where `FirstItemIndex` equals an item's reading index and skips the items
+rulings of the page (`RulingCollector`, a second pass over the page's content, only when ruled tables are on and only
+once the body font size is known, as `GeometricRegions.Detect` asks; `AnalyzeLetters` reads the page given), calls
+`GeometricRegions.Detect` in place of the plain line and block grouping, adds a `LimitReached` issue for the limit it
+reports, and `FinishGeometry` applies the regions after the reading order (`RegionAssembly.Apply`) before the figure
+captions are assigned; `Analyze` joins the tables of the analyzed pages (`RegionAssembly.JoinTables`) before the
+paragraph continuation is linked. `Validate` resolves `StructuredRegions && RegionDetection != Geometric` into the
+settings and rejects an undefined `RegionDetection` and a null or invalid `GeometricRegions`. They are a collection next
+to the items, not item kinds: `Items`, `Blocks`, `Figures`, and `GetText` do not change for the tagged regions (and for
+every page without geometric detection), so a consumer that only reads blocks is not affected; a geometric region
+deliberately rebuilds the blocks of its cells and list items (see the geometric regions below), and a consumer that
+wants tables and lists emits each region where `FirstItemIndex` equals an item's reading index and skips the items
 `GetRegionOf(item)` reports as belonging to a region (a lazily built dictionary of the regions' content items, by
 reference). `StructuredRegions` only saves the work. The page also keeps the page's display transformation
 (`DisplayTransform`, internal, set from `PdfPage.DisplayTransform` by both paths) for the text helpers.
@@ -221,19 +220,18 @@ normalization options of `Text` are not applied to the layout, whose text is nor
    it out with `StructureLayout.Layout`, detect its columns, and build the page (`StructuredPage`) with the logical
    page's issues, its attributed tree issues, the annotation extraction's issues, the letter limit issue when the
    structure layout reports it (the logical page's unmapped, private use, and hidden diagnostics are then restricted to
-   the retained letters by `LayoutIssues.Retain`), the graph limit issue when the missed content was ordered approximately, the logical
-   page's unmapped count, and its hidden counts. Otherwise extract its letters (`PdfTextExtractor.Extract` with
-   `options.EffectiveText(options.Text)` and the token) and, when images are included, its drawn images
-   (`ExtractImages`: a `PdfImageExtractor` run by a `PdfContentInterpreter` with the token and the layout's optional
-   content context, so that its `Issues` can be read), and prepare it (`PrepareGeometry`): keep the first
-   `MaxLettersPerPage` letters (adding the letter limit issue when letters were left out; the unmapped, private use, and
-   hidden counts and their issues are then counted again over the kept letters by `LayoutIssues.Retain`, so glyphs
-   beyond the limit are neither counted nor reported; `Exclude` keeps the extraction's hidden count, as those letters are
-   not among the letters), project them, turn artifacts
-   into decorations (`HeaderFooterDetector.Artifacts`) and keep them out of the body when honored, and segment the body
-   into blocks (`WordGrouper` → `LineGrouper` → `BlockSegmenter.Segment`, with `splitHidden` for `Mark`); the page's
-   issues are the extraction's issues combined with the image pass's by `LayoutIssues.CombineImageIssues`, and its
-   unmapped count the extraction's.
+   the retained letters by `LayoutIssues.Retain`), the graph limit issue when the missed content was ordered
+   approximately, the logical page's unmapped count, and its hidden counts. Otherwise extract its letters
+   (`PdfTextExtractor.Extract` with `options.EffectiveText(options.Text)` and the token) and, when images are included,
+   its drawn images (`ExtractImages`: a `PdfImageExtractor` run by a `PdfContentInterpreter` with the token and the
+   layout's optional content context, so that its `Issues` can be read), and prepare it (`PrepareGeometry`): keep the
+   first `MaxLettersPerPage` letters (adding the letter limit issue when letters were left out; the unmapped, private
+   use, and hidden counts and their issues are then counted again over the kept letters by `LayoutIssues.Retain`, so
+   glyphs beyond the limit are neither counted nor reported; `Exclude` keeps the extraction's hidden count, as those
+   letters are not among the letters), project them, turn artifacts into decorations (`HeaderFooterDetector.Artifacts`)
+   and keep them out of the body when honored, and segment the body into blocks (`WordGrouper` → `LineGrouper` →
+   `BlockSegmenter.Segment`, with `splitHidden` for `Mark`); the page's issues are the extraction's issues combined with
+   the image pass's by `LayoutIssues.CombineImageIssues`, and its unmapped count the extraction's.
 4. Run `HeaderFooterDetector.Detect` over the prepared geometric pages in requested order (fewer than two give no
    repetition).
 5. Finish each geometric page (`FinishGeometry`): columns of the body blocks (`BlockSegmenter.DetectColumns`), figures

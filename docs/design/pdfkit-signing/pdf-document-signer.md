@@ -14,11 +14,11 @@ Source files: `src/DemaConsulting.PdfKit.Signing/PdfDocumentSigner.cs`, `PdfSign
 
 ### Data Model
 
-`PdfSignatureOptions` (public sealed class, init-only): `FieldName`, `PageIndex` (0), `Appearance` (null for
+`PdfSignatureOptions` (public sealed record, init-only): `FieldName`, `PageIndex` (0), `Appearance` (null for
 invisible), `SubFilter` (`CadesDetached`), `DigestAlgorithm` (`Sha256`), `SignerName` (default the certificate's simple
 name), `Reason`, `Location`, `ContactInfo`, `SigningTime` (default now), `Certification`, `FieldLock`,
 `TimestampClient`, `ContentsSize` (null to estimate; 1024 to 4 194 304 when set), and
-`AllowNewSignatureFieldsUnderFormFillCertification` (false). `PdfDocumentTimestampOptions`:
+`AllowNewSignatureFieldsUnderFormFillCertification` (false). `PdfDocumentTimestampOptions` (public sealed record):
 `FieldName`, `DigestAlgorithm`, and `ContentsSize`.
 
 `PdfSubFilter`: `CadesDetached` (`/ETSI.CAdES.detached`) and `Pkcs7Detached` (`/adbe.pkcs7.detached`).

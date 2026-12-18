@@ -48,6 +48,25 @@ public class PdfCertificateSignerTests
     }
 
     /// <summary>
+    ///     Proves that a separate key belongs to the certificate only with the same modulus and the same public
+    ///     exponent: a key with the certificate's modulus and another exponent is refused, and the genuine key is accepted.
+    /// </summary>
+    [Fact]
+    public void PdfCertificateSigner_Constructor_SameModulusOtherExponent_Throws()
+    {
+        // Arrange: a public key object with the certificate's modulus and the exponent 3
+        var certificate = TestCertificates.Rsa2048;
+        var parameters = certificate.GetRSAPublicKey()!.ExportParameters(false);
+        using var otherExponent = RSA.Create();
+        otherExponent.ImportParameters(new RSAParameters { Modulus = parameters.Modulus, Exponent = [3] });
+        using var genuine = certificate.GetRSAPrivateKey()!;
+
+        // Act / Assert: the key with another exponent is refused; the certificate's own key is accepted
+        Assert.Equal("privateKey", Assert.Throws<ArgumentException>(() => new PdfCertificateSigner(certificate, otherExponent)).ParamName);
+        Assert.Same(certificate, new PdfCertificateSigner(certificate, genuine).Certificate);
+    }
+
+    /// <summary>
     ///     Proves that an EC key is accepted by its curve rather than by its size: a 256-bit key on a non-NIST curve is
     ///     refused.
     /// </summary>

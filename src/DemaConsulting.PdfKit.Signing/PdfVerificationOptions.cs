@@ -12,7 +12,9 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         <see cref="PdfSignatureInfo.IsTrusted"/> is false. To trust a private root, pass a policy with
 ///         <see cref="X509ChainTrustMode.CustomRootTrust"/> and the root in its custom trust store; to trust the system
 ///         roots, pass a policy with the system trust mode. The policy (including its verification time and revocation
-///         mode) is used as given on a copy that also holds the certificates embedded in the signature.
+///         mode) is used as given on a copy that also holds the certificates embedded in the signature; the exception
+///         is the chain of a time-stamping authority that falls back to this policy, which is judged at the time its
+///         token certifies and for the time-stamping purpose (see <see cref="TimestampChainPolicy"/>).
 ///     </para>
 ///     <para>
 ///         Instances are immutable once initialized; the policies are cloned before use, so the options may be shared
@@ -21,6 +23,11 @@ namespace DemaConsulting.PdfKit.Signing;
 /// </remarks>
 public sealed record PdfVerificationOptions
 {
+    /// <summary>
+    ///     The value of <see cref="MaxInputSize"/>.
+    /// </summary>
+    private int _maxInputSize = 1_073_741_824;
+
     /// <summary>
     ///     The value of <see cref="MaxSignatureContentsSize"/>.
     /// </summary>
@@ -61,6 +68,13 @@ public sealed record PdfVerificationOptions
     ///     Gets the chain policy for time-stamping authority certificates, or null (the default) to use
     ///     <see cref="ChainPolicy"/>.
     /// </summary>
+    /// <remarks>
+    ///     A policy given here is used as given, including its verification time, which decides the time the authority's
+    ///     chain is judged at. When it is null, <see cref="ChainPolicy"/> is used with its verification time replaced by
+    ///     the time the token certifies (<see cref="PdfTimestampInfo.Time"/>), since a signature timestamp proves what
+    ///     was true then. In both cases the chain is built for the time-stamping purpose (id-kp-timeStamping) unless the
+    ///     policy names application policies of its own.
+    /// </remarks>
     public X509ChainPolicy? TimestampChainPolicy { get; init; }
 
     /// <summary>
@@ -90,6 +104,27 @@ public sealed record PdfVerificationOptions
     ///     </para>
     /// </remarks>
     public bool AllowNewSignatureFieldsUnderFormFillCertification { get; init; }
+
+    /// <summary>
+    ///     Gets the largest number of bytes read from a stream by
+    ///     <see cref="PdfSignatureVerifier.Verify(Stream, PdfVerificationOptions)"/>; 1 073 741 824 (1 GiB) by default.
+    ///     Must be at least 1024.
+    /// </summary>
+    /// <remarks>
+    ///     The stream is read into memory, so this bounds the memory a stream of unknown or hostile length can take. A
+    ///     stream that is longer is refused with a <see cref="PdfFormatException"/>. It does not apply to a file passed
+    ///     as memory, whose size the caller has already paid for.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set below 1024.</exception>
+    public int MaxInputSize
+    {
+        get => _maxInputSize;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1024);
+            _maxInputSize = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the largest signature contents accepted, in bytes; 1 048 576 by default. Must be at least 1024.

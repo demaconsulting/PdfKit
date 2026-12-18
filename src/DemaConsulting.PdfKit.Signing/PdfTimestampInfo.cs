@@ -72,6 +72,12 @@ public sealed class PdfTimestampInfo
     /// <summary>
     ///     Gets the validation of the authority's certificate chain, or null when no chain policy was given.
     /// </summary>
+    /// <remarks>
+    ///     The chain is built for the time-stamping purpose (the extended key usage id-kp-timeStamping, unless the
+    ///     policy names its own application policy) and, when it comes from <see cref="PdfVerificationOptions.ChainPolicy"/>,
+    ///     evaluated at <see cref="Time"/>, the time the token certifies, rather than at the policy's verification time. A
+    ///     <see cref="PdfVerificationOptions.TimestampChainPolicy"/> is used as given, including its verification time.
+    /// </remarks>
     public PdfChainValidation? Chain { get; internal init; }
 
     /// <summary>

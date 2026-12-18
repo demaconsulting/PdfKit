@@ -314,9 +314,17 @@ public sealed class PdfCertificateSigner : IPdfSigner
         {
             case RSA rsa:
                 {
+                    // The modulus and the public exponent together are the public key
                     using var publicKey = certificate.GetRSAPublicKey();
-                    return publicKey is not null &&
-                           rsa.ExportParameters(false).Modulus.AsSpan().SequenceEqual(publicKey.ExportParameters(false).Modulus);
+                    if (publicKey is null)
+                    {
+                        return false;
+                    }
+
+                    var actual = rsa.ExportParameters(false);
+                    var expected = publicKey.ExportParameters(false);
+                    return actual.Modulus.AsSpan().SequenceEqual(expected.Modulus) &&
+                           actual.Exponent.AsSpan().SequenceEqual(expected.Exponent);
                 }
 
             case ECDsa ecdsa:

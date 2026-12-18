@@ -49,15 +49,19 @@ sections:
             title: >-
               The PdfHttpTimestampClient unit shall decode a timestamp token and report its time, authority, and policy,
               whether its imprint is the digest of the timestamped data, and whether its signature verifies, reporting a
-              token that does not decode or does not bind its signer certificate as not decoded.
+              token that does not decode or does not bind its signer certificate as not decoded, and a token whose
+              signer certificate is not a time-stamping certificate (no critical id-kp-timeStamping extended key usage)
+              as not decoded.
             justification: |
               The signer checks tokens before embedding them and the verifier reports them; imprint and signature are
-              reported separately so the reason for a failure is clear.
+              reported separately so the reason for a failure is clear, and a certificate trusted for another purpose
+              must not act as a time-stamping authority.
             children:
               - PdfKit-OTS-CryptographyPkcs-TimestampToken
             tests:
               - TimestampToken_Check_ValidToken_ReportsTimeAndAuthority
               - TimestampToken_Check_InvalidTokens_ReportsFindings
+              - TimestampToken_Check_AuthorityCertificate_OnlyCriticalTimeStampingUsageAccepted
 
           - id: PdfKitSigning-PdfHttpTimestampClient-WeakImprint
             title: >-

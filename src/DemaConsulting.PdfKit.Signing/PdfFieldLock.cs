@@ -19,6 +19,11 @@ namespace DemaConsulting.PdfKit.Signing;
 public sealed class PdfFieldLock
 {
     /// <summary>
+    ///     The snapshot of the field names, taken when <see cref="Fields"/> is set.
+    /// </summary>
+    private IReadOnlyList<string> _fields = [];
+
+    /// <summary>
     ///     Gets which fields are locked; <see cref="PdfFieldLockAction.All"/> by default.
     /// </summary>
     public PdfFieldLockAction Action { get; init; } = PdfFieldLockAction.All;
@@ -28,7 +33,15 @@ public sealed class PdfFieldLock
     ///     <see cref="PdfFieldLockAction.Exclude"/> leaves unlocked; ignored for <see cref="PdfFieldLockAction.All"/>.
     ///     Empty by default; must not be null or hold null or empty names.
     /// </summary>
-    public IReadOnlyList<string> Fields { get; init; } = [];
+    /// <remarks>
+    ///     The list given is copied when it is set, so changing the caller's list afterward (from any thread) does not
+    ///     change the lock; the list returned is a read-only snapshot.
+    /// </remarks>
+    public IReadOnlyList<string> Fields
+    {
+        get => _fields;
+        init => _fields = value is null ? null! : Array.AsReadOnly(value.ToArray());
+    }
 
     /// <summary>
     ///     Determines whether the lock protects a field.

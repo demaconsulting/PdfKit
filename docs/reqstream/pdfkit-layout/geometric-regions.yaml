@@ -16,11 +16,10 @@ sections:
             title: >-
               The GeometricRegions unit shall collect from the content of a page, in display space whatever the page
               rotation, the horizontal and vertical lines it draws — the straight segments of stroked paths, the four
-              edges of stroked rectangles, and filled rectangles that are thin (no thicker than the configured ratio of the
-              body font size, whatever its absolute size) and at least twice as long as thick —
-              with their thickness, ignore curves, slanted lines, paths in optional content that is off, and large
-              filled rectangles, and keep at most the configured number of candidates, flagging the page when it had
-              more.
+              edges of stroked rectangles, and filled rectangles that are thin (no thicker than the configured ratio of
+              the body font size, whatever its absolute size) and at least twice as long as thick — with their
+              thickness, ignore curves, slanted lines, paths in optional content that is off, and large filled
+              rectangles, and keep at most the configured number of candidates, flagging the page when it had more.
             justification: |
               Ruled tables are drawn with lines and rectangles that a text extraction never sees; the lines must be read
               from the content in the space the words are in, and the work must be bounded on a page that draws

@@ -4093,17 +4093,18 @@ The detections run in this order, each on the text the earlier ones left, and ea
 
 1. **Ruled tables** (`DetectRuledTables`). The horizontal and vertical lines the page draws are read with a second pass
    over its content: stroked line segments, the four edges of stroked rectangles, and filled rectangles that are at most
-   `MaxRulingThicknessRatio` (0.3, 3 points at a 10-point body font) thick and at least twice as long as thick; curves, slanted lines, and large
-   filled rectangles are ignored, and so are lines shorter than `MinRulingLengthRatio` (1.0, 10 points). Lines whose
-   positions differ by at most `RulingToleranceRatio` (0.2, 2 points) are one line, touching segments are one segment,
-   and segments that cross form a grid. A grid is a table when it has at least `MinRuledRows` (2) rows and
-   `MinRuledColumns` (2) columns, at least `MinRuledFraction` (0.5) of the edges between its cells are drawn, and at
-   least two cells have text. Each word belongs to the cell that holds its center; words outside every grid are not in
-   the table. A grid of at most four cells that spans at least 80 % of both the width and the height of the page is a
-   page border with a cross, not a table, and a nested grid that is not a table gives its words to the larger table that
-   holds them. A cell extends over its empty right and lower neighbors when the edge between them is not drawn (a header
-   over columns), but never over a cell with text; rows without any text are not reported and empty cells are. The
-   confidence is `0.5 + 0.3 x (part of the edges drawn) + 0.2 x (part of the cells with text)`, at most 0.95.
+   `MaxRulingThicknessRatio` (0.3, 3 points at a 10-point body font) thick and at least twice as long as thick; curves,
+   slanted lines, and large filled rectangles are ignored, and so are lines shorter than `MinRulingLengthRatio` (1.0, 10
+   points). Lines whose positions differ by at most `RulingToleranceRatio` (0.2, 2 points) are one line, touching
+   segments are one segment, and segments that cross form a grid. A grid is a table when it has at least
+   `MinRuledRows` (2) rows and `MinRuledColumns` (2) columns, at least `MinRuledFraction` (0.5) of the edges between its
+   cells are drawn, and at least two cells have text. Each word belongs to the cell that holds its center; words outside
+   every grid are not in the table. A grid of at most four cells that spans at least 80 % of both the width and the
+   height of the page is a page border with a cross, not a table, and a nested grid that is not a table gives its words
+   to the larger table that holds them. A cell extends over its empty right and lower neighbors when the edge between
+   them is not drawn (a header over columns), but never over a cell with text; rows without any text are not reported
+   and empty cells are. The confidence is `0.5 + 0.3 x (part of the edges drawn) + 0.2 x (part of the cells with text)`,
+   at most 0.95.
 2. **Whitespace tables** (`DetectWhitespaceTables`). Lines that share a baseline are a row; the line grouping has
    already split a row at every gap wider than the font size, so each line is a candidate cell. A table is at least
    `WhitespaceMinRows` (3) consecutive rows of at least two lines each with at most `MaxCellWords` (6) words, at most
@@ -6559,12 +6560,16 @@ var trusted = verification.Signatures.All(signature => signature.IsTrusted);
 `PdfSignatureInfo.Chain` (`PdfChainValidation`: `IsValid`, `Elements`, and `Status`) reports the result, and
 `IsTrusted` is `IsIntact` with a valid chain. The chain is built as the policy says, at its `VerificationTime` (the
 current time unless you set one, for example to the timestamp time); the certificates embedded in the signature are
-added to its extra store. `TimestampChainPolicy` checks the chain of the time-stamping authority in the same way, and
-`ChainPolicy` is used for it when `TimestampChainPolicy` is not set.
+added to its extra store. `TimestampChainPolicy` checks the chain of the time-stamping authority in the same way (and
+is then used as given, with its own `VerificationTime`), and `ChainPolicy` is used for it when `TimestampChainPolicy`
+is not set; the authority's chain is then evaluated at the time the token certifies rather than at the policy's time,
+and an authority chain is always built for the time-stamping purpose (id-kp-timeStamping) unless the policy names
+application policies of its own.
 
 ### Verification Limits
 
-Verification is bounded so that a hostile file cannot exhaust memory or time: `MaxSignatureContentsSize` (1 MiB),
+Verification is bounded so that a hostile file cannot exhaust memory or time: `MaxInputSize` (1 GiB; the most a stream
+is read for, a longer one is refused with a `PdfFormatException`), `MaxSignatureContentsSize` (1 MiB),
 `MaxSignatures` (1,000), `MaxRevisionsAnalyzed` (100), and `MaxChangedObjects` (10,000) in `PdfVerificationOptions`.
 A signature over a limit is reported with an issue; a change analysis cut short is reported with a
 `ChangeAnalysisIncomplete` issue and does not count as permitted. `AnalyzeChanges = false` skips the change analysis:
@@ -8310,7 +8315,8 @@ PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificat
 
 `public sealed record PdfVerificationOptions` (with `Default`; a limit below its minimum throws when it is set):
 `Password`, `X509ChainPolicy? ChainPolicy` and `TimestampChainPolicy` (null: no chain validation), `AnalyzeChanges`
-(`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`), `MaxSignatureContentsSize` (1 MiB),
+(`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`), `MaxInputSize` (1 GiB),
+`MaxSignatureContentsSize` (1 MiB),
 `MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10,000), and `MaxSignatures` (1,000).
 
 `public sealed class PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `IsComplete`, `Issues`,
@@ -8469,6 +8475,32 @@ chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what 
   - Code that `switch`es over `PdfHiddenReasons` or lists the reasons must handle the new members (`LowContrast` = 1024
     and `GlyphDrawsNothing` = 2048); the existing values are unchanged. `pdfkit text --hidden mark` and the layout issue
     word them "low contrast with the background" and "glyph draws nothing".
+- **Letter-limit diagnostics cover the analyzed letters only.** With `PdfLayoutOptions.MaxLettersPerPage` reached, the
+  unmapped, private use, and hidden counts of `PdfLayoutPage.Statistics`, their issues, and the content kind used to
+  count glyphs beyond the limit; they count the analyzed letters now (hidden letters that `Exclude` dropped stay counted
+  for the whole page).
+- **`MaxRulingThicknessRatio` decides the thickness of filled rulings.** A filled rectangle thicker than 6 points was
+  never a ruling, whatever the option said; the limit is the option times the body font size now, so tables drawn with
+  thick bars on a large-font page are found, and a large ratio on a small-font page accepts bars it used to drop.
+- **Timestamp chains are judged at the token's time, for time stamping.** The chain of a time-stamping authority that
+  falls back to `PdfVerificationOptions.ChainPolicy` is evaluated at the time the token certifies instead of the
+  policy's verification time, and every chain of an authority is built for the time-stamping purpose
+  (id-kp-timeStamping) unless the policy names application policies of its own. A `TimestampChainPolicy` is used as
+  given, so set its `VerificationTime` (for example to the token's time) yourself.
+- **A signature timestamp must use the requested digest algorithm.** `PdfDocumentSigner` refuses a token from an
+  `IPdfTimestampClient` whose message imprint uses another algorithm than the signature's `PdfDigestAlgorithm` (a SHA-1
+  token for a SHA-256 signature was embedded before).
+- **`PdfVerificationOptions.MaxInputSize` bounds `Verify(Stream)`.** A stream longer than 1 GiB (the default) is refused
+  with a `PdfFormatException` instead of being read into memory; raise the option for larger files.
+- **`PdfFieldLock.Fields` is a copy.** The list is copied when it is set, so later changes to your list do not change
+  the lock, and the list you read back is read-only (`Fields = names` compiles unchanged).
+- **`PdfCertificateSigner` compares the public exponent too.** A separate RSA key with the certificate's modulus but
+  another public exponent is refused (`ArgumentException`).
+
+## New Signing APIs
+
+- `PdfVerificationOptions.MaxInputSize`: the most bytes `PdfSignatureVerifier.Verify(Stream, …)` reads (1 GiB by
+  default, at least 1024; see *Verification Limits*).
 
 ## New Layout APIs
 
