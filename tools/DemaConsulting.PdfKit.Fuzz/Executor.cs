@@ -53,16 +53,18 @@ internal sealed record ExecResult(ExecOutcome Outcome, TimeSpan Elapsed, long Al
 /// <summary>
 ///     Runs inputs through a target on a separate thread, under a time limit and a heap watchdog.
 /// </summary>
+/// <remarks>
+///     A run that is abandoned (a hang or a heap overrun) cannot be stopped, so its runner thread is cut off from the
+///     executor: it can no longer signal a completion or record a violation, and the next <see cref="Execute"/> starts
+///     a new runner. Only the process-wide coverage map is still shared; a caller that needs coverage after an
+///     abandoned run (the worker does not: it exits) must start a new process.
+/// </remarks>
 internal sealed class Executor
 {
     private readonly FuzzTarget _target;
     private readonly int _timeoutMs;
     private readonly long _heapBytes;
-    private readonly SemaphoreSlim _start = new(0);
-    private readonly SemaphoreSlim _done = new(0);
-    private byte[] _input = [];
-    private long _allocated;
-    private volatile bool _stopped;
+    private Runner? _runner;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="Executor"/> class.
@@ -75,8 +77,6 @@ internal sealed class Executor
         _target = target;
         _timeoutMs = timeoutMs;
         _heapBytes = (long)heapMb * 1024 * 1024;
-        var thread = new Thread(Loop, 0) { IsBackground = true, Name = "fuzz-runner" };
-        thread.Start();
     }
 
     /// <summary>
@@ -86,23 +86,23 @@ internal sealed class Executor
     /// <returns>The result.</returns>
     public ExecResult Execute(byte[] input)
     {
-        _input = input;
+        var runner = _runner ??= new Runner(_target);
         Guard.Take();
         Guard.TakeSlowSites();
         Coverage.Reset();
         var process = Process.GetCurrentProcess();
         var cpuStart = process.TotalProcessorTime;
         var watch = Stopwatch.StartNew();
-        _start.Release();
+        runner.Start(input);
         var polls = 0;
-        while (!_done.Wait(5))
+        while (!runner.Done.Wait(5))
         {
             // The limit is on the processor time the input consumes, so that a machine busy with other work (or a
             // low process priority) does not turn a slow input into a reported hang; an input that blocks without
             // using the processor is still caught by a wall-clock limit of ten times as much.
             if (watch.ElapsedMilliseconds > _timeoutMs && (watch.ElapsedMilliseconds > 10L * _timeoutMs || CpuMilliseconds(process, cpuStart) > _timeoutMs))
             {
-                return new ExecResult(ExecOutcome.Hang, watch.Elapsed, 0, []);
+                return Abandon(ExecOutcome.Hang, watch.Elapsed);
             }
 
             if (++polls % 4 == 0 && GC.GetTotalMemory(false) > _heapBytes)
@@ -110,12 +110,21 @@ internal sealed class Executor
                 GC.Collect(2, GCCollectionMode.Forced, blocking: true);
                 if (GC.GetTotalMemory(false) > _heapBytes)
                 {
-                    return new ExecResult(ExecOutcome.HeapLimit, watch.Elapsed, 0, []);
+                    return Abandon(ExecOutcome.HeapLimit, watch.Elapsed);
                 }
             }
         }
 
-        return new ExecResult(ExecOutcome.Completed, watch.Elapsed, Interlocked.Read(ref _allocated), Guard.Take()) { SlowSites = Guard.TakeSlowSites() };
+        return new ExecResult(ExecOutcome.Completed, watch.Elapsed, runner.Allocated, Guard.Take()) { SlowSites = Guard.TakeSlowSites() };
+    }
+
+    /// <summary>
+    ///     Ends the runner thread.
+    /// </summary>
+    public void Stop()
+    {
+        _runner?.Stop();
+        _runner = null;
     }
 
     private static double CpuMilliseconds(Process process, TimeSpan start)
@@ -124,32 +133,81 @@ internal sealed class Executor
         return (process.TotalProcessorTime - start).TotalMilliseconds;
     }
 
-    /// <summary>
-    ///     Ends the runner thread.
-    /// </summary>
-    public void Stop()
+    private ExecResult Abandon(ExecOutcome outcome, TimeSpan elapsed)
     {
-        _stopped = true;
-        _start.Release();
+        // The old runner keeps running its input but is cut off; the next input gets a new runner
+        _runner?.Abandon();
+        _runner = null;
+        return new ExecResult(outcome, elapsed, 0, []);
     }
 
-    private void Loop()
+    /// <summary>
+    ///     One runner thread with its own signals, so that a run that was abandoned cannot complete a later one.
+    /// </summary>
+    private sealed class Runner
     {
-        while (!_stopped)
-        {
-            _start.Wait();
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            try
-            {
-                _target.Run(_input);
-            }
-            catch (Exception ex)
-            {
-                Guard.ReportUnhandled(_target.Name, ex);
-            }
+        private readonly FuzzTarget _target;
+        private readonly SemaphoreSlim _start = new(0);
+        private byte[] _input = [];
+        private long _allocated;
+        private volatile bool _stopped;
+        private volatile bool _abandoned;
 
-            Interlocked.Exchange(ref _allocated, GC.GetAllocatedBytesForCurrentThread() - before);
-            _done.Release();
+        public Runner(FuzzTarget target)
+        {
+            _target = target;
+            var thread = new Thread(Loop, 0) { IsBackground = true, Name = "fuzz-runner" };
+            thread.Start();
+        }
+
+        public SemaphoreSlim Done { get; } = new(0);
+
+        public long Allocated => Interlocked.Read(ref _allocated);
+
+        public void Start(byte[] input)
+        {
+            _input = input;
+            _start.Release();
+        }
+
+        public void Abandon() => _abandoned = true;
+
+        public void Stop()
+        {
+            _stopped = true;
+            _start.Release();
+        }
+
+        private void Loop()
+        {
+            // Everything the abandoned run records through Guard is ignored
+            Guard.SetRunAbandonedCheck(() => _abandoned);
+            while (!_stopped && !_abandoned)
+            {
+                _start.Wait();
+                if (_stopped || _abandoned)
+                {
+                    return;
+                }
+
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                try
+                {
+                    _target.Run(_input);
+                }
+                catch (Exception ex)
+                {
+                    Guard.ReportUnhandled(_target.Name, ex);
+                }
+
+                if (_abandoned)
+                {
+                    return;
+                }
+
+                Interlocked.Exchange(ref _allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+                Done.Release();
+            }
         }
     }
 }

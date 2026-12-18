@@ -21,6 +21,7 @@
 using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Fuzz;
@@ -82,7 +83,18 @@ internal static class Touch
 
                 object? result = null;
                 var name = $"{path}.{property.DeclaringType?.Name}.{property.Name}";
-                Action read = () => result = property.GetValue(value);
+                Action read = () =>
+                {
+                    try
+                    {
+                        result = property.GetValue(value);
+                    }
+                    catch (TargetInvocationException ex) when (ex.InnerException is not null)
+                    {
+                        // Reflection wraps what the getter threw; classify the real exception, with its own stack
+                        ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                    }
+                };
                 var ok = allowPdf ? Guard.Strict(name, read) : Guard.Tolerant(name, read);
                 if (ok && result != null && Interesting(result))
                 {

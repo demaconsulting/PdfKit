@@ -117,6 +117,15 @@ internal abstract class FuzzTarget
     public virtual IReadOnlyList<byte[]> Tokens => PdfTokens.Common;
 
     /// <summary>
+    ///     Loads what the target needs from the repository (fixtures it embeds into inputs, certificates), from the
+    ///     same place as the seeds; called once before the first input.
+    /// </summary>
+    /// <param name="context">The seed sources, for the configured repository root.</param>
+    public virtual void Prepare(SeedContext context)
+    {
+    }
+
+    /// <summary>
     ///     Produces the seed inputs.
     /// </summary>
     /// <param name="context">The seed sources.</param>

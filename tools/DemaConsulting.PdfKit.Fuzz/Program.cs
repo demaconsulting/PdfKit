@@ -196,9 +196,9 @@ internal static class Program
                     return 2;
             }
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
         {
-            Console.Error.WriteLine(ex.Message);
+            Console.Error.WriteLine(ex is ArgumentException ? ex.Message : "Invalid option value: " + ex.Message);
             Usage();
             return 2;
         }
@@ -215,7 +215,7 @@ internal static class Program
             Usage:
               list                          List the targets.
               run <target> [options]        Fuzz a target (supervises worker processes).
-              repro <target> <file>         Run one input through a target and print the result.
+              repro <target> <file>         Run one input through a target and print the result (--timeout-ms, --repo, --hold).
               minimize <target> <file>      Shrink an input that keeps its violation (--slow-ms <n> for slow inputs); writes <file>.min.
               seeds <target> <folder>       Write the seed inputs of a target to a folder.
 

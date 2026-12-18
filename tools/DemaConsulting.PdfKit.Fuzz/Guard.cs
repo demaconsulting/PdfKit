@@ -76,6 +76,16 @@ internal static class Guard
     private static readonly List<Violation> Violations = [];
     private static readonly List<string> SlowSites = [];
 
+    [ThreadStatic]
+    private static Func<bool>? t_isAbandoned;
+
+    /// <summary>
+    ///     Sets, for the calling thread, how to tell that its run was abandoned (timed out or over the heap limit),
+    ///     after which nothing it records is kept.
+    /// </summary>
+    /// <param name="isAbandoned">Tells whether the run of the calling thread was abandoned.</param>
+    public static void SetRunAbandonedCheck(Func<bool>? isAbandoned) => t_isAbandoned = isAbandoned;
+
     /// <summary>
     ///     Removes and returns the violations recorded since the last call.
     /// </summary>
@@ -240,7 +250,10 @@ internal static class Guard
             {
                 lock (SlowSites)
                 {
-                    SlowSites.Add($"{site}: {watch.ElapsedMilliseconds} ms");
+                    if (t_isAbandoned?.Invoke() != true)
+                    {
+                        SlowSites.Add($"{site}: {watch.ElapsedMilliseconds} ms");
+                    }
                 }
             }
         }
@@ -248,9 +261,13 @@ internal static class Guard
 
     private static void Add(Violation violation)
     {
+        // The check is inside the lock, so that a run abandoned before the next Take cannot add after it
         lock (Violations)
         {
-            Violations.Add(violation);
+            if (t_isAbandoned?.Invoke() != true)
+            {
+                Violations.Add(violation);
+            }
         }
     }
 }

@@ -32,12 +32,13 @@ internal static class Repro
     /// </summary>
     /// <param name="targetName">The target.</param>
     /// <param name="file">The input file.</param>
-    /// <param name="args">Options: <c>--timeout-ms</c>, <c>--hold</c> (keep a hung process alive for a stack dump).</param>
+    /// <param name="args">Options: <c>--timeout-ms</c>, <c>--repo</c>, <c>--hold</c> (keep a hung process alive for a stack dump).</param>
     /// <returns>0 when the input is clean, 1 when it violates the contract, hangs, or exhausts memory.</returns>
     public static int Run(string targetName, string file, IReadOnlyList<string> args)
     {
         Coverage.Initialize();
         var target = Targets.Find(targetName);
+        target.Prepare(new SeedContext(RepoOf(args)));
         var timeout = 5000;
         bool hold;
         hold = args.Contains("--hold");
@@ -72,18 +73,25 @@ internal static class Repro
         return result.Outcome == ExecOutcome.Completed && result.Violations.Count == 0 ? 0 : 1;
     }
 
+    private static string RepoOf(IReadOnlyList<string> args)
+    {
+        var at = args.ToList().IndexOf("--repo");
+        return at >= 0 && at + 1 < args.Count ? Path.GetFullPath(args[at + 1]) : string.Empty;
+    }
+
     /// <summary>
     ///     Shrinks an input while it keeps the same violation (or, with <c>--slow-ms</c>, keeps taking that long), by
     ///     removing ever smaller chunks, and writes the result next to the input with the extension <c>.min</c>.
     /// </summary>
     /// <param name="targetName">The target.</param>
     /// <param name="file">The input file.</param>
-    /// <param name="args">Options: <c>--slow-ms</c> (the input is bad when it takes at least this long) and <c>--timeout-ms</c>.</param>
+    /// <param name="args">Options: <c>--slow-ms</c> (the input is bad when it takes at least this long), <c>--timeout-ms</c>, and <c>--repo</c>.</param>
     /// <returns>0 when the input was shrunk, 1 when it is not bad to begin with.</returns>
     public static int Minimize(string targetName, string file, IReadOnlyList<string> args)
     {
         Coverage.Initialize();
         var target = Targets.Find(targetName);
+        target.Prepare(new SeedContext(RepoOf(args)));
         var list = args.ToList();
         var slowAt = list.IndexOf("--slow-ms");
         var slowMs = slowAt >= 0 ? int.Parse(list[slowAt + 1], CultureInfo.InvariantCulture) : 0;
@@ -92,13 +100,26 @@ internal static class Repro
         var executor = new Executor(target, timeout, 4096);
         var current = File.ReadAllBytes(file);
         var first = executor.Execute(current);
+
+        // A candidate is bad in the same way as the original: the same kind of outcome (a hang stays a hang, a heap
+        // overrun a heap overrun), the same violation (its signature holds the kind, the call, the exception type
+        // with the code of a PdfException, and the top frames, that is the throw site), or, for a slow input, the
+        // same slowness
         var signature = first.Violations.FirstOrDefault()?.Signature;
         bool IsBad(byte[] candidate)
         {
             var result = executor.Execute(candidate);
-            return result.Outcome != ExecOutcome.Completed
-                || (slowMs > 0 && result.Elapsed.TotalMilliseconds >= slowMs)
-                || (signature != null && result.Violations.Any(v => v.Signature == signature));
+            if (first.Outcome != ExecOutcome.Completed)
+            {
+                return result.Outcome == first.Outcome;
+            }
+
+            if (signature != null)
+            {
+                return result.Outcome == ExecOutcome.Completed && result.Violations.Any(v => v.Signature == signature);
+            }
+
+            return slowMs > 0 && result.Outcome == ExecOutcome.Completed && result.Elapsed.TotalMilliseconds >= slowMs;
         }
 
         if (!IsBad(current))

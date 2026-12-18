@@ -34,12 +34,9 @@ namespace DemaConsulting.PdfKit.Fuzz;
 /// </remarks>
 internal sealed class SigningTarget : FuzzTarget
 {
-    private static readonly Lazy<byte[]?> Signed = new(() => new SeedContext(string.Empty).Fixture("pyhanko-signed.pdf"));
-    private static readonly Lazy<X509Certificate2?> Root = new(() =>
-    {
-        var data = new SeedContext(string.Empty).Fixture("pyhanko-root.cer");
-        return data == null ? null : X509CertificateLoader.LoadCertificate(data);
-    });
+    private byte[]? _signed;
+    private X509Certificate2? _root;
+    private bool _prepared;
 
     /// <inheritdoc />
     public override string Name => "signing";
@@ -52,6 +49,17 @@ internal sealed class SigningTarget : FuzzTarget
 
     /// <inheritdoc />
     public override int MaxInputBytes => 128 * 1024;
+
+    /// <inheritdoc />
+    public override void Prepare(SeedContext context)
+    {
+        // The signed fixture that CMS inputs are embedded into, and its root certificate, come from the configured
+        // repository root (--repo), like the seeds
+        _signed = context.Fixture("pyhanko-signed.pdf");
+        var root = context.Fixture("pyhanko-root.cer");
+        _root = root == null ? null : X509CertificateLoader.LoadCertificate(root);
+        _prepared = true;
+    }
 
     /// <inheritdoc />
     public override IEnumerable<byte[]> Seeds(SeedContext context)
@@ -70,6 +78,11 @@ internal sealed class SigningTarget : FuzzTarget
     /// <inheritdoc />
     public override void Run(byte[] input)
     {
+        if (!_prepared)
+        {
+            Prepare(new SeedContext(string.Empty));
+        }
+
         var isPdf = input.Length > 4 && input.AsSpan(0, 4).SequenceEqual("%PDF"u8);
         var pdf = isPdf ? input : Embed(input);
         if (pdf == null)
@@ -77,9 +90,9 @@ internal sealed class SigningTarget : FuzzTarget
             return;
         }
 
-        var trusting = Root.Value == null
+        var trusting = _root == null
             ? null
-            : new PdfVerificationOptions { ChainPolicy = Policy(Root.Value), Password = "owner" };
+            : new PdfVerificationOptions { ChainPolicy = Policy(_root), Password = "owner" };
         foreach (var options in new[] { PdfVerificationOptions.Default, trusting, new PdfVerificationOptions { AnalyzeChanges = false } })
         {
             if (options == null)
@@ -101,9 +114,9 @@ internal sealed class SigningTarget : FuzzTarget
         return policy;
     }
 
-    private static byte[]? Embed(byte[] cms)
+    private byte[]? Embed(byte[] cms)
     {
-        var host = Signed.Value;
+        var host = _signed;
         if (host == null)
         {
             return null;

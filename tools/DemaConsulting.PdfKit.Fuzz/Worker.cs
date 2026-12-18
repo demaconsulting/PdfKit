@@ -93,6 +93,7 @@ internal static class Worker
     public static int Run(FuzzOptions options)
     {
         var target = Targets.Find(options.Target);
+        target.Prepare(new SeedContext(options.RepositoryRoot));
         var folder = options.TargetFolder;
         var findings = FindingsFolders.Findings(folder);
         var corpusFolder = FindingsFolders.Corpus(folder);

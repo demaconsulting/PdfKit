@@ -83,8 +83,9 @@ worker is killed; `--workers` runs several workers that share one corpus):
 & "$instr\DemaConsulting.PdfKit.Fuzz.exe" list
 ```
 
-`--repo <dir>` names the repository root when the harness is not run from inside the repository tree. Fuzzing keeps the
-machine busy, so run one target at a time and start the process with a lower priority (its worker processes inherit it):
+`--repo <dir>` (also accepted by `repro` and `minimize`) names the repository root when the harness is not run from
+inside the repository tree. Fuzzing keeps the machine busy, so run one target at a time and start the process with a
+lower priority (its worker processes inherit it):
 
 ```powershell
 $p = Start-Process "$instr\DemaConsulting.PdfKit.Fuzz.exe" -ArgumentList 'run', 'open', '--minutes', '15' -PassThru -NoNewWindow
@@ -108,7 +109,8 @@ machine busy can be a slow input: reproduce it with `repro` on an idle machine b
 `repro` runs one input and prints the outcome, the time, the allocation, the calls that took more than 100 ms
 (`SLOW`), and every violation with its stack; the exit code is 0 for a clean input. `repro --hold` keeps a hung
 process alive for ten minutes so that `dotnet-stack report -p <pid>` can take its stack. `minimize` removes chunks of
-the input while the same violation (or, with `--slow-ms`, the same slowness) remains and writes `<file>.min`; a
+the input while the same outcome (a hang stays a hang), the same violation (call, exception type, and throw site), or,
+with `--slow-ms`, the same slowness remains and writes `<file>.min`; a
 regression test then holds the minimized bytes inline or builds them in code.
 
 ## What is not a finding
