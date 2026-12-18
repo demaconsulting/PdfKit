@@ -38,7 +38,10 @@ internal sealed record JpegInfo(
 ///     <para>
 ///         The reader walks the marker segments (ITU-T T.81 Annex B) from the start-of-image marker to the first
 ///         start-of-scan marker, skipping fill bytes and the standalone markers, and checks every segment length
-///         against the data. The entropy-coded data after the start-of-scan marker is not read. Baseline (SOF0),
+///         against the data. The entropy-coded data after the start-of-scan marker is not decoded, but it is walked
+///         without decoding anything (stuffed bytes, restart markers, and the segments between the scans of a
+///         progressive image) to check that every scan has data and that the end-of-image marker follows, so a
+///         truncated file is reported rather than embedded. Baseline (SOF0),
 ///         extended sequential (SOF1), and progressive (SOF2) Huffman frames with 8-bit precision and 1, 3, or 4
 ///         components are accepted, which covers the JPEG files cameras, browsers, and image editors write. Lossless,
 ///         hierarchical, and arithmetic-coded frames, 12-bit precision, other component counts, and a height deferred
@@ -123,8 +126,10 @@ internal static class JpegReader
     ///     Thrown when the data does not start with a start-of-image marker, a byte where a marker is expected is not
     ///     one, a segment length is invalid or runs past the data, the data ends before a start-of-scan marker, the
     ///     end-of-image or a second start-of-image marker comes first, a scan comes before the frame header, a second
-    ///     frame header appears, or the frame header is invalid (wrong length, zero width, no components, or a
-    ///     precision JPEG does not define). <see cref="PdfFormatException.Offset"/> is the position in the JPEG data.
+    ///     frame header appears, the frame header is invalid (wrong length, zero width, no components, or a
+    ///     precision JPEG does not define), a scan has no entropy-coded data, or the data ends before the
+    ///     end-of-image marker that closes the last scan. <see cref="PdfFormatException.Offset"/> is the position in
+    ///     the JPEG data.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the frame is lossless, hierarchical, or arithmetic-coded, has 12-bit precision, has a component
@@ -156,10 +161,15 @@ internal static class JpegReader
             switch (marker)
             {
                 case StartOfScan:
-                    // The scan ends the walk: everything an image dictionary needs has been read
-                    return frame is null
-                        ? throw new PdfFormatException("A JPEG scan starts before the frame header.", segmentStart - 2) { Code = PdfErrorCodes.FormatImageInvalid }
-                        : frame with { AdobeTransform = adobeTransform };
+                    // The first scan ends the walk of the headers: everything an image dictionary needs has been read
+                    if (frame is null)
+                    {
+                        throw new PdfFormatException("A JPEG scan starts before the frame header.", segmentStart - 2) { Code = PdfErrorCodes.FormatImageInvalid };
+                    }
+
+                    // The rest must still be a complete image, or the embedded stream would not show in readers
+                    CheckScansEnd(data, segmentStart + 2 + segment.Length);
+                    return frame with { AdobeTransform = adobeTransform };
                 case AdobeApplicationMarker:
                     adobeTransform ??= ReadAdobeTransform(segment);
                     break;
@@ -175,6 +185,80 @@ internal static class JpegReader
 
             position = segmentStart + 2 + segment.Length;
         }
+    }
+
+    /// <summary>
+    ///     Checks that the data after the first scan header holds entropy-coded data and ends with an end-of-image
+    ///     marker, without decoding anything.
+    /// </summary>
+    /// <remarks>
+    ///     Inside entropy-coded data a <c>FF</c> byte is followed by a stuffed zero, a restart marker, fill bytes, or
+    ///     the next marker (T.81 §B.1.1.5 and §F.1.2.3). Segments between scans of a multi-scan (progressive) image are
+    ///     skipped by their lengths. Bytes after the end-of-image marker are ignored, as readers ignore them.
+    /// </remarks>
+    /// <param name="data">The JPEG data.</param>
+    /// <param name="position">The position just after the first scan header.</param>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a scan has no entropy-coded data, a segment between scans is invalid, a second start-of-image
+    ///     marker appears, or the data ends before the end-of-image marker.
+    /// </exception>
+    private static void CheckScansEnd(ReadOnlySpan<byte> data, int position)
+    {
+        var hasEntropyData = false;
+        var index = position;
+        while (index < data.Length)
+        {
+            // Entropy-coded bytes belong to the scan
+            if (data[index] != MarkerPrefix)
+            {
+                hasEntropyData = true;
+                index++;
+                continue;
+            }
+
+            // Any number of fill bytes may precede the marker code
+            var code = index + 1;
+            while (code < data.Length && data[code] == MarkerPrefix)
+            {
+                code++;
+            }
+
+            if (code >= data.Length)
+            {
+                break;
+            }
+
+            var marker = data[code];
+            if (marker == EndOfImage)
+            {
+                if (!hasEntropyData)
+                {
+                    throw new PdfFormatException("A JPEG scan has no entropy-coded data.", index) { Code = PdfErrorCodes.FormatImageInvalid };
+                }
+
+                return;
+            }
+
+            if (marker == StartOfImage)
+            {
+                throw new PdfFormatException("The JPEG data has a second start-of-image marker.", index) { Code = PdfErrorCodes.FormatImageInvalid };
+            }
+
+            if (marker == 0 || IsStandalone(marker))
+            {
+                // A stuffed zero or a restart marker is part of the entropy-coded data
+                hasEntropyData = true;
+                index = code + 1;
+                continue;
+            }
+
+            // A table, the next scan header, or another segment: skip it, and the next scan needs its own data
+            var segment = ReadSegment(data, code + 1);
+            index = code + 1 + 2 + segment.Length;
+            hasEntropyData = marker != StartOfScan && hasEntropyData;
+        }
+
+        throw new PdfFormatException("The JPEG data ends before the end-of-image marker.", data.Length) { Code = PdfErrorCodes.FormatImageInvalid };
     }
 
     /// <summary>

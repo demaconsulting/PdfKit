@@ -131,6 +131,11 @@ flatness are set; cap 9, join 0.5, and a dash array with a string are reported. 
 reported, and a second dictionary sets a soft mask, a separate fill overprint, and a blend mode array. This scenario
 is tested by `PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied`.
 
+**PdfContentInterpreter_Run_ExtGStateAlphaOutOfRange_ClampedWithIssue** (error path): `/CA 2` and `/ca -1` apply as 1
+and 0 with one `OperandMismatch` issue each, reported once although the dictionary is applied twice, and in-range
+alphas 0 and 1 are untouched. This scenario is tested by
+`PdfContentInterpreter_Run_ExtGStateAlphaOutOfRange_ClampedWithIssue`.
+
 **PdfContentInterpreter_Run_SoftMask_TransformIsGsTimeCtm**: a soft mask applied at CTM [0.5 0 0 0.5 10 10] keeps that
 matrix as `SoftMask.Transform` for a paint at that CTM and for one after `2 0 0 2 0 0 cm` (whose own CTM is
 [1 0 0 1 10 10]), with the same instance for both; applying the same cached dictionary again after the `cm` captures

@@ -273,7 +273,9 @@ public sealed partial class PdfContentInterpreter
     /// <remarks>
     ///     The tracked entries change the state (<c>/LW /LC /LJ /ML /D /RI /FL /Font /CA /ca /BM /SMask /AIS /TK /SA
     ///     /OP /op /OPM</c>); entries of the wrong type are ignored; the dictionary itself becomes
-    ///     <see cref="PdfGraphicsState.LastExtGState"/> so devices can read the entries not tracked. The entries are
+    ///     <see cref="PdfGraphicsState.LastExtGState"/> so devices can read the entries not tracked. The constant
+    ///     alphas <c>/CA</c> and <c>/ca</c> are clamped to 0 to 1 with an
+    ///     <see cref="PdfContentIssueKind.OperandMismatch"/> issue. The entries are
     ///     read once per dictionary in a run (their defects reported then), so a dictionary applied many times by a
     ///     fan-out of forms costs one state change each time.
     /// </remarks>
@@ -316,8 +318,8 @@ public sealed partial class PdfContentInterpreter
         // The transparency entries
         effect = effect with
         {
-            StrokeAlpha = GetNumber(parameters, "CA"),
-            FillAlpha = GetNumber(parameters, "ca"),
+            StrokeAlpha = GetAlpha(parameters, "CA"),
+            FillAlpha = GetAlpha(parameters, "ca"),
             BlendMode = TryResolve(parameters.Get("BM")) is (PdfName or PdfArray) and var blendMode ? blendMode : null,
             AlphaIsShape = GetBoolean(parameters, "AIS"),
             TextKnockout = GetBoolean(parameters, "TK"),
@@ -445,6 +447,32 @@ public sealed partial class PdfContentInterpreter
     /// <returns>The value, or null when absent or not a number.</returns>
     private double? GetNumber(PdfDictionary dictionary, string key) =>
         TryResolve(dictionary.Get(key)) is PdfNumber number ? number.ToDouble() : null;
+
+    /// <summary>
+    ///     Reads a constant alpha entry (<c>/CA</c> or <c>/ca</c>), which ISO 32000-2 Table 57 limits to 0.0 to 1.0.
+    /// </summary>
+    /// <remarks>
+    ///     A value outside the range is clamped to it, the repair viewers apply, and reported once with the
+    ///     dictionary, as the entries are read once per run. A PDF number is always finite, so no value is dropped.
+    /// </remarks>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="key">The key, <c>CA</c> or <c>ca</c>.</param>
+    /// <returns>The alpha in 0 to 1, or null when absent or not a number.</returns>
+    private double? GetAlpha(PdfDictionary dictionary, string key)
+    {
+        if (GetNumber(dictionary, key) is not { } value)
+        {
+            return null;
+        }
+
+        if (value is < 0 or > 1)
+        {
+            Report(PdfContentIssueKind.OperandMismatch, $"The /{key} constant alpha of the graphics state is {value}, outside 0 to 1; it is clamped.");
+            return Math.Clamp(value, 0, 1);
+        }
+
+        return value;
+    }
 
     /// <summary>
     ///     Reads a boolean entry, following a reference.
