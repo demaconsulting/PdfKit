@@ -250,6 +250,7 @@ public class JpegReaderTests
     [InlineData("ends after scan header", 35)]
     [InlineData("ends in entropy data without end-of-image", 42)]
     [InlineData("scan without entropy data", 35)]
+    [InlineData("scan with only restart markers", 39)]
     [InlineData("second start-of-image in scan", 36)]
     [InlineData("segment between scans runs past the end", 44)]
     public void JpegReader_Read_MalformedData_ThrowsPdfFormatException(string name, long offset)
@@ -295,6 +296,8 @@ public class JpegReaderTests
             "ends after scan header" => TestJpegBuilder.Concat(soi, frame, scan[..14]),
             "ends in entropy data without end-of-image" => TestJpegBuilder.Concat(soi, frame, scan),
             "scan without entropy data" => TestJpegBuilder.Concat(soi, frame, scan[..14], TestJpegBuilder.EndOfImage),
+            "scan with only restart markers" => TestJpegBuilder.Concat(
+                soi, frame, scan[..14], [0xFF, 0xD0, 0xFF, 0xD1], TestJpegBuilder.EndOfImage),
             "second start-of-image in scan" => TestJpegBuilder.Concat(soi, frame, scan[..14], [0x12], soi),
             "segment between scans runs past the end" => TestJpegBuilder.Concat(soi, frame, scan, [0xFF, 0xC4, 0x00, 0x40]),
             _ => TestJpegBuilder.Concat(soi, frame),

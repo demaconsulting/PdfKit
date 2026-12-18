@@ -46,7 +46,9 @@ that holds the visited objects (a set of object identifiers and a stack), the co
 5. The metadata: every namespace used by a property of a description that PDF/A does not predefine and no complete
    extension schema description (schema name, namespace, prefix, and a property, in a `pdfaExtension:schemas` bag)
    covers (`MissingExtensionSchema`); and every information entry that is present, an empty string included, whose
-   XMP property is different (`InformationMismatch`; a missing XMP property agrees only with an empty entry), with the
+   XMP property is different or absent (`InformationMismatch`; an empty entry agrees only with an XMP property that is
+   present and empty, which the checker finds in the packet because the typed reader gives null for both an absent and
+   an empty property), with the
    author compared to the creators joined with `; ` or to one creator, and the dates compared as instants to the second.
 6. The catalog: `/AA`, `/NeedAppearances true`, `XFA`, and `/AS` in the default or another optional content
    configuration (`ForbiddenFeature`).

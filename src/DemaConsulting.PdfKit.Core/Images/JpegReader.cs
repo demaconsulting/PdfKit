@@ -246,8 +246,9 @@ internal static class JpegReader
 
             if (marker == 0 || IsStandalone(marker))
             {
-                // A stuffed zero or a restart marker is part of the entropy-coded data
-                hasEntropyData = true;
+                // A stuffed zero is a data byte; a restart marker carries no data, so it does not make a scan
+                // non-empty
+                hasEntropyData = hasEntropyData || marker == 0;
                 index = code + 1;
                 continue;
             }

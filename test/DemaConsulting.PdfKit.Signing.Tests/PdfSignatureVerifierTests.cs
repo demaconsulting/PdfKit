@@ -90,6 +90,27 @@ public class PdfSignatureVerifierTests
     }
 
     /// <summary>
+    ///     Proves that the largest allowed input size does not overflow the bounded read: with the limit at
+    ///     <see cref="int.MaxValue"/> a stream within it is verified.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfSignatureVerifier_Verify_MaxInputSizeIntMaxValue_ReadsStream()
+    {
+        // Arrange: a signed file in a stream, and the largest limit
+        var signed = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), cancellationToken: TestContext.Current.CancellationToken);
+        using var stream = new MemoryStream(signed);
+        var options = new PdfVerificationOptions { MaxInputSize = int.MaxValue };
+
+        // Act: verify the stream
+        var verification = PdfSignatureVerifier.Verify(stream, options);
+
+        // Assert: the stream was read in full
+        Assert.True(Assert.Single(verification.Signatures).IsIntact);
+    }
+
+    /// <summary>
     ///     Proves that the chain of a time-stamping authority that comes from the signer chain policy is evaluated at the
     ///     time the token certifies: certificates that expired since are accepted although the policy's own time is after
     ///     their validity, while a policy given for timestamps is used as given, with its own time.

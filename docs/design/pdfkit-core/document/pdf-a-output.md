@@ -45,7 +45,8 @@ before every full save and incremental update; it does nothing without a level) 
 2. Calls `PdfAMetadata.Write`: reads the existing XMP packet or creates one; removes, from every RDF description, as
    elements and as attributes, every property it manages (the identification and each information-derived property,
    whether or not the information has a value now, so a cleared value does not stay behind); adds `pdfaid:part` 3 and
-   `pdfaid:conformance`, and a property for every information entry that has a value (`dc:title` and `dc:description` as
+   `pdfaid:conformance`, and a property for every information entry that is present, an empty one included, which is
+   written as an empty property (`dc:title` and `dc:description` as
    language alternatives with `x-default`, `dc:creator` as a sequence, `pdf:Keywords`, `pdf:Producer`,
    `xmp:CreatorTool`, the dates `xmp:CreateDate` and `xmp:ModifyDate` as ISO 8601 with the offset, to the second,
    from the date as the information dictionary reads back, and `pdf:Trapped` as `True`, `False`, or `Unknown`, so that

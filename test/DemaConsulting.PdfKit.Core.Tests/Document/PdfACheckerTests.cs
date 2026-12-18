@@ -218,23 +218,33 @@ public class PdfACheckerTests
     }
 
     /// <summary>
-    ///     Proves that an information entry that is present but empty is compared with the XMP metadata like any other,
-    ///     while an empty entry with no XMP counterpart agrees.
+    ///     Proves that an information entry that is present but empty is compared with the XMP metadata like any other:
+    ///     it disagrees with an absent XMP property and agrees with one that is present and empty, which is what the PDF/A
+    ///     writer produces for it, so that a document PdfKit writes is clean.
     /// </summary>
     [Fact]
     public void PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata()
     {
-        // Arrange: a synchronized document whose Title is "Report" in both places
+        // Arrange: a synchronized document whose Title is "Report" in both places, and one written with empty entries
         using var document = Build();
         Assert.Empty(PdfAChecker.Check(document));
+        using var written = Build(configure: built =>
+        {
+            built.Info.Author = string.Empty;
+            built.Info.Subject = string.Empty;
+            built.Info.Keywords = string.Empty;
+        });
 
         // Act: empty the Title (the XMP still says Report), and add an empty Keywords entry the XMP has nothing for
         document.Info.Title = string.Empty;
         document.Info.Keywords = string.Empty;
         var messages = PdfAChecker.Check(document).Where(issue => issue.Kind == PdfAIssueKind.InformationMismatch).Select(issue => issue.Message).ToList();
 
-        // Assert: only the Title disagrees
-        Assert.Contains("/Title", Assert.Single(messages));
+        // Assert: the Title and the Keywords disagree, and the entries the writer wrote empty agree
+        Assert.Equal(2, messages.Count);
+        Assert.Contains(messages, message => message.Contains("/Title", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("/Keywords", StringComparison.Ordinal));
+        Assert.Empty(PdfAChecker.Check(written));
     }
 
     /// <summary>

@@ -226,11 +226,12 @@ public static class PdfSignatureVerifier
             throw new PdfFormatException(message);
         }
 
-        // Otherwise read one byte more than the limit at most, so a stream without an end cannot grow the buffer
+        // Otherwise read one byte more than the limit at most, so a stream without an end cannot grow the buffer;
+        // long arithmetic keeps the limit plus one from overflowing when the limit is int.MaxValue
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
         int read;
-        while ((read = stream.Read(chunk, 0, (int)Math.Min(chunk.Length, limit + 1 - buffer.Length))) > 0)
+        while ((read = stream.Read(chunk, 0, (int)Math.Min(chunk.Length, (long)limit + 1 - buffer.Length))) > 0)
         {
             buffer.Write(chunk, 0, read);
             if (buffer.Length > limit)

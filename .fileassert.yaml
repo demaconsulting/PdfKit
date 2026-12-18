@@ -161,6 +161,7 @@ tests:
               count: 1
               text:
                 - contains: "DemaConsulting.PdfKit.CJK.Data.UniJIS-UCS2-H.gz"
+                - contains: "DemaConsulting.PdfKit.CJK.Data.Adobe-Japan1-UCS2.gz"
             - pattern: "licenses/thirdparty/adobe-cmap-resources/LICENSE.md"
               count: 1
               text:
