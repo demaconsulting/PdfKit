@@ -40,13 +40,15 @@ public class PdfACheckerPartsTests
         document.EmbeddedFileBuilder.Add("attachment.pdf", bytes, new PdfEmbeddedFileOptions { MediaType = "application/pdf", Relationship = PdfAssociatedFileRelationship.Source });
 
     /// <summary>
-    ///     Proves that a document that claims a level of part 2 or 3 and was built for it reports nothing, both against the
+    ///     Proves that a document that claims a level of parts 1 to 3 and was built for it reports nothing, both against the
     ///     level it claims and against the level named explicitly.
     /// </summary>
     /// <param name="part">The part.</param>
     /// <param name="letter">The conformance letter.</param>
     /// <param name="level">The level.</param>
     [Theory]
+    [InlineData(1, "A", PdfAConformance.A1a)]
+    [InlineData(1, "B", PdfAConformance.A1b)]
     [InlineData(2, "A", PdfAConformance.A2a)]
     [InlineData(2, "B", PdfAConformance.A2b)]
     [InlineData(2, "U", PdfAConformance.A2u)]
@@ -104,7 +106,10 @@ public class PdfACheckerPartsTests
             ("part3", PdfATestDocuments.Bytes(3, "B"), "claims PDF/A-3b;"),
             ("no-claim", PdfATestDocuments.Bytes(0, null), "does not claim a PDF/A level in its XMP metadata"),
             ("damaged", "%PDF-1.7 this is not a document"u8.ToArray(), "cannot be verified because it cannot be opened as a PDF file"),
-            ("part1", PdfATestDocuments.Bytes(1, "B"), "claims PDF/A-1b but fails its check (1 issue; the first: PDF/A-1b was requested; this version checks only"),
+            ("part1", PdfATestDocuments.Bytes(1, "B"), null),
+            ("part1-a", PdfATestDocuments.Bytes(1, "A", tagged: true), null),
+            ("part1-failing", PdfATestDocuments.Bytes(1, "B", reopened: built => built.Catalog.Remove("OutputIntents")), "claims PDF/A-1b but fails its check (1 issue; the first: The catalog has no output intent"),
+            ("part1-transparent", PdfATestDocuments.Bytes(1, "B", configure: built => built.Pages[0].BeginContent().SetGraphicsState(new PdfExtGState { FillAlpha = 0.5 }).Finish()), "claims PDF/A-1b but fails its check (1 issue; the first: The document uses transparency"),
             ("part4", PdfATestDocuments.Bytes(4, null, 2020), "claims PDF/A-4;"),
             ("part5", PdfATestDocuments.Bytes(5, "B"), "claims PDF/A-5b, which is not a PDF/A level"),
             ("bad-letter", PdfATestDocuments.Bytes(2, "X"), "claims PDF/A-2x, which is not a PDF/A level"),
@@ -214,10 +219,12 @@ public class PdfACheckerPartsTests
     }
 
     /// <summary>
-    ///     Proves that the header version range is part 2 and 3: 1.0 to 1.7, and that PDF 2.0 is reported.
+    ///     Proves that the header version range is the same in parts 1 to 3: 1.0 to 1.7 (veraPDF only checks that the
+    ///     header of a PDF/A-1 file is well formed, PdfKit applies the range of the other parts), and that PDF 2.0 is reported.
     /// </summary>
     /// <param name="part">The part.</param>
     [Theory]
+    [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
     public void PdfAChecker_Check_HeaderVersion_RangeOfThePart(int part)
@@ -344,37 +351,42 @@ public class PdfACheckerPartsTests
     }
 
     /// <summary>
-    ///     Proves that the language is required by PDF/A-3a only: PDF/A-2a, which veraPDF does not hold to it, and the
-    ///     other letters do not need one.
+    ///     Proves that the language is required by PDF/A-3a only: PDF/A-1a and PDF/A-2a, which veraPDF does not hold to it,
+    ///     and the other letters do not need one.
     /// </summary>
     [Fact]
     public void PdfAChecker_Check_LanguageOfLevelA_RequiredByPart3Only()
     {
         // Arrange: tagged documents without a language
         static void RemoveLanguage(PdfDocument document) => document.Catalog.Remove("Lang");
+        using var part1 = PdfATestDocuments.Claiming(1, "A", tagged: true, reopened: RemoveLanguage);
         using var part2 = PdfATestDocuments.Claiming(2, "A", tagged: true, reopened: RemoveLanguage);
         using var part3 = PdfATestDocuments.Claiming(3, "A", tagged: true, reopened: RemoveLanguage);
 
         // Act and assert
+        Assert.Empty(PdfAChecker.Check(part1));
         Assert.Empty(PdfAChecker.Check(part2));
         Assert.Equal([PdfAIssueKind.MissingLanguage], Kinds(part3));
     }
 
     /// <summary>
-    ///     Proves that tags and Unicode mapping follow the letter in PDF/A-2 as in PDF/A-3: level A needs tags and Unicode,
-    ///     level U needs Unicode, and level B needs neither.
+    ///     Proves that tags and Unicode mapping follow the letter in PDF/A-1 and PDF/A-2 as in PDF/A-3: level A needs tags
+    ///     and Unicode, level U (PDF/A-2 only) needs Unicode, and level B needs neither.
     /// </summary>
+    /// <param name="part">The part.</param>
     /// <param name="letter">The conformance letter.</param>
     /// <param name="notTagged">Whether an untagged document is reported.</param>
     /// <param name="unicode">Whether a font without a Unicode mapping is reported.</param>
     [Theory]
-    [InlineData("A", true, true)]
-    [InlineData("U", false, true)]
-    [InlineData("B", false, false)]
-    public void PdfAChecker_Check_Part2Letters_TagsAndUnicode(string letter, bool notTagged, bool unicode)
+    [InlineData(1, "A", true, true)]
+    [InlineData(1, "B", false, false)]
+    [InlineData(2, "A", true, true)]
+    [InlineData(2, "U", false, true)]
+    [InlineData(2, "B", false, false)]
+    public void PdfAChecker_Check_Letters_TagsAndUnicode(int part, string letter, bool notTagged, bool unicode)
     {
         // Arrange: an untagged document with a font that has neither an embedded program nor a Unicode mapping
-        using var document = PdfATestDocuments.Claiming(2, letter, configure: built =>
+        using var document = PdfATestDocuments.Claiming(part, letter, configure: built =>
         {
             AddToCatalog(built, "Probe", new PdfDictionary
             {
@@ -444,15 +456,13 @@ public class PdfACheckerPartsTests
 
     /// <summary>
     ///     Proves that a level this version does not check is reported as unsupported, alone, whether it is claimed or
-    ///     requested, and that a claim of part 1 with a letter it does not have also reports the claim.
+    ///     requested.
     /// </summary>
     /// <param name="part">The claimed part.</param>
     /// <param name="letter">The claimed letter.</param>
     /// <param name="revision">The claimed revision.</param>
     /// <param name="name">The name of the level in the message.</param>
     [Theory]
-    [InlineData(1, "A", null, "PDF/A-1a")]
-    [InlineData(1, "B", null, "PDF/A-1b")]
     [InlineData(4, null, 2020, "PDF/A-4")]
     [InlineData(4, "E", 2020, "PDF/A-4e")]
     [InlineData(4, "F", 2020, "PDF/A-4f")]
@@ -470,7 +480,7 @@ public class PdfACheckerPartsTests
         Assert.Equal(PdfAIssueKind.UnsupportedConformance, issue.Kind);
         Assert.Equal("pdfa.unsupported-conformance", issue.Code);
         Assert.Contains($"The XMP metadata claims {name};", issue.Message);
-        Assert.Contains("this version checks only PDF/A-2 and PDF/A-3, so no rule was applied and the document was not checked.", issue.Message);
+        Assert.Contains("this version checks only PDF/A-1, PDF/A-2 and PDF/A-3, so no rule was applied and the document was not checked.", issue.Message);
     }
 
     /// <summary>
@@ -478,8 +488,6 @@ public class PdfACheckerPartsTests
     /// </summary>
     /// <param name="level">The level.</param>
     [Theory]
-    [InlineData(PdfAConformance.A1a)]
-    [InlineData(PdfAConformance.A1b)]
     [InlineData(PdfAConformance.A4)]
     [InlineData(PdfAConformance.A4e)]
     [InlineData(PdfAConformance.A4f)]
@@ -500,17 +508,22 @@ public class PdfACheckerPartsTests
     }
 
     /// <summary>
-    ///     Proves that a claim of part 1 with a letter that part does not have reports both the invalid claim and that
-    ///     the level is not checked.
+    ///     Proves that a claim of part 4 with a letter that part does not have reports both the invalid claim and that
+    ///     the level is not checked, while the same mistake in a part this version checks reports the claim and applies
+    ///     the rules of the base level of the part.
     /// </summary>
     [Fact]
-    public void PdfAChecker_Check_InvalidClaimOfUnsupportedPart_ReportsClaimAndUnsupported()
+    public void PdfAChecker_Check_InvalidClaim_ReportsClaimAndUnsupportedOrChecksBaseLevel()
     {
         // Arrange
-        using var document = PdfATestDocuments.Claiming(1, "U");
+        using var part4 = PdfATestDocuments.Claiming(4, "X", 2020);
+        using var part1 = PdfATestDocuments.Claiming(1, "U");
 
         // Act and assert
-        Assert.Equal([PdfAIssueKind.IdentificationMismatch, PdfAIssueKind.UnsupportedConformance], Kinds(document));
+        Assert.Equal([PdfAIssueKind.IdentificationMismatch, PdfAIssueKind.UnsupportedConformance], Kinds(part4));
+        var mismatch = Assert.Single(PdfAChecker.Check(part1));
+        Assert.Equal(PdfAIssueKind.IdentificationMismatch, mismatch.Kind);
+        Assert.Equal("The XMP metadata states the conformance 'U'; PDF/A-1 allows A, B.", mismatch.Message);
     }
 
     /// <summary>

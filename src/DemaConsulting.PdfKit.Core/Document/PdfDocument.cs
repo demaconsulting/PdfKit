@@ -538,6 +538,20 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     }
 
     /// <summary>
+    ///     Gets a value indicating whether an opened file stores objects compressed in object streams, according to its
+    ///     cross-reference data; always <see langword="false"/> for a created document.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    internal bool HasObjectStreams
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _store?.HasCompressedObjects ?? false;
+        }
+    }
+
+    /// <summary>
     ///     Creates a new, empty document: version 1.7, a catalog, and a page tree without pages.
     /// </summary>
     /// <remarks>

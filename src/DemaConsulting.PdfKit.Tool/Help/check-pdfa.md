@@ -22,7 +22,7 @@ examples:
     kind: command
     language: shell
     description: A level that this version does not check is reported, never silently passed. Exits 1.
-    content: '{{tool}} check-pdfa sample.pdf --level 1b'
+    content: '{{tool}} check-pdfa sample.pdf --level 4'
     exit: 1
     expect: 'UnsupportedConformance'
 ---
@@ -35,7 +35,7 @@ and any case are accepted (`2b`, `A2b`, and `PDF/A-2b` are the same level). With
 XMP metadata claims. A file without a claim gets `MissingIdentification` and is also checked as PDF/A-3b. The first line
 says which level was checked and why, for example `Checked as PDF/A-2b (claimed by the XMP metadata)`.
 
-This version checks PDF/A-2 and PDF/A-3. A claim or a level that it does not check (PDF/A-1, PDF/A-4, or a part that
+This version checks PDF/A-1, PDF/A-2, and PDF/A-3. A claim or a level that it does not check (PDF/A-4, or a part that
 does not exist) is reported as `UnsupportedConformance` and nothing else is checked, so a file that was not checked
 never looks clean ([[#level]]).
 
@@ -46,7 +46,9 @@ validate or certify PDF/A conformance.
 The checks cover, among others: the PDF/A identification in the XMP metadata; the tagged structure and language of
 level A; the file identifier, header version, and encryption; the output intent and its ICC profile; the XMP
 extension schemas; embedded fonts and their Unicode maps; filters, actions, annotation types, and features that PDF/A
-forbids; and the embedded files that the level requires (associated files for PDF/A-3, PDF/A attachments for PDF/A-2).
+forbids (for PDF/A-1 also transparency, optional content, embedded files, cross-reference and object streams, and
+JPEG 2000 images); and the embedded files that the level requires (associated files for PDF/A-3, PDF/A attachments for
+PDF/A-2).
 
 When there are no issues the command prints `No common PDF/A-2b violations found.` (the level that was checked) and
 exits 0. With issues it prints `PDF/A check failed: N issues found.` and exits 1. The note about veraPDF is printed in

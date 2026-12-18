@@ -114,6 +114,45 @@ internal sealed record PdfAProfile
     public bool RequiresInfoXmpEquivalence { get; init; }
 
     /// <summary>
+    ///     Gets a value indicating whether the file may not use transparency (PDF/A-1): a soft mask, a blend mode other
+    ///     than Normal or Compatible, a constant alpha other than 1.0, or a transparency group on a page or a form.
+    /// </summary>
+    public bool ForbidsTransparency { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the file may not use a cross-reference stream (PDF/A-1; ISO 19005-1 is based on PDF 1.4).
+    /// </summary>
+    public bool ForbidsCrossReferenceStreams { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the file may not pack objects into object streams (PDF/A-1; a PdfKit rule that
+    ///     veraPDF does not apply separately, because a file with object streams also has a cross-reference stream).
+    /// </summary>
+    public bool ForbidsObjectStreams { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether a stream may not use the <c>JPXDecode</c> filter (PDF/A-1; a PdfKit rule that
+    ///     veraPDF does not apply, because PDF 1.4 has no JPEG 2000 compression).
+    /// </summary>
+    public bool ForbidsJpx { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the catalog may not have <c>/OCProperties</c> (optional content; PDF/A-1).
+    /// </summary>
+    public bool ForbidsOptionalContent { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the file may not have embedded files (PDF/A-1): no <c>/EmbeddedFiles</c> name
+    ///     tree and no file specification with <c>/EF</c>.
+    /// </summary>
+    public bool ForbidsEmbeddedFiles { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether a widget annotation or a form field may not have actions (<c>/A</c>, <c>/AA</c>; PDF/A-1).
+    /// </summary>
+    public bool ForbidsFormFieldActions { get; init; }
+
+    /// <summary>
     ///     Gets a value indicating whether the catalog may not have additional actions (<c>/AA</c>).
     /// </summary>
     public bool ForbidsCatalogAdditionalActions { get; init; }
@@ -247,8 +286,8 @@ internal sealed record PdfAProfile
     {
         var profiles = new List<PdfAProfile>
         {
-            Unsupported(PdfAConformance.A1a, 1, "A"),
-            Unsupported(PdfAConformance.A1b, 1, "B"),
+            Part1(PdfAConformance.A1a, "A"),
+            Part1(PdfAConformance.A1b, "B"),
             Part2(PdfAConformance.A2a, "A"),
             Part2(PdfAConformance.A2b, "B"),
             Part2(PdfAConformance.A2u, "U"),
@@ -271,6 +310,44 @@ internal sealed record PdfAProfile
     /// <returns>The profile, which has no rule data.</returns>
     private static PdfAProfile Unsupported(PdfAConformance level, int part, string? letter) =>
         new() { Level = level, Part = part, Letter = letter, IsSupported = false };
+
+    /// <summary>
+    ///     Creates the profile of a PDF/A-1 level (ISO 19005-1, based on PDF 1.4).
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="letter">The conformance letter: <c>A</c> or <c>B</c>.</param>
+    /// <returns>The profile.</returns>
+    private static PdfAProfile Part1(PdfAConformance level, string letter) =>
+        Supported(level, 1, letter) with
+        {
+            RequiresUnicode = letter == "A",
+            RequiresLanguage = false,
+            RequiresInfoXmpEquivalence = true,
+            MaxIccMajorVersion = 2,
+            ForbidsPageAdditionalActions = false,
+            ForbidsFormFieldActions = true,
+            ForbidsTransparency = true,
+            ForbidsCrossReferenceStreams = true,
+            ForbidsObjectStreams = true,
+            ForbidsJpx = true,
+            ForbidsOptionalContent = true,
+            ForbidsEmbeddedFiles = true,
+            RequiresFileSpecificationNames = false,
+            RequiresMediaType = false,
+            RequiresRelationship = false,
+            RequiresAssociation = false,
+            AttachmentParts = null,
+            ForbiddenActions = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "JavaScript", "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetState", "NoOp", "SetOCGState", "Rendition", "Trans",
+                "GoToE", "GoTo3DView", "RichMediaExecute", "GoToDp",
+            },
+            AllowedAnnotations = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "Text", "Link", "FreeText", "Line", "Square", "Circle", "Highlight", "Underline", "Squiggly", "StrikeOut",
+                "Stamp", "Ink", "Popup", "Widget", "PrinterMark", "TrapNet",
+            },
+        };
 
     /// <summary>
     ///     Creates the profile of a PDF/A-2 level (ISO 19005-2).

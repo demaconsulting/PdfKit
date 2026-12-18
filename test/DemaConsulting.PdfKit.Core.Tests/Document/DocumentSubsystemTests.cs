@@ -1948,7 +1948,7 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
-    ///     Proves that the Document subsystem checks the levels of PDF/A-2 and PDF/A-3 end to end: a document written
+    ///     Proves that the Document subsystem checks the levels of PDF/A-1, PDF/A-2, and PDF/A-3 end to end: a document written
     ///     as PDF/A-3 is saved, given the claim of each level, saved again, and reopened, and is checked against the
     ///     claimed level and against the level named explicitly, in memory and after the save, while a level this version
     ///     does not check is reported and never passes.
@@ -1959,6 +1959,8 @@ public class DocumentSubsystemTests
         // Arrange: the levels with the part, letter, and whether the document is tagged
         var levels = new (int Part, string Letter, PdfAConformance Level, bool Tagged)[]
         {
+            (1, "A", PdfAConformance.A1a, true),
+            (1, "B", PdfAConformance.A1b, false),
             (2, "A", PdfAConformance.A2a, true),
             (2, "B", PdfAConformance.A2b, false),
             (2, "U", PdfAConformance.A2u, false),

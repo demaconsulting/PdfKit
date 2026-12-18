@@ -75,6 +75,73 @@ public class PdfAProfileTests
     }
 
     /// <summary>
+    ///     Proves what the levels of PDF/A-1 require and forbid, which differs from PDF/A-2 and PDF/A-3 in what PDF 1.4
+    ///     does not have (transparency, optional content, embedded files, cross-reference and object streams, JPEG 2000),
+    ///     in the action and annotation allow-lists, in the ICC version, and in the Info and XMP equivalence.
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="tags">Whether the level needs tags.</param>
+    [Theory]
+    [InlineData(PdfAConformance.A1a, true)]
+    [InlineData(PdfAConformance.A1b, false)]
+    public void PdfAProfile_For_Part1_RulesOfPdf14(PdfAConformance level, bool tags)
+    {
+        // Arrange and act
+        var profile = PdfAProfile.For(level);
+
+        // Assert
+        Assert.True(profile.IsSupported);
+        Assert.Equal(tags, profile.RequiresTags);
+        Assert.Equal(tags, profile.RequiresUnicode);
+        Assert.False(profile.RequiresLanguage);
+        Assert.Equal(2, profile.MaxIccMajorVersion);
+        Assert.True(profile.RequiresInfoXmpEquivalence);
+        Assert.True(profile.RequiresExtensionSchemas);
+        Assert.True(profile.ForbidsTransparency);
+        Assert.True(profile.ForbidsCrossReferenceStreams);
+        Assert.True(profile.ForbidsObjectStreams);
+        Assert.True(profile.ForbidsJpx);
+        Assert.True(profile.ForbidsOptionalContent);
+        Assert.True(profile.ForbidsEmbeddedFiles);
+        Assert.True(profile.ForbidsFormFieldActions);
+        Assert.True(profile.ForbidsCatalogAdditionalActions);
+        Assert.False(profile.ForbidsPageAdditionalActions);
+        Assert.False(profile.RequiresFileSpecificationNames);
+        Assert.Null(profile.AttachmentParts);
+        Assert.Contains("GoToE", profile.ForbiddenActions);
+        Assert.Contains("JavaScript", profile.ForbiddenActions);
+        Assert.DoesNotContain("GoTo", profile.ForbiddenActions);
+        Assert.Contains("Text", profile.AllowedAnnotations);
+        Assert.DoesNotContain("FileAttachment", profile.AllowedAnnotations);
+        Assert.DoesNotContain("Polygon", profile.AllowedAnnotations);
+    }
+
+    /// <summary>
+    ///     Proves that the rules of PDF/A-1 are off in PDF/A-2 and PDF/A-3: they allow transparency, optional content,
+    ///     cross-reference streams, object streams, and JPEG 2000, and need no Info and XMP equivalence.
+    /// </summary>
+    /// <param name="level">The level.</param>
+    [Theory]
+    [InlineData(PdfAConformance.A2b)]
+    [InlineData(PdfAConformance.A3b)]
+    public void PdfAProfile_For_LaterParts_AllowWhatPart1Forbids(PdfAConformance level)
+    {
+        // Arrange and act
+        var profile = PdfAProfile.For(level);
+
+        // Assert
+        Assert.False(profile.ForbidsTransparency);
+        Assert.False(profile.ForbidsCrossReferenceStreams);
+        Assert.False(profile.ForbidsObjectStreams);
+        Assert.False(profile.ForbidsJpx);
+        Assert.False(profile.ForbidsOptionalContent);
+        Assert.False(profile.ForbidsEmbeddedFiles);
+        Assert.False(profile.ForbidsFormFieldActions);
+        Assert.False(profile.RequiresInfoXmpEquivalence);
+        Assert.DoesNotContain("GoToE", profile.ForbiddenActions);
+    }
+
+    /// <summary>
     ///     Proves that the embedded file rules differ by part: PDF/A-3 needs associated files and allows any format, and
     ///     PDF/A-2 needs only the file names and allows PDF/A-1 and PDF/A-2 attachments only.
     /// </summary>
@@ -101,8 +168,6 @@ public class PdfAProfileTests
     /// </summary>
     /// <param name="level">The level.</param>
     [Theory]
-    [InlineData(PdfAConformance.A1a)]
-    [InlineData(PdfAConformance.A1b)]
     [InlineData(PdfAConformance.A4)]
     [InlineData(PdfAConformance.A4e)]
     [InlineData(PdfAConformance.A4f)]

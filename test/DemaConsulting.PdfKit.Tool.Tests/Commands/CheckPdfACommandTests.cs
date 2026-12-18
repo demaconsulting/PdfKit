@@ -154,6 +154,36 @@ public class CheckPdfACommandTests
     }
 
     /// <summary>
+    ///     Test that a file that claims PDF/A-1b is checked as PDF/A-1b, that <c>--level 1a</c> is accepted and a level A
+    ///     request is not satisfied by a level B claim, and that a PDF/A-1 violation is reported by name.
+    /// </summary>
+    [Fact]
+    public void CheckPdfACommand_Run_Part1_ChecksClaimedLevelAndReportsViolations()
+    {
+        // Arrange: a clean file that claims PDF/A-1b, and one that also has a cross-reference stream (PDF/A-1 forbids it)
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var part1 = CreateCleanPdfADocument(1, "B");
+        var path = folder.Write("part1.pdf", part1);
+        using var streamed = PdfDocument.Open(part1);
+        var streamPath = folder.Write("streamed.pdf", streamed.ToArray(new PdfSaveOptions { CrossReferenceFormat = PdfCrossReferenceFormat.Stream }));
+
+        // Act
+        var (claimed, exitClaimed) = Run(folder, CheckPdfACommand.Run, path);
+        var (levelA, exitLevelA) = Run(folder, CheckPdfACommand.Run, path, "--level", "1a");
+        var (stream, exitStream) = Run(folder, CheckPdfACommand.Run, streamPath);
+
+        // Assert
+        Assert.True(exitClaimed == 0, claimed);
+        Assert.Contains("Checked as PDF/A-1b (claimed by the XMP metadata)", claimed, StringComparison.Ordinal);
+        Assert.Contains("No common PDF/A-1b violations found.", claimed, StringComparison.Ordinal);
+        Assert.Equal(1, exitLevelA);
+        Assert.Contains("Checked as PDF/A-1a (requested with --level)", levelA, StringComparison.Ordinal);
+        Assert.Contains("IdentificationMismatch: The XMP metadata claims PDF/A-1b; the document is checked as PDF/A-1a.", levelA, StringComparison.Ordinal);
+        Assert.Equal(1, exitStream);
+        Assert.Contains("ForbiddenFeature: The file uses a cross-reference stream, which PDF/A-1 forbids", stream, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that a claim or a level that is not checked is reported as unsupported, never as a clean result, and that
     ///     no level is named as checked.
     /// </summary>
@@ -169,7 +199,7 @@ public class CheckPdfACommandTests
         // Act: check the claims, and a clean file against a level that is not checked
         var (claimed4, exit4) = Run(folder, CheckPdfACommand.Run, part4);
         var (claimed9, exit9) = Run(folder, CheckPdfACommand.Run, part9);
-        var (requested, exitRequested) = Run(folder, CheckPdfACommand.Run, clean, "--level", "1b");
+        var (requested, exitRequested) = Run(folder, CheckPdfACommand.Run, clean, "--level", "4");
 
         // Assert: each gives the unsupported issue and its code, fails the run, and names no checked level
         Assert.Equal([1, 1, 1], [exit4, exit9, exitRequested]);

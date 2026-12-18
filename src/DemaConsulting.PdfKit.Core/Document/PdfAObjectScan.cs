@@ -95,6 +95,31 @@ internal sealed class PdfAObjectScan
     private int _transferFunctions;
 
     /// <summary>
+    ///     The number of streams with the JPXDecode filter, counted only for a level that forbids it.
+    /// </summary>
+    private int _jpxStreams;
+
+    /// <summary>
+    ///     The number of file specifications with an embedded file stream (<c>/EF</c>), counted only for a level that forbids them.
+    /// </summary>
+    private int _embeddedFileSpecifications;
+
+    /// <summary>
+    ///     A value indicating whether a name dictionary has an <c>/EmbeddedFiles</c> entry.
+    /// </summary>
+    private bool _hasEmbeddedFilesTree;
+
+    /// <summary>
+    ///     The number of widget annotations and form fields with actions, counted only for a level that forbids them.
+    /// </summary>
+    private int _formFieldActions;
+
+    /// <summary>
+    ///     The kinds of transparency found, such as <c>a soft mask</c>, counted only for a level that forbids transparency.
+    /// </summary>
+    private readonly SortedSet<string> _transparency = new(StringComparer.Ordinal);
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfAObjectScan"/> class.
     /// </summary>
     /// <param name="document">The document.</param>
@@ -188,12 +213,121 @@ internal sealed class PdfAObjectScan
             _pageActions++;
         }
 
+        if (_profile.ForbidsTransparency)
+        {
+            CheckTransparency(dictionary, type, subtype);
+        }
+
+        if (_profile.ForbidsEmbeddedFiles)
+        {
+            CheckEmbeddedFiles(dictionary, type);
+        }
+
+        if (_profile.ForbidsFormFieldActions && IsFormFieldWithActions(dictionary, subtype))
+        {
+            _formFieldActions++;
+        }
+
         CheckAnnotations(dictionary, type, subtype);
         foreach (var (_, value) in dictionary)
         {
             _pending.Push(value);
         }
     }
+
+    /// <summary>
+    ///     Records the transparency a dictionary uses: an image soft mask, a graphics state with a soft mask, a blend
+    ///     mode other than Normal or Compatible, or a constant alpha other than 1.0 (also of an annotation), and a page
+    ///     or a form with a transparency group.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="type">The <c>/Type</c> name of the dictionary, or null.</param>
+    /// <param name="subtype">The <c>/Subtype</c> name of the dictionary, or null.</param>
+    private void CheckTransparency(PdfDictionary dictionary, string? type, string? subtype)
+    {
+        if (subtype == "Image" && TryResolve(dictionary.Get("SMask")) is not (null or PdfNull))
+        {
+            _transparency.Add("an image soft mask (/SMask)");
+        }
+
+        if ((type is null or "ExtGState") && subtype is null)
+        {
+            if (TryResolve(dictionary.Get("SMask")) is { } mask && mask is not (PdfNull or PdfName { Value: "None" }))
+            {
+                _transparency.Add("a graphics state soft mask (/SMask)");
+            }
+
+            if (FirstName(TryResolve(dictionary.Get("BM"))) is { } blend && blend is not ("Normal" or "Compatible"))
+            {
+                _transparency.Add($"the blend mode {blend} (/BM)");
+            }
+
+            if (HasAlpha(dictionary, "ca"))
+            {
+                _transparency.Add("a nonstroking alpha other than 1.0 (/ca)");
+            }
+        }
+
+        // The stroking alpha of a graphics state and the opacity of an annotation (6.4-5 and 6.5.3-1)
+        if ((type is null or "ExtGState" or "Annot") && HasAlpha(dictionary, "CA"))
+        {
+            _transparency.Add("a stroking alpha or annotation opacity other than 1.0 (/CA)");
+        }
+
+        if (TryResolve(dictionary.Get("Group")) is PdfDictionary group && NameOf(group, "S") == "Transparency")
+        {
+            _transparency.Add("a transparency group (/Group)");
+        }
+    }
+
+    /// <summary>
+    ///     Gets the name that a blend mode value is: the name itself, or the first name of an array.
+    /// </summary>
+    /// <param name="value">The resolved value of <c>/BM</c>, or null.</param>
+    /// <returns>The name's text, or null when the value is not a name or an array that starts with one.</returns>
+    private string? FirstName(PdfObject? value) => value switch
+    {
+        PdfName name => name.Value,
+        PdfArray { Count: > 0 } array => TryResolve(array[0]) is PdfName first ? first.Value : null,
+        _ => null,
+    };
+
+    /// <summary>
+    ///     Determines whether a dictionary has a constant alpha entry with a value other than 1.0.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="key">The key: <c>CA</c> or <c>ca</c>.</param>
+    /// <returns><see langword="true"/> when the entry is a number other than 1.0.</returns>
+    private bool HasAlpha(PdfDictionary dictionary, string key) =>
+        TryResolve(dictionary.Get(key)) is PdfNumber number && Math.Abs(number.ToDouble() - 1.0) > 1e-9;
+
+    /// <summary>
+    ///     Records an embedded file: a file specification with <c>/EF</c>, or a name dictionary with <c>/EmbeddedFiles</c>.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="type">The <c>/Type</c> name of the dictionary, or null.</param>
+    private void CheckEmbeddedFiles(PdfDictionary dictionary, string? type)
+    {
+        if ((type is null or "Filespec") && TryResolve(dictionary.Get("EF")) is PdfDictionary)
+        {
+            _embeddedFileSpecifications++;
+        }
+
+        if (dictionary.ContainsKey("EmbeddedFiles"))
+        {
+            _hasEmbeddedFilesTree = true;
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether a dictionary is a widget annotation or a form field that has actions.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="subtype">The <c>/Subtype</c> name of the dictionary, or null.</param>
+    /// <returns><see langword="true"/> when the dictionary has <c>/AA</c> and is a field or widget, or is a widget with <c>/A</c>.</returns>
+    private static bool IsFormFieldWithActions(PdfDictionary dictionary, string? subtype) =>
+        (subtype == "Widget" && (dictionary.ContainsKey("A") || dictionary.ContainsKey("AA")))
+        || (dictionary.ContainsKey("FT") && dictionary.ContainsKey("AA"));
 
     /// <summary>
     ///     Checks whether a dictionary is an annotation of a type that the level does not allow, and the annotations a
@@ -256,6 +390,11 @@ internal sealed class PdfAObjectScan
         if (names.Contains("LZWDecode") || names.Contains("Crypt"))
         {
             _forbiddenFilters++;
+        }
+
+        if (_profile.ForbidsJpx && names.Contains("JPXDecode"))
+        {
+            _jpxStreams++;
         }
     }
 
@@ -360,6 +499,34 @@ internal sealed class PdfAObjectScan
     }
 
     /// <summary>
+    ///     Adds the problem for the transparency found, one issue per kind of transparency.
+    /// </summary>
+    private void ReportTransparency()
+    {
+        foreach (var kind in _transparency)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The document uses transparency ({kind}), which {_profile.PartName} forbids."));
+        }
+    }
+
+    /// <summary>
+    ///     Adds the problem for embedded files, one issue however many files there are.
+    /// </summary>
+    private void ReportEmbeddedFiles()
+    {
+        if (!_profile.ForbidsEmbeddedFiles)
+        {
+            return;
+        }
+
+        // Files that the embedded file builder has not written into the name tree yet are embedded files as well
+        if (_embeddedFileSpecifications > 0 || _hasEmbeddedFilesTree || _document.EmbeddedFiles.Count > 0)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The document has embedded files (an /EmbeddedFiles name tree or a file specification with /EF), which {_profile.PartName} forbids."));
+        }
+    }
+
+    /// <summary>
     ///     Adds the problems counted during the scan.
     /// </summary>
     private void Report()
@@ -382,6 +549,18 @@ internal sealed class PdfAObjectScan
         if (_forbiddenFilters > 0)
         {
             _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFilter, $"{_forbiddenFilters} stream(s) use the LZWDecode or Crypt filter, which PDF/A forbids."));
+        }
+
+        if (_jpxStreams > 0)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFilter, $"{_jpxStreams} stream(s) use the JPXDecode filter, which {_profile.PartName} forbids because PDF 1.4 has no JPEG 2000 compression."));
+        }
+
+        ReportTransparency();
+        ReportEmbeddedFiles();
+        if (_formFieldActions > 0)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"{_formFieldActions} widget annotation(s) or form field(s) have actions (/A or /AA), which {_profile.PartName} forbids."));
         }
 
         if (_externalStreams > 0)

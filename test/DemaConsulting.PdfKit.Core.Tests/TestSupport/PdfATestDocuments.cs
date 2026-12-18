@@ -47,10 +47,11 @@ internal static class PdfATestDocuments
     /// <param name="configure">Changes the created document before it is saved, or null.</param>
     /// <param name="tagged">Whether the document is tagged, as level A needs.</param>
     /// <param name="reopened">Changes the reopened document after its identification was changed, or null; PDF/A output rewrites some entries at every save, so a defect that it would repair is introduced here.</param>
+    /// <param name="options">The options of the save that makes the file the document is opened from, or null for the defaults (a classic cross-reference table).</param>
     /// <returns>The reopened document.</returns>
-    public static PdfDocument Claiming(int part, string? conformance, int? revision = null, Action<PdfDocument>? configure = null, bool tagged = false, Action<PdfDocument>? reopened = null)
+    public static PdfDocument Claiming(int part, string? conformance, int? revision = null, Action<PdfDocument>? configure = null, bool tagged = false, Action<PdfDocument>? reopened = null, PdfSaveOptions? options = null)
     {
-        var document = PdfDocument.Open(Bytes(part, conformance, revision, configure, tagged));
+        var document = PdfDocument.Open(Bytes(part, conformance, revision, configure, tagged, null, options));
         reopened?.Invoke(document);
         return document;
     }
@@ -65,14 +66,15 @@ internal static class PdfATestDocuments
     /// <param name="configure">Changes the created document before it is saved, or null.</param>
     /// <param name="tagged">Whether the document is tagged, as level A needs.</param>
     /// <param name="reopened">Changes the reopened document after its identification was changed, or null.</param>
+    /// <param name="options">The options of the final save, or null for the defaults (a classic cross-reference table).</param>
     /// <returns>The saved bytes.</returns>
-    public static byte[] Bytes(int part, string? conformance, int? revision = null, Action<PdfDocument>? configure = null, bool tagged = false, Action<PdfDocument>? reopened = null)
+    public static byte[] Bytes(int part, string? conformance, int? revision = null, Action<PdfDocument>? configure = null, bool tagged = false, Action<PdfDocument>? reopened = null, PdfSaveOptions? options = null)
     {
         using var built = tagged ? Tagged(configure) : Create(PdfAConformance.A3b, configure);
         using var saved = PdfDocument.Open(built.ToArray());
         Claim(saved, part, conformance, revision);
         reopened?.Invoke(saved);
-        return saved.ToArray();
+        return saved.ToArray(options);
     }
 
     /// <summary>

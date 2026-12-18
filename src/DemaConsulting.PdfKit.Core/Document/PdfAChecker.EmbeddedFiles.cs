@@ -28,6 +28,12 @@ public static partial class PdfAChecker
     /// <param name="issues">Receives the problems.</param>
     private static void CheckEmbeddedFiles(PdfDocument document, PdfAProfile profile, int depth, List<PdfAIssue> issues)
     {
+        // A level that forbids embedded files reports them once, in the object scan
+        if (profile.ForbidsEmbeddedFiles)
+        {
+            return;
+        }
+
         foreach (var file in document.EmbeddedFiles)
         {
             var name = file.Name ?? file.TreeName ?? "(unnamed)";

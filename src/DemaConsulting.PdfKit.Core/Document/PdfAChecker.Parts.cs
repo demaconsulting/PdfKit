@@ -58,6 +58,17 @@ public static partial class PdfAChecker
         {
             issues.Add(new PdfAIssue(PdfAIssueKind.MissingFileIdentifier, "The trailer has no file identifier (/ID) of two strings."));
         }
+
+        // PDF/A-1 is based on PDF 1.4, which has neither cross-reference streams nor object streams
+        if (profile.ForbidsCrossReferenceStreams && document.Revisions.Any(revision => revision.IsCrossReferenceStream || revision.HybridStreamOffset is not null))
+        {
+            issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The file uses a cross-reference stream, which {profile.PartName} forbids (it is based on PDF 1.4)."));
+        }
+
+        if (profile.ForbidsObjectStreams && document.HasObjectStreams)
+        {
+            issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The file packs objects into object streams, which {profile.PartName} forbids (it is based on PDF 1.4)."));
+        }
     }
 
     /// <summary>
@@ -204,7 +215,7 @@ public static partial class PdfAChecker
         var pairs = new (string Entry, string Property, string? Value, string? Xmp)[]
         {
             ("Title", "dc:title", information.Title, info.Title),
-            ("Author", "dc:creator", information.Author, XmpAuthor(information.Author, creators)),
+            ("Author", "dc:creator", information.Author, creators.Count == 1 ? creators[0] : null),
             ("Subject", "dc:description", information.Subject, info.Description),
             ("Keywords", "pdf:Keywords", information.Keywords, info.Keywords),
             ("Creator", "xmp:CreatorTool", information.Creator, info.CreatorTool),
@@ -214,6 +225,12 @@ public static partial class PdfAChecker
         };
         foreach (var (entry, property, value, xmpValue) in pairs)
         {
+            if (entry == "Author" && value is not null && creators.Count > 1)
+            {
+                issues.Add(new PdfAIssue(PdfAIssueKind.InformationMismatch, $"The XMP property dc:creator has {creators.Count.ToString(CultureInfo.InvariantCulture)} entries; {profile.PartName} needs exactly one, the same as the information entry /Author."));
+                continue;
+            }
+
             // An entry that is present, even with an empty string, must agree with the XMP property. The typed
             // reader gives null for an absent property and for an explicitly empty one, so an empty entry agrees
             // only when the property is there, empty
@@ -223,22 +240,6 @@ public static partial class PdfAChecker
                 issues.Add(new PdfAIssue(PdfAIssueKind.InformationMismatch, $"The information entry /{entry} is not the same as the XMP property {property}."));
             }
         }
-    }
-
-    /// <summary>
-    ///     Gets the XMP counterpart of the information author: the matching creator, or the creators joined.
-    /// </summary>
-    /// <param name="author">The information author, or null.</param>
-    /// <param name="creators">The XMP creators.</param>
-    /// <returns>The text, or null when the XMP metadata has no creator.</returns>
-    private static string? XmpAuthor(string? author, IReadOnlyList<string> creators)
-    {
-        if (creators.Count == 0)
-        {
-            return null;
-        }
-
-        return author is not null && creators.Contains(author) ? author : string.Join("; ", creators);
     }
 
     /// <summary>
@@ -276,9 +277,16 @@ public static partial class PdfAChecker
             }
         }
 
-        if (document.Resolve(catalog.Get("OCProperties")) is PdfDictionary properties && HasAutomaticState(document, properties))
+        if (document.Resolve(catalog.Get("OCProperties")) is PdfDictionary properties)
         {
-            issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, "An optional content configuration has /AS (automatic states), which PDF/A forbids."));
+            if (profile.ForbidsOptionalContent)
+            {
+                issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The catalog has optional content (/OCProperties), which {profile.PartName} forbids (it is based on PDF 1.4)."));
+            }
+            else if (HasAutomaticState(document, properties))
+            {
+                issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, "An optional content configuration has /AS (automatic states), which PDF/A forbids."));
+            }
         }
     }
 

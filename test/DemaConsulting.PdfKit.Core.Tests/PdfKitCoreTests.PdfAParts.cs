@@ -5,19 +5,20 @@ namespace DemaConsulting.PdfKit.Core.Tests;
 
 /// <summary>
 ///     System-level tests of checking a document against the PDF/A level it claims or a level the caller names: the
-///     levels of PDF/A-2 and PDF/A-3, the contract that a document that was not checked never gives an empty result, and
+///     levels of PDF/A-1, PDF/A-2, and PDF/A-3, the contract that a document that was not checked never gives an empty result, and
 ///     the verdicts on the documents that the build validates with veraPDF.
 /// </summary>
 /// <remarks>
 ///     Like the other system tests, the tests use only the public API: documents are created with
-///     <see cref="PdfDocument"/>, saved, and read back. PdfKit writes PDF/A-3 only, so a document of PDF/A-2 is the
+///     <see cref="PdfDocument"/>, saved, and read back. PdfKit writes PDF/A-3 only, so a document of PDF/A-1 or PDF/A-2 is the
 ///     saved PDF/A-3 document with the identification in its XMP metadata changed (see <see cref="PdfATestDocuments"/>).
 /// </remarks>
 public partial class PdfKitCoreTests
 {
     /// <summary>
-    ///     Proves that a realistic document of each level of PDF/A-2 and PDF/A-3 (text in an embedded font, a review
-    ///     annotation with transparency, an outline, a link, and a tagged structure for level A) is checked against the
+    ///     Proves that a realistic document of each level of PDF/A-1, PDF/A-2, and PDF/A-3 (text in an embedded font, a
+    ///     review annotation with transparency, which PDF/A-1 does not have, an outline, a link, and a tagged structure
+    ///     for level A) is checked against the
     ///     level its metadata claims, that the claim maps to that level, and that an explicit check of the same level
     ///     agrees: nothing is reported, and a different part is reported as a mismatch.
     /// </summary>
@@ -25,6 +26,8 @@ public partial class PdfKitCoreTests
     /// <param name="letter">The conformance letter.</param>
     /// <param name="level">The level.</param>
     [Theory]
+    [InlineData(1, "A", PdfAConformance.A1a)]
+    [InlineData(1, "B", PdfAConformance.A1b)]
     [InlineData(2, "A", PdfAConformance.A2a)]
     [InlineData(2, "B", PdfAConformance.A2b)]
     [InlineData(2, "U", PdfAConformance.A2u)]
@@ -33,8 +36,8 @@ public partial class PdfKitCoreTests
     [InlineData(3, "U", PdfAConformance.A3u)]
     public void PdfKitCore_PdfAChecker_ClaimedLevels_ValidatedPerPart(int part, string letter, PdfAConformance level)
     {
-        // Arrange: a report document that claims the level
-        using var document = PdfATestDocuments.Claiming(part, letter, tagged: letter == "A", configure: AddReportContent);
+        // Arrange: a report document that claims the level (PDF/A-1 forbids the transparency of a review annotation)
+        using var document = PdfATestDocuments.Claiming(part, letter, tagged: letter == "A", configure: part == 1 ? AddOpaqueReportContent : AddReportContent);
 
         // Act: read the claim, and check the document as claimed and as the level
         var claim = document.GetXmpInfo()!.PdfA!;
@@ -60,10 +63,9 @@ public partial class PdfKitCoreTests
     [Fact]
     public void PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty()
     {
-        // Arrange: a file without XMP metadata, one with metadata but no identification, and files that claim parts 1, 4, and 5
+        // Arrange: a file without XMP metadata, one with metadata but no identification, and files that claim parts 4 and 5
         using var noMetadata = PdfDocument.Open(CreatePlain());
         using var noClaim = PdfATestDocuments.Claiming(0, null);
-        using var part1 = PdfATestDocuments.Claiming(1, "B");
         using var part4 = PdfATestDocuments.Claiming(4, null, 2020);
         using var part5 = PdfATestDocuments.Claiming(5, "B");
         using var clean = PdfATestDocuments.Claiming(3, "B");
@@ -73,7 +75,7 @@ public partial class PdfKitCoreTests
         Assert.Contains(PdfAChecker.Check(noClaim), issue => issue.Kind == PdfAIssueKind.MissingIdentification);
 
         // Assert: a claim that is not checked is the only issue, with its code
-        foreach (var document in new[] { part1, part4, part5 })
+        foreach (var document in new[] { part4, part5 })
         {
             var issue = Assert.Single(PdfAChecker.Check(document));
             Assert.Equal(PdfAIssueKind.UnsupportedConformance, issue.Kind);
@@ -82,7 +84,7 @@ public partial class PdfKitCoreTests
 
         // Assert: so is a level that is requested and not checked, for a document that would otherwise be clean
         Assert.Empty(PdfAChecker.Check(clean));
-        foreach (var level in new[] { PdfAConformance.A1a, PdfAConformance.A1b, PdfAConformance.A4, PdfAConformance.A4e, PdfAConformance.A4f })
+        foreach (var level in new[] { PdfAConformance.A4, PdfAConformance.A4e, PdfAConformance.A4f })
         {
             Assert.Equal(PdfAIssueKind.UnsupportedConformance, Assert.Single(PdfAChecker.Check(clean, level)).Kind);
         }
@@ -91,23 +93,36 @@ public partial class PdfKitCoreTests
     /// <summary>
     ///     Proves that the checker reports for the documents of the build the verdict that matches the rule veraPDF
     ///     reports for the sample of the same name (the build validates the samples of the generator tool, which are made
-    ///     the same way): the clean documents report nothing, and each negative control reports the one issue of the
-    ///     rule it breaks.
+    ///     the same way): the clean documents report nothing, and each negative control reports the issues of the
+    ///     rules it breaks.
     /// </summary>
     /// <param name="sample">The sample the document mirrors.</param>
-    /// <param name="expected">The kind of the only issue the checker reports, or null for a clean document.</param>
-    /// <param name="veraPdfRule">The rule veraPDF reports for the sample, or an empty text for a compliant one.</param>
+    /// <param name="expected">The kind of the issues the checker reports, or null for a clean document.</param>
+    /// <param name="count">The number of issues the checker reports.</param>
+    /// <param name="veraPdfRule">The rules veraPDF reports for the sample, or an empty text for a compliant one.</param>
     [Theory]
-    [InlineData("pdfa-2b", null, "")]
-    [InlineData("pdfa-2u", null, "")]
-    [InlineData("pdfa-2a", null, "")]
-    [InlineData("pdfa-2b-attachment-pdfa", null, "")]
-    [InlineData("pdfa-2b-attachment", PdfAIssueKind.EmbeddedFileNotPdfA, "6.8-5")]
-    [InlineData("pdfa-2b-javascript", PdfAIssueKind.ForbiddenAction, "6.5.1-1")]
-    [InlineData("pdfa-2b-pdf20", PdfAIssueKind.VersionNotSupported, "6.1.2-1")]
-    [InlineData("pdfa-3b", null, "")]
-    [InlineData("pdfa-3b-broken", PdfAIssueKind.FontNotEmbedded, "6.2.11.4.1-1")]
-    public void PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules(string sample, PdfAIssueKind? expected, string veraPdfRule)
+    [InlineData("pdfa-1b", null, 0, "")]
+    [InlineData("pdfa-1a", null, 0, "")]
+    [InlineData("pdfa-1a-untagged", PdfAIssueKind.NotTagged, 1, "6.8.2.2-1, 6.8.3.3-1")]
+    [InlineData("pdfa-1b-soft-mask", PdfAIssueKind.ForbiddenFeature, 1, "6.4-2")]
+    [InlineData("pdfa-1b-alpha", PdfAIssueKind.ForbiddenFeature, 3, "6.4-4, 6.4-5, 6.4-6")]
+    [InlineData("pdfa-1b-group", PdfAIssueKind.ForbiddenFeature, 1, "6.4-3")]
+    [InlineData("pdfa-1b-ocg", PdfAIssueKind.ForbiddenFeature, 1, "6.1.13-1")]
+    [InlineData("pdfa-1b-attachment", PdfAIssueKind.ForbiddenFeature, 1, "6.1.11-1, 6.1.11-2")]
+    [InlineData("pdfa-1b-info", PdfAIssueKind.InformationMismatch, 1, "6.7.3-2")]
+    [InlineData("pdfa-1b-cross-reference-stream", PdfAIssueKind.ForbiddenFeature, 1, "6.1.4-3")]
+    [InlineData("pdfa-1b-lzw", PdfAIssueKind.ForbiddenFilter, 1, "6.1.10-1")]
+    [InlineData("pdfa-2b", null, 0, "")]
+    [InlineData("pdfa-2u", null, 0, "")]
+    [InlineData("pdfa-2a", null, 0, "")]
+    [InlineData("pdfa-2b-attachment-pdfa", null, 0, "")]
+    [InlineData("pdfa-2b-attachment-pdfa1", null, 0, "")]
+    [InlineData("pdfa-2b-attachment", PdfAIssueKind.EmbeddedFileNotPdfA, 1, "6.8-5")]
+    [InlineData("pdfa-2b-javascript", PdfAIssueKind.ForbiddenAction, 1, "6.5.1-1")]
+    [InlineData("pdfa-2b-pdf20", PdfAIssueKind.VersionNotSupported, 1, "6.1.2-1")]
+    [InlineData("pdfa-3b", null, 0, "")]
+    [InlineData("pdfa-3b-broken", PdfAIssueKind.FontNotEmbedded, 1, "6.2.11.4.1-1")]
+    public void PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules(string sample, PdfAIssueKind? expected, int count, string veraPdfRule)
     {
         // Arrange: the document of the sample
         using var document = SampleDocument(sample);
@@ -115,16 +130,43 @@ public partial class PdfKitCoreTests
         // Act
         var issues = PdfAChecker.Check(document);
 
-        // Assert: nothing for a compliant sample, and the one issue of the rule veraPDF reports for a negative control
+        // Assert: nothing for a compliant sample, and the issues of the rules veraPDF reports for a negative control
         Assert.Equal(expected is null, string.IsNullOrEmpty(veraPdfRule));
-        if (expected is null)
-        {
-            Assert.Empty(issues);
-        }
-        else
-        {
-            Assert.Equal(expected, Assert.Single(issues).Kind);
-        }
+        Assert.Equal(count, issues.Count);
+        Assert.All(issues, issue => Assert.Equal(expected, issue.Kind));
+    }
+
+    /// <summary>
+    ///     Proves the two rules of PDF/A-1 that only PdfKit applies, because they follow from the PDF 1.4 basis of the
+    ///     part and veraPDF 1.30 reports neither on its own: a JPEG 2000 image (the <c>JPXDecode</c> filter) and object
+    ///     streams (reported together with the cross-reference stream that a file with object streams must have). PDF/A-2
+    ///     allows both.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot()
+    {
+        // Arrange: a document with a JPEG 2000 image, and one saved with a cross-reference stream and object streams
+        static void DrawJpeg2000(PdfDocument built) =>
+            built.Pages[0].BeginContent().DrawImage(PdfImage.FromJpeg2000(TestJpeg2000Builder.Jp2(16, 8, 3)), 72, 500, 32, 16).Finish();
+        var packed = new PdfSaveOptions { CrossReferenceFormat = PdfCrossReferenceFormat.Stream, UseObjectStreams = true };
+        using var jpxPart1 = PdfATestDocuments.Claiming(1, "B", configure: DrawJpeg2000);
+        using var jpxPart2 = PdfATestDocuments.Claiming(2, "B", configure: DrawJpeg2000);
+        using var packedPart1 = PdfATestDocuments.Claiming(1, "B", options: packed);
+        using var packedPart2 = PdfATestDocuments.Claiming(2, "B", options: packed);
+
+        // Act
+        var jpx = PdfAChecker.Check(jpxPart1);
+        var objectStreams = PdfAChecker.Check(packedPart1);
+
+        // Assert
+        var jpxIssue = Assert.Single(jpx);
+        Assert.Equal(PdfAIssueKind.ForbiddenFilter, jpxIssue.Kind);
+        Assert.Contains("JPXDecode", jpxIssue.Message);
+        Assert.Equal([PdfAIssueKind.ForbiddenFeature, PdfAIssueKind.ForbiddenFeature], objectStreams.Select(issue => issue.Kind));
+        Assert.Contains("cross-reference stream", objectStreams[0].Message);
+        Assert.Contains("object streams", objectStreams[1].Message);
+        Assert.Empty(PdfAChecker.Check(jpxPart2));
+        Assert.Empty(PdfAChecker.Check(packedPart2));
     }
 
     /// <summary>
@@ -134,10 +176,22 @@ public partial class PdfKitCoreTests
     /// <returns>The reopened document.</returns>
     private static PdfDocument SampleDocument(string sample) => sample switch
     {
+        "pdfa-1b" => PdfATestDocuments.Claiming(1, "B", configure: AddOpaqueReportContent),
+        "pdfa-1a" => PdfATestDocuments.Claiming(1, "A", tagged: true, configure: AddOpaqueReportContent),
+        "pdfa-1a-untagged" => PdfATestDocuments.Claiming(1, "A", configure: AddOpaqueReportContent),
+        "pdfa-1b-soft-mask" => PdfATestDocuments.Claiming(1, "B", configure: built => built.Pages[0].BeginContent().DrawImage(PdfImage.FromPixels(new byte[16], 2, 2, PdfPixelFormat.Rgba32), 420, 620, 64, 64).Finish()),
+        "pdfa-1b-alpha" => PdfATestDocuments.Claiming(1, "B", configure: built => built.Pages[0].BeginContent().SetGraphicsState(new PdfExtGState { FillAlpha = 0.5, StrokeAlpha = 0.5, BlendMode = PdfBlendMode.Multiply }).Finish()),
+        "pdfa-1b-group" => PdfATestDocuments.Claiming(1, "B", configure: AddOpaqueReportContent, reopened: built => built.Pages[0].Dictionary["Group"] = new PdfDictionary { ["S"] = new PdfName("Transparency") }),
+        "pdfa-1b-ocg" => PdfATestDocuments.Claiming(1, "B", configure: AddOpaqueReportContent, reopened: built => built.Catalog["OCProperties"] = new PdfDictionary { ["OCGs"] = new PdfArray() }),
+        "pdfa-1b-attachment" => PdfATestDocuments.Claiming(1, "B", configure: built => AttachBytes(built, "sample.md", "text/markdown", "# Sample\n"u8.ToArray())),
+        "pdfa-1b-info" => PdfATestDocuments.Claiming(1, "B", configure: AddOpaqueReportContent, reopened: built => built.Info.Title = "A title that the XMP metadata does not have"),
+        "pdfa-1b-cross-reference-stream" => PdfATestDocuments.Claiming(1, "B", configure: AddOpaqueReportContent, options: new PdfSaveOptions { CrossReferenceFormat = PdfCrossReferenceFormat.Stream }),
+        "pdfa-1b-lzw" => PdfATestDocuments.Claiming(1, "B", configure: AddOpaqueReportContent, reopened: AddLzwImage),
         "pdfa-2b" => PdfATestDocuments.Claiming(2, "B", configure: AddReportContent),
         "pdfa-2u" => PdfATestDocuments.Claiming(2, "U", configure: AddReportContent),
         "pdfa-2a" => PdfATestDocuments.Claiming(2, "A", tagged: true, configure: AddReportContent),
         "pdfa-2b-attachment-pdfa" => PdfATestDocuments.Claiming(2, "B", configure: built => AttachBytes(built, "attached-pdfa-2b.pdf", "application/pdf", PdfATestDocuments.Bytes(2, "B", configure: AddReportContent))),
+        "pdfa-2b-attachment-pdfa1" => PdfATestDocuments.Claiming(2, "B", configure: built => AttachBytes(built, "attached-pdfa-1b.pdf", "application/pdf", PdfATestDocuments.Bytes(1, "B", configure: AddOpaqueReportContent))),
         "pdfa-2b-attachment" => PdfATestDocuments.Claiming(2, "B", configure: built => AttachBytes(built, "sample.md", "text/markdown", "# Sample\n"u8.ToArray())),
         "pdfa-2b-javascript" => PdfATestDocuments.Claiming(2, "B", configure: AddReportContent, reopened: built => built.Catalog["OpenAction"] = new PdfDictionary { ["S"] = new PdfName("JavaScript"), ["JS"] = PdfString.FromText("app.alert('PdfKit');") }),
         "pdfa-2b-pdf20" => PdfATestDocuments.Claiming(2, "B", configure: built => built.Version = new Version(2, 0)),
@@ -145,6 +199,43 @@ public partial class PdfKitCoreTests
         "pdfa-3b-broken" => PdfATestDocuments.Claiming(3, "B", configure: built => built.Pages[0].BeginContent().BeginText().SetFont(PdfStandardFont.Helvetica, 11).MoveText(72, 580).ShowText("Helvetica is not embedded.").EndText().Finish()),
         _ => throw new ArgumentOutOfRangeException(nameof(sample), sample, "Unknown sample."),
     };
+
+    /// <summary>
+    ///     Adds to the first page what a report for PDF/A-1 has: a link, an outline, and page labels (no review annotation,
+    ///     because its appearance uses transparency, which PDF/A-1 forbids).
+    /// </summary>
+    /// <param name="document">The created document.</param>
+    private static void AddOpaqueReportContent(PdfDocument document)
+    {
+        var page = document.Pages[0];
+        page.AddLinkAnnotation(new PdfRectangle(72, 560, 200, 574), new Uri("https://example.com/report"), "The report");
+        document.OutlineBuilder.Add("First page", PdfDestinationTarget.Fit(page));
+        document.SetPageLabels([new PdfPageLabelRange(0, PdfPageLabelStyle.DecimalArabic, null, 1)]);
+    }
+
+    /// <summary>
+    ///     Adds an image that uses the LZWDecode filter to the resources of the first page.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    private static void AddLzwImage(PdfDocument document)
+    {
+        var image = new PdfStream(
+            new PdfDictionary
+            {
+                ["Type"] = new PdfName("XObject"),
+                ["Subtype"] = new PdfName("Image"),
+                ["Width"] = new PdfInteger(1),
+                ["Height"] = new PdfInteger(1),
+                ["ColorSpace"] = new PdfName("DeviceGray"),
+                ["BitsPerComponent"] = new PdfInteger(8),
+                ["Filter"] = new PdfName("LZWDecode"),
+            },
+            new byte[] { 0x80, 0x0B, 0x60, 0x50, 0x22, 0x0C, 0x0C, 0x85, 0x01 });
+        var resources = document.Pages[0].Resources;
+        var images = document.Resolve(resources.Get("XObject")) as PdfDictionary ?? [];
+        images["Lzw"] = document.AddObject(image);
+        resources["XObject"] = images;
+    }
 
     /// <summary>
     ///     Adds to the first page what a report has: a review annotation (which uses transparency), a link, an outline,

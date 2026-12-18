@@ -10,31 +10,40 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>What is checked.</b> This is a checker, not a validator. It reports what it can see, for the level of
 ///         <see cref="Check(PdfDocument, PdfAConformance?)"/> (see <see cref="PdfAConformance"/>). This version checks
-///         PDF/A-2 (<see cref="PdfAConformance.A2a"/>, <see cref="PdfAConformance.A2b"/>, and
-///         <see cref="PdfAConformance.A2u"/>) and PDF/A-3 (<see cref="PdfAConformance.A3a"/>,
+///         PDF/A-1 (<see cref="PdfAConformance.A1a"/> and <see cref="PdfAConformance.A1b"/>), PDF/A-2
+///         (<see cref="PdfAConformance.A2a"/>, <see cref="PdfAConformance.A2b"/>, and
+///         <see cref="PdfAConformance.A2u"/>), and PDF/A-3 (<see cref="PdfAConformance.A3a"/>,
 ///         <see cref="PdfAConformance.A3b"/>, and <see cref="PdfAConformance.A3u"/>). The other members of
 ///         <see cref="PdfAConformance"/> are listed so that a later version can check them: for them the result is a
 ///         <see cref="PdfAIssueKind.UnsupportedConformance"/> issue and nothing else.
 ///     </para>
 ///     <para>
-///         The rules the levels of PDF/A-2 and PDF/A-3 share (transparency is allowed in both):
+///         The rules the levels of PDF/A-1, PDF/A-2, and PDF/A-3 share:
 ///         <list type="bullet">
 ///             <item><description>the XMP metadata lacks <c>pdfaid:part</c>, or claims another part or level than the one that is checked, or states a conformance letter the part does not have;</description></item>
 ///             <item><description>for level A, the document is not tagged, and for PDF/A-3a also has no <c>/Lang</c> (a rule of PdfKit that veraPDF does not apply);</description></item>
-///             <item><description>there is no <c>GTS_PDFA1</c> output intent, or one has no identifier, no embedded ICC profile (<c>/DestOutputProfile</c> with <c>/N</c>), an invalid profile header (version 2 or 4, class <c>mntr</c> or <c>prtr</c>), or a profile that differs from another intent's;</description></item>
+///             <item><description>there is no <c>GTS_PDFA1</c> output intent, or one has no identifier, no embedded ICC profile (<c>/DestOutputProfile</c> with <c>/N</c>), an invalid profile header (version 2, or for PDF/A-2 and PDF/A-3 also 4, class <c>mntr</c> or <c>prtr</c>), or a profile that differs from another intent's;</description></item>
 ///             <item><description>the XMP metadata uses a schema that PDF/A does not predefine without an extension schema description (for example <c>pdfuaid</c>);</description></item>
 ///             <item><description>an opened file has no <c>/ID</c>, a header version outside 1.0 to 1.7, or encryption;</description></item>
 ///             <item><description>a font program is not embedded (such as a standard font), or, for levels A and U, a font has no <c>/ToUnicode</c> map and no standard encoding;</description></item>
 ///             <item><description>a stream uses the LZW or Crypt filter or refers to external content;</description></item>
 ///             <item><description>JavaScript, launch, sound, movie, reset-form, import-data, hide, set-OCG-state, rendition, transition, and 3D actions, and named actions other than page navigation;</description></item>
-///             <item><description>additional actions of the catalog or of a page, automatic optional content states (<c>/AS</c>), <c>/NeedAppearances true</c>, XFA forms, transfer functions, and annotation types that ISO 32000-1 does not define or that PDF/A forbids (sound, movie, screen, 3D, and rich media);</description></item>
-///             <item><description>an embedded file without the names <c>/F</c> and <c>/UF</c> in its file specification.</description></item>
+///             <item><description>additional actions of the catalog or (except in PDF/A-1) of a page, automatic optional content states (<c>/AS</c>), <c>/NeedAppearances true</c>, XFA forms, transfer functions, and annotation types that ISO 32000-1 does not define or that PDF/A forbids (sound, movie, screen, 3D, and rich media);</description></item>
+///             <item><description>for PDF/A-2 and PDF/A-3, an embedded file without the names <c>/F</c> and <c>/UF</c> in its file specification.</description></item>
 ///         </list>
-///         PDF/A-3 additionally needs every embedded file to be an associated file with a relationship, a media type, and
-///         a place in an <c>/AF</c> array. PDF/A-2 allows only PDF/A-1 and PDF/A-2 files as attachments: each attachment
-///         must be a PDF file that claims such a part and passes the check of the level it claims (attachments inside
-///         attachments are checked to a depth of 2). In this version an attachment that claims PDF/A-1 is reported,
-///         because PDF/A-1 is not checked yet.
+///         PDF/A-1 (ISO 19005-1) is based on PDF 1.4 and additionally forbids what PDF 1.4 does not have or what needs
+///         the later parts: transparency (an image soft mask, a graphics state soft mask, a blend mode other than
+///         Normal or Compatible, a constant alpha other than 1.0, and a transparency group on a page or a form), optional
+///         content (<c>/OCProperties</c>), embedded files, cross-reference streams, object streams, and the
+///         <c>JPXDecode</c> filter (the last two are rules of PdfKit that veraPDF does not report on their own); it
+///         allows only the action types GoTo, GoToR, Thread, URI, Named, and SubmitForm, forbids actions of widget
+///         annotations and form fields and additional actions of the catalog, allows the annotation types of PDF 1.4
+///         except file attachments, sound, and movie, needs an ICC output profile of version 2, and needs the
+///         information dictionary and the XMP metadata to agree (title, author with exactly one <c>dc:creator</c>,
+///         subject, keywords, creator, producer, and both dates). PDF/A-3 additionally needs every embedded file to be
+///         an associated file with a relationship, a media type, and a place in an <c>/AF</c> array. PDF/A-2 allows only
+///         PDF/A-1 and PDF/A-2 files as attachments: each attachment must be a PDF file that claims such a part and
+///         passes the check of the level it claims (attachments inside attachments are checked to a depth of 2).
 ///     </para>
 ///     <para>
 ///         <b>Never a silent pass.</b> An empty result means that no rule of the level that was resolved was found
