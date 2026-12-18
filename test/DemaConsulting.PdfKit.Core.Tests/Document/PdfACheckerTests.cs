@@ -218,6 +218,108 @@ public class PdfACheckerTests
     }
 
     /// <summary>
+    ///     Proves that an information entry that is present but empty is compared with the XMP metadata like any other:
+    ///     it disagrees with an absent XMP property and agrees with one that is present and empty, which is what the PDF/A
+    ///     writer produces for it, so that a document PdfKit writes is clean.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata()
+    {
+        // Arrange: a synchronized document whose Title is "Report" in both places, and one written with empty entries
+        using var document = Build();
+        Assert.Empty(PdfAChecker.Check(document));
+        using var written = Build(configure: built =>
+        {
+            built.Info.Author = string.Empty;
+            built.Info.Subject = string.Empty;
+            built.Info.Keywords = string.Empty;
+        });
+
+        // Act: empty the Title (the XMP still says Report), and add an empty Keywords entry the XMP has nothing for
+        document.Info.Title = string.Empty;
+        document.Info.Keywords = string.Empty;
+        var messages = PdfAChecker.Check(document).Where(issue => issue.Kind == PdfAIssueKind.InformationMismatch).Select(issue => issue.Message).ToList();
+
+        // Assert: the Title and the Keywords disagree, and the entries the writer wrote empty agree
+        Assert.Equal(2, messages.Count);
+        Assert.Contains(messages, message => message.Contains("/Title", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("/Keywords", StringComparison.Ordinal));
+        Assert.Empty(PdfAChecker.Check(written));
+    }
+
+    /// <summary>
+    ///     Proves that a <c>/ToUnicode</c> entry that is a dangling reference, is not a stream, or holds no usable CMap
+    ///     does not count as a Unicode mapping, while a valid CMap does.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_UnusableToUnicode_ReportedMissing()
+    {
+        // Arrange: Type 1 probe fonts without a standard encoding that differ only in their /ToUnicode entry
+        const string Valid = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <41> <0041> endbfchar endcmap end end";
+        using var document = Build(PdfAConformance.A3u, built =>
+        {
+            void Probe(string name, PdfObject? toUnicode)
+            {
+                var font = new PdfDictionary
+                {
+                    [PdfNames.Type] = new PdfName("Font"),
+                    [PdfNames.Subtype] = new PdfName("Type1"),
+                    ["BaseFont"] = new PdfName(name),
+                };
+                if (toUnicode is not null)
+                {
+                    font["ToUnicode"] = toUnicode;
+                }
+
+                AddToCatalog(built, name, font);
+            }
+
+            Probe("Dangling", new PdfReference(9999, 0));
+            Probe("NotStream", new PdfInteger(1));
+            Probe("Garbage", built.AddObject(PdfStream.Create("this is not a CMap"u8)));
+            Probe("OnlyEmpty", built.AddObject(PdfStream.Create(System.Text.Encoding.ASCII.GetBytes(Valid.Replace("<41> <0041>", "<41> <>", StringComparison.Ordinal)))));
+            Probe("Good", built.AddObject(PdfStream.Create(System.Text.Encoding.ASCII.GetBytes(Valid))));
+        });
+
+        // Act
+        var messages = PdfAChecker.Check(document).Where(issue => issue.Kind == PdfAIssueKind.MissingUnicodeMapping).Select(issue => issue.Message).ToList();
+
+        // Assert: the four unusable maps are reported (one maps every code it states to no text), the valid one is not
+        Assert.Equal(4, messages.Count);
+        Assert.All(new[] { "Dangling", "NotStream", "Garbage", "OnlyEmpty" }, name => Assert.Contains(messages, message => message.Contains(name, StringComparison.Ordinal)));
+        Assert.DoesNotContain(messages, message => message.Contains("Good", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that two different direct profile streams in two output intents are reported as different profiles,
+    ///     while the same direct stream shared by both is not.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_DirectProfiles_DistinguishedByIdentity()
+    {
+        // Arrange and act: two intents whose profiles are direct streams, different in one document and shared in the other
+        List<PdfAIssue> Issues(bool shared)
+        {
+            using var document = Build();
+            var intents = (PdfArray)document.Resolve(document.Catalog["OutputIntents"]);
+            var first = (PdfDictionary)document.Resolve(intents[0]);
+            var profile = PdfStream.Create(PdfIccProfiles.SRgb.Span, null, new PdfDictionary { ["N"] = new PdfInteger(3) });
+            first["DestOutputProfile"] = profile;
+            intents.Add(new PdfDictionary
+            {
+                ["S"] = new PdfName("GTS_PDFA1"),
+                ["OutputConditionIdentifier"] = PdfString.FromText("Other"),
+                ["DestOutputProfile"] = shared ? profile : PdfStream.Create(PdfIccProfiles.SRgb.Span, null, new PdfDictionary { ["N"] = new PdfInteger(3) }),
+            });
+            return PdfAChecker.Check(document).Where(issue => issue.Kind == PdfAIssueKind.InvalidOutputIntent).ToList();
+        }
+
+        // Assert
+        Assert.Contains("different ICC profiles", Assert.Single(Issues(shared: false)).Message);
+        Assert.Empty(Issues(shared: true));
+    }
+
+    /// <summary>
     ///     Proves that output intent problems are reported: no intent, an intent of another subtype, a missing identifier,
     ///     a missing or invalid profile, a mismatching component count, and two different profiles.
     /// </summary>

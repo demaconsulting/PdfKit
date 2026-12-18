@@ -102,6 +102,7 @@ internal sealed class TestTimestampAuthority : IPdfTimestampClient
     /// <param name="time">The certified time.</param>
     /// <param name="includeSigningCertificate">Whether to add the signing-certificate-v2 attribute.</param>
     /// <param name="paddingSize">The size of a private padding extension, or 0 for none.</param>
+    /// <param name="authority">The certificate that signs the token, or null for the test TSA certificate.</param>
     /// <returns>The DER-encoded token.</returns>
     public static byte[] CreateToken(
         byte[] imprint,
@@ -109,8 +110,10 @@ internal sealed class TestTimestampAuthority : IPdfTimestampClient
         ReadOnlyMemory<byte>? nonce,
         DateTimeOffset time,
         bool includeSigningCertificate = true,
-        int paddingSize = 0)
+        int paddingSize = 0,
+        X509Certificate2? authority = null)
     {
+        authority ??= TestCertificates.Tsa;
         var extensions = new X509ExtensionCollection();
         if (paddingSize > 0)
         {
@@ -129,7 +132,7 @@ internal sealed class TestTimestampAuthority : IPdfTimestampClient
             extensions: paddingSize > 0 ? extensions : null);
         var content = new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode());
         var cms = new SignedCms(content, detached: false);
-        var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, TestCertificates.Tsa)
+        var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, authority)
         {
             IncludeOption = X509IncludeOption.EndCertOnly,
             DigestAlgorithm = new Oid("2.16.840.1.101.3.4.2.1"),
@@ -137,7 +140,7 @@ internal sealed class TestTimestampAuthority : IPdfTimestampClient
         if (includeSigningCertificate)
         {
             signer.SignedAttributes.Add(new AsnEncodedData(
-                new Oid("1.2.840.113549.1.9.16.2.47"), SigningCertificateV2(TestCertificates.Tsa)));
+                new Oid("1.2.840.113549.1.9.16.2.47"), SigningCertificateV2(authority)));
         }
 
         cms.ComputeSignature(signer);

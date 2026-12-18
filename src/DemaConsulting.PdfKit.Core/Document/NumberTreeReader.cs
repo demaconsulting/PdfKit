@@ -54,28 +54,30 @@ internal static class NumberTreeReader
     /// </summary>
     /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
     /// <param name="resolver">The resolver for indirect nodes and keys; must not be null.</param>
-    /// <param name="isTruncated">Set when the entry budget ended the read before the whole tree was read.</param>
+    /// <param name="cutoff">Set to the reasons, if any, for which the read ended before the whole tree was read.</param>
     /// <returns>
     ///     The pairs by key, values unresolved (as written in the tree, so that a value is loaded only when it is
     ///     looked up); empty when the tree is absent or its root is not a dictionary.
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    internal static IReadOnlyDictionary<long, PdfObject> ReadAll(PdfObject? root, IPdfObjectResolver resolver, out bool isTruncated) =>
-        ReadAll(root, resolver, MaxNodes, out isTruncated);
+    internal static IReadOnlyDictionary<long, PdfObject> ReadAll(PdfObject? root, IPdfObjectResolver resolver, out NameTreeReader.Cutoff cutoff) =>
+        ReadAll(root, resolver, MaxNodes, out cutoff);
 
     /// <summary>
     ///     Reads every key and value pair of a number tree, reading at most a given number of tree entries.
     /// </summary>
     /// <remarks>
-    ///     The overload behind <see cref="ReadAll(PdfObject?, IPdfObjectResolver, out bool)"/>, which passes
+    ///     The overload behind <see cref="ReadAll(PdfObject?, IPdfObjectResolver, out NameTreeReader.Cutoff)"/>, which passes
     ///     <see cref="MaxNodes"/>; callers with their own limit, and tests proving the bound without building huge
-    ///     trees, pass a smaller budget.
+    ///     trees, pass a smaller budget. A node whose kids lie beyond the depth limit is not read from that position
+    ///     and stays unread, so a shorter path to it later in <c>/Kids</c> still reads it in full, whatever the order
+    ///     of the kids.
     /// </remarks>
     /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
     /// <param name="resolver">The resolver for indirect nodes and keys; must not be null.</param>
     /// <param name="maxNodes">The largest number of tree entries (the root, each kid entry, and each pair) read; at least 1.</param>
-    /// <param name="isTruncated">Set when the budget ended the read before the whole tree was read.</param>
+    /// <param name="cutoff">Set to the reasons, if any, for which the read ended before the whole tree was read.</param>
     /// <returns>The pairs by key, values unresolved.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxNodes"/> is less than 1.</exception>
@@ -84,11 +86,11 @@ internal static class NumberTreeReader
         PdfObject? root,
         IPdfObjectResolver resolver,
         int maxNodes,
-        out bool isTruncated)
+        out NameTreeReader.Cutoff cutoff)
     {
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
-        isTruncated = false;
+        cutoff = NameTreeReader.Cutoff.None;
         var entries = new Dictionary<long, PdfObject>();
 
         // The root itself must be a dictionary; a damaged root means there is no tree
@@ -100,9 +102,10 @@ internal static class NumberTreeReader
         // The root costs one entry and contributes its own pairs (a root holding pairs itself); maxNodes is at least 1
         var budget = maxNodes - 1;
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { rootNode };
+        var cutNodes = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         if (!ReadLeaf(rootNode, resolver, entries, ref budget))
         {
-            isTruncated = true;
+            cutoff = NameTreeReader.Cutoff.Entries;
             return entries;
         }
 
@@ -127,20 +130,31 @@ internal static class NumberTreeReader
             // dictionaries count against the budget too
             if (budget-- <= 0)
             {
-                isTruncated = true;
+                cutoff |= NameTreeReader.Cutoff.Entries;
                 break;
             }
 
             var raw = frame.Kids[frame.Next++];
-            if (NameTreeReader.TryResolve(raw, resolver) is not PdfDictionary kid || !visited.Add(kid))
+            if (NameTreeReader.TryResolve(raw, resolver) is not PdfDictionary kid || visited.Contains(kid))
             {
                 continue;
             }
 
+            // A node whose kids lie beyond the depth limit is not read from here, and is not marked as read: the same
+            // node reached by a shorter path later in /Kids is then read in full, so the result does not depend on
+            // the order of the kids
+            if (NameTreeReader.KidsFrame.IsCutOff(kid, frame.Depth, resolver))
+            {
+                cutNodes.Add(kid);
+                continue;
+            }
+
+            visited.Add(kid);
+
             // A leaf contributes its pairs (the budget may end it part way); an intermediate node's kids come next
             if (!ReadLeaf(kid, resolver, entries, ref budget))
             {
-                isTruncated = true;
+                cutoff |= NameTreeReader.Cutoff.Entries;
                 break;
             }
 
@@ -148,6 +162,13 @@ internal static class NumberTreeReader
             {
                 stack.Push(kidFrame);
             }
+        }
+
+        // A node cut off at the depth limit counts only if no shorter path read it in full, so that the report, like
+        // the result, does not depend on the order of the kids
+        if (cutNodes.Any(node => !visited.Contains(node)))
+        {
+            cutoff |= NameTreeReader.Cutoff.Depth;
         }
 
         return entries;

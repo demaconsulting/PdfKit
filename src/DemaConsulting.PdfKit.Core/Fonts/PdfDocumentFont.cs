@@ -25,7 +25,8 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <b>Unicode.</b> The <c>/ToUnicode</c> CMap comes first (single codes, ranges, destination arrays,
-///         surrogate pairs, and several characters for ligatures). Simple fonts then map the code to a glyph name
+///         surrogate pairs, and several characters for ligatures; an empty destination such as <c>&lt;41&gt; &lt;&gt;</c>
+///         gives its code no text, and no other source is consulted for it). Simple fonts then map the code to a glyph name
 ///         through their encoding — <c>/Differences</c> over <c>/BaseEncoding</c> (StandardEncoding,
 ///         MacRomanEncoding, MacExpertEncoding, WinAnsiEncoding, or PDFDocEncoding), else the built-in encoding
 ///         PdfKit knows: StandardEncoding for nonsymbolic Type 1 and Type 3 fonts, the AFM encodings of Symbol and
@@ -163,9 +164,28 @@ public sealed partial class PdfDocumentFont
     private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
-    ///     The ToUnicode CMap, or null when the font has none that maps any code.
+    ///     The ToUnicode CMap, or null when the font has none that states any mapping. A CMap whose every mapping has an
+    ///     empty destination is kept, so that those codes explicitly give no text, but it is not
+    ///     <see cref="HasToUnicode"/>.
     /// </summary>
     private CMap? _toUnicode;
+
+    /// <summary>
+    ///     Whether <see cref="_toUnicode"/> maps at least one code to non-empty text.
+    /// </summary>
+    private bool _toUnicodeMapsText;
+
+    /// <summary>
+    ///     Gets a value indicating whether the font has a usable ToUnicode CMap: a <c>/ToUnicode</c> stream that
+    ///     decodes and maps at least one code to non-empty text.
+    /// </summary>
+    /// <remarks>
+    ///     A missing entry, a dangling reference, a value that is not a stream, a stream that cannot be decoded, a CMap
+    ///     without mappings, and a CMap whose every mapping has an explicit empty destination all leave this false (the
+    ///     last one maps nothing to text; its empty destinations still give those codes no text when the text of a code
+    ///     is looked up); <see cref="Issues"/> describes the damaged ones.
+    /// </remarks>
+    internal bool HasToUnicode => _toUnicodeMapsText;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfDocumentFont"/> class before its entries are loaded.
@@ -362,10 +382,13 @@ public sealed partial class PdfDocumentFont
     ///     several characters (a ligature) or a surrogate pair.
     /// </remarks>
     /// <param name="code">The code.</param>
-    /// <returns>The text, never empty; or null when it is unknown.</returns>
+    /// <returns>
+    ///     The text, never empty; or null when it is unknown, or when the ToUnicode CMap explicitly gives the code no
+    ///     text (an empty destination), in which case no other source is consulted.
+    /// </returns>
     public string? GetUnicode(int code)
     {
-        if (_toUnicode?.GetUnicode(code) is { } text)
+        if (_toUnicode is not null && _toUnicode.TryGetUnicode(code, out var text))
         {
             return text;
         }
@@ -602,6 +625,7 @@ public sealed partial class PdfDocumentFont
         if (cmap.HasUnicodeMappings)
         {
             _toUnicode = cmap;
+            _toUnicodeMapsText = cmap.HasUnicodeText;
         }
         else
         {

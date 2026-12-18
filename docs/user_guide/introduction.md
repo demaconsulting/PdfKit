@@ -2616,7 +2616,8 @@ fonts or a common alias such as `Arial,Bold`), its `Descriptor` (a `PdfFontDescr
 `FontMatrix`, `IsVertical`, `IsSymbolic`, the embedded `Program` (a `PdfFontProgram`), `DetectedProgramKind` (the format
 the program's data actually has), and for Type 3 fonts its glyph procedures.
 
-Text is found in this order: the font's ToUnicode map; for simple fonts, the encoding and its differences (over the
+Text is found in this order: the font's ToUnicode map (a code the map gives an empty destination has no text, and no
+other source is consulted for it); for simple fonts, the encoding and its differences (over the
 embedded program's built-in encoding when the font names no base encoding), through the glyph names of the Adobe Glyph
 List (plus Unicode space names the list lacks, such as `thinspace` for U+2009) and common producer conventions; then the
 character map of an embedded TrueType or OpenType program. A composite font without a ToUnicode map gives no text,
@@ -3163,9 +3164,11 @@ limits of the name tree reader (32 levels, 1,048,576 entries, cycles and shared 
 listed, at most 1,000,000 page annotation entries are scanned, at most 1,000 entries of each `/AF` array are read, and
 names are cut at 4,096 characters. A specification that names an external file, or has no embedded stream, is skipped
 and reported. Each defect is an issue of kind `EmbeddedFileDefect` in `Issues`, each limit an issue of kind
-`LimitReached` whose `LimitName` says which one (`EmbeddedFileEntries`, `EmbeddedFiles`,
+`LimitReached` whose `LimitName` says which one (`EmbeddedFileEntries`, `EmbeddedFileTreeDepth`, `EmbeddedFiles`,
 `EmbeddedFileAnnotationScan`, `EmbeddedFileAssociated`, or `PortfolioSchemaFields`), and `IsTruncated` is then set. The
-list is a snapshot, read when first requested.
+list is a snapshot, read when first requested. A tree nested deeper than 32 levels is read down to that depth, and the
+deeper entries are reported as the limit `EmbeddedFileTreeDepth` (limit value 32) with `IsTruncated` set; the limit
+`EmbeddedFileEntries` (limit value 1,048,576) is reserved for a tree with too many entries.
 
 ## Embedding Files
 
@@ -3286,14 +3289,14 @@ after `EnablePdfA` (`encryption.pdfa-forbidden`).
 
 `PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind`, `Code`, `Severity`, and `Message`). It reports a
 missing or wrong identification, a missing or invalid output intent and profile, schemas without an extension schema
-description, information that differs from the XMP metadata, fonts that are not embedded or (levels A and U) have no
-Unicode mapping, level A documents that are not tagged or have no language, encryption, a header version after 1.7, a
-missing file identifier, LZW and crypt filters, external content, forbidden actions, forbidden catalog entries and
-annotation types, and embedded files that are not associated files. It is a checker, not a validator: an empty result
-does not mean that the document conforms (color spaces, glyph widths, annotation appearances, and many other
-requirements are not checked), so use a validator such as veraPDF for conformance. Check the saved file, because saving
-writes entries such as the file identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and
-PDF/UA-1 profiles of veraPDF 1.30.4.
+description, information that differs from the XMP metadata (an empty entry included), fonts that are not embedded or
+(levels A and U) have no usable Unicode mapping (a missing, dangling, or unreadable `/ToUnicode` map counts as none),
+level A documents that are not tagged or have no language, encryption, a header version after 1.7, a missing file
+identifier, LZW and crypt filters, external content, forbidden actions, forbidden catalog entries and annotation types,
+and embedded files that are not associated files. It is a checker, not a validator: an empty result does not mean that
+the document conforms (color spaces, glyph widths, annotation appearances, and many other requirements are not checked),
+so use a validator such as veraPDF for conformance. Check the saved file, because saving writes entries such as the file
+identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and PDF/UA-1 profiles of veraPDF 1.30.4.
 
 ## Reading Tagged Structure
 
@@ -3329,14 +3332,13 @@ foreach (var element in logical.EnumerateElements())
 Reading never throws for malformed or hostile structure: damaged parts are skipped and reported in
 `PdfStructureTree.Issues`, each a `PdfIssue` of kind `StructureDefect` (or `LimitReached` for a depth or node limit)
 with its `ObjectId`, `Message`, and a `Code` that names the defect (`structure.cyclic-element`, `structure.invalid-kid`,
-and so on; the `source` context entry holds the reader's own name for it). Cycles are cut,
-elements listed under several parents are read once, nesting deeper than 256 levels and trees of more than 1,048,576
-nodes (kids, attribute objects, class names, and table header identifiers) are cut (`IsTruncated`; see
-`PdfStructureReadOptions`), role-map chains stop after 32 mappings, and content referenced many times is held once, so
-a hostile file costs bounded time and memory. In a truncated tree, the `TableHeaders` of the cell being read when the
-limit ran out, and the `GetClassAttributes` of a class first read then, may be cut short. The parent tree is read on
-the first reverse lookup within the same node limit; when the limit cuts it short, a `NodeLimitReached` issue is added
-to `Issues` then.
+and so on; the `source` context entry holds the reader's own name for it). Cycles are cut, elements listed under several
+parents are read once, nesting deeper than 256 levels and trees of more than 1,048,576 nodes (kids, attribute objects,
+class names, and table header identifiers) are cut (`IsTruncated`; see `PdfStructureReadOptions`), role-map chains stop
+after 32 mappings, and content referenced many times is held once, so a hostile file costs bounded time and memory. In a
+truncated tree, the `TableHeaders` of the cell being read when the limit ran out, and the `GetClassAttributes` of a
+class first read then, may be cut short. The parent tree is read with the tree within the same node limit; when the
+limit cuts it short, a `NodeLimitReached` issue is part of `Issues`, which does not change after `Read`.
 
 ### Structure Elements, Roles, and Attributes
 
@@ -4093,17 +4095,18 @@ The detections run in this order, each on the text the earlier ones left, and ea
 
 1. **Ruled tables** (`DetectRuledTables`). The horizontal and vertical lines the page draws are read with a second pass
    over its content: stroked line segments, the four edges of stroked rectangles, and filled rectangles that are at most
-   `MaxRulingThicknessRatio` (0.3, 3 points) thick and at least twice as long as thick; curves, slanted lines, and large
-   filled rectangles are ignored, and so are lines shorter than `MinRulingLengthRatio` (1.0, 10 points). Lines whose
-   positions differ by at most `RulingToleranceRatio` (0.2, 2 points) are one line, touching segments are one segment,
-   and segments that cross form a grid. A grid is a table when it has at least `MinRuledRows` (2) rows and
-   `MinRuledColumns` (2) columns, at least `MinRuledFraction` (0.5) of the edges between its cells are drawn, and at
-   least two cells have text. Each word belongs to the cell that holds its center; words outside every grid are not in
-   the table. A grid of at most four cells that spans at least 80 % of both the width and the height of the page is a
-   page border with a cross, not a table, and a nested grid that is not a table gives its words to the larger table that
-   holds them. A cell extends over its empty right and lower neighbors when the edge between them is not drawn (a header
-   over columns), but never over a cell with text; rows without any text are not reported and empty cells are. The
-   confidence is `0.5 + 0.3 x (part of the edges drawn) + 0.2 x (part of the cells with text)`, at most 0.95.
+   `MaxRulingThicknessRatio` (0.3, 3 points at a 10-point body font) thick and at least twice as long as thick; curves,
+   slanted lines, and large filled rectangles are ignored, and so are lines shorter than `MinRulingLengthRatio` (1.0, 10
+   points). Lines whose positions differ by at most `RulingToleranceRatio` (0.2, 2 points) are one line, touching
+   segments are one segment, and segments that cross form a grid. A grid is a table when it has at least
+   `MinRuledRows` (2) rows and `MinRuledColumns` (2) columns, at least `MinRuledFraction` (0.5) of the edges between its
+   cells are drawn, and at least two cells have text. Each word belongs to the cell that holds its center; words outside
+   every grid are not in the table. A grid of at most four cells that spans at least 80 % of both the width and the
+   height of the page is a page border with a cross, not a table, and a nested grid that is not a table gives its words
+   to the larger table that holds them. A cell extends over its empty right and lower neighbors when the edge between
+   them is not drawn (a header over columns), but never over a cell with text; rows without any text are not reported
+   and empty cells are. The confidence is `0.5 + 0.3 x (part of the edges drawn) + 0.2 x (part of the cells with text)`,
+   at most 0.95.
 2. **Whitespace tables** (`DetectWhitespaceTables`). Lines that share a baseline are a row; the line grouping has
    already split a row at every gap wider than the font size, so each line is a candidate cell. A table is at least
    `WhitespaceMinRows` (3) consecutive rows of at least two lines each with at most `MaxCellWords` (6) words, at most
@@ -4983,7 +4986,8 @@ stores it once.
 - `PdfImage.FromJpeg` embeds the JPEG data unchanged, so there is no loss of quality; readers decode it themselves.
   Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. An Adobe CMYK JPEG gets the inverting `/Decode`
   array, and a JPEG with an Adobe marker states its color transform as `/ColorTransform`. EXIF orientation is not
-  applied.
+  applied. A JPEG that is truncated (no entropy-coded data, or no end-of-image marker) is rejected with
+  `format.image-invalid`; the data is walked to check this, never decoded.
 - `PdfImage.FromJpeg2000` embeds a `.jp2` file or a raw `.j2k` codestream unchanged with the `JPXDecode` filter (PDF
   1.5). Only headers are read: the size, the depth of the first component, the color channels (gray, RGB or sYCC, or
   CMYK; a palette makes its columns the channels), and the alpha channel. `/BitsPerComponent` is left out because the
@@ -5535,8 +5539,9 @@ and reusing its objects: the parent tree (a balanced number tree) and `/ParentTr
 pages and tagged forms, the ID tree, the role map and class map, `/MarkInfo` with `/Marked true`, the catalog's `/Lang`
 (set with `document.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (switch it off with
 `structure.DisplayDocumentTitle = false`), and `/Tabs /S` on the pages that have tagged content or annotations (switch
-it off with `structure.TabOrderFollowsStructure = false`). The PDF version is not raised: tagged PDF needs PDF 1.4, and
-a created document is 1.7. Pages imported from another document do not bring their structure.
+it off with `structure.TabOrderFollowsStructure = false`). The PDF version is raised to 1.4 when it is lower, because
+tagged PDF needs PDF 1.4; a created document is 1.7 and keeps it. Pages imported from another document do not bring
+their structure.
 
 ### Adding Tagged Pages to an Existing Document
 
@@ -6559,12 +6564,16 @@ var trusted = verification.Signatures.All(signature => signature.IsTrusted);
 `PdfSignatureInfo.Chain` (`PdfChainValidation`: `IsValid`, `Elements`, and `Status`) reports the result, and
 `IsTrusted` is `IsIntact` with a valid chain. The chain is built as the policy says, at its `VerificationTime` (the
 current time unless you set one, for example to the timestamp time); the certificates embedded in the signature are
-added to its extra store. `TimestampChainPolicy` checks the chain of the time-stamping authority in the same way, and
-`ChainPolicy` is used for it when `TimestampChainPolicy` is not set.
+added to its extra store. `TimestampChainPolicy` checks the chain of the time-stamping authority in the same way (and
+is then used as given, with its own `VerificationTime`), and `ChainPolicy` is used for it when `TimestampChainPolicy`
+is not set; the authority's chain is then evaluated at the time the token certifies rather than at the policy's time,
+and an authority chain is always built for the time-stamping purpose (id-kp-timeStamping) unless the policy names
+application policies of its own.
 
 ### Verification Limits
 
-Verification is bounded so that a hostile file cannot exhaust memory or time: `MaxSignatureContentsSize` (1 MiB),
+Verification is bounded so that a hostile file cannot exhaust memory or time: `MaxInputSize` (1 GiB; the most a stream
+is read for, a longer one is refused with a `PdfFormatException`), `MaxSignatureContentsSize` (1 MiB),
 `MaxSignatures` (1,000), `MaxRevisionsAnalyzed` (100), and `MaxChangedObjects` (10,000) in `PdfVerificationOptions`.
 A signature over a limit is reported with an issue; a change analysis cut short is reported with a
 `ChangeAnalysisIncomplete` issue and does not count as permitted. `AnalyzeChanges = false` skips the change analysis:
@@ -8310,7 +8319,8 @@ PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificat
 
 `public sealed record PdfVerificationOptions` (with `Default`; a limit below its minimum throws when it is set):
 `Password`, `X509ChainPolicy? ChainPolicy` and `TimestampChainPolicy` (null: no chain validation), `AnalyzeChanges`
-(`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`), `MaxSignatureContentsSize` (1 MiB),
+(`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`), `MaxInputSize` (1 GiB),
+`MaxSignatureContentsSize` (1 MiB),
 `MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10,000), and `MaxSignatures` (1,000).
 
 `public sealed class PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `IsComplete`, `Issues`,
@@ -8407,9 +8417,10 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
 
 # Migrating from 0.1.0-beta.10
 
-The next release, 0.1.0-beta.11, changes the text of the layout model. The library is before 1.0, so the changes can
-break source compatibility, and no binary compatibility is kept for a beta: rebuild what you compile against it. This
-chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what changed before.
+The next release, 0.1.0-beta.11, changes the text of the layout model, the hidden-text detection, the reading and
+writing of tagged structure, and the verification and signing of signatures. The library is before 1.0, so the changes
+can break source compatibility, and no binary compatibility is kept for a beta: rebuild what you compile against it.
+This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what changed before.
 
 ## Changed Signatures
 
@@ -8469,6 +8480,60 @@ chapter lists what changes after 0.1.0-beta.10; the chapter after it lists what 
   - Code that `switch`es over `PdfHiddenReasons` or lists the reasons must handle the new members (`LowContrast` = 1024
     and `GlyphDrawsNothing` = 2048); the existing values are unchanged. `pdfkit text --hidden mark` and the layout issue
     word them "low contrast with the background" and "glyph draws nothing".
+- **Damaged and unusual document structures are read more strictly.** Nothing changes in signatures.
+  - The embedded files and page labels report a name or number tree that is nested deeper than 32 levels as a
+    `LimitReached` issue named `EmbeddedFileTreeDepth` or `PageLabelTreeDepth` (limit value 32) and `IsTruncated` (the
+    deeper entries were left out without a word before); the entry limits keep the names `EmbeddedFileEntries` and
+    `PageLabelEntries`. The parent tree of the structure tree reports it as a `LimitReached` issue named
+    `ParentTreeDepth` (limit value 32).
+  - A `/ToUnicode` map entry with an empty destination (`<41> <>`) now gives its code no text:
+    `PdfDocumentFont.GetUnicode` returns null for it instead of falling back to the glyph name or the program's
+    character map, and a map of only such entries is honored instead of ignored.
+  - `PdfAChecker` reports `MissingUnicodeMapping` for a font whose `/ToUnicode` entry is dangling, not a stream, not a
+    usable CMap, or a CMap that maps no code to any text (only empty destinations); it compares an empty information
+    entry with the XMP metadata (`InformationMismatch`); and it counts two different direct profile streams in the
+    output intents as two profiles.
+  - Fonts with a CFF program whose charstring ends with `endchar` after two or three operands, or whose `kern` table
+    states more pairs than its first subtable holds, or whose `GPOS` Coverage or ClassDef ranges are unsorted or
+    overlap, are no longer subset or kerned from the damaged data: such a CFF font is embedded whole, and the damaged
+    kerning subtable is ignored.
+- **Letter-limit diagnostics cover the analyzed letters only.** With `PdfLayoutOptions.MaxLettersPerPage` reached, the
+  unmapped, private use, and hidden counts of `PdfLayoutPage.Statistics`, their issues, and the content kind used to
+  count glyphs beyond the limit; they count the analyzed letters now (hidden letters that `Exclude` dropped stay counted
+  for the whole page).
+- **`MaxRulingThicknessRatio` decides the thickness of filled rulings.** A filled rectangle thicker than 6 points was
+  never a ruling, whatever the option said; the limit is the option times the body font size now, so tables drawn with
+  thick bars on a large-font page are found, and a large ratio on a small-font page accepts bars it used to drop.
+- **Timestamp chains are judged at the token's time, for time stamping.** The chain of a time-stamping authority that
+  falls back to `PdfVerificationOptions.ChainPolicy` is evaluated at the time the token certifies instead of the
+  policy's verification time, and every chain of an authority is built for the time-stamping purpose
+  (id-kp-timeStamping) unless the policy names application policies of its own. A `TimestampChainPolicy` is used as
+  given, so set its `VerificationTime` (for example to the token's time) yourself.
+- **A timestamp token must come from a certificate reserved for time stamping.** A token signed by a certificate
+  that has no critical extended key usage with id-kp-timeStamping, or that lists another purpose beside it (RFC 3161
+  §2.3), is refused when `PdfDocumentSigner` is given it by an `IPdfTimestampClient`, and a signature or document
+  timestamp with such a token is not a valid timestamp when it is verified.
+- **A signature timestamp must use the requested digest algorithm.** `PdfDocumentSigner` refuses a token from an
+  `IPdfTimestampClient` whose message imprint uses another algorithm than the signature's `PdfDigestAlgorithm` (a SHA-1
+  token for a SHA-256 signature was embedded before).
+- **`PdfVerificationOptions.MaxInputSize` bounds `Verify(Stream)`.** A stream longer than 1 GiB (the default) is refused
+  with a `PdfFormatException` instead of being read into memory; raise the option for larger files.
+- **`PdfFieldLock.Fields` is a copy.** The list is copied when it is set, so later changes to your list do not change
+  the lock, and the list you read back is read-only (`Fields = names` compiles unchanged).
+- **`PdfCertificateSigner` compares the public exponent too.** A separate RSA key with the certificate's modulus but
+  another public exponent is refused (`ArgumentException`).
+- **A saved tagged document is at least PDF 1.4.** `PdfStructureBuilder` raises `PdfDocument.Version` to 1.4 when a save
+  writes structure and the version is lower (the header of a full save, the catalog `/Version` of an incremental one);
+  a later version is kept. Before, a document set to 1.0 to 1.3 was saved as tagged PDF without its version raised.
+- **`PdfStructureTree.Read` reads the parent tree, and `Issues` never changes.** The parent tree used for the reverse
+  lookups (`FindElement`) is read, within `PdfStructureReadOptions.MaxNodes`, when the tree is read, not on the first
+  lookup, and `PdfStructureTree.Issues` is a snapshot that already holds a node limit issue of the parent tree (it used
+  to grow on the first lookup). `PdfUaChecker` therefore reports `UnreliableStructure` for such a tree.
+
+## New Signing APIs
+
+- `PdfVerificationOptions.MaxInputSize`: the most bytes `PdfSignatureVerifier.Verify(Stream, …)` reads (1 GiB by
+  default, at least 1024; see *Verification Limits*).
 
 ## New Layout APIs
 
@@ -9038,6 +9103,9 @@ pdfkit --log output.log
 The folder of the log file is created when it does not exist, for example with `--log artifacts/logs/tool.log`. An
 existing log file is replaced, not appended to, and only once the new log is open, so a log that cannot be opened
 keeps the previous one. A link or hard link at the log path is replaced as a name; the file it points to is not changed.
+The log file must not be a file the command uses: a `--log` path that names an input or an output of the command (or the
+`--results` file), however it is spelled, is refused with an error before any file is touched, so
+`pdfkit merge -o result.pdf input.pdf --log input.pdf` never destroys `input.pdf`.
 
 ## Error Handling
 

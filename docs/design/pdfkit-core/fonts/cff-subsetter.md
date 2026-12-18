@@ -76,7 +76,8 @@ builds a subset.
   stack depth to the stem count; `hintmask` and `cntrmask` do the same and skip `(stems + 7) / 8` mask bytes; path
   operators clear the stack; `callsubr` and `callgsubr` pop the number, add the bias of the subroutine count, record the
   index, and run the subroutine (at most 10 levels deep); `return` ends a subroutine and `endchar` ends the charstring,
-  recording the base and accent codes when the stack holds four or five values. A subroutine that runs out of data acts
+  recording the base and accent codes when the stack holds four or five values and accepting a width alone (none or one
+  value); any other count is malformed. A subroutine that runs out of data acts
   as if it returned. The top-level charstring must end with `endchar`, executed directly or inside a (nested)
   subroutine as Technical Note 5177 allows; a top-level `return` or running out of data without `endchar` is malformed.
   `add`, `sub`, `neg`, `dup`, and `exch`
@@ -99,6 +100,7 @@ operator), bounds-checking every operand.
   or whose kept charstrings the scanner cannot follow: a reserved or unsupported operator (including `index` and
   `roll`), a call with an empty stack or a computed, unknown, or out-of-range subroutine number, a subroutine nested
   deeper than 10, a truncated number or hint mask, a charstring that returns or runs out of data without `endchar`, an
+  `endchar` with other than 0, 1, 4, or 5 operands, an
   operand stack deeper than 96, an accent component the font does
   not have, or more than 4,000,000 operators over all kept charstrings (calls can fan out exponentially).
 - The caller (`EmbeddedFontResource`) catches `PdfFormatException` and embeds the whole font as an OpenType program

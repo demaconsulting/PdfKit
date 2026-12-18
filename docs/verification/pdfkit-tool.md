@@ -228,6 +228,13 @@ no tag tree. This scenario is tested by `PdfKitTool_MergeAndPages_BookmarksField
 with the input file as the output file. Each exits with code 1 and says `is the input file`, and the input file is
 unchanged. This scenario is tested by `PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput`.
 
+**PdfKitTool_LogFlag_NamesFileOfCommand_RefusesAndKeepsFile**: Commands are run with `--log` naming a file the command
+uses: the input of `merge`, `pages`, `metadata`, `decrypt`, `info`, and `text`, an input with a page range, a
+dot-segment spelling of an input, the `--xmp` input file of `metadata`, the `--trust` file of `verify`, and the output
+of `decrypt`. Each exits with code 1 with `Error: The log file ...`, and every input is unchanged (not truncated or
+replaced by a log) and no output is created. This scenario is tested by
+`PdfKitTool_LogFlag_NamesFileOfCommand_RefusesAndKeepsFile`.
+
 **PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput**: `decrypt` is run with an output
 path that reaches the folder of the input through a directory link (a junction on Windows). The exit code is 1, the
 output says `is the input file`, and the input file is unchanged; the input is in `real/in.pdf` and the link `alias`

@@ -451,6 +451,49 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the log file never replaces a file the command reads or writes, however the command names it.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_LogFlag_NamesFileOfCommand_RefusesAndKeepsFile()
+    {
+        // Arrange: a PDF, an XMP input file, and a certificate, each of which the log must not replace
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("a.pdf", CreateDocument(2));
+        var original = File.ReadAllBytes(path);
+        File.WriteAllText(folder.PathOf("in.xml"), "<x/>");
+        File.WriteAllBytes(folder.PathOf("root.cer"), [1, 2, 3]);
+
+        // Act: name a file of the command as the log, as the input, the output, a ranged input, a spelling of the
+        // input, the XMP input, and the trust file
+        string[][] runs =
+        {
+            ["merge", "-o", "result.pdf", "a.pdf", "--log", "a.pdf"],
+            ["merge", "--log", "a.pdf", "-o", "result.pdf", "a.pdf:1"],
+            ["merge", "-o", "result.pdf", "a.pdf", "--log", "sub/../a.pdf"],
+            ["pages", "a.pdf", "-o", "result.pdf", "--delete", "1", "--log", "a.pdf"],
+            ["metadata", "a.pdf", "--log", "a.pdf"],
+            ["metadata", "a.pdf", "-o", "result.pdf", "--xmp", "in.xml", "--log", "in.xml"],
+            ["decrypt", "a.pdf", "-o", "result.pdf", "--log", "a.pdf"],
+            ["decrypt", "a.pdf", "-o", "result.pdf", "--log", "result.pdf"],
+            ["info", "--log", "a.pdf", "a.pdf"],
+            ["text", "a.pdf", "--log", "a.pdf"],
+            ["verify", "a.pdf", "--trust", "root.cer", "--log", "root.cer"]
+        };
+        var results = runs.Select(args => (ExitCode: RunTool(folder, out var output, args), Output: output)).ToList();
+
+        // Assert: every run failed with exit code 1 and said why, and nothing was created, replaced, or emptied
+        Assert.All(results, result =>
+        {
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains("Error: The log file", result.Output, StringComparison.Ordinal);
+        });
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.Equal("<x/>", File.ReadAllText(folder.PathOf("in.xml")));
+        Assert.Equal<byte>([1, 2, 3], File.ReadAllBytes(folder.PathOf("root.cer")));
+        Assert.False(File.Exists(folder.PathOf("result.pdf")));
+    }
+
+    /// <summary>
     ///     Test that decrypt writes a copy of the file.
     /// </summary>
     [Fact]

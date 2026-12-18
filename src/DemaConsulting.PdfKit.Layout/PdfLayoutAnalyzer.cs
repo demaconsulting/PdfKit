@@ -571,8 +571,30 @@ public static class PdfLayoutAnalyzer
         var result = layout.Layout(page, logical, cancellationToken);
         var blocks = result.Items.OfType<PdfLayoutBlock>().ToList();
 
+        // The extraction's issues and statistics cover every letter of the page; with the letter limit reached they are
+        // restricted to the letters that were analyzed
+        var extractionIssues = logical.Issues;
+        var statistics = logical.Statistics;
+        if (result.RetainedLetters is { } retainedLetters)
+        {
+            var retained = LayoutIssues.Retain(
+                retainedLetters,
+                logical.Issues,
+                (statistics.HiddenGlyphCount, statistics.HiddenGlyphReasonCounts),
+                settings,
+                page.Index);
+            extractionIssues = retained.Issues;
+            statistics = statistics with
+            {
+                UnmappedGlyphCount = retained.Unmapped,
+                PrivateUseCount = retained.PrivateUse,
+                HiddenGlyphCount = retained.Hidden.Count,
+                HiddenGlyphReasonCounts = retained.Hidden.Reasons,
+            };
+        }
+
         // The extraction's issues, the tree's issues for the page, then the layout's own limits
-        var issues = new List<PdfIssue>(logical.Issues);
+        var issues = new List<PdfIssue>(extractionIssues);
         issues.AddRange(treeIssues);
         issues.AddRange(annotations.Issues);
         if (result.IsLetterLimitReached)
@@ -595,8 +617,8 @@ public static class PdfLayoutAnalyzer
             ContentKind = PageContentClassifier.Classify(
                 result.Items,
                 result.Decorations,
-                logical.Statistics.HiddenGlyphCount,
-                logical.Statistics.HiddenGlyphReasonCounts,
+                statistics.HiddenGlyphCount,
+                statistics.HiddenGlyphReasonCounts,
                 PageContentClassifier.Coverage(StructuredImages(result.Items, logical), page.DisplayWidth, page.DisplayHeight)),
             Columns = BlockSegmenter.DetectColumns(blocks, settings.Blocks, cancellationToken),
             Coverage = logical.Coverage,
@@ -607,7 +629,7 @@ public static class PdfLayoutAnalyzer
             AnnotationTexts = annotations.Texts,
             Regions = result.Regions ?? [],
             DisplayTransform = page.DisplayTransform,
-            Statistics = logical.Statistics,
+            Statistics = statistics,
         };
     }
 
@@ -648,6 +670,12 @@ public static class PdfLayoutAnalyzer
         // Analyze the first letters up to the limit, and say so when letters were left out
         var isLetterLimitReached = letters.Count > settings.MaxLetters;
         var kept = isLetterLimitReached ? letters.Take(settings.MaxLetters).ToList() : letters;
+        if (isLetterLimitReached)
+        {
+            // The counts and issues about glyphs beyond the limit describe letters that were not analyzed
+            (unmappedGlyphCount, privateUseCount, hidden, issues) = LayoutIssues.Retain(kept, issues, hidden, settings, page.Index);
+        }
+
         var pageIssues = isLetterLimitReached ? [.. issues, LayoutIssues.LetterLimit(settings.MaxLetters, page.Index)] : issues;
         if (annotations.Issues.Count > 0)
         {
@@ -679,16 +707,23 @@ public static class PdfLayoutAnalyzer
     }
 
     /// <summary>
-    ///     Reads the rulings of a page when ruled tables are to be detected.
+    ///     Prepares the reading of the rulings of a page when ruled tables are to be detected. The page is read only when
+    ///     the detection asks, with the body font size it found, because that size decides how thick a filled rectangle
+    ///     may be to count as a ruling.
     /// </summary>
     /// <param name="page">The page.</param>
     /// <param name="options">The layout options, whose optional content context is applied.</param>
     /// <param name="settings">The settings of the analysis.</param>
     /// <param name="cancellationToken">The token that cancels the pass.</param>
-    /// <returns>The rulings, or null when ruled tables are not detected.</returns>
-    private static PageRulings? ReadRulings(PdfPage page, PdfLayoutOptions options, LayoutSettings settings, CancellationToken cancellationToken) =>
+    /// <returns>A function that reads the rulings for a body font size, or null when ruled tables are not detected.</returns>
+    private static Func<double, PageRulings>? ReadRulings(PdfPage page, PdfLayoutOptions options, LayoutSettings settings, CancellationToken cancellationToken) =>
         settings.DetectsGeometricRegions && settings.GeometricRegions.DetectRuledTables
-            ? RulingCollector.Collect(page, settings.GeometricRegions.MaxRulings, options.Text?.OptionalContent, cancellationToken)
+            ? bodySize => RulingCollector.Collect(
+                page,
+                settings.GeometricRegions.MaxRulings,
+                options.Text?.OptionalContent,
+                cancellationToken,
+                settings.GeometricRegions.MaxRulingThicknessRatio * bodySize)
             : null;
 
     /// <summary>
@@ -774,7 +809,7 @@ public static class PdfLayoutAnalyzer
     /// <param name="UnmappedGlyphCount">The number of letters without Unicode text.</param>
     /// <param name="Hidden">The number of hidden letters of the page and the count per single reason.</param>
     /// <param name="PrivateUseCount">The number of letters whose text is a private use character that no replacement text covers.</param>
-    /// <param name="Rulings">The rulings of the page when ruled tables are to be detected, otherwise null.</param>
+    /// <param name="Rulings">Reads the rulings of the page for a body font size when ruled tables are to be detected, otherwise null.</param>
     private sealed record PageExtraction(
         IReadOnlyList<PdfLetter> Letters,
         bool IsTruncated,
@@ -782,7 +817,7 @@ public static class PdfLayoutAnalyzer
         int UnmappedGlyphCount,
         (int Count, IReadOnlyDictionary<PdfHiddenReasons, int> Reasons) Hidden,
         int PrivateUseCount = 0,
-        PageRulings? Rulings = null);
+        Func<double, PageRulings>? Rulings = null);
 
     /// <summary>
     ///     A page on the geometry path between block segmentation and header and footer detection.

@@ -54,7 +54,7 @@ public sealed record PdfStructureReadOptions
     ///     naming it), and every header cell identifier entry of a <c>/Table /Headers</c> array (once per array
     ///     object) counts as one node. When the budget runs out the read stops, keeps what it has, reports
     ///     a <see cref="PdfIssueKind.LimitReached"/> issue named <c>MaxNodes</c> once, and marks the tree truncated. The same budget,
-    ///     counted separately, bounds the entries of the parent tree read for reverse lookups (its root, each kid
+    ///     counted separately, bounds the entries of the parent tree read with the tree for reverse lookups (its root, each kid
     ///     entry, and each pair); a cut there is reported as a <c>MaxNodes</c> limit issue too.
     ///     The limit bounds the time and memory a hostile tree can cost; real documents have far fewer nodes.
     /// </remarks>

@@ -472,6 +472,96 @@ public class CMapParserTests
     }
 
     /// <summary>
+    ///     Proves that empty destinations are kept as explicit mappings to no text, in bfchar, bfrange, and array
+    ///     destinations, so that a CMap of only empty mappings still counts as having mappings and the first mapping of
+    ///     a code wins.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_EmptyDestinations_AreExplicitNoText()
+    {
+        // Arrange: an empty bfchar, an empty bfrange, an empty array element, and an empty then a real mapping of one code
+        var cmap = Parse(Wrap(
+            "3 beginbfchar <06> <> <08> <> <08> <0041> endbfchar\n" +
+            "2 beginbfrange <10> <12> <> <20> <21> [<> <0042>] endbfrange"));
+        var onlyEmpty = Parse(Wrap("1 beginbfchar <41> <> endbfchar"));
+
+        // Act / Assert: explicit no-text answers are told apart from codes the CMap does not state
+        Assert.True(cmap.TryGetUnicode(6, out var six));
+        Assert.Null(six);
+        Assert.True(cmap.TryGetUnicode(0x11, out var inRange));
+        Assert.Null(inRange);
+        Assert.True(cmap.TryGetUnicode(0x20, out var element));
+        Assert.Null(element);
+        Assert.True(cmap.TryGetUnicode(0x21, out var second));
+        Assert.Equal("B", second);
+        Assert.True(cmap.TryGetUnicode(8, out var first));
+        Assert.Null(first);
+        Assert.False(cmap.TryGetUnicode(7, out _));
+        Assert.False(cmap.TryGetUnicode(0x13, out _));
+        Assert.Null(cmap.GetUnicode(6));
+
+        // Assert: a CMap of only empty mappings has mappings, but no mapping to text; one with a real mapping has both
+        Assert.True(onlyEmpty.HasUnicodeMappings);
+        Assert.False(onlyEmpty.HasUnicodeText);
+        Assert.True(cmap.HasUnicodeText);
+        Assert.True(onlyEmpty.TryGetUnicode(0x41, out _));
+    }
+
+    /// <summary>
+    ///     Proves that a CMap whose only mappings with text are in its parent has Unicode text, and that one whose own
+    ///     and inherited mappings are all empty ranges or characters does not.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_UnicodeText_OwnRangeAndParent_Counted()
+    {
+        // Arrange: an empty-range CMap, one that inherits a real mapping, and one that inherits only an empty one
+        var emptyRange = Parse(Wrap("1 beginbfrange <10> <12> <> endbfrange"));
+        var realParent = Parse(Wrap("1 beginbfchar <41> <0041> endbfchar"));
+        var emptyParent = Parse(Wrap("1 beginbfchar <41> <> endbfchar"));
+        var child = Parse(Wrap("1 beginbfchar <42> <> endbfchar"));
+        var other = Parse(Wrap("1 beginbfchar <42> <> endbfchar"));
+        child.AttachParent(realParent);
+        other.AttachParent(emptyParent);
+
+        // Act / Assert: an empty range has mappings but no text; text counts from a parent too
+        Assert.True(emptyRange.HasUnicodeMappings);
+        Assert.False(emptyRange.HasUnicodeText);
+        Assert.True(child.HasUnicodeText);
+        Assert.True(other.HasUnicodeMappings);
+        Assert.False(other.HasUnicodeText);
+    }
+
+    /// <summary>
+    ///     Proves that many threads making the first lookups of a CMap with many ranges at once all find the right
+    ///     CID and text, as the documented safety for concurrent reads promises.
+    /// </summary>
+    [Fact]
+    public void CMap_ManyRanges_ConcurrentFirstLookups_AllCorrect()
+    {
+        // Arrange: several fresh CMaps, each looked up first by many threads released together
+        for (var round = 0; round < 20; round++)
+        {
+            var cmap = CMapParser.Parse(Encoding.Latin1.GetBytes(ManyRangesProgram()));
+            var failures = new int[8];
+
+            // Act: eight workers look up every block, each starting at another one, on the CMap's first use
+            Parallel.For(0, failures.Length, worker =>
+            {
+                for (var block = 0; block < 200; block++)
+                {
+                    var code = (((block + (worker * 25)) % 200) * 20) + 3;
+                    var expected = ((code / 20) * 10) + 3;
+                    failures[worker] += cmap.GetCid(code) == 1000 + expected ? 0 : 1;
+                    failures[worker] += cmap.GetUnicode(code) == char.ConvertFromUtf32(0x4E00 + expected) ? 0 : 1;
+                }
+            });
+
+            // Assert
+            Assert.All(failures, wrong => Assert.Equal(0, wrong));
+        }
+    }
+
+    /// <summary>
     ///     Builds a CMap program of 200 disjoint ranges of ten codes with a gap of ten, written in descending order, as
     ///     CID ranges and as Unicode ranges, plus an XUID array.
     /// </summary>

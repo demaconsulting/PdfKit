@@ -34,6 +34,33 @@ namespace DemaConsulting.PdfKit;
 internal static class NameTreeReader
 {
     /// <summary>
+    ///     The reasons for which a whole-tree read of a name tree or a number tree can end before the whole tree is read.
+    /// </summary>
+    /// <remarks>
+    ///     A set of flags, because one read can meet both limits: a branch cut at the depth limit and, later, a spent
+    ///     entry budget. The caller reports each reason with its own limit (<see cref="MaxDepth"/> levels or the entry
+    ///     budget), instead of naming one limit for both.
+    /// </remarks>
+    [Flags]
+    internal enum Cutoff
+    {
+        /// <summary>
+        ///     The whole tree was read.
+        /// </summary>
+        None = 0,
+
+        /// <summary>
+        ///     A node with kids lay deeper than <see cref="MaxDepth"/> levels below the root, so its kids were not read.
+        /// </summary>
+        Depth = 1,
+
+        /// <summary>
+        ///     The entry budget was spent before the whole tree was read.
+        /// </summary>
+        Entries = 2,
+    }
+
+    /// <summary>
     ///     The deepest level below the root that is searched; nodes deeper than this are ignored.
     /// </summary>
     internal const int MaxDepth = 32;
@@ -120,14 +147,17 @@ internal static class NameTreeReader
     ///         <c>/Limits</c> entries are ignored, every node is read at most once (shared nodes and cycles end), the
     ///         tree is followed at most <see cref="MaxDepth"/> levels below the root, and at most
     ///         <see cref="MaxNodes"/> entries (the root, each <c>/Kids</c> entry, and each pair) are charged, each
-    ///         before it is resolved. Nodes, keys, and values that cannot be loaded are skipped, pairs whose key is
-    ///         neither a string nor a name are skipped, and an odd last element is ignored. Every pair is kept in
-    ///         tree order, including a key that occurs twice, so the caller decides what a repeated name means.
+    ///         before it is resolved; a node whose non-empty <c>/Kids</c> array lies beyond the depth limit is not read
+    ///         from that position (and stays unread, so a shorter path to it later in <c>/Kids</c> still reads it in
+    ///         full, whatever the order of the kids) and, like a spent budget, is reported as a cutoff. Nodes, keys,
+    ///         and values that cannot be loaded are skipped, pairs
+    ///         whose key is neither a string nor a name are skipped, and an odd last element is ignored. Every pair is
+    ///         kept in tree order, including a key that occurs twice, so the caller decides what a repeated name means.
     ///     </para>
     /// </remarks>
     /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
     /// <param name="resolver">The resolver for indirect nodes and keys; must not be null.</param>
-    /// <param name="isTruncated">Set when the entry budget ended the read before the whole tree was read.</param>
+    /// <param name="cutoff">Set to the reasons, if any, for which the read ended before the whole tree was read.</param>
     /// <returns>
     ///     The pairs in tree order, with resolved keys (a <see cref="PdfString"/> or a <see cref="PdfName"/>) and values
     ///     as written in the tree (so that a value is loaded only when it is used); empty when the tree is absent or its
@@ -135,20 +165,20 @@ internal static class NameTreeReader
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    internal static IReadOnlyList<(PdfObject Key, PdfObject Value)> ReadAll(PdfObject? root, IPdfObjectResolver resolver, out bool isTruncated) =>
-        ReadAll(root, resolver, MaxNodes, out isTruncated);
+    internal static IReadOnlyList<(PdfObject Key, PdfObject Value)> ReadAll(PdfObject? root, IPdfObjectResolver resolver, out Cutoff cutoff) =>
+        ReadAll(root, resolver, MaxNodes, out cutoff);
 
     /// <summary>
     ///     Reads every key and value pair of a name tree, reading at most a given number of tree entries.
     /// </summary>
     /// <remarks>
-    ///     The overload behind <see cref="ReadAll(PdfObject?, IPdfObjectResolver, out bool)"/>, which passes
+    ///     The overload behind <see cref="ReadAll(PdfObject?, IPdfObjectResolver, out Cutoff)"/>, which passes
     ///     <see cref="MaxNodes"/>; tests pass small budgets to prove the bound without building huge trees.
     /// </remarks>
     /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
     /// <param name="resolver">The resolver for indirect nodes and keys; must not be null.</param>
     /// <param name="maxNodes">The largest number of tree entries (the root, each kid entry, and each pair) read; at least 1.</param>
-    /// <param name="isTruncated">Set when the budget ended the read before the whole tree was read.</param>
+    /// <param name="cutoff">Set to the reasons, if any, for which the read ended before the whole tree was read.</param>
     /// <returns>The pairs in tree order, values unresolved.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxNodes"/> is less than 1.</exception>
@@ -157,11 +187,11 @@ internal static class NameTreeReader
         PdfObject? root,
         IPdfObjectResolver resolver,
         int maxNodes,
-        out bool isTruncated)
+        out Cutoff cutoff)
     {
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
-        isTruncated = false;
+        cutoff = Cutoff.None;
         var entries = new List<(PdfObject Key, PdfObject Value)>();
 
         // The root itself must be a dictionary; a damaged root means there is no tree
@@ -173,9 +203,10 @@ internal static class NameTreeReader
         // The root costs one entry and contributes its own pairs (a root holding pairs itself); maxNodes is at least 1
         var budget = maxNodes - 1;
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { rootNode };
+        var cutNodes = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         if (!ReadLeaf(rootNode, resolver, entries, ref budget))
         {
-            isTruncated = true;
+            cutoff = Cutoff.Entries;
             return entries;
         }
 
@@ -200,20 +231,31 @@ internal static class NameTreeReader
             // dictionaries count against the budget too
             if (budget-- <= 0)
             {
-                isTruncated = true;
+                cutoff |= Cutoff.Entries;
                 break;
             }
 
             var raw = frame.Kids[frame.Next++];
-            if (TryResolve(raw, resolver) is not PdfDictionary kid || !visited.Add(kid))
+            if (TryResolve(raw, resolver) is not PdfDictionary kid || visited.Contains(kid))
             {
                 continue;
             }
 
+            // A node whose kids lie beyond the depth limit is not read from here, and is not marked as read: the same
+            // node reached by a shorter path later in /Kids is then read in full, so the result does not depend on
+            // the order of the kids
+            if (KidsFrame.IsCutOff(kid, frame.Depth, resolver))
+            {
+                cutNodes.Add(kid);
+                continue;
+            }
+
+            visited.Add(kid);
+
             // A leaf contributes its pairs (the budget may end it part way); an intermediate node's kids come next
             if (!ReadLeaf(kid, resolver, entries, ref budget))
             {
-                isTruncated = true;
+                cutoff |= Cutoff.Entries;
                 break;
             }
 
@@ -221,6 +263,13 @@ internal static class NameTreeReader
             {
                 stack.Push(kidFrame);
             }
+        }
+
+        // A node cut off at the depth limit counts only if no shorter path read it in full, so that the report, like
+        // the result, does not depend on the order of the kids
+        if (cutNodes.Any(node => !visited.Contains(node)))
+        {
+            cutoff |= Cutoff.Depth;
         }
 
         return entries;
@@ -329,7 +378,7 @@ internal static class NameTreeReader
             }
 
             var raw = frame.Kids[frame.Next++];
-            if (TryResolve(raw, resolver) is not PdfDictionary kid || !visited.Add(kid))
+            if (TryResolve(raw, resolver) is not PdfDictionary kid || visited.Contains(kid))
             {
                 continue;
             }
@@ -338,6 +387,14 @@ internal static class NameTreeReader
             {
                 pruned = true;
                 continue;
+            }
+
+            // A node whose kids lie beyond the depth limit has only its own pairs searched, and is not marked as
+            // visited: the same node reached by a shorter path later in /Kids is then searched in full, so the
+            // answer does not depend on the order of the kids (the budget bounds any repeated visit)
+            if (!KidsFrame.IsCutOff(kid, frame.Depth, resolver))
+            {
+                visited.Add(kid);
             }
 
             if (SearchNode(kid, frame.Depth, key, resolver, budget, stack, out var value))
@@ -582,5 +639,19 @@ internal static class NameTreeReader
         /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
         public static KidsFrame? Of(PdfDictionary node, int depth, IPdfObjectResolver resolver) =>
             depth < MaxDepth && TryResolve(node.Get(PdfNames.Kids), resolver) is PdfArray kids ? new KidsFrame(kids, depth + 1) : null;
+
+        /// <summary>
+        ///     Determines whether a node's kids are ignored only because the node is at <see cref="MaxDepth"/> or deeper.
+        /// </summary>
+        /// <param name="node">The node.</param>
+        /// <param name="depth">The level of the node below the root (0 for the root).</param>
+        /// <param name="resolver">The resolver for an indirect <c>/Kids</c> array.</param>
+        /// <returns>
+        ///     <see langword="true"/> when the node is at <see cref="MaxDepth"/> or deeper and has a non-empty
+        ///     <c>/Kids</c> array that <see cref="Of"/> therefore refused; otherwise <see langword="false"/>.
+        /// </returns>
+        /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
+        public static bool IsCutOff(PdfDictionary node, int depth, IPdfObjectResolver resolver) =>
+            depth >= MaxDepth && TryResolve(node.Get(PdfNames.Kids), resolver) is PdfArray { Count: > 0 };
     }
 }

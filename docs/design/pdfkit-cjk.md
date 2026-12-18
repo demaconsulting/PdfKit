@@ -75,7 +75,9 @@ carries the Adobe font metrics and glyph lists, and is owned by the CjkCMapData 
 `thirdparty/SHA256SUMS` records the SHA-256 checksum of every imported file; the unit tests compare the served data with
 the files and the checksums. The license files and the README are packed uncompressed into the NuGet package under
 `licenses/thirdparty/`, and each CMap file carries the license text in its own header, so the notice is reproduced in
-every binary distribution. Its other package references (analyzers, SourceLink, SBOM generation, and API
+every binary distribution. The SBOM that SbomMark embeds in the package declares the two data sets as components of
+the kind `data` with their BSD-3-Clause license (`sbom-decoration.yaml`), because the restore graph cannot show them.
+Its other package references (analyzers, SourceLink, SBOM generation, and API
 documentation) are private build-time assets.
 
 ## Risk Control Measures

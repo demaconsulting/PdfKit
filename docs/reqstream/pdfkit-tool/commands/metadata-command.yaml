@@ -55,3 +55,4 @@ sections:
                   - MetadataCommand_Run_XmpInAndOut_RoundTripsXmp
                   - MetadataCommand_Run_XmpOutWithoutXmp_ThrowsInvalidOperationException
                   - MetadataCommand_Run_XmpOutIsAnInput_ThrowsArgumentException
+                  - MetadataCommand_Run_OutputIsXmpInput_ThrowsArgumentException

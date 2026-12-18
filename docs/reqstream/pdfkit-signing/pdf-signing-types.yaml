@@ -13,11 +13,14 @@ sections:
           - id: PdfKitSigning-PdfSigningTypes-FieldLock
             title: >-
               The PdfSigningTypes unit shall define field locks that protect the listed fields and their descendants,
-              every field, or every field except the listed ones.
+              every field, or every field except the listed ones, and shall keep the field names it was given even
+              when the caller changes its list afterward.
             justification: |
-              Callers state which field values a signature protects; verifiers apply the same rule.
+              Callers state which field values a signature protects; verifiers apply the same rule, and a lock that
+              could change after it was validated would write other fields than the caller approved.
             tests:
               - PdfFieldLock_Locks_ActionsAndAncestors
+              - PdfFieldLock_Fields_CallerListChangedAfterwards_LockUnchanged
 
           - id: PdfKitSigning-PdfSigningTypes-FieldLockComparison
             title: >-

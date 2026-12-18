@@ -33,6 +33,8 @@ internal static class StructureIssueMapper
                 (PdfIssueKind.LimitReached, PdfIssueSeverity.Warning, PdfErrorCodes.LimitExceeded, nameof(PdfStructureReadOptions.MaxNodes), (long?)options.MaxNodes),
             StructureIssueKind.DepthExceeded =>
                 (PdfIssueKind.LimitReached, PdfIssueSeverity.Warning, PdfErrorCodes.LimitExceeded, nameof(PdfStructureReadOptions.MaxDepth), (long?)options.MaxDepth),
+            StructureIssueKind.ParentTreeDepthExceeded =>
+                (PdfIssueKind.LimitReached, PdfIssueSeverity.Warning, PdfErrorCodes.LimitNestingDepth, "ParentTreeDepth", (long?)NumberTreeReader.MaxDepth),
             StructureIssueKind.SharedElement =>
                 (PdfIssueKind.StructureDefect, PdfIssueSeverity.Information, PdfErrorCodes.StructureSharedElement, null, null),
             StructureIssueKind.CyclicElement =>

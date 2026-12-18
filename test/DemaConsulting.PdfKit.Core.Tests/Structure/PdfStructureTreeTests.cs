@@ -244,7 +244,7 @@ public class PdfStructureTreeTests
 
     /// <summary>
     ///     Proves that a parent tree larger than the node limit is read only up to the limit, and that the cut is
-    ///     reported as a node limit issue when a reverse lookup first reads it.
+    ///     reported as a node limit issue by the read itself, so the issues of the snapshot never change afterwards.
     /// </summary>
     [Fact]
     public void PdfStructureTree_FindElement_ParentTreeOverNodeLimit_Reported()
@@ -253,26 +253,62 @@ public class PdfStructureTreeTests
         // the tree's 9 kids use up exactly
         var filler = string.Join(' ', Enumerable.Range(3, 1_000).Select(key => $"{key} 102 0 R"));
         using var document = OpenParentTreeDocument($"/ParentTree << /Nums [0 [102 0 R 103 0 R] 1 [104 0 R] 2 105 0 R {filler}] >>");
-        var tree = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 9 }, TestContext.Current.CancellationToken);
-        var before = tree.Issues.Count;
 
-        // Act: look up the page's first MCID, which reads the parent tree
+        // Act: read the tree, then look up the page's first MCID
+        var tree = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 9 }, TestContext.Current.CancellationToken);
+        var issues = tree.Issues;
         var first = tree.FindElement(document.Pages[0], 0);
 
-        // Assert: the tree complete, the lookup answered, the parent tree's cut reported once on first read
+        // Assert: the tree complete, the parent tree's cut already reported by the read, the lookup answered, and the
+        // issues the same list afterwards
         Assert.False(tree.IsTruncated);
-        Assert.Equal(0, before);
         Assert.Equal(new PdfObjectId(102, 0), first?.ObjectId);
-        var issue = Assert.Single(tree.Issues);
+        var issue = Assert.Single(issues);
         Assert.Equal("NodeLimitReached", issue.Context["source"]);
         Assert.Contains("parent tree", issue.Message, StringComparison.Ordinal);
         Assert.NotNull(tree.FindElement(document.Pages[0], 1));
         Assert.Single(tree.Issues);
+        Assert.Same(issues, tree.Issues);
 
         // Assert: with the default limit the whole parent tree is read and nothing is reported
         var unlimited = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(unlimited.FindElement(document.Pages[0], 0));
         Assert.Empty(unlimited.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a parent tree nested deeper than the fixed depth limit of the number tree reader is reported as
+    ///     that depth limit (with its own limit name and value), not as the entry limit of the read options.
+    /// </summary>
+    [Fact]
+    public void PdfStructureTree_FindElement_ParentTreeOverDepthLimit_ReportedAsDepthLimit()
+    {
+        // Arrange: a parent tree of single-kid nodes (objects 300 up), the leaf with the pairs 33 levels below the root
+        const int First = 300;
+        var levels = NumberTreeReader.MaxDepth + 1;
+        using var document = OpenParentTreeDocument(
+            $"/ParentTree {First} 0 R",
+            builder =>
+            {
+                for (var level = 0; level < levels; level++)
+                {
+                    builder.Object(First + level, $"<< /Kids [{First + level + 1} 0 R] >>");
+                }
+
+                builder.Object(First + levels, "<< /Nums [0 [102 0 R 103 0 R]] >>");
+            });
+
+        // Act: read the tree with the default limits
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: one depth issue naming the fixed depth, not the entry budget, and the leaf's pair not read
+        var issue = Assert.Single(tree.Issues);
+        Assert.Equal("ParentTreeDepthExceeded", issue.Context["source"]);
+        Assert.Equal((PdfIssueKind.LimitReached, "ParentTreeDepth", (long?)NumberTreeReader.MaxDepth), (issue.Kind, issue.LimitName, issue.LimitValue));
+        Assert.Equal(PdfErrorCodes.LimitNestingDepth, issue.Code);
+        Assert.Contains("32 levels", issue.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("entries", issue.Message, StringComparison.Ordinal);
+        Assert.Null(tree.FindElement(document.Pages[0], 0));
     }
 
     /// <summary>
@@ -488,23 +524,28 @@ public class PdfStructureTreeTests
     ///     annotation, the elements of all three, and the given parent tree entry.
     /// </summary>
     /// <param name="parentTree">The root's <c>/ParentTree</c> entry in PDF syntax, or an empty string.</param>
+    /// <param name="more">Adds further objects (the nodes of the parent tree, for example), or null.</param>
     /// <returns>The opened document; the caller disposes it.</returns>
-    private static PdfDocument OpenParentTreeDocument(string parentTree) =>
+    private static PdfDocument OpenParentTreeDocument(string parentTree, Action<PdfTestFileBuilder>? more = null) =>
         TaggedTestFile.Open(
             "/StructTreeRoot 100 0 R",
             [TaggedTestFile.Tagged("P", 0, "Hi") + TaggedTestFile.Tagged("P", 1, "Yo", 680) + "q /Fm1 Do Q\n"],
-            builder => builder
-                .Object(100, $"<< /K [101 0 R] {parentTree} >>")
-                .Object(101, $"<< /S /Document /Pg {TaggedTestFile.PageRef(0)} /K [102 0 R 103 0 R 104 0 R 105 0 R] >>")
-                .Object(102, "<< /S /P /K 0 >>")
-                .Object(103, "<< /S /P /K 1 >>")
-                .Object(104, "<< /S /Figure /K << /Type /MCR /MCID 0 /Stm 110 0 R >> >>")
-                .Object(105, "<< /S /Link /K << /Type /OBJR /Obj 120 0 R >> >>")
-                .Stream(
-                    110,
-                    $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 1 /Resources << /Font << /F1 {TaggedTestFile.FontObject} 0 R >> >>",
-                    PdfTestFileBuilder.Latin1(TaggedTestFile.Tagged("Figure", 0, "F", 600)))
-                .Object(120, "<< /Type /Annot /Subtype /Link /Rect [72 600 100 620] /StructParent 2 >>"),
+            builder =>
+            {
+                builder
+                    .Object(100, $"<< /K [101 0 R] {parentTree} >>")
+                    .Object(101, $"<< /S /Document /Pg {TaggedTestFile.PageRef(0)} /K [102 0 R 103 0 R 104 0 R 105 0 R] >>")
+                    .Object(102, "<< /S /P /K 0 >>")
+                    .Object(103, "<< /S /P /K 1 >>")
+                    .Object(104, "<< /S /Figure /K << /Type /MCR /MCID 0 /Stm 110 0 R >> >>")
+                    .Object(105, "<< /S /Link /K << /Type /OBJR /Obj 120 0 R >> >>")
+                    .Stream(
+                        110,
+                        $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 1 /Resources << /Font << /F1 {TaggedTestFile.FontObject} 0 R >> >>",
+                        PdfTestFileBuilder.Latin1(TaggedTestFile.Tagged("Figure", 0, "F", 600)))
+                    .Object(120, "<< /Type /Annot /Subtype /Link /Rect [72 600 100 620] /StructParent 2 >>");
+                more?.Invoke(builder);
+            },
             ["/StructParents 0 /Annots [120 0 R]"],
             "/XObject << /Fm1 110 0 R >>");
 }

@@ -227,6 +227,16 @@ folder permissions, for example as root); `Context.Create` is called with `--log
 file, because the log is replaced only when the new one opens. This scenario is tested by
 `Context_Create_LogFlag_OpenFails_KeepsPreviousLog`.
 
+**Context_Create_LogFlag_NamesFileOfCommand_ThrowsArgumentExceptionAndKeepsFile**: `Context.Create` is called with a
+`--log` path that is an input, an output, an input with a page range, a spelling with a dot segment, a hard link to an
+input, or the `--results` file of the command line. Each throws an `ArgumentException` that says the log file is a file
+the command uses, the file keeps its content, and no log is created. This scenario is tested by
+`Context_Create_LogFlag_NamesFileOfCommand_ThrowsArgumentExceptionAndKeepsFile`.
+
+**Context_Create_LogFlag_DifferentFromFilesOfCommand_OpensLog**: `Context.Create` is called with a command line whose
+arguments include text that is not a path (`Title=a:b`) and a log path that differs from every file; the log opens and
+holds the message. This scenario is tested by `Context_Create_LogFlag_DifferentFromFilesOfCommand_OpensLog`.
+
 **Crash-safe log** (`PdfKit-Shared-FileScope-CrashSafeLog`, FileScope feature FS-FEAT-027): the log is opened with
 `Scope.CreateOrReplace`, which creates the missing folder, replaces the log when it opens, keeps the previous log when
 the open fails, never writes through a link, and returns a stream that is flushed after every entry. This requirement is

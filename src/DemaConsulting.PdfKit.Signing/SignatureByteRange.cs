@@ -232,6 +232,10 @@ internal static class SignatureByteRange
     ///     gap must be the header <c>N G obj</c> of the object, and the nearest one after it the <c>endobj</c> that
     ///     closes it. Both scans stop after <see cref="MaxObjectScan"/> bytes, which keeps the work bounded for hostile
     ///     files. A signature dictionary stored in an object stream has no written <c>/Contents</c> and never passes.
+    ///     The scan does not tokenize strings or comments, so text of the signed bytes that imitates an object header
+    ///     can mislead it; it is a bounded cross-check, and the binding itself is the verifier's comparison of the
+    ///     <c>/Contents</c> of the dictionary as parsed at its real place with the gap bytes, which such text cannot
+    ///     satisfy (the other dictionary would have to contain the signature it is covered by).
     /// </remarks>
     /// <param name="file">The file, or the bytes of the covered revision.</param>
     /// <param name="values">The four checked byte range values.</param>

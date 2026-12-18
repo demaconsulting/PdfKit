@@ -192,6 +192,65 @@ public class SfntGposKerningTests
     }
 
     /// <summary>
+    ///     Proves that a subtable whose format 2 Coverage or ClassDef ranges are unsorted or overlap is skipped, because
+    ///     the binary search of a lookup would answer wrongly for it, while the same tables in order are read.
+    /// </summary>
+    /// <param name="damage">The defect: <c>CoverageUnsorted</c>, <c>CoverageOverlap</c>, <c>ClassDefUnsorted</c>, or <c>ClassDefOverlap</c>.</param>
+    [Theory]
+    [InlineData("CoverageUnsorted")]
+    [InlineData("CoverageOverlap")]
+    [InlineData("ClassDefUnsorted")]
+    [InlineData("ClassDefOverlap")]
+    public void SfntGposKerning_Read_UnorderedOrOverlappingRanges_SubtableSkipped(string damage)
+    {
+        // Arrange: a sound subtable of the kind, and the same with its range records damaged
+        byte[] Format1(bool damaged)
+        {
+            // Coverage ranges (format 2) at 14: records of 6 bytes from 18, for glyphs A (1) and V (3)
+            var subtable = PairPosFormat1([(AGlyph, [(VGlyph, -90)]), (VGlyph, [(AGlyph, -60)])], rangeCoverage: true);
+            if (damaged && damage == "CoverageUnsorted")
+            {
+                PatchUInt16(subtable, 18, VGlyph);
+                PatchUInt16(subtable, 20, VGlyph);
+                PatchUInt16(subtable, 24, AGlyph);
+                PatchUInt16(subtable, 26, AGlyph);
+            }
+            else if (damaged && damage == "CoverageOverlap")
+            {
+                PatchUInt16(subtable, 20, VGlyph);
+            }
+
+            return subtable;
+        }
+
+        byte[] Format2(bool damaged)
+        {
+            // ClassDef ranges (format 2) of the first glyphs at 30: records of 6 bytes from 34
+            var first = damaged && damage == "ClassDefUnsorted" ? new[] { (VGlyph, 1), (AGlyph, 1) } : new[] { (AGlyph, 1), (VGlyph, 1) };
+            var subtable = PairPosFormat2([AGlyph, VGlyph], first, [(VGlyph, 1)], [[0, 0], [0, -20]]);
+            if (damaged && damage == "ClassDefOverlap")
+            {
+                PatchUInt16(subtable, 36, VGlyph);
+            }
+
+            return subtable;
+        }
+
+        var coverageCase = damage.StartsWith("Coverage", StringComparison.Ordinal);
+        Func<bool, byte[]> build = coverageCase ? Format1 : Format2;
+
+        // Act
+        var sound = SfntGposKerning.Read(GposKern(build(false)));
+        var damaged = SfntGposKerning.Read(GposKern(build(true)));
+
+        // Assert: the sound subtable kerns, the damaged one is skipped instead of answering from a wrong range
+        Assert.True(sound.HasKerning);
+        Assert.NotEqual(0, sound.GetKerning(AGlyph, VGlyph));
+        Assert.False(damaged.HasKerning);
+        Assert.Equal(0, damaged.GetKerning(AGlyph, VGlyph));
+    }
+
+    /// <summary>
     ///     Proves that the limits of kern lookups, subtables, and class pairs are enforced, and that counts beyond the
     ///     table are bounded by the bytes present.
     /// </summary>

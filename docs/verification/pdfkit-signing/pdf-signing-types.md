@@ -22,6 +22,11 @@ N/A - standard test environment; no files, certificates, or network are used.
 field; an exclude lock protects every other field; the default locks every field. This scenario is tested by
 `PdfFieldLock_Locks_ActionsAndAncestors`.
 
+**PdfFieldLock_Fields_CallerListChangedAfterwards_LockUnchanged**: a lock built from a list that the caller then adds
+to and changes keeps the original names and locks only them; the list it reports is not the caller's list and cannot be
+changed; a null list is still refused by validation. This scenario is tested by
+`PdfFieldLock_Fields_CallerListChangedAfterwards_LockUnchanged`.
+
 **PdfFieldLock_IsSameAs_ActionAndFieldSet**: include locks listing the same fields in another order are the same; a
 lock with fewer fields or another action is not; locks of every field are the same whatever they list. This scenario is
 tested by `PdfFieldLock_IsSameAs_ActionAndFieldSet`.

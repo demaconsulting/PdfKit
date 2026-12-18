@@ -71,6 +71,30 @@ public class PdfSigningTypesTests
     }
 
     /// <summary>
+    ///     Proves that a lock keeps the field names it was given even when the caller changes the list afterward, that
+    ///     the list it reports cannot be changed, and that a null list is still refused when the lock is used.
+    /// </summary>
+    [Fact]
+    public void PdfFieldLock_Fields_CallerListChangedAfterwards_LockUnchanged()
+    {
+        // Arrange: a lock built from a list the caller keeps
+        var names = new List<string> { "form.total" };
+        var locked = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = names };
+
+        // Act: the caller changes its list, also through the interface the lock reports
+        names.Add("form.other");
+        names[0] = "form.changed";
+
+        // Assert: the lock still has the original names, and its own list is a read-only snapshot
+        Assert.Equal(["form.total"], locked.Fields);
+        Assert.True(locked.Locks("form.total"));
+        Assert.False(locked.Locks("form.other"));
+        Assert.False(locked.Fields is List<string>);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)locked.Fields).Add("form.more"));
+        Assert.Throws<ArgumentException>(() => new PdfFieldLock { Fields = null! }.Validate("FieldLock"));
+    }
+
+    /// <summary>
     ///     Proves that the certification levels carry the DocMDP permission values 1 to 3.
     /// </summary>
     [Fact]

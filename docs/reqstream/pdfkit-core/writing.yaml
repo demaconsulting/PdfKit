@@ -15,10 +15,13 @@ sections:
           - id: PdfKitCore-Writing-SerializeObjects
             title: >-
               The Writing subsystem shall write every PDF object type in PDF syntax such that reading the written
-              file gives equal values, and shall refuse objects that cannot be written that way.
+              file gives equal values (a real is kept to ten decimal places, the documented precision of the
+              writer), and shall refuse objects that cannot be written that way.
             justification: |
               A saved document is only useful when every value reads back as it was: names and strings with
               delimiters or binary bytes, reals of any magnitude, nested containers, references, and streams.
+              Reals are the one deliberate exception to exact equality: ten decimal places are far finer than any
+              PDF coordinate needs and keep the text short, so finer fractions are rounded when written.
               Writing an object that no reader can parse would silently damage the document.
             children:
               - PdfKitCore-ObjectSerializer-Scalars

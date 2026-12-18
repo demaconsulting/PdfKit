@@ -37,7 +37,9 @@ internal sealed record TimestampTokenCheck(
 ///     the digest of the timestamped data, so that a token for other data is reported as an imprint mismatch rather
 ///     than as a broken signature. Decoding and verification use System.Security.Cryptography.Pkcs
 ///     (<see cref="Rfc3161TimestampToken"/>), which also requires the token to bind its signer certificate with a
-///     signing-certificate attribute. A SHA-1 imprint is still checked, so that existing tokens can be verified, and
+///     signing-certificate attribute and the signer certificate to have one critical extended key usage that lists
+///     id-kp-timeStamping; the signature is accepted only when that usage lists no other purpose (RFC 3161 §2.3).
+///     A SHA-1 imprint is still checked, so that existing tokens can be verified, and
 ///     reported as weak. Stateless and thread-safe.
 /// </remarks>
 internal static class TimestampToken
@@ -98,6 +100,14 @@ internal static class TimestampToken
             isSignatureValid = false;
         }
 
+        // RFC 3161 §2.3: the authority's key is reserved for time stamping. System.Security.Cryptography.Pkcs requires
+        // exactly one extended key usage extension that is critical and lists id-kp-timeStamping, but accepts further
+        // purposes beside it, so the certificate that signed the token must also list that purpose alone
+        if (isSignatureValid && (authority is null || !HasOnlyTimeStampingUsage(authority)))
+        {
+            isSignatureValid = false;
+        }
+
         return new TimestampTokenCheck(
             true,
             info.Timestamp,
@@ -108,6 +118,35 @@ internal static class TimestampToken
             certificates,
             cms.Encode(),
             hashName == HashAlgorithmName.SHA1);
+    }
+
+    /// <summary>
+    ///     Determines whether a certificate has the extended key usage of a time-stamping authority and nothing else:
+    ///     one critical extension that lists id-kp-timeStamping alone (RFC 3161 §2.3).
+    /// </summary>
+    /// <param name="certificate">The certificate that signed the token.</param>
+    /// <returns><see langword="true"/> when the usage is exactly that.</returns>
+    private static bool HasOnlyTimeStampingUsage(X509Certificate2 certificate)
+    {
+        // Exactly one extended key usage extension
+        X509EnhancedKeyUsageExtension? usage = null;
+        foreach (var extension in certificate.Extensions)
+        {
+            if (extension is not X509EnhancedKeyUsageExtension found)
+            {
+                continue;
+            }
+
+            if (usage is not null)
+            {
+                return false;
+            }
+
+            usage = found;
+        }
+
+        // It is critical and lists id-kp-timeStamping alone
+        return usage is { Critical: true, EnhancedKeyUsages: [{ Value: CmsObjectIdentifiers.TimeStamping }] };
     }
 
     /// <summary>

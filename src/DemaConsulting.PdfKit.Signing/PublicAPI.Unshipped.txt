@@ -8,6 +8,8 @@ DemaConsulting.PdfKit.Signing.PdfSignatureInfo.ByteRange.get -> System.Collectio
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Code.get -> string!
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
 DemaConsulting.PdfKit.Signing.PdfSigningResult.ByteRange.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfByteRange>!
+DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxInputSize.get -> int
+DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxInputSize.init -> void
 static DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions.Default.get -> DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions!
 static DemaConsulting.PdfKit.Signing.PdfSignatureOptions.Default.get -> DemaConsulting.PdfKit.Signing.PdfSignatureOptions!
 static DemaConsulting.PdfKit.Signing.PdfVerificationOptions.Default.get -> DemaConsulting.PdfKit.Signing.PdfVerificationOptions!

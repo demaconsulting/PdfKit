@@ -87,7 +87,9 @@ sections:
                 title: >-
                   The SfntReader unit shall report the kerning adjustment of glyph pairs from the first horizontal
                   format 0 subtable of a version 0 kern table, reporting no kerning for other subtables and table
-                  versions, reading no pair beyond the table, and keeping the first of duplicate pairs.
+                  versions, reading no pair beyond the declared length of its subtable (the last subtable may run to
+                  the end of the table, for fonts whose 16-bit subtable length overflowed), so that the bytes of a
+                  following subtable are never read as pairs, and keeping the first of duplicate pairs.
                 justification: |
                   The kern table is the kerning that can be applied without a shaping engine; a damaged or unexpected
                   table must not break text output, only leave it without kerning.
@@ -98,20 +100,23 @@ sections:
                   - SfntKernTable_Read_AppleOrDamagedTable_ReportsNoKerning
                   - SfntKernTable_Read_PairCountBeyondTable_BoundedByTableLength
                   - SfntKernTable_Read_FirstSubtableVertical_UsesSecondSubtable
+                  - SfntKernTable_Read_StatedCountBeyondSubtableLength_BoundedBySubtable
 
               - id: PdfKitCore-SfntReader-GposKerning
                 title: >-
                   The SfntReader unit shall report the kerning adjustment of glyph pairs from the pair adjustment
                   lookups (type 2, directly or through Extension lookups, type 9) of the GPOS kern feature of the DFLT
                   script, else of the latn script, reading PairPos formats 1 and 2 with their Coverage and ClassDef
-                  tables and only the advance of the first glyph, using the kern table only when the face has no usable
+                  tables and only the advance of the first glyph, skipping a subtable whose format 2 Coverage or
+                  ClassDef ranges are unsorted or overlap, using the kern table only when the face has no usable
                   GPOS kern feature, never both, and shall never fail on a malformed GPOS table, treating it as having
                   no GPOS kerning.
                 justification: |
                   Many modern OpenType fonts kern only through GPOS pair adjustment. Pair kerning needs no shaping
                   engine, but substitution, mark positioning, and contextual lookups do, so only the pair adjustments
                   are applied. Applying the kern table on top of GPOS would kern pairs twice, and a hostile table must
-                  never break text output: counts and offsets are bounded by the table, the numbers of lookups,
+                  never break text output or kern from a wrong range: counts and offsets are bounded by the table, the
+                  ranges that a binary search reads must be ordered, the numbers of lookups,
                   subtables, and class pairs are limited, and the table is parsed lazily, once per face, thread-safely.
                 tests:
                   - SfntGposKerning_Read_PairPosFormat1_ReportsAdjustments
@@ -122,6 +127,7 @@ sections:
                   - SfntGposKerning_Read_MissingOrWrongVersion_ReportsNoKerning
                   - SfntGposKerning_Read_TruncatedOrCorruptedTable_NeverThrows
                   - SfntGposKerning_Read_LimitsAndCountsBeyondTable_Bounded
+                  - SfntGposKerning_Read_UnorderedOrOverlappingRanges_SubtableSkipped
                   - SfntFace_GetKerning_GposAndKernTable_GposTakesPrecedence
                   - SfntFace_GposKerning_ConcurrentUse_ParsedOnceAndConsistent
                   - SfntFace_GetKerning_SourceSansGpos_MatchesReferenceValues

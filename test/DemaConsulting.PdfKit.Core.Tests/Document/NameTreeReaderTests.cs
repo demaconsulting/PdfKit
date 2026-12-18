@@ -126,6 +126,65 @@ public class NameTreeReaderTests
     }
 
     /// <summary>
+    ///     Proves that a node reached first at the depth limit (so that its kids are not followed) is still searched in
+    ///     full when a shorter path to it comes later, so the answer does not depend on the order of the kids.
+    /// </summary>
+    /// <param name="deepFirst">Whether the long path to the shared node comes before the short one.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NameTreeReader_Find_SharedNodeAtDepthLimit_FoundWhateverTheKidOrder(bool deepFirst)
+    {
+        // Arrange: a node holding its pair in a kid, shared by a path of 31 single-kid nodes (so that it is met at the
+        // depth limit) and by a direct kid of the root, in both orders
+        var resolver = new TestObjectResolver();
+        var shared = new PdfDictionary { [PdfNames.Kids] = new PdfArray([new PdfDictionary { ["Names"] = new PdfArray([Key("deep"), new PdfInteger(1)]) }]) };
+        PdfDictionary chain = shared;
+        for (var level = 0; level < NameTreeReader.MaxDepth - 1; level++)
+        {
+            chain = new PdfDictionary { [PdfNames.Kids] = new PdfArray([chain]) };
+        }
+
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray(deepFirst ? [chain, shared] : [shared, chain]) };
+
+        // Act: look up the key
+        var value = NameTreeReader.Find(root, Bytes("deep"), resolver);
+
+        // Assert: found
+        Assert.NotNull(value);
+    }
+
+    /// <summary>
+    ///     Proves that <c>ReadAll</c> reads a node met first at the depth limit in full when a shorter path to it
+    ///     comes later, whatever the order of the kids, and then reports no cutoff, because nothing is left unread.
+    /// </summary>
+    /// <param name="deepFirst">Whether the long path to the shared node comes before the short one.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NameTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder(bool deepFirst)
+    {
+        // Arrange: a node holding its pair in a kid, shared by a path of 31 single-kid nodes (so that it is met at the
+        // depth limit) and by a direct kid of the root, in both orders
+        var resolver = new TestObjectResolver();
+        var shared = new PdfDictionary { [PdfNames.Kids] = new PdfArray([new PdfDictionary { ["Names"] = new PdfArray([Key("deep"), new PdfInteger(1)]) }]) };
+        PdfDictionary chain = shared;
+        for (var level = 0; level < NameTreeReader.MaxDepth - 1; level++)
+        {
+            chain = new PdfDictionary { [PdfNames.Kids] = new PdfArray([chain]) };
+        }
+
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray(deepFirst ? [chain, shared] : [shared, chain]) };
+
+        // Act: read the whole tree
+        var pairs = NameTreeReader.ReadAll(root, resolver, out var cutoff);
+
+        // Assert: the pair read once, and no cutoff in either order
+        Assert.Single(pairs);
+        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+    }
+
+    /// <summary>
     ///     Proves that the number of examined tree entries (the root, each kid entry, and each pair) is bounded.
     /// </summary>
     [Fact]
@@ -273,12 +332,12 @@ public class NameTreeReaderTests
         };
 
         // Act: read the whole tree
-        var pairs = NameTreeReader.ReadAll(root, resolver, out var truncated);
+        var pairs = NameTreeReader.ReadAll(root, resolver, out var cutoff);
 
         // Assert: tree order (the root's pair first), repeated key kept, the value as written, and the odd key ignored
         Assert.Equal(["root", "a", "b", "c", "a"], pairs.Select(pair => pair.Key is PdfString text ? Encoding.ASCII.GetString(text.Bytes.Span) : ((PdfName)pair.Key).Value).ToArray());
         Assert.Same(indirect, pairs[3].Value);
-        Assert.False(truncated);
+        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
     }
 
     /// <summary>
@@ -296,15 +355,15 @@ public class NameTreeReaderTests
         resolver.Add(1, new PdfDictionary { [PdfNames.Kids] = new PdfArray([rootReference, leaf, leaf, cycle, new PdfInteger(5)]) });
 
         // Act: read the tree, an absent tree, and a root that is not a dictionary
-        var pairs = NameTreeReader.ReadAll(rootReference, resolver, out var truncated);
-        var none = NameTreeReader.ReadAll(null, resolver, out var noneTruncated);
+        var pairs = NameTreeReader.ReadAll(rootReference, resolver, out var cutoff);
+        var none = NameTreeReader.ReadAll(null, resolver, out var noneCutoff);
         var notDictionary = NameTreeReader.ReadAll(new PdfInteger(1), resolver, out _);
 
         // Assert: the one string-keyed pair; nothing for the absent tree and the damaged root
         Assert.Equal("k", Encoding.ASCII.GetString(((PdfString)Assert.Single(pairs).Key).Bytes.Span));
-        Assert.False(truncated);
+        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
         Assert.Empty(none);
-        Assert.False(noneTruncated);
+        Assert.Equal(NameTreeReader.Cutoff.None, noneCutoff);
         Assert.Empty(notDictionary);
         Assert.Throws<ArgumentNullException>(() => NameTreeReader.ReadAll(rootReference, null!, out _));
     }
@@ -332,16 +391,17 @@ public class NameTreeReaderTests
         }
 
         // Act: read with the budget one short of all entries, with all of them, an invalid budget, and the deep chain
-        var limited = NameTreeReader.ReadAll(root, resolver, 8, out var limitedTruncated);
-        var enough = NameTreeReader.ReadAll(root, resolver, 9, out var enoughTruncated);
-        var tooDeep = NameTreeReader.ReadAll(deep, resolver, out _);
+        var limited = NameTreeReader.ReadAll(root, resolver, 8, out var limitedCutoff);
+        var enough = NameTreeReader.ReadAll(root, resolver, 9, out var enoughCutoff);
+        var tooDeep = NameTreeReader.ReadAll(deep, resolver, out var tooDeepCutoff);
 
-        // Assert: the short budget keeps the pairs read and reports truncation; the full one is complete; the deep leaf is ignored
+        // Assert: the short budget keeps the pairs read and reports the entry limit; the full one is complete; the deep leaf is ignored and reported as the depth limit
         Assert.Equal(3, limited.Count);
-        Assert.True(limitedTruncated);
+        Assert.Equal(NameTreeReader.Cutoff.Entries, limitedCutoff);
         Assert.Equal(4, enough.Count);
-        Assert.False(enoughTruncated);
+        Assert.Equal(NameTreeReader.Cutoff.None, enoughCutoff);
         Assert.Empty(tooDeep);
+        Assert.Equal(NameTreeReader.Cutoff.Depth, tooDeepCutoff);
         Assert.Throws<ArgumentOutOfRangeException>(() => NameTreeReader.ReadAll(root, resolver, 0, out _));
     }
 
@@ -364,14 +424,14 @@ public class NameTreeReaderTests
         var root = new PdfDictionary { [PdfNames.Kids] = kids };
 
         // Act: read with a budget of 100 entries and with the default
-        var limited = NameTreeReader.ReadAll(root, resolver, 100, out var limitedTruncated);
-        var complete = NameTreeReader.ReadAll(root, resolver, out var completeTruncated);
+        var limited = NameTreeReader.ReadAll(root, resolver, 100, out var limitedCutoff);
+        var complete = NameTreeReader.ReadAll(root, resolver, out var completeCutoff);
 
-        // Assert: the leaf once either way; only the small budget is truncated
+        // Assert: the leaf once either way; only the small budget is cut off
         Assert.Single(limited);
-        Assert.True(limitedTruncated);
+        Assert.Equal(NameTreeReader.Cutoff.Entries, limitedCutoff);
         Assert.Single(complete);
-        Assert.False(completeTruncated);
+        Assert.Equal(NameTreeReader.Cutoff.None, completeCutoff);
     }
 
     /// <summary>

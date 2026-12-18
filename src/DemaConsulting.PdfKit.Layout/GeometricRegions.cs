@@ -33,14 +33,14 @@ internal static class GeometricRegions
     ///     Groups the words of a page into blocks and finds its regions.
     /// </summary>
     /// <param name="words">The body words of the page.</param>
-    /// <param name="rulings">The rulings of the page, or null when none were read.</param>
+    /// <param name="readRulings">Reads the rulings of the page for the body font size, or null when none are to be read.</param>
     /// <param name="settings">The settings of the analysis.</param>
     /// <param name="cancellationToken">The token that cancels the detection.</param>
     /// <returns>The blocks and the regions.</returns>
     /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
     public static GeometricLayout Detect(
         IReadOnlyList<PdfLayoutWord> words,
-        PageRulings? rulings,
+        Func<double, PageRulings>? readRulings,
         LayoutSettings settings,
         CancellationToken cancellationToken)
     {
@@ -50,9 +50,10 @@ internal static class GeometricRegions
         string? limit = null;
         var remaining = words;
 
-        // Ruled tables take the words inside their grids
-        if (options.DetectRuledTables && rulings is not null && bodySize > 0.0)
+        // Ruled tables take the words inside their grids; the page's rulings are read for the body size found here
+        if (options.DetectRuledTables && readRulings is not null && bodySize > 0.0)
         {
+            var rulings = readRulings(bodySize);
             var ruled = RuledTableDetector.Detect(rulings, words, bodySize, options, cancellationToken);
             limit = ruled.LimitName;
             remaining = ruled.Remaining;

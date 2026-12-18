@@ -37,11 +37,10 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
 
-    <!-- SBOM Configuration -->
-    <GenerateSBOM>true</GenerateSBOM>
-    <SBOMPackageName>$(PackageId)</SBOMPackageName>
-    <SBOMPackageVersion>$(Version)</SBOMPackageVersion>
-    <SBOMPackageSupplier>Organization: $(Company)</SBOMPackageSupplier>
+    <!-- SBOM Configuration: SbomMark embeds a CycloneDX 1.6 and an SPDX 2.3 SBOM in the package on 'dotnet pack';
+         the package identity comes from the nuspec and the supplier defaults to the authors.
+         Pack evaluates the NTIA 2021 profile, the same gate that CI applies with 'sbommark check'. -->
+    <SbomMarkConformance>ntia-2021</SbomMarkConformance>
 
     <!-- API Documentation Configuration -->
     <ApiMarkPackDocs>true</ApiMarkPackDocs>
@@ -56,7 +55,7 @@
   <!-- Build Tool Dependencies -->
   <ItemGroup>
     <PackageReference Include="DemaConsulting.ApiMark.MSBuild" Version="0.6.2" PrivateAssets="All" />
-    <PackageReference Include="Microsoft.Sbom.Targets" Version="4.1.13" PrivateAssets="All" />
+    <PackageReference Include="DemaConsulting.SbomMark.MSBuild" Version="0.1.3" PrivateAssets="all" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.403" PrivateAssets="All" />
   </ItemGroup>
 
@@ -124,9 +123,9 @@
     <PdfKitFontData Include="Fonts\thirdparty\adobe-core14-afm\*.afm;Fonts\thirdparty\adobe-core14-afm\MustRead.html;Fonts\thirdparty\adobe-glyph-list\*.txt" />
     <EmbeddedResource Include="@(PdfKitFontData->'$(IntermediateOutputPath)font-data\%(Filename)%(Extension).gz')" LogicalName="DemaConsulting.PdfKit.Fonts.Data.%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
     <None Remove="Fonts\thirdparty\adobe-core14-afm\MustRead.html;Fonts\thirdparty\adobe-glyph-list\*.txt;Fonts\thirdparty\README.md" />
-    <None Include="Fonts\thirdparty\adobe-core14-afm\MustRead.html" Pack="true" PackagePath="licenses\thirdparty\adobe-core14-afm\" />
-    <None Include="Fonts\thirdparty\adobe-glyph-list\*.txt" Pack="true" PackagePath="licenses\thirdparty\adobe-glyph-list\" />
-    <None Include="Fonts\thirdparty\README.md" Pack="true" PackagePath="licenses\thirdparty\" />
+    <None Include="Fonts\thirdparty\adobe-core14-afm\MustRead.html" Pack="true" PackagePath="licenses/thirdparty/adobe-core14-afm/" />
+    <None Include="Fonts\thirdparty\adobe-glyph-list\*.txt" Pack="true" PackagePath="licenses/thirdparty/adobe-glyph-list/" />
+    <None Include="Fonts\thirdparty\README.md" Pack="true" PackagePath="licenses/thirdparty/" />
   </ItemGroup>
 
   <!-- Compresses each font data file with gzip, written as an inline task so the build needs no extra tool and runs

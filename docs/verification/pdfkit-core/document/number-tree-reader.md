@@ -17,7 +17,8 @@ N/A - standard test environment.
 - The pairs of leaf roots and of every kid are read in kid order, values as written, the first value of a repeated key
   kept, keys that are not integers skipped.
 - Wrong limits do not hide a key; damaged kids and keys are skipped.
-- Cycles end, leaves deeper than 32 levels are ignored, and the budget stops the read and reports it.
+- Cycles end, leaves deeper than 32 levels are ignored and reported as truncation, and the budget stops the read and
+  reports it.
 - Every kid entry is charged to the budget before it is read, repeated references and entries that are not
   dictionaries included, so a huge `/Kids` array cannot be walked beyond the budget.
 
@@ -36,8 +37,19 @@ This scenario is tested by `NumberTreeReader_ReadAll_WrongLimits_KeysStillRead`.
 **NumberTreeReader_ReadAll_Cycle_Terminates** (error path): kids that list the root and a leaf twice give the leaf's one
 key, untruncated. This scenario is tested by `NumberTreeReader_ReadAll_Cycle_Terminates`.
 
-**NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored** (boundary): a leaf 32 levels down is read, 33 is not. This
+**NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored** (boundary): a leaf 32 levels down is read without
+truncation, a leaf 33 levels down is not read and truncation is reported. This
 scenario is tested by `NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored`.
+
+**NumberTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder** (boundary): a node holding its pair in a
+kid, met at the depth limit through a path of 31 single-kid nodes and also as a direct kid of the root, in both orders
+of the root's kids, gives the pair and no cutoff either way. This scenario is tested by
+`NumberTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder`.
+
+**NumberTreeReader_ReadAll_DepthAndBudget_BothReasonsReported** (boundary): a read that meets a node cut off at the
+depth limit and then spends its budget inside a later leaf reports both the depth and the entry cutoff and keeps the
+pair read before the budget ended. This scenario is tested by
+`NumberTreeReader_ReadAll_DepthAndBudget_BothReasonsReported`.
 
 **NumberTreeReader_ReadAll_NodeBudget_StopsAndReportsTruncation** (boundary): a tree of seven entries (the root, two
 kid entries, and four pairs) read with a budget of six gives three pairs and reports truncation, a budget of seven reads

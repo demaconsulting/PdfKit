@@ -2145,13 +2145,14 @@ sections:
 
       - id: PdfKitCore-InternalLayering
         title: >-
-          The source folders of the library shall depend only on their own layer or on lower layers (the foundation,
-          then the readers and writers, then the document, content, and interpretation folders, then the extraction
-          and structure folders), apart from a short list of accepted upward dependencies and cycles inside a layer.
+          The library shall keep its internal components layered, so that a component depends only on components of
+          its own layer or of lower layers, apart from a short list of recorded exceptions (accepted upward
+          dependencies and cycles inside a layer).
         tags: [system]
         justification: |
-          A change in a low-level type must not ripple into the layers above by accident, and a higher layer must not
-          become a dependency of a lower one; a test of the sources keeps every new dependency a recorded decision.
+          A change in a low-level component must not ripple into the layers above by accident, and a higher layer must
+          not become a dependency of a lower one; an automated check keeps every new dependency a recorded decision.
+          The layers and the exceptions are recorded in the system design.
         tests:
           - PdfKitCore_Architecture_SourceFolders_DependOnLowerLayersOnly
           - PdfKitCore_Architecture_Checker_ReportsBackEdgeAndCycle

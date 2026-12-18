@@ -37,7 +37,7 @@ certificate's public key.
 **Constructors**: the first takes a certificate with its private key, the second a certificate and a separate `RSA` or
 `ECDsa` key object; both take an optional chain and algorithm. The algorithm defaults to `RsaPkcs1` for RSA keys and
 `Ecdsa` for EC keys; `RsaPss` must be requested. The key type and size are read from the certificate's public key; a
-separate key must have the same modulus (RSA) or public point (EC).
+separate key must have the same modulus and public exponent (RSA) or public point (EC).
 
 **SignHashAsync(hash, digestAlgorithm, cancellationToken)**: checks the digest algorithm and length, honors
 cancellation, and signs with `RSA.SignHash` (PKCS #1 v1.5 or PSS padding, whose salt is the digest length) or

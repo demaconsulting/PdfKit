@@ -37,6 +37,9 @@ internal static class CmsObjectIdentifiers
     /// <summary>id-ct-TSTInfo (RFC 3161 §2.4.2): the content type of a timestamp token.</summary>
     public const string TstInfo = "1.2.840.113549.1.9.16.1.4";
 
+    /// <summary>id-kp-timeStamping (RFC 5280 §4.2.1.12): the extended key usage of a time-stamping authority certificate.</summary>
+    public const string TimeStamping = "1.3.6.1.5.5.7.3.8";
+
     /// <summary>SHA-1 (RFC 3279); accepted when verifying only.</summary>
     public const string Sha1 = "1.3.14.3.2.26";
 

@@ -62,9 +62,11 @@ sections:
                 title: >-
                   The JpegReader unit shall report JPEG data without a start-of-image marker, with a missing,
                   repeated, or invalid frame header, an invalid or truncated marker segment, a misplaced image boundary
-                  marker, or no start-of-scan marker with PdfFormatException giving the position in the data.
+                  marker, no start-of-scan marker, a scan without entropy-coded data, or no end-of-image marker after
+                  the last scan with PdfFormatException giving the position in the data.
                 justification: |
-                  Damaged JPEG data would make the page fail in readers; reporting the position helps locate the
-                  damage.
+                  Damaged or truncated JPEG data would make the page fail or show only part of the image in readers;
+                  reporting the position helps locate the damage.
                 tests:
                   - JpegReader_Read_MalformedData_ThrowsPdfFormatException
+                  - JpegReader_Read_MultipleScansAndTrailingBytes_Accepted

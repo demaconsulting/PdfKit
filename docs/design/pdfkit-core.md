@@ -14,12 +14,11 @@ page and form content, artifacts, links, and the bookkeeping of a valid Tagged P
 blocks, columns, and reading order) is provided by the PdfKitLayout system, and digital signatures (signing, timestamps,
 and verification) by the PdfKitSigning system, both on top of this library's public API. It also provides the 14
 standard fonts with their Adobe metrics and embeds TrueType and OpenType fonts (subset to the glyphs shown, with
-TrueType or CFF outlines) for encoding
-and measuring text, creates images from JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a
-checked content builder, parses existing content into editable content operations that it writes back in the builder's
-syntax, interprets content, reporting what it draws to application-provided devices, extracts the text and images of
-pages with devices of its own, and reads and writes the logical structure of tagged documents. The system consists of
-thirteen subsystems and one unit:
+TrueType or CFF outlines) for encoding and measuring text, creates images from JPEG, JPEG 2000, single-page CCITT TIFF,
+PNG, and pixel data, builds the content of pages and form XObjects with a checked content builder, parses existing
+content into editable content operations that it writes back in the builder's syntax, interprets content, reporting what
+it draws to application-provided devices, extracts the text and images of pages with devices of its own, and reads and
+writes the logical structure of tagged documents. The system consists of fourteen subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
@@ -49,11 +48,14 @@ thirteen subsystems and one unit:
   CMaps, encodings, and glyph names), CIDs, glyph IDs, widths, descriptors, Type 3 entries, and embedded program
   streams, consulting the embedded Type 1, CFF, TrueType, and OpenType programs for their built-in encodings,
   charsets, and character maps
-- **Images Subsystem**: Creates images from JPEG data (embedded unchanged), gray, RGB, and palette PNG data that is
-  not interlaced (its compressed image data embedded unchanged), and raw pixel buffers with optional separate alpha,
-  maps their transparency to color key masks and soft masks, and adds the image XObjects documents refer to. It embeds
-  images and decodes no pixels: pictures that need decoding are decoded by an imaging library such as CanvasNet and
-  passed as raw pixels
+- **Images Subsystem**: Creates images from JPEG data and JPEG 2000 files and codestreams (embedded unchanged),
+  single-page TIFF files with CCITT Group 3 or Group 4 compression (the compressed strips embedded unchanged), gray,
+  RGB, and palette PNG data that is not interlaced (its compressed image data embedded unchanged), and raw pixel buffers
+  with optional separate alpha, maps their transparency to color key masks and soft masks, and adds the image XObjects
+  documents refer to; its container mapping is the one place that relates image file containers (JPEG, JPEG 2000, PNG,
+  and TIFF) to PDF image dictionaries, shared by image import and the lossless export of the Extraction subsystem. It
+  embeds images and decodes no pixels: pictures that need decoding are decoded by an imaging library such as CanvasNet
+  and passed as raw pixels
 - **Content Subsystem**: Builds the content streams of pages and form XObjects with checked graphics state, color,
   path, text, image, form, transparency, and marked-content operators, names their resources uniquely per page or form,
   and adds each font, image, and graphics state to a document once, completing the document's fonts on request; parses
@@ -328,9 +330,9 @@ The system exposes the following public API to external consumers:
   `ReadCodes`, `GetUnicode`, `GetCid`, `GetGlyphId`, `GetGlyphName`, `GetWidth`, `GetVerticalMetrics`,
   `GetType3CharProc`), `PdfDocumentFontKind`, `PdfFontDescriptor`, `PdfFontProgram` (`Kind`, `Stream`, `GetData`),
   `PdfFontProgramKind`, and `PdfCharacterCode`
-- **Images**: `PdfImage` (`FromJpeg`, `FromPng`, `FromPixels` with or without a separate alpha buffer, `Width`,
-  `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`, and
-  `PdfImageColorSpace`
+- **Images**: `PdfImage` (`FromJpeg`, `FromJpeg2000`, `FromTiff`, `FromPng`, `FromPixels` with or without a separate
+  alpha buffer, `Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`,
+  and `PdfImageColorSpace`
 - **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text (`ShowText` takes its items as a
   `ReadOnlySpan<PdfTextItem>` `params` array), glyph run, image, form, graphics state,
   and marked content methods, `Finish`, `IsFinished`, `StateDepth`, `InTextObject`, `UnmappableCharacters`),
@@ -483,7 +485,7 @@ The system exposes the following public API to external consumers:
 | `PdfStructureBuilder`, `Tag` | Inbound | Elements, attributes, tagged content | Checked per call; all ended to save |
 | `PdfPage.AddLinkAnnotation` | Inbound | A rectangle and a URI or a page | Checked per call |
 | `PdfUaChecker.Check` | Outbound | PDF/UA problems of a document, by kind | Never throws for document data |
-| `PdfImage.FromJpeg`, `FromPng` | Inbound | JPEG or PNG bytes from an array, span, or stream | Checked on creation |
+| `PdfImage` file factories | Inbound | JPEG, JPEG 2000, TIFF, or PNG bytes | Checked on creation |
 | `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixels; optional alpha buffer | Lengths must match size |
 | `PdfContentBuilder` methods | Inbound | Drawing calls with fonts, images, forms | Checked per call; not thread-safe |
 | `PdfContentBuilder.Finish` | Outbound | Content stream and resources of the page or form | Once; content complete |
@@ -659,8 +661,9 @@ within the library, not segregated items.
 
 **Image path:**
 
-1. **Input**: JPEG data, PNG data, or a pixel buffer
-2. **Check**: JPEG markers are read up to the first scan; PNG chunks and the zlib header of the image data are
+1. **Input**: JPEG data, JPEG 2000 data, TIFF data, PNG data, or a pixel buffer
+2. **Check**: JPEG markers are read up to the first scan; JPEG 2000 header boxes and the SIZ segment, and the first
+   TIFF directory with its strips, are read without decoding; PNG chunks and the zlib header of the image data are
    checked, and the image data is joined without being inflated; pixel buffers are checked, alpha is separated, and
    samples and alpha are compressed. No pixel is decoded
 3. **Output**: an immutable `PdfImage`, which adds its image XObject (and soft mask) to a document on request

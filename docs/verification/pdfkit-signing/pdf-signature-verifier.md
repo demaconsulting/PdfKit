@@ -27,6 +27,12 @@ one revision, no encryption, and no issues. This scenario is tested by
 a 10-byte contents limit, a null stream, text that is not a PDF, and a wrong password throw. This scenario is tested by
 `PdfSignatureVerifier_Verify_StreamAndArguments_SameResultOrThrows`.
 
+**PdfSignatureVerifier_Verify_StreamLongerThanMaxInputSize_RefusedBounded** (error path, boundary): a stream without an
+end and without a length is refused with a `PdfFormatException` after a bounded read (just past a 4096-byte limit, not
+without end); a seekable stream longer than the limit is refused before it is read; a stream of exactly the limit is
+verified; a limit below 1024 is refused and the default is 1 073 741 824. This scenario is tested by
+`PdfSignatureVerifier_Verify_StreamLongerThanMaxInputSize_RefusedBounded`.
+
 **PdfSignatureVerifier_Verify_UnsupportedSubFilter_Reported** (error path): an encoding renamed to an unsupported name
 is reported unsupported and not intact. This scenario is tested by
 `PdfSignatureVerifier_Verify_UnsupportedSubFilter_Reported`.
@@ -49,6 +55,23 @@ the original signature stays intact. This scenario is tested by
 report the authority and a valid chain under the timestamp chain policy, while the signer chain is not evaluated; the
 document timestamp is intact with the authority as signer. This scenario is tested by
 `PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain`.
+
+**PdfSignatureVerifier_Verify_TimestampChain_EvaluatedAtTokenTime**: for a signature timestamp whose token certifies a
+time inside the validity of the certificates, a signer chain policy whose verification time is after their expiry still
+gives a valid authority chain (judged at the token's time) while the signer's own chain is invalid; the same policy
+given as the timestamp chain policy is used as given and the authority chain is invalid as not time valid. This scenario
+is tested by `PdfSignatureVerifier_Verify_TimestampChain_EvaluatedAtTokenTime`.
+
+**PdfSignatureVerifier_Verify_TimestampAuthorityNotForTimeStamping_NotAccepted** (error path): a document timestamp
+whose token is replaced in place by one signed by an ordinary leaf certificate is not a valid timestamp and not intact,
+with a malformed or invalid timestamp issue; a chain for a certificate with a code-signing usage fails for the
+time-stamping purpose with `NotValidForUsage` and passes without the purpose, and the time-stamping certificate's chain
+passes. This scenario is tested by `PdfSignatureVerifier_Verify_TimestampAuthorityNotForTimeStamping_NotAccepted`.
+
+**PdfSignatureVerifier_Verify_TimestampAuthorityWithOtherPurposes_NotAccepted** (error path): a document timestamp whose
+token is replaced in place by one signed by a certificate whose critical extended key usage lists time stamping and code
+signing covers the document but is not a valid timestamp, with an invalid timestamp issue. This scenario is tested by
+`PdfSignatureVerifier_Verify_TimestampAuthorityWithOtherPurposes_NotAccepted`.
 
 **PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak**: a document timestamp whose token is replaced in
 place by a SHA-1 token over the same covered bytes is valid and intact, with a `WeakAlgorithm` issue. This scenario is

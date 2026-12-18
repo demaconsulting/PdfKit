@@ -23,16 +23,19 @@ sections:
             title: ReviewMark shall scan PDF evidence files into an index catalog.
             justification: |
               ReviewMark's --index command scans review evidence PDFs and writes an index.json
-              catalog used by the enforcement pipeline to verify review currency.
+              catalog from which review currency is determined when enforcement is enabled.
             tags: [ots]
             tests:
               - ReviewMark_IndexScan
           - id: PdfKit-OTS-ReviewMark-Enforce
-            title: ReviewMark shall enforce review currency by exiting non-zero when files are not current.
+            title: ReviewMark shall provide an enforcement mode that exits non-zero when files are not current.
             justification: |
               ReviewMark's --enforce command exits with a non-zero code when any file in a review
-              set has been modified after the most recent review, making stale reviews a
-              build-breaking condition.
+              set has been modified after the most recent review. This requirement covers the
+              capability of the tool, which is verified by ReviewMark's self-validation. The
+              repository's CI does not enable it yet, because its formal reviews are performed by AI
+              agents and ReviewMark evidence is reserved for human reviews; until it is enabled, the
+              build does not fail on a stale review.
             tags: [ots]
             tests:
               - ReviewMark_Enforce

@@ -29,8 +29,8 @@ text entry of the information dictionary. `Trapped` takes `True`, `False`, or `U
 
 Steps: (1) parse the arguments with `ArgumentReader.Parse` and take the single input with
 `RequireSingleInput`; (2) a modification is any `--set`, `--remove`, or `--xmp`; reject `--output`
-without a modification; (3) for a modification validate the output with `PdfFile.RequireOutput` and
-parse every `--set` value with `ParseAssignment`, before any file is read; (4) open the input with
+without a modification; (3) for a modification validate the output with `PdfFile.RequireOutput` against the input and the
+`--xmp` file, and parse every `--set` value with `ParseAssignment`, before any file is read; (4) open the input with
 `PdfFile.Open`; (5) apply the `--remove` keys, then the `--set` entries (so a key in both ends with
 the new value), then replace the XMP metadata with `PdfDocument.SetXmpMetadata` using the text of the
 `--xmp` file; (6) when `--xmp-out` is given, write the XMP metadata of the document to that file (the path was checked in step 3

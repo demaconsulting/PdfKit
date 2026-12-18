@@ -25,7 +25,13 @@ internal enum StructureIssueKind
     DepthExceeded,
 
     /// <summary>
-    ///     The tree, or its parent tree when first read for a reverse lookup, has more nodes than
+    ///     The parent tree (a number tree) is nested deeper than the fixed depth limit of the tree readers; the nodes
+    ///     below it are not read.
+    /// </summary>
+    ParentTreeDepthExceeded,
+
+    /// <summary>
+    ///     The tree, or its parent tree, has more nodes than
     ///     <see cref="PdfStructureReadOptions.MaxNodes"/>; the read stopped there.
     /// </summary>
     NodeLimitReached,

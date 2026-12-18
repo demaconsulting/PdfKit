@@ -18,7 +18,8 @@ N/A - standard test environment.
 - The Adobe transform is reported wherever the Adobe marker is before the scan; other APP14 segments are not Adobe's.
 - Fill bytes and standalone markers are skipped.
 - Every unsupported coding process and frame value throws `PdfUnsupportedFeatureException`.
-- Every malformed variant throws `PdfFormatException` with the offset of the defect.
+- Every malformed variant throws `PdfFormatException` with the offset of the defect, including a missing EOI.
+- Multi-scan data, fill bytes before EOI, and bytes after EOI are accepted.
 
 #### Test Scenarios
 
@@ -52,8 +53,14 @@ to SOF7, SOF9 to SOF11, and SOF13 to SOF15 is rejected naming its marker. This s
 and five components, and a height of zero are rejected. This scenario is tested by
 `JpegReader_Read_UnsupportedFrameValues_ThrowsPdfUnsupportedFeatureException`.
 
-**JpegReader_Read_MalformedData_ThrowsPdfFormatException** (error path): eighteen damaged variants (empty, no SOI,
+**JpegReader_Read_MultipleScansAndTrailingBytes_Accepted** (boundary): a progressive JPEG with two scans and a table
+between them, fill bytes before EOI, and bytes after EOI is accepted. This scenario is tested by
+`JpegReader_Read_MultipleScansAndTrailingBytes_Accepted`.
+
+**JpegReader_Read_MalformedData_ThrowsPdfFormatException** (error path): twenty-three damaged variants (empty, no SOI,
 ending after SOI, garbage or a stuffed zero where a marker belongs, ending in fill bytes, a cut-off, too small, or
 overlong segment length, a second SOI, EOI before the scan, a scan before the frame, a second frame header, a frame
-length mismatch, zero width, zero components, precision 16, and no scan) are each reported at the expected offset. This
-scenario is tested by `JpegReader_Read_MalformedData_ThrowsPdfFormatException`.
+length mismatch, zero width, zero components, precision 16, no scan, ending after the scan header, ending in the
+entropy-coded data without EOI, a scan without entropy-coded data, a second SOI in the scan, and a segment between
+scans that runs past the end) are each reported at the expected offset. This scenario is tested by
+`JpegReader_Read_MalformedData_ThrowsPdfFormatException`.

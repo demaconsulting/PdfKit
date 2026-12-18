@@ -177,10 +177,25 @@ internal sealed class CMap
         IsIdentity || _cidChars.Count > 0 || _cidRanges.Count > 0 || (Parent?.HasCidMappings ?? false);
 
     /// <summary>
-    ///     Gets a value indicating whether the CMap maps any code to Unicode text, itself or through its parent.
+    ///     Gets a value indicating whether the CMap states any Unicode mapping, itself or through its parent, including
+    ///     a mapping with an empty destination, which explicitly gives its code no text.
     /// </summary>
     public bool HasUnicodeMappings =>
         _unicodeChars.Count > 0 || _unicodeRanges.Count > 0 || (Parent?.HasUnicodeMappings ?? false);
+
+    /// <summary>
+    ///     Gets a value indicating whether the CMap maps at least one code to non-empty Unicode text, itself or through
+    ///     its parent.
+    /// </summary>
+    /// <remarks>
+    ///     Unlike <see cref="HasUnicodeMappings"/>, mappings with an empty destination (which explicitly give their
+    ///     code no text) do not count: a CMap that has only those states no Unicode text for any code, so it is no
+    ///     use as a text source. Scans every mapping, so callers that need the answer repeatedly keep it.
+    /// </remarks>
+    public bool HasUnicodeText =>
+        _unicodeChars.Values.Any(text => text.Length > 0) ||
+        _unicodeRanges.Any(range => range.Start.Length > 0) ||
+        (Parent?.HasUnicodeText ?? false);
 
     /// <summary>
     ///     Creates the predefined Identity-H or Identity-V CMap.
@@ -323,25 +338,55 @@ internal sealed class CMap
     ///     ISO 32000-2 §9.10.3 describes.
     /// </remarks>
     /// <param name="code">The code value.</param>
-    /// <returns>The text, never empty; or null when the CMap does not map the code.</returns>
-    public string? GetUnicode(int code)
+    /// <returns>
+    ///     The text, never empty; or null when the CMap does not map the code or maps it explicitly to no text.
+    /// </returns>
+    public string? GetUnicode(int code) => TryGetUnicode(code, out var text) ? text : null;
+
+    /// <summary>
+    ///     Gets the Unicode text of a code, telling a code the CMap states nothing about from one it explicitly gives
+    ///     no text (an empty destination such as <c>&lt;41&gt; &lt;&gt;</c>).
+    /// </summary>
+    /// <remarks>
+    ///     The lookup order is that of <see cref="GetUnicode"/>. A range mapping whose incremented text is not a
+    ///     valid Unicode text ends the lookup without a mapping.
+    /// </remarks>
+    /// <param name="code">The code value.</param>
+    /// <param name="text">
+    ///     The text, never empty; null when the CMap gives the code no text, whether it states an empty destination or
+    ///     nothing.
+    /// </param>
+    /// <returns>
+    ///     <see langword="true"/> when the CMap states a mapping for the code (with <paramref name="text"/> null for an
+    ///     empty destination); <see langword="false"/> when it states none.
+    /// </returns>
+    public bool TryGetUnicode(int code, out string? text)
     {
         for (var cmap = this; cmap is not null; cmap = cmap.Parent)
         {
-            if (cmap._unicodeChars.TryGetValue(code, out var text))
+            if (cmap._unicodeChars.TryGetValue(code, out var stated))
             {
-                return text;
+                text = stated.Length > 0 ? stated : null;
+                return true;
             }
 
             var index = FindRange(cmap._unicodeRanges, ref cmap._unicodeIndex, code);
             if (index >= 0)
             {
                 var range = cmap._unicodeRanges[index];
-                return Increment(range.Start, (long)(uint)code - range.Low);
+                if (range.Start.Length == 0)
+                {
+                    text = null;
+                    return true;
+                }
+
+                text = Increment(range.Start, (long)(uint)code - range.Low);
+                return text is not null;
             }
         }
 
-        return null;
+        text = null;
+        return false;
     }
 
     /// <summary>
@@ -446,8 +491,8 @@ internal sealed class CMap
     /// </summary>
     /// <param name="code">The code value.</param>
     /// <param name="text">
-    ///     The text; an empty text adds nothing, and a text longer than <see cref="MaxUnicodeLength"/> is cut to that
-    ///     length with a warning.
+    ///     The text; an empty text is kept as an explicit mapping to no text, and a text longer than
+    ///     <see cref="MaxUnicodeLength"/> is cut to that length with a warning.
     /// </param>
     /// <returns><see langword="true"/> when kept; <see langword="false"/> when the mapping limit is reached.</returns>
     public bool AddUnicodeChar(int code, string text)
@@ -457,11 +502,7 @@ internal sealed class CMap
             return false;
         }
 
-        if (text.Length > 0)
-        {
-            _unicodeChars.TryAdd(code, LimitUnicode(text, unchecked((uint)code)));
-        }
-
+        _unicodeChars.TryAdd(code, LimitUnicode(text, unchecked((uint)code)));
         return true;
     }
 
@@ -472,8 +513,8 @@ internal sealed class CMap
     /// <param name="low">The first code of the range.</param>
     /// <param name="high">The last code of the range; not below <paramref name="low"/>.</param>
     /// <param name="start">
-    ///     The text of the first code; an empty text adds nothing, and a text longer than
-    ///     <see cref="MaxUnicodeLength"/> is cut to that length with a warning.
+    ///     The text of the first code; an empty text is kept as an explicit mapping of every code of the range to no
+    ///     text, and a text longer than <see cref="MaxUnicodeLength"/> is cut to that length with a warning.
     /// </param>
     /// <returns><see langword="true"/> when kept; <see langword="false"/> when the range is too large or the limit is reached.</returns>
     public bool AddUnicodeRange(uint low, uint high, string start)
@@ -483,11 +524,7 @@ internal sealed class CMap
             return false;
         }
 
-        if (start.Length > 0)
-        {
-            _unicodeRanges.Add(new UnicodeRange(low, high, LimitUnicode(start, low)));
-        }
-
+        _unicodeRanges.Add(new UnicodeRange(low, high, LimitUnicode(start, low)));
         return true;
     }
 
@@ -588,7 +625,9 @@ internal sealed class CMap
     ///     Predefined CJK CMaps have tens of thousands of ranges that are looked up once per glyph, so a CMap with
     ///     many ranges searches a sorted index instead of scanning the list. The index is only used when the ranges
     ///     do not overlap, which makes the range that contains a code unique and so the same one a scan finds first;
-    ///     otherwise, and for short lists, the list is scanned in order.
+    ///     otherwise, and for short lists, the list is scanned in order. The index is built on the first lookup of a
+    ///     CMap whose loading is complete; concurrent first lookups build it once under a lock and publish it
+    ///     atomically.
     /// </remarks>
     /// <param name="ranges">The ranges, in the order read.</param>
     /// <param name="index">The lazily built index of <paramref name="ranges"/>.</param>
@@ -602,12 +641,20 @@ internal sealed class CMap
             return ranges.FindIndex(candidate => candidate.Contains(code));
         }
 
-        // Build the index on first use, and again when ranges were added since
-        var current = index;
+        // Build the index on first use, and again when ranges were added since (only while loading); concurrent first
+        // lookups build it once under a lock and publish it with a release write, so a reader sees a complete index
+        var current = Volatile.Read(ref index);
         if (current is null || current.Count != ranges.Count)
         {
-            current = RangeIndex.Build(ranges);
-            index = current;
+            lock (ranges)
+            {
+                current = Volatile.Read(ref index);
+                if (current is null || current.Count != ranges.Count)
+                {
+                    current = RangeIndex.Build(ranges);
+                    Volatile.Write(ref index, current);
+                }
+            }
         }
 
         if (!current.IsSorted)

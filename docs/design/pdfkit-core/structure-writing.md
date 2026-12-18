@@ -26,14 +26,14 @@ The subsystem lives in the `StructureWriting/` source folder. Its public types a
 - **PdfUaChecker** — the checker for common PDF/UA problems (`PdfUaChecker`, `PdfUaIssue`, `PdfUaIssueKind`) and the
   internal XMP helper (`PdfUaMetadata`) that writes and reads the identification and the title.
 
-**Boundary.** PdfKit lays nothing out and infers no structure: the caller, the future MarkPrint compiler, says what
-each piece of content belongs to, where a table continues on the next page, and which running headers, footers, and
-repeated header rows are artifacts. PdfKit guarantees valid Tagged PDF bookkeeping, so that a reader (DocDown,
+**Boundary.** PdfKit lays nothing out and infers no structure: the caller, the future MarkPrint compiler, says what each
+piece of content belongs to, where a table continues on the next page, and which running headers, footers, and repeated
+header rows are artifacts. PdfKit guarantees valid Tagged PDF bookkeeping, so that a reader (DocDown,
 `PdfLogicalStructure`, the Layout system) reads the structure back exactly: headers and footers excluded as artifacts, a
 table across pages as one `Table`, a repeated header row as an artifact. PDF 2.0 namespaces are out of scope; the
-document's version is not raised, because tagged PDF needs 1.4. The subsystem also supports the Document subsystem's
-import and removal of pages: it opens the tree for appending whole elements, hands out parent tree keys for imported
-pages and annotations, and forgets removed pages and annotations.
+document's version is raised to 1.4 when it is lower, because tagged PDF needs 1.4. The subsystem also supports the
+Document subsystem's import and removal of pages: it opens the tree for appending whole elements, hands out parent tree
+keys for imported pages and annotations, and forgets removed pages and annotations.
 
 ### Interfaces
 
@@ -140,7 +140,9 @@ the bookkeeper remembers what the numbers mean until the document is saved, when
    with each other or with the keys of an existing parent tree.
 4. At save, `PdfDocument` calls `PdfStructureBuilder.Complete()`, which finishes the form references, writes the parent
    tree through `TreeWriter` (the keys to the element arrays and annotation elements), the ID tree, the root, page, and
-   catalog entries (mark information, language, title preference, tab order), and then the document is written.
+   catalog entries (mark information, title preference, tab order), and then the document is written. The version of
+   the document is raised to 1.4 first when it is lower, because tagged PDF needs 1.4. The language is the caller's:
+   `PdfDocument.Language` owns the catalog's `/Lang`, which the save keeps as set.
 
 ```mermaid
 flowchart LR

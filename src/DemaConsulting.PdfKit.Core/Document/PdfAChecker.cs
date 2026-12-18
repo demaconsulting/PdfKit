@@ -178,8 +178,30 @@ public static class PdfAChecker
             }
         }
 
-        var profiles = intents.Select(intent => (intent.Get("DestOutputProfile") as PdfReference)?.Id).Distinct().Count();
-        if (profiles > 1)
+        // PDF/A requires all intents to share one indirect profile object; compare by the object a reference names, and a
+        // direct (in-memory) profile stream by identity, so that two different direct profiles are not taken as one.
+        // An intent without a profile stream is already reported as invalid and takes no part in the comparison.
+        var indirectProfiles = new HashSet<PdfObjectId>();
+        var directProfiles = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        foreach (var intent in intents)
+        {
+            var raw = intent.Get("DestOutputProfile");
+            if (document.Resolve(raw) is not PdfStream profile)
+            {
+                continue;
+            }
+
+            if (raw is PdfReference reference)
+            {
+                indirectProfiles.Add(reference.Id);
+            }
+            else
+            {
+                directProfiles.Add(profile);
+            }
+        }
+
+        if (indirectProfiles.Count + directProfiles.Count > 1)
         {
             issues.Add(new PdfAIssue(PdfAIssueKind.InvalidOutputIntent, "The GTS_PDFA1 output intents refer to different ICC profiles; PDF/A allows one."));
         }
@@ -232,10 +254,12 @@ public static class PdfAChecker
             return;
         }
 
+        XDocument? xmpDocument = null;
         try
         {
             if (document.GetXmpMetadataDocument() is { } xmp)
             {
+                xmpDocument = xmp;
                 foreach (var space in PdfAMetadata.FindNamespacesWithoutDescription(xmp))
                 {
                     issues.Add(new PdfAIssue(PdfAIssueKind.MissingExtensionSchema, $"The XMP metadata uses the schema {space}, which PDF/A does not predefine, without an extension schema description."));
@@ -252,7 +276,7 @@ public static class PdfAChecker
         var pairs = new (string Entry, string Property, string? Value, string? Xmp)[]
         {
             ("Title", "dc:title", information.Title, info.Title),
-            ("Author", "dc:creator", information.Author, information.Author is { } author && creators.Contains(author) ? author : string.Join("; ", creators)),
+            ("Author", "dc:creator", information.Author, XmpAuthor(information.Author, creators)),
             ("Subject", "dc:description", information.Subject, info.Description),
             ("Keywords", "pdf:Keywords", information.Keywords, info.Keywords),
             ("Creator", "xmp:CreatorTool", information.Creator, info.CreatorTool),
@@ -262,11 +286,31 @@ public static class PdfAChecker
         };
         foreach (var (entry, property, value, xmpValue) in pairs)
         {
-            if (!string.IsNullOrEmpty(value) && !string.Equals(value, xmpValue, StringComparison.Ordinal))
+            // An entry that is present, even with an empty string, must agree with the XMP property. The typed
+            // reader gives null for an absent property and for an explicitly empty one, so an empty entry agrees
+            // only when the property is there, empty
+            var xmpText = xmpValue ?? (xmpDocument is not null && PdfAMetadata.HasProperty(xmpDocument, property) ? string.Empty : null);
+            if (value is not null && !string.Equals(value, xmpText, StringComparison.Ordinal))
             {
                 issues.Add(new PdfAIssue(PdfAIssueKind.InformationMismatch, $"The information entry /{entry} is not the same as the XMP property {property}."));
             }
         }
+    }
+
+    /// <summary>
+    ///     Gets the XMP counterpart of the information author: the matching creator, or the creators joined.
+    /// </summary>
+    /// <param name="author">The information author, or null.</param>
+    /// <param name="creators">The XMP creators.</param>
+    /// <returns>The text, or null when the XMP metadata has no creator.</returns>
+    private static string? XmpAuthor(string? author, IReadOnlyList<string> creators)
+    {
+        if (creators.Count == 0)
+        {
+            return null;
+        }
+
+        return author is not null && creators.Contains(author) ? author : string.Join("; ", creators);
     }
 
     /// <summary>

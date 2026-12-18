@@ -90,6 +90,11 @@ number 2147483647 are labeled with the decimal digits and each reports one defec
 pages), the truncated flag, and one `LimitReached` issue named `PageLabelRanges`. These scenarios are tested by the
 tests of the same names.
 
+**PdfPageLabels_Ranges_TreeDeeperThanLimit_ReportsDepthLimitNotEntryLimit** (boundary): a number tree whose range lies
+33 levels below the root gives one `LimitReached` issue named `PageLabelTreeDepth` with the value 32 (not
+`PageLabelEntries` and not the value 1,048,576), the truncated flag, and no ranges. This scenario is tested by
+`PdfPageLabels_Ranges_TreeDeeperThanLimit_ReportsDepthLimitNotEntryLimit`.
+
 **PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches** (error path) and
 **PdfPage_Label_DocumentLabels_FromDocumentOrDecimal**: an
 index of -1 or of the page count is refused by the document and by the snapshot, also for a document without labels; the

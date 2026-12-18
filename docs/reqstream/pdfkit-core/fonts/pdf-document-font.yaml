@@ -37,12 +37,14 @@ sections:
                   The PdfDocumentFont unit shall give a code's Unicode text from the ToUnicode CMap (with its used
                   CMaps, cycles cut), else for simple fonts from the encoding's glyph name, with the default base
                   encoding chosen by font type and symbolic flag, and the producer glyph-name conventions only for
-                  fonts without a ToUnicode CMap.
+                  fonts without a ToUnicode CMap, and give no text, with no other source consulted, for a code that
+                  the ToUnicode CMap maps to an empty destination.
                 justification: |
                   ISO 32000-2 §9.10.2 orders the sources of Unicode text; producer conventions are guesses that must
-                  not override an explicit map.
+                  not override an explicit map, and an empty destination is the map saying that the code has no text.
                 tests:
                   - PdfDocumentFont_GetUnicode_ToUnicodeFirstThenEncoding
+                  - PdfDocumentFont_GetUnicode_EmptyToUnicodeDestination_SuppressesFallbacks
                   - PdfDocumentFont_GetUnicode_UseCMapParentAndCycle
                   - PdfDocumentFont_GetUnicode_ProducerConventionsWithoutToUnicodeOnly
                   - PdfDocumentFont_GetUnicode_DefaultBaseEncodings

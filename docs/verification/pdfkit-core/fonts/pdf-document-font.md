@@ -22,8 +22,9 @@ N/A - standard test environment; all inputs are created in memory.
 - All unit tests pass with zero failures on every target framework.
 - Every font and CIDFont subtype yields its kind; unknown subtypes are reported.
 - Simple fonts read one-byte codes; Identity-H reads two-byte codes; embedded CMaps read codes of their ranges.
-- The ToUnicode map comes before the encoding; used CMaps are followed and cycles cut; producer conventions apply only
-  without a ToUnicode map; the default base encodings follow the font type and symbolic flag.
+- The ToUnicode map comes before the encoding and an empty destination in it gives its code no text; used CMaps are
+  followed and cycles cut; producer conventions apply only without a ToUnicode map; the default base encodings follow
+  the font type and symbolic flag.
 - CIDs come from Identity or embedded CMaps (0 when unmapped), not from unsupported predefined CMaps; glyph IDs come
   from the CIDToGIDMap stream or Identity.
 - Widths follow `/Widths`, the program advances of a TrueType font without `/Widths`, `/MissingWidth`, the AFM
@@ -61,6 +62,12 @@ one-byte codes; Identity-H reads 0041, 1234, and a trailing odd byte as a one-by
 **PdfDocumentFont_GetUnicode_ToUnicodeFirstThenEncoding**: a WinAnsi TrueType font whose ToUnicode map maps A to X and
 B to ff decodes A, B as X, ff, and C and 0x80 through WinAnsiEncoding as C and €; an Identity-H font without a
 ToUnicode map has no text. This scenario is tested by `PdfDocumentFont_GetUnicode_ToUnicodeFirstThenEncoding`.
+
+**PdfDocumentFont_GetUnicode_EmptyToUnicodeDestination_SuppressesFallbacks** (boundary): in a WinAnsi font whose
+ToUnicode map gives 0x41 an empty destination, code 0x41 has no text although the encoding names it A, other codes still
+follow the map and then the encoding, and a map of only the empty destination is honored without a warning (it still
+suppresses the fallbacks, but `HasToUnicode` is false for it and true for the map with a real mapping). This
+scenario is tested by `PdfDocumentFont_GetUnicode_EmptyToUnicodeDestination_SuppressesFallbacks`.
 
 **PdfDocumentFont_GetUnicode_UseCMapParentAndCycle** (error path): a ToUnicode stream whose `/UseCMap` references a
 parent stream decodes its own and the parent's codes; two streams using each other decode both levels and report the

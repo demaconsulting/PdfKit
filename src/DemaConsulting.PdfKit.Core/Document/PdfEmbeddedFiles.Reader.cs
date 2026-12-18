@@ -93,13 +93,21 @@ public sealed partial class PdfEmbeddedFiles
             return;
         }
 
-        var pairs = NameTreeReader.ReadAll(root, Resolver, out var truncated);
-        if (truncated)
+        var pairs = NameTreeReader.ReadAll(root, Resolver, out var cutoff);
+        if (cutoff.HasFlag(NameTreeReader.Cutoff.Entries))
         {
             _log.AddLimit(
                 $"The embedded files name tree has more than {NameTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries; later files are not listed.",
                 "EmbeddedFileEntries",
                 NameTreeReader.MaxNodes);
+        }
+
+        if (cutoff.HasFlag(NameTreeReader.Cutoff.Depth))
+        {
+            _log.AddLimit(
+                $"The embedded files name tree is nested deeper than {NameTreeReader.MaxDepth.ToString(CultureInfo.InvariantCulture)} levels; the files below that depth are not listed.",
+                "EmbeddedFileTreeDepth",
+                NameTreeReader.MaxDepth);
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);

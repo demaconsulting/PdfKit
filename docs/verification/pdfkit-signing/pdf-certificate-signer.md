@@ -43,3 +43,7 @@ digest algorithm, and a canceled token are refused. This scenario is tested by
 **PdfCertificateSigner_Constructor_NonNistCurveOf256Bits_Throws** (error path): a certificate whose key is on
 brainpoolP256r1, which is 256 bits like P-256, is refused with the supported curve identifiers named. This scenario is
 tested by `PdfCertificateSigner_Constructor_NonNistCurveOf256Bits_Throws`.
+
+**PdfCertificateSigner_Constructor_SameModulusOtherExponent_Throws** (error path): a public RSA key object with the
+certificate's modulus and the exponent 3 is refused naming the key, and the certificate's own key is accepted. This
+scenario is tested by `PdfCertificateSigner_Constructor_SameModulusOtherExponent_Throws`.

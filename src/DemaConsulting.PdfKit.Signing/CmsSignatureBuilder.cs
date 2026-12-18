@@ -123,11 +123,15 @@ internal static class CmsSignatureBuilder
             var received = await timestampClient
                 .GetTimestampTokenAsync(signatureDigest, digestAlgorithm, cancellationToken)
                 .ConfigureAwait(false);
-            var check = TimestampToken.Check(received ?? [], name => HashWith(name, signature));
+            // The token must be for the digest that was requested, with the requested algorithm: a token of another
+            // algorithm (SHA-1 for example) has no digest to be compared with and is refused
+            var check = TimestampToken.Check(
+                received ?? [],
+                name => name == digestAlgorithm.ToHashAlgorithmName() ? signatureDigest : []);
             if (!check.IsDecoded || !check.IsImprintValid || !check.IsSignatureValid)
             {
                 throw new PdfSigningException(
-                    "The time-stamping authority returned a token that is malformed, does not cover the signature, or does not verify.");
+                    "The time-stamping authority returned a token that is malformed, does not cover the signature with the requested digest algorithm, or does not verify.");
             }
 
             token = check.Encoded;
@@ -606,17 +610,4 @@ internal static class CmsSignatureBuilder
     /// <returns>The serial number.</returns>
     private static BigInteger SerialNumber(X509Certificate2 certificate) =>
         new(certificate.SerialNumberBytes.Span, isUnsigned: false, isBigEndian: true);
-
-    /// <summary>
-    ///     Computes the digest of data with a hash algorithm name.
-    /// </summary>
-    /// <param name="name">The hash algorithm name.</param>
-    /// <param name="data">The data.</param>
-    /// <returns>The digest.</returns>
-    private static byte[] HashWith(HashAlgorithmName name, byte[] data)
-    {
-        using var hash = IncrementalHash.CreateHash(name);
-        hash.AppendData(data);
-        return hash.GetHashAndReset();
-    }
 }

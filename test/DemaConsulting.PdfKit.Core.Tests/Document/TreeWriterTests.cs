@@ -61,10 +61,10 @@ public class TreeWriterTests
         // Arrange and act: write the pairs and read them back
         var resolver = new TestObjectResolver();
         var root = WriteNumbers(resolver, count);
-        var entries = NumberTreeReader.ReadAll(root, resolver, out var truncated);
+        var entries = NumberTreeReader.ReadAll(root, resolver, out var cutoff);
 
         // Assert: every pair, nodes no larger than the node size, the expected depth, limits on all but the root
-        Assert.False(truncated);
+        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
         Assert.Equal(count, entries.Count);
         Assert.Equal(count - 1, Assert.IsType<PdfInteger>(entries[(count - 1) * 2L]).Value);
         var rootNode = Assert.IsType<PdfDictionary>(resolver.Resolve(root));

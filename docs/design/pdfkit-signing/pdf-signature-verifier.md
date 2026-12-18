@@ -16,9 +16,10 @@ Source files: `src/DemaConsulting.PdfKit.Signing/PdfSignatureVerifier.cs`, `PdfV
 
 ### Data Model
 
-`PdfVerificationOptions` (public sealed class, init-only): `Password`, `ChainPolicy` (null for no trust evaluation),
+`PdfVerificationOptions` (public sealed record, init-only): `Password`, `ChainPolicy` (null for no trust evaluation),
 `TimestampChainPolicy` (null for `ChainPolicy`), `AnalyzeChanges` (true),
-`AllowNewSignatureFieldsUnderFormFillCertification` (false), `MaxSignatureContentsSize` (1 048 576, at least 1024),
+`AllowNewSignatureFieldsUnderFormFillCertification` (false), `MaxInputSize` (1 073 741 824, at least 1024; the most
+bytes `Verify(Stream)` reads), `MaxSignatureContentsSize` (1 048 576, at least 1024),
 `MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10 000), and `MaxSignatures` (1000).
 
 `PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `IsComplete`, `Issues`, and `AreAllIntact`
@@ -63,7 +64,11 @@ signature:
 4. Kind: a document timestamp for `/ETSI.RFC3161` or `/Type /DocTimeStamp`; the certification signature only when it is
    the document's certification as signed (below); otherwise an approval. A `/Contents` must be a direct string equal to
    the gap bytes followed only by zeros; an indirect or missing `/Contents` is not proven to be the excluded gap and is
-   reported as `ContentsMismatch`.
+   reported as `ContentsMismatch`. This comparison, against the dictionary as parsed from its real place in the covered
+   revision, is the structural proof that the gap is that dictionary's own `/Contents`; `IsInsideObject` (a keyword scan
+   that does not tokenize strings or comments) is a bounded cross-check on top of it, and text in a signed string that
+   imitates an object header cannot make another dictionary own the gap, because that dictionary's `/Contents` would
+   have to contain the signature itself.
 5. Approval and certification: only `adbe.pkcs7.detached` and `ETSI.CAdES.detached` are supported; the CMS is read and
    checked (CmsSignatureReader; its encapsulated content type and signed contentType attribute must be id-data); a PAdES
    signature must bind its certificate; SHA-1 is reported weak; a signature
@@ -113,17 +118,25 @@ change (RevisionChangeAnalyzer) and makes the earlier signatures not intact. A l
 permissions a later revision removed or redirected stays the certification at its signed level, and that later
 revision is reported as a change that is not permitted.
 
-**Verify(stream, options)**: reads the stream to its end and verifies the bytes.
+**Verify(stream, options)**: reads the stream to its end, at most `MaxInputSize` bytes (a longer stream is refused with
+a `PdfFormatException`, before reading when the stream tells its length, otherwise after at most one byte more than the
+limit was read), and verifies the bytes.
 
-**ValidateChain(certificate, extra, policy)**: builds an `X509Chain` with a clone of the caller's policy whose extra
-store holds the embedded certificates, and returns copies of the elements with the status; trust is never added.
+**ValidateChain(certificate, extra, policy, verificationTime, applicationPolicy)**: builds an `X509Chain` with a clone
+of the caller's policy whose extra store holds the embedded certificates, and returns copies of the elements with the
+status; trust is never added. `verificationTime` (null keeps the policy's own) replaces the clone's verification time,
+and `applicationPolicy` is added to the clone only when the caller's policy names none of its own. A time-stamping
+authority's chain is built for id-kp-timeStamping, and at the time the token certifies (the token's `genTime`) unless
+the caller gave `TimestampChainPolicy`, which is used as given including its verification time; the policy precedence is
+`TimestampChainPolicy`, then `ChainPolicy` at the token's time. The authority certificate itself must carry the critical
+time-stamping extended key usage, which the token decoder enforces before the verifier sees the token.
 
 ### Error Handling
 
 Problems of a signature (`PdfException`, `CryptographicException`, `AsnContentException`, or
 `InvalidOperationException` while reading it) become a malformed-signature issue; every check failure is an issue of
-its kind. Only invalid options (`ArgumentException`), a null or unreadable stream, an unreadable document
-(`PdfFormatException`), a wrong password (`PdfPasswordException`), or unsupported encryption
+its kind. Only invalid options (`ArgumentException`), a null or unreadable stream, a stream longer than `MaxInputSize`
+or an unreadable document (`PdfFormatException`), a wrong password (`PdfPasswordException`), or unsupported encryption
 (`PdfUnsupportedFeatureException`) throw.
 
 ### Dependencies

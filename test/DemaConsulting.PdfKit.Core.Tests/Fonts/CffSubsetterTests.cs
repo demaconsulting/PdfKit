@@ -391,6 +391,32 @@ public class CffSubsetterTests
     }
 
     /// <summary>
+    ///     Proves that <c>endchar</c> takes 0, 1, 4, or 5 operands: a charstring ending with 2 or 3 operands is
+    ///     malformed and rejected (so the font is embedded whole), while the valid counts are subset.
+    /// </summary>
+    [Fact]
+    public void CffSubsetter_Subset_EndCharOperandCount_OnlyValidCountsAccepted()
+    {
+        // Arrange: glyphs 1 and 2 end with two and three operands, glyphs 3 and 4 with none and with a width only
+        byte[][] charStrings =
+        [
+            SampleCharStrings[0],
+            [139, 139, EndChar],
+            [139, 139, 139, EndChar],
+            [EndChar],
+            [139, EndChar],
+        ];
+        var data = Build(charStrings);
+
+        // Act / Assert: the malformed ones throw, the valid ones keep their bytes
+        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(data, [1], "Name"));
+        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(data, [2], "Name"));
+        var subset = CffTestReader.Parse(CffSubsetter.Subset(data, [3, 4], "Name"));
+        Assert.Equal(charStrings[3], subset.CharStrings[3]);
+        Assert.Equal(charStrings[4], subset.CharStrings[4]);
+    }
+
+    /// <summary>
     ///     Proves that a glyph may end with <c>endchar</c> inside a (nested) subroutine, as the Type 2 charstring
     ///     specification allows, while a top-level charstring that runs out of data or returns without an
     ///     <c>endchar</c> is rejected.

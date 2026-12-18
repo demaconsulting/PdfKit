@@ -73,13 +73,15 @@ other. They share three helpers:
   of the run (`Context.Files`), which also creates the folders of an output file.
 
 **Same-path policy.** A command that writes a PDF file requires `-o` and refuses an output that is the same file as an
-input, comparing real paths (case-insensitively on Windows and macOS) so that symbolic links and junctions are
-followed, and comparing the identity of the files so that a hard link to an input is refused too. The
-`--xmp-out` file of `metadata` follows the same rule. Every output is written to a temporary file in its folder and then
-moved over the destination (by FileScope), so an output is replaced rather than written through, and a
-failed write
-leaves no partial file. Users replace the input themselves after checking the output. An existing output file that is
-not an input is replaced.
+input, comparing real paths (case-insensitively on Windows and macOS) so that symbolic links and junctions are followed,
+and comparing the identity of the files so that a hard link to an input is refused too. The `--xmp-out` file of
+`metadata` follows the same rule, and the PDF output of `metadata` is also checked against its `--xmp` input file. The
+`--log` file is held to the rule as well: because the log is created while the command line is read, before the command
+opens any file, `Context.Create` refuses a `--log` path that names any argument of the command (or the `--results` file)
+under the same file identity rule. Every output is written to a temporary file in its folder and then moved over the
+destination (by FileScope), so an output is replaced rather than written through, and a failed write leaves no partial
+file. Users replace the input themselves after checking the output. An existing output file that is not an input is
+replaced.
 
 **One operation for `pages`.** The `pages` command takes exactly one of `--select`, `--delete`, and `--rotate`, so
 every page number refers to the input file. To combine operations, run the command again on its output.

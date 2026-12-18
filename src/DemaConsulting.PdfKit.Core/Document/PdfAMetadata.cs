@@ -181,18 +181,20 @@ internal static class PdfAMetadata
     /// <returns>The elements, in the order they are written.</returns>
     private static List<XElement> InfoProperties(PdfDocumentInfo info)
     {
+        // An entry the information dictionary has is written even when it is empty, so that the checker, which
+        // compares every present entry, finds the property
         var list = new List<XElement>();
-        if (!string.IsNullOrEmpty(info.Title))
+        if (info.Title is not null)
         {
             list.Add(LanguageAlternative(DublinCore + "title", info.Title));
         }
 
-        if (!string.IsNullOrEmpty(info.Author))
+        if (info.Author is not null)
         {
             list.Add(new XElement(DublinCore + "creator", new XElement(Rdf + "Seq", new XElement(Rdf + "li", info.Author))));
         }
 
-        if (!string.IsNullOrEmpty(info.Subject))
+        if (info.Subject is not null)
         {
             list.Add(LanguageAlternative(DublinCore + "description", info.Subject));
         }
@@ -211,13 +213,38 @@ internal static class PdfAMetadata
     /// </summary>
     /// <param name="list">The list to add to.</param>
     /// <param name="name">The property name.</param>
-    /// <param name="value">The text, or null or empty to add nothing.</param>
+    /// <param name="value">The text, or null to add nothing; an empty text adds an empty property.</param>
     private static void AddText(List<XElement> list, XName name, string? value)
     {
-        if (!string.IsNullOrEmpty(value))
+        if (value is not null)
         {
             list.Add(new XElement(name, value));
         }
+    }
+
+    /// <summary>
+    ///     Determines whether a packet has a property written by <see cref="Write"/>, as an element or an attribute of a
+    ///     description, whatever its value, empty included.
+    /// </summary>
+    /// <param name="xmp">The metadata.</param>
+    /// <param name="property">The property as the checker names it: <c>dc:title</c>, <c>pdf:Keywords</c>, and so on.</param>
+    /// <returns><see langword="true"/> when the property is present.</returns>
+    internal static bool HasProperty(XDocument xmp, string property)
+    {
+        var name = property switch
+        {
+            "dc:title" => DublinCore + "title",
+            "dc:creator" => DublinCore + "creator",
+            "dc:description" => DublinCore + "description",
+            "pdf:Keywords" => AdobePdf + "Keywords",
+            "pdf:Producer" => AdobePdf + "Producer",
+            "xmp:CreatorTool" => XmpBasic + "CreatorTool",
+            "xmp:CreateDate" => XmpBasic + "CreateDate",
+            "xmp:ModifyDate" => XmpBasic + "ModifyDate",
+            _ => null,
+        };
+        return name is not null &&
+            xmp.Descendants(RdfDescription).Any(description => description.Element(name) is not null || description.Attribute(name) is not null);
     }
 
     /// <summary>

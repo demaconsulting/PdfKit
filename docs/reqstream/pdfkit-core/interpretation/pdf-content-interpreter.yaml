@@ -45,12 +45,15 @@ sections:
                   width, cap, join, miter limit, dash, rendering intent, flatness, font, stroke and fill alpha, blend
                   mode, soft mask (see PdfKitCore-PdfContentInterpreter-SoftMask), alpha source, text knockout, stroke
                   adjustment, overprint (the stroke flag also setting the fill flag when that is absent), and
-                  overprint mode — and keep the dictionary in the state.
+                  overprint mode — and keep the dictionary in the state; a stroke or fill alpha outside 0 to 1 shall be
+                  clamped to that range with one issue per dictionary entry.
                 justification: |
                   Transparency and overprint are set only through graphics state parameter dictionaries (ISO 32000-2
-                  §8.4.5); entries the state does not track must stay reachable.
+                  §8.4.5); entries the state does not track must stay reachable. Constant alpha is defined only for 0
+                  to 1 (Table 57), so devices and visibility checks must not see values outside it.
                 tests:
                   - PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied
+                  - PdfContentInterpreter_Run_ExtGStateAlphaOutOfRange_ClampedWithIssue
 
               - id: PdfKitCore-PdfContentInterpreter-SoftMask
                 title: >-

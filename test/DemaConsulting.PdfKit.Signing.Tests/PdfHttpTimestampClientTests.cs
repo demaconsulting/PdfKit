@@ -2,6 +2,7 @@ using System.Formats.Asn1;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
 using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
 
 namespace DemaConsulting.PdfKit.Signing.Tests;
@@ -183,6 +184,62 @@ public class PdfHttpTimestampClientTests
         Assert.False(signature.IsDecoded && signature.IsSignatureValid);
         Assert.False(garbage.IsDecoded);
         Assert.False(noBinding.IsDecoded);
+    }
+
+    /// <summary>
+    ///     Proves that a token is accepted only when its authority certificate has a critical extended key usage that
+    ///     lists id-kp-timeStamping: tokens signed by a certificate that a trusted root issued for another purpose, by
+    ///     one without the extension, and by one whose extension is not critical do not decode, although their
+    ///     signatures are correct.
+    /// </summary>
+    [Fact]
+    public void TimestampToken_Check_AuthorityCertificate_OnlyCriticalTimeStampingUsageAccepted()
+    {
+        // Arrange: tokens for the same data signed by a time-stamping certificate and by certificates of other kinds
+        var data = "data"u8.ToArray();
+        var oid = TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256);
+        byte[] TokenFrom(X509Certificate2? authority) =>
+            TestTimestampAuthority.CreateToken(SHA256.HashData(data), oid, null, DateTimeOffset.UtcNow, authority: authority);
+        using var codeSigning = TestCertificates.CreateAuthority("CN=Code Signer", "1.3.6.1.5.5.7.3.3", true);
+        using var notCritical = TestCertificates.CreateAuthority("CN=Lax TSA", "1.3.6.1.5.5.7.3.8", false);
+        using var noUsage = TestCertificates.CreateAuthority("CN=Any Purpose", null, false);
+
+        // Act: check each token
+        var accepted = TimestampToken.Check(TokenFrom(null), name => Hash(name, data));
+        var refused = new[] { TestCertificates.EcP256, codeSigning, notCritical, noUsage }
+            .Select(certificate => TimestampToken.Check(TokenFrom(certificate), name => Hash(name, data)))
+            .ToList();
+
+        // Assert: only the time-stamping certificate gives a token that is decoded and valid
+        Assert.True(accepted.IsDecoded && accepted.IsImprintValid && accepted.IsSignatureValid);
+        Assert.All(refused, check => Assert.False(check.IsDecoded || check.IsSignatureValid));
+    }
+
+    /// <summary>
+    ///     Proves that the extended key usage of the authority certificate must list id-kp-timeStamping alone
+    ///     (RFC 3161 §2.3: a key reserved for that purpose): a certificate whose critical extended key usage also
+    ///     lists another purpose gives a token whose imprint is right but whose signature is not accepted, while a
+    ///     certificate with the one purpose is.
+    /// </summary>
+    [Fact]
+    public void TimestampToken_Check_AuthorityCertificate_TimeStampingMixedWithOtherPurpose_SignatureNotValid()
+    {
+        // Arrange: tokens for the same data signed by a certificate for time stamping alone and by one that also lists code signing
+        var data = "data"u8.ToArray();
+        var oid = TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256);
+        byte[] TokenFrom(X509Certificate2? authority) =>
+            TestTimestampAuthority.CreateToken(SHA256.HashData(data), oid, null, DateTimeOffset.UtcNow, authority: authority);
+        using var mixed = TestCertificates.CreateAuthorityWithUsages("CN=Mixed TSA", ["1.3.6.1.5.5.7.3.8", "1.3.6.1.5.5.7.3.3"], true);
+
+        // Act: check both tokens
+        var alone = TimestampToken.Check(TokenFrom(null), name => Hash(name, data));
+        var withOther = TimestampToken.Check(TokenFrom(mixed), name => Hash(name, data));
+
+        // Assert: the token of the dedicated certificate is valid; the other one decodes and covers the data but does not verify
+        Assert.True(alone.IsDecoded && alone.IsImprintValid && alone.IsSignatureValid);
+        Assert.True(withOther.IsDecoded);
+        Assert.True(withOther.IsImprintValid);
+        Assert.False(withOther.IsSignatureValid);
     }
 
     /// <summary>

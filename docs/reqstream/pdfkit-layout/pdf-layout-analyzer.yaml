@@ -240,12 +240,14 @@ sections:
               The PdfLayoutAnalyzer unit shall explain every truncated page by at least one issue of kind limit
               reached that names the limit and its configured value (the layout's letter limit or a limit of the text
               extraction), and shall report an approximate reading order by an informational issue that names the
-              graph item limit.
+              graph item limit; the glyph counts and issues of a page cut by the letter limit shall cover only the
+              letters that were analyzed.
             justification: |
               A consumer must be able to tell why a page is incomplete, and which option to raise, without parsing
-              messages.
+              messages, and counts that describe letters beyond the limit would mislead it (and the content kind).
             tests:
               - PdfLayoutAnalyzer_Analyze_MaxLetters_LimitIssueExplainsTruncation
+              - PdfLayoutAnalyzer_Analyze_LetterLimit_GlyphDiagnosticsCoverAnalyzedLettersOnly
               - PdfLayoutAnalyzer_Analyze_MaxTextLength_LimitIssueFromExtraction
               - PdfKitLayout_Diagnostics_TextLimitStopsEarly_LaterContentIssueKept
               - PdfLayoutAnalyzer_AnalyzeLetters_MaxLetters_LimitIssue

@@ -192,7 +192,9 @@ public static class PdfSignatureVerifier
     ///     Verifies the signatures of a PDF file read from a stream.
     /// </summary>
     /// <remarks>
-    ///     The stream is read from its current position to its end into memory; it is not closed.
+    ///     The stream is read from its current position to its end into memory; it is not closed. At most
+    ///     <see cref="PdfVerificationOptions.MaxInputSize"/> bytes are read: a stream that is longer is refused before
+    ///     the memory it would need is allocated.
     /// </remarks>
     /// <param name="stream">The readable stream; must not be null.</param>
     /// <param name="options">The verification options; null for the defaults.</param>
@@ -200,7 +202,10 @@ public static class PdfSignatureVerifier
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the stream is not readable or the options are invalid.</exception>
     /// <exception cref="IOException">Thrown when reading the stream fails.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the data cannot be read as a PDF document, or the stream is longer than
+    ///     <see cref="PdfVerificationOptions.MaxInputSize"/>.
+    /// </exception>
     /// <exception cref="PdfPasswordException">Thrown when the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
     public static PdfSignatureVerification Verify(Stream stream, PdfVerificationOptions? options = null)
@@ -211,9 +216,31 @@ public static class PdfSignatureVerifier
             throw new ArgumentException("The stream must be readable.", nameof(stream));
         }
 
+        options ??= PdfVerificationOptions.Default;
+        var limit = options.MaxInputSize;
+        var message = $"The stream is longer than the maximum input size of {limit} bytes.";
+
+        // A stream that tells its length is refused before anything is read
+        if (stream.CanSeek && stream.Length - stream.Position > limit)
+        {
+            throw new PdfFormatException(message);
+        }
+
+        // Otherwise read one byte more than the limit at most, so a stream without an end cannot grow the buffer;
+        // long arithmetic keeps the limit plus one from overflowing when the limit is int.MaxValue
         using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
-        return Verify(buffer.ToArray(), options);
+        var chunk = new byte[81920];
+        int read;
+        while ((read = stream.Read(chunk, 0, (int)Math.Min(chunk.Length, (long)limit + 1 - buffer.Length))) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+            if (buffer.Length > limit)
+            {
+                throw new PdfFormatException(message);
+            }
+        }
+
+        return Verify(new ReadOnlyMemory<byte>(buffer.GetBuffer(), 0, (int)buffer.Length), options);
     }
 
     /// <summary>
@@ -222,15 +249,32 @@ public static class PdfSignatureVerifier
     /// <param name="certificate">The end certificate.</param>
     /// <param name="extra">The certificates embedded in the signature or token.</param>
     /// <param name="policy">The caller's policy.</param>
+    /// <param name="verificationTime">The time to validate the chain at, or null to keep the policy's own time.</param>
+    /// <param name="applicationPolicy">
+    ///     The extended key usage the chain must be valid for, or null for none; added to the copy only when the
+    ///     caller's policy names no application policy of its own.
+    /// </param>
     /// <returns>The chain result with independent certificate copies.</returns>
     internal static PdfChainValidation ValidateChain(
         X509Certificate2 certificate,
         IEnumerable<X509Certificate2> extra,
-        X509ChainPolicy policy)
+        X509ChainPolicy policy,
+        DateTime? verificationTime = null,
+        string? applicationPolicy = null)
     {
         using var chain = new X509Chain();
         chain.ChainPolicy = policy.Clone();
         chain.ChainPolicy.ExtraStore.AddRange(extra.ToArray());
+        if (verificationTime is { } time)
+        {
+            chain.ChainPolicy.VerificationTime = time;
+        }
+
+        if (applicationPolicy is not null && chain.ChainPolicy.ApplicationPolicy.Count == 0)
+        {
+            chain.ChainPolicy.ApplicationPolicy.Add(new Oid(applicationPolicy));
+        }
+
         var isValid = chain.Build(certificate);
 
         // Copy the elements, so the result outlives the chain
@@ -935,9 +979,13 @@ public static class PdfSignatureVerifier
                 issues.Add(new PdfSignatureIssue(PdfSignatureIssueKind.WeakAlgorithm, "The timestamp token uses the weak SHA-1 digest."));
             }
 
+            // The authority's chain must be valid for time stamping, and is judged at the time the token certifies: a
+            // certificate that expired later still validates. A policy the caller gave for timestamps is used as given
+            // (including its verification time); the signer policy it falls back to is evaluated at the token's time.
             var policy = options.TimestampChainPolicy ?? options.ChainPolicy;
+            DateTime? atTime = options.TimestampChainPolicy is null && check.Time is { } certified ? certified.UtcDateTime : null;
             var chain = policy is not null && check.Authority is not null
-                ? ValidateChain(check.Authority, check.Certificates, policy)
+                ? ValidateChain(check.Authority, check.Certificates, policy, atTime, CmsObjectIdentifiers.TimeStamping)
                 : null;
             if (chain is { IsValid: false })
             {

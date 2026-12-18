@@ -588,6 +588,61 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that --log refuses a path that names a file the command uses (an input, an output, an input with a page
+    ///     range, a hard link to an input, or the results file) and leaves that file untouched.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_NamesFileOfCommand_ThrowsArgumentExceptionAndKeepsFile()
+    {
+        // Arrange: an input file and a hard link to it
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var input = workspace.WriteText("in.pdf", "INPUT");
+        var link = LinkGate.Create(workspace, LinkKind.HardLink, "link.pdf", "in.pdf");
+        var spelled = Path.Join(workspace.Path, "sub", "..", "in.pdf");
+
+        // Act / Assert: each way of naming the file as the log is refused, and the file keeps its content
+        var errors = new[]
+        {
+            Assert.Throws<ArgumentException>(() => Context.Create(["merge", "-o", workspace.PathOf("out.pdf"), input, "--log", input])),
+            Assert.Throws<ArgumentException>(() => Context.Create(["--log", input, "merge", "-o", workspace.PathOf("out.pdf"), input + ":1-2"])),
+            Assert.Throws<ArgumentException>(() => Context.Create(["pages", input, "-o", workspace.PathOf("out.pdf"), "--log", spelled])),
+            Assert.Throws<ArgumentException>(() => Context.Create(["info", input, "--log", link])),
+            Assert.Throws<ArgumentException>(() => Context.Create(["decrypt", "x.pdf", "-o", input, "--log", input])),
+            Assert.Throws<ArgumentException>(() => Context.Create(["--validate", "--results", input, "--log", input]))
+        };
+        Assert.All(errors, error =>
+        {
+            Assert.Contains("The log file", error.Message, StringComparison.Ordinal);
+            Assert.Contains("choose a different log file", error.Message, StringComparison.Ordinal);
+        });
+        Assert.Equal("INPUT", File.ReadAllText(input));
+        Assert.Equal("INPUT", File.ReadAllText(link));
+        Assert.Equal(new[] { input, link }.Order(), Directory.GetFileSystemEntries(workspace.Path).Order());
+    }
+
+    /// <summary>
+    ///     Test that --log accepts a path that differs from every file of the command.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_DifferentFromFilesOfCommand_OpensLog()
+    {
+        // Arrange: an input file and a log path
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var input = workspace.WriteText("in.pdf", "INPUT");
+        var logFile = workspace.PathOf("run.log");
+
+        // Act: create a context for a command whose arguments include text that is not a path
+        using (var context = Context.Create(["metadata", input, "-o", workspace.PathOf("out.pdf"), "--set", "Title=a:b", "--log", logFile]))
+        {
+            context.WriteLine("Logged");
+        }
+
+        // Assert: the log holds the message and the input is unchanged
+        Assert.Contains("Logged", File.ReadAllText(logFile), StringComparison.Ordinal);
+        Assert.Equal("INPUT", File.ReadAllText(input));
+    }
+
+    /// <summary>
     ///     Test that a log file that is a hard link to another file is replaced as a name and never written through.
     /// </summary>
     [Fact]
