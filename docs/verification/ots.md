@@ -35,6 +35,7 @@ verification document (`docs/verification/ots/{ots-name}.md` for runtime OTS ite
 | ReqStream | Self-validation CLI suite plus pipeline evidence via --enforce traceability |
 | ReviewMark | Self-validation CLI suite plus pipeline evidence via review plan/report |
 | SarifMark | Self-validation CLI suite plus pipeline evidence via SARIF markdown report |
+| SbomMark | Self-validation CLI suite plus pipeline evidence via package `verify` and `check` |
 | SonarMark | Self-validation CLI suite plus pipeline evidence via SonarCloud report |
 | SonarScanner | FileAssert assertion on the `report-task.txt` of the submitted analysis |
 | SysML2Tools | Self-validation CLI suite plus pipeline evidence via lint and rendered SVGs |

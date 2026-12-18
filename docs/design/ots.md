@@ -56,6 +56,7 @@ and `docs/verification/ots/{ots-name}.md` respectively.
 | ReqStream | Enforces requirements-to-test traceability |
 | ReviewMark | Enforces file review coverage and currency |
 | SarifMark | Converts CodeQL SARIF results into a markdown report |
+| SbomMark | Embeds, verifies, checks, and reports the CycloneDX and SPDX SBOMs of the packages |
 | SonarMark | Generates a SonarCloud quality report |
 | SonarScanner | Submits the static analysis and coverage of the build to SonarCloud |
 | SysML2Tools | Validates the SysML2 architecture model and renders its views to SVG |

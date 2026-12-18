@@ -1,0 +1,18 @@
+---
+schema: sbommark-decoration/1
+# The decoration of the tool package, which bundles every library of this repository. The decoration of the CJK
+# library (listed before this one in SbomMarkDecorationFile) records the third-party Adobe CMap data that it embeds,
+# so the SBOM of the tool describes the content that ships inside it as well. This file concludes the license of the
+# tool as a whole: the AND of the MIT license of the code and the BSD-3-Clause license of the embedded Adobe data. The
+# declared license in its nuspec stays MIT, which is what the gallery accepts. The override of Polyfill credits the
+# author of the source-only package that the tool compiles into its assembly; its nuspec names only the package as
+# its author.
+overrides:
+  - match: {name: "DemaConsulting.PdfKit.Tool"}
+    concluded-license: "MIT AND BSD-3-Clause"
+  - match: {name: Polyfill}
+    supplier: {person: Simon Cropp, url: "https://github.com/SimonCropp/Polyfill"}
+    manufacturer: {person: Simon Cropp, url: "https://github.com/SimonCropp/Polyfill"}
+    source: "https://github.com/SimonCropp/Polyfill"
+    description: >-
+      Source-only package compiled into this assembly; it supplies newer .NET APIs on older target frameworks.

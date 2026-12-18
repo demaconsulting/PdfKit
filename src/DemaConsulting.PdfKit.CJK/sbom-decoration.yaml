@@ -1,0 +1,59 @@
+---
+schema: sbommark-decoration/1
+# The third-party CMap data that the assembly embeds as resources (thirdparty/**; see thirdparty/README.md for the
+# pinned releases, the commits, and the file lists). The restore graph cannot show them: the files are compressed into
+# the assembly at build time, so they have no package of their own. The license files and the notice in the header of
+# each data file are the evidence; this file only records them in the SBOM, so that every consumer of the package
+# inherits them through the embedded SBOM. The package contains the files unmodified (the embedded copy is only gzip
+# compressed), which have the kind "data". Both repositories of Adobe use the 3-clause BSD license; the license
+# texts also ship as licenses/thirdparty/*/LICENSE.* in the package.
+components:
+  - id: adobe-cmap-resources
+    name: "Adobe CMap Resources"
+    version: "20231115"
+    kind: data
+    purl: "pkg:generic/adobe-cmap-resources@20231115"
+    supplier: {organization: "Adobe", url: "https://github.com/adobe-type-tools"}
+    manufacturer: {organization: "Adobe", url: "https://github.com/adobe-type-tools"}
+    homepage: "https://github.com/adobe-type-tools/cmap-resources"
+    source: "https://github.com/adobe-type-tools/cmap-resources/releases/tag/20231115"
+    copyright: "Copyright 1990-2023 Adobe. All rights reserved."
+    description: >-
+      The 59 predefined CMaps of the Adobe-Japan1, Adobe-GB1, Adobe-CNS1, and Adobe-Korea1 character collections
+      (and the CMaps they use through usecmap), unmodified from release 20231115, embedded as resources; they map the
+      character codes of CJK fonts to CIDs.
+    license: "BSD-3-Clause"
+    concluded-license: "BSD-3-Clause"
+    dependencies-complete: true
+  - id: adobe-mapping-resources-pdf
+    name: "Adobe Mapping Resources for PDF"
+    version: "20230118"
+    kind: data
+    purl: "pkg:generic/adobe-mapping-resources-pdf@20230118"
+    supplier: {organization: "Adobe", url: "https://github.com/adobe-type-tools"}
+    manufacturer: {organization: "Adobe", url: "https://github.com/adobe-type-tools"}
+    homepage: "https://github.com/adobe-type-tools/mapping-resources-pdf"
+    source: "https://github.com/adobe-type-tools/mapping-resources-pdf/releases/tag/20230118"
+    copyright: "Copyright 1990-2019 Adobe. All rights reserved."
+    description: >-
+      The five CID to Unicode ToUnicode mapping resources (Adobe-Japan1-UCS2, Adobe-GB1-UCS2, Adobe-CNS1-UCS2,
+      Adobe-Korea1-UCS2, and Adobe-KR-UCS2) of the pdf2unicode folder, unmodified from release 20230118, embedded as
+      resources; they recover the text of a CJK font that carries no ToUnicode map.
+    license: "BSD-3-Clause"
+    concluded-license: "BSD-3-Clause"
+    dependencies-complete: true
+overrides:
+  # The package: its declared license is the MIT expression of its nuspec, which is what the gallery accepts. The
+  # concluded license is the AND of the MIT license of the code and the BSD-3-Clause license of the embedded Adobe
+  # data (thirdparty/adobe-cmap-resources/LICENSE.md and thirdparty/adobe-mapping-resources-pdf/LICENSE.txt).
+  - match: {name: "DemaConsulting.PdfKit.CJK"}
+    concluded-license: "MIT AND BSD-3-Clause"
+relationships:
+  - from: subject
+    type: contains
+    to: adobe-cmap-resources
+    comment: "Embedded, gzip compressed, as the resources DemaConsulting.PdfKit.CJK.Data.<CMap name>"
+  - from: subject
+    type: contains
+    to: adobe-mapping-resources-pdf
+    comment: "Embedded, gzip compressed, as the resources DemaConsulting.PdfKit.CJK.Data.Adobe-*-UCS2"
