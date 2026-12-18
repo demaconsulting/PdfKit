@@ -14,7 +14,9 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///         <c>latn</c> script's default language system; its pair adjustment lookups, in lookup list order, with
 ///         PairPos subtable formats 1 (glyph pairs) and 2 (class pairs), their Coverage (formats 1 and 2) and ClassDef
 ///         (formats 1 and 2) tables; and from the value records only the <c>XAdvance</c> of the first glyph. Within a
-///         lookup the first subtable that applies to the pair wins; the values of different lookups add up.
+///         lookup the first subtable that applies to the pair wins; the values of different lookups add up. The
+///         format 2 ranges of a Coverage or ClassDef table must be sorted by start and must not overlap, as the binary
+///         search that reads them requires; a subtable with such a table that is not is skipped as damaged.
 ///     </para>
 ///     <para>
 ///         What is ignored, so that fonts are never mispositioned by a half implementation: the second glyph's value
@@ -921,7 +923,8 @@ internal sealed class SfntGposKerning
         }
 
         /// <summary>
-        ///     Checks that a Coverage table has a known format and lies inside the table.
+        ///     Checks that a Coverage table has a known format and lies inside the table; the ranges of format 2 must
+        ///     be sorted and must not overlap, as the binary search of a lookup requires.
         /// </summary>
         /// <param name="table">The <c>GPOS</c> table bytes.</param>
         /// <param name="coverage">The position of the Coverage table.</param>
@@ -933,13 +936,14 @@ internal sealed class SfntGposKerning
             return count >= 0 && format switch
             {
                 1 => coverage + 4 + count * 2 <= table.Length,
-                2 => coverage + 4 + count * 6 <= table.Length,
+                2 => coverage + 4 + count * 6 <= table.Length && AreRangesOrdered(table, coverage + 4, count),
                 _ => false,
             };
         }
 
         /// <summary>
-        ///     Checks that a ClassDef table has a known format and lies inside the table.
+        ///     Checks that a ClassDef table has a known format and lies inside the table; the ranges of format 2 must
+        ///     be sorted and must not overlap, as the binary search of a lookup requires.
         /// </summary>
         /// <param name="table">The <c>GPOS</c> table bytes.</param>
         /// <param name="classDef">The position of the ClassDef table.</param>
@@ -952,9 +956,35 @@ internal sealed class SfntGposKerning
             return count >= 0 && format switch
             {
                 1 => classDef + 6 + count * 2 <= table.Length,
-                2 => classDef + 4 + count * 6 <= table.Length,
+                2 => classDef + 4 + count * 6 <= table.Length && AreRangesOrdered(table, classDef + 4, count),
                 _ => false,
             };
+        }
+
+        /// <summary>
+        ///     Checks that range records (start, end, value) have each end at or after its start and each start after
+        ///     the end of the record before, so that no two ranges overlap and the records are sorted by start.
+        /// </summary>
+        /// <param name="table">The <c>GPOS</c> table bytes.</param>
+        /// <param name="start">The position of the first record; the records must lie inside the table.</param>
+        /// <param name="count">The number of records.</param>
+        /// <returns><see langword="true"/> when the records are sorted and disjoint.</returns>
+        private static bool AreRangesOrdered(ReadOnlySpan<byte> table, int start, int count)
+        {
+            var previousEnd = -1;
+            for (var index = 0; index < count; index++)
+            {
+                var first = ReadUInt16(table, start + (index * 6));
+                var last = ReadUInt16(table, start + (index * 6) + 2);
+                if (first <= previousEnd || last < first)
+                {
+                    return false;
+                }
+
+                previousEnd = last;
+            }
+
+            return true;
         }
     }
 }

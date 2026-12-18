@@ -21,8 +21,9 @@ N/A - standard test environment.
   (bounds, encoding, nesting, sharing) give the hand-computed results, clipped to domain and range.
 - A NaN input counts as the lower bound, infinite inputs clip, a non-finite result fails with outputs of 0, and short
   buffers are rejected with `ArgumentException`.
-- Damaged, hostile, and oversized functions give null and never throw; a function is usable after the document is
-  disposed and from several threads.
+- Damaged, hostile, and oversized functions are not loaded: `Load` and `LoadAll` throw a `PdfException` and `TryLoad`
+  and `TryLoadAll` return false with a reason, never an exception; a function is usable after the document is disposed
+  and from several threads.
 - `Breakpoints`, `EstimatedCost`, and the failure reasons of `TryLoad`, `TryLoadAll`, and `TryEvaluate` have the
   documented values, and `TryEvaluate` agrees with `Evaluate`.
 

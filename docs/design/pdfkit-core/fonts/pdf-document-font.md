@@ -36,18 +36,20 @@ CIDFont, encoding CMap, CIDToGIDMap, character collection description), `PdfDocu
   data actually has, recognized from its first bytes; null without a program or for unrecognized data), and `Warnings`
   (at most 100 strings).
 
-Private state: the resolver, the `StreamCache` the font was loaded with, the ToUnicode `CMap` (null when absent or
-empty; shared with the other fonts of the cache that name the same stream), the `SimpleFontEncoding` of simple
-fonts, the encoding `CMap` of composite fonts (Identity-H when unusable), the CIDToGIDMap (`ushort[]`, at most 65,536
-entries; null for Identity), the simple widths (`double[256]`, NaN where not stated), the stated `/MissingWidth`, and
-for composite fonts `/DW` (default 1000), `/DW2` (default 880 and −1000), and the `/W` and `/W2` tables
-(`CidMetrics<T>`: a dictionary of individual values, at most 1,048,576, and a list of ranges, each at most 65,536 CIDs;
-the first value given for a CID wins). From the embedded program: the `Type1FontInfo` of a Type 1 program, the
-`CffFontReader` of a CFF program (bare or the `CFF ` table of an OpenType program), and the `CmapTable` subtables of a
-TrueType or OpenType program — the best Unicode subtable without (3, 0), the (3, 0) subtable, and the (1, 0) subtable
-(null when the program has no `cmap` table) — and the program's advances (`ushort[]` from `hmtx`, with
-`head.unitsPerEm`) and the `GlyphOutlineProbe` of its TrueType outlines (null without `glyf` and `loca`), all held by a
-private `ProgramInfo` read once per program stream and format and shared.
+Private state: the resolver, the `StreamCache` the font was loaded with, the ToUnicode `CMap` (null when absent,
+dangling, not a stream, undecodable, or without mappings; one with only empty destinations counts as having mappings;
+shared with the other fonts of the cache that name the same stream; the internal `HasToUnicode` tells whether it is set,
+which `PdfAObjectScan` uses for the PDF/A level A and U check), the `SimpleFontEncoding` of simple fonts, the encoding
+`CMap` of composite fonts (Identity-H when unusable), the CIDToGIDMap (`ushort[]`, at most 65,536 entries; null for
+Identity), the simple widths (`double[256]`, NaN where not stated), the stated `/MissingWidth`, and for composite fonts
+`/DW` (default 1000), `/DW2` (default 880 and −1000), and the `/W` and `/W2` tables (`CidMetrics<T>`: a dictionary of
+individual values, at most 1,048,576, and a list of ranges, each at most 65,536 CIDs; the first value given for a CID
+wins). From the embedded program: the `Type1FontInfo` of a Type 1 program, the `CffFontReader` of a CFF program (bare or
+the `CFF ` table of an OpenType program), and the `CmapTable` subtables of a TrueType or OpenType program — the best
+Unicode subtable without (3, 0), the (3, 0) subtable, and the (1, 0) subtable (null when the program has no `cmap`
+table) — and the program's advances (`ushort[]` from `hmtx`, with `head.unitsPerEm`) and the `GlyphOutlineProbe` of its
+TrueType outlines (null without `glyf` and `loca`), all held by a private `ProgramInfo` read once per program stream and
+format and shared.
 
 Font-stream limits (internal constants): `MaxProgramBytes` = 64 MiB (the largest fonts in use, complete CJK and
 pan-Unicode fonts, are 15 to 30 MB), `MaxCMapBytes` = 16 MiB (a CMap mapping every glyph of a 65,536-glyph font one by
@@ -124,18 +126,20 @@ default with a warning), `/CharProcs`, `/Resources`, and `/FontBBox`.
 **ReadCode(bytes, out length)** and **ReadCodes(bytes)**: one byte for simple fonts; `CMap.ReadCode` for composite
 fonts. An empty span throws in `ReadCode` and yields an empty list in `ReadCodes`.
 
-**GetUnicode(code)**: the ToUnicode text; else for simple fonts the encoding's text, then the program's text (the lowest
-Unicode value the program's Unicode subtable gives the code's glyph); else for composite fonts the text the code's CID
-(not 0) has in the CID to Unicode map of the font's Adobe CJK character collection when the font has one, else the text
-of the glyph's name in a name-keyed CFF program (`GlyphNames.ToUnicode` without producer conventions). The collection
-map is found when the composite font is loaded (`LoadCollectionUnicode`), only for a font without a ToUnicode map whose
-encoding CMap is not an unavailable predefined one and whose descendant's `/CIDSystemInfo` has registry Adobe and the
-ordering Japan1, GB1, CNS1, Korea1, or KR: it is the CMap `Adobe-{ordering}-UCS2` from `PdfPredefinedCMaps` (a
-ToUnicode-style CMap whose codes are CIDs), or, when no provider has it, the name is remembered for the reason.
-**GetCid(code)**: null for simple fonts and unavailable predefined CMaps; otherwise `CMap.GetCid(code) ?? 0`. A
-composite font's predefined encoding CMap comes from `PdfPredefinedCMaps.TryGetCMap` (shared and immutable; its warnings
-are copied into the font's), else the stand-in `CMap.CreateUnknownPredefined`. **GetGlyphName(code)**: the encoding's
-glyph name of simple fonts; the charset name of a CIDFontType0 font's name-keyed CFF glyph.
+**GetUnicode(code)**: the ToUnicode text; a code the ToUnicode CMap maps to an empty destination (`CMap.TryGetUnicode`
+true with a null text) has no text and no further source is consulted; else for simple fonts the encoding's text, then
+the program's text (the lowest Unicode value the program's Unicode subtable gives the code's glyph); else for composite
+fonts the text the code's CID (not 0) has in the CID to Unicode map of the font's Adobe CJK character collection when
+the font has one, else the text of the glyph's name in a name-keyed CFF program (`GlyphNames.ToUnicode` without producer
+conventions). The collection map is found when the composite font is loaded (`LoadCollectionUnicode`), only for a font
+without a ToUnicode map whose encoding CMap is not an unavailable predefined one and whose descendant's `/CIDSystemInfo`
+has registry Adobe and the ordering Japan1, GB1, CNS1, Korea1, or KR: it is the CMap `Adobe-{ordering}-UCS2` from
+`PdfPredefinedCMaps` (a ToUnicode-style CMap whose codes are CIDs), or, when no provider has it, the name is remembered
+for the reason. **GetCid(code)**: null for simple fonts and unavailable predefined CMaps; otherwise
+`CMap.GetCid(code) ?? 0`. A composite font's predefined encoding CMap comes from `PdfPredefinedCMaps.TryGetCMap` (shared
+and immutable; its warnings are copied into the font's), else the stand-in `CMap.CreateUnknownPredefined`.
+**GetGlyphName(code)**: the encoding's glyph name of simple fonts; the charset name of a CIDFontType0 font's name-keyed
+CFF glyph.
 
 **GetGlyphId(code)**: composite fonts map the CID through the CIDToGIDMap (0 past its end); CIDFontType0 fonts without
 one use a CID-keyed CFF charset (glyph 0 for CIDs it lacks), or the CID itself in a name-keyed program (0 at or beyond

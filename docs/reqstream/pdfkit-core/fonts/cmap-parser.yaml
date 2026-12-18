@@ -41,11 +41,16 @@ sections:
                 title: >-
                   The CMapParser unit shall map codes to Unicode text through bfchar with UTF-16BE destinations,
                   including surrogate pairs and several characters, single-byte destinations, and glyph-name
-                  destinations, ignoring empty destinations.
+                  destinations, keeping an empty destination as an explicit mapping to no text, so that a CMap of only
+                  empty destinations still has mappings and a lookup tells a code mapped to no text from a code the CMap
+                  does not mention.
                 justification: |
-                  ISO 32000-2 §9.10.3 defines ToUnicode CMaps; ligatures map to several characters.
+                  ISO 32000-2 §9.10.3 defines ToUnicode CMaps; ligatures map to several characters, and a producer
+                  uses an empty destination to say that a code has no text, which a consumer must not replace by a
+                  guess from the glyph name.
                 tests:
                   - CMapParser_Parse_BfChar_MapsTextSurrogatesLigaturesAndNames
+                  - CMapParser_Parse_EmptyDestinations_AreExplicitNoText
 
               - id: PdfKitCore-CMapParser-BfRange
                 title: >-
@@ -143,10 +148,13 @@ sections:
                 title: >-
                   The CMapParser unit shall look codes up in CMaps with tens of thousands of ranges through a sorted
                   index that gives the same result as scanning the ranges in the order read (the first range wins where
-                  ranges overlap), and shall report a destination array that holds elements other than strings only
+                  ranges overlap), build that index safely when many threads make the first lookups of a finished CMap
+                  at once, and shall report a destination array that holds elements other than strings only
                   where a bfrange uses the array, not for other arrays such as /XUID.
                 justification: |
-                  The predefined CJK CMaps have ranges in the tens of thousands that are looked up once per glyph, and
-                  their /XUID arrays must not be reported as defects of every font that uses them.
+                  The predefined CJK CMaps have ranges in the tens of thousands that are looked up once per glyph, a
+                  CMap is shared by every document and thread that uses it, and their /XUID arrays must not be reported
+                  as defects of every font that uses them.
                 tests:
                   - CMapParser_Parse_ManyRanges_FindsLikeAScanAndReportsOnlyDestinationArrays
+                  - CMap_ManyRanges_ConcurrentFirstLookups_AllCorrect

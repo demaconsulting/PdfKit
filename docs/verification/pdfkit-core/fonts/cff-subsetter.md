@@ -105,6 +105,10 @@ an unsupported escaped operator, a 100-deep stack, unknown accent components, ar
 charstrings that run out of data, return, or call a subroutine that returns, all without `endchar`, are each
 rejected. This scenario is tested by `CffSubsetter_Subset_DamagedCharStrings_ThrowPdfFormatException`.
 
+**CffSubsetter_Subset_EndCharOperandCount_OnlyValidCountsAccepted** (boundary, error path): glyphs ending with `endchar`
+after two and after three operands are rejected, while glyphs with none and with one (the width) are subset with their
+charstrings kept. This scenario is tested by `CffSubsetter_Subset_EndCharOperandCount_OnlyValidCountsAccepted`.
+
 **CffSubsetter_Subset_EndCharInSubroutine_IsAcceptedAndTruncationRejected**: glyphs that end with `endchar` inside a
 local subroutine, or inside a nested subroutine reached through a global one, are kept with their subroutines, while a
 charstring that runs out of data without `endchar` is rejected. This scenario is tested by

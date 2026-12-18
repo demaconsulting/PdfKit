@@ -14,8 +14,10 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///     </para>
 ///     <para>
 ///         Kerning only changes spacing, so the table is read leniently: a damaged header yields no kerning instead
-///         of an error, and the number of pairs is bounded by the bytes the table really holds, so a wrong count can
-///         neither read past the table nor allocate more memory than the table size justifies. Pairs that the font
+///         of an error, and the number of pairs is bounded by the bytes the subtable really holds (its declared length,
+///         or for the last subtable the end of the table, since some fonts state a length that overflowed 16 bits), so
+///         a wrong count can neither read past the table, nor read the bytes of a following subtable as pairs, nor
+///         allocate more memory than the table size justifies. Pairs that the font
 ///         does not sort are sorted here; of duplicate pairs the first wins. The class is immutable and thread-safe.
 ///     </para>
 /// </remarks>
@@ -106,7 +108,17 @@ internal sealed class SfntKernTable
             var format = coverage >> 8;
             if (format == 0 && (coverage & HorizontalFlag) != 0 && (coverage & UnsupportedFlags) == 0)
             {
-                return ReadFormat0(table[(position + SubtableHeaderSize)..]);
+                // The declared length bounds the pairs, so the bytes of a following subtable are never read as pairs.
+                // The last subtable alone may run to the table end: some fonts state a length that overflowed
+                // 16 bits, and no subtable can follow to be confused with
+                var isLast = index == subtableCount - 1;
+                if (!isLast && length < SubtableHeaderSize)
+                {
+                    return Empty;
+                }
+
+                var end = isLast ? table.Length : Math.Min(table.Length, position + length);
+                return ReadFormat0(table[(position + SubtableHeaderSize)..end]);
             }
 
             // A length shorter than the header cannot advance to the next subtable, so stop looking
@@ -145,7 +157,10 @@ internal sealed class SfntKernTable
     /// <summary>
     ///     Reads the pairs of a format 0 subtable.
     /// </summary>
-    /// <param name="body">The subtable bytes after its header, up to the end of the <c>kern</c> table.</param>
+    /// <param name="body">
+    ///     The subtable bytes after its header, up to the end of the subtable as its length states, or up to the end of
+    ///     the <c>kern</c> table for the last subtable.
+    /// </param>
     /// <returns>The pairs, or <see cref="Empty"/> when the format 0 header does not fit.</returns>
     private static SfntKernTable ReadFormat0(ReadOnlySpan<byte> body)
     {
@@ -154,8 +169,7 @@ internal sealed class SfntKernTable
             return Empty;
         }
 
-        // Bound the stated pair count by the bytes present: some fonts state a subtable length that overflowed
-        // 16 bits, so the table end, not the subtable length, is the reliable limit
+        // Bound the stated pair count by the bytes present, which a following subtable's bytes are not part of
         var stated = SfntReader.ReadUInt16(body, 0);
         var count = Math.Min(stated, (body.Length - Format0HeaderSize) / PairSize);
         var pairs = new List<(uint Key, short Value)>(count);

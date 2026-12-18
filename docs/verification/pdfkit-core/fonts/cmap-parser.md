@@ -20,7 +20,7 @@ N/A - standard test environment; all inputs are created in memory.
   length; without ranges codes are two bytes.
 - CID and notdef mappings, the Identity CMaps, and the stand-in for unknown predefined CMaps map as specified.
 - bfchar and bfrange give texts with surrogate pairs, ligatures, single bytes, glyph names, incremented ranges, and
-  arrays; empty destinations map nothing.
+  arrays; empty destinations are kept as explicit mappings to no text (a CMap of only those still has mappings).
 - usecmap, CMapName, and WMode are read; a parent supplies what the child lacks and the child wins.
 - Oversized ranges and mappings beyond the limit are refused and reported; texts longer than 256 UTF-16 code units are
   cut and reported; malformed data never throws.
@@ -30,7 +30,8 @@ N/A - standard test environment; all inputs are created in memory.
   once; a missing used CMap makes a CMap unavailable; registration is idempotent and reversible; without a provider and
   without the CJK package only the Identity CMaps are available and nothing fails.
 - Large CMaps are searched through a sorted index that agrees with scanning the ranges in order, also when ranges
-  overlap; an `/XUID` array is no defect while a `bfrange` destination array of numbers is.
+  overlap, and the first lookups of a finished CMap by many threads at once all find the right values; an `/XUID` array
+  is no defect while a `bfrange` destination array of numbers is.
 
 #### Test Scenarios
 
@@ -52,6 +53,15 @@ codes, and an empty span is refused. This scenario is tested by `CMap_ReadCode_N
 **CMapParser_Parse_BfChar_MapsTextSurrogatesLigaturesAndNames**: destinations 0041, D83DDE00, 00660069, 42, `/fi`, and
 `<>` give A, 😀, fi, B, ﬁ, and nothing. This scenario is tested by
 `CMapParser_Parse_BfChar_MapsTextSurrogatesLigaturesAndNames`.
+
+**CMapParser_Parse_EmptyDestinations_AreExplicitNoText** (boundary): empty destinations in a bfchar, a bfrange, and a
+destination array are explicit mappings to no text (`TryGetUnicode` is true with a null text), codes the CMap does not
+mention are not (false), the first mapping of a code wins even when it is empty, and a CMap of only empty destinations
+has mappings. This scenario is tested by `CMapParser_Parse_EmptyDestinations_AreExplicitNoText`.
+
+**CMap_ManyRanges_ConcurrentFirstLookups_AllCorrect** (boundary): twenty fresh CMaps of 200 CID and Unicode ranges are
+each looked up for the first time by eight parallel workers, and every lookup returns the expected CID and text. This
+scenario is tested by `CMap_ManyRanges_ConcurrentFirstLookups_AllCorrect`.
 
 **CMapParser_Parse_BfRange_IncrementsStringsAndMapsArrays**: 0020-0022 from 0041 give A, B, C; 0030-0031 from
 D835DC00 give U+1D400 and U+1D401; 0040-0043 with a three-element array give fl, X, 😀, and nothing for the fourth

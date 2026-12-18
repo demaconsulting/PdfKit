@@ -20,14 +20,17 @@ Source files (in `src/DemaConsulting.PdfKit.Core/Fonts/`): `CMapParser.cs`, `CMa
   unsigned values).
 - **CMap** (internal sealed class): the own and effective codespace ranges (own followed by the parent chain's), a
   dictionary of `cidchar` mappings, lists of `cidrange` and notdef ranges (`MappedRange`: low, high, start CID), a
-  dictionary of single-code Unicode texts (`bfchar` and array-form `bfrange`), a list of incrementing Unicode ranges
-  (`UnicodeRange`: low, high, start text), `Name`, `WritingMode`, `UseCMapName`, `Parent`, `IsIdentity`,
-  `IsUnknownPredefined`, `MappingCount`, and `Warnings` (at most 100).
+  dictionary of single-code Unicode texts (`bfchar` and array-form `bfrange`; an empty destination is stored as an empty
+  text, meaning "no text"), a list of incrementing Unicode ranges (`UnicodeRange`: low, high, start text; an empty start
+  text again means "no text"), `Name`, `WritingMode`, `UseCMapName`, `Parent`, `IsIdentity`, `IsUnknownPredefined`,
+  `MappingCount`, and `Warnings` (at most 100).
 - **CMapParser** (internal static class): stateless; a private `Operand` record (kind, bytes, integer, name, array
   items, and whether array elements were skipped) and a private `EntryReader` delegate that reads one entry of a block.
 - **RangeIndex** (private sealed class of `CMap`): for each of the CID, notdef, and Unicode range lists with at least 32
   ranges, the first codes sorted ascending with the position of each range, built on first use and again when ranges
-  were added; `IsSorted` is false when two ranges overlap.
+  were added; `IsSorted` is false when two ranges overlap. The index is published through a volatile write after a
+  build under a lock on the range list, so many threads making the first lookups of a finished CMap build it once and
+  never see a half-built one.
 - **IPdfPredefinedCMapProvider** (public interface): `TryGetCMap(name, out ReadOnlyMemory<byte> data)`, the bytes of a
   predefined CMap resource in Adobe's CMap syntax; thread-safe, no exception for unknown names, same bytes for the same
   name.
@@ -62,7 +65,8 @@ reported. Codes must be strings of 1 to 4 bytes, of equal length in a range.
 `bfchar` destinations are strings (UTF-16BE) or glyph names (`GlyphNames.ToUnicode`); `bfrange` destinations are a
 string or an array of strings, one per code (codes past the array's end are not mapped). `AddUnicodeChar` and
 `AddUnicodeRange` cut a text longer than `MaxUnicodeLength` to that length (one less when the cut would split a
-surrogate pair) with a warning.
+surrogate pair) with a warning. An empty destination is a complete entry that is kept (it counts as a mapping and is
+reserved against the limits): the code maps to no text, and the first mapping of a code wins even when it is empty.
 
 **Lexical errors**: a `PdfFormatException` from the lexer is recorded and parsing resumes one byte after its offset;
 an error at `(` (an unterminated literal string) ends the CMap, since scanning it again from each later byte would take
@@ -76,10 +80,13 @@ matches, or the shortest range, never past the end, and is unmatched. Without ra
 mappings of the chain; else null. Range lookups scan the list in the order read when it has fewer than 32 ranges or
 overlapping ranges (the first range containing the code wins); otherwise they binary-search the sorted index for the
 last range starting at or below the code and test its end, which, because the ranges do not overlap, finds the same
-range. The Unicode range lookup works the same way. **CMap.GetUnicode(code)**: the chain's single-code texts, then its
-ranges, where the code's offset is added to the last character (a surrogate pair counting as one) of the start text; a
-result beyond U+10FFFF, a surrogate, or a text that would grow past `MaxUnicodeLength` (a last character incremented
-into a surrogate pair) gives null.
+range. The Unicode range lookup works the same way. **CMap.TryGetUnicode(code, out text)**: the chain's single-code
+texts, then its ranges, where the code's offset is added to the last character (a surrogate pair counting as one) of the
+start text; it returns true when the CMap states a mapping, with a null text for an empty destination (explicitly no
+text), and false when it states none; a result beyond U+10FFFF, a surrogate, or a text that would grow past
+`MaxUnicodeLength` (a last character incremented into a surrogate pair) gives false with a null text.
+**CMap.GetUnicode(code)** is the text of `TryGetUnicode`, or null. **CMap.HasUnicodeMappings** is true when the CMap or
+its parents state any Unicode mapping, an empty destination included.
 
 **CMap.AttachParent(parent)**: sets the parent, appends its effective ranges, and inherits its writing mode unless
 the CMap set its own. **CMap.CreateIdentity(vertical)** and **CMap.CreateUnknownPredefined(name)**: two-byte

@@ -496,6 +496,29 @@ public class SfntReaderTests
     }
 
     /// <summary>
+    ///     Proves that the pairs of a subtable that another one follows are bounded by its declared length, so the
+    ///     bytes of the next subtable are never read as kerning pairs.
+    /// </summary>
+    [Fact]
+    public void SfntKernTable_Read_StatedCountBeyondSubtableLength_BoundedBySubtable()
+    {
+        // Arrange: a first subtable that holds one pair but states three, followed by a second subtable
+        var first = KernFormat0([(1, 2, -10)])[4..];
+        PatchUInt16(first, 6, 3);
+        var second = KernFormat0([(7, 8, -50), (9, 10, -60)])[4..];
+        byte[] table = [0, 0, 0, 2, .. first, .. second];
+
+        // Act: read the table
+        var kerning = SfntKernTable.Read(table);
+
+        // Assert: only the first subtable's own pair
+        Assert.Equal(1, kerning.PairCount);
+        Assert.Equal(-10, kerning.GetKerning(1, 2));
+        Assert.Equal(0, kerning.GetKerning(7, 8));
+        Assert.Equal(0, kerning.GetKerning(9, 10));
+    }
+
+    /// <summary>
     ///     Builds a malformed font for <see cref="SfntReader_ReadFace_MalformedData_ThrowsPdfFormatException"/>.
     /// </summary>
     /// <param name="scenario">The defect.</param>

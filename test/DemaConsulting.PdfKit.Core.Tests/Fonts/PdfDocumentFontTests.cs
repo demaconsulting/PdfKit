@@ -178,6 +178,35 @@ public class PdfDocumentFontTests
     }
 
     /// <summary>
+    ///     Proves that a ToUnicode CMap with an empty destination gives its code no text and no fallback is used, and
+    ///     that a CMap of only empty destinations is still honored rather than ignored.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnicode_EmptyToUnicodeDestination_SuppressesFallbacks()
+    {
+        // Arrange: WinAnsi fonts (code 0x41 is A by encoding) whose ToUnicode CMaps give 0x41 no text, one also mapping 0x42
+        var resolver = new TestObjectResolver();
+        var mixed = SimpleFont("TrueType", "Test");
+        mixed["Encoding"] = new PdfName("WinAnsiEncoding");
+        mixed["ToUnicode"] = resolver.Add(1, TextStream("1 beginbfchar <41> <> endbfchar 1 beginbfchar <42> <0058> endbfchar"));
+        var onlyEmpty = SimpleFont("TrueType", "Test");
+        onlyEmpty["Encoding"] = new PdfName("WinAnsiEncoding");
+        onlyEmpty["ToUnicode"] = resolver.Add(2, TextStream("1 beginbfchar <41> <> endbfchar"));
+
+        // Act
+        var mixedFont = PdfDocumentFont.Load(mixed, resolver);
+        var emptyFont = PdfDocumentFont.Load(onlyEmpty, resolver);
+
+        // Assert: the suppressed code has no text, other codes still follow the CMap and then the encoding
+        Assert.Null(mixedFont.GetUnicode(0x41));
+        Assert.Equal("X", mixedFont.GetUnicode(0x42));
+        Assert.Equal("C", mixedFont.GetUnicode(0x43));
+        Assert.Null(emptyFont.GetUnicode(0x41));
+        Assert.Equal("B", emptyFont.GetUnicode(0x42));
+        Assert.Empty(emptyFont.Issues);
+    }
+
+    /// <summary>
     ///     Proves that the reason codes of a font are unmapped is described for each kind of font: a simple font without
     ///     ToUnicode, a simple font whose ToUnicode lacks codes, a CID font without ToUnicode, and a CID font whose
     ///     predefined CMap is not available (named with its character collection).
