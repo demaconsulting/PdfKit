@@ -87,6 +87,8 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
 - The appearance of widgets and free text annotations is selected by state and mapped into their rectangles, a turned
   form included.
 - A highlight and a link give the text of the page under them, without the letters of annotation appearances.
+- The fonts a document's pages use are listed with their embedding and pages, through the page tree, resources, and
+  forms, and a saved copy lists the same fonts.
 
 ### Test Scenarios
 
@@ -377,6 +379,14 @@ view of page 2) through the outline builder and is saved as an incremental updat
 replaced by the bookmark `Only` and is saved in full. The appended file lists `First` and `Second` with the pages `0 1`,
 keeps the child of `First`, and has no outline issues; the replaced file lists only `Only`. This scenario is tested by
 `DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack`.
+
+**DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages**: a hand-written three-page document
+(written in PDF syntax by the `FontInventoryTestFile` helper) whose pages 0 and 1 use Helvetica, whose page 1 also draws
+a form that uses an embedded subset TrueType font, and whose page 2 uses that font directly, is read with
+`PdfFontInventory.Read`. The inventory is not all embedded; the only font that is not embedded is Helvetica, used by the
+pages 0 and 1; the embedded font is used by the pages 1 and 2. A full save of the document, opened again, gives the same
+names, kinds, flags, and pages. This scenario is tested by
+`DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages`.
 
 **DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline**: a two-page file with the name
 `old` gets the name `new` (page 2), a link to `new`, and an outline item that names `old` in an incremental update; a

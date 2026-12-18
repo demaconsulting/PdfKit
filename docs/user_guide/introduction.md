@@ -1113,6 +1113,87 @@ if (document.Pages.Count == 0 && document.Issues.Any(issue => issue.Code == PdfE
 Opening never throws for this case, and there is no option that makes it throw: a caller that must refuse such a
 document checks the issue, as shown.
 
+## Inspecting a Document
+
+Some questions about a file are not about its content but about how it was made: which fonts it uses and whether they
+are embedded, and in later sections other properties a release pipeline asserts. The members that answer them read the
+file as it is, never render it, and never decode the pixels or shape the text of anything.
+
+### Fonts Used by a Document
+
+**How do I check that every font is embedded?** Call `PdfFontInventory.Read` and test `AllEmbedded`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+var fonts = PdfFontInventory.Read(document);
+
+if (!fonts.AllEmbedded || fonts.IsTruncated)
+{
+    foreach (var font in fonts.Where(font => !font.IsEmbedded))
+    {
+        var pages = string.Join(", ", font.PageIndexes.Select(index => index + 1));
+        Console.WriteLine($"{font.Name} ({font.Kind}) is not embedded; used on pages {pages}");
+    }
+}
+```
+
+`PdfFontInventory` is a read-only list of `PdfFontInventoryItem`, one for each distinct font, in the order the walk
+first finds it (page order, then the order of the resource dictionary). Each item has:
+
+- `Name`, the font's `/BaseFont` as stored, including a subset tag (`ABCDEF+OpenSans`); it is empty for a font that has
+  none, as most Type 3 fonts, and a composite font without its own name takes its descendant's.
+- `Kind`, the `PdfDocumentFontKind` of the font (`Type1`, `MMType1`, `TrueType`, `Type3`, `Type0CidFontType0`,
+  `Type0CidFontType2`, or `Unknown`): for a composite font the subtype of its descendant CIDFont.
+- `IsEmbedded`, `IsSubset`, and `IsStandard14` (below), the `ObjectId` of the font object (`null` for a direct
+  dictionary), the `Dictionary` itself (the document's own object, for anything the inventory does not report; for
+  example `PdfDocumentFont.Load(item.Dictionary, document)`), and the ascending zero-based `PageIndexes` of the pages
+  that use it.
+
+**What counts as embedded.** A font is embedded when its font descriptor (for a composite font, the descriptor of its
+descendant CIDFont) has a `/FontFile`, `/FontFile2`, or `/FontFile3` entry that is a stream. Only the presence of the
+stream is tested; its data is never decoded or checked, so a corrupt font program still counts as embedded, and the
+inventory is cheap: it never loads widths, encodings, or font programs. Two cases are decided by a documented rule:
+
+- A **Type 3** font counts as embedded: its glyphs are content streams inside the font dictionary itself.
+- A **standard 14** font without a font file is **not** embedded. This is the rule of PDF/A and PDF/UA (draw with
+  `PdfEmbeddedFont`, not a standard font). `IsStandard14` says that the font is a simple Type 1, MMType1, or TrueType
+  font whose name (without a subset tag) is one of the 14 standard names or a common alias such as `Arial,Bold`, so a
+  caller that accepts the standard fonts filters them itself:
+  `fonts.Where(font => !font.IsEmbedded && !font.IsStandard14)`. A standard font that does embed a font file is both.
+
+`AllEmbedded` is true when every listed font is embedded, and for a document that uses no font at all. It speaks only
+for the fonts listed: when `IsTruncated` is true (below) a font was not listed, so assert `AllEmbedded && !IsTruncated`.
+
+**What is reached.** The walk is static: it reads dictionaries and never interprets a content stream. For each page it
+follows the page's resources (including resources inherited from the page tree), the fonts of graphics states
+(`/ExtGState`) and the group form of their soft masks, the resources of form XObjects (in any nesting; a form that uses
+itself ends its branch), of tiling patterns, and of Type 3 fonts, and the appearance streams of the page's annotations
+(normal, rollover, and down, including the state streams of a check box). A font used by a form that two pages share is
+listed once and has both pages.
+
+**What is not reached.** A font that a content stream names but that the resources do not list is a defect that the
+content interpreter reports (`MissingResource`), not the inventory; a font that the resources list but no operator
+selects is still listed. The default resources and default appearance of the interactive form (`/AcroForm` `/DR` and
+`/DA`) for a field without an appearance stream, and fonts in objects that no page reaches, are not read. The inventory
+and `PdfAChecker` can therefore legitimately differ: the checker scans every object reachable from the catalog, the
+inventory only what pages use; where a font is page-reachable they agree on whether it is embedded.
+
+**Bounds and issues.** `PdfFontInventoryOptions` limits the work on a hostile file: `MaxFonts` (10,000 by default)
+bounds the fonts listed, and `MaxNodes` (1,048,576) bounds the work of the walk, which is counted in resource
+dictionaries entered, entries read, annotations and appearance streams examined, and the page-to-font links that make up
+`PageIndexes`; thousands of pages that share their resources cost one walk. A spent limit is a `LimitReached` issue
+named `MaxFonts` or `MaxNodes`, and sets `IsTruncated`; the fonts found so far are kept. Damage never throws: a resource
+entry that is not a font dictionary, an unknown subtype, a composite font without a descendant, and a font descriptor
+that is not a dictionary are `FontDefect` warnings in `Issues` (a snapshot taken by `Read`; it never changes
+afterwards). A cancelled `CancellationToken` throws `OperationCanceledException` and returns no partial inventory.
+
+**When it is read.** `Read` is a method, not a property, because it walks the whole document, and its result is not
+cached: call it again after an edit. For a document created or modified with PdfKit it completes the embedded fonts
+first, as a save does, so a document that uses a `PdfEmbeddedFont` reports it as embedded before it is saved. The
+snapshot is immutable; `Dictionary` is the document's live object.
+
 ## Extracting Text
 
 `PdfTextExtractor.Extract` runs the content of a page, including the form XObjects it draws, and returns a
@@ -1308,7 +1389,7 @@ example in a `default` branch) and never assume the list is complete.
 | `ContentSyntax` | A lexical defect the parser recovered from (stray delimiters, unterminated strings) |
 | `ContentOperation` | An operation the interpreter could not apply (unknown operator, operands that do not fit) |
 | `MissingResource` | A named resource the content uses is not defined |
-| `FontDefect` | A defect of a font (`PdfDocumentFont.Issues`), one issue per defect, once per font and page |
+| `FontDefect` | A defect of a font (`PdfDocumentFont.Issues`) or of the font inventory (`PdfFontInventory.Issues`) |
 | `UnreadableStream` | A page, form, or glyph-procedure stream could not be decoded, or a font stream was refused |
 | `RecursiveContent` | A form or Type 3 glyph that draws itself, or nests deeper than the limit |
 | `LimitReached` | A limit cut work short; `LimitName` and `LimitValue` say which |
@@ -1568,8 +1649,8 @@ to page space with the inverse of `PdfPage.DisplayTransform` (`PdfMatrix.TryInve
 Extraction of a hostile or very large page can take long even within its limits. The extraction and reading methods
 take a `CancellationToken` as an optional last argument: `PdfTextExtractor.Extract` and `ExtractAnnotationAppearances`,
 `PdfImageExtractor.Extract`, `PdfContentInterpreter.Run` and `RunForm`, `PdfStructureTree.Read`,
-`PdfStructureContent.Link` and `LinkExtracted`, and `PdfLogicalStructure.Read` and `ReadPage`. Leave it out for no
-cancellation.
+`PdfFontInventory.Read`, `PdfStructureContent.Link` and `LinkExtracted`, and `PdfLogicalStructure.Read` and `ReadPage`.
+Leave it out for no cancellation.
 
 ```csharp
 using var source = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -7929,6 +8010,16 @@ pageIndex)`, `bool TryGetPageIndex(string label, out int pageIndex)`, `IsTruncat
 `public sealed record PdfAIdentification(int Part, string? Conformance, int? Revision, string? Amendment)` with a
 `ToString` such as `PDF/A-2b`.
 
+### PdfFontInventory, PdfFontInventoryItem, and PdfFontInventoryOptions
+
+`public sealed class PdfFontInventory : IReadOnlyList<PdfFontInventoryItem>` (see *Fonts Used by a Document*):
+`static PdfFontInventory Read(PdfDocument document, PdfFontInventoryOptions? options = null, CancellationToken
+cancellationToken = default)`, `Count`, the indexer, `AllEmbedded`, `IsTruncated`, and `Issues`.
+`public sealed class PdfFontInventoryItem`: `Name`, `PdfDocumentFontKind Kind`, `IsEmbedded`, `IsSubset`,
+`IsStandard14`, `PdfObjectId? ObjectId`, `PdfDictionary Dictionary`, and `IReadOnlyList<int> PageIndexes`.
+`public sealed record PdfFontInventoryOptions`: `static Default`, `MaxFonts` (10,000) and `MaxNodes` (1,048,576), each
+at least 1.
+
 ### PdfAction and PdfDestination
 
 `public class PdfAction`: an action; `Type`, `Dictionary`, and `ObjectId`.
@@ -8546,6 +8637,8 @@ This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists 
 
 ## New Core APIs
 
+- `PdfFontInventory.Read`, `PdfFontInventory`, `PdfFontInventoryItem`, and `PdfFontInventoryOptions`: the fonts a
+  document uses, whether each is embedded (`AllEmbedded`), and the pages that use it (see *Fonts Used by a Document*).
 - `PdfTextExtractionOptions.MinimumContrast` (a WCAG contrast ratio, 1 to 21, 1.1 by default, 1 turns it off) and the
   reasons `PdfHiddenReasons.LowContrast` and `PdfHiddenReasons.GlyphDrawsNothing` (see *Heuristic Reasons* under *Hidden
   Text and Optional Content*; `PdfLayoutOptions.Text` carries the option to the layout).

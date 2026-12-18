@@ -78,6 +78,10 @@ consumer needs a single `using` directive for the common types. It contains twen
   fixed bounds. The document (`PdfDocument.Outline`) gives it to consumers. The unit also writes outlines
   (`PdfOutlineBuilder`, `PdfOutlineItemBuilder`), given by `PdfDocument.OutlineBuilder` and completed when the document
   is saved.
+- **PdfFontInventory** — the fonts the pages of a document use (`PdfFontInventory`, `PdfFontInventoryItem`,
+  `PdfFontInventoryOptions`): a static, cheap walk of the resources that lists each distinct font once with its name,
+  kind, whether its font program is embedded, whether it is a subset or a standard 14 font, and the pages that use it,
+  within fixed bounds. `PdfFontInventory.Read` gives it to consumers.
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
@@ -330,6 +334,23 @@ the values the document reports.
   and 1,024 characters of prefix are kept, and a Roman or letter numeral longer than 1,024 characters is written in
   decimal digits; defects are `MetadataDefect` issues and limits `LimitReached` issues in `Issues`, with `IsTruncated`;
   `ObjectDisposedException` once the document is disposed.
+
+**PdfFontInventory and its companions**: the fonts the pages of a document use.
+
+- *Type*: The sealed public classes `PdfFontInventory` (created only by the static `PdfFontInventory.Read`, a read-only
+  list of the fonts) and `PdfFontInventoryItem`, and the record `PdfFontInventoryOptions`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: A fresh, immutable snapshot of every distinct font reachable from the pages' resources, in the order the
+  walk first finds it, each with its name, kind, whether its font program is embedded (a font file stream in the
+  descriptor, a composite font's descendant's descriptor, or a Type 3 font; a standard 14 font without a font file is
+  not embedded), whether it is a subset or a standard 14 font, and the ascending indexes of the pages that use it;
+  `AllEmbedded` is true when every listed font is embedded. The walk reads dictionaries only and never interprets
+  content; a font that only a content stream names, the form's default resources, and objects no page reaches are not
+  reached.
+- *Constraints*: Never throw for malformed data and never decode a font program; the walk is iterative, reads each
+  resource dictionary once, and is bounded by `MaxFonts` (10,000) and `MaxNodes` (1,048,576); defects are `FontDefect`
+  issues and limits `LimitReached` issues (`MaxFonts`, `MaxNodes`) in `Issues`, with `IsTruncated`; a cancelled token
+  throws `OperationCanceledException`; `ObjectDisposedException` once the document is disposed.
 
 **PdfXmpInfo and its companions**: the typed XMP metadata of a document.
 

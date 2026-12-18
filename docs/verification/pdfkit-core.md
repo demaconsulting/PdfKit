@@ -91,6 +91,10 @@ are:
   entry is visible in the test), opened with `PdfDocument`: a chapter with a section under it and a chapter that names a
   destination. Expected values are the titles, levels, and pages written. The test resides in
   `PdfKitCoreTests.Metadata.cs`.
+- **Font inventory**: documents made with the content builder (an embedded synthetic font, and Helvetica) and saved, and
+  a hand-written file with a Type 3 font from the `FontInventoryTestFile` helper (PDF syntax written by the independent
+  `PdfTestFileBuilder`), opened with `PdfDocument`. Expected values are the names, the embedding, and the pages written.
+  The test resides in `PdfKitCoreTests.DocumentInspection.cs`.
 - **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
   (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
   a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
@@ -1107,6 +1111,15 @@ Opens a hand-written three-page document whose outline has the chapter `Introduc
 1 through an explicit destination) with the section `Background` under it (a go-to action to page 2), and the chapter
 `Findings` (a named destination for page 3). Asserts the titles in document order, the levels `0 1 0`, the pages
 `0 1 2`, two top-level items and three in all, the open, bold, and red first chapter, and no issues.
+
+### Font Inventory: Standard and Embedded Fonts Against the All-Embedded Assertion
+
+**Test**: `PdfKitCore_FontInventory_StandardAndEmbeddedFonts_AllEmbeddedAssertion`
+
+Creates a document drawn with an embedded synthetic font only, a second document that adds a page drawn with Helvetica,
+and a hand-written file whose only font is a Type 3 font; saves and reopens the created documents. Asserts that the
+embedded-only document and the Type 3 file are all embedded and not truncated, and that the mixed document is not: the
+one font that is not embedded is Helvetica, a standard 14 font used by the second page only, with no issues.
 
 ### Outline Writing: Nested Bookmarks Read Back After Full and Incremental Save
 

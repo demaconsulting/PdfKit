@@ -227,7 +227,8 @@ types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`, `
 `PdfXmpInfo`, and `PdfAIdentification`, the PDF/A types `PdfAConformance`, `PdfIccProfiles`, `PdfAChecker`, `PdfAIssue`,
 and `PdfAIssueKind`, `PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`,
 `PdfNamedAction`, `PdfDestination`, and `PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`,
-`PdfOutlineItemBuilder`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
+`PdfOutlineItemBuilder`, `PdfFontInventory`, `PdfFontInventoryItem`, `PdfFontInventoryOptions`, and the exceptions) are
+in the root namespace `DemaConsulting.PdfKit`; the object model is in
 `DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, Fonts, Images, Content, Interpretation,
 Structure, and StructureWriting internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`,
 `.Fonts`, `.Images`, `.Content`, `.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without
@@ -458,6 +459,12 @@ The system exposes the following public API to external consumers:
   `PdfXmpInfo` (Dublin Core, XMP Basic, and PDF schema properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`,
   `PdfUaRevision`, `IsWellFormed`, `IsTruncated`, and `Issues`); the issue kinds `MetadataDefect` and `ImageDefect` of
   extraction
+- **Font inventory**: `PdfFontInventory.Read(PdfDocument, PdfFontInventoryOptions?, CancellationToken)` (static; a
+  fresh, immutable snapshot, not cached) with `PdfFontInventory` (a read-only list of `PdfFontInventoryItem` objects
+  with `AllEmbedded`, `IsTruncated`, and `Issues`), `PdfFontInventoryItem` (`Name`, `Kind` of the existing enumeration
+  `PdfDocumentFontKind`, `IsEmbedded`, `IsSubset`, `IsStandard14`, `ObjectId`, `Dictionary`, and `PageIndexes`), and the
+  record `PdfFontInventoryOptions` (`MaxFonts` and `MaxNodes`); the issue kind `FontDefect` and the limits
+  `MaxFonts` and `MaxNodes` of `LimitReached`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

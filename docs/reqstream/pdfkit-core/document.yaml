@@ -917,6 +917,30 @@ sections:
             tests:
               - DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations
 
+          - id: PdfKitCore-Document-FontInventory
+            title: >-
+              The Document subsystem shall list the fonts a document's pages use, on request and without interpreting
+              content, with the name, kind, embedding, subset, and standard 14 state of each and the pages that use it,
+              through the page resources, forms, patterns, and annotation appearances, bounded in fonts and work and
+              safe against cycles, so that a document that mixes standard and embedded fonts reports which fonts are
+              not embedded and where, before and after it is saved.
+            justification: |
+              Release pipelines and print vendors assert that every font is embedded on documents that make no PDF/A
+              or PDF/UA claim; one cheap inventory lets every consumer share the same rules and bounds.
+            children:
+              - PdfKitCore-PdfFontInventory-Discovery
+              - PdfKitCore-PdfFontInventory-Classification
+              - PdfKitCore-PdfFontInventory-Embedding
+              - PdfKitCore-PdfFontInventory-Pages
+              - PdfKitCore-PdfFontInventory-Bounds
+              - PdfKitCore-PdfFontInventory-Issues
+              - PdfKitCore-PdfFontInventory-Fresh
+              - PdfKitCore-PdfFontInventory-CreatedDocument
+              - PdfKitCore-PdfFontInventory-Cancellation
+              - PdfKitCore-PdfFontInventory-Arguments
+            tests:
+              - DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages
+
           - id: PdfKitCore-Document-OutlineWriting
             title: >-
               The Document subsystem shall write the outline (bookmarks) of a document from items added through the

@@ -46,6 +46,14 @@ internal static class IssueFactory
         new(PdfIssueKind.FormDefect, PdfIssueSeverity.Warning, message);
 
     /// <summary>
+    ///     Creates the issue for a defect found while reading the font inventory of a document.
+    /// </summary>
+    /// <param name="message">The description.</param>
+    /// <returns>A <see cref="PdfIssueKind.FontDefect"/> warning.</returns>
+    internal static PdfIssue CreateFontDefect(string message) =>
+        new(PdfIssueKind.FontDefect, PdfIssueSeverity.Warning, message);
+
+    /// <summary>
     ///     Creates the issue for a defect of the embedded files.
     /// </summary>
     /// <param name="message">The description.</param>

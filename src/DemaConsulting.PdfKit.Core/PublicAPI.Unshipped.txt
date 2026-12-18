@@ -944,3 +944,27 @@ static DemaConsulting.PdfKit.PdfTextExtractor.ExtractAnnotationAppearances(DemaC
 static DemaConsulting.PdfKit.PdfTextStatistics.Empty.get -> DemaConsulting.PdfKit.PdfTextStatistics!
 virtual DemaConsulting.PdfKit.PdfContentDevice.AfterOperation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
 virtual DemaConsulting.PdfKit.PdfContentDevice.BeforeOperation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
+DemaConsulting.PdfKit.PdfFontInventory
+DemaConsulting.PdfKit.PdfFontInventory.AllEmbedded.get -> bool
+DemaConsulting.PdfKit.PdfFontInventory.Count.get -> int
+DemaConsulting.PdfKit.PdfFontInventory.GetEnumerator() -> System.Collections.Generic.IEnumerator<DemaConsulting.PdfKit.PdfFontInventoryItem!>!
+DemaConsulting.PdfKit.PdfFontInventory.IsTruncated.get -> bool
+DemaConsulting.PdfKit.PdfFontInventory.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfFontInventory.this[int index].get -> DemaConsulting.PdfKit.PdfFontInventoryItem!
+DemaConsulting.PdfKit.PdfFontInventoryItem
+DemaConsulting.PdfKit.PdfFontInventoryItem.Dictionary.get -> DemaConsulting.PdfKit.Objects.PdfDictionary!
+DemaConsulting.PdfKit.PdfFontInventoryItem.IsEmbedded.get -> bool
+DemaConsulting.PdfKit.PdfFontInventoryItem.IsStandard14.get -> bool
+DemaConsulting.PdfKit.PdfFontInventoryItem.IsSubset.get -> bool
+DemaConsulting.PdfKit.PdfFontInventoryItem.Kind.get -> DemaConsulting.PdfKit.PdfDocumentFontKind
+DemaConsulting.PdfKit.PdfFontInventoryItem.Name.get -> string!
+DemaConsulting.PdfKit.PdfFontInventoryItem.ObjectId.get -> DemaConsulting.PdfKit.Objects.PdfObjectId?
+DemaConsulting.PdfKit.PdfFontInventoryItem.PageIndexes.get -> System.Collections.Generic.IReadOnlyList<int>!
+DemaConsulting.PdfKit.PdfFontInventoryOptions
+DemaConsulting.PdfKit.PdfFontInventoryOptions.MaxFonts.get -> int
+DemaConsulting.PdfKit.PdfFontInventoryOptions.MaxFonts.init -> void
+DemaConsulting.PdfKit.PdfFontInventoryOptions.MaxNodes.get -> int
+DemaConsulting.PdfKit.PdfFontInventoryOptions.MaxNodes.init -> void
+override DemaConsulting.PdfKit.PdfFontInventoryItem.ToString() -> string!
+static DemaConsulting.PdfKit.PdfFontInventory.Read(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.PdfFontInventoryOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfFontInventory!
+static DemaConsulting.PdfKit.PdfFontInventoryOptions.Default.get -> DemaConsulting.PdfKit.PdfFontInventoryOptions!

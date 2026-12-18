@@ -43,6 +43,7 @@ package PdfKitCore {
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Forms.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFiles.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Metadata.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.DocumentInspection.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.CatalogWriting.cs",

@@ -87,6 +87,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Forms.cs"      # form system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFiles.cs"  # embedded file system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Metadata.cs"   # metadata system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.DocumentInspection.cs"  # inspection system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.CatalogWriting.cs"  # catalog writing system tests
@@ -1009,6 +1010,24 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOutlineItemBuilder.cs"    # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfOutlineTests.cs"   # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfOutlineBuilderTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfFontInventory Review (one per unit)
+  - id: PdfKitCore-Document-PdfFontInventory
+    title: Review that PdfKitCore Document PdfFontInventory Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-font-inventory.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-font-inventory.md"              # unit design
+      - "docs/verification/pdfkit-core/document/pdf-font-inventory.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFontInventory.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFontInventory.Reader.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFontInventoryItem.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFontInventoryOptions.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfFontInventoryTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfXmpInfo Review (one per unit)
   - id: PdfKitCore-Document-PdfXmpInfo

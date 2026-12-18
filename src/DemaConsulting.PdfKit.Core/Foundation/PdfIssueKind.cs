@@ -49,7 +49,9 @@ public enum PdfIssueKind
 
     /// <summary>
     ///     A defect of a font (one of <see cref="PdfDocumentFont.Issues"/>): the text or the widths of the glyphs it
-    ///     shows may be wrong. One issue is reported per warning, once per font and page.
+    ///     shows may be wrong. One issue is reported per warning, once per font and page. The font inventory
+    ///     (<see cref="PdfFontInventory.Issues"/>) reports this kind too, for a resource entry that is not a font
+    ///     dictionary, an unknown subtype, or a font descriptor that cannot be read.
     /// </summary>
     FontDefect = 4,
 

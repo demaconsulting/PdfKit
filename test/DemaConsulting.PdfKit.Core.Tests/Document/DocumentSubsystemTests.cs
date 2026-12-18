@@ -1990,4 +1990,42 @@ public class DocumentSubsystemTests
         Assert.Equal(2, reopened.Revisions.Count);
         Assert.True(updated.AsSpan().StartsWith(original));
     }
+
+    /// <summary>
+    ///     Proves that the font inventory works with the page tree, the resources of pages and forms, and saving: a document
+    ///     that mixes a standard font and an embedded font reports which fonts are not embedded and the pages that use
+    ///     them, and a saved copy gives the same inventory.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages()
+    {
+        // Arrange: page 0 uses Helvetica; page 1 uses an embedded subset through a form and Helvetica; page 2 uses the subset
+        using var document = new FontInventoryTestFile()
+            .Page("/Resources << /Font << /F1 10 0 R >> >>")
+            .Page("/Resources << /Font << /F1 10 0 R >> /XObject << /Fm0 40 0 R >> >>")
+            .Page("/Resources << /Font << /F2 11 0 R >> >>")
+            .Object(10, FontInventoryTestFile.Font("Type1", "Helvetica"))
+            .Object(11, FontInventoryTestFile.Font("TrueType", "ABCDEF+OpenSans", "/FontDescriptor 20 0 R"))
+            .Object(20, FontInventoryTestFile.Descriptor("ABCDEF+OpenSans", "/FontFile2 30 0 R"))
+            .Stream(30, string.Empty, "font program")
+            .Stream(40, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Font << /F2 11 0 R >> >>")
+            .Open();
+
+        // Act: read the inventory, then again from a full save of the document
+        var fonts = PdfFontInventory.Read(document, null, TestContext.Current.CancellationToken);
+        using var saved = PdfDocument.Open(document.ToArray());
+        var savedFonts = PdfFontInventory.Read(saved, null, TestContext.Current.CancellationToken);
+
+        // Assert: the standard font is the one that is not embedded, with the pages that use it
+        Assert.False(fonts.AllEmbedded);
+        var missing = Assert.Single(fonts, font => !font.IsEmbedded);
+        Assert.Equal("Helvetica", missing.Name);
+        Assert.Equal([0, 1], missing.PageIndexes);
+        Assert.Equal([1, 2], fonts.Single(font => font.IsEmbedded).PageIndexes);
+
+        // Assert: the saved copy reports the same fonts
+        Assert.Equal(
+            fonts.Select(font => (font.Name, font.Kind, font.IsEmbedded, font.IsSubset, font.IsStandard14, Pages: string.Join(',', font.PageIndexes))),
+            savedFonts.Select(font => (font.Name, font.Kind, font.IsEmbedded, font.IsSubset, font.IsStandard14, Pages: string.Join(',', font.PageIndexes))));
+    }
 }

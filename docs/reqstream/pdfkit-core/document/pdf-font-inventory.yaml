@@ -1,0 +1,145 @@
+---
+# PdfFontInventory Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfFontInventory unit of the Document subsystem: the cheap, static inventory of the
+#   fonts a document's pages use, with the kind, name, embedding, subset, and standard 14 state of each and the pages
+#   that use it (PdfFontInventory, PdfFontInventoryItem, and PdfFontInventoryOptions)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfFontInventory Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfFontInventory-Discovery
+                title: >-
+                  The PdfFontInventory unit shall find the fonts a page uses by reading dictionaries only, without
+                  interpreting content: the /Font entries of the page's resources (including inherited ones), the font
+                  of each graphics state and the group form of its soft mask, the resources of form XObjects in any
+                  nesting (a form that uses itself ends its branch), of tiling patterns (not of shading patterns), and
+                  of Type 3 fonts, and the normal, rollover, and down appearance streams of the page's annotations
+                  (including the state streams of a check box), and list each distinct font once in the order the walk
+                  first finds it.
+                justification: |
+                  A font is used wherever a resource that the page can reach lists it; a static walk is cheap and
+                  deterministic, and the same font reached through several routes is one font.
+                tests:
+                  - PdfFontInventory_Read_FormsPatternsGraphicsStatesAndAppearances_AllReached
+                  - PdfFontInventory_Read_Type3Font_EmbeddedWithItsResourcesFonts
+                  - PdfFontInventory_Read_SharedFontAcrossPages_ListedOnceWithPageIndexes
+                  - PdfFontInventory_Read_InheritedDirectFontAndManyPages_OneFontAllPagesAscending
+
+              - id: PdfKitCore-PdfFontInventory-Classification
+                title: >-
+                  The PdfFontInventory unit shall report for each font its name (the /BaseFont as stored, with a subset
+                  tag; the descendant's name for a composite font without one; empty when there is none), its kind (the
+                  subtype, and for a composite font the subtype of its descendant CIDFont), whether the name has a
+                  subset tag, whether it is one of the standard 14 fonts (a simple Type 1, MMType1, or TrueType font
+                  whose name without the subset tag is a standard name or alias), and the identifier of its object
+                  (none for a direct dictionary).
+                justification: |
+                  A release check names the fonts it reports; the classification reuses the rules the document font
+                  loader applies, so the inventory and the loaded font agree.
+                tests:
+                  - PdfFontInventory_Read_StandardSubsetAndCompositeFonts_Classified
+                  - PdfFontInventory_Read_StandardFourteen_AliasesTagsAndEmbeddedStandard
+                  - PdfFontInventory_Read_CompositeFonts_DescendantDecidesKindAndEmbedding
+                  - PdfFontInventory_Read_InheritedDirectFontAndManyPages_OneFontAllPagesAscending
+
+              - id: PdfKitCore-PdfFontInventory-Embedding
+                title: >-
+                  The PdfFontInventory unit shall report a font as embedded when its font descriptor (a composite
+                  font's descendant CIDFont's) has a /FontFile, /FontFile2, or /FontFile3 entry that is a stream, and a
+                  Type 3 font as embedded, shall report a standard 14 font without a font file as not embedded, shall
+                  not decode or validate the font program, and shall give an inventory that is all embedded when every
+                  listed font is embedded, including one with no fonts, agreeing with the loaded font's program and
+                  with the PDF/A checker on page-reachable fonts.
+                justification: |
+                  Consistent rendering and print workflows need every font program in the file; the standard 14 fonts
+                  are not embedded by the rule of PDF/A and PDF/UA, and Type 3 glyphs are content in the file itself.
+                tests:
+                  - PdfFontInventory_Read_FontFileEntries_EmbeddedOnlyWithAStream
+                  - PdfFontInventory_Read_StandardFourteen_AliasesTagsAndEmbeddedStandard
+                  - PdfFontInventory_Read_Type3Font_EmbeddedWithItsResourcesFonts
+                  - PdfFontInventory_Read_CompositeFonts_DescendantDecidesKindAndEmbedding
+                  - PdfFontInventory_Read_NoFontsAndListContract_EmptyAndAllEmbedded
+                  - PdfFontInventory_Read_AgreesWithLoadedFontsAndPdfAChecker
+
+              - id: PdfKitCore-PdfFontInventory-Pages
+                title: >-
+                  The PdfFontInventory unit shall list for each font the zero-based indexes of the pages that use it,
+                  in ascending order and each once, however many resource names, forms, or annotations of the page
+                  reach it and however many pages share the resources.
+                justification: |
+                  A caller reports which pages need a font that is not embedded; pages sharing inherited resources are
+                  the common case and must not multiply the work.
+                tests:
+                  - PdfFontInventory_Read_SharedFontAcrossPages_ListedOnceWithPageIndexes
+                  - PdfFontInventory_Read_InheritedDirectFontAndManyPages_OneFontAllPagesAscending
+
+              - id: PdfKitCore-PdfFontInventory-Bounds
+                title: >-
+                  The PdfFontInventory unit shall list at most MaxFonts fonts (10,000 by default) and spend at most
+                  MaxNodes nodes (1,048,576 by default) for resource dictionaries entered, resource entries read,
+                  annotations and appearance streams examined, and page-to-font links, and shall report a spent limit
+                  as a limit-reached issue named after the option with the truncated flag set, keeping what it has.
+                justification: |
+                  A hostile file must not make the inventory grow or run without bound, or hide that it was cut short.
+                tests:
+                  - PdfFontInventory_Read_MaxFonts_TruncatedWithLimitIssue
+                  - PdfFontInventory_Read_MaxNodes_TruncatedWithLimitIssue
+                  - PdfFontInventory_Read_InheritedDirectFontAndManyPages_OneFontAllPagesAscending
+
+              - id: PdfKitCore-PdfFontInventory-Issues
+                title: >-
+                  The PdfFontInventory unit shall not throw for damaged data: it shall skip a resource entry that is
+                  not a font dictionary, read an unknown subtype or a composite font without a usable descendant as the
+                  unknown kind, take a font descriptor that is not a dictionary as no font file, and report each as one
+                  font defect warning.
+                justification: |
+                  Real files are often damaged; the rest of the inventory must stay usable and the damage visible.
+                tests:
+                  - PdfFontInventory_Read_DamagedEntries_ReportedWithoutThrowing
+                  - PdfFontInventory_Read_CompositeFonts_DescendantDecidesKindAndEmbedding
+
+              - id: PdfKitCore-PdfFontInventory-Fresh
+                title: >-
+                  The PdfFontInventory unit shall read the document's resources on each call and not cache the result,
+                  so that a call after an edit sees the edit and an earlier snapshot is unchanged.
+                justification: |
+                  The walk is not constant time, so it is a method and not a property, and an audit after an edit must
+                  not see stale data.
+                tests:
+                  - PdfFontInventory_Read_AfterEdit_NextReadSeesTheEdit
+
+              - id: PdfKitCore-PdfFontInventory-CreatedDocument
+                title: >-
+                  The PdfFontInventory unit shall complete the embedded fonts of a document created or modified with
+                  PdfKit before it reads, so that an unsaved document that uses an embedded font reports it as
+                  embedded, as the saved and reopened document does.
+                justification: |
+                  Generated documents finish their font programs when they are saved; a check before the save must give
+                  the answer the saved file gives.
+                tests:
+                  - PdfFontInventory_Read_CreatedDocument_EmbeddedFontCompletedBeforeSave
+
+              - id: PdfKitCore-PdfFontInventory-Cancellation
+                title: >-
+                  The PdfFontInventory unit shall end the read with an operation-canceled exception, returning no
+                  partial inventory, when the token is cancelled before the walk, for each page, or every 256 nodes.
+                justification: |
+                  A caller that must stay responsive over a large document needs to stop the walk, and a partial
+                  inventory must never be mistaken for a complete one.
+                tests:
+                  - PdfFontInventory_Read_CancelledToken_ThrowsOperationCanceled
+
+              - id: PdfKitCore-PdfFontInventory-Arguments
+                title: >-
+                  The PdfFontInventory unit shall refuse a null document, a disposed document, and option limits below
+                  1, with the documented exceptions.
+                justification: |
+                  Caller mistakes are reported as such, not as damaged data.
+                tests:
+                  - PdfFontInventory_Read_InvalidArguments_ThrowDocumentedExceptions

@@ -96,6 +96,14 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 <b>Fonts used by a document</b>: <see cref="PdfFontInventory.Read(PdfDocument, PdfFontInventoryOptions, CancellationToken)"/>
+///                 lists the fonts the pages use (<see cref="PdfFontInventory"/>), each a
+///                 <see cref="PdfFontInventoryItem"/> with its name, kind, whether its font program is embedded, whether it
+///                 is a subset or a standard 14 font, and the pages that use it, without interpreting content.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
 ///                 <see cref="PdfLinkAnnotation"/>, <see cref="PdfTextAnnotation"/>, and <see cref="PdfFreeTextAnnotation"/>;
 ///                 <see cref="PdfAnnotation.GetReviewState"/> resolves a reviewer's decision), with <see cref="PdfAction"/> and
@@ -179,6 +187,15 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfDocument.Info"/>, <see cref="PdfDocument.GetXmpInfo"/>, <see cref="PdfDocument.Outline"/>,
 ///                 <see cref="PdfDocument.PageLabels"/>, and <see cref="PdfDocument.Form"/> (the example of
 ///                 <see cref="PdfDocument"/> reads them all).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Check that every font is embedded: <see cref="PdfFontInventory.Read(PdfDocument, PdfFontInventoryOptions, CancellationToken)"/>
+///                 and <see cref="PdfFontInventory.AllEmbedded"/> (also check <see cref="PdfFontInventory.IsTruncated"/>), then
+///                 <see cref="PdfFontInventoryItem.IsEmbedded"/>, <see cref="PdfFontInventoryItem.Name"/>, and
+///                 <see cref="PdfFontInventoryItem.PageIndexes"/> for the fonts that are not (the example of
+///                 <see cref="PdfFontInventory"/>).
 ///             </description>
 ///         </item>
 ///         <item>

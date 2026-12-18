@@ -2032,6 +2032,21 @@ sections:
         tests:
           - PdfKitCore_Outline_Bookmarks_TitlesLevelsAndPages
 
+      - id: PdfKitCore-FontInventory
+        title: >-
+          The library shall list the fonts a document uses — each with its name, kind, whether its font program is
+          embedded (a Type 3 font is, a standard 14 font without a font file is not), whether it is a subset, and the
+          pages that use it — so that a release check can assert that every font is embedded on a document that makes
+          no PDF/A or PDF/UA claim, bounded in fonts and work, reporting damaged entries as typed issues.
+        tags: [system]
+        justification: |
+          Consistent rendering and print workflows need every font embedded; the only earlier signal was a full
+          conformance check that applies only to documents validated against a standard.
+        children:
+          - PdfKitCore-Document-FontInventory
+        tests:
+          - PdfKitCore_FontInventory_StandardAndEmbeddedFonts_AllEmbeddedAssertion
+
       - id: PdfKitCore-OutlineWriting
         title: >-
           The library shall write the outline (bookmarks) of a document: nested items with titles, destinations (a page

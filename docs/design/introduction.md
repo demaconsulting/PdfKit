@@ -29,7 +29,8 @@ data, and builds page and form XObject content with checked operators and shared
 editable content operations that it writes back, decodes the fonts of existing documents, interprets content, reporting
 the glyphs, paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts
 the text of a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP
-metadata, and reads the annotations of pages with their links, and reads the logical structure of tagged documents (the
+metadata, and reads the annotations of pages with their links, lists the fonts the pages use and whether each is
+embedded, and reads the logical structure of tagged documents (the
 structure tree linked to the pages' content, in logical reading order, with a usability verdict), and writes tagged PDF
 (the structure elements a caller describes, tagged page and form content, artifacts, links, and the bookkeeping of a
 valid Tagged PDF, with PDF/UA identification and a checker; PdfKit lays nothing out and infers no structure).
@@ -81,6 +82,8 @@ here.
       the writing of the labels
     - **PdfOutline (Unit)** — outline (bookmarks) of a document: the tree of titled items with levels, destinations, and
       actions, read within bounds, and the builder that writes it
+    - **PdfFontInventory (Unit)** — the fonts the pages of a document use: name, kind, embedding, subset, and standard
+      14 state of each, and the pages that use it, read statically within bounds
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
     - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile
@@ -390,6 +393,8 @@ src/
 │   │                               PdfPageLabelStyle.cs, PdfDocument.PageLabels.cs, PdfOutline.cs, PdfOutline.Reader.cs,
 │   │                               PdfOutlineItem.cs, PdfOutlineItemStyles.cs, PdfOutlineBuilder.cs,
 │   │                               PdfOutlineItemBuilder.cs, PdfDocument.Outline.cs, PdfXmpInfo.cs,
+│   │                               PdfFontInventory.cs, PdfFontInventory.Reader.cs, PdfFontInventoryItem.cs,
+│   │                               PdfFontInventoryOptions.cs,
 │   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
 │   │                               PdfAConformance.cs, PdfIccProfiles.cs, SRgbProfileBuilder.cs, PdfAMetadata.cs,
 │   │                               PdfDocument.PdfA.cs, PdfAChecker.cs, PdfAObjectScan.cs, PdfAIssue.cs,
