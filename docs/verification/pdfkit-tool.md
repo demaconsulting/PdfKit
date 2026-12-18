@@ -50,6 +50,8 @@ create them and fail instead when the run requires them (`FILESCOPE_REQUIRE_LINK
   layers of a file that has some.
 - `info` summarizes the interactive form of a file that has one, and `text --annotations` prints the answers of its
   fields as labeled lines only when asked for.
+- `info` reports how a viewer opens a file, whether it is a valid linearized file, its fonts and whether they are
+  embedded, and its scripts, each only when the file has the property.
 
 ## Test Scenarios
 
@@ -207,6 +209,14 @@ metadata, and on a plain file; the first output has `Language: en-US`,
 `Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no`, `PDF/A: PDF/A-2b`, and
 `PDF/UA: PDF/UA-1`; the second has none of these lines. This scenario is tested by
 `PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance`.
+
+**PdfKitTool_InfoCommand_DocumentProperties_PrintsDisplayLinearizationFontsAndJavaScript**: `info` is run on a
+linearized file that asks for two-page layout, the bookmarks, and the title display, uses a font without a font program,
+and has an open action script, on a file with an embedded font and Courier, and on a file without text; the first output
+has `Display: page layout TwoPageLeft, page mode UseOutlines, display title yes`, `Linearized: yes (valid)`,
+`Fonts: 1 (1 not embedded: Helvetica)`, and `JavaScript: 1 script`; the second has `Fonts: 2 (1 not embedded: Courier)`;
+the third has none of the four lines. This scenario is tested by
+`PdfKitTool_InfoCommand_DocumentProperties_PrintsDisplayLinearizationFontsAndJavaScript`.
 
 **PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree**: `structure tagged.pdf` is run on a tagged file; the output
 shows the `H1` element with its text and the exit code is 0. This scenario is tested by

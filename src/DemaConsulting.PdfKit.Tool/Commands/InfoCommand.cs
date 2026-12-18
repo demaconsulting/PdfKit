@@ -31,7 +31,9 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///     The summary has the PDF version, the page count and page sizes (identical pages are collapsed into one line),
 ///     the encryption status with its details for an encrypted document, the revision count, the tagged status, the
 ///     optional content (layer) summary when the document has layers, the form summary when the document has an
-///     interactive form, the document language, page label examples, the outline summary, the embedded file summary, the PDF/A and PDF/UA
+///     interactive form, the document language, page label examples, the outline summary, the embedded file summary, how
+///     a viewer opens the document, whether it is linearized, the fonts it uses and whether they are embedded, the
+///     JavaScript it carries, the PDF/A and PDF/UA
 ///     identification declared in the XMP metadata, the signature summary, and the document information.
 ///     The command only reads the file and reports through <see cref="Context.WriteLine"/>.
 /// </remarks>
@@ -51,6 +53,11 @@ internal static class InfoCommand
     ///     The largest number of page label examples on the <c>Page labels</c> line.
     /// </summary>
     private const int MaxLabelExamples = 4;
+
+    /// <summary>
+    ///     The largest number of fonts that are named on the <c>Fonts</c> line when some are not embedded.
+    /// </summary>
+    private const int MaxFontNames = 5;
 
     /// <summary>
     ///     The options of the command that take a value.
@@ -92,6 +99,10 @@ internal static class InfoCommand
         WritePageLabels(context, document);
         WriteOutline(context, document);
         WriteEmbeddedFiles(context, document);
+        WriteDisplay(context, document);
+        WriteLinearization(context, document);
+        WriteFonts(context, document);
+        WriteJavaScript(context, document);
         WriteConformance(context, document);
         WriteSignatures(context, bytes, password);
 
@@ -367,6 +378,115 @@ internal static class InfoCommand
         if (count > 0)
         {
             places.Add(string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? singular : plural)}"));
+        }
+    }
+
+    /// <summary>
+    ///     Writes how a viewer opens the document: the page layout, the page mode, and whether the title is shown
+    ///     instead of the file name.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written when all three are the defaults (a single page, no panel, and no title display), so the
+    ///     output for an ordinary document is unchanged. The line is
+    ///     <c>Display: page layout OneColumn, page mode UseOutlines, display title yes</c>; the layout and the mode are
+    ///     the names of <see cref="PdfPageLayout"/> and <see cref="PdfPageMode"/>, and <c>display title</c> is
+    ///     <c>yes</c> only when the viewer preferences say <c>/DisplayDocTitle true</c>.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteDisplay(Context context, PdfDocument document)
+    {
+        var layout = document.PageLayout;
+        var mode = document.PageMode;
+        var title = document.ViewerPreferences.DisplayDocTitle == true;
+        if (layout == PdfPageLayout.SinglePage && mode == PdfPageMode.UseNone && !title)
+        {
+            return;
+        }
+
+        context.WriteLine($"Display: page layout {layout}, page mode {mode}, display title {(title ? "yes" : "no")}");
+    }
+
+    /// <summary>
+    ///     Writes whether the file is linearized (fast web view) and whether the linearization still holds.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a file that is not linearized. The line is <c>Linearized: yes (valid)</c> or
+    ///     <c>Linearized: yes (not valid)</c>; a document changed after it was linearized is not valid.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteLinearization(Context context, PdfDocument document)
+    {
+        if (document.Linearization is { } linearization)
+        {
+            context.WriteLine($"Linearized: yes ({(linearization.IsValid ? "valid" : "not valid")})");
+        }
+    }
+
+    /// <summary>
+    ///     Writes the fonts the pages use and whether each is embedded, naming the ones that are not.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a document with no font. The line is <c>Fonts: N (all embedded)</c> or
+    ///     <c>Fonts: N (M not embedded: Helvetica, Courier)</c> with at most <see cref="MaxFontNames"/> names followed
+    ///     by <c>and K more</c>, with <c>, incomplete</c> added when a limit cut the reading short. A standard 14 font
+    ///     without a font file is not embedded. Names are read from the file and shown without control characters.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteFonts(Context context, PdfDocument document)
+    {
+        try
+        {
+            var fonts = PdfFontInventory.Read(document);
+            if (fonts.Count == 0 && !fonts.IsTruncated)
+            {
+                return;
+            }
+
+            var missing = fonts.Where(font => !font.IsEmbedded).ToList();
+            var names = missing.Take(MaxFontNames).Select(font => font.Name.Length == 0 ? "(unnamed)" : Printable(font.Name)).ToList();
+            var more = missing.Count > MaxFontNames ? string.Create(CultureInfo.InvariantCulture, $", and {missing.Count - MaxFontNames} more") : string.Empty;
+            var detail = missing.Count == 0
+                ? "all embedded"
+                : string.Create(CultureInfo.InvariantCulture, $"{missing.Count} not embedded: {string.Join(", ", names)}{more}");
+            var incomplete = fonts.IsTruncated ? ", incomplete" : string.Empty;
+            context.WriteLine($"Fonts: {fonts.Count} ({detail}){incomplete}");
+        }
+        catch (PdfException)
+        {
+            // The summary is informational; fonts that cannot be read do not fail the command
+        }
+    }
+
+    /// <summary>
+    ///     Writes how many scripts the document carries, which a viewer could run.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a document without JavaScript. The line is <c>JavaScript: N scripts</c>
+    ///     (<c>1 script</c> for a single script), with <c>, incomplete</c> added when a limit cut the reading short, so
+    ///     that a script count of zero is never claimed for a document that was not read to the end. The scripts are
+    ///     counted, never run, and not printed.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteJavaScript(Context context, PdfDocument document)
+    {
+        try
+        {
+            var scripts = PdfJavaScriptInventory.Read(document);
+            if (scripts.IsEmpty && !scripts.IsTruncated)
+            {
+                return;
+            }
+
+            var incomplete = scripts.IsTruncated ? ", incomplete" : string.Empty;
+            context.WriteLine($"JavaScript: {scripts.Count} {(scripts.Count == 1 ? "script" : "scripts")}{incomplete}");
+        }
+        catch (PdfException)
+        {
+            // The summary is informational; scripts that cannot be read do not fail the command
         }
     }
 

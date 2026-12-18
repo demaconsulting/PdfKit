@@ -213,11 +213,19 @@ reading short; use the library, see *Reading the Outline*, to read the titles); 
 (attachments) or a portfolio description, how many files and where they are, as
 `Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no` (a file reached from several places
 counts in each, and `, incomplete` is added when a limit cut the reading short; nothing is extracted, so use the
-library, see *Reading Embedded Files*, to read the data); the PDF/A and PDF/UA identification the XMP metadata declares
+library, see *Reading Embedded Files*, to read the data); how a viewer opens the document when it is not the default, as
+`Display: page layout OneColumn, page mode UseOutlines, display title yes` (see *Viewer Preferences, Page Layout and
+Page Mode*); for a linearized file, `Linearized: yes (valid)` or `Linearized: yes (not valid)` (a file changed after it
+was linearized is not valid; see *Linearization*); the fonts the pages use, as `Fonts: 3 (all embedded)` or
+`Fonts: 3 (1 not embedded: Helvetica)` (at most five names are shown, then `and K more`, and `, incomplete` is added
+when a limit cut the reading short; see *Fonts Used by a Document*); the number of scripts a viewer could run, as
+`JavaScript: 2 scripts` (counted and never run, with `, incomplete` when a limit cut the reading short, which means the
+count is not complete; see *JavaScript in a Document*); the PDF/A and PDF/UA identification the XMP metadata declares
 (`PDF/A: PDF/A-2b`, `PDF/UA: PDF/UA-1`), which is the file's claim and not a check (use `pdfkit check-ua` for
 accessibility problems); the number of signatures and how many are intact; and the document information, including
-custom entries. A line for a feature appears only when the file has the feature, and metadata that cannot be read never
-fails the command.
+custom entries. A line for a feature appears only when the file has the feature (the `Display` line only when the
+layout, the page mode, or the title display is not the default, and the `Fonts` and `JavaScript` lines only when there
+is a font or a script), and metadata that cannot be read never fails the command.
 
 `pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude] [--annotations <kinds>] [--show-issues]`
 prints the text of the pages. Each page starts with a line `--- Page N ---`, so a script can split the output. By

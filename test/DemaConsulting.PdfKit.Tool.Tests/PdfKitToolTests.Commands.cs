@@ -294,6 +294,46 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the info command reports how a viewer opens a file, whether it is linearized, the fonts it uses and
+    ///     whether they are embedded, and the JavaScript it carries, through the built tool, and prints none of them for
+    ///     a file without these properties.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_InfoCommand_DocumentProperties_PrintsDisplayLinearizationFontsAndJavaScript()
+    {
+        // Arrange: a linearized file with the properties, a file with an embedded and a standard font, and a file without text
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write(
+            "properties.pdf",
+            CreateLinearizedDocument(
+                "/PageLayout /TwoPageLeft /PageMode /UseOutlines /ViewerPreferences << /DisplayDocTitle true >> /OpenAction 2 0 R",
+                "/Resources << /Font << /F1 3 0 R >> >>",
+                "<< /Type /Action /S /JavaScript /JS (app.alert(1);) >>",
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"));
+        folder.Write("fonts.pdf", CreateFontDocument(true, "Courier"));
+        folder.Write("none.pdf", CreateCleanPdfADocument());
+
+        // Act: run the info command on the three
+        var propertiesExit = RunTool(folder, out var properties, "info", "properties.pdf");
+        var fontsExit = RunTool(folder, out var fonts, "info", "fonts.pdf");
+        var noneExit = RunTool(folder, out var none, "info", "none.pdf");
+
+        // Assert: every property is reported for the first file
+        Assert.Equal((0, 0, 0), (propertiesExit, fontsExit, noneExit));
+        Assert.Contains("Display: page layout TwoPageLeft, page mode UseOutlines, display title yes", properties, StringComparison.Ordinal);
+        Assert.Contains("Linearized: yes (valid)", properties, StringComparison.Ordinal);
+        Assert.Contains("Fonts: 1 (1 not embedded: Helvetica)", properties, StringComparison.Ordinal);
+        Assert.Contains("JavaScript: 1 script", properties, StringComparison.Ordinal);
+
+        // Assert: the fonts are reported for the second file, and nothing for the third
+        Assert.Contains("Fonts: 2 (1 not embedded: Courier)", fonts, StringComparison.Ordinal);
+        foreach (var prefix in new[] { "Display:", "Linearized:", "Fonts:", "JavaScript:" })
+        {
+            Assert.DoesNotContain(prefix, none, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     ///     Test that the info command summarizes the optional content (layers) of a file, through the built tool, and
     ///     prints nothing about layers for a file without any.
     /// </summary>

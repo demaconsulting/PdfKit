@@ -569,6 +569,157 @@ internal static class CommandTestSupport
     }
 
     /// <summary>
+    ///     Creates a one-page document whose first page uses an embedded TrueType font subset (a font descriptor with a
+    ///     font file stream, which the font inventory does not decode) and the given fonts that have no font program.
+    /// </summary>
+    /// <param name="embedded">Whether the page also uses the embedded font; it is listed first.</param>
+    /// <param name="withoutProgram">The <c>/BaseFont</c> names (in PDF name syntax) of Type 1 fonts without a font file.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateFontDocument(bool embedded, params string[] withoutProgram)
+    {
+        // The catalog, the page tree, and the page; the page's font entries are filled in once the fonts are numbered
+        var objects = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            string.Empty,
+        };
+        var fonts = new System.Text.StringBuilder();
+        if (embedded)
+        {
+            // The font, its descriptor, and the font file stream follow each other
+            var font = objects.Count + 1;
+            objects.Add($"<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+TestSans /FontDescriptor {font + 1} 0 R >>");
+            objects.Add($"<< /Type /FontDescriptor /FontName /ABCDEF+TestSans /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 {font + 2} 0 R >>");
+            objects.Add("<< /Length 4 >>\nstream\nfont\nendstream");
+            fonts.Append(System.Globalization.CultureInfo.InvariantCulture, $" /E {font} 0 R");
+        }
+
+        for (var index = 0; index < withoutProgram.Length; index++)
+        {
+            objects.Add($"<< /Type /Font /Subtype /Type1 /BaseFont /{withoutProgram[index]} >>");
+            fonts.Append(System.Globalization.CultureInfo.InvariantCulture, $" /S{index} {objects.Count} 0 R");
+        }
+
+        objects[2] = $"<< /Type /Page /Parent 2 0 R /Resources << /Font << {fonts} >> >> >>";
+        return BuildRawPdf([.. objects]);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document made with PdfKit that sets how a viewer opens it.
+    /// </summary>
+    /// <param name="layout">The page layout.</param>
+    /// <param name="mode">The page mode.</param>
+    /// <param name="displayTitle">The title display preference, or <see langword="null"/> to leave it out.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateDisplayDocument(PdfPageLayout layout, PdfPageMode mode, bool? displayTitle)
+    {
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.Letter);
+        document.PageLayout = layout;
+        document.PageMode = mode;
+        document.ViewerPreferences.DisplayDocTitle = displayTitle;
+        return document.ToArray();
+    }
+
+    /// <summary>
+    ///     Creates a one-page document made with PdfKit whose open action runs JavaScript, optionally followed by more
+    ///     scripts in the <c>/Next</c> array of the action.
+    /// </summary>
+    /// <param name="scriptCount">The number of scripts, at least 1.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateJavaScriptDocument(int scriptCount)
+    {
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.Letter);
+
+        static PdfDictionary Script(int number) => new()
+        {
+            ["Type"] = new PdfName("Action"),
+            ["S"] = new PdfName("JavaScript"),
+            ["JS"] = PdfString.FromText($"app.alert({number});"),
+        };
+
+        var action = Script(0);
+        if (scriptCount > 1)
+        {
+            action["Next"] = new PdfArray(Enumerable.Range(1, scriptCount - 1).Select(number => (PdfObject)Script(number)));
+        }
+
+        document.Catalog["OpenAction"] = action;
+        return document.ToArray();
+    }
+
+    /// <summary>
+    ///     Creates a one-page linearized file in the layout of ISO 32000-2 Annex F, written in PDF syntax independently
+    ///     of the PdfKit writer: the parameter dictionary is the first object, the first-page cross-reference section
+    ///     follows it (with a link to the main section and <c>startxref 0</c>), and the main section ends the file, with
+    ///     a <c>startxref</c> that points at the first-page section. The file has no hint stream.
+    /// </summary>
+    /// <param name="catalogEntries">Extra entries of the catalog, in PDF syntax.</param>
+    /// <param name="pageEntries">Extra entries of the page, in PDF syntax.</param>
+    /// <param name="objects">Extra objects in PDF syntax; the first is object 2, the next object 3, and so on.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateLinearizedDocument(string catalogEntries = "", string pageEntries = "", params string[] objects)
+    {
+        // The page tree root is object 1 and the extra objects follow; the first-page objects have the highest numbers
+        var linearization = objects.Length + 2;
+        var catalog = linearization + 1;
+        var firstPage = linearization + 2;
+        var size = linearization + 3;
+
+        // The file is written twice: the first pass learns the offsets and the length, the second writes them (every
+        // field that holds one has a fixed width, so the layout does not change)
+        var learned = Write(new Dictionary<int, long>(), 0, 0);
+        var final = Write(learned.Offsets, learned.Text.Length, learned.MainXref);
+        return System.Text.Encoding.Latin1.GetBytes(final.Text);
+
+        (string Text, Dictionary<int, long> Offsets, long MainXref) Write(IReadOnlyDictionary<int, long> known, long length, long mainXrefKnown)
+        {
+            var offsets = new Dictionary<int, long>();
+            var text = new System.Text.StringBuilder("%PDF-1.7\n%\u00E2\u00E3\u00CF\u00D3\n");
+            var format = System.Globalization.CultureInfo.InvariantCulture;
+
+            // The parameter dictionary, then the first-page section: a trailer with /Root and /Prev, ending with startxref 0
+            offsets[linearization] = text.Length;
+            text.Append(format, $"{linearization} 0 obj\n<< /Linearized 1.0 /L {length:D10} /O {firstPage} /E 0000000000 /N 1 /T 0000000000 >>\nendobj\n");
+            var firstXref = text.Length;
+            text.Append(format, $"xref\n{linearization} 3\n");
+            for (var number = linearization; number < size; number++)
+            {
+                text.Append(format, $"{known.GetValueOrDefault(number):D10} 00000 n \n");
+            }
+
+            text.Append(format, $"trailer\n<< /Size {size} /Root {catalog} 0 R /Prev {mainXrefKnown:D10} >>\nstartxref\n0\n%%EOF\n");
+
+            // The first-page objects
+            offsets[catalog] = text.Length;
+            text.Append(format, $"{catalog} 0 obj\n<< /Type /Catalog /Pages 1 0 R {catalogEntries} >>\nendobj\n");
+            offsets[firstPage] = text.Length;
+            text.Append(format, $"{firstPage} 0 obj\n<< /Type /Page /Parent 1 0 R {pageEntries} >>\nendobj\n");
+
+            // The remaining objects, then the main section, whose startxref points at the first-page section
+            offsets[1] = text.Length;
+            text.Append(format, $"1 0 obj\n<< /Type /Pages /Kids [{firstPage} 0 R] /Count 1 /MediaBox [0 0 612 792] >>\nendobj\n");
+            for (var index = 0; index < objects.Length; index++)
+            {
+                offsets[index + 2] = text.Length;
+                text.Append(format, $"{index + 2} 0 obj\n{objects[index]}\nendobj\n");
+            }
+
+            var mainXref = text.Length;
+            text.Append(format, $"xref\n0 {linearization}\n0000000000 65535 f \n");
+            for (var number = 1; number < linearization; number++)
+            {
+                text.Append(format, $"{known.GetValueOrDefault(number):D10} 00000 n \n");
+            }
+
+            text.Append(format, $"trailer\n<< /Size {size} >>\nstartxref\n{firstXref}\n%%EOF\n");
+            return (text.ToString(), offsets, mainXref);
+        }
+    }
+
+    /// <summary>
     ///     Gets the text of the page numbers of a document's pages as the text extractor reads it.
     /// </summary>
     /// <param name="path">The path of the file.</param>

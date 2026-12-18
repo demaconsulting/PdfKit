@@ -106,6 +106,21 @@ sections:
             tests:
               - CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures
 
+          - id: PdfKitTool-Commands-InfoDocumentProperties
+            title: >-
+              The Commands subsystem shall report how a viewer opens a PDF file, whether it is a valid linearized file,
+              which fonts it uses and whether they are embedded, and how many scripts it carries with the info command.
+            justification: |
+              Users see what a file asks of a viewer and what it carries with the rest of the summary, so that a release
+              check can assert it before the file is published.
+            children:
+              - PdfKitTool-InfoCommand-Display
+              - PdfKitTool-InfoCommand-Linearization
+              - PdfKitTool-InfoCommand-Fonts
+              - PdfKitTool-InfoCommand-JavaScript
+            tests:
+              - CommandsSubsystem_InfoDocumentProperties_DispatchedOnLinearizedFileAndItsCopy_ReportsPropertyLines
+
           - id: PdfKitTool-Commands-TextAnnotations
             title: >-
               The Commands subsystem shall let the text command print the text of annotations such as form field

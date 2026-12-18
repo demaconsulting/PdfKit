@@ -293,6 +293,178 @@ public class InfoCommandTests
     }
 
     /// <summary>
+    ///     Test that the display line reports the page layout, the page mode, and whether the title is shown, only when
+    ///     one of them is not the default.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_DisplayDocument_PrintsLayoutModeAndTitle()
+    {
+        // Arrange: a document that sets all three, one that only asks for the full-screen mode, and a plain document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var all = folder.Write("all.pdf", CreateDisplayDocument(PdfPageLayout.OneColumn, PdfPageMode.UseOutlines, true));
+        var mode = folder.Write("mode.pdf", CreateDisplayDocument(PdfPageLayout.SinglePage, PdfPageMode.FullScreen, false));
+        var defaults = folder.Write("defaults.pdf", CreateDisplayDocument(PdfPageLayout.SinglePage, PdfPageMode.UseNone, false));
+        var plain = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command on the four
+        var (allOutput, allExit) = Run(folder, InfoCommand.Run, all);
+        var (modeOutput, modeExit) = Run(folder, InfoCommand.Run, mode);
+        var (defaultsOutput, defaultsExit) = Run(folder, InfoCommand.Run, defaults);
+        var (plainOutput, plainExit) = Run(folder, InfoCommand.Run, plain);
+
+        // Assert: the settings are on one line, and the defaults (an explicit false title included) print nothing
+        Assert.Equal((0, 0, 0, 0), (allExit, modeExit, defaultsExit, plainExit));
+        Assert.Contains("Display: page layout OneColumn, page mode UseOutlines, display title yes", allOutput, StringComparison.Ordinal);
+        Assert.Contains("Display: page layout SinglePage, page mode FullScreen, display title no", modeOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("Display:", defaultsOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("Display:", plainOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a linearized file is reported as a valid fast web view, that an update appended to it is reported
+    ///     as not valid, and that a file that is not linearized prints no line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_LinearizedDocument_PrintsValidThenNotValid()
+    {
+        // Arrange: a linearized file, a copy with an incremental update appended, and a plain document
+        var bytes = CreateLinearizedDocument();
+        byte[] updated;
+        using (var document = PdfDocument.Open(bytes))
+        {
+            document.Info.Title = "Updated";
+            updated = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        }
+
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var valid = folder.Write("valid.pdf", bytes);
+        var stale = folder.Write("stale.pdf", updated);
+        var plain = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command on the three
+        var (validOutput, validExit) = Run(folder, InfoCommand.Run, valid);
+        var (staleOutput, staleExit) = Run(folder, InfoCommand.Run, stale);
+        var (plainOutput, plainExit) = Run(folder, InfoCommand.Run, plain);
+
+        // Assert: valid, not valid, and nothing
+        Assert.Equal((0, 0, 0), (validExit, staleExit, plainExit));
+        Assert.Contains("Linearized: yes (valid)", validOutput, StringComparison.Ordinal);
+        Assert.Contains("Revisions: 2", validOutput, StringComparison.Ordinal);
+        Assert.Contains("Linearized: yes (not valid)", staleOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("Linearized:", plainOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the fonts line counts the fonts and says whether they are all embedded or names the ones that are
+    ///     not, and that a document without fonts prints no line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_FontDocument_PrintsEmbeddingSummary()
+    {
+        // Arrange: an embedded font only, an embedded font and Helvetica, a PdfKit document in Helvetica, and a document without text
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var embedded = folder.Write("embedded.pdf", CreateFontDocument(true));
+        var mixed = folder.Write("mixed.pdf", CreateFontDocument(true, "Helvetica"));
+        var helvetica = folder.Write("helvetica.pdf", CreateDocument(1));
+        var none = folder.Write("none.pdf", CreateCleanPdfADocument());
+
+        // Act: run the command on the four
+        var (embeddedOutput, embeddedExit) = Run(folder, InfoCommand.Run, embedded);
+        var (mixedOutput, mixedExit) = Run(folder, InfoCommand.Run, mixed);
+        var (helveticaOutput, helveticaExit) = Run(folder, InfoCommand.Run, helvetica);
+        var (noneOutput, noneExit) = Run(folder, InfoCommand.Run, none);
+
+        // Assert: the summaries, and no line when there is no font
+        Assert.Equal((0, 0, 0, 0), (embeddedExit, mixedExit, helveticaExit, noneExit));
+        Assert.Contains("Fonts: 1 (all embedded)", embeddedOutput, StringComparison.Ordinal);
+        Assert.Contains("Fonts: 2 (1 not embedded: Helvetica)", mixedOutput, StringComparison.Ordinal);
+        Assert.Contains("Fonts: 1 (1 not embedded: Helvetica)", helveticaOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fonts:", noneOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the fonts line names at most five fonts that are not embedded, says how many more there are, and
+    ///     shows a name with control characters on one line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_ManyFontsWithoutProgram_NamesFiveAndSanitizes()
+    {
+        // Arrange: an embedded font and seven fonts without a font file, the first named with a line feed
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write(
+            "fonts.pdf",
+            CreateFontDocument(true, "Bad#0AName", "Helvetica", "Courier", "Times-Roman", "Symbol", "ZapfDingbats", "Helvetica-Bold"));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: eight fonts, seven not embedded, five named, and the name on one line
+        Assert.Equal(0, exitCode);
+        var line = Assert.Single(output.ReplaceLineEndings("\n").Split('\n'), text => text.StartsWith("Fonts:", StringComparison.Ordinal));
+        Assert.Equal("Fonts: 8 (7 not embedded: Bad Name, Helvetica, Courier, Times-Roman, Symbol, and 2 more)", line);
+    }
+
+    /// <summary>
+    ///     Test that the JavaScript line counts the scripts, says that the count is incomplete when a limit cut the reading
+    ///     short, and is not printed for a document without scripts.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_JavaScriptDocument_PrintsScriptCount()
+    {
+        // Arrange: one script, two chained scripts, 1,001 chained scripts (one over the limit), and a plain document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var one = folder.Write("one.pdf", CreateJavaScriptDocument(1));
+        var two = folder.Write("two.pdf", CreateJavaScriptDocument(2));
+        var many = folder.Write("many.pdf", CreateJavaScriptDocument(1_001));
+        var plain = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command on the four
+        var (oneOutput, oneExit) = Run(folder, InfoCommand.Run, one);
+        var (twoOutput, twoExit) = Run(folder, InfoCommand.Run, two);
+        var (manyOutput, manyExit) = Run(folder, InfoCommand.Run, many);
+        var (plainOutput, plainExit) = Run(folder, InfoCommand.Run, plain);
+
+        // Assert: the counts, the incomplete marker past the limit, and no line without scripts
+        Assert.Equal((0, 0, 0, 0), (oneExit, twoExit, manyExit, plainExit));
+        Assert.Contains("JavaScript: 1 script\n", oneOutput.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("JavaScript: 2 scripts\n", twoOutput.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("JavaScript: 1000 scripts, incomplete", manyOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("JavaScript:", plainOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the document property lines follow the embedded files line, are in the order display, linearized,
+    ///     fonts, and JavaScript, and precede the signature line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_DocumentPropertyLines_InDocumentedOrder()
+    {
+        // Arrange: a linearized file that has a page mode, a title preference, a font without a program, and a script
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write(
+            "properties.pdf",
+            CreateLinearizedDocument(
+                "/PageMode /UseOutlines /ViewerPreferences << /DisplayDocTitle true >> /OpenAction 2 0 R",
+                "/Resources << /Font << /F1 3 0 R >> >>",
+                "<< /Type /Action /S /JavaScript /JS (app.alert(1);) >>",
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: every line, in order
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Display: page layout SinglePage, page mode UseOutlines, display title yes", output, StringComparison.Ordinal);
+        Assert.Contains("Linearized: yes (valid)", output, StringComparison.Ordinal);
+        Assert.Contains("Fonts: 1 (1 not embedded: Helvetica)", output, StringComparison.Ordinal);
+        Assert.Contains("JavaScript: 1 script", output, StringComparison.Ordinal);
+        string[] order = ["Tagged:", "Display:", "Linearized:", "Fonts:", "JavaScript:", "Signatures:"];
+        var positions = order.Select(prefix => output.IndexOf(prefix, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, positions);
+        Assert.Equal(positions.Order(), positions);
+    }
+
+    /// <summary>
     ///     Test that metadata that cannot be read, or that declares nothing, prints no conformance line and does not
     ///     fail the command.
     /// </summary>

@@ -69,8 +69,8 @@ The diagram below shows how an application calls the libraries and how a user or
 - 🔏 **Signing**: PAdES signatures, timestamps, certification, and external key stores
 - ✔️ **Verification**: Check each signature, its certificate chain, and later changes
 - 🈷️ **CJK Text**: Optional package decodes CJK fonts that lack a ToUnicode map
-- 🧰 **Command-Line Tool**: `pdfkit` inspects (including language, page labels, attachments, and PDF/A and PDF/UA
-  identification), merges, edits, decrypts, and verifies PDFs
+- 🧰 **Command-Line Tool**: `pdfkit` inspects (including language, page labels, attachments, fonts, scripts, viewer
+  settings, linearization, and PDF/A and PDF/UA identification), merges, edits, decrypts, and verifies PDFs
 - 📖 **API Reference Included**: Each library package ships a Markdown reference in `api/`
 - 🖥️ **Cross-Platform**: Libraries target .NET 10 and 11 on Windows, Linux, and macOS
 - 🛡️ **Continuous Compliance**: CI generates evidence using [Continuous Compliance][link-continuous-compliance]
