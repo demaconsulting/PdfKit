@@ -329,6 +329,13 @@ hidden characters (below the minimum size: 8, low contrast with the background: 
 `Exclude` and with the option that leaves hidden text out of the block text, the text is the heading. This scenario is
 tested by `PdfKitLayout_HiddenText_LowContrastSliverAndEmptyGlyphs_CountedMarkedAndExcluded`.
 
+A page with a heading, white text under the Multiply blend mode on the white page (15 glyphs), and black text under a
+blend mode name that is not one of the sixteen (12 glyphs) is analyzed the same way. By default all text is read and the
+page counts 27 hidden glyphs without an issue; with `Mark` the two blocks are flagged with the reasons
+`SameColorAsBackground` and `BlendModeUnevaluated`, and one issue says "page 1 contains 27 hidden characters (same color
+as the background: 15, blend mode not evaluated: 12)"; with `Exclude` the page text is the heading. This scenario is
+tested by `PdfKitLayout_HiddenText_BlendModes_CountedMarkedAndExcluded`.
+
 ### Annotation Text: Filled Form
 
 A hand-written registration form with a filled text field (appearance stream), a filled field without an appearance, and

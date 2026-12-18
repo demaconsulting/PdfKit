@@ -59,8 +59,8 @@ public class PdfTextExtractorPaintedHiddenTests
     public void PdfTextExtractor_Extract_OverFills_SameColorOnlyOverACoveringOpaqueRectangle()
     {
         // Arrange: black glyphs on a black rectangle (covers the glyph), a white one after a white rectangle painted over
-        // the black one, and black glyphs on a rectangle that covers half of the glyph, on an oval, on a half transparent
-        // fill, on an image, and under a stroked line
+        // the black one, and black glyphs on a rectangle that covers the left 40 percent of the glyph (the page's white is
+        // the larger share), on an oval, on a half transparent fill, on an image, and under a stroked line (ignored)
         using var document = Open(
             "0 g 50 650 100 100 re f BT /F1 10 Tf 72 700 Td (a) Tj ET " +
             "1 g 60 690 40 40 re f BT 1 g 72 700 Td /F1 10 Tf (b) Tj ET " +

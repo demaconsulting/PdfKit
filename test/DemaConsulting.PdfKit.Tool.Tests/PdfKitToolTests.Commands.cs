@@ -244,6 +244,31 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the text command's hidden option evaluates blend modes: white text under Multiply is named as the
+    ///     color of the background, and text under an unknown blend mode is named as a blend mode that is not evaluated.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_Hidden_NamesBlendModeReasons()
+    {
+        // Arrange: a visible line, white text under Multiply, and black text under an unknown blend mode
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write(
+            "blend.pdf",
+            CreateHiddenTextDocument(
+                "BT /F1 12 Tf 72 700 Td (Visible words) Tj ET /Mul gs BT /F1 12 Tf 1 g 72 620 Td (white) Tj ET " +
+                "/Bog gs BT /F1 12 Tf 0 g 72 540 Td (maybe) Tj ET",
+                "/Mul << /BM /Multiply >> /Bog << /BM /Bogus >>"));
+
+        // Act: print the text marked
+        var markExit = RunTool(folder, out var marked, "text", "blend.pdf", "--hidden", "mark");
+
+        // Assert: both reasons are named with their counts
+        Assert.Equal(0, markExit);
+        Assert.Contains("[hidden: white]", marked, StringComparison.Ordinal);
+        Assert.Contains("page 1: 10 hidden glyphs (same color as the background: 5, blend mode not evaluated: 5)", marked, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the text command's hidden option names the reasons of the stricter heuristics: light gray text of low
     ///     contrast and text squeezed to a sliver by a horizontal scaling.
     /// </summary>

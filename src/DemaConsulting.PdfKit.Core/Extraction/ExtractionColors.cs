@@ -66,20 +66,25 @@ internal readonly record struct ResolvedColor(bool IsSolid, bool HasRgb, double 
     /// <param name="background">The background.</param>
     /// <param name="alpha">The constant alpha, 0 to 1.</param>
     /// <returns>The blended color; unknown when either color is unknown.</returns>
-    internal ResolvedColor Over(ResolvedColor background, double alpha)
+    internal ResolvedColor Over(ResolvedColor background, double alpha) => Over(background, alpha, PdfBlendMode.Normal);
+
+    /// <summary>
+    ///     Composites this color over an opaque background with a constant alpha under a blend mode (ISO 32000-2
+    ///     §11.3.6): <c>(1 − α) × background + α × B(background, this)</c>.
+    /// </summary>
+    /// <param name="background">The background.</param>
+    /// <param name="alpha">The constant alpha, 0 to 1.</param>
+    /// <param name="mode">The blend mode.</param>
+    /// <returns>The blended color; unknown when either color is unknown.</returns>
+    internal ResolvedColor Over(ResolvedColor background, double alpha, PdfBlendMode mode)
     {
         if (!HasRgb || !background.HasRgb)
         {
             return SolidUnknown;
         }
 
-        var a = Math.Clamp(alpha, 0, 1);
-        return new ResolvedColor(
-            true,
-            true,
-            (a * Red) + ((1 - a) * background.Red),
-            (a * Green) + ((1 - a) * background.Green),
-            (a * Blue) + ((1 - a) * background.Blue));
+        var (red, green, blue) = BlendModes.Composite(mode, (background.Red, background.Green, background.Blue), (Red, Green, Blue), alpha);
+        return new ResolvedColor(true, true, red, green, blue);
     }
 }
 

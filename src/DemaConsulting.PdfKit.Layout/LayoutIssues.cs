@@ -48,6 +48,7 @@ internal static class LayoutIssues
         PdfHiddenReasons.BelowMinimumSize,
         PdfHiddenReasons.LowContrast,
         PdfHiddenReasons.GlyphDrawsNothing,
+        PdfHiddenReasons.BlendModeUnevaluated,
     ];
 
     /// <summary>
@@ -284,6 +285,7 @@ internal static class LayoutIssues
         PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
         PdfHiddenReasons.LowContrast => "low contrast with the background",
         PdfHiddenReasons.GlyphDrawsNothing => "glyph draws nothing",
+        PdfHiddenReasons.BlendModeUnevaluated => "blend mode not evaluated",
         _ => reason.ToString(),
     };
 

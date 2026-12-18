@@ -327,24 +327,26 @@ sections:
               - id: PdfKitCore-PdfTextExtractor-HiddenSameColor
                 title: >-
                   The PdfTextExtractor unit shall give a letter the reason SameColorAsBackground when every channel its
-                  rendering mode paints (fill, stroke, or both) has, after its constant alpha is composited, an sRGB
-                  color within 0.03 per channel of its background: the color of the newest opaque solid rectangle fill
-                  painted before it that covers the whole glyph box, or the white of the page when nothing was painted
-                  over the box, converting DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB, Lab, ICC based (through
+                  rendering mode paints (fill, stroke, or both) has, after its constant alpha is composited over the
+                  background under the blend mode in effect, an sRGB color within 0.03 per channel of its background:
+                  the color of the opaque solid rectangle fill painted before it that covers the largest share of the
+                  glyph box (more than half of it), or the white of the page when nothing covers most of the box,
+                  converting DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB, Lab, ICC based (through
                   its alternate space or its number of components), indexed, separation, and DeviceN colors (through the
                   tint transform, no ink being the white of the paper when the transform cannot say, and the None
                   colorant painting nothing, also as a fill that leaves the background as it was) to sRGB before
-                  comparing; never take a stroke (a hairline box, the rules of
-                  a table cell) for a background or a cover, so that text inside a stroked shape is compared with what
-                  lies behind the shape; and never flag a letter whose background or color is unknown (an image, a
-                  shading, a pattern, a curve, a rotated or translucent shape, a stroke the glyph touches, a partly
-                  covering fill, a color that cannot be converted, or a blend mode other than Normal), nor one on a page
+                  comparing; ignore strokes (a hairline that crosses the text, a hairline box, the rules of a table
+                  cell) unless they cover more than half of the glyph box (estimated from the line width and the length
+                  of the path inside the box; the background is then unknown), so that text inside or under a thin
+                  stroke is compared with what lies behind it; and never flag a letter whose background or color is
+                  unknown (paint of an image, a shading, a pattern, a curve, a rotated or translucent shape over more
+                  than a tenth of the box, no majority paint, a color that cannot be converted), nor one on a page
                   whose paint exceeded the tracking limit.
                 justification: |
                   White text on a white page is the commonest way to hide an instruction from a reader but not from a
-                  text extractor, also inside a ruled table cell and in colors that are not RGB; a tolerance and an
-                  unknown outcome keep ordinary pages, whose text sits on backgrounds that are not understood, from
-                  being reported.
+                  text extractor, also inside a ruled table cell, under a hairline, and in colors that are not RGB; a
+                  tolerance and an unknown outcome keep ordinary pages, whose text sits on backgrounds that are not
+                  understood, from being reported.
                 tests:
                   - PdfTextExtractor_Extract_WhiteOnWhitePage_FlaggedSameColor
                   - PdfTextExtractor_Extract_OverFills_SameColorOnlyOverACoveringOpaqueRectangle
@@ -357,12 +359,54 @@ sections:
                   - PdfTextExtractor_Extract_ColorSpaces_ConvertedToSrgbBeforeComparing
                   - PdfTextExtractor_Extract_NoneColorantAndUnusableTransform_PaintsNothingOrNoInk
                   - PdfTextExtractor_Extract_NoneColorantFill_LeavesTheBackgroundAsItWas
+                  - PdfTextExtractor_Extract_HairlineCrossingWhiteText_SameColorAsPage
+                  - PdfTextExtractor_Extract_StraightStroke_BackgroundUnknownOnlyAboveHalfTheBox
+                  - PdfTextExtractor_Extract_SeveralHairlines_SummedAgainstHalfTheBox
+                  - PdfTextExtractor_Extract_DiagonalAndCurvedStroke_EstimatedAgainstHalfTheBox
+                  - PdfTextExtractor_Extract_PartialFill_BackgroundIsTheLargestShare
+                  - PdfTextExtractor_Extract_CurvedFillOverGlyph_UnknownOnlyAboveATenth
+                  - PdfTextExtractor_Extract_ThickStrokeUnderOpaqueFill_DoesNotCount
+
+              - id: PdfKitCore-PdfTextExtractor-HiddenBlendMode
+                title: >-
+                  The PdfTextExtractor unit shall evaluate the blend mode in effect when it compares a letter's color
+                  with its background: composite each painted channel over the background under the mode with the
+                  constant alpha of that channel (fill alpha for fill, stroke alpha for stroke), with the formulas of
+                  ISO 32000-2 11.3.5 for all sixteen modes (Normal, Multiply, Screen, Overlay, Darken, Lighten,
+                  ColorDodge, ColorBurn, HardLight, SoftLight, Difference, Exclusion, and the non-separable Hue,
+                  Saturation, Color, and Luminosity), then apply the SameColorAsBackground and LowContrast checks to the
+                  composite; take the first recognized name of an array of modes and Compatible as Normal; and give the
+                  reason BlendModeUnevaluated, which counts as hidden like SoftMasked, for a glyph that paints under a
+                  mode whose name is not recognized, or under a mode other than Normal over a background that is not
+                  known, but never for a glyph that is hidden for a certain reason.
+                justification: |
+                  A blend mode can make text invisible exactly as white on white does (white text under Multiply, black
+                  text under Screen), so the checks must be made on what the mode leaves; when it cannot be
+                  evaluated the text is reported as possibly hidden so that a caller can treat it as suspect.
+                tests:
+                  - PdfTextExtractor_Extract_BlendModeOnWhitePage_CompositeComparedWithPage
+                  - PdfTextExtractor_Extract_BlendModeOnBlackFill_CompositeComparedWithFill
+                  - PdfTextExtractor_Extract_ColoredTextUnderMultiply_Visible
+                  - PdfTextExtractor_Extract_ConstantAlphaWithBlendMode_CompositedBeforeComparing
+                  - PdfTextExtractor_Extract_ConstantAlphaByRenderMode_FillStrokeOrBoth
+                  - PdfTextExtractor_Extract_BlendModeLightComposite_LowContrast
+                  - PdfTextExtractor_Extract_BlendModeArray_FirstRecognizedNameWins
+                  - PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsHidden
+                  - PdfTextExtractor_Extract_BlendModeOverUnknownBackdrop_BlendModeUnevaluated
+                  - PdfTextExtractor_Extract_PatternColorUnderBlendMode_NoReason
+                  - BlendModes_BlendChannel_SeparableModes_FollowTheStandard
+                  - BlendModes_NonSeparableHelpers_FollowTheStandard
+                  - BlendModes_Blend_NonSeparableModes_FollowTheStandard
+                  - BlendModes_Blend_EveryModeAtTheCorners_StaysInGamut
+                  - BlendModes_Composite_ConstantAlpha_MixesBackdropAndBlend
+                  - BlendModes_TryResolve_NamesArraysAndOthers_ResolvedOrNot
 
               - id: PdfKitCore-PdfTextExtractor-HiddenLowContrast
                 title: >-
                   The PdfTextExtractor unit shall give a letter the reason LowContrast when its background is known
                   under the rules of SameColorAsBackground, its color is not within that tolerance of the background,
-                  and the WCAG 2.x contrast ratio of its sRGB color (composited over the background) with the background
+                  and the WCAG 2.x contrast ratio of its sRGB color (composited over the background under the blend
+                  mode and constant alpha) with the background
                   is below the minimum contrast of the options (1.1 by default, 1 for no check), needing every painted
                   channel to be so, never give a letter both reasons, never flag a letter whose background or color is
                   unknown, and refuse a minimum contrast outside 1 to 21 or not a number.
@@ -375,6 +419,7 @@ sections:
                   - PdfTextExtractor_Extract_MinimumContrastOption_MovesTheThreshold
                   - PdfTextExtractor_Extract_LowContrastFillAndStroke_NeedsBothChannels
                   - PdfTextExtractionOptions_MinimumContrast_OutOfRange_ThrowsArgumentOutOfRangeException
+                  - PdfTextExtractor_Extract_BlendModeLightComposite_LowContrast
 
               - id: PdfKitCore-PdfTextExtractor-HiddenGlyphDrawsNothing
                 title: >-
@@ -437,16 +482,18 @@ sections:
                 title: >-
                   The PdfTextExtractor unit shall give a letter the reason SoftMasked when a soft mask is in the
                   graphics state, or in that of the form drawn with one that contains it, without evaluating the mask,
-                  and the reason BelowMinimumSize when the glyph as rendered, measured from its text rendering matrix
-                  (the font size, the horizontal scaling, the text matrix, and the graphics transformation, in any
-                  rotation, but not character or word spacing), has a height above zero and below the minimum visible
-                  font size of the options (1 point by default, 0 for no check) or a non-zero advance width below a
-                  quarter of it, leaving a size of zero to the reason ZeroSize, and refuse a minimum that is negative,
-                  infinite, or not a number.
+                  and the reason BelowMinimumSize when the smaller of the two em sizes of the glyph as rendered,
+                  measured from its text rendering matrix (the vertical size is the font size and the horizontal size
+                  the font size times the horizontal scaling, each scaled by the text matrix and the graphics
+                  transformation, in any rotation, but with no use of the glyph's advance width and no character or
+                  word spacing), is below the minimum visible font size of the options (1 point by default, 0 for no
+                  check), so that text squeezed by a small horizontal scaling is flagged and a condensed font at an
+                  ordinary size is not, leaving a size of zero to the reason ZeroSize, and refuse a minimum that is
+                  negative, infinite, or not a number.
                 justification: |
-                  A soft mask can hide text, and text a fraction of a point high or squeezed to a sliver by a tiny
-                  horizontal scaling cannot be read; both are documented heuristics, so the threshold is an option and
-                  a mask is reported as possibly hiding.
+                  A soft mask can hide text, and text a fraction of a point high or squeezed by a small horizontal
+                  scaling cannot be read; both are documented heuristics, so the threshold is an option, there is one
+                  documented measure for both axes, and a mask is reported as possibly hiding.
                 tests:
                   - PdfTextExtractor_Extract_SoftMask_FlagsPossiblyHidden
                   - PdfTextExtractor_Extract_FormDrawnWithSoftMask_TextInsideIsSoftMasked
@@ -454,6 +501,9 @@ sections:
                   - PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException
                   - PdfTextExtractor_Extract_HorizontalScaling_SliverIsBelowMinimumSize
                   - PdfTextExtractor_Extract_RotatedText_MeasuredAlongItsAxes
+                  - PdfTextExtractor_Extract_TzSqueezedText_BelowMinimumSizeWithThreePointMinimum
+                  - PdfTextExtractor_Extract_FullMatrix_CondensedAndSheared_NotFlaggedUnlessSmall
+                  - PdfTextExtractor_Extract_ZeroTz_FlaggedBelowMinimumSize
 
               - id: PdfKitCore-PdfTextExtractor-VisibleFraction
                 title: >-
@@ -475,6 +525,7 @@ sections:
                 tests:
                   - PdfTextExtractor_Extract_ManyFillsAndGlyphs_WorkStaysBounded
                   - PdfTextExtractor_Extract_ThousandsOfStrokedCells_WorkStaysBounded
+                  - PdfTextExtractor_Extract_GlyphUnderManyHairlines_ProbesStayBounded
 
               - id: PdfKitCore-PdfTextExtractor-HiddenCounts
                 title: >-

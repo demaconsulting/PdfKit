@@ -264,6 +264,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         PdfHiddenReasons.BelowMinimumSize,
         PdfHiddenReasons.LowContrast,
         PdfHiddenReasons.GlyphDrawsNothing,
+        PdfHiddenReasons.BlendModeUnevaluated,
     ];
 
     /// <summary>

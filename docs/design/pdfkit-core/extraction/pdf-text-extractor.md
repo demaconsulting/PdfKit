@@ -21,7 +21,9 @@ use character (`PdfPageText.Statistics.PrivateUseCount`, `PdfLetter.IsPrivateUse
 font.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfTextExtractor.Annotations.cs` (the
-annotation pass), `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextStatistics.cs`, `PdfTextExtractionOptions.cs`,
+annotation pass), `PdfTextExtractor.Painted.cs`, `PaintTracker.cs` and `PaintTracker.Backdrop.cs` (the paint record and
+the backdrop query), `BlendModes.cs` (the blend mode arithmetic), `ExtractionColors.cs`, `ExtractionVisibility.cs`,
+`PdfLetter.cs`, `PdfPageText.cs`, `PdfTextStatistics.cs`, `PdfTextExtractionOptions.cs`,
 `PdfTextNormalizer.cs`, `PdfUnicodeNormalization.cs`, `PdfAnnotationAppearanceKinds.cs`,
 `PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `ExtractionIssueMapper.cs` (shared with the image extractor), and,
 in the `Foundation` folder, `PdfIssue.cs`, `PdfIssueKind.cs`, `PdfIssueSeverity.cs`, `IssueFactory.cs` (the issue
@@ -280,7 +282,8 @@ string, or unreadable.
 and before the font warnings and the text limit are consulted, is classified with
 `ExtractionVisibility.Classify(state, bounds, event's IsOptionalContentHidden, page crop box, rendering mode, point size 0)`
 and `ExtractionVisibility.ClassifyHeuristic(event, certain reasons, options, tracker)` (below the minimum size by the
-rendered height and width, soft masked, and the same color as the background or low contrast from the `PaintTracker` the
+smaller of the rendered horizontal and vertical em sizes, soft masked, and the same color as the background, low
+contrast, or an unevaluated blend mode from the `PaintTracker` the
 content events feed; see the subsystem design) into `PdfHiddenReasons` flags and counted. Before the heuristics,
 `ClassifyGlyphContent` adds `GlyphDrawsNothing` for a glyph whose embedded font outline is empty (`HasEmptyOutline`,
 cached per font and glyph in `_emptyOutlines`, at most `MaxGlyphVerdicts`) or a Type 3 glyph whose earlier occurrence

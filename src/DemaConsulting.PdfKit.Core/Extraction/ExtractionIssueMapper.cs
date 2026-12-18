@@ -302,6 +302,7 @@ internal static class ExtractionIssueMapper
         PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
         PdfHiddenReasons.LowContrast => "low contrast with the background",
         PdfHiddenReasons.GlyphDrawsNothing => "glyph draws nothing",
+        PdfHiddenReasons.BlendModeUnevaluated => "blend mode not evaluated",
         _ => reason.ToString(),
     };
 

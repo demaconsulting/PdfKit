@@ -639,6 +639,7 @@ DemaConsulting.PdfKit.PdfGraphicsState.RawSoftMask.init -> void
 DemaConsulting.PdfKit.PdfGraphicsState.SoftMask.get -> DemaConsulting.PdfKit.PdfSoftMask?
 DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.BelowMinimumSize = 512 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.BlendModeUnevaluated = 4096 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.ClippedOut = 4 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.GlyphDrawsNothing = 2048 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.InvisibleRenderMode = 1 -> DemaConsulting.PdfKit.PdfHiddenReasons

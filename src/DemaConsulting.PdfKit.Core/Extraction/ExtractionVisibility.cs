@@ -72,12 +72,6 @@ internal static class ExtractionVisibility
     internal const double ColorTolerance = 0.03;
 
     /// <summary>
-    ///     The fraction of <see cref="PdfTextExtractionOptions.MinimumVisibleFontSize"/> below which the advance width
-    ///     of a glyph as rendered makes it <see cref="PdfHiddenReasons.BelowMinimumSize"/>.
-    /// </summary>
-    internal const double MinimumWidthFraction = 0.25;
-
-    /// <summary>
     ///     How well a painted color matches its background.
     /// </summary>
     private enum BackgroundMatch
@@ -111,7 +105,7 @@ internal static class ExtractionVisibility
     internal static PdfHiddenReasons ClassifyHeuristic(in PdfGlyphEvent e, PdfHiddenReasons certain, PdfTextExtractionOptions options, PaintTracker tracker)
     {
         var reasons = PdfHiddenReasons.None;
-        if (IsBelowMinimumSize(e.TextRenderingMatrix, e.Width, options.MinimumVisibleFontSize))
+        if (IsBelowMinimumSize(e.TextRenderingMatrix, options.MinimumVisibleFontSize))
         {
             reasons |= PdfHiddenReasons.BelowMinimumSize;
         }
@@ -130,44 +124,49 @@ internal static class ExtractionVisibility
     }
 
     /// <summary>
-    ///     Determines whether a glyph as rendered is too small to read: its height or its advance width is below the
-    ///     minimum (the width, below <see cref="MinimumWidthFraction"/> of it).
+    ///     Determines whether a glyph as rendered is too small to read: the smaller of its horizontal and vertical em
+    ///     sizes is below the minimum.
     /// </summary>
     /// <remarks>
-    ///     The height is the length of the vertical unit vector of the text rendering matrix (c, d), the width is the
-    ///     glyph's font width times the length of the horizontal unit vector (a, b), which includes the font size, the
-    ///     horizontal scaling, the text matrix, and the graphics transformation, in any rotation; character and word
-    ///     spacing are not in the matrix. A height of zero is a zero size, not this reason; a glyph of width zero has
-    ///     no width to measure.
+    ///     The vertical size is the length of the vertical unit vector of the text rendering matrix (c, d), the font
+    ///     size times the vertical scale of the text matrix and the graphics transformation; the horizontal size is the
+    ///     length of the horizontal unit vector (a, b), the font size times the horizontal scaling <c>Tz</c> (as a
+    ///     fraction of 100) times the horizontal scale of the same matrices, in any rotation. The glyph's own advance
+    ///     width and the character and word spacing are not used, so a condensed font at an ordinary size is not
+    ///     flagged. A vertical size of zero is a zero size, not this reason.
     /// </remarks>
     /// <param name="matrix">The glyph's text rendering matrix.</param>
-    /// <param name="glyphWidth">The glyph's width in text space units at font size 1.</param>
     /// <param name="minimum">The minimum size in points; 0 for no check.</param>
     /// <returns><see langword="true"/> when the glyph is below the minimum size.</returns>
-    internal static bool IsBelowMinimumSize(PdfMatrix matrix, double glyphWidth, double minimum)
+    internal static bool IsBelowMinimumSize(PdfMatrix matrix, double minimum)
     {
-        var height = double.Hypot(matrix.C, matrix.D);
-        if (minimum <= 0 || height <= double.Epsilon)
+        var vertical = double.Hypot(matrix.C, matrix.D);
+        if (minimum <= 0 || vertical <= double.Epsilon)
         {
             return false;
         }
 
-        return height < minimum || (glyphWidth > 0 && glyphWidth * double.Hypot(matrix.A, matrix.B) < minimum * MinimumWidthFraction);
+        return Math.Min(double.Hypot(matrix.A, matrix.B), vertical) < minimum;
     }
 
     /// <summary>
-    ///     Decides whether a glyph paints, in every channel it paints, the color of what lies behind it
+    ///     Decides whether a glyph shows, in every channel it paints, the color of what lies behind it
     ///     (<see cref="PdfHiddenReasons.SameColorAsBackground"/>) or a color too close to it
-    ///     (<see cref="PdfHiddenReasons.LowContrast"/>).
+    ///     (<see cref="PdfHiddenReasons.LowContrast"/>), or whether the blend mode makes that unknowable
+    ///     (<see cref="PdfHiddenReasons.BlendModeUnevaluated"/>).
     /// </summary>
     /// <remarks>
-    ///     The background is the opaque solid fill painted before the glyph that is the newest paint over its box and
-    ///     covers the whole box, or the white of the page when nothing was painted over the box
-    ///     (<see cref="PaintTracker.FindBackdrop"/>); anything else is unknown and gives no reason. Colors are compared
-    ///     in sRGB (<see cref="ExtractionColors"/>). A fill or stroke color with a constant alpha below 1 is composited
-    ///     over the background first; a blend mode other than Normal, a color that cannot be reduced, and a mode that
-    ///     paints nothing give no reason. The weakest of the painted channels decides: the same color only when every
-    ///     channel is, low contrast when every channel is at least that, and a glyph is never given both reasons.
+    ///     The background is the opaque solid fill painted before the glyph that covers the largest share of its box,
+    ///     or the white of the page when nothing covers most of it; strokes that cover more than half of the box and
+    ///     paint of an unknown kind (images, shadings, curves, translucent fills) that covers more than a tenth make it
+    ///     unknown (<see cref="PaintTracker.FindBackdrop"/>). Colors are compared in sRGB
+    ///     (<see cref="ExtractionColors"/>). The color a glyph shows is its fill or stroke color composited over the
+    ///     background under the blend mode in effect (<see cref="BlendModes"/>) with the constant alpha of that channel
+    ///     (<c>ca</c> for fill, <c>CA</c> for stroke); a color that cannot be reduced and a mode that paints nothing
+    ///     give no reason. A blend mode other than Normal whose name is not recognized, or whose background is
+    ///     unknown, gives <see cref="PdfHiddenReasons.BlendModeUnevaluated"/>. Soft masks and transparency groups drawn
+    ///     with a blend mode are not evaluated. The weakest of the painted channels decides: the same color only when
+    ///     every channel is, low contrast when every channel is at least that, and a glyph is never given both reasons.
     /// </remarks>
     /// <param name="state">The graphics state of the glyph.</param>
     /// <param name="renderMode">The text rendering mode.</param>
@@ -179,15 +178,22 @@ internal static class ExtractionVisibility
     {
         var fills = renderMode is PdfTextRenderingMode.Fill or PdfTextRenderingMode.FillStroke or PdfTextRenderingMode.FillClip or PdfTextRenderingMode.FillStrokeClip;
         var strokes = renderMode is PdfTextRenderingMode.Stroke or PdfTextRenderingMode.FillStroke or PdfTextRenderingMode.StrokeClip or PdfTextRenderingMode.FillStrokeClip;
-        if ((!fills && !strokes) || !PaintTracker.IsNormalBlend(state))
+        if ((!fills && !strokes) || !glyph.HasArea)
         {
             return PdfHiddenReasons.None;
+        }
+
+        // A mode that is not one of the sixteen cannot be evaluated
+        if (!BlendModes.TryResolve(state.RawBlendMode, out var mode))
+        {
+            return PdfHiddenReasons.BlendModeUnevaluated;
         }
 
         var backdrop = tracker.FindBackdrop(glyph, out var solid);
         if (backdrop == BackdropKind.Unknown)
         {
-            return PdfHiddenReasons.None;
+            // Normal paint over an unknown background gives no reason; any other mode may make the glyph vanish
+            return mode == PdfBlendMode.Normal ? PdfHiddenReasons.None : PdfHiddenReasons.BlendModeUnevaluated;
         }
 
         // Nothing painted behind the glyph shows the white page
@@ -195,12 +201,12 @@ internal static class ExtractionVisibility
         var match = BackgroundMatch.SameColor;
         if (fills)
         {
-            match = Weakest(match, Compare(tracker.Colors.Resolve(state.FillColor), state.FillAlpha, background, minimumContrast));
+            match = Weakest(match, Compare(tracker.Colors.Resolve(state.FillColor), state.FillAlpha, mode, background, minimumContrast));
         }
 
         if (strokes)
         {
-            match = Weakest(match, Compare(tracker.Colors.Resolve(state.StrokeColor), state.StrokeAlpha, background, minimumContrast));
+            match = Weakest(match, Compare(tracker.Colors.Resolve(state.StrokeColor), state.StrokeAlpha, mode, background, minimumContrast));
         }
 
         return match switch
@@ -264,14 +270,15 @@ internal static class ExtractionVisibility
     private static BackgroundMatch Weakest(BackgroundMatch first, BackgroundMatch second) => first < second ? first : second;
 
     /// <summary>
-    ///     Compares a color painted with a constant alpha with a background.
+    ///     Compares a color painted with a constant alpha under a blend mode with a background.
     /// </summary>
     /// <param name="color">The color.</param>
     /// <param name="alpha">The constant alpha.</param>
+    /// <param name="mode">The blend mode.</param>
     /// <param name="background">The background.</param>
     /// <param name="minimumContrast">The contrast ratio below which the colors are too close; 1 for none.</param>
     /// <returns>How well the color, composited over the background, matches it.</returns>
-    private static BackgroundMatch Compare(ResolvedColor color, double alpha, ResolvedColor background, double minimumContrast)
+    private static BackgroundMatch Compare(ResolvedColor color, double alpha, PdfBlendMode mode, ResolvedColor background, double minimumContrast)
     {
         // The None colorant leaves the background as it is
         if (color.PaintsNothing)
@@ -279,7 +286,7 @@ internal static class ExtractionVisibility
             return BackgroundMatch.SameColor;
         }
 
-        var shown = color.IsSolid ? color.Over(background, alpha) : default;
+        var shown = color.IsSolid ? color.Over(background, alpha, mode) : default;
         if (!shown.HasRgb)
         {
             return BackgroundMatch.None;

@@ -128,6 +128,13 @@ hidden glyphs and no issue by default; marking keeps the text and names the four
 "ApB"; the image has the reason `Occluded`. This scenario is tested by
 `ExtractionSubsystem_HiddenHeuristics_FlaggedCountedMarkedAndExcluded`.
 
+**ExtractionSubsystem_BlendModesAndSqueezedText_ReasonsReported**: a page with visible text, white text under Multiply,
+black text under Screen, white text crossed by a 0.5-point rule, black text under an unknown blend mode, and 12-point
+text at 10 Tz is extracted with a minimum visible size of 3 points: the letters have the reasons none,
+`SameColorAsBackground` (three times), `BlendModeUnevaluated`, and `BelowMinimumSize` for each squeezed letter, eleven
+hidden glyphs are counted with one unevaluated blend mode, and excluding keeps "A". This scenario is tested by
+`ExtractionSubsystem_BlendModesAndSqueezedText_ReasonsReported`.
+
 **ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters**: a page with the text "Form", a text field whose
 appearance shows "AnnLee", a text field with a value and no appearance, and a hidden text field extracts as "Form" with
 no annotation text by default; with widgets selected it extracts as "Form", "AnnLee", and "Oslo" on separate lines, ten

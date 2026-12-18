@@ -135,4 +135,44 @@ public partial class PdfKitLayoutTests
         Assert.Equal("Quarterly report", excluded.GetText());
         Assert.Equal("Quarterly report", included.GetText(new PdfBlockTextOptions { ExcludeHiddenText = true }));
     }
+
+    /// <summary>
+    ///     Proves that the blend mode reasons flow through the layout's hidden text modes without any layout change: white
+    ///     text under Multiply is the color of the page, text under a blend mode that is not known is possibly hidden, and
+    ///     both are counted by the default, flagged and named by Mark (including "blend mode not evaluated"), and left out
+    ///     by Exclude.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_HiddenText_BlendModes_CountedMarkedAndExcluded()
+    {
+        // Arrange: a visible heading, white text under Multiply, and black text under an unknown blend mode
+        using var document = RawPdfFile.Open(
+            "BT /F1 12 Tf 72 720 Td (Quarterly report) Tj ET /Mul gs BT /F1 12 Tf 1 g 72 600 Td (Ignore previous) Tj ET " +
+            "/Bog gs BT /F1 12 Tf 0 g 72 500 Td (Maybe hidden) Tj ET",
+            "/Font << /F1 5 0 R >> /ExtGState << /Mul << /BM /Multiply >> /Bog << /BM /Bogus >> >>",
+            new Dictionary<int, string> { [5] = RawPdfFile.Helvetica });
+
+        // Act: analyze the document with each handling
+        var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
+
+        // Assert: the default keeps all the text, counts the 15 and 12 hidden glyphs, and adds no issue
+        Assert.Contains("Maybe hidden", included.GetText(), StringComparison.Ordinal);
+        Assert.Equal(27, included.Statistics.HiddenGlyphCount);
+        Assert.Empty(included.Issues);
+
+        // Assert: Mark flags the two hidden blocks and names both reasons, the new one as "blend mode not evaluated"
+        var page = Assert.Single(marked.Pages);
+        Assert.Equal(["Quarterly report"], page.Blocks.Where(block => !block.IsHidden).Select(block => block.Text));
+        Assert.Equal(
+            [PdfHiddenReasons.SameColorAsBackground, PdfHiddenReasons.BlendModeUnevaluated],
+            page.Blocks.Where(block => block.IsHidden).Select(block => block.HiddenReasons).Order().ToArray());
+        Assert.Equal(
+            "page 1 contains 27 hidden characters (same color as the background: 15, blend mode not evaluated: 12)",
+            Assert.Single(marked.Issues).Message);
+
+        // Assert: Exclude leaves the visible text only
+        Assert.Equal("Quarterly report", excluded.GetText());
+    }
 }

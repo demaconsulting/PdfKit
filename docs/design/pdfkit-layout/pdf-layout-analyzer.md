@@ -320,7 +320,8 @@ non-space letter) and each word's `IsHidden` and `HiddenReasons` make visible. `
 extraction (Core's `PdfTextExtractionOptions.HiddenText`, forwarded to both paths), so no layout stage sees hidden
 letters; only `AnalyzeLetters` filters itself. Images are not removed (they carry `PdfPageImage.IsHidden`).
 Hidden reasons are Core's, including its documented heuristics (same color as the background, low contrast, occluded,
-soft masked, below the minimum size, glyph draws nothing); `LayoutIssues` names them in the page issue (its
+soft masked, below the minimum size, glyph draws nothing, blend mode not evaluated); `LayoutIssues` names them in the
+page issue (its
 `SingleReasons` list and `DescribeReason` carry the new ones: nothing else in the layout changes, since word, block,
 and page hiding derive from `LayoutGlyph.HiddenReasons`), and `PdfLayoutOptions.Text` carries `MinimumVisibleFontSize`
 and `MinimumContrast` to the extraction. Not detected, by design: what Core's heuristics do not cover (text over images
