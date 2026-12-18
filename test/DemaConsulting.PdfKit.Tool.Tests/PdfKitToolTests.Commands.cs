@@ -629,20 +629,24 @@ public partial class PdfKitToolTests
 
     /// <summary>
     ///     Test that check-pdfa --level checks the named level, that a clean PDF/A-2b file passes as claimed and as
-    ///     requested, and that a level that is not checked fails with the unsupported issue instead of passing.
+    ///     requested, that a level the file does not claim fails with a mismatch, and that a claim of a part that is not
+    ///     checked fails with the unsupported issue instead of passing.
     /// </summary>
     [Fact]
     public void PdfKitTool_CheckPdfACommand_Level_ChecksNamedLevelAndNeverPassesUnchecked()
     {
-        // Arrange: a clean file that claims PDF/A-2b
+        // Arrange: a clean file that claims PDF/A-2b, one that claims PDF/A-4, and one that claims a part that is not checked
         using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("part2.pdf", CreateCleanPdfADocument(2, "B"));
+        folder.Write("part4.pdf", CreateCleanPdfA4Document());
+        folder.Write("part9.pdf", CreateCleanPdfADocument(9, "B"));
 
-        // Act: check it as claimed, as PDF/A-2b, as PDF/A-3b, and as PDF/A-4
+        // Act: check the first as claimed, as PDF/A-2b, and as PDF/A-3b, the second as claimed and as PDF/A-4, and the third
         var claimed = RunTool(folder, out var claimedOutput, "check-pdfa", "part2.pdf");
         var requested = RunTool(folder, out var requestedOutput, "check-pdfa", "part2.pdf", "--level", "2b");
         var other = RunTool(folder, out var otherOutput, "check-pdfa", "part2.pdf", "--level", "3b");
-        var unsupported = RunTool(folder, out var unsupportedOutput, "check-pdfa", "part2.pdf", "--level", "4");
+        var part4 = RunTool(folder, out var part4Output, "check-pdfa", "part4.pdf", "--level", "4");
+        var unsupported = RunTool(folder, out var unsupportedOutput, "check-pdfa", "part9.pdf");
 
         // Assert
         Assert.Equal(0, claimed);
@@ -651,6 +655,8 @@ public partial class PdfKitToolTests
         Assert.Contains("Checked as PDF/A-2b (requested with --level)", requestedOutput, StringComparison.Ordinal);
         Assert.Equal(1, other);
         Assert.Contains("IdentificationMismatch", otherOutput, StringComparison.Ordinal);
+        Assert.Equal(0, part4);
+        Assert.Contains("No common PDF/A-4 violations found.", part4Output, StringComparison.Ordinal);
         Assert.Equal(1, unsupported);
         Assert.Contains("UnsupportedConformance", unsupportedOutput, StringComparison.Ordinal);
         Assert.DoesNotContain("No common", unsupportedOutput, StringComparison.Ordinal);

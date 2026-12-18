@@ -5,7 +5,7 @@ namespace DemaConsulting.PdfKit.Core.Tests;
 
 /// <summary>
 ///     System-level tests of checking a document against the PDF/A level it claims or a level the caller names: the
-///     levels of PDF/A-1, PDF/A-2, and PDF/A-3, the contract that a document that was not checked never gives an empty result, and
+///     levels of PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4, the contract that a document that was not checked never gives an empty result, and
 ///     the verdicts on the documents that the build validates with veraPDF.
 /// </summary>
 /// <remarks>
@@ -55,19 +55,52 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a realistic document of each level of PDF/A-4 (PDF 2.0, no information dictionary, <c>pdfaid:rev</c>
+    ///     2020, text in an embedded font, a review annotation, an outline, and a link; level F with the attached Markdown
+    ///     source) is checked against the level its metadata claims, that the claim maps to that level, and that an
+    ///     explicit check of the same level agrees, while the other levels of the part are reported as a mismatch (the
+    ///     letter of part 4 must match exactly).
+    /// </summary>
+    /// <param name="letter">The conformance letter.</param>
+    /// <param name="level">The level.</param>
+    /// <param name="other">Another level of part 4.</param>
+    [Theory]
+    [InlineData(null, PdfAConformance.A4, PdfAConformance.A4e)]
+    [InlineData("E", PdfAConformance.A4e, PdfAConformance.A4f)]
+    [InlineData("F", PdfAConformance.A4f, PdfAConformance.A4)]
+    public void PdfKitCore_PdfAChecker_ClaimedPart4Levels_ValidatedPerLevel(string? letter, PdfAConformance level, PdfAConformance other)
+    {
+        // Arrange: a report document that claims the level
+        using var document = PdfATestDocuments.ClaimingPart4(letter, letter == "F" ? AddReportContentWithSource : AddReportContent);
+
+        // Act
+        var claimed = document.GetXmpInfo()!.PdfA!.TryGetConformance(out var mapped);
+        var asClaimed = PdfAChecker.Check(document);
+        var asLevel = PdfAChecker.Check(document, level);
+        var asOther = PdfAChecker.Check(document, other);
+
+        // Assert
+        Assert.True(claimed);
+        Assert.Equal(level, mapped);
+        Assert.Empty(asClaimed);
+        Assert.Empty(asLevel);
+        Assert.Equal(PdfAIssueKind.IdentificationMismatch, asOther[0].Kind);
+    }
+
+    /// <summary>
     ///     Proves the contract that a document whose level cannot be checked never gives an empty result: a file without
     ///     metadata, with metadata that lacks the identification, and with a claim of a part that does not exist or that
-    ///     this version does not check, and a request for a level this version does not check, each give an issue that
-    ///     says why, and the issue of a claim or level that is not checked is the only one.
+    ///     this version does not check, each give an issue that says why, and the issue of a claim that is not checked is
+    ///     the only one.
     /// </summary>
     [Fact]
     public void PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty()
     {
-        // Arrange: a file without XMP metadata, one with metadata but no identification, and files that claim parts 4 and 5
+        // Arrange: a file without XMP metadata, one with metadata but no identification, and files that claim parts 5 and 9
         using var noMetadata = PdfDocument.Open(CreatePlain());
         using var noClaim = PdfATestDocuments.Claiming(0, null);
-        using var part4 = PdfATestDocuments.Claiming(4, null, 2020);
-        using var part5 = PdfATestDocuments.Claiming(5, "B");
+        using var part5 = PdfATestDocuments.Claiming(5, null, 2025);
+        using var part9 = PdfATestDocuments.Claiming(9, "B");
         using var clean = PdfATestDocuments.Claiming(3, "B");
 
         // Act and assert: a missing claim is reported (and the file checked as PDF/A-3b)
@@ -75,18 +108,18 @@ public partial class PdfKitCoreTests
         Assert.Contains(PdfAChecker.Check(noClaim), issue => issue.Kind == PdfAIssueKind.MissingIdentification);
 
         // Assert: a claim that is not checked is the only issue, with its code
-        foreach (var document in new[] { part4, part5 })
+        foreach (var document in new[] { part5, part9 })
         {
             var issue = Assert.Single(PdfAChecker.Check(document));
             Assert.Equal(PdfAIssueKind.UnsupportedConformance, issue.Kind);
             Assert.Equal(PdfErrorCodes.PdfAUnsupportedConformance, issue.Code);
         }
 
-        // Assert: so is a level that is requested and not checked, for a document that would otherwise be clean
+        // Assert: every level of the enumeration can be requested, so none is reported as not checked
         Assert.Empty(PdfAChecker.Check(clean));
-        foreach (var level in new[] { PdfAConformance.A4, PdfAConformance.A4e, PdfAConformance.A4f })
+        foreach (var level in Enum.GetValues<PdfAConformance>())
         {
-            Assert.Equal(PdfAIssueKind.UnsupportedConformance, Assert.Single(PdfAChecker.Check(clean, level)).Kind);
+            Assert.DoesNotContain(PdfAChecker.Check(clean, level), issue => issue.Kind == PdfAIssueKind.UnsupportedConformance);
         }
     }
 
@@ -122,6 +155,17 @@ public partial class PdfKitCoreTests
     [InlineData("pdfa-2b-pdf20", PdfAIssueKind.VersionNotSupported, 1, "6.1.2-1")]
     [InlineData("pdfa-3b", null, 0, "")]
     [InlineData("pdfa-3b-broken", PdfAIssueKind.FontNotEmbedded, 1, "6.2.11.4.1-1")]
+    [InlineData("pdfa-4", null, 0, "")]
+    [InlineData("pdfa-4e", null, 0, "")]
+    [InlineData("pdfa-4f", null, 0, "")]
+    [InlineData("pdfa-4-javascript", null, 0, "")]
+    [InlineData("pdfa-4-attachment-pdfa", null, 0, "")]
+    [InlineData("pdfa-4-info", PdfAIssueKind.ForbiddenFeature, 2, "6.1.3-4, 6.1.3-5")]
+    [InlineData("pdfa-4-rev-missing", PdfAIssueKind.IdentificationMismatch, 1, "6.7.3-5")]
+    [InlineData("pdfa-4-header-17", PdfAIssueKind.VersionNotSupported, 1, "6.1.2-1")]
+    [InlineData("pdfa-4-attachment", PdfAIssueKind.EmbeddedFileNotPdfA, 1, "6.9-3")]
+    [InlineData("pdfa-4f-attachment-missing", PdfAIssueKind.EmbeddedFileNotAssociated, 1, "6.9-5")]
+    [InlineData("pdfa-4-additional-actions", PdfAIssueKind.ForbiddenFeature, 1, "6.6.3-1")]
     public void PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules(string sample, PdfAIssueKind? expected, int count, string veraPdfRule)
     {
         // Arrange: the document of the sample
@@ -197,6 +241,24 @@ public partial class PdfKitCoreTests
         "pdfa-2b-pdf20" => PdfATestDocuments.Claiming(2, "B", configure: built => built.Version = new Version(2, 0)),
         "pdfa-3b" => PdfATestDocuments.Claiming(3, "B", configure: AddReportContent),
         "pdfa-3b-broken" => PdfATestDocuments.Claiming(3, "B", configure: built => built.Pages[0].BeginContent().BeginText().SetFont(PdfStandardFont.Helvetica, 11).MoveText(72, 580).ShowText("Helvetica is not embedded.").EndText().Finish()),
+        "pdfa-4" => PdfATestDocuments.ClaimingPart4(null, AddReportContent),
+        "pdfa-4e" => PdfATestDocuments.ClaimingPart4("E", AddReportContent),
+        "pdfa-4f" => PdfATestDocuments.ClaimingPart4("F", AddReportContentWithSource),
+        "pdfa-4-javascript" => PdfATestDocuments.ClaimingPart4(null, AddReportContent, reopened: built => built.Catalog["OpenAction"] = new PdfDictionary { ["S"] = new PdfName("JavaScript"), ["JS"] = PdfString.FromText("app.alert('PdfKit');") }),
+        "pdfa-4-attachment-pdfa" => PdfATestDocuments.ClaimingPart4(null, built => AttachBytes(built, "attached-pdfa-4.pdf", "application/pdf", PdfATestDocuments.Part4Bytes(null, AddReportContent))),
+        "pdfa-4-info" => PdfATestDocuments.ClaimingPart4(null, AddReportContent, reopened: built => built.Info.Title = "PdfKit PDF/A-4 negative control: information dictionary"),
+        "pdfa-4-rev-missing" => PdfATestDocuments.ClaimingPart4(null, AddReportContent, revision: null),
+        "pdfa-4-header-17" => PdfATestDocuments.ClaimingPart4(null, built =>
+        {
+            AddReportContent(built);
+            built.Version = new Version(1, 7);
+        }),
+        "pdfa-4-attachment" => PdfATestDocuments.ClaimingPart4(null, built => AttachBytes(built, "sample.md", "text/markdown", "# Sample\n"u8.ToArray())),
+        "pdfa-4f-attachment-missing" => PdfATestDocuments.ClaimingPart4("F", AddReportContent),
+        "pdfa-4-additional-actions" => PdfATestDocuments.ClaimingPart4(null, AddReportContent, reopened: built => built.Pages[0].Dictionary["AA"] = new PdfDictionary
+        {
+            ["O"] = new PdfDictionary { ["S"] = new PdfName("Named"), ["N"] = new PdfName("NextPage") },
+        }),
         _ => throw new ArgumentOutOfRangeException(nameof(sample), sample, "Unknown sample."),
     };
 
@@ -252,6 +314,16 @@ public partial class PdfKitCoreTests
         page.AddLinkAnnotation(new PdfRectangle(72, 560, 200, 574), new Uri("https://example.com/report"), "The report");
         document.OutlineBuilder.Add("First page", PdfDestinationTarget.Fit(page));
         document.SetPageLabels([new PdfPageLabelRange(0, PdfPageLabelStyle.DecimalArabic, null, 1)]);
+    }
+
+    /// <summary>
+    ///     Adds the report content and attaches the Markdown source, as the PDF/A-4f sample has.
+    /// </summary>
+    /// <param name="document">The created document.</param>
+    private static void AddReportContentWithSource(PdfDocument document)
+    {
+        AddReportContent(document);
+        AttachBytes(document, "sample.md", "text/markdown", "# Sample\n"u8.ToArray());
     }
 
     /// <summary>

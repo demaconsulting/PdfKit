@@ -43,6 +43,9 @@ public static partial class PdfAChecker
             issues.Add(new PdfAIssue(PdfAIssueKind.Encrypted, "The document is encrypted, which PDF/A forbids."));
         }
 
+        // PDF/A-4 has no information dictionary: it may be present only with /PieceInfo, and then holds only /ModDate
+        CheckInformationDictionary(document, profile, issues);
+
         // A created document has no file yet; a full save writes the header, the identifier, and the binary comment
         if (document.Revisions.Count == 0)
         {
@@ -68,6 +71,43 @@ public static partial class PdfAChecker
         if (profile.ForbidsObjectStreams && document.HasObjectStreams)
         {
             issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The file packs objects into object streams, which {profile.PartName} forbids (it is based on PDF 1.4)."));
+        }
+    }
+
+    /// <summary>
+    ///     Checks the trailer's information dictionary against a level that restricts it (PDF/A-4, 6.1.3-4 and 6.1.3-5).
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="profile">The profile of the level.</param>
+    /// <param name="issues">Receives the problems.</param>
+    private static void CheckInformationDictionary(PdfDocument document, PdfAProfile profile, List<PdfAIssue> issues)
+    {
+        if (!profile.RestrictsInformationDictionary || !document.Trailer.ContainsKey(PdfNames.Info))
+        {
+            return;
+        }
+
+        if (!document.Catalog.ContainsKey("PieceInfo"))
+        {
+            issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The trailer has an information dictionary (/Info), which {profile.PartName} forbids unless the catalog has /PieceInfo (use XMP metadata instead)."));
+        }
+
+        PdfDictionary? information;
+        try
+        {
+            information = document.Resolve(document.Trailer.Get(PdfNames.Info)) as PdfDictionary;
+        }
+        catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException)
+        {
+            // An information dictionary that cannot be read is reported by the entry above
+            return;
+        }
+
+        var others = information?.Keys.Select(key => key.Value).Where(key => key != "ModDate").Order(StringComparer.Ordinal).ToList() ?? [];
+        if (others.Count > 0)
+        {
+            var entries = string.Join(", ", others.Select(key => "/" + key));
+            issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The information dictionary has the entries {entries}; {profile.PartName} allows only /ModDate."));
         }
     }
 

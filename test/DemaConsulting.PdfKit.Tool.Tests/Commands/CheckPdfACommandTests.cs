@@ -184,28 +184,63 @@ public class CheckPdfACommandTests
     }
 
     /// <summary>
-    ///     Test that a claim or a level that is not checked is reported as unsupported, never as a clean result, and that
+    ///     Test that a file that claims a level of PDF/A-4 is checked as that level, named as claimed, and that a
+    ///     violation of PDF/A-4 (an information dictionary, level F without an embedded file) is reported by name.
+    /// </summary>
+    /// <param name="letter">The conformance letter.</param>
+    /// <param name="name">The name of the level.</param>
+    [Theory]
+    [InlineData(null, "PDF/A-4")]
+    [InlineData("E", "PDF/A-4e")]
+    [InlineData("F", "PDF/A-4f")]
+    public void CheckPdfACommand_Run_Part4_ChecksClaimedLevelAndReportsViolations(string? letter, string name)
+    {
+        // Arrange: a clean file, one that keeps an information dictionary, and a PDF/A-4 file claimed as level F without a file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("part4.pdf", CreateCleanPdfA4Document(letter));
+        using var withInformation = PdfDocument.Open(CreateCleanPdfA4Document(letter));
+        withInformation.Info.Title = "A title";
+        var informationPath = folder.Write("information.pdf", withInformation.ToArray());
+        var noAttachment = folder.Write("no-attachment.pdf", CreateCleanPdfADocument(4, "F", 2020));
+
+        // Act
+        var (claimed, exitClaimed) = Run(folder, CheckPdfACommand.Run, path);
+        var (information, exitInformation) = Run(folder, CheckPdfACommand.Run, informationPath);
+        var (missing, exitMissing) = Run(folder, CheckPdfACommand.Run, noAttachment);
+
+        // Assert
+        Assert.True(exitClaimed == 0, claimed);
+        Assert.Contains($"Checked as {name} (claimed by the XMP metadata)", claimed, StringComparison.Ordinal);
+        Assert.Contains($"No common {name} violations found.", claimed, StringComparison.Ordinal);
+        Assert.Equal(1, exitInformation);
+        Assert.Contains("ForbiddenFeature: The trailer has an information dictionary (/Info), which PDF/A-4 forbids", information, StringComparison.Ordinal);
+        Assert.Equal(1, exitMissing);
+        Assert.Contains("Checked as PDF/A-4f (claimed by the XMP metadata)", missing, StringComparison.Ordinal);
+        Assert.Contains("EmbeddedFileNotAssociated: The document has no embedded file; PDF/A-4f needs at least one", missing, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a claim of a part that is not checked is reported as unsupported, never as a clean result, and that
     ///     no level is named as checked.
     /// </summary>
     [Fact]
-    public void CheckPdfACommand_Run_UnsupportedClaimOrLevel_ReportedNotClean()
+    public void CheckPdfACommand_Run_UnsupportedClaim_ReportedNotClean()
     {
-        // Arrange: a file that claims PDF/A-4 and a file that claims a part that does not exist
+        // Arrange: files that claim parts that do not exist
         using var folder = ScratchDirectory.Create("pdfkit_test_");
-        var part4 = folder.Write("part4.pdf", CreateCleanPdfADocument(4, null, 2020));
+        var part5 = folder.Write("part5.pdf", CreateCleanPdfADocument(5, null, 2025));
         var part9 = folder.Write("part9.pdf", CreateCleanPdfADocument(9, "B"));
-        var clean = folder.Write("clean.pdf", CreateCleanPdfADocument());
 
-        // Act: check the claims, and a clean file against a level that is not checked
-        var (claimed4, exit4) = Run(folder, CheckPdfACommand.Run, part4);
+        // Act: check the claims
+        var (claimed5, exit5) = Run(folder, CheckPdfACommand.Run, part5);
         var (claimed9, exit9) = Run(folder, CheckPdfACommand.Run, part9);
-        var (requested, exitRequested) = Run(folder, CheckPdfACommand.Run, clean, "--level", "4");
 
-        // Assert: each gives the unsupported issue and its code, fails the run, and names no checked level
-        Assert.Equal([1, 1, 1], [exit4, exit9, exitRequested]);
-        foreach (var output in new[] { claimed4, claimed9, requested })
+        // Assert: each gives the unsupported issue and its code, fails the run, names the parts that are checked, and names no checked level
+        Assert.Equal([1, 1], [exit5, exit9]);
+        foreach (var output in new[] { claimed5, claimed9 })
         {
             Assert.Contains("UnsupportedConformance:", output, StringComparison.Ordinal);
+            Assert.Contains("this version checks only PDF/A-1, PDF/A-2, PDF/A-3 and PDF/A-4", output, StringComparison.Ordinal);
             Assert.Contains("(pdfa.unsupported-conformance)", output, StringComparison.Ordinal);
             Assert.Contains("PDF/A check failed: 1 issue found.", output, StringComparison.Ordinal);
             Assert.DoesNotContain("Checked as", output, StringComparison.Ordinal);

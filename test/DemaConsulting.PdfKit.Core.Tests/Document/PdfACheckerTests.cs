@@ -174,7 +174,7 @@ public class PdfACheckerTests
         var issue = Assert.Single(unsupported);
         Assert.Equal(PdfAIssueKind.UnsupportedConformance, issue.Kind);
         Assert.Contains("PDF/A-5b", issue.Message);
-        Assert.Contains("PDF/A-1, PDF/A-2 and PDF/A-3", issue.Message);
+        Assert.Contains("PDF/A-1, PDF/A-2, PDF/A-3 and PDF/A-4", issue.Message);
         Assert.Contains("'x'", Assert.Single(PdfAChecker.Check(letter), item => item.Kind == PdfAIssueKind.IdentificationMismatch).Message);
         Assert.Contains(PdfAChecker.Check(letter), item => item.Kind == PdfAIssueKind.MissingOutputIntent);
     }

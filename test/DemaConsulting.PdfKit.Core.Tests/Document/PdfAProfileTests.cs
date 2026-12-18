@@ -57,7 +57,6 @@ public class PdfAProfileTests
         var profile = PdfAProfile.For(level);
 
         // Assert
-        Assert.True(profile.IsSupported);
         Assert.Equal(tags, profile.RequiresTags);
         Assert.Equal(unicode, profile.RequiresUnicode);
         Assert.Equal(language, profile.RequiresLanguage);
@@ -90,7 +89,6 @@ public class PdfAProfileTests
         var profile = PdfAProfile.For(level);
 
         // Assert
-        Assert.True(profile.IsSupported);
         Assert.Equal(tags, profile.RequiresTags);
         Assert.Equal(tags, profile.RequiresUnicode);
         Assert.False(profile.RequiresLanguage);
@@ -164,22 +162,86 @@ public class PdfAProfileTests
     }
 
     /// <summary>
-    ///     Proves that the levels this version does not check are marked unsupported and carry no rule data.
+    ///     Proves what the levels of PDF/A-4 require and allow: the PDF 2.0 header, no extension schemas, the restricted
+    ///     information dictionary, the limited additional-actions keys, JavaScript, and the annotation, action, and
+    ///     attachment rules of each of the base level, level E (3D and rich media, SetOCGState and GoTo3DView), and
+    ///     level F (file attachments, a required embedded file, attachments of any format).
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="letter">The conformance letter.</param>
+    [Theory]
+    [InlineData(PdfAConformance.A4, null)]
+    [InlineData(PdfAConformance.A4e, "E")]
+    [InlineData(PdfAConformance.A4f, "F")]
+    public void PdfAProfile_For_Part4_RulesOfPdf20(PdfAConformance level, string? letter)
+    {
+        // Arrange and act
+        var profile = PdfAProfile.For(level);
+
+        // Assert: what the three levels share
+        Assert.Equal(letter, profile.Letter);
+        Assert.False(profile.RequiresTags);
+        Assert.False(profile.RequiresUnicode);
+        Assert.False(profile.RequiresLanguage);
+        Assert.Equal(new Version(2, 0), profile.MinHeaderVersion);
+        Assert.Equal(new Version(2, 9), profile.MaxHeaderVersion);
+        Assert.Equal("PDF 2.0 (%PDF-2.n)", profile.HeaderVersionText);
+        Assert.Equal(4, profile.MaxIccMajorVersion);
+        Assert.False(profile.RequiresExtensionSchemas);
+        Assert.False(profile.RequiresInfoXmpEquivalence);
+        Assert.True(profile.RestrictsInformationDictionary);
+        Assert.False(profile.ForbidsCatalogAdditionalActions);
+        Assert.False(profile.ForbidsPageAdditionalActions);
+        Assert.Equal(["E", "X", "D", "U", "Fo", "Bl"], profile.AllowedAdditionalActionKeys);
+        Assert.False(profile.ForbidsTransparency);
+        Assert.False(profile.ForbidsOptionalContent);
+        Assert.False(profile.ForbidsEmbeddedFiles);
+        Assert.True(profile.RequiresFileSpecificationNames);
+        Assert.True(profile.RequiresMediaType);
+        Assert.True(profile.RequiresRelationship);
+        Assert.False(profile.RequiresAssociation);
+        Assert.DoesNotContain("JavaScript", profile.ForbiddenActions);
+        Assert.DoesNotContain("RichMediaExecute", profile.ForbiddenActions);
+        Assert.Contains("Launch", profile.ForbiddenActions);
+        Assert.Contains("Projection", profile.AllowedAnnotations);
+        Assert.DoesNotContain("Sound", profile.AllowedAnnotations);
+
+        // Assert: what differs by letter
+        if (letter is null)
+        {
+            Assert.Equal([1, 2, 4], profile.AttachmentParts);
+        }
+        else
+        {
+            Assert.Null(profile.AttachmentParts);
+        }
+        Assert.Equal(letter == "F", profile.RequiresEmbeddedFile);
+        Assert.Equal(letter == "F", profile.AllowedAnnotations.Contains("FileAttachment"));
+        Assert.Equal(letter == "E", profile.AllowedAnnotations.Contains("3D"));
+        Assert.Equal(letter == "E", profile.AllowedAnnotations.Contains("RichMedia"));
+        Assert.Equal(letter != "E", profile.ForbiddenActions.Contains("SetOCGState"));
+        Assert.Equal(letter != "E", profile.ForbiddenActions.Contains("GoTo3DView"));
+    }
+
+    /// <summary>
+    ///     Proves that the rules that only PDF/A-4 has are off in the earlier parts: they have no limit on the keys of
+    ///     additional actions, no restriction of the information dictionary, and no required embedded file.
     /// </summary>
     /// <param name="level">The level.</param>
     [Theory]
-    [InlineData(PdfAConformance.A4)]
-    [InlineData(PdfAConformance.A4e)]
-    [InlineData(PdfAConformance.A4f)]
-    public void PdfAProfile_For_UnsupportedLevels_MarkedAndWithoutRules(PdfAConformance level)
+    [InlineData(PdfAConformance.A1b)]
+    [InlineData(PdfAConformance.A2b)]
+    [InlineData(PdfAConformance.A3b)]
+    public void PdfAProfile_For_EarlierParts_HaveNoPart4Rules(PdfAConformance level)
     {
         // Arrange and act
         var profile = PdfAProfile.For(level);
 
         // Assert
-        Assert.False(profile.IsSupported);
-        Assert.Empty(profile.ForbiddenActions);
-        Assert.Empty(profile.AllowedAnnotations);
+        Assert.Null(profile.AllowedAdditionalActionKeys);
+        Assert.False(profile.RestrictsInformationDictionary);
+        Assert.False(profile.RequiresEmbeddedFile);
+        Assert.Equal(new Version(1, 7), profile.MaxHeaderVersion);
     }
 
     /// <summary>

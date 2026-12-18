@@ -75,6 +75,11 @@ internal sealed class PdfAObjectScan
     private readonly SortedSet<string> _annotations = new(StringComparer.Ordinal);
 
     /// <summary>
+    ///     The names of the additional-actions keys found that the level does not allow, such as <c>O</c> or <c>C</c>.
+    /// </summary>
+    private readonly SortedSet<string> _additionalActionKeys = new(StringComparer.Ordinal);
+
+    /// <summary>
     ///     The number of pages with additional actions.
     /// </summary>
     private int _pageActions;
@@ -139,6 +144,7 @@ internal sealed class PdfAObjectScan
     internal void Run()
     {
         _pending.Push(_document.Catalog);
+        CheckAdditionalActionKeys(_document.Catalog);
         if (_document.Trailer.Get(PdfNames.Info) is { } info)
         {
             _pending.Push(info);
@@ -211,6 +217,11 @@ internal sealed class PdfAObjectScan
         if (type == "Page" && _profile.ForbidsPageAdditionalActions && dictionary.ContainsKey("AA"))
         {
             _pageActions++;
+        }
+
+        if (type == "Page")
+        {
+            CheckAdditionalActionKeys(dictionary);
         }
 
         if (_profile.ForbidsTransparency)
@@ -341,6 +352,10 @@ internal sealed class PdfAObjectScan
         if (subtype is not null && (type == "Annot" || (type is null && UntypedAnnotations.Contains(subtype))))
         {
             CheckAnnotationType(subtype);
+            if (subtype != "Widget")
+            {
+                CheckAdditionalActionKeys(dictionary);
+            }
         }
 
         if (TryResolve(dictionary.Get("Annots")) is not PdfArray annotations)
@@ -353,7 +368,29 @@ internal sealed class PdfAObjectScan
             if (TryResolve(item) is PdfDictionary annotation && NameOf(annotation, "Subtype") is { } annotationSubtype)
             {
                 CheckAnnotationType(annotationSubtype);
+                if (annotationSubtype != "Widget")
+                {
+                    CheckAdditionalActionKeys(annotation);
+                }
             }
+        }
+    }
+
+    /// <summary>
+    ///     Records the keys of the additional-actions dictionary (<c>/AA</c>) of the catalog, a page, or an annotation
+    ///     other than a widget that the level does not allow; does nothing for a level that does not limit the keys.
+    /// </summary>
+    /// <param name="owner">The catalog, page, or annotation dictionary.</param>
+    private void CheckAdditionalActionKeys(PdfDictionary owner)
+    {
+        if (_profile.AllowedAdditionalActionKeys is not { } allowed || TryResolve(owner.Get("AA")) is not PdfDictionary actions)
+        {
+            return;
+        }
+
+        foreach (var key in actions.Keys.Where(key => !allowed.Contains(key.Value)))
+        {
+            _additionalActionKeys.Add(key.Value);
         }
     }
 
@@ -404,7 +441,7 @@ internal sealed class PdfAObjectScan
     /// <param name="dictionary">The dictionary.</param>
     private void CheckAction(PdfDictionary dictionary)
     {
-        if (dictionary.ContainsKey("JS"))
+        if (dictionary.ContainsKey("JS") && _profile.ForbiddenActions.Contains("JavaScript"))
         {
             _actions.Add("JavaScript");
         }
@@ -544,6 +581,13 @@ internal sealed class PdfAObjectScan
         if (_pageActions > 0)
         {
             _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"{_pageActions} page(s) have additional actions (/AA), which {_profile.PartName} forbids."));
+        }
+
+        if (_additionalActionKeys.Count > 0 && _profile.AllowedAdditionalActionKeys is { } allowedKeys)
+        {
+            var found = string.Join(", ", _additionalActionKeys);
+            var allowed = string.Join(", ", allowedKeys);
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The additional actions (/AA) of the catalog, a page, or an annotation have the keys {found}; {_profile.PartName} allows only {allowed}."));
         }
 
         if (_forbiddenFilters > 0)

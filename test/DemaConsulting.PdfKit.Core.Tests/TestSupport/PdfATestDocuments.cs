@@ -78,6 +78,44 @@ internal static class PdfATestDocuments
     }
 
     /// <summary>
+    ///     Builds, saves, and reopens a one-page document that claims PDF/A-4 (or 4e or 4f) the way the writer of a PDF/A-4
+    ///     document would have to make it: the header names PDF 2.0, <c>pdfaid:rev</c> is 2020, and the trailer has no
+    ///     information dictionary.
+    /// </summary>
+    /// <param name="letter">The conformance letter to claim: <c>E</c> or <c>F</c>, or null for the base level.</param>
+    /// <param name="configure">Changes the created document before it is saved (after the header version was set), or null.</param>
+    /// <param name="reopened">Changes the reopened document after the information dictionary was removed, or null; a test that needs the dictionary puts it back here.</param>
+    /// <param name="revision">The <c>pdfaid:rev</c> to claim; 2020 unless a test needs another one.</param>
+    /// <returns>The reopened document.</returns>
+    public static PdfDocument ClaimingPart4(string? letter = null, Action<PdfDocument>? configure = null, Action<PdfDocument>? reopened = null, int? revision = 2020) =>
+        PdfDocument.Open(Part4Bytes(letter, configure, reopened, revision));
+
+    /// <summary>
+    ///     Builds a PDF/A-4 document as <see cref="ClaimingPart4"/> does and returns the saved bytes, for use as an
+    ///     attachment.
+    /// </summary>
+    /// <param name="letter">The conformance letter to claim: <c>E</c> or <c>F</c>, or null for the base level.</param>
+    /// <param name="configure">Changes the created document before it is saved (after the header version was set), or null.</param>
+    /// <param name="reopened">Changes the reopened document after the information dictionary was removed, or null.</param>
+    /// <param name="revision">The <c>pdfaid:rev</c> to claim.</param>
+    /// <returns>The saved bytes.</returns>
+    public static byte[] Part4Bytes(string? letter = null, Action<PdfDocument>? configure = null, Action<PdfDocument>? reopened = null, int? revision = 2020) =>
+        Bytes(
+            4,
+            letter,
+            revision,
+            configure: built =>
+            {
+                built.Version = new Version(2, 0);
+                configure?.Invoke(built);
+            },
+            reopened: saved =>
+            {
+                saved.Trailer.Remove("Info");
+                reopened?.Invoke(saved);
+            });
+
+    /// <summary>
     ///     Builds a created tagged one-page document with a language, enabled for PDF/A-3a.
     /// </summary>
     /// <param name="configure">Changes the document before it is saved, or null.</param>

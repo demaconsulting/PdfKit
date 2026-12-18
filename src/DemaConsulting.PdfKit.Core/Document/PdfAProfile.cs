@@ -18,9 +18,8 @@ internal readonly record struct PdfAClaimResolution(PdfAProfile? Profile, string
 ///     <para>
 ///         The checker has one rule set. A level differs from another only in the values of its profile, so adding the
 ///         rules of another part means adding its profile data and, where the part brings a new kind of rule, one
-///         flag and its check, not a copy of the checker. A profile with <see cref="IsSupported"/> <see langword="false"/>
-///         names a level this version does not check; the checker reports <see cref="PdfAIssueKind.UnsupportedConformance"/>
-///         for it and applies no rule, so the other members of such a profile hold no rule data.
+///         flag and its check, not a copy of the checker. Every level of <see cref="PdfAConformance"/> has a profile; a
+///         claim of a part that has none gives <see cref="PdfAIssueKind.UnsupportedConformance"/> and no rule is applied.
 ///     </para>
 ///     <para>
 ///         Instances are immutable records, created by <see cref="For"/> or <see cref="Resolve"/>, and thread-safe.
@@ -52,11 +51,6 @@ internal sealed record PdfAProfile
     ///     Gets the conformance letter in upper case (<c>A</c>, <c>B</c>, <c>U</c>, <c>E</c>, or <c>F</c>), or null for the base level of part 4.
     /// </summary>
     public string? Letter { get; init; }
-
-    /// <summary>
-    ///     Gets a value indicating whether this version of the checker applies the rules of the level.
-    /// </summary>
-    public bool IsSupported { get; init; }
 
     /// <summary>
     ///     Gets the name of the part used in messages, such as <c>PDF/A-2</c>.
@@ -161,6 +155,23 @@ internal sealed record PdfAProfile
     ///     Gets a value indicating whether a page may not have additional actions (<c>/AA</c>).
     /// </summary>
     public bool ForbidsPageAdditionalActions { get; init; }
+
+    /// <summary>
+    ///     Gets the keys that the additional-actions dictionary (<c>/AA</c>) of the catalog, a page, or an annotation other
+    ///     than a widget may have (PDF/A-4: E, X, D, U, Fo, and Bl), or null when the level does not limit the keys.
+    /// </summary>
+    public IReadOnlyList<string>? AllowedAdditionalActionKeys { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the trailer may have an information dictionary only when the catalog has
+    ///     <c>/PieceInfo</c>, and the dictionary may then hold only <c>/ModDate</c> (PDF/A-4).
+    /// </summary>
+    public bool RestrictsInformationDictionary { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the file must have at least one embedded file (PDF/A-4f).
+    /// </summary>
+    public bool RequiresEmbeddedFile { get; init; }
 
     /// <summary>
     ///     Gets the action types that the level forbids.
@@ -294,22 +305,68 @@ internal sealed record PdfAProfile
             Part3(PdfAConformance.A3a, "A"),
             Part3(PdfAConformance.A3b, "B"),
             Part3(PdfAConformance.A3u, "U"),
-            Unsupported(PdfAConformance.A4, 4, null),
-            Unsupported(PdfAConformance.A4e, 4, "E"),
-            Unsupported(PdfAConformance.A4f, 4, "F"),
+            Part4(PdfAConformance.A4, null),
+            Part4(PdfAConformance.A4e, "E"),
+            Part4(PdfAConformance.A4f, "F"),
         };
         return profiles.ToDictionary(profile => profile.Level);
     }
 
     /// <summary>
-    ///     Creates the profile of a level that this version does not check.
+    ///     Creates the profile of a PDF/A-4 level (ISO 19005-4, based on PDF 2.0).
     /// </summary>
+    /// <remarks>
+    ///     The rules are those of veraPDF 1.30 (<c>PDFA-4</c>, <c>PDFA-4E</c>, and <c>PDFA-4F</c>). PDF/A-4 has no
+    ///     extension schemas, no conformance letter for the base level, no information dictionary (unless the catalog has
+    ///     <c>/PieceInfo</c>), and allows JavaScript, transparency, and optional content. Embedded files must be PDF/A-1,
+    ///     PDF/A-2, or PDF/A-4 files in the base level, may be of any format in levels E and F, and level F needs one.
+    ///     Level E also allows 3D and rich media annotations and the SetOCGState and GoTo3DView actions; level F also
+    ///     allows file attachment annotations.
+    /// </remarks>
     /// <param name="level">The level.</param>
-    /// <param name="part">The part.</param>
-    /// <param name="letter">The conformance letter, or null.</param>
-    /// <returns>The profile, which has no rule data.</returns>
-    private static PdfAProfile Unsupported(PdfAConformance level, int part, string? letter) =>
-        new() { Level = level, Part = part, Letter = letter, IsSupported = false };
+    /// <param name="letter">The conformance letter: <c>E</c> or <c>F</c>, or null for the base level.</param>
+    /// <returns>The profile.</returns>
+    private static PdfAProfile Part4(PdfAConformance level, string? letter)
+    {
+        var forbidden = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetState", "NoOp", "Rendition", "Trans", "SetOCGState", "GoTo3DView",
+        };
+        var annotations = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Text", "Link", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight", "Underline", "Squiggly", "StrikeOut",
+            "Stamp", "Caret", "Ink", "Popup", "Widget", "PrinterMark", "TrapNet", "Watermark", "Redact", "Projection",
+        };
+        if (letter == "E")
+        {
+            forbidden.Remove("SetOCGState");
+            forbidden.Remove("GoTo3DView");
+            annotations.Add("3D");
+            annotations.Add("RichMedia");
+        }
+
+        if (letter == "F")
+        {
+            annotations.Add("FileAttachment");
+        }
+
+        return Supported(level, 4, letter) with
+        {
+            MinHeaderVersion = new Version(2, 0),
+            MaxHeaderVersion = new Version(2, 9),
+            HeaderVersionText = "PDF 2.0 (%PDF-2.n)",
+            RequiresExtensionSchemas = false,
+            RestrictsInformationDictionary = true,
+            ForbidsCatalogAdditionalActions = false,
+            ForbidsPageAdditionalActions = false,
+            AllowedAdditionalActionKeys = ["E", "X", "D", "U", "Fo", "Bl"],
+            ForbiddenActions = forbidden,
+            AllowedAnnotations = annotations,
+            RequiresAssociation = false,
+            RequiresEmbeddedFile = letter == "F",
+            AttachmentParts = letter is null ? [1, 2, 4] : null,
+        };
+    }
 
     /// <summary>
     ///     Creates the profile of a PDF/A-1 level (ISO 19005-1, based on PDF 1.4).
@@ -380,12 +437,11 @@ internal sealed record PdfAProfile
     /// <param name="part">The part.</param>
     /// <param name="letter">The conformance letter.</param>
     /// <returns>The profile.</returns>
-    private static PdfAProfile Supported(PdfAConformance level, int part, string letter) => new()
+    private static PdfAProfile Supported(PdfAConformance level, int part, string? letter) => new()
     {
         Level = level,
         Part = part,
         Letter = letter,
-        IsSupported = true,
         RequiresTags = letter == "A",
         RequiresUnicode = letter is "A" or "U",
         RequiresLanguage = letter == "A",

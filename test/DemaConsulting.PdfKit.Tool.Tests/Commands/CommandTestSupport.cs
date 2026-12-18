@@ -399,10 +399,44 @@ internal static class CommandTestSupport
     /// <param name="conformance">The conformance letter to claim, or null for none.</param>
     /// <param name="revision">The <c>pdfaid:rev</c> to claim, or null for none.</param>
     /// <returns>The bytes of the document.</returns>
-    public static byte[] CreateCleanPdfADocument(int part, string? conformance, int? revision = null)
+    public static byte[] CreateCleanPdfADocument(int part, string? conformance, int? revision = null) =>
+        Retarget(CreateCleanPdfADocument(), part, conformance, revision, false);
+
+    /// <summary>
+    ///     Creates a clean one-page PDF/A-4 document the way a writer of PDF/A-4 would: PDF 2.0, <c>pdfaid:rev</c> 2020,
+    ///     and no information dictionary (PdfKit writes PDF/A-3 only, so the document is a PDF/A-3 file whose claim was
+    ///     changed after it was saved).
+    /// </summary>
+    /// <param name="conformance">The conformance letter to claim: <c>E</c> or <c>F</c>, or null for the base level.</param>
+    /// <returns>The bytes of the document; level F has the Markdown text attached, which it needs.</returns>
+    public static byte[] CreateCleanPdfA4Document(string? conformance = null)
+    {
+        using var document = PdfDocument.Create();
+        document.Info.Title = "Clean PDF/A sample";
+        document.Version = new Version(2, 0);
+        document.AddPage(PdfPageSize.Letter).BeginContent().Finish();
+        if (conformance == "F")
+        {
+            document.EmbeddedFileBuilder.Add("notes.txt", "notes"u8.ToArray(), new PdfEmbeddedFileOptions { MediaType = "text/plain", Relationship = PdfAssociatedFileRelationship.Source });
+        }
+
+        document.EnablePdfA(PdfAConformance.A3b);
+        return Retarget(document.ToArray(), 4, conformance, 2020, true);
+    }
+
+    /// <summary>
+    ///     Changes the PDF/A identification in the XMP metadata of a saved document and saves it again.
+    /// </summary>
+    /// <param name="bytes">The saved PDF/A-3 document.</param>
+    /// <param name="part">The part to claim.</param>
+    /// <param name="conformance">The conformance letter to claim, or null for none.</param>
+    /// <param name="revision">The <c>pdfaid:rev</c> to claim, or null for none.</param>
+    /// <param name="removeInformation">Whether to remove the information dictionary from the trailer.</param>
+    /// <returns>The bytes of the changed document.</returns>
+    private static byte[] Retarget(byte[] bytes, int part, string? conformance, int? revision, bool removeInformation)
     {
         XNamespace pdfaId = "http://www.aiim.org/pdfa/ns/id/";
-        using var document = PdfDocument.Open(CreateCleanPdfADocument());
+        using var document = PdfDocument.Open(bytes);
         var xmp = document.GetXmpMetadataDocument() ?? throw new InvalidOperationException("The document has no XMP metadata.");
         var description = xmp.Descendants(pdfaId + "part").First().Parent!;
         description.Elements(pdfaId + "part").Remove();
@@ -419,6 +453,11 @@ internal static class CommandTestSupport
         }
 
         document.SetXmpMetadata(xmp);
+        if (removeInformation)
+        {
+            document.Trailer.Remove("Info");
+        }
+
         return document.ToArray();
     }
 

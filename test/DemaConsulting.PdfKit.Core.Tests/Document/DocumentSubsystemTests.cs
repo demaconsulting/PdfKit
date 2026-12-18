@@ -1948,9 +1948,10 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
-    ///     Proves that the Document subsystem checks the levels of PDF/A-1, PDF/A-2, and PDF/A-3 end to end: a document written
-    ///     as PDF/A-3 is saved, given the claim of each level, saved again, and reopened, and is checked against the
-    ///     claimed level and against the level named explicitly, in memory and after the save, while a level this version
+    ///     Proves that the Document subsystem checks the levels of PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4 end to end: a
+    ///     document written as PDF/A-3 is saved, given the claim of each level (for PDF/A-4 also the PDF 2.0 header, the
+    ///     revision, and no information dictionary), saved again, and reopened, and is checked against the claimed level
+    ///     and against the level named explicitly, in memory and after the save, while a claim of a part this version
     ///     does not check is reported and never passes.
     /// </summary>
     [Fact]
@@ -1983,9 +1984,26 @@ public class DocumentSubsystemTests
             Assert.Equal(level, read);
         }
 
-        // Assert: a level that is not checked is reported, not passed
-        using var clean = PdfATestDocuments.Claiming(2, "B");
-        Assert.Equal(PdfAIssueKind.UnsupportedConformance, Assert.Single(PdfAChecker.Check(clean, PdfAConformance.A4)).Kind);
+        // Arrange and assert: the same for the levels of PDF/A-4, where level F needs an embedded file
+        var part4 = new (string? Letter, PdfAConformance Level)[] { (null, PdfAConformance.A4), ("E", PdfAConformance.A4e), ("F", PdfAConformance.A4f) };
+        foreach (var (letter, level) in part4)
+        {
+            Action<PdfDocument>? attach = letter == "F"
+                ? built => built.EmbeddedFileBuilder.Add("notes.txt", "notes"u8.ToArray(), new PdfEmbeddedFileOptions { MediaType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data })
+                : null;
+            using var claimed = PdfATestDocuments.ClaimingPart4(letter, attach);
+            using var reopened = PdfDocument.Open(claimed.ToArray());
+
+            Assert.Empty(PdfAChecker.Check(claimed));
+            Assert.Empty(PdfAChecker.Check(reopened));
+            Assert.Empty(PdfAChecker.Check(reopened, level));
+            Assert.True(reopened.GetXmpInfo()!.PdfA!.TryGetConformance(out var read));
+            Assert.Equal(level, read);
+        }
+
+        // Assert: a claim of a part that is not checked is reported, not passed
+        using var unknown = PdfATestDocuments.Claiming(9, "B");
+        Assert.Equal(PdfAIssueKind.UnsupportedConformance, Assert.Single(PdfAChecker.Check(unknown)).Kind);
     }
 
     /// <summary>

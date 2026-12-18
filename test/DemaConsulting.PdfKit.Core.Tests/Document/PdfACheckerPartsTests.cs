@@ -455,21 +455,20 @@ public class PdfACheckerPartsTests
     }
 
     /// <summary>
-    ///     Proves that a level this version does not check is reported as unsupported, alone, whether it is claimed or
-    ///     requested.
+    ///     Proves that a claim of a part that has no level is reported as unsupported, alone, never as a clean document,
+    ///     and that the message names the parts this version checks.
     /// </summary>
     /// <param name="part">The claimed part.</param>
     /// <param name="letter">The claimed letter.</param>
     /// <param name="revision">The claimed revision.</param>
     /// <param name="name">The name of the level in the message.</param>
     [Theory]
-    [InlineData(4, null, 2020, "PDF/A-4")]
-    [InlineData(4, "E", 2020, "PDF/A-4e")]
-    [InlineData(4, "F", 2020, "PDF/A-4f")]
     [InlineData(5, "B", null, "PDF/A-5b")]
-    public void PdfAChecker_Check_UnsupportedLevel_ReportedAloneNeverEmpty(int part, string? letter, int? revision, string name)
+    [InlineData(5, null, 2025, "PDF/A-5")]
+    [InlineData(9, "U", null, "PDF/A-9u")]
+    public void PdfAChecker_Check_UnsupportedPart_ReportedAloneNeverEmpty(int part, string? letter, int? revision, string name)
     {
-        // Arrange: a document that claims the level
+        // Arrange: a document that claims the part
         using var document = PdfATestDocuments.Claiming(part, letter, revision);
 
         // Act
@@ -480,50 +479,54 @@ public class PdfACheckerPartsTests
         Assert.Equal(PdfAIssueKind.UnsupportedConformance, issue.Kind);
         Assert.Equal("pdfa.unsupported-conformance", issue.Code);
         Assert.Contains($"The XMP metadata claims {name};", issue.Message);
-        Assert.Contains("this version checks only PDF/A-1, PDF/A-2 and PDF/A-3, so no rule was applied and the document was not checked.", issue.Message);
+        Assert.Contains("this version checks only PDF/A-1, PDF/A-2, PDF/A-3 and PDF/A-4, so no rule was applied and the document was not checked.", issue.Message);
     }
 
     /// <summary>
-    ///     Proves that a requested level this version does not check gives one unsupported issue, whatever the document is.
+    ///     Proves that every level of the enumeration can be requested: none gives the unsupported issue, whatever the
+    ///     document is (the mismatch with the claim of the document is what is reported).
     /// </summary>
     /// <param name="level">The level.</param>
     [Theory]
-    [InlineData(PdfAConformance.A4)]
-    [InlineData(PdfAConformance.A4e)]
-    [InlineData(PdfAConformance.A4f)]
-    public void PdfAChecker_Check_UnsupportedLevelRequested_ReportedAlone(PdfAConformance level)
+    [MemberData(nameof(Levels))]
+    public void PdfAChecker_Check_EveryLevelRequested_NeverUnsupported(PdfAConformance level)
     {
         // Arrange: a clean PDF/A-3b document, and one without any claim
         using var clean = PdfATestDocuments.Claiming(3, "B");
         using var plain = PdfDocument.Open(PdfATestDocuments.Bytes(0, null));
 
         // Act
-        var cleanIssues = PdfAChecker.Check(clean, level);
-        var plainIssues = PdfAChecker.Check(plain, level);
+        var cleanKinds = Kinds(clean, level);
+        var plainKinds = Kinds(plain, level);
 
         // Assert
-        Assert.Equal(PdfAIssueKind.UnsupportedConformance, Assert.Single(cleanIssues).Kind);
-        Assert.Equal(PdfAIssueKind.UnsupportedConformance, Assert.Single(plainIssues).Kind);
-        Assert.Contains($"{PdfAProfile.For(level).Name} was requested; this version checks only", cleanIssues[0].Message);
+        Assert.DoesNotContain(PdfAIssueKind.UnsupportedConformance, cleanKinds);
+        Assert.DoesNotContain(PdfAIssueKind.UnsupportedConformance, plainKinds);
+        Assert.Contains(PdfAIssueKind.MissingIdentification, plainKinds);
     }
 
     /// <summary>
-    ///     Proves that a claim of part 4 with a letter that part does not have reports both the invalid claim and that
-    ///     the level is not checked, while the same mistake in a part this version checks reports the claim and applies
-    ///     the rules of the base level of the part.
+    ///     Gets every level of the enumeration, for the theories that run over all of them.
+    /// </summary>
+    /// <returns>The levels, one per test case.</returns>
+    public static TheoryData<PdfAConformance> Levels() => [.. Enum.GetValues<PdfAConformance>()];
+
+    /// <summary>
+    ///     Proves that a claim of part 1 with a letter that part does not have reports the claim and applies the rules of
+    ///     the base level of the part, and that a claim of part 5 reports only that it is not checked.
     /// </summary>
     [Fact]
-    public void PdfAChecker_Check_InvalidClaim_ReportsClaimAndUnsupportedOrChecksBaseLevel()
+    public void PdfAChecker_Check_InvalidClaim_ReportsClaimAndChecksBaseLevel()
     {
         // Arrange
-        using var part4 = PdfATestDocuments.Claiming(4, "X", 2020);
         using var part1 = PdfATestDocuments.Claiming(1, "U");
+        using var part5 = PdfATestDocuments.Claiming(5, "X");
 
         // Act and assert
-        Assert.Equal([PdfAIssueKind.IdentificationMismatch, PdfAIssueKind.UnsupportedConformance], Kinds(part4));
         var mismatch = Assert.Single(PdfAChecker.Check(part1));
         Assert.Equal(PdfAIssueKind.IdentificationMismatch, mismatch.Kind);
         Assert.Equal("The XMP metadata states the conformance 'U'; PDF/A-1 allows A, B.", mismatch.Message);
+        Assert.Equal([PdfAIssueKind.UnsupportedConformance], Kinds(part5));
     }
 
     /// <summary>

@@ -34,6 +34,12 @@ public static partial class PdfAChecker
             return;
         }
 
+        // PDF/A-4f needs an /EmbeddedFiles name tree (veraPDF 6.9-5); PdfKit asks for at least one file in it
+        if (profile.RequiresEmbeddedFile && document.EmbeddedFiles.Count == 0)
+        {
+            issues.Add(new PdfAIssue(PdfAIssueKind.EmbeddedFileNotAssociated, $"The document has no embedded file; {profile.Name} needs at least one (an /EmbeddedFiles name tree)."));
+        }
+
         foreach (var file in document.EmbeddedFiles)
         {
             var name = file.Name ?? file.TreeName ?? "(unnamed)";
@@ -66,7 +72,8 @@ public static partial class PdfAChecker
 
             if (profile.AttachmentParts is { } parts && CheckAttachment(file, parts, depth) is { } reason)
             {
-                var allowed = string.Join(" or ", parts.Select(part => $"PDF/A-{part}"));
+                var names = parts.Select(part => $"PDF/A-{part}").ToList();
+                var allowed = names.Count < 3 ? string.Join(" or ", names) : $"{string.Join(", ", names.Take(names.Count - 1))}, or {names[^1]}";
                 issues.Add(new PdfAIssue(
                     PdfAIssueKind.EmbeddedFileNotPdfA,
                     $"The embedded file '{name}' {reason}; {profile.PartName} allows only {allowed} files as attachments (PdfKit checks only what it can see; veraPDF validates an attachment completely)."));

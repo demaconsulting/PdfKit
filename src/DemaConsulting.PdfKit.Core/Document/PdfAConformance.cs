@@ -20,9 +20,8 @@ namespace DemaConsulting.PdfKit;
 ///         The members of the parts 1, 2, and 4 are checked, not written: <see cref="PdfDocument.EnablePdfA(PdfAConformance)"/>
 ///         throws <see cref="ArgumentOutOfRangeException"/> for them, and <see cref="PdfDocument.PdfA"/> is always one
 ///         of the PDF/A-3 members. The values of the PDF/A-3 members are fixed; the other members are added after them.
-///         A member that <see cref="PdfAChecker"/> does not check in this version gives a
-///         <see cref="PdfAIssueKind.UnsupportedConformance"/> issue, never an empty result; the user guide lists which
-///         levels this version checks.
+///         <see cref="PdfAChecker"/> checks every member. A claim of a part that has no member (a part other than 1 to
+///         4) gives a <see cref="PdfAIssueKind.UnsupportedConformance"/> issue, never an empty result.
 ///     </para>
 /// </remarks>
 public enum PdfAConformance
