@@ -168,8 +168,11 @@ internal static class CmsSignatureReader
                 detached.SignerInfos[0].CheckSignature(verifySignatureOnly: true);
                 isSignatureValid = true;
             }
-            catch (CryptographicException)
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
             {
+                // The Pkcs implementation reads the signer certificate while it checks the signature, and a
+                // certificate with a damaged extension (for example an empty object identifier) makes it throw
+                // ArgumentException instead of CryptographicException; both mean the signature cannot be verified
                 isSignatureValid = false;
             }
         }

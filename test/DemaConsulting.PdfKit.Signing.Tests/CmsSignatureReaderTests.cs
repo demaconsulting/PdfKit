@@ -47,6 +47,38 @@ public class CmsSignatureReaderTests
     }
 
     /// <summary>
+    ///     Proves that a signer certificate with a damaged extension (an object identifier that the platform reads as
+    ///     empty) makes the signature unverifiable instead of throwing the ArgumentException of the platform (found by
+    ///     fuzzing).
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureReader_Read_CertificateExtensionWithEmptyOid_SignatureInvalidWithoutThrowing()
+    {
+        // Arrange: a valid ECDSA signature whose certificate extensions name the OID 2.5.29.x in a non-minimal
+        // encoding (the second arc byte 0x80 starts a component that ends in 0x00), which reads as an empty OID
+        var signature = await CmsSignatureBuilder.BuildAsync(
+            TestCertificates.Signer(TestCertificates.EcP256), PdfDigestAlgorithm.Sha256, SHA256.HashData(Content), null, null, TestContext.Current.CancellationToken);
+        var encoded = signature.Encoded.ToArray();
+        byte[] extensionOid = [0x06, 0x03, 0x55, 0x1D];
+        var patched = 0;
+        int FindNext() => encoded.AsSpan().IndexOf(extensionOid);
+        for (var at = FindNext(); at >= 0; at = FindNext())
+        {
+            encoded[at + 3] = 0x80;
+            encoded[at + 4] = 0x00;
+            patched++;
+        }
+
+        // Act: read it
+        var content = CmsSignatureReader.Read(encoded, () => Content);
+
+        // Assert: it was decoded, found a certificate extension to damage, and the signature does not verify
+        Assert.True(patched > 0);
+        Assert.False(content.IsSignatureValid);
+    }
+
+    /// <summary>
     ///     Proves that changed signed bytes are reported as a digest mismatch and a failing signature.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
