@@ -123,9 +123,9 @@
     <PdfKitFontData Include="Fonts\thirdparty\adobe-core14-afm\*.afm;Fonts\thirdparty\adobe-core14-afm\MustRead.html;Fonts\thirdparty\adobe-glyph-list\*.txt" />
     <EmbeddedResource Include="@(PdfKitFontData->'$(IntermediateOutputPath)font-data\%(Filename)%(Extension).gz')" LogicalName="DemaConsulting.PdfKit.Fonts.Data.%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
     <None Remove="Fonts\thirdparty\adobe-core14-afm\MustRead.html;Fonts\thirdparty\adobe-glyph-list\*.txt;Fonts\thirdparty\README.md" />
-    <None Include="Fonts\thirdparty\adobe-core14-afm\MustRead.html" Pack="true" PackagePath="licenses\thirdparty\adobe-core14-afm\" />
-    <None Include="Fonts\thirdparty\adobe-glyph-list\*.txt" Pack="true" PackagePath="licenses\thirdparty\adobe-glyph-list\" />
-    <None Include="Fonts\thirdparty\README.md" Pack="true" PackagePath="licenses\thirdparty\" />
+    <None Include="Fonts\thirdparty\adobe-core14-afm\MustRead.html" Pack="true" PackagePath="licenses/thirdparty/adobe-core14-afm/" />
+    <None Include="Fonts\thirdparty\adobe-glyph-list\*.txt" Pack="true" PackagePath="licenses/thirdparty/adobe-glyph-list/" />
+    <None Include="Fonts\thirdparty\README.md" Pack="true" PackagePath="licenses/thirdparty/" />
   </ItemGroup>
 
   <!-- Compresses each font data file with gzip, written as an inline task so the build needs no extra tool and runs

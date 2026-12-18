@@ -122,9 +122,9 @@
     <PdfKitCjkData Include="thirdparty\adobe-mapping-resources-pdf\*" Exclude="thirdparty\adobe-mapping-resources-pdf\LICENSE.txt" />
     <EmbeddedResource Include="@(PdfKitCjkData->'$(IntermediateOutputPath)cjk-data\%(Filename)%(Extension).gz')" LogicalName="DemaConsulting.PdfKit.CJK.Data.%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
     <None Remove="thirdparty\**" />
-    <None Include="thirdparty\README.md;thirdparty\SHA256SUMS" Pack="true" PackagePath="licenses\thirdparty\" />
-    <None Include="thirdparty\adobe-cmap-resources\LICENSE.md" Pack="true" PackagePath="licenses\thirdparty\adobe-cmap-resources\" />
-    <None Include="thirdparty\adobe-mapping-resources-pdf\LICENSE.txt" Pack="true" PackagePath="licenses\thirdparty\adobe-mapping-resources-pdf\" />
+    <None Include="thirdparty\README.md;thirdparty\SHA256SUMS" Pack="true" PackagePath="licenses/thirdparty/" />
+    <None Include="thirdparty\adobe-cmap-resources\LICENSE.md" Pack="true" PackagePath="licenses/thirdparty/adobe-cmap-resources/" />
+    <None Include="thirdparty\adobe-mapping-resources-pdf\LICENSE.txt" Pack="true" PackagePath="licenses/thirdparty/adobe-mapping-resources-pdf/" />
   </ItemGroup>
 
   <!-- Compresses each data file with gzip, written as an inline task so the build needs no extra tool and runs the
