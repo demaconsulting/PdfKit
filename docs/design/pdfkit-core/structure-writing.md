@@ -171,7 +171,8 @@ produced them: a later save replaces the same objects through the document's cha
 grow the file. The parent tree only grows, so none of its nodes is left over; the ID tree can shrink when identifiers
 are removed, and the nodes no longer needed are replaced by null. Properties and attributes are written to the element's
 dictionary as they are set and can change until the save; `PdfDocument.Language`, `DisplayDocumentTitle`, and
-`TabOrderFollowsStructure` decide what the save writes to the catalog and the pages.
+`TabOrderFollowsStructure` decide what the save writes to the catalog and the pages. The title preference is written
+into the dictionary that `PdfDocument.ViewerPreferences` views, so it reads back through `DisplayDocTitle` after a save.
 
 **Incremental append.** The first call of `BeginElement` or `DefineClass` opens the document's existing structure tree
 instead of creating one. New top-level elements become further kids of the root's `/K`; the existing parent tree pairs

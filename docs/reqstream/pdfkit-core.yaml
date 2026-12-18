@@ -2032,6 +2032,71 @@ sections:
         tests:
           - PdfKitCore_Outline_Bookmarks_TitlesLevelsAndPages
 
+      - id: PdfKitCore-FontInventory
+        title: >-
+          The library shall list the fonts a document uses — each with its name, kind, whether its font program is
+          embedded (a Type 3 font is, a standard 14 font without a font file is not), whether it is a subset, and the
+          pages that use it — so that a release check can assert that every font is embedded on a document that makes
+          no PDF/A or PDF/UA claim, bounded in fonts and work, reporting damaged entries as typed issues.
+        tags: [system]
+        justification: |
+          Consistent rendering and print workflows need every font embedded; the only earlier signal was a full
+          conformance check that applies only to documents validated against a standard.
+        children:
+          - PdfKitCore-Document-FontInventory
+        tests:
+          - PdfKitCore_FontInventory_StandardAndEmbeddedFonts_AllEmbeddedAssertion
+
+      - id: PdfKitCore-JavaScriptInventory
+        title: >-
+          The library shall list the JavaScript a document carries — each script with its location (the catalog's name
+          tree, open action, or additional actions, a page, an annotation, or a form field), trigger, page, field name,
+          and source text — without running any of it, so that a release check can assert that a published PDF contains
+          no JavaScript, bounded in scripts, source length, and work, reporting damaged entries as typed issues and an
+          interrupted scan as truncated.
+        tags: [system]
+        justification: |
+          Security-conscious release pipelines must be able to assert that a document contains no active content; the
+          only earlier way was to walk raw objects, and the only check was the PDF/A one that applies only to documents
+          validated against that standard.
+        children:
+          - PdfKitCore-Document-JavaScriptInventory
+        tests:
+          - PdfKitCore_JavaScriptInventory_DocumentWithScripts_NotEmptyAndCleanDocumentEmpty
+
+      - id: PdfKitCore-Linearization
+        title: >-
+          The library shall report whether a document is linearized (fast web view) and whether the linearization still
+          holds — the recorded file length, first page, page count, and hint stream, and a validity verdict that is
+          false when the length no longer matches, an incremental update follows the linearized revision, or the
+          document was repaired — so that a release check can assert that a published PDF is a valid fast web view
+          and that saving the document has removed the claim.
+        tags: [system]
+        justification: |
+          Documents published for web download are often required to be linearized; the only earlier way to tell was
+          to read the first bytes of the file, and nothing told whether a later update had made the linearization
+          stale.
+        children:
+          - PdfKitCore-Document-Linearization
+        tests:
+          - PdfKitCore_Linearization_FastWebViewDocument_ValidUntilUpdated
+
+      - id: PdfKitCore-ViewerPreferences
+        title: >-
+          The library shall read and write the viewer preferences (title display, toolbar and window settings, reading
+          direction, page boxes, and the print dialog defaults), the page layout, and the page mode of a document, with
+          values the file does not state reading as null (and a damaged value reported as an issue) and the defaults
+          for the layout and the mode, so that a release check can assert that the title is shown and that the bookmarks
+          open without running a PDF/UA check, and that a tool can set them.
+        tags: [system]
+        justification: |
+          Publishing guidelines ask for the title instead of the file name and for the bookmarks to open; the only
+          earlier way to see the title setting was a full PDF/UA check, and nothing read or set the other entries.
+        children:
+          - PdfKitCore-Document-ViewerPreferences
+        tests:
+          - PdfKitCore_ViewerPreferences_TitleAndBookmarks_ReadAndWritten
+
       - id: PdfKitCore-OutlineWriting
         title: >-
           The library shall write the outline (bookmarks) of a document: nested items with titles, destinations (a page

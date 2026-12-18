@@ -99,7 +99,13 @@ the annotation a key from the bookkeeper (`/StructParent`) and the element an `/
    page had; when it is off, give the pages the builder changed their earlier value back (or remove `/Tabs`).
 6. Set `/ViewerPreferences` `/DisplayDocTitle true` when `DisplayDocumentTitle` is on, remembering the earlier value;
    when it is off, restore or remove only the entry the builder wrote, keeping the other preferences, and remove a
-   preferences dictionary the builder created once it is empty.
+   preferences dictionary the builder created once it is empty. The builder keeps writing the dictionary raw (the
+   exact restore and the removal of an owned empty dictionary are not expressible through the typed view); because
+   `PdfViewerPreferences` is a live view of the same dictionary, the value is read through
+   `PdfDocument.ViewerPreferences.DisplayDocTitle` as soon as it is written (at completion, before every save). An
+   explicit `false` that the caller set through that member is replaced by `true` at completion while
+   `DisplayDocumentTitle` is on (a documented behavior, pinned by a test); a caller who owns the value turns
+   `DisplayDocumentTitle` off.
 
 **EnablePdfUa(title)**: writes the PDF/UA identification and the title with the unit's metadata helper and sets
 `DisplayDocumentTitle`. **Language** reads and writes the catalog's `/Lang`.

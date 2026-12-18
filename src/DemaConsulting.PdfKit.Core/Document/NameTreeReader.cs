@@ -179,16 +179,23 @@ internal static class NameTreeReader
     /// <param name="resolver">The resolver for indirect nodes and keys; must not be null.</param>
     /// <param name="maxNodes">The largest number of tree entries (the root, each kid entry, and each pair) read; at least 1.</param>
     /// <param name="cutoff">Set to the reasons, if any, for which the read ended before the whole tree was read.</param>
+    /// <param name="cancellationToken">
+    ///     A token polled while the tree is read (once per kid entry and every 256 pairs of a leaf); the default token
+    ///     never cancels.
+    /// </param>
     /// <returns>The pairs in tree order, values unresolved.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxNodes"/> is less than 1.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
     internal static IReadOnlyList<(PdfObject Key, PdfObject Value)> ReadAll(
         PdfObject? root,
         IPdfObjectResolver resolver,
         int maxNodes,
-        out Cutoff cutoff)
+        out Cutoff cutoff,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
         cutoff = Cutoff.None;
@@ -204,7 +211,7 @@ internal static class NameTreeReader
         var budget = maxNodes - 1;
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { rootNode };
         var cutNodes = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        if (!ReadLeaf(rootNode, resolver, entries, ref budget))
+        if (!ReadLeaf(rootNode, resolver, entries, ref budget, cancellationToken))
         {
             cutoff = Cutoff.Entries;
             return entries;
@@ -229,6 +236,7 @@ internal static class NameTreeReader
 
             // Every kid entry costs one unit before it is resolved, so duplicates and entries that are not
             // dictionaries count against the budget too
+            cancellationToken.ThrowIfCancellationRequested();
             if (budget-- <= 0)
             {
                 cutoff |= Cutoff.Entries;
@@ -253,7 +261,7 @@ internal static class NameTreeReader
             visited.Add(kid);
 
             // A leaf contributes its pairs (the budget may end it part way); an intermediate node's kids come next
-            if (!ReadLeaf(kid, resolver, entries, ref budget))
+            if (!ReadLeaf(kid, resolver, entries, ref budget, cancellationToken))
             {
                 cutoff |= Cutoff.Entries;
                 break;
@@ -286,9 +294,16 @@ internal static class NameTreeReader
     /// <param name="resolver">The resolver.</param>
     /// <param name="entries">The list being filled.</param>
     /// <param name="budget">The remaining entry budget, reduced by one per pair read.</param>
+    /// <param name="cancellationToken">The token polled every 256 pairs.</param>
     /// <returns><see langword="false"/> when the budget ran out before all pairs were read.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    private static bool ReadLeaf(PdfDictionary node, IPdfObjectResolver resolver, List<(PdfObject Key, PdfObject Value)> entries, ref int budget)
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    private static bool ReadLeaf(
+        PdfDictionary node,
+        IPdfObjectResolver resolver,
+        List<(PdfObject Key, PdfObject Value)> entries,
+        ref int budget,
+        CancellationToken cancellationToken)
     {
         if (TryResolve(node.Get(NamesKey), resolver) is not PdfArray names)
         {
@@ -297,6 +312,12 @@ internal static class NameTreeReader
 
         for (var index = 0; index + 1 < names.Count; index += 2)
         {
+            // Poll every 256 pairs (index advances by two)
+            if ((index & 0x1FF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (budget-- <= 0)
             {
                 return false;

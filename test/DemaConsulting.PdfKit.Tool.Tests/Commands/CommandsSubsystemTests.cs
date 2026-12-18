@@ -309,4 +309,52 @@ public class CommandsSubsystemTests
             Assert.DoesNotContain(prefix, bare.Output, StringComparison.Ordinal);
         }
     }
+
+    /// <summary>
+    ///     Test that the dispatcher runs the info command on a linearized file that sets how a viewer opens it, uses a
+    ///     font without a font program, and runs a script, that a copy rewritten by the metadata command is no longer
+    ///     linearized but keeps the other lines, and that a document without these properties prints none of them.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_InfoDocumentProperties_DispatchedOnLinearizedFileAndItsCopy_ReportsPropertyLines()
+    {
+        // Arrange: a linearized file with the properties, and a plain document without text
+        var bytes = CreateLinearizedDocument(
+            "/PageMode /UseOutlines /OpenAction 2 0 R",
+            "/Resources << /Font << /F1 3 0 R >> >>",
+            "<< /Type /Action /S /JavaScript /JS (app.alert(1);) >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("linearized.pdf", bytes);
+        var copy = folder.PathOf("copy.pdf");
+        var plain = folder.Write("plain.pdf", CreateCleanPdfADocument());
+
+        // Act: inspect the file, rewrite it in full with the metadata command (a full save drops the linearization), and
+        // inspect the copy and the plain document
+        var original = Dispatch(folder, "info", path);
+        Assert.Equal(0, Dispatch(folder, "metadata", path, "-o", copy, "--set", "Title=Rewritten").ExitCode);
+        var rewritten = Dispatch(folder, "info", copy);
+        var bare = Dispatch(folder, "info", plain);
+
+        // Assert: the original reports the properties
+        Assert.Equal(0, original.ExitCode);
+        Assert.Contains("Display: page layout SinglePage, page mode UseOutlines, display title no", original.Output, StringComparison.Ordinal);
+        Assert.Contains("Linearized: yes (valid)", original.Output, StringComparison.Ordinal);
+        Assert.Contains("Fonts: 1 (1 not embedded: Courier)", original.Output, StringComparison.Ordinal);
+        Assert.Contains("JavaScript: 1 script", original.Output, StringComparison.Ordinal);
+
+        // Assert: the rewritten copy keeps the display, fonts, and script lines and is no longer linearized
+        Assert.Equal(0, rewritten.ExitCode);
+        Assert.Contains("Display:", rewritten.Output, StringComparison.Ordinal);
+        Assert.Contains("Fonts: 1 (1 not embedded: Courier)", rewritten.Output, StringComparison.Ordinal);
+        Assert.Contains("JavaScript: 1 script", rewritten.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Linearized:", rewritten.Output, StringComparison.Ordinal);
+
+        // Assert: a document without the properties prints none of them
+        Assert.Equal(0, bare.ExitCode);
+        foreach (var prefix in new[] { "Display:", "Linearized:", "Fonts:", "JavaScript:" })
+        {
+            Assert.DoesNotContain(prefix, bare.Output, StringComparison.Ordinal);
+        }
+    }
 }

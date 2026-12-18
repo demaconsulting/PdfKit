@@ -38,6 +38,11 @@ temporary folder and deletes it afterward.
   and end with the last page; metadata that cannot be read does not fail the command.
 - A document with an outline prints the number of items and top-level items after the page labels line and before the
   embedded files line; a document without one prints no such line.
+- A document that sets the page layout, the page mode, or the title display prints one `Display` line, a linearized
+  file prints whether the linearization is valid, a document with fonts prints how many and which are not embedded (at
+  most five names, with control characters replaced), and a document with scripts prints how many (incomplete past the
+  limit), after the embedded files line and before the signatures, in that order; a document that leaves these at their
+  defaults or does not have them prints none of the lines.
 
 #### Test Scenarios
 
@@ -68,6 +73,40 @@ page 8 = "III"`. This scenario is tested by `InfoCommand_Run_ManyLabelRanges_Lis
 level, prints `Outline: 3 items (2 top-level)` after the `Page labels:` line and before the `Embedded files:` line; a
 plain document prints no `Outline:` line. This scenario is tested by
 `InfoCommand_Run_OutlineDocument_PrintsOutlineSummary`.
+
+**InfoCommand_Run_DisplayDocument_PrintsLayoutModeAndTitle**: documents made with PdfKit that set a one-column layout,
+the bookmarks mode, and the title display; that set only the full-screen mode (with an explicit false title display);
+and that set the defaults, and a plain document, are summarized. The first output has
+`Display: page layout OneColumn, page mode UseOutlines, display title yes`, the second
+`Display: page layout SinglePage, page mode FullScreen, display title no`, and the other two have no `Display:` line.
+This scenario is tested by `InfoCommand_Run_DisplayDocument_PrintsLayoutModeAndTitle`.
+
+**InfoCommand_Run_LinearizedDocument_PrintsValidThenNotValid**: a linearized file written in PDF syntax by the
+`CommandTestSupport` helper (the parameter dictionary first, a first-page cross-reference section, and a main section
+whose `startxref` points at the first) is summarized and has `Linearized: yes (valid)` and two revisions; a copy with an
+incremental update appended by PdfKit has `Linearized: yes (not valid)`; a plain document has no `Linearized:` line.
+This scenario is tested by `InfoCommand_Run_LinearizedDocument_PrintsValidThenNotValid`.
+
+**InfoCommand_Run_FontDocument_PrintsEmbeddingSummary**: a file whose only font is an embedded TrueType subset (a font
+descriptor with a font file stream) has `Fonts: 1 (all embedded)`; the same file with Helvetica added has
+`Fonts: 2 (1 not embedded: Helvetica)`; a document made with PdfKit in Helvetica has
+`Fonts: 1 (1 not embedded: Helvetica)`; a document without text has no `Fonts:` line. This scenario is tested by
+`InfoCommand_Run_FontDocument_PrintsEmbeddingSummary`.
+
+**InfoCommand_Run_ManyFontsWithoutProgram_NamesFiveAndSanitizes** (boundary, error path): a file with an embedded font
+and seven fonts without a font file, the first named with a line feed, has one line
+`Fonts: 8 (7 not embedded: Bad Name, Helvetica, Courier, Times-Roman, Symbol, and 2 more)`. This scenario is tested by
+`InfoCommand_Run_ManyFontsWithoutProgram_NamesFiveAndSanitizes`.
+
+**InfoCommand_Run_JavaScriptDocument_PrintsScriptCount** (boundary): documents whose open action runs one script, two
+chained scripts, and 1,001 chained scripts (one over the limit of the inventory) have `JavaScript: 1 script`,
+`JavaScript: 2 scripts`, and `JavaScript: 1000 scripts, incomplete`; a plain document has no `JavaScript:` line. This
+scenario is tested by `InfoCommand_Run_JavaScriptDocument_PrintsScriptCount`.
+
+**InfoCommand_Run_DocumentPropertyLines_InDocumentedOrder**: a linearized file that opens with the bookmarks and the
+title display, uses Helvetica without a font program, and has an open action script prints `Display:`, `Linearized:`,
+`Fonts:`, and `JavaScript:` lines with the values written, in this order between `Tagged:` and `Signatures:`. This
+scenario is tested by `InfoCommand_Run_DocumentPropertyLines_InDocumentedOrder`.
 
 **InfoCommand_Run_UnreadableOrSilentMetadata_PrintsNoConformanceAndSucceeds**: a file whose metadata is not XML prints
 no `PDF/A:` or `PDF/UA:` line and still prints `Signatures: none` with exit code 0; a file whose metadata declares only

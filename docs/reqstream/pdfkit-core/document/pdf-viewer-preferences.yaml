@@ -1,0 +1,117 @@
+---
+# PdfViewerPreferences Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfViewerPreferences unit of the Document subsystem: the live, typed view of the
+#   catalog's /ViewerPreferences dictionary (PdfViewerPreferences, read and written through
+#   PdfDocument.ViewerPreferences) with the enumerations and the page range it uses
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfViewerPreferences Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfViewerPreferences-Read
+                title: >-
+                  The PdfViewerPreferences unit shall read each standard viewer preference from the catalog's
+                  /ViewerPreferences dictionary as a nullable typed value: the booleans HideToolbar, HideMenubar,
+                  HideWindowUI, FitWindow, CenterWindow, DisplayDocTitle, and PickTrayByPDFSize; the enumerations
+                  NonFullScreenPageMode, Direction, ViewArea, ViewClip, PrintArea, PrintClip, PrintScaling, and Duplex
+                  from their PDF names; NumCopies; the page ranges of PrintPageRange as zero-based inclusive ranges;
+                  and whether Enforce names the print scaling, resolving indirect dictionaries and values, and report a
+                  document without the dictionary as not present with every value null.
+                justification: |
+                  A publishing check such as "the title is shown instead of the file name" must read the setting
+                  directly, without a PDF/UA check, and must tell "the author chose false" from "the file does not
+                  say", which is why every value is nullable.
+                tests:
+                  - PdfViewerPreferences_Read_NoDictionary_NotPresentAndEverythingNull
+                  - PdfViewerPreferences_Read_BooleanEntries_ReadStoredValues
+                  - PdfViewerPreferences_Read_EnumeratedEntries_ReadEveryValue
+                  - PdfViewerPreferences_Read_CopiesRangesAndEnforce_ReadStoredValues
+                  - PdfViewerPreferences_Read_IndirectDictionaryAndValues_Resolved
+
+              - id: PdfKitCore-PdfViewerPreferences-Tolerance
+                title: >-
+                  The PdfViewerPreferences unit shall read an entry that is present but unusable (the wrong type, an
+                  unknown name, a number of copies below 1, page ranges that are not ordered pairs of page numbers or
+                  that exceed 10,000 pairs, or a value that cannot be loaded) as null, report one MetadataDefect
+                  warning for it that names the entry, in the order of the properties, treat the PDF null object and
+                  an absent entry as no problem, report a catalog entry that is not a dictionary as one issue with the
+                  preferences not present, and never throw for damaged data.
+                justification: |
+                  Viewer preferences come from many producers; a damaged value must not stop a consumer that only wants
+                  to report the document's settings, and the caller should still be able to see what was ignored.
+                tests:
+                  - PdfViewerPreferences_Tolerance_WrongTypesAndUnknownNames_NullWithOneIssueEach
+                  - PdfViewerPreferences_Tolerance_MalformedPageRanges_ReadAsNullWithIssue
+                  - PdfViewerPreferences_Tolerance_EntryNotADictionary_NotPresent
+
+              - id: PdfKitCore-PdfViewerPreferences-Write
+                title: >-
+                  The PdfViewerPreferences unit shall write every property into the catalog's /ViewerPreferences
+                  dictionary with the PDF name or type the specification gives, create a direct dictionary when there
+                  is none or the entry is not a dictionary, edit an existing direct or indirect dictionary in place so
+                  that both a full save and an incremental save write the change, and, when a value is set to null,
+                  remove the entry and the dictionary when it becomes empty without ever creating the dictionary.
+                justification: |
+                  Publishing tools set the title display and the opening view when they produce a file, and an
+                  incremental update of a signed or archived file must carry the change without rewriting it.
+                tests:
+                  - PdfViewerPreferences_Write_EveryProperty_FullSaveReadsBack
+                  - PdfViewerPreferences_Write_IncrementalSave_PersistsEditsToDirectAndIndirectDictionary
+                  - PdfViewerPreferences_Write_NoUsableDictionary_CreatesDirectDictionary
+                  - PdfViewerPreferences_Write_Null_RemovesEntryAndEmptyDictionary
+
+              - id: PdfKitCore-PdfViewerPreferences-PageRanges
+                title: >-
+                  The PdfViewerPreferences unit shall give the print page ranges as a new list of zero-based inclusive
+                  ranges (GetPrintPageRanges), write the ranges given to SetPrintPageRanges as one-based pairs of
+                  integers in the order given, remove the entry for null, and refuse an empty list, a null range, a
+                  negative index, a range that ends before it starts, and more than 10,000 ranges with an argument
+                  exception that leaves the document unchanged.
+                justification: |
+                  The file counts pages from one while the library counts from zero; the conversion and the validation
+                  belong in one place so that a written range always reads back as the same range.
+                tests:
+                  - PdfViewerPreferences_PageRanges_SetAndValidate_WritesPairsAndRefusesInvalid
+                  - PdfViewerPreferences_GetPrintPageRanges_LargestPageNumber_ReadsAndBeyondIsMalformed
+                  - PdfViewerPreferences_Tolerance_MalformedPageRanges_ReadAsNullWithIssue
+
+              - id: PdfKitCore-PdfViewerPreferences-Enforce
+                title: >-
+                  The PdfViewerPreferences unit shall read whether the /Enforce array names /PrintScaling (null when the
+                  entry is not an array), add the name once for true, remove it for false while keeping an empty array,
+                  and remove it for null together with an array it leaves empty, in every case keeping the other names
+                  of the array.
+                justification: |
+                  Other names in the array are other viewers' or later versions' requests; changing the print scaling
+                  must not discard them.
+                tests:
+                  - PdfViewerPreferences_Enforce_Set_ChangesOnlyThePrintScalingName
+
+              - id: PdfKitCore-PdfViewerPreferences-Arguments
+                title: >-
+                  The PdfViewerPreferences unit shall refuse an enumeration value that is not a defined member and a
+                  number of copies below 1 with ArgumentOutOfRangeException, leaving the document unchanged, and throw
+                  the disposed-object exception from every member once the document is disposed.
+                justification: |
+                  A value that cannot be written as a valid PDF name or number must not reach the file, and an object
+                  taken before the document is disposed must not read or change a released document.
+                tests:
+                  - PdfViewerPreferences_Write_InvalidValues_RefusedAndDocumentUnchanged
+                  - PdfViewerPreferences_Disposed_EveryMember_ThrowsObjectDisposed
+
+              - id: PdfKitCore-PdfViewerPreferences-LiveView
+                title: >-
+                  The PdfViewerPreferences unit shall keep no values of its own: every property shall read the
+                  catalog's dictionary when it is called, so that a change made to the catalog or to the dictionary
+                  after the first read, and a property set, are seen by the next read, and the dictionary the view gives
+                  is the document's own.
+                justification: |
+                  The PDF/UA structure builder and callers write the dictionary directly; a live view always agrees
+                  with them and with what a save writes, with no refresh rules.
+                tests:
+                  - PdfViewerPreferences_LiveView_RawEditsAfterFirstRead_Seen

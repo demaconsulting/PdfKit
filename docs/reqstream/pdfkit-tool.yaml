@@ -337,6 +337,22 @@ sections:
         tests:
           - PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance
 
+      - id: PdfKitTool-InfoDocumentProperties
+        title: >-
+          The tool shall report how a viewer opens a PDF file (the page layout, the page mode, and the title display),
+          whether it is a valid linearized file, which fonts it uses and whether they are embedded, and how many scripts
+          it carries when run with the `info` command, and print nothing about a property a file leaves at its default
+          or does not have.
+        tags: [system]
+        justification: |
+          Release pipelines and users decide whether a document may be published from what it asks of a viewer and
+          what it carries (a font that is not embedded, a script, a stale fast web view) without opening it in a
+          library.
+        children:
+          - PdfKitTool-Commands-InfoDocumentProperties
+        tests:
+          - PdfKitTool_InfoCommand_DocumentProperties_PrintsDisplayLinearizationFontsAndJavaScript
+
       - id: PdfKitTool-TextAnnotations
         title: >-
           The tool shall print the text of the selected kinds of annotation (form field values, free text, stamps,

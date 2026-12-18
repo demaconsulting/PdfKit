@@ -83,6 +83,14 @@ tested by `PdfStructureBuilder_Complete_OldVersion_RaisedToTaggedPdfVersion`.
 tab order switched off and the language set and removed, a saved tagged page has no `/ViewerPreferences`, no `/Lang`,
 and no `/Tabs`. This scenario is tested by `PdfStructureBuilder_Complete_OptionsOff_WritesNeitherPreferenceNorTabs`.
 
+**PdfStructureBuilder_DisplayDocumentTitle_ViewerPreferencesApi_SeesBuilderValueAndExplicitFalseIsReplaced** (boundary):
+a tagged document whose caller set `DisplayDocTitle` false and `HideToolbar` true through the viewer preferences reads
+`DisplayDocTitle` true after a save (the builder's value replaces the explicit false) and keeps `HideToolbar`; a
+document with `DisplayDocumentTitle` off keeps the caller's false; a document that set nothing has the dictionary
+present with the title true after the save; turning the option off and saving again gives the first document its earlier
+false back with `HideToolbar` kept. This scenario is tested by
+`PdfStructureBuilder_DisplayDocumentTitle_ViewerPreferencesApi_SeesBuilderValueAndExplicitFalseIsReplaced`.
+
 **PdfStructureBuilder_Complete_OpenElement_SaveRefused** (error path): saving a document with an open element is
 refused; after the element ends the save gives bytes. This scenario is tested by
 `PdfStructureBuilder_Complete_OpenElement_SaveRefused`.

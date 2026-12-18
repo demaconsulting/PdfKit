@@ -91,6 +91,25 @@ are:
   entry is visible in the test), opened with `PdfDocument`: a chapter with a section under it and a chapter that names a
   destination. Expected values are the titles, levels, and pages written. The test resides in
   `PdfKitCoreTests.Metadata.cs`.
+- **Font inventory**: documents made with the content builder (an embedded synthetic font, and Helvetica) and saved, and
+  a hand-written file with a Type 3 font from the `FontInventoryTestFile` helper (PDF syntax written by the independent
+  `PdfTestFileBuilder`), opened with `PdfDocument`. Expected values are the names, the embedding, and the pages written.
+  The test resides in `PdfKitCoreTests.DocumentInspection.cs`.
+- **JavaScript inventory**: a document made with PdfKit and saved, and hand-written files from the `JavaScriptTestFile`
+  helper (PDF syntax written by the independent `PdfTestFileBuilder`) with an open action script, a form field script,
+  and a ring of actions, opened with `PdfDocument`. Expected values are the locations, triggers, field names, and
+  sources written. The test resides in `PdfKitCoreTests.DocumentInspection.cs`.
+- **Linearization**: linearized files written by the `LinearizedTestFile` helper (a real two-section layout in PDF
+  syntax written independently of the PdfKit writer, as a classic table and as cross-reference streams), a document made
+  with PdfKit, and the documents saved from the linearized file by PdfKit in full and incrementally, opened with
+  `PdfDocument`. Expected values are the validity and the reasons it is lost. The test resides in
+  `PdfKitCoreTests.DocumentInspection.cs`.
+- **Viewer preferences, page layout, and page mode**: documents made with PdfKit (an outline, the information title, and
+  the settings set through `PdfDocument.ViewerPreferences`, `PageMode`, and `PageLayout`; a plain document; and a tagged
+  document completed by the structure builder), saved and reopened with `PdfDocument`, and a hand-written file from the
+  `ViewerPreferencesTestFile` helper with unusable entries (PDF syntax written by the independent `PdfTestFileBuilder`).
+  Expected values are the settings written, the defaults, and the one issue the damaged entry gives. The test resides in
+  `PdfKitCoreTests.DocumentInspection.cs`.
 - **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
   (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
   a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
@@ -1107,6 +1126,48 @@ Opens a hand-written three-page document whose outline has the chapter `Introduc
 1 through an explicit destination) with the section `Background` under it (a go-to action to page 2), and the chapter
 `Findings` (a named destination for page 3). Asserts the titles in document order, the levels `0 1 0`, the pages
 `0 1 2`, two top-level items and three in all, the open, bold, and red first chapter, and no issues.
+
+### Font Inventory: Standard and Embedded Fonts Against the All-Embedded Assertion
+
+**Test**: `PdfKitCore_FontInventory_StandardAndEmbeddedFonts_AllEmbeddedAssertion`
+
+Creates a document drawn with an embedded synthetic font only, a second document that adds a page drawn with Helvetica,
+and a hand-written file whose only font is a Type 3 font; saves and reopens the created documents. Asserts that the
+embedded-only document and the Type 3 file are all embedded and not truncated, and that the mixed document is not: the
+one font that is not embedded is Helvetica, a standard 14 font used by the second page only, with no issues.
+
+### JavaScript Inventory: Scripts Found, Clean Document Empty, Ring of Actions Ends
+
+**Test**: `PdfKitCore_JavaScriptInventory_DocumentWithScripts_NotEmptyAndCleanDocumentEmpty`
+
+Creates a document drawn with Helvetica, saves it, and reopens it; writes a file whose open action runs a script and
+whose form field runs a keystroke script, and a file whose two actions follow each other in a ring. Asserts that the
+saved document has an empty inventory that is not truncated (the assertion "no JavaScript" passes), that the file with
+scripts is not empty and lists the open action script (no trigger) and the field's keystroke script (trigger `K`, field
+`amount`) with their sources, and that the ring is read to its end with each script once and no truncation.
+
+### Linearization: Valid Until Updated
+
+**Test**: `PdfKitCore_Linearization_FastWebViewDocument_ValidUntilUpdated`
+
+Writes a linearized file as another producer would (a classic table and a cross-reference stream variant) and creates
+and saves a document with PdfKit. Opens the first file, edits its title, and saves an incremental update and a full copy
+of it. Asserts that both linearized files are valid fast web views whose recorded page count is the real one, that the
+updated file is not valid and says why (a later revision and a length that no longer matches), and that the full copy
+and the document made with PdfKit are not linearized.
+
+### Viewer Preferences: Title and Bookmarks Read and Written
+
+**Test**: `PdfKitCore_ViewerPreferences_TitleAndBookmarks_ReadAndWritten`
+
+Builds a document with an outline and the information title and sets the title display, the bookmarks page mode, a
+one-column layout, and a visible toolbar through the viewer settings; builds a plain document and a tagged document
+completed by the structure builder; writes a file whose page mode and layout are unusable, whose title display is a
+string, and whose reading direction is valid. Saves and reopens the three built documents. Asserts that the configured
+document passes the assertions "the title is shown" and "the bookmarks open" with the other settings and no issues, that
+the plain document fails both without being damaged, that the tagged document shows its title through the API and the
+PDF/UA check agrees with it for both documents, and that the damaged file reads the defaults, null for the string, the
+valid direction, and exactly one metadata issue.
 
 ### Outline Writing: Nested Bookmarks Read Back After Full and Incremental Save
 

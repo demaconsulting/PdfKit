@@ -138,3 +138,53 @@ sections:
                   - InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance
                   - InfoCommand_Run_UnreadableOrSilentMetadata_PrintsNoConformanceAndSucceeds
                   - InfoCommand_Run_PlainDocument_PrintsNoFeatureLines
+
+              - id: PdfKitTool-InfoCommand-Display
+                title: >-
+                  The InfoCommand class shall print after the embedded files summary how a viewer opens the document:
+                  the page layout, the page mode, and whether the viewer preferences ask for the document title to be
+                  shown, and shall print nothing when all three are the defaults.
+                justification: |
+                  Publishing checks ask for the title instead of the file name and for the bookmarks to open; users and
+                  scripts see the settings with the rest of the summary, and an ordinary file keeps its output.
+                tests:
+                  - InfoCommand_Run_DisplayDocument_PrintsLayoutModeAndTitle
+                  - InfoCommand_Run_DocumentPropertyLines_InDocumentedOrder
+
+              - id: PdfKitTool-InfoCommand-Linearization
+                title: >-
+                  The InfoCommand class shall print whether a linearized (fast web view) file is still a valid
+                  linearization, as "yes (valid)" or "yes (not valid)", and print nothing for a file that is not
+                  linearized.
+                justification: |
+                  A file stops being a fast web view when it is changed after it was linearized; users and scripts see
+                  that without opening the file in a library.
+                tests:
+                  - InfoCommand_Run_LinearizedDocument_PrintsValidThenNotValid
+                  - InfoCommand_Run_DocumentPropertyLines_InDocumentedOrder
+
+              - id: PdfKitTool-InfoCommand-Fonts
+                title: >-
+                  The InfoCommand class shall print the number of fonts the pages use and either that all are embedded
+                  or how many are not and the names of at most five of them followed by the number of the rest (with
+                  control characters of a name replaced, and "incomplete" when a limit cut the reading short), and
+                  print nothing for a document without fonts.
+                justification: |
+                  Publishing guidelines require every font to be embedded; users and scripts see which fonts are not
+                  without extracting anything, and a hostile font name cannot start another line.
+                tests:
+                  - InfoCommand_Run_FontDocument_PrintsEmbeddingSummary
+                  - InfoCommand_Run_ManyFontsWithoutProgram_NamesFiveAndSanitizes
+                  - InfoCommand_Run_DocumentPropertyLines_InDocumentedOrder
+
+              - id: PdfKitTool-InfoCommand-JavaScript
+                title: >-
+                  The InfoCommand class shall print the number of scripts the document carries, adding "incomplete"
+                  when a limit cut the reading short, without running any of them, and print nothing for a document
+                  without scripts.
+                justification: |
+                  A viewer could run the scripts of a document; users and scripts see whether a file carries any before
+                  opening it, and a count that is incomplete says so instead of claiming to be the total.
+                tests:
+                  - InfoCommand_Run_JavaScriptDocument_PrintsScriptCount
+                  - InfoCommand_Run_DocumentPropertyLines_InDocumentedOrder

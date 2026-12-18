@@ -102,8 +102,8 @@ public static class PdfUaChecker
             issues.Add(new PdfUaIssue(PdfUaIssueKind.MissingTitle, "The document has no title in its XMP metadata or information dictionary."));
         }
 
-        var preferences = document.Resolve(document.Catalog.Get("ViewerPreferences")) as PdfDictionary;
-        if (document.Resolve(preferences?.Get("DisplayDocTitle")) is not PdfBoolean { Value: true })
+        var displayTitle = document.ViewerPreferences.DisplayDocTitle;
+        if (displayTitle is not true)
         {
             issues.Add(new PdfUaIssue(PdfUaIssueKind.DisplayTitleNotSet, "The viewer preferences do not set /DisplayDocTitle to true."));
         }

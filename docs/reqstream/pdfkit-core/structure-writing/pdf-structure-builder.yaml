@@ -67,6 +67,7 @@ sections:
                 tests:
                   - PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries
                   - PdfStructureBuilder_Complete_OptionsOff_WritesNeitherPreferenceNorTabs
+                  - PdfStructureBuilder_DisplayDocumentTitle_ViewerPreferencesApi_SeesBuilderValueAndExplicitFalseIsReplaced
                   - PdfStructureBuilder_Complete_OldVersion_RaisedToTaggedPdfVersion
 
               - id: PdfKitCore-PdfStructureBuilder-SaveRules

@@ -29,23 +29,25 @@ data, and builds page and form XObject content with checked operators and shared
 editable content operations that it writes back, decodes the fonts of existing documents, interprets content, reporting
 the glyphs, paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts
 the text of a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP
-metadata, and reads the annotations of pages with their links, and reads the logical structure of tagged documents (the
-structure tree linked to the pages' content, in logical reading order, with a usability verdict), and writes tagged PDF
-(the structure elements a caller describes, tagged page and form content, artifacts, links, and the bookkeeping of a
-valid Tagged PDF, with PDF/UA identification and a checker; PdfKit lays nothing out and infers no structure).
-PdfKitLayout, built on the public API of PdfKitCore, groups the letters of a page into words, lines, and blocks, detects
-columns, figures, and running headers, footers, and page numbers, and orders blocks and figures together for reading,
-laying out each page from the tagged structure where PdfKitCore reports it usable and by geometry elsewhere.
-PdfKitSigning, built on the public API of PdfKitCore, signs documents by incremental update (PAdES baseline and
-adbe.pkcs7.detached signatures, invisible or visible, certification and field locks, sequential signers, local
-certificates or external asynchronous signers, and RFC 3161 signature and document timestamps) and verifies the
-signatures and timestamps of a document (integrity, certificates, trust under a caller policy, covered revision, and the
-changes made after each signature); long-term validation data is planned. PdfKitCjk, the optional CJK data package built
-on the public API of PdfKitCore, carries Adobe's predefined CMaps of the Japanese, Chinese, and Korean character
-collections so that text of CJK fonts without a ToUnicode map is extracted. PdfKit does not shape text (no OpenType
-`GSUB`, contextual or mark `GPOS`, or bidirectional processing; only `GPOS` pair kerning is applied), does not subset
-CFF outlines, does not decode image pixels or render pages, and does not include the data of the predefined CJK
-character maps, which the optional PdfKitCjk package carries. PdfKitTool provides the PDF commands `info`, `text`,
+metadata, and reads the annotations of pages with their links, lists the fonts the pages use and whether each is
+embedded, lists the JavaScript a document carries and where, reports whether a document is linearized and whether that
+still holds, reads and writes the viewer preferences, page layout, and page mode of a document, and reads the logical
+structure of tagged documents (the structure tree linked to the pages' content, in logical reading order, with a
+usability verdict), and writes tagged PDF (the structure elements a caller describes, tagged page and form content,
+artifacts, links, and the bookkeeping of a valid Tagged PDF, with PDF/UA identification and a checker; PdfKit lays
+nothing out and infers no structure). PdfKitLayout, built on the public API of PdfKitCore, groups the letters of a page
+into words, lines, and blocks, detects columns, figures, and running headers, footers, and page numbers, and orders
+blocks and figures together for reading, laying out each page from the tagged structure where PdfKitCore reports it
+usable and by geometry elsewhere. PdfKitSigning, built on the public API of PdfKitCore, signs documents by incremental
+update (PAdES baseline and adbe.pkcs7.detached signatures, invisible or visible, certification and field locks,
+sequential signers, local certificates or external asynchronous signers, and RFC 3161 signature and document timestamps)
+and verifies the signatures and timestamps of a document (integrity, certificates, trust under a caller policy, covered
+revision, and the changes made after each signature); long-term validation data is planned. PdfKitCjk, the optional CJK
+data package built on the public API of PdfKitCore, carries Adobe's predefined CMaps of the Japanese, Chinese, and
+Korean character collections so that text of CJK fonts without a ToUnicode map is extracted. PdfKit does not shape text
+(no OpenType `GSUB`, contextual or mark `GPOS`, or bidirectional processing; only `GPOS` pair kerning is applied), does
+not subset CFF outlines, does not decode image pixels or render pages, and does not include the data of the predefined
+CJK character maps, which the optional PdfKitCjk package carries. PdfKitTool provides the PDF commands `info`, `text`,
 `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, `check-ua`, and `check-pdfa`, its standard options,
 built-in help, and self-validation; signing and image extraction with the tool are planned.
 
@@ -81,6 +83,14 @@ here.
       the writing of the labels
     - **PdfOutline (Unit)** — outline (bookmarks) of a document: the tree of titled items with levels, destinations, and
       actions, read within bounds, and the builder that writes it
+    - **PdfFontInventory (Unit)** — the fonts the pages of a document use: name, kind, embedding, subset, and standard
+      14 state of each, and the pages that use it, read statically within bounds
+    - **PdfJavaScriptInventory (Unit)** — the JavaScript a document carries: location, trigger, page, field, and source
+      of each script, read statically within bounds and never run
+    - **PdfLinearization (Unit)** — whether the file is linearized (fast web view): the recorded parameters and a
+      validity verdict, read from the first object and the revisions
+    - **PdfViewerPreferences (Unit)** — the viewer preferences, page layout, and page mode of a document: a live, typed,
+      writable view of the catalog entries, tolerant of damage
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
     - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile
@@ -390,6 +400,15 @@ src/
 │   │                               PdfPageLabelStyle.cs, PdfDocument.PageLabels.cs, PdfOutline.cs, PdfOutline.Reader.cs,
 │   │                               PdfOutlineItem.cs, PdfOutlineItemStyles.cs, PdfOutlineBuilder.cs,
 │   │                               PdfOutlineItemBuilder.cs, PdfDocument.Outline.cs, PdfXmpInfo.cs,
+│   │                               PdfFontInventory.cs, PdfFontInventory.Reader.cs, PdfFontInventoryItem.cs,
+│   │                               PdfFontInventoryOptions.cs,
+│   │                               PdfJavaScriptInventory.cs, PdfJavaScriptInventory.Reader.cs, PdfJavaScript.cs,
+│   │                               PdfJavaScriptLocation.cs, PdfJavaScriptInventoryOptions.cs,
+│   │                               PdfLinearization.cs, PdfLinearization.Reader.cs, PdfDocument.Linearization.cs,
+│   │                               PdfViewerPreferences.cs, PdfViewerPreferences.Entries.cs,
+│   │                               PdfDocument.ViewerPreferences.cs, PdfPageLayout.cs, PdfPageMode.cs,
+│   │                               PdfNonFullScreenPageMode.cs, PdfReadingDirection.cs, PdfPageBox.cs,
+│   │                               PdfPrintScaling.cs, PdfDuplexMode.cs, PdfPageRange.cs,
 │   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
 │   │                               PdfAConformance.cs, PdfIccProfiles.cs, SRgbProfileBuilder.cs, PdfAMetadata.cs,
 │   │                               PdfDocument.PdfA.cs, PdfAChecker.cs, PdfAObjectScan.cs, PdfAIssue.cs,

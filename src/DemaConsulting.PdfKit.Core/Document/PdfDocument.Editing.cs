@@ -375,11 +375,12 @@ public sealed partial class PdfDocument
     ///     widths, and ToUnicode maps of every glyph shown so far.
     /// </summary>
     /// <remarks>
-    ///     Called before every save and before pages are imported from this document. The streams are replaced
+    ///     Called before every save, before pages are imported from this document, and before the font inventory is
+    ///     read (so that an unsaved document reports its embedded fonts as embedded). The streams are replaced
     ///     under the identities reserved when each font was first used, so object numbers stay stable. Does nothing
     ///     when the document has not used a font.
     /// </remarks>
-    private void CompleteEmbeddedFonts() => _resourceCache?.CompleteFonts(_tracker.Set);
+    internal void CompleteEmbeddedFonts() => _resourceCache?.CompleteFonts(_tracker.Set);
 
     /// <summary>
     ///     Rewrites the page tree counts after a structural edit and replaces the page list with the new one.

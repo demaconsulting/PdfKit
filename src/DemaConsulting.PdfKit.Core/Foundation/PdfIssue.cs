@@ -159,6 +159,7 @@ public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, stri
         PdfIssueKind.PrivateUseCharacters => PdfErrorCodes.TextPrivateUse,
         PdfIssueKind.AnnotationDefect => PdfErrorCodes.AnnotationDefect,
         PdfIssueKind.PagesNotRecoverable => PdfErrorCodes.PagesNoneRecoverable,
+        PdfIssueKind.JavaScriptDefect => PdfErrorCodes.JavaScriptDefect,
         _ => PdfErrorCodes.IssueOther,
     };
 }

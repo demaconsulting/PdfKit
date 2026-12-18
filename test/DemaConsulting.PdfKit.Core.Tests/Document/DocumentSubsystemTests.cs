@@ -1990,4 +1990,179 @@ public class DocumentSubsystemTests
         Assert.Equal(2, reopened.Revisions.Count);
         Assert.True(updated.AsSpan().StartsWith(original));
     }
+
+    /// <summary>
+    ///     Proves that the linearization works with the file reader, the revisions, and saving: a linearized file reads as
+    ///     valid with two revisions, an incremental update of it is reported as a later revision and makes it not valid,
+    ///     and a full save of it is not linearized.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid()
+    {
+        // Arrange: a linearized file, opened, and the same document edited and saved incrementally and in full
+        var bytes = new LinearizedTestFile().ToBytes();
+        using var document = PdfDocument.Open(bytes);
+        var original = document.Linearization;
+        document.Info.Title = "Edited";
+
+        // Act
+        var incremental = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        var full = document.ToArray();
+        using var updated = PdfDocument.Open(incremental);
+        using var rewritten = PdfDocument.Open(full);
+
+        // Assert: the original file is a valid fast web view of its two revisions and three pages
+        Assert.NotNull(original);
+        Assert.True(original.IsValid);
+        Assert.Equal(2, document.Revisions.Count);
+        Assert.Equal(document.PageCount, original.PageCount);
+
+        // Assert: the incremental update is a third revision and the linearization no longer holds
+        Assert.Equal(3, updated.Revisions.Count);
+        Assert.NotNull(updated.Linearization);
+        Assert.True(updated.Linearization.HasLaterRevisions);
+        Assert.False(updated.Linearization.IsValid);
+        Assert.Equal("Edited", updated.Info.Title);
+
+        // Assert: the full save is not linearized
+        Assert.Null(rewritten.Linearization);
+        Assert.Equal("Edited", rewritten.Info.Title);
+    }
+
+    /// <summary>
+    ///     Proves that the JavaScript inventory works with the catalog, the name tree, the page tree, the annotations, the
+    ///     interactive form, and saving: a document that has a script at every location lists them all with their
+    ///     triggers, pages, and field names, and a full save of it gives the same inventory.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers()
+    {
+        // Arrange: a script in the name tree, open action, catalog action, page action, link, widget, and loose field
+        using var document = new JavaScriptTestFile()
+            .Catalog("/Names << /JavaScript 10 0 R >> /OpenAction 13 0 R /AA << /WC 14 0 R >> /AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .Page("/AA << /O 15 0 R >> /Annots [22 0 R 20 0 R]")
+            .Object(10, "<< /Names [(start) 30 0 R] >>")
+            .Object(13, JavaScriptTestFile.Script("open();"))
+            .Object(14, JavaScriptTestFile.Script("closing();"))
+            .Object(15, JavaScriptTestFile.Script("pageOpened();"))
+            .Object(16, JavaScriptTestFile.Script("linked();"))
+            .Object(17, JavaScriptTestFile.Script("keyed();"))
+            .Object(18, JavaScriptTestFile.Script("calculated();"))
+            .Object(20, JavaScriptTestFile.TextField("total", "/AA << /K 17 0 R >>"))
+            .Object(21, JavaScriptTestFile.TextField("loose", "/AA << /C 18 0 R >>"))
+            .Object(22, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A 16 0 R >>")
+            .Object(30, JavaScriptTestFile.Script("named();"))
+            .Open();
+
+        // Act: read the inventory, then again from a full save of the document
+        var scripts = PdfJavaScriptInventory.Read(document, null, TestContext.Current.CancellationToken);
+        using var saved = PdfDocument.Open(document.ToArray());
+        var savedScripts = PdfJavaScriptInventory.Read(saved, null, TestContext.Current.CancellationToken);
+
+        // Assert: every location is found, each script once
+        Assert.Equal(Enum.GetValues<PdfJavaScriptLocation>().Order(), scripts.Select(script => script.Location).Distinct().Order());
+        Assert.Equal(7, scripts.Count);
+        Assert.Equal(["named();", "open();", "closing();", "pageOpened();", "linked();", "keyed();", "calculated();"], scripts.Select(script => script.Source));
+        Assert.Equal("total", scripts.Single(script => script.Location == PdfJavaScriptLocation.AnnotationAdditionalAction).FieldName);
+        Assert.Equal("loose", scripts.Single(script => script.Location == PdfJavaScriptLocation.FormFieldAdditionalAction).FieldName);
+        Assert.False(scripts.IsTruncated);
+        Assert.Empty(scripts.Issues);
+
+        // Assert: the saved copy reports the same scripts
+        Assert.Equal(
+            scripts.Select(script => (script.Location, script.Trigger, script.Name, script.PageIndex, script.FieldName, script.Source)),
+            savedScripts.Select(script => (script.Location, script.Trigger, script.Name, script.PageIndex, script.FieldName, script.Source)));
+    }
+
+    /// <summary>
+    ///     Proves that the font inventory works with the page tree, the resources of pages and forms, and saving: a document
+    ///     that mixes a standard font and an embedded font reports which fonts are not embedded and the pages that use
+    ///     them, and a saved copy gives the same inventory.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages()
+    {
+        // Arrange: page 0 uses Helvetica; page 1 uses an embedded subset through a form and Helvetica; page 2 uses the subset
+        using var document = new FontInventoryTestFile()
+            .Page("/Resources << /Font << /F1 10 0 R >> >>")
+            .Page("/Resources << /Font << /F1 10 0 R >> /XObject << /Fm0 40 0 R >> >>")
+            .Page("/Resources << /Font << /F2 11 0 R >> >>")
+            .Object(10, FontInventoryTestFile.Font("Type1", "Helvetica"))
+            .Object(11, FontInventoryTestFile.Font("TrueType", "ABCDEF+OpenSans", "/FontDescriptor 20 0 R"))
+            .Object(20, FontInventoryTestFile.Descriptor("ABCDEF+OpenSans", "/FontFile2 30 0 R"))
+            .Stream(30, string.Empty, "font program")
+            .Stream(40, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Font << /F2 11 0 R >> >>")
+            .Open();
+
+        // Act: read the inventory, then again from a full save of the document
+        var fonts = PdfFontInventory.Read(document, null, TestContext.Current.CancellationToken);
+        using var saved = PdfDocument.Open(document.ToArray());
+        var savedFonts = PdfFontInventory.Read(saved, null, TestContext.Current.CancellationToken);
+
+        // Assert: the standard font is the one that is not embedded, with the pages that use it
+        Assert.False(fonts.AllEmbedded);
+        var missing = Assert.Single(fonts, font => !font.IsEmbedded);
+        Assert.Equal("Helvetica", missing.Name);
+        Assert.Equal([0, 1], missing.PageIndexes);
+        Assert.Equal([1, 2], fonts.Single(font => font.IsEmbedded).PageIndexes);
+
+        // Assert: the saved copy reports the same fonts
+        Assert.Equal(
+            fonts.Select(font => (font.Name, font.Kind, font.IsEmbedded, font.IsSubset, font.IsStandard14, Pages: string.Join(',', font.PageIndexes))),
+            savedFonts.Select(font => (font.Name, font.Kind, font.IsEmbedded, font.IsSubset, font.IsStandard14, Pages: string.Join(',', font.PageIndexes))));
+    }
+
+    /// <summary>
+    ///     Proves that the viewer settings work with the catalog, the incremental and full save, the outline, and the
+    ///     change tracking: an opened file with an indirect preferences dictionary and an outline is edited, a full save
+    ///     and an incremental update both read the edits back, the original revision is untouched, and the page mode of a
+    ///     file with an outline reads as the bookmarks being shown.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ViewerPreferences_WrittenAndSaved_ReadBackFullAndIncremental()
+    {
+        // Arrange: a file with an indirect preferences dictionary, an outline, and a page mode, as another producer wrote it
+        var original = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R /PageMode /UseOutlines /ViewerPreferences 6 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(5, "<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>")
+            .Object(6, "<< /DisplayDocTitle false /Direction /L2R >>")
+            .Object(7, "<< /Title (Chapter) /Parent 5 0 R /Dest [3 0 R /Fit] >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(original);
+        Assert.Equal(PdfPageMode.UseOutlines, document.PageMode);
+        Assert.Single(document.Outline);
+
+        // Act: edit the dictionary and the layout, then save in full and as an update
+        document.ViewerPreferences.DisplayDocTitle = true;
+        document.ViewerPreferences.Direction = null;
+        document.ViewerPreferences.PrintScaling = PdfPrintScaling.None;
+        document.PageLayout = PdfPageLayout.TwoColumnRight;
+        var updatedBytes = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var full = PdfDocument.Open(document.ToArray());
+        using var updated = PdfDocument.Open(updatedBytes);
+
+        // Assert: the update keeps the original bytes and adds a revision
+        Assert.True(updatedBytes.AsSpan(0, original.Length).SequenceEqual(original));
+        Assert.Equal(2, updated.Revisions.Count);
+
+        // Assert: both saved files read the same edited settings, and the outline and page mode are untouched
+        foreach (var saved in new[] { full, updated })
+        {
+            Assert.True(saved.ViewerPreferences.DisplayDocTitle);
+            Assert.Null(saved.ViewerPreferences.Direction);
+            Assert.Equal(PdfPrintScaling.None, saved.ViewerPreferences.PrintScaling);
+            Assert.Equal(PdfPageLayout.TwoColumnRight, saved.PageLayout);
+            Assert.Equal(PdfPageMode.UseOutlines, saved.PageMode);
+            Assert.Equal("Chapter", saved.Outline[0].Title);
+            Assert.Empty(saved.ViewerPreferences.Issues);
+        }
+
+        // Assert: the first revision still reads the original values
+        using var first = PdfDocument.Open(original);
+        Assert.False(first.ViewerPreferences.DisplayDocTitle);
+        Assert.Equal(PdfPageLayout.SinglePage, first.PageLayout);
+    }
 }

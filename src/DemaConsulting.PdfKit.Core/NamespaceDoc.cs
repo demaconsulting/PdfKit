@@ -96,6 +96,41 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 <b>Fonts used by a document</b>: <see cref="PdfFontInventory.Read(PdfDocument, PdfFontInventoryOptions, CancellationToken)"/>
+///                 lists the fonts the pages use (<see cref="PdfFontInventory"/>), each a
+///                 <see cref="PdfFontInventoryItem"/> with its name, kind, whether its font program is embedded, whether it
+///                 is a subset or a standard 14 font, and the pages that use it, without interpreting content.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>JavaScript in a document</b>: <see cref="PdfJavaScriptInventory.Read(PdfDocument, PdfJavaScriptInventoryOptions, CancellationToken)"/>
+///                 lists the scripts a viewer could run (<see cref="PdfJavaScriptInventory"/>), each a
+///                 <see cref="PdfJavaScript"/> with its <see cref="PdfJavaScriptLocation"/>, trigger, page, field, and source
+///                 text, without running any of it.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Fast web view</b>: <see cref="PdfDocument.Linearization"/> reports whether the file is linearized
+///                 (<see langword="null"/> when it is not) and, as a <see cref="PdfLinearization"/>, its recorded parameters and
+///                 whether the linearization still holds (<see cref="PdfLinearization.IsValid"/>); a save never writes a
+///                 linearized file.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Viewer preferences, page layout, and page mode</b>: <see cref="PdfDocument.ViewerPreferences"/>
+///                 (<see cref="PdfViewerPreferences"/>, never null) is a live, typed view of the catalog's viewer preferences
+///                 with nullable properties (null when the file does not say) such as
+///                 <see cref="PdfViewerPreferences.DisplayDocTitle"/>, <see cref="PdfViewerPreferences.HideToolbar"/>, and
+///                 <see cref="PdfViewerPreferences.Duplex"/>, and <see cref="PdfDocument.PageLayout"/> and
+///                 <see cref="PdfDocument.PageMode"/> give the layout and the opening panel with the specification's defaults;
+///                 all of them can be set and are written by a full or an incremental save.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
 ///                 <see cref="PdfLinkAnnotation"/>, <see cref="PdfTextAnnotation"/>, and <see cref="PdfFreeTextAnnotation"/>;
 ///                 <see cref="PdfAnnotation.GetReviewState"/> resolves a reviewer's decision), with <see cref="PdfAction"/> and
@@ -177,8 +212,47 @@ namespace DemaConsulting.PdfKit;
 ///                 Open a file and read its metadata: <see cref="PdfDocument.Open(string, string, PdfOpenOptions)"/> (a wrong or
 ///                 missing password throws <see cref="PdfPasswordException"/>), <see cref="PdfDocument.Pages"/>,
 ///                 <see cref="PdfDocument.Info"/>, <see cref="PdfDocument.GetXmpInfo"/>, <see cref="PdfDocument.Outline"/>,
-///                 <see cref="PdfDocument.PageLabels"/>, and <see cref="PdfDocument.Form"/> (the example of
+///                 <see cref="PdfDocument.PageLabels"/>, <see cref="PdfDocument.Form"/>,
+///                 <see cref="PdfDocument.ViewerPreferences"/>, <see cref="PdfDocument.PageMode"/>, and
+///                 <see cref="PdfDocument.Linearization"/> (the example of
 ///                 <see cref="PdfDocument"/> reads them all).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Check that the title is shown or that the bookmarks open, or set what a viewer shows on open:
+///                 <c>document.ViewerPreferences.DisplayDocTitle == true</c> (<see cref="PdfViewerPreferences"/>, null when the
+///                 file does not say), <c>document.PageMode == PdfPageMode.UseOutlines</c>
+///                 (<see cref="PdfDocument.PageMode"/>, <see cref="PdfDocument.PageLayout"/>), and the same properties set to
+///                 write them, in a full save or an incremental update (the example of <see cref="PdfViewerPreferences"/>).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Check that every font is embedded: <see cref="PdfFontInventory.Read(PdfDocument, PdfFontInventoryOptions, CancellationToken)"/>
+///                 and <see cref="PdfFontInventory.AllEmbedded"/> (also check <see cref="PdfFontInventory.IsTruncated"/>), then
+///                 <see cref="PdfFontInventoryItem.IsEmbedded"/>, <see cref="PdfFontInventoryItem.Name"/>, and
+///                 <see cref="PdfFontInventoryItem.PageIndexes"/> for the fonts that are not (the example of
+///                 <see cref="PdfFontInventory"/>).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Check that a document contains no JavaScript: <see cref="PdfJavaScriptInventory.Read(PdfDocument, PdfJavaScriptInventoryOptions, CancellationToken)"/>
+///                 and <c>IsEmpty &amp;&amp; !IsTruncated</c> (<see cref="PdfJavaScriptInventory.IsEmpty"/>,
+///                 <see cref="PdfJavaScriptInventory.IsTruncated"/>), then <see cref="PdfJavaScript.Location"/>,
+///                 <see cref="PdfJavaScript.Trigger"/>, <see cref="PdfJavaScript.PageIndex"/>, and
+///                 <see cref="PdfJavaScript.Source"/> for the scripts it has (the example of
+///                 <see cref="PdfJavaScriptInventory"/>).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Check that a document is a valid fast web view (linearized): <see cref="PdfDocument.Linearization"/> is
+///                 null when the file is not linearized, and <c>Linearization is { IsValid: true }</c>
+///                 (<see cref="PdfLinearization.IsValid"/>) when it is and still holds; <see cref="PdfLinearization.HasMatchingFileLength"/>
+///                 and <see cref="PdfLinearization.HasLaterRevisions"/> say why it does not (the example of
+///                 <see cref="PdfLinearization"/>).
 ///             </description>
 ///         </item>
 ///         <item>

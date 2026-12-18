@@ -42,6 +42,13 @@ the missing display preference; a document with a language and a title only in t
 missing title but a missing identification. This scenario is tested by
 `PdfUaChecker_Check_DocumentLevelEntries_ReportedOneByOne`.
 
+**PdfUaChecker_Check_DisplayTitle_ReadThroughViewerPreferences_FollowsTheApi** (boundary, error path): a document that
+has the title preference reports nothing; after the viewer preferences were read once, setting the value to false and
+removing it with the API report the missing display preference, and true clears it; a raw catalog edit that replaces the
+dictionary with a name value (not a boolean) reports it, an indirect dictionary with true clears it, and removing the
+dictionary reports it again. This scenario is tested by
+`PdfUaChecker_Check_DisplayTitle_ReadThroughViewerPreferences_FollowsTheApi`.
+
 **PdfUaChecker_Check_PdfUaPartNotOne_ReportsMissingIdentification** (error path): XMP metadata stating `pdfuaid:part` 2,
 an empty part, or the attribute value `two` still reports a missing identification, while part 1 as an element and as an
 attribute does not. This scenario is tested by `PdfUaChecker_Check_PdfUaPartNotOne_ReportsMissingIdentification`.

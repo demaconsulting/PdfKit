@@ -64,3 +64,4 @@ sections:
                   - NameTreeReader_ReadAll_BudgetAndDepth_TruncatedAndIgnored
                   - NameTreeReader_ReadAll_SharedNodeAtDepthLimit_ReadWhateverTheKidOrder
                   - NameTreeReader_ReadAll_ManyDuplicateKids_BudgetStops
+                  - NameTreeReader_ReadAll_CancelledToken_ThrowsOperationCanceled

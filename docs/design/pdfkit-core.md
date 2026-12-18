@@ -227,11 +227,14 @@ types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`, `
 `PdfXmpInfo`, and `PdfAIdentification`, the PDF/A types `PdfAConformance`, `PdfIccProfiles`, `PdfAChecker`, `PdfAIssue`,
 and `PdfAIssueKind`, `PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`,
 `PdfNamedAction`, `PdfDestination`, and `PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`,
-`PdfOutlineItemBuilder`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
-`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, Fonts, Images, Content, Interpretation,
-Structure, and StructureWriting internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`,
-`.Fonts`, `.Images`, `.Content`, `.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without
-breaking consumers.
+`PdfOutlineItemBuilder`, `PdfFontInventory`, `PdfFontInventoryItem`, `PdfFontInventoryOptions`,
+`PdfJavaScriptInventory`, `PdfJavaScript`, `PdfJavaScriptLocation`, `PdfJavaScriptInventoryOptions`,
+`PdfLinearization`, `PdfViewerPreferences`, `PdfPageLayout`, `PdfPageMode`, `PdfNonFullScreenPageMode`,
+`PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`, `PdfDuplexMode`, `PdfPageRange`, and the exceptions)
+are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
+Filters, Security, Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting internals are in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
+`.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without breaking consumers.
 
 ### Internal Layering
 
@@ -458,6 +461,37 @@ The system exposes the following public API to external consumers:
   `PdfXmpInfo` (Dublin Core, XMP Basic, and PDF schema properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`,
   `PdfUaRevision`, `IsWellFormed`, `IsTruncated`, and `Issues`); the issue kinds `MetadataDefect` and `ImageDefect` of
   extraction
+- **Font inventory**: `PdfFontInventory.Read(PdfDocument, PdfFontInventoryOptions?, CancellationToken)` (static; a
+  fresh, immutable snapshot, not cached) with `PdfFontInventory` (a read-only list of `PdfFontInventoryItem` objects
+  with `AllEmbedded`, `IsTruncated`, and `Issues`), `PdfFontInventoryItem` (`Name`, `Kind` of the existing enumeration
+  `PdfDocumentFontKind`, `IsEmbedded`, `IsSubset`, `IsStandard14`, `ObjectId`, `Dictionary`, and `PageIndexes`), and the
+  record `PdfFontInventoryOptions` (`MaxFonts` and `MaxNodes`); the issue kind `FontDefect` and the limits
+  `MaxFonts` and `MaxNodes` of `LimitReached`
+- **JavaScript inventory**:
+  `PdfJavaScriptInventory.Read(PdfDocument, PdfJavaScriptInventoryOptions?, CancellationToken)` (static; a fresh,
+  immutable snapshot, not cached) with `PdfJavaScriptInventory` (a read-only list of `PdfJavaScript` objects with
+  `Count`, `IsEmpty`, `IsTruncated`, and `Issues`; the assertion "no JavaScript" is `IsEmpty && !IsTruncated`),
+  `PdfJavaScript` (`Location` of the enumeration `PdfJavaScriptLocation`, `Trigger`, `Name`, `PageIndex`, `FieldName`,
+  `Source`, `IsSourceTruncated`, `IsChained`, and `ObjectId`), and the record `PdfJavaScriptInventoryOptions`
+  (`MaxScripts`, `MaxSourceLength`, and `MaxNodes`); the issue kind `JavaScriptDefect` (value 27, code
+  `javascript.defect`) and the limits `MaxScripts`, `MaxSourceLength`, and `MaxNodes` of `LimitReached`
+- **Linearization**: `PdfDocument.Linearization` (`PdfLinearization?`: null when the file is not linearized; read on
+  first access and cached; describes the file as it was opened) and the record `PdfLinearization` (`Version`,
+  `FileLength`, `FirstPageObjectNumber`, `FirstPageIndex`, `PageCount`, `HasHintStream`, `HasMatchingFileLength`,
+  `HasLaterRevisions`, and `IsValid`, which is true when the document was not repaired, the recorded length matches the
+  file, and the file has exactly the two cross-reference sections of a linearized file in order; the library never
+  writes a linearized file, so an incremental save of a linearized document makes it not valid and a full save drops it)
+- **Viewer settings**: `PdfDocument.ViewerPreferences` (`PdfViewerPreferences`, never null, `IsPresent`; a live view of
+  the catalog's `/ViewerPreferences` dictionary, not a snapshot) with nullable typed properties `HideToolbar`,
+  `HideMenubar`, `HideWindowUI`, `FitWindow`, `CenterWindow`, `DisplayDocTitle`, `NonFullScreenPageMode`, `Direction`,
+  `ViewArea`, `ViewClip`, `PrintArea`, `PrintClip`, `PrintScaling`, `Duplex`, `PickTrayByPdfSize`, `NumCopies`, and
+  `EnforcePrintScaling` (null when the file does not say: missing, the wrong type, or an unknown value, which also gives
+  a `MetadataDefect` warning in `Issues`), `GetPrintPageRanges()` and `SetPrintPageRanges(...)` (zero-based inclusive
+  `PdfPageRange` values), `Dictionary` (the live dictionary), and setters that write the entry (null removes it);
+  `PdfDocument.PageLayout` (`PdfPageLayout`) and `PdfDocument.PageMode` (`PdfPageMode`), not nullable, reading the
+  specification's defaults (a single page, no panel) for a missing or unusable entry and writing the explicit name; the
+  enumerations `PdfPageLayout`, `PdfPageMode`, `PdfNonFullScreenPageMode`, `PdfReadingDirection`, `PdfPageBox`,
+  `PdfPrintScaling`, and `PdfDuplexMode`, and the record `PdfPageRange`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

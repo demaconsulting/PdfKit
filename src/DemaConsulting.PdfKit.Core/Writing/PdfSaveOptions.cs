@@ -49,7 +49,8 @@ public enum PdfCrossReferenceFormat
 ///         <see cref="RemoveEncryption"/>, and <see cref="Encryption"/> apply to full saves only: an incremental update
 ///         always writes a
 ///         section of the same kind as the newest section of the original, never uses object streams, and is
-///         refused for encrypted documents.
+///         refused for encrypted documents. Neither kind of save produces a linearized file: see
+///         <see cref="PdfDocument.Linearization"/>.
 ///     </para>
 ///     <para>
 ///         <see cref="TrackedObjects"/> lets a caller find where specific values were written, for example the

@@ -917,6 +917,97 @@ sections:
             tests:
               - DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations
 
+          - id: PdfKitCore-Document-FontInventory
+            title: >-
+              The Document subsystem shall list the fonts a document's pages use, on request and without interpreting
+              content, with the name, kind, embedding, subset, and standard 14 state of each and the pages that use it,
+              through the page resources, forms, patterns, and annotation appearances, bounded in fonts and work and
+              safe against cycles, so that a document that mixes standard and embedded fonts reports which fonts are
+              not embedded and where, before and after it is saved.
+            justification: |
+              Release pipelines and print vendors assert that every font is embedded on documents that make no PDF/A
+              or PDF/UA claim; one cheap inventory lets every consumer share the same rules and bounds.
+            children:
+              - PdfKitCore-PdfFontInventory-Discovery
+              - PdfKitCore-PdfFontInventory-Classification
+              - PdfKitCore-PdfFontInventory-Embedding
+              - PdfKitCore-PdfFontInventory-Pages
+              - PdfKitCore-PdfFontInventory-Bounds
+              - PdfKitCore-PdfFontInventory-Issues
+              - PdfKitCore-PdfFontInventory-Fresh
+              - PdfKitCore-PdfFontInventory-CreatedDocument
+              - PdfKitCore-PdfFontInventory-Cancellation
+              - PdfKitCore-PdfFontInventory-Arguments
+            tests:
+              - DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages
+
+          - id: PdfKitCore-Document-JavaScriptInventory
+            title: >-
+              The Document subsystem shall list the JavaScript a document carries, on request and without running it,
+              from the catalog's name tree, open action, and additional actions, the pages' additional actions, the
+              actions and additional actions of the annotations of the pages, and the additional actions of the form
+              fields, each with its location, trigger, page, field name, and source, following action chains safely and
+              bounded in scripts, source length, and work, so that a document with a script at every location lists them
+              all, before and after a full save.
+            justification: |
+              Release pipelines assert that a published PDF contains no JavaScript; one inventory lets every consumer
+              share the same locations, rules, and bounds instead of walking raw objects.
+            children:
+              - PdfKitCore-PdfJavaScriptInventory-Locations
+              - PdfKitCore-PdfJavaScriptInventory-Fields
+              - PdfKitCore-PdfJavaScriptInventory-Chains
+              - PdfKitCore-PdfJavaScriptInventory-Source
+              - PdfKitCore-PdfJavaScriptInventory-JavaScriptOnly
+              - PdfKitCore-PdfJavaScriptInventory-Bounds
+              - PdfKitCore-PdfJavaScriptInventory-Issues
+              - PdfKitCore-PdfJavaScriptInventory-Fresh
+              - PdfKitCore-PdfJavaScriptInventory-Cancellation
+              - PdfKitCore-PdfJavaScriptInventory-Arguments
+              - PdfKitCore-PdfJavaScriptInventory-IssueKind
+            tests:
+              - DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers
+
+          - id: PdfKitCore-Document-Linearization
+            title: >-
+              The Document subsystem shall report whether a document's file is linearized (fast web view) from its
+              first object, with the recorded file length, first page, page count, and hint stream, and whether the
+              linearization still holds, so that a linearized file is valid with two revisions, an incremental update
+              of it is reported as a later revision and makes it not valid, and a full save of it is not linearized.
+            justification: |
+              A release pipeline that publishes a document for fast web view must be able to assert it, and to see
+              that a later save has changed it; the subsystem combines the file reader, the revisions, and saving to
+              answer.
+            children:
+              - PdfKitCore-PdfLinearization-Detection
+              - PdfKitCore-PdfLinearization-Parameters
+              - PdfKitCore-PdfLinearization-Validity
+              - PdfKitCore-PdfLinearization-Updates
+              - PdfKitCore-PdfDocument-Linearization
+            tests:
+              - DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid
+
+          - id: PdfKitCore-Document-ViewerPreferences
+            title: >-
+              The Document subsystem shall read and write the viewer preferences, the page layout, and the page mode
+              of a document through the catalog, so that edits to a direct or an indirect preferences dictionary and to
+              the layout are saved by a full save and by an incremental update that keeps the original revision, and
+              read back with the outline and the other catalog entries untouched.
+            justification: |
+              Publishing tools set the opening view of a document and must be able to change it in an update of a file
+              that must not be rewritten; the subsystem combines the catalog, the change tracking, and saving.
+            children:
+              - PdfKitCore-PdfViewerPreferences-Read
+              - PdfKitCore-PdfViewerPreferences-Tolerance
+              - PdfKitCore-PdfViewerPreferences-Write
+              - PdfKitCore-PdfViewerPreferences-PageRanges
+              - PdfKitCore-PdfViewerPreferences-Enforce
+              - PdfKitCore-PdfViewerPreferences-Arguments
+              - PdfKitCore-PdfViewerPreferences-LiveView
+              - PdfKitCore-PdfDocument-ViewerPreferences
+              - PdfKitCore-PdfDocument-PageLayoutMode
+            tests:
+              - DocumentSubsystem_ViewerPreferences_WrittenAndSaved_ReadBackFullAndIncremental
+
           - id: PdfKitCore-Document-OutlineWriting
             title: >-
               The Document subsystem shall write the outline (bookmarks) of a document from items added through the

@@ -87,6 +87,16 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
 - The appearance of widgets and free text annotations is selected by state and mapped into their rectangles, a turned
   form included.
 - A highlight and a link give the text of the page under them, without the letters of annotation appearances.
+- The fonts a document's pages use are listed with their embedding and pages, through the page tree, resources, and
+  forms, and a saved copy lists the same fonts.
+- The JavaScript a document carries is listed with its location, trigger, page, field name, and source, through the
+  catalog, the name tree, the pages, the annotations, and the form, and a saved copy lists the same scripts.
+- Whether a file is linearized is reported with the recorded parameters and whether the linearization still holds,
+  through the file reader, the revisions, and saving: a linearized file is valid with two revisions, an incremental
+  update of it is a later revision that makes it not valid, and a full save of it is not linearized.
+- The viewer preferences, the page layout, and the page mode are read and written through the catalog, the change
+  tracking, and saving: edits to an indirect preferences dictionary and to the layout are saved by a full save and by an
+  incremental update that keeps the original revision, and read back with the outline and the page mode untouched.
 
 ### Test Scenarios
 
@@ -377,6 +387,39 @@ view of page 2) through the outline builder and is saved as an incremental updat
 replaced by the bookmark `Only` and is saved in full. The appended file lists `First` and `Second` with the pages `0 1`,
 keeps the child of `First`, and has no outline issues; the replaced file lists only `Only`. This scenario is tested by
 `DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack`.
+
+**DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages**: a hand-written three-page document
+(written in PDF syntax by the `FontInventoryTestFile` helper) whose pages 0 and 1 use Helvetica, whose page 1 also draws
+a form that uses an embedded subset TrueType font, and whose page 2 uses that font directly, is read with
+`PdfFontInventory.Read`. The inventory is not all embedded; the only font that is not embedded is Helvetica, used by the
+pages 0 and 1; the embedded font is used by the pages 1 and 2. A full save of the document, opened again, gives the same
+names, kinds, flags, and pages. This scenario is tested by
+`DocumentSubsystem_FontInventory_MixedFonts_ReportsMissingEmbeddingWithPages`.
+
+**DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers**: a hand-written one-page document (written in
+PDF syntax by the `JavaScriptTestFile` helper) with a script in the name tree, the open action, the catalog's `/AA`, the
+page's `/AA`, a link's `/A`, a text field merged with its widget (`/AA` `K`), and a form field that no page lists (`/AA`
+`C`) is read with `PdfJavaScriptInventory.Read`. All seven location kinds are found, seven scripts in the order name
+tree, open action, catalog action, page action, link, widget, and loose field; the widget's field name is `total` and
+the loose field's is `loose`; there are no issues and no truncation. A full save of the document, opened again, gives
+the same locations, triggers, names, pages, field names, and sources. This scenario is tested by
+`DocumentSubsystem_JavaScriptInventory_AllLocations_ListedWithTriggers`.
+
+**DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid**: a linearized file (written by
+the `LinearizedTestFile` helper) is opened and read as a valid linearization with two revisions and the page count of
+the document; its title is edited and the document is saved incrementally and in full. The incremental update, opened
+again, has three revisions, reports a later revision, and is not valid, and keeps the edited title; the full save is not
+linearized and keeps the title. This scenario is tested by
+`DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid`.
+
+**DocumentSubsystem_ViewerPreferences_WrittenAndSaved_ReadBackFullAndIncremental**: a file written independently with an
+indirect preferences dictionary (title display false, reading direction left to right), an outline with one item, and
+the page mode `UseOutlines` is opened and read; the title display is set true, the direction is removed, the print
+scaling is set, and the layout is set to two columns with the right column first; the document is saved incrementally
+and in full. The update keeps the original bytes and has two revisions; both saved files read the title display true, no
+direction, the print scaling, the layout, the unchanged page mode and outline item, and no issues; the original file
+still reads the title display false and the default layout. This scenario is tested by
+`DocumentSubsystem_ViewerPreferences_WrittenAndSaved_ReadBackFullAndIncremental`.
 
 **DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline**: a two-page file with the name
 `old` gets the name `new` (page 2), a link to `new`, and an outline item that names `old` in an incremental update; a

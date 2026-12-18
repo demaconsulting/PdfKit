@@ -228,6 +228,9 @@ words:
   - xmpmeta
   - xobject
   - xpacket
+  # The linearization (fast web view) of ISO 32000-2 Annex F
+  - linearization
+  - Linearization
   # PostScript calculator operators and the interpolation term of the function evaluator
   - bitshift
   - idiv

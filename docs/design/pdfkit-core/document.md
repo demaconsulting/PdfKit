@@ -78,6 +78,26 @@ consumer needs a single `using` directive for the common types. It contains twen
   fixed bounds. The document (`PdfDocument.Outline`) gives it to consumers. The unit also writes outlines
   (`PdfOutlineBuilder`, `PdfOutlineItemBuilder`), given by `PdfDocument.OutlineBuilder` and completed when the document
   is saved.
+- **PdfFontInventory** — the fonts the pages of a document use (`PdfFontInventory`, `PdfFontInventoryItem`,
+  `PdfFontInventoryOptions`): a static, cheap walk of the resources that lists each distinct font once with its name,
+  kind, whether its font program is embedded, whether it is a subset or a standard 14 font, and the pages that use it,
+  within fixed bounds. `PdfFontInventory.Read` gives it to consumers.
+- **PdfJavaScriptInventory** — the JavaScript a document carries (`PdfJavaScriptInventory`, `PdfJavaScript`,
+  `PdfJavaScriptLocation`, `PdfJavaScriptInventoryOptions`): a static read of the catalog's name tree, open action, and
+  additional actions, of the additional actions of pages, of the actions of annotations, and of the additional actions
+  of form fields, following action chains, that lists each script with its location, trigger, page, field name, and
+  bounded source, within fixed bounds, without running anything. `PdfJavaScriptInventory.Read` gives it to consumers.
+- **PdfLinearization** — whether the document's file is linearized (fast web view) and whether that still holds
+  (`PdfLinearization`): the parameters of the linearization parameter dictionary (file length, first page, page count,
+  hint stream) read from the first object of the file, and a validity verdict (not repaired, the recorded length matches
+  the file, exactly the two cross-reference sections of a linearized file in their order), cheap enough to be a
+  property. `PdfDocument.Linearization` gives it to consumers.
+- **PdfViewerPreferences** — the viewer settings of a document: the live, typed, writable view of the catalog's
+  `/ViewerPreferences` dictionary (`PdfViewerPreferences`, with the enumerations `PdfNonFullScreenPageMode`,
+  `PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`, and `PdfDuplexMode` and the record `PdfPageRange`), and the
+  catalog's page layout and page mode (`PdfPageLayout` and `PdfPageMode`), read without throwing (a value the file does
+  not state, or states wrongly, is null, with a warning) and written into the catalog so that full and incremental saves
+  keep the change. `PdfDocument.ViewerPreferences`, `PageLayout`, and `PageMode` give it to consumers.
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
@@ -330,6 +350,81 @@ the values the document reports.
   and 1,024 characters of prefix are kept, and a Roman or letter numeral longer than 1,024 characters is written in
   decimal digits; defects are `MetadataDefect` issues and limits `LimitReached` issues in `Issues`, with `IsTruncated`;
   `ObjectDisposedException` once the document is disposed.
+
+**PdfFontInventory and its companions**: the fonts the pages of a document use.
+
+- *Type*: The sealed public classes `PdfFontInventory` (created only by the static `PdfFontInventory.Read`, a read-only
+  list of the fonts) and `PdfFontInventoryItem`, and the record `PdfFontInventoryOptions`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: A fresh, immutable snapshot of every distinct font reachable from the pages' resources, in the order the
+  walk first finds it, each with its name, kind, whether its font program is embedded (a font file stream in the
+  descriptor, a composite font's descendant's descriptor, or a Type 3 font; a standard 14 font without a font file is
+  not embedded), whether it is a subset or a standard 14 font, and the ascending indexes of the pages that use it;
+  `AllEmbedded` is true when every listed font is embedded. The walk reads dictionaries only and never interprets
+  content; a font that only a content stream names, the form's default resources, and objects no page reaches are not
+  reached.
+- *Constraints*: Never throw for malformed data and never decode a font program; the walk is iterative, reads each
+  resource dictionary once, and is bounded by `MaxFonts` (10,000) and `MaxNodes` (1,048,576); defects are `FontDefect`
+  issues and limits `LimitReached` issues (`MaxFonts`, `MaxNodes`) in `Issues`, with `IsTruncated`; a cancelled token
+  throws `OperationCanceledException`; `ObjectDisposedException` once the document is disposed.
+
+**PdfJavaScriptInventory and its companions**: the JavaScript a document carries.
+
+- *Type*: The sealed public classes `PdfJavaScriptInventory` (created only by the static `PdfJavaScriptInventory.Read`,
+  a read-only list of the scripts) and `PdfJavaScript`, the enumeration `PdfJavaScriptLocation`, and the record
+  `PdfJavaScriptInventoryOptions`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: A fresh, immutable snapshot of every JavaScript action the catalog (name tree, open action, additional
+  actions), the pages (additional actions), the annotations the pages list (action and additional actions, any subtype),
+  and the form fields (additional actions) carry, each followed along `/Next`, in the order the read meets them, each
+  with its location, trigger, page index, field name, and source text decoded as a text string and cut at a limit. A
+  field merged with a widget that a page lists is listed once, as an annotation. Only JavaScript is listed, and nothing
+  is run. `Count > 0` is conclusive; the assertion "no JavaScript" is `IsEmpty && !IsTruncated`. XFA scripts, scripts
+  in embedded files and rich media, and objects nothing reaches are not covered.
+- *Constraints*: Never throw for malformed data; the read is iterative, follows each chain with a visited set, and is
+  bounded by `MaxScripts` (1,000), `MaxSourceLength` (32,768 characters), and `MaxNodes` (1,048,576); defects are
+  `JavaScriptDefect` issues (code `javascript.defect`) and limits `LimitReached` issues (`MaxScripts`,
+  `MaxSourceLength`, `MaxNodes`, and the limits of the form and the name tree) in `Issues`, with `IsTruncated`; a script
+  with no readable source is still listed; a cancelled token throws `OperationCanceledException`;
+  `ObjectDisposedException` once the document is disposed.
+
+**PdfLinearization**: the linearization (fast web view) of a document's file.
+
+- *Type*: The sealed public record `PdfLinearization` (created only by `PdfDocument.Linearization`).
+- *Role*: Provider, consumed by applications.
+- *Contract*: `PdfDocument.Linearization` is null unless the first indirect object of the file is a dictionary with a
+  numeric `/Linearized` entry and integer `/L`, `/O`, and `/N` entries; then it gives the version, file length, first
+  page object number, first page index (`/P`, default 0), page count, and whether the hint stream is recorded, and
+  `HasMatchingFileLength`, `HasLaterRevisions`, and `IsValid`. `IsValid` is true when the document was not repaired,
+  the recorded length equals the length of the whole file, the file has exactly two cross-reference sections, and the
+  first-page section starts before the main section; it does not verify the hint tables or the offsets `/E` and `/T`.
+  A PdfKit incremental save of a linearized file is a later revision with a changed length (not valid); a full save is
+  not linearized. The value describes the file as it was opened.
+- *Constraints*: Never throws for malformed data (a first object that cannot be read is not linearized) and reports no
+  issues; constant work (one object); cached after the first access; `ObjectDisposedException` once the document is
+  disposed.
+
+**PdfViewerPreferences and its companions**: the viewer settings of a document.
+
+- *Type*: The sealed public class `PdfViewerPreferences` (created once per document by
+  `PdfDocument.ViewerPreferences`), the enumerations `PdfPageLayout`, `PdfPageMode`, `PdfNonFullScreenPageMode`,
+  `PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`, and `PdfDuplexMode`, and the record `PdfPageRange`.
+- *Role*: Provider and editor, consumed by applications and by `PdfUaChecker`.
+- *Contract*: `PdfDocument.ViewerPreferences` is never null and is a *live view*: every property reads the catalog's
+  `/ViewerPreferences` dictionary when called and every setter writes it (a direct dictionary is created when there is
+  none; an existing direct or indirect dictionary is edited in place, so full and incremental saves both write the
+  change; null removes the entry and an emptied dictionary and never creates one). Every viewer preference is nullable:
+  null means the file does not say (missing, the wrong type, or an unknown value), and an unusable entry is also one
+  `MetadataDefect` warning in `Issues` that names it, so `DisplayDocTitle == true` is the title-display check.
+  `PdfDocument.PageLayout` and `PageMode` are not nullable and read `SinglePage` and `UseNone` for a missing or unusable
+  entry; setting writes the explicit name. `GetPrintPageRanges` and `SetPrintPageRanges` convert between the file's
+  one-based pairs and zero-based inclusive `PdfPageRange` values (at most 10,000 pairs). The structure builder writes
+  the title display preference when it completes, and it is seen through this view; an explicit `false` set earlier is
+  replaced by `true` unless `PdfStructureBuilder.DisplayDocumentTitle` is false.
+- *Constraints*: Reading never throws for damaged data; setters refuse an enumeration value that is not a member and a
+  number of copies below 1 (`ArgumentOutOfRangeException`) and unwritable page ranges (`ArgumentException`); every
+  member throws `ObjectDisposedException` once the document is disposed; not thread-safe; the caller owns the document's
+  version for an entry that a later PDF version introduced.
 
 **PdfXmpInfo and its companions**: the typed XMP metadata of a document.
 

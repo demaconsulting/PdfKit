@@ -62,11 +62,15 @@ The diagram below shows how an application calls the libraries and how a user or
 - 🏷️ **Page Labels and Typed Metadata**: Give each page its label (`iv`, `A-12`) and find pages by label, read
   the document language, and read the XMP title, creators, dates, and PDF/A and PDF/UA identification as typed values
   without parsing RDF, tolerant of damaged metadata, and read the decode array, component count, and intent of images
+- 🔎 **Document Inspection**: List the fonts a document uses and whether each is embedded, list the JavaScript it
+  carries and where, check whether it is a valid linearized fast web view, and read and set its viewer preferences
+  (such as showing the title), page layout, and page mode, as typed values that never throw for damaged files (see
+  [inspecting a document][link-guide-inspecting])
 - 🔏 **Signing**: PAdES signatures, timestamps, certification, and external key stores
 - ✔️ **Verification**: Check each signature, its certificate chain, and later changes
 - 🈷️ **CJK Text**: Optional package decodes CJK fonts that lack a ToUnicode map
-- 🧰 **Command-Line Tool**: `pdfkit` inspects (including language, page labels, attachments, and PDF/A and PDF/UA
-  identification), merges, edits, decrypts, and verifies PDFs
+- 🧰 **Command-Line Tool**: `pdfkit` inspects (including language, page labels, attachments, fonts, scripts, viewer
+  settings, linearization, and PDF/A and PDF/UA identification), merges, edits, decrypts, and verifies PDFs
 - 📖 **API Reference Included**: Each library package ships a Markdown reference in `api/`
 - 🖥️ **Cross-Platform**: Libraries target .NET 10 and 11 on Windows, Linux, and macOS
 - 🛡️ **Continuous Compliance**: CI generates evidence using [Continuous Compliance][link-continuous-compliance]
@@ -255,6 +259,7 @@ details.
 [link-guide]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md
 [link-guide-status]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#status
 [link-guide-usage]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#library-usage
+[link-guide-inspecting]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#inspecting-a-document
 [link-guide-api]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#api-reference
 [link-guide-writing]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#creating-a-document
 [link-guide-content]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#writing-page-content

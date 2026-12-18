@@ -49,7 +49,9 @@ public enum PdfIssueKind
 
     /// <summary>
     ///     A defect of a font (one of <see cref="PdfDocumentFont.Issues"/>): the text or the widths of the glyphs it
-    ///     shows may be wrong. One issue is reported per warning, once per font and page.
+    ///     shows may be wrong. One issue is reported per warning, once per font and page. The font inventory
+    ///     (<see cref="PdfFontInventory.Issues"/>) reports this kind too, for a resource entry that is not a font
+    ///     dictionary, an unknown subtype, or a font descriptor that cannot be read.
     /// </summary>
     FontDefect = 4,
 
@@ -233,4 +235,12 @@ public enum PdfIssueKind
     ///     <see cref="PdfDocument.DeclaredPageCount"/> has the declared count.
     /// </summary>
     PagesNotRecoverable = 26,
+
+    /// <summary>
+    ///     A defect found while reading the JavaScript inventory of a document (<see cref="PdfJavaScriptInventory.Issues"/>):
+    ///     an action entry that is not a dictionary, a <c>/Next</c> chain that returns to an action it already visited,
+    ///     a script action without source, or a <c>/JS</c> stream that cannot be decoded. The damaged part is skipped;
+    ///     an action that is JavaScript is still listed. The kind is a warning.
+    /// </summary>
+    JavaScriptDefect = 27,
 }

@@ -1,6 +1,6 @@
 ---
 title: info
-summary: Print version, pages, tags, layers, forms, language, labels, files, signatures.
+summary: Print version, pages, tags, layers, forms, files, fonts, scripts, signatures.
 tags:
   - reference
 order: 4
@@ -52,6 +52,19 @@ examples:
   yes|no`: the number of attached files and where they are reached (a file reached from several places counts in each;
   a place without files is left out), whether the file is a portfolio, and `, incomplete` when a limit cut the reading
   short. Nothing is printed for a file with neither files nor a portfolio description.
+- **Display**: `Display: page layout OneColumn, page mode UseOutlines, display title yes`: how a viewer opens the file
+  (the page layout and page mode names, and whether the viewer preferences ask it to show the document title instead of
+  the file name). Nothing is printed when all three are the defaults (a single page, no panel, no title display).
+- **Linearized**: `Linearized: yes (valid)` or `Linearized: yes (not valid)` for a linearized (fast web view) file; a
+  file changed after it was linearized is not valid. Nothing is printed for a file that is not linearized.
+- **Fonts**: `Fonts: N (all embedded)` or `Fonts: N (M not embedded: Helvetica, Courier)`: the number of fonts the pages
+  use (the fonts of pages, forms, patterns, annotation appearances, and Type 3 fonts, without reading the content) and
+  the names of the ones whose font program is not embedded, at most five, then `and K more`; a standard 14 font without
+  a font file is not embedded. `, incomplete` is added when a limit cut the reading short. Nothing is printed for a file
+  without fonts.
+- **JavaScript**: `JavaScript: N scripts` (`1 script`): how many scripts the file carries (in the name tree, the open
+  action, additional actions, links, and form fields), counted and never run. `, incomplete` is added when a limit cut
+  the reading short, so that the count is a lower bound. Nothing is printed for a file without scripts.
 - **PDF/A and PDF/UA**: `PDF/A: PDF/A-2b` and `PDF/UA: PDF/UA-1`, the identification the XMP metadata declares (each
   only when declared). The tool reports the claim and does not validate it; use `check-ua` for accessibility checks.
 - **Signatures**: how many, and how many are intact. Use `verify` for the details.

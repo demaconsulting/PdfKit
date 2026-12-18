@@ -25,6 +25,10 @@ input-files:
   - docs/verification/pdfkit-core/document/pdf-a-checker.md
   - docs/verification/pdfkit-core/document/pdf-page-labels.md
   - docs/verification/pdfkit-core/document/pdf-outline.md
+  - docs/verification/pdfkit-core/document/pdf-font-inventory.md
+  - docs/verification/pdfkit-core/document/pdf-java-script-inventory.md
+  - docs/verification/pdfkit-core/document/pdf-linearization.md
+  - docs/verification/pdfkit-core/document/pdf-viewer-preferences.md
   - docs/verification/pdfkit-core/document/pdf-xmp-info.md
   - docs/verification/pdfkit-core/document/pdf-action.md
   - docs/verification/pdfkit-core/document/pdf-named-destination-builder.md

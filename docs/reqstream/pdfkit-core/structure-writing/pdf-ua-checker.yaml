@@ -38,7 +38,9 @@ sections:
               - id: PdfKitCore-PdfUaChecker-DocumentLevel
                 title: >-
                   The PdfUaChecker unit shall report a missing document language, a missing title (in neither the
-                  XMP metadata nor the information dictionary), a title display preference that is not true, and a
+                  XMP metadata nor the information dictionary), a title display preference that is not true (read
+                  through `PdfDocument.ViewerPreferences`, so that an absent, false, or malformed value is reported and
+                  a value set through that member or edited in the catalog is seen), and a
                   missing PDF/UA identification (absent, or not part 1 of PDF/UA), each on its own, and report nothing
                   for a document that has them
                   all.
@@ -47,6 +49,7 @@ sections:
                   one by one.
                 tests:
                   - PdfUaChecker_Check_DocumentLevelEntries_ReportedOneByOne
+                  - PdfUaChecker_Check_DisplayTitle_ReadThroughViewerPreferences_FollowsTheApi
                   - PdfUaChecker_Check_PdfUaPartNotOne_ReportsMissingIdentification
                   - PdfUaChecker_Check_UnreadableInformationDictionary_ReportsMissingTitle
 

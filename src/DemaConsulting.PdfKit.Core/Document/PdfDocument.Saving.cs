@@ -18,7 +18,10 @@ public sealed partial class PdfDocument
     ///         compacts and repairs the document. An incremental save (<see cref="PdfSaveMode.Incremental"/>) writes
     ///         the original file bytes unchanged, followed by the new and changed objects and a new
     ///         cross-reference section, which keeps existing digital signatures valid; it writes the original
-    ///         unchanged and reports no new revision when nothing changed.
+    ///         unchanged and reports no new revision when nothing changed. A save never writes a linearized ("fast web
+    ///         view") file: an incremental save of a linearized document appends a third cross-reference section, so
+    ///         <see cref="PdfLinearization.IsValid"/> of the saved file is false, and a full save writes a file without a
+    ///         linearization dictionary (see <see cref="Linearization"/>).
     ///     </para>
     ///     <para>
     ///         Edits to the trailer alone are written only together with a changed object. Saving completes the

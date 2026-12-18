@@ -46,8 +46,9 @@ package PdfKitCore_PdfUaChecker {
     dependency PdfUaChecker to NameTreeReader;
     dependency PdfUaChecker to PdfException;
 
-    // Reads the entries of the catalog and the viewer preferences
+    // Reads the entries of the catalog and the viewer preferences (through PdfViewerPreferences, the typed view of the title display setting)
     dependency PdfUaChecker to PdfDictionary;
+    dependency PdfUaChecker to PdfKitCore_PdfViewerPreferences::PdfViewerPreferences;
     dependency PdfUaChecker to PdfName;
     dependency PdfUaChecker to PdfString;
     dependency PdfUaChecker to PdfObject;

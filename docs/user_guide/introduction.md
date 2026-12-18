@@ -213,11 +213,19 @@ reading short; use the library, see *Reading the Outline*, to read the titles); 
 (attachments) or a portfolio description, how many files and where they are, as
 `Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no` (a file reached from several places
 counts in each, and `, incomplete` is added when a limit cut the reading short; nothing is extracted, so use the
-library, see *Reading Embedded Files*, to read the data); the PDF/A and PDF/UA identification the XMP metadata declares
+library, see *Reading Embedded Files*, to read the data); how a viewer opens the document when it is not the default, as
+`Display: page layout OneColumn, page mode UseOutlines, display title yes` (see *Viewer Preferences, Page Layout and
+Page Mode*); for a linearized file, `Linearized: yes (valid)` or `Linearized: yes (not valid)` (a file changed after it
+was linearized is not valid; see *Linearization*); the fonts the pages use, as `Fonts: 3 (all embedded)` or
+`Fonts: 3 (1 not embedded: Helvetica)` (at most five names are shown, then `and K more`, and `, incomplete` is added
+when a limit cut the reading short; see *Fonts Used by a Document*); the number of scripts a viewer could run, as
+`JavaScript: 2 scripts` (counted and never run, with `, incomplete` when a limit cut the reading short, which means the
+count is not complete; see *JavaScript in a Document*); the PDF/A and PDF/UA identification the XMP metadata declares
 (`PDF/A: PDF/A-2b`, `PDF/UA: PDF/UA-1`), which is the file's claim and not a check (use `pdfkit check-ua` for
 accessibility problems); the number of signatures and how many are intact; and the document information, including
-custom entries. A line for a feature appears only when the file has the feature, and metadata that cannot be read never
-fails the command.
+custom entries. A line for a feature appears only when the file has the feature (the `Display` line only when the
+layout, the page mode, or the title display is not the default, and the `Fonts` and `JavaScript` lines only when there
+is a font or a script), and metadata that cannot be read never fails the command.
 
 `pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude] [--annotations <kinds>] [--show-issues]`
 prints the text of the pages. Each page starts with a line `--- Page N ---`, so a script can split the output. By
@@ -792,7 +800,7 @@ using var document = PdfDocument.Open("report.pdf");
 
 // Typed lookups that follow references
 var language = document.Catalog.Get<PdfString>("Lang", document)?.ToText();   // "en-US", or null
-var pageMode = document.Catalog.Get<PdfName>("PageMode", document)?.Value;    // "UseOutlines", or null
+var pageMode = document.Catalog.Get<PdfName>("PageMode", document)?.Value;    // "UseOutlines", or null (see also document.PageMode)
 var outlines = document.Catalog.Get<PdfDictionary>("Outlines", document);
 
 // The stored value itself, without following the reference
@@ -1113,6 +1121,338 @@ if (document.Pages.Count == 0 && document.Issues.Any(issue => issue.Code == PdfE
 Opening never throws for this case, and there is no option that makes it throw: a caller that must refuse such a
 document checks the issue, as shown.
 
+## Inspecting a Document
+
+Some questions about a file are not about its content but about how it was made: which fonts it uses and whether they
+are embedded, whether it carries JavaScript, whether it is a linearized fast web view, and how a viewer opens it (the
+viewer preferences, the page layout, and the page mode). The members that answer them read the
+file as it is, never render it, and never decode the pixels or shape the text of anything; the viewer settings can also
+be written.
+
+### Fonts Used by a Document
+
+**How do I check that every font is embedded?** Call `PdfFontInventory.Read` and test `AllEmbedded`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+var fonts = PdfFontInventory.Read(document);
+
+if (!fonts.AllEmbedded || fonts.IsTruncated)
+{
+    foreach (var font in fonts.Where(font => !font.IsEmbedded))
+    {
+        var pages = string.Join(", ", font.PageIndexes.Select(index => index + 1));
+        Console.WriteLine($"{font.Name} ({font.Kind}) is not embedded; used on pages {pages}");
+    }
+}
+```
+
+`PdfFontInventory` is a read-only list of `PdfFontInventoryItem`, one for each distinct font, in the order the walk
+first finds it (page order, then the order of the resource dictionary). Each item has:
+
+- `Name`, the font's `/BaseFont` as stored, including a subset tag (`ABCDEF+OpenSans`); it is empty for a font that has
+  none, as most Type 3 fonts, and a composite font without its own name takes its descendant's.
+- `Kind`, the `PdfDocumentFontKind` of the font (`Type1`, `MMType1`, `TrueType`, `Type3`, `Type0CidFontType0`,
+  `Type0CidFontType2`, or `Unknown`): for a composite font the subtype of its descendant CIDFont.
+- `IsEmbedded`, `IsSubset`, and `IsStandard14` (below), the `ObjectId` of the font object (`null` for a direct
+  dictionary), the `Dictionary` itself (the document's own object, for anything the inventory does not report; for
+  example `PdfDocumentFont.Load(item.Dictionary, document)`), and the ascending zero-based `PageIndexes` of the pages
+  that use it.
+
+**What counts as embedded.** A font is embedded when its font descriptor (for a composite font, the descriptor of its
+descendant CIDFont) has a `/FontFile`, `/FontFile2`, or `/FontFile3` entry that is a stream. Only the presence of the
+stream is tested; its data is never decoded or checked, so a corrupt font program still counts as embedded, and the
+inventory is cheap: it never loads widths, encodings, or font programs. Two cases are decided by a documented rule:
+
+- A **Type 3** font counts as embedded: its glyphs are content streams inside the font dictionary itself.
+- A **standard 14** font without a font file is **not** embedded. This is the rule of PDF/A and PDF/UA (draw with
+  `PdfEmbeddedFont`, not a standard font). `IsStandard14` says that the font is a simple Type 1, MMType1, or TrueType
+  font whose name (without a subset tag) is one of the 14 standard names or a common alias such as `Arial,Bold`, so a
+  caller that accepts the standard fonts filters them itself:
+  `fonts.Where(font => !font.IsEmbedded && !font.IsStandard14)`. A standard font that does embed a font file is both.
+
+`AllEmbedded` is true when every listed font is embedded, and for a document that uses no font at all. It speaks only
+for the fonts listed: when `IsTruncated` is true (below) a font was not listed, so assert `AllEmbedded && !IsTruncated`.
+
+**What is reached.** The walk is static: it reads dictionaries and never interprets a content stream. For each page it
+follows the page's resources (including resources inherited from the page tree), the fonts of graphics states
+(`/ExtGState`) and the group form of their soft masks, the resources of form XObjects (in any nesting; a form that uses
+itself ends its branch), of tiling patterns, and of Type 3 fonts, and the appearance streams of the page's annotations
+(normal, rollover, and down, including the state streams of a check box). A font used by a form that two pages share is
+listed once and has both pages.
+
+**What is not reached.** A font that a content stream names but that the resources do not list is a defect that the
+content interpreter reports (`MissingResource`), not the inventory; a font that the resources list but no operator
+selects is still listed. The default resources and default appearance of the interactive form (`/AcroForm` `/DR` and
+`/DA`) for a field without an appearance stream, and fonts in objects that no page reaches, are not read. The inventory
+and `PdfAChecker` can therefore legitimately differ: the checker scans every object reachable from the catalog, the
+inventory only what pages use; where a font is page-reachable they agree on whether it is embedded.
+
+**Bounds and issues.** `PdfFontInventoryOptions` limits the work on a hostile file: `MaxFonts` (10,000 by default)
+bounds the fonts listed, and `MaxNodes` (1,048,576) bounds the work of the walk, which is counted in resource
+dictionaries entered, entries read, annotations and appearance streams examined, and the page-to-font links that make up
+`PageIndexes`; thousands of pages that share their resources cost one walk. A spent limit is a `LimitReached` issue
+named `MaxFonts` or `MaxNodes`, and sets `IsTruncated`; the fonts found so far are kept. Damage never throws: a resource
+entry that is not a font dictionary, an unknown subtype, a composite font without a descendant, and a font descriptor
+that is not a dictionary are `FontDefect` warnings in `Issues` (a snapshot taken by `Read`; it never changes
+afterwards). A cancelled `CancellationToken` throws `OperationCanceledException` and returns no partial inventory.
+
+**When it is read.** `Read` is a method, not a property, because it walks the whole document, and its result is not
+cached: call it again after an edit. For a document created or modified with PdfKit it completes the embedded fonts
+first, as a save does, so a document that uses a `PdfEmbeddedFont` reports it as embedded before it is saved. The
+snapshot is immutable; `Dictionary` is the document's live object.
+
+### JavaScript in a Document
+
+**How do I check that a document contains no JavaScript?** Call `PdfJavaScriptInventory.Read` and test `IsEmpty` and
+`IsTruncated`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+var scripts = PdfJavaScriptInventory.Read(document);
+
+foreach (var script in scripts)
+{
+    var page = script.PageIndex is { } index ? $" on page {index + 1}" : string.Empty;
+    Console.WriteLine($"{script.Location} {script.Trigger}{page}: {script.Source}");
+}
+
+if (!scripts.IsEmpty || scripts.IsTruncated)
+{
+    throw new InvalidOperationException("The document contains JavaScript, or could not be checked completely.");
+}
+```
+
+`PdfJavaScriptInventory` is a read-only list of `PdfJavaScript`, one for each JavaScript action at each place a viewer
+can run it, in the order the read meets them. The read is static and never runs a script, parses its source, or follows
+a link. Each item has:
+
+- `Location`, a `PdfJavaScriptLocation`: `DocumentNameTree` (the catalog's `/Names` `/JavaScript` name tree),
+  `DocumentOpenAction` (the catalog's `/OpenAction`, when it is an action and not a destination),
+  `DocumentAdditionalAction` (the catalog's `/AA`), `PageAdditionalAction` (a page's `/AA`), `AnnotationAction` (an
+  annotation's `/A`), `AnnotationAdditionalAction` (an annotation's `/AA`), and `FormFieldAdditionalAction` (a form
+  field's `/AA`).
+- `Trigger`, the key of the `/AA` dictionary as stored, without the slash (`O` and `C` of a page; `K`, `F`, `V`, and `C`
+  of a field; `WC` of the catalog; and so on), and `null` for a script in the name tree, the open action, or an
+  annotation's `/A`. The same key means different events on a page, a field, and the catalog, so read it with
+  `Location`.
+- `Name` (the key in the name tree), `PageIndex` (zero-based, for the actions of a page and of its annotations), and
+  `FieldName` (the fully qualified name of the field of a widget annotation or of a field's action).
+- `Source`, the script text, and `IsSourceTruncated`; `IsChained`, whether the script was reached through the `/Next`
+  entry of another action; and `ObjectId`, the action object (`null` for a direct dictionary).
+
+**What is read.** The catalog's name tree, open action, and `/AA`; the `/AA` of every page; the `/A` and `/AA` of every
+annotation of every page, whatever its subtype, so link and widget annotations are covered; and the `/AA` of every form
+field. A field that is also a widget on a page is listed once, as an annotation with its `PageIndex` and `FieldName`;
+the `/AA` of a field that no page annotation represents (a parent field, or a field whose widget no page lists) is a
+`FormFieldAdditionalAction`. Every action is followed along `/Next` (one action, or an array of them, to any depth): a
+JavaScript action behind a URI or go-to action is found, `IsChained` is true for it, and a chain that returns to an
+action it visited ends there and is reported. An action is JavaScript when its `/S` is `/JavaScript` or it has a `/JS`
+entry; Launch, URI, go-to, named, and the other kinds of actions are never listed. An action shared by several
+annotations is listed for each of them.
+
+**What is not read.** XFA form scripts, JavaScript inside embedded files or rich media, the form's `/CO` calculation
+order, a form field that no `/Fields` array reaches, and objects that nothing reaches. `PdfAChecker` reports a `/JS`
+entry in any object it scans, so it can complement the inventory for a document that claims PDF/A.
+
+**Reading `IsEmpty`.** A script that is listed is there whatever `IsTruncated` says, so `Count > 0` is conclusive. An
+empty inventory is proof that the document has no JavaScript only when it was not truncated: a spent limit (below), or a
+form that was itself read only in part, means the read stopped before it examined every place. The assertion is
+`IsEmpty && !IsTruncated`, as in the example.
+
+**The source.** `Source` is decoded as a PDF text string, whether the action stores it as a `/JS` string or as a stream
+(after its filters): UTF-16 or UTF-8 with a byte order mark, otherwise PDFDocEncoding. It is cut at `MaxSourceLength`
+characters (never inside a surrogate pair), and `IsSourceTruncated` says so; a stream that would decode to more than
+four bytes for each character of the limit is not decoded at all, and the script is listed with an empty, truncated
+source. `MaxSourceLength = 0` keeps no source and only finds the scripts.
+
+**Bounds and issues.** `PdfJavaScriptInventoryOptions` limits the work on a hostile file: `MaxScripts` (1,000 by
+default) bounds the scripts listed (the read ends at the first script beyond it), `MaxSourceLength` (32,768 characters)
+the source kept for each, and `MaxNodes` (1,048,576) the work of the read, counted in annotation entries, action
+dictionaries, additional-action entries, and form fields. A spent limit is a `LimitReached` issue named after the
+option, and sets `IsTruncated`; the scripts found so far are kept. Damage never throws: an action that is not a
+dictionary, a chain that cycles, an annotation entry that is not a dictionary, a JavaScript action without source, and a
+`/JS` stream that cannot be decoded are `JavaScriptDefect` warnings (code `javascript.defect`) in `Issues`, a snapshot
+taken by `Read`; a script without readable source is still listed, with an empty `Source`, because active content must
+not disappear from an audit. A cancelled `CancellationToken` throws `OperationCanceledException` and returns no partial
+inventory.
+
+**When it is read.** `Read` is a method, not a property, because it visits every page, and its result is not cached:
+call it again after an edit. The interactive form it uses is the document's cached `Form`, which does not follow an
+edit; save and open the result to read a changed form.
+
+### Linearization
+
+**How do I check that a document is a valid fast web view?** Read `PdfDocument.Linearization`, which is `null` for a
+file that is not linearized, and test `IsValid`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+var isFastWebView = document.Linearization is { IsValid: true };
+
+if (document.Linearization is { IsValid: false } stale)
+{
+    // Say why: the file was changed after it was linearized
+    Console.WriteLine(stale.HasLaterRevisions ? "an update follows the linearized revision" : "the file length changed");
+}
+```
+
+A linearized file is organized so that a viewer can show its first page while the rest is still downloading. Its first
+indirect object is the linearization parameter dictionary, and the file has two cross-reference sections: one near the
+start for the first page and one at the end for everything else. `PdfLinearization` reports the values the producer
+recorded:
+
+- `Version` (`/Linearized`, 1.0), `FileLength` (`/L`), `FirstPageObjectNumber` (`/O`), `FirstPageIndex` (`/P`, the
+  zero-based index of the page shown first; 0 when the entry is absent), and `PageCount` (`/N`).
+- `HasHintStream`: whether `/H` records the primary hint stream (an array of two or four integers). The hint stream
+  itself is not read.
+- `HasMatchingFileLength` and `HasLaterRevisions`: the two reasons a linearization is lost, reported separately, and
+  `IsValid`, the verdict.
+
+**Detection.** A file is linearized when the first indirect object after the `%PDF-` header line (comment lines and
+white space are skipped, and bytes before the header are tolerated) is a dictionary with a numeric `/Linearized` entry
+and integer `/L`, `/O`, and `/N` entries. A `/Linearized` entry in any other object does not count, and a first object
+without a usable `/L`, `/O`, or `/N` is read as not linearized, because such a file cannot give fast web view. A
+document created with `PdfDocument.Create` is never linearized. The dictionary holds no strings, so an encrypted file is
+read like any other.
+
+**The validity rule.** `IsValid` is true only when all of these hold: the document was not repaired (`IsRepaired`);
+`FileLength` equals the length of the whole file as it was opened (`HasMatchingFileLength`, so one byte added by a
+transfer after the last end-of-file marker breaks it, as it does in viewers); the file has exactly two cross-reference
+sections, which means no incremental update follows the linearized revision (`HasLaterRevisions` is `false`); and the
+newest section, the one for the first page, starts before the oldest one in the file. This is the structural test the
+library can make. It does not verify the hint tables or the offsets `/E` and `/T`, and it does not check `PageCount`
+against the page tree, so a producer that wrote wrong hints is not detected.
+
+**Saving.** The library never writes a linearized file. An incremental save of a linearized document appends a third
+cross-reference section and changes the length, so the saved file reads with `HasLaterRevisions` true, a length that no
+longer matches, and `IsValid` false (see *Incremental Updates*). A full save rewrites the file without a linearization
+dictionary, so the saved file reads as not linearized (`Linearization` is `null`). To keep a fast web view, linearize
+the file with a tool that does so as the last step, after every PdfKit save.
+
+**When it is read.** `Linearization` is read on first access and cached, like `Revisions`, and describes the file as it
+was opened: editing or saving the document in memory does not change it. Reading is cheap, never throws for malformed
+data, and reports no issues, because "not linearized" is an answer about a file and not damage. A disposed document
+throws `ObjectDisposedException`.
+
+### Viewer Preferences, Page Layout and Page Mode
+
+Three catalog entries tell a viewer how to open the document: the viewer preferences (`/ViewerPreferences`: whether to
+show the title instead of the file name, hide the toolbar, fit the window, and how the print dialog starts), the page
+layout (`/PageLayout`), and the page mode (`/PageMode`, which panel opens next to the pages). Unlike the other sections
+of this chapter, these are read **and written**: the same properties that answer "does the document open with the
+bookmarks?" set it.
+
+**How do I check that the title is displayed instead of the file name?** Read `DisplayDocTitle` of
+`PdfDocument.ViewerPreferences`. It is `null` when the file does not say, so compare with `true`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+var showsTitle = document.ViewerPreferences.DisplayDocTitle == true;
+var opensWithBookmarks = document.PageMode == PdfPageMode.UseOutlines;
+```
+
+This reads the setting directly; it does not need a PDF/UA check (`PdfUaChecker` reads the same value and reports
+`DisplayTitleNotSet` when it is not `true`).
+
+**How do I check that the document opens with the bookmarks shown?** Compare `PdfDocument.PageMode` with
+`PdfPageMode.UseOutlines`, as above. The other modes are `UseNone` (neither the bookmarks nor the thumbnails),
+`UseThumbs`, `FullScreen`, `UseOptionalContent` (the layers panel), and `UseAttachments`. `PdfDocument.PageLayout`
+(`SinglePage`, `OneColumn`, `TwoColumnLeft`, `TwoColumnRight`, `TwoPageLeft`, `TwoPageRight`) is read the same way. When
+the mode is `FullScreen`, `ViewerPreferences.NonFullScreenPageMode` says what shows after the viewer leaves full screen.
+
+**How do I set what a viewer shows when the document opens?** Set the properties. Each setter writes the entry, and a
+full save and an incremental save both keep it:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+document.ViewerPreferences.DisplayDocTitle = true;
+document.ViewerPreferences.HideToolbar = false;
+document.PageMode = PdfPageMode.UseOutlines;
+document.PageLayout = PdfPageLayout.OneColumn;
+
+// An update that keeps the original bytes (and so any digital signature) unchanged
+document.Save("release-updated.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
+**How do I set the print defaults?** `Duplex` (`PdfDuplexMode`), `NumCopies` (at least 1), `PrintScaling`
+(`PdfPrintScaling`), `PickTrayByPdfSize`, `PrintArea` and `PrintClip` (`PdfPageBox`), and the page ranges, which are
+zero-based inclusive `PdfPageRange` values (the file stores one-based pairs):
+
+```csharp
+using DemaConsulting.PdfKit;
+
+document.ViewerPreferences.Duplex = PdfDuplexMode.DuplexFlipLongEdge;
+document.ViewerPreferences.NumCopies = 2;
+document.ViewerPreferences.PrintScaling = PdfPrintScaling.None;
+document.ViewerPreferences.SetPrintPageRanges([new PdfPageRange(0, 2), new PdfPageRange(9, 9)]); // pages 1-3 and 10
+IReadOnlyList<PdfPageRange>? ranges = document.ViewerPreferences.GetPrintPageRanges();
+```
+
+**What is the complete list?** The booleans `HideToolbar`, `HideMenubar`, `HideWindowUI`, `FitWindow`, `CenterWindow`,
+`DisplayDocTitle`, and `PickTrayByPdfSize` (`/PickTrayByPDFSize`); the enumerations `NonFullScreenPageMode`, `Direction`
+(`PdfReadingDirection`, `/Direction`), `ViewArea`, `ViewClip`, `PrintArea`, and `PrintClip` (`PdfPageBox`),
+`PrintScaling`, and `Duplex`; `NumCopies`; the page ranges (`GetPrintPageRanges` and `SetPrintPageRanges`); and
+`EnforcePrintScaling` (whether the `/Enforce` array, PDF 2.0, names `/PrintScaling`; other names in the array are kept).
+Any other key is reached through `ViewerPreferences.Dictionary`, the live dictionary (`null` when the document has
+none).
+
+**Null, defaults, and why they differ.** Every viewer preference is nullable, and `null` means *the file does not say*:
+the entry is missing, has the wrong type, or has a name or number this library does not know. Several defaults are
+application-dependent (the print dialog starts from its own state for the duplex mode, the number of copies, the page
+ranges, and the scaling), so a default would hide the difference between "the author chose `false`" and "nobody said".
+`PdfDocument.PageLayout` and `PdfDocument.PageMode` are **not nullable**: the specification fixes their defaults (a
+single page, no panel), every viewer applies them, and an absent entry carries nothing a caller acts on, so a missing,
+unknown, or malformed entry reads as `SinglePage` and `UseNone` without an issue (the raw entry stays visible in
+`Catalog`). Setting them writes the explicit name, even the default, so what you set is stored and reads back.
+
+**How do I find out why a value reads as null?** `ViewerPreferences.Issues` is a snapshot with one `MetadataDefect`
+warning for each entry that is present but not usable (the wrong type, an unknown name, a `NumCopies` below 1, page
+ranges that are not ordered pairs of page numbers or that have more than 10,000 pairs, or a value that cannot be
+loaded), and one when the catalog's `/ViewerPreferences` is not a dictionary. An absent entry is not a problem, and
+nothing throws for damaged data.
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("release.pdf");
+foreach (var issue in document.ViewerPreferences.Issues)
+{
+    Console.WriteLine($"{issue.Code}: {issue.Message}");
+}
+```
+
+**Writing.** `IsPresent` says whether the catalog has the dictionary. Setting a property creates a direct dictionary
+when there is none (or when the catalog's entry is not a dictionary), and edits an existing direct or indirect
+dictionary in place, so an incremental save writes the changed catalog or object. Setting `null` removes the entry,
+removes `/ViewerPreferences` from the catalog when it becomes empty, and never creates the dictionary. A setter refuses
+a value that is not a defined member of its enumeration, and `NumCopies` below 1, with `ArgumentOutOfRangeException`;
+`SetPrintPageRanges` refuses an empty list, a negative index, and a range that ends before it starts with
+`ArgumentException`. Nothing is changed when a setter throws. The library does not change `PdfDocument.Version` for an
+entry that a later PDF version introduced (`/PrintScaling` is PDF 1.6, `/Duplex` and `/NumCopies` are PDF 1.7, and
+`/Enforce` is PDF 2.0): you own the version, as for any other change you make to it.
+
+**It is a live view.** `PdfDocument.ViewerPreferences` is the same object every time and keeps no values: each property
+reads the dictionary when you call it, so a change made to `Catalog` or to `ViewerPreferences.Dictionary` is seen at
+once (unlike `PageLabels` and `Form`, which are read once). Reading is a dictionary lookup, and a disposed document
+throws `ObjectDisposedException` from every member.
+
+**The PDF/UA builder.** `PdfStructureBuilder` writes `/DisplayDocTitle true` into the same dictionary when it
+completes, which happens before every save, so after a save `DisplayDocTitle` reads `true`. If you set an explicit
+`false` and also use the structure builder with its default `DisplayDocumentTitle` of `true`, the builder's `true`
+replaces your `false` at completion; set `DisplayDocumentTitle` to `false` to keep a value you own (turning it off
+later restores the value the entry had before, or removes the dictionary the builder created).
+
 ## Extracting Text
 
 `PdfTextExtractor.Extract` runs the content of a page, including the form XObjects it draws, and returns a
@@ -1308,7 +1648,7 @@ example in a `default` branch) and never assume the list is complete.
 | `ContentSyntax` | A lexical defect the parser recovered from (stray delimiters, unterminated strings) |
 | `ContentOperation` | An operation the interpreter could not apply (unknown operator, operands that do not fit) |
 | `MissingResource` | A named resource the content uses is not defined |
-| `FontDefect` | A defect of a font (`PdfDocumentFont.Issues`), one issue per defect, once per font and page |
+| `FontDefect` | A defect of a font (`PdfDocumentFont.Issues`) or of the font inventory (`PdfFontInventory.Issues`) |
 | `UnreadableStream` | A page, form, or glyph-procedure stream could not be decoded, or a font stream was refused |
 | `RecursiveContent` | A form or Type 3 glyph that draws itself, or nests deeper than the limit |
 | `LimitReached` | A limit cut work short; `LimitName` and `LimitValue` say which |
@@ -1318,6 +1658,7 @@ example in a `default` branch) and never assume the list is complete.
 | `AnnotationDefect` | A damaged `/Annots` array or entry, reported by `PdfPage.ReadAnnotations()` |
 | `FormDefect` | A defect of the interactive form, reported in `PdfForm.Issues` (see *Reading Forms*) |
 | `EmbeddedFileDefect` | A defect of the embedded files, reported in `PdfEmbeddedFiles.Issues` |
+| `JavaScriptDefect` | A defect of the JavaScript inventory, reported in `PdfJavaScriptInventory.Issues` |
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
@@ -1568,8 +1909,8 @@ to page space with the inverse of `PdfPage.DisplayTransform` (`PdfMatrix.TryInve
 Extraction of a hostile or very large page can take long even within its limits. The extraction and reading methods
 take a `CancellationToken` as an optional last argument: `PdfTextExtractor.Extract` and `ExtractAnnotationAppearances`,
 `PdfImageExtractor.Extract`, `PdfContentInterpreter.Run` and `RunForm`, `PdfStructureTree.Read`,
-`PdfStructureContent.Link` and `LinkExtracted`, and `PdfLogicalStructure.Read` and `ReadPage`. Leave it out for no
-cancellation.
+`PdfFontInventory.Read`, `PdfJavaScriptInventory.Read`, `PdfStructureContent.Link` and `LinkExtracted`, and
+`PdfLogicalStructure.Read` and `ReadPage`. Leave it out for no cancellation.
 
 ```csharp
 using var source = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -5537,7 +5878,8 @@ A link to a named destination (see *Named Destinations and Links to Them*) is ta
 Everything above is added to the document as you go; saving completes the bookkeeping, every time the document is saved
 and reusing its objects: the parent tree (a balanced number tree) and `/ParentTreeNextKey`, `/StructParents` on the
 pages and tagged forms, the ID tree, the role map and class map, `/MarkInfo` with `/Marked true`, the catalog's `/Lang`
-(set with `document.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (switch it off with
+(set with `document.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (read it with
+`document.ViewerPreferences.DisplayDocTitle`; switch it off with
 `structure.DisplayDocumentTitle = false`), and `/Tabs /S` on the pages that have tagged content or annotations (switch
 it off with `structure.TabOrderFollowsStructure = false`). The PDF version is raised to 1.4 when it is lower, because
 tagged PDF needs PDF 1.4; a created document is 1.7 and keeps it. Pages imported from another document do not bring
@@ -5653,7 +5995,7 @@ form XObject).
 
 Most of what a PDF holds has a typed model: pages, annotations, forms, outlines, fonts, images, structure, and
 signatures. The raw object graph is for everything else (the entries PdfKit does not type, such as
-`/ViewerPreferences`, `/OutputIntents`, `/OpenAction`, or the security store `/DSS` of a signed file), for tools that
+`/OutputIntents`, `/OpenAction`, or the security store `/DSS` of a signed file), for tools that
 rewrite streams, and for code that needs the file layout (revisions and byte positions). It is ordinary public API, not
 an experimental tier: the members below are stable, and this chapter states what the library guarantees and what you
 own when you use them. Prefer a typed model when there is one; use the raw layer when there is none.
@@ -6110,6 +6452,7 @@ Invalid combinations of options throw `ArgumentException` before anything is wri
 `CrossReferenceFormat`, `UseObjectStreams`, `RemoveEncryption`, or `Encryption` changed for an incremental save, and
 `RemoveEncryption` together with `Encryption`. An encrypted document is saved in full only as a decrypted copy
 (`RemoveEncryption`) or protected anew (`Encryption`); otherwise the save throws `PdfUnsupportedFeatureException`.
+A save never writes a linearized ("fast web view") file; see *Linearization*.
 
 ## Incremental Updates
 
@@ -6148,6 +6491,9 @@ An incremental update has these rules:
   incremental save of the same instance writes another update of the original file, holding every change since it was
   opened. To add update after update, open the saved output and edit that.
 - **Objects stay in place.** Removed pages and replaced objects remain in the earlier revisions of the file.
+- **Linearization is lost.** The library never writes a linearized ("fast web view") file. An update appended to a
+  linearized file adds a third cross-reference section and changes the file length, so the result is no longer a valid
+  linearization, and a full save writes a file that is not linearized at all (see *Linearization*).
 
 `PdfSaveResult` reports what was written, for any save. Its offsets count from the first byte the save wrote, so for
 an incremental update to an empty stream or a file they are positions in the complete updated file:
@@ -6862,6 +7208,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `form.defect` | `PdfIssue` | A defect of the interactive form. |
 | `annotation.appearance` | `PdfIssue` | A summary or defect of annotation appearance extraction. |
 | `embedded-file.defect` | `PdfIssue` | A defect of the embedded files. |
+| `javascript.defect` | `PdfIssue` | A defect found while reading the JavaScript inventory of a document. |
 | `metadata.defect` | `PdfIssue` | A defect of document-level metadata. |
 | `image.defect` | `PdfIssue` | A defect of an image's description. |
 | `annotation.defect` | `PdfIssue` | A damaged `/Annots` array or entry. |
@@ -7029,6 +7376,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `AnnotationAppearance` | `annotation.appearance` |
 | `AnnotationDefect` | `annotation.defect` |
 | `EmbeddedFileDefect` | `embedded-file.defect` |
+| `JavaScriptDefect` | `javascript.defect` |
 | `MetadataDefect` | `metadata.defect` |
 | `ImageDefect` | `image.defect` |
 | `UaNotTagged` | `pdfua.not-tagged` |
@@ -7186,6 +7534,13 @@ new.
 - `PdfXmpInfo? GetXmpInfo()`: the typed view of the XMP metadata; `null` when there is none; never throws for metadata
   it cannot read (see *Typed XMP Properties*).
 - `string? Language`: the catalog's `/Lang` text, or `null`.
+- `PdfLinearization? Linearization`: the linearization (fast web view) of the file as it was opened, or `null` when the
+  file is not linearized; cached (see *Linearization*).
+- `PdfViewerPreferences ViewerPreferences`, `PdfPageLayout PageLayout { get; set; }`, and `PdfPageMode PageMode { get;
+  set; }`: the live, typed view of the catalog's viewer preferences (never `null`; `IsPresent` is false without the
+  dictionary; every value `null` when the file does not say), and the layout and the opening panel, not nullable, with
+  the defaults `SinglePage` and `UseNone`; all are set by writing the catalog entry (see *Viewer Preferences, Page
+  Layout and Page Mode*).
 - `PdfPageLabels PageLabels`, `string GetPageLabel(int pageIndex)`, and `bool TryGetPageIndex(string label, out int
   pageIndex)`: the page label snapshot (never `null`; `IsPresent` is false without labels), the label of a page (the
   decimal page number without labels), and the first page that has a label (see *Page Labels*).
@@ -7929,6 +8284,57 @@ pageIndex)`, `bool TryGetPageIndex(string label, out int pageIndex)`, `IsTruncat
 `public sealed record PdfAIdentification(int Part, string? Conformance, int? Revision, string? Amendment)` with a
 `ToString` such as `PDF/A-2b`.
 
+### PdfFontInventory, PdfFontInventoryItem, and PdfFontInventoryOptions
+
+`public sealed class PdfFontInventory : IReadOnlyList<PdfFontInventoryItem>` (see *Fonts Used by a Document*):
+`static PdfFontInventory Read(PdfDocument document, PdfFontInventoryOptions? options = null, CancellationToken
+cancellationToken = default)`, `Count`, the indexer, `AllEmbedded`, `IsTruncated`, and `Issues`.
+`public sealed class PdfFontInventoryItem`: `Name`, `PdfDocumentFontKind Kind`, `IsEmbedded`, `IsSubset`,
+`IsStandard14`, `PdfObjectId? ObjectId`, `PdfDictionary Dictionary`, and `IReadOnlyList<int> PageIndexes`.
+`public sealed record PdfFontInventoryOptions`: `static Default`, `MaxFonts` (10,000) and `MaxNodes` (1,048,576), each
+at least 1.
+
+### PdfJavaScriptInventory, PdfJavaScript, PdfJavaScriptLocation, and PdfJavaScriptInventoryOptions
+
+`public sealed class PdfJavaScriptInventory : IReadOnlyList<PdfJavaScript>` (see *JavaScript in a Document*):
+`static PdfJavaScriptInventory Read(PdfDocument document, PdfJavaScriptInventoryOptions? options = null, CancellationToken cancellationToken = default)`,
+`Count`, `IsEmpty`, the indexer, `IsTruncated`, and `Issues`. `public sealed class PdfJavaScript`:
+`PdfJavaScriptLocation Location`, `string? Trigger`, `string? Name`, `int? PageIndex`, `string? FieldName`,
+`string Source`, `IsSourceTruncated`, `IsChained`, and `PdfObjectId? ObjectId`. `public enum PdfJavaScriptLocation`:
+`DocumentNameTree`, `DocumentOpenAction`, `DocumentAdditionalAction`, `PageAdditionalAction`, `AnnotationAction`,
+`AnnotationAdditionalAction`, and `FormFieldAdditionalAction`. `public sealed record PdfJavaScriptInventoryOptions`:
+`static Default`, `MaxScripts` (1,000, at least 1), `MaxSourceLength` (32,768, at least 0), and `MaxNodes` (1,048,576,
+at least 1).
+
+### PdfLinearization
+
+`public sealed record PdfLinearization` (see *Linearization*), returned by `PdfDocument.Linearization`, with no public
+constructor: `double Version`, `long FileLength`, `int FirstPageObjectNumber`, `int FirstPageIndex` (0 when `/P` is
+absent), `int PageCount`, `bool HasHintStream`, `bool HasMatchingFileLength`, `bool HasLaterRevisions`, and
+`bool IsValid`.
+
+### PdfViewerPreferences and its enumerations
+
+`public sealed class PdfViewerPreferences` (see *Viewer Preferences, Page Layout and Page Mode*), returned by
+`PdfDocument.ViewerPreferences` (never `null`, the same instance every time, with no public constructor), a live view of
+the catalog's `/ViewerPreferences` dictionary: `bool IsPresent`, `PdfDictionary? Dictionary`,
+`IReadOnlyList<PdfIssue> Issues` (a snapshot of `MetadataDefect` warnings, one per unusable entry), and the properties,
+each `get; set;` and `null` when the file does not say (setting `null` removes the entry): `bool? HideToolbar`,
+`HideMenubar`, `HideWindowUI`, `FitWindow`, `CenterWindow`, `DisplayDocTitle`, `PickTrayByPdfSize`,
+`EnforcePrintScaling`; `PdfNonFullScreenPageMode? NonFullScreenPageMode`; `PdfReadingDirection? Direction`;
+`PdfPageBox? ViewArea`, `ViewClip`, `PrintArea`, `PrintClip`; `PdfPrintScaling? PrintScaling`; `PdfDuplexMode? Duplex`;
+and `int? NumCopies` (at least 1). `IReadOnlyList<PdfPageRange>? GetPrintPageRanges()` builds a new list each call and
+`void SetPrintPageRanges(IEnumerable<PdfPageRange>? ranges)` writes it (`null` removes the entry; an empty list, a
+negative index, a range that ends before it starts, and more than 10,000 ranges throw `ArgumentException`). A setter
+throws `ArgumentOutOfRangeException` for an enumeration value that is not a member, and every member throws
+`ObjectDisposedException` once the document is disposed. The enumerations: `PdfPageLayout` (`SinglePage`, `OneColumn`,
+`TwoColumnLeft`, `TwoColumnRight`, `TwoPageLeft`, `TwoPageRight`), `PdfPageMode` (`UseNone`, `UseOutlines`, `UseThumbs`,
+`FullScreen`, `UseOptionalContent`, `UseAttachments`), `PdfNonFullScreenPageMode` (`UseNone`, `UseOutlines`,
+`UseThumbs`, `UseOptionalContent`), `PdfReadingDirection` (`LeftToRight`, `RightToLeft`), `PdfPageBox` (`MediaBox`,
+`CropBox`, `BleedBox`, `TrimBox`, `ArtBox`), `PdfPrintScaling` (`AppDefault`, `None`), and `PdfDuplexMode` (`Simplex`,
+`DuplexFlipShortEdge`, `DuplexFlipLongEdge`).
+`public sealed record PdfPageRange(int FirstPageIndex, int LastPageIndex)`: zero-based and inclusive.
+
 ### PdfAction and PdfDestination
 
 `public class PdfAction`: an action; `Type`, `Dictionary`, and `ObjectId`.
@@ -8546,6 +8952,25 @@ This chapter lists what changes after 0.1.0-beta.10; the chapter after it lists 
 
 ## New Core APIs
 
+- `PdfFontInventory.Read`, `PdfFontInventory`, `PdfFontInventoryItem`, and `PdfFontInventoryOptions`: the fonts a
+  document uses, whether each is embedded (`AllEmbedded`), and the pages that use it (see *Fonts Used by a Document*).
+- `PdfJavaScriptInventory.Read`, `PdfJavaScriptInventory`, `PdfJavaScript`, `PdfJavaScriptLocation`, and
+  `PdfJavaScriptInventoryOptions`: the JavaScript a document carries, with each script's location, trigger, page, field,
+  and source, and the assertion "no JavaScript" (`IsEmpty && !IsTruncated`); the new issue kind
+  `PdfIssueKind.JavaScriptDefect` (value 27) with the code `PdfErrorCodes.JavaScriptDefect` (`javascript.defect`) (see
+  *JavaScript in a Document*).
+- `PdfDocument.Linearization` and `PdfLinearization`: whether the file is linearized (fast web view), with the recorded
+  file length, first page, page count, and hint stream, and `IsValid`, which is false when the length no longer matches,
+  an incremental update follows the linearized revision, or the document was repaired; the library never writes a
+  linearized file, so a save drops or invalidates it (see *Linearization*).
+- `PdfDocument.ViewerPreferences` (`PdfViewerPreferences`), `PdfDocument.PageLayout`, and `PdfDocument.PageMode`: the
+  viewer preferences of the catalog as a live, typed, writable view with nullable values (`null` when the file does not
+  say, with a `MetadataDefect` warning in `Issues` for an unusable entry), and the page layout and page mode with the
+  specification's defaults; the setters write the catalog, in a full save and in an incremental update; the enumerations
+  `PdfPageLayout`, `PdfPageMode`, `PdfNonFullScreenPageMode`, `PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`,
+  and `PdfDuplexMode`, and the record `PdfPageRange` are new. `PdfUaChecker` reads the title display setting through the
+  new view (no behavior change); the PDF/UA structure builder still writes it, and the value reads back through
+  `DisplayDocTitle` (see *Viewer Preferences, Page Layout and Page Mode*).
 - `PdfTextExtractionOptions.MinimumContrast` (a WCAG contrast ratio, 1 to 21, 1.1 by default, 1 turns it off) and the
   reasons `PdfHiddenReasons.LowContrast` and `PdfHiddenReasons.GlyphDrawsNothing` (see *Heuristic Reasons* under *Hidden
   Text and Optional Content*; `PdfLayoutOptions.Text` carries the option to the layout).

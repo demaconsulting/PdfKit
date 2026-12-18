@@ -1,0 +1,164 @@
+---
+# PdfJavaScriptInventory Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfJavaScriptInventory unit of the Document subsystem: the read-only inventory of the
+#   JavaScript a document carries (catalog name tree, open action and additional actions, page, annotation, and form
+#   field actions), with the location, trigger, and source of each script (PdfJavaScriptInventory, PdfJavaScript,
+#   PdfJavaScriptLocation, and PdfJavaScriptInventoryOptions)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfJavaScriptInventory Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfJavaScriptInventory-Locations
+                title: >-
+                  The PdfJavaScriptInventory unit shall list the JavaScript actions of the catalog's /Names /JavaScript
+                  name tree (with the name, also for a tree with kids), the catalog's /OpenAction (when it is an action
+                  and not a destination), the catalog's /AA, the /AA of every page, the /A and /AA of every annotation
+                  of every page of any subtype, and the /AA of every form field, each with its location kind, its
+                  trigger (the /AA key as stored, none for the name tree, the open action, and an annotation's /A), and
+                  the zero-based page index of a page's or an annotation's action, in the order the read meets them.
+                justification: |
+                  A viewer can run a script from each of these places; an audit that misses one of them proves nothing.
+                tests:
+                  - PdfJavaScriptInventory_Read_DocumentLocations_ListedWithNamesAndTriggers
+                  - PdfJavaScriptInventory_Read_OpenActionDestinationAndDirectAction_HandledAsDocumented
+                  - PdfJavaScriptInventory_Read_PageAdditionalActions_ListedWithPageIndexAndTrigger
+                  - PdfJavaScriptInventory_Read_AnnotationActions_ListedWithPageIndex
+
+              - id: PdfKitCore-PdfJavaScriptInventory-Fields
+                title: >-
+                  The PdfJavaScriptInventory unit shall list a form field whose widget is an annotation of a page once,
+                  as an annotation action with the page index and the field's fully qualified name (also when the page
+                  lists the annotation twice), shall list the /AA of a field that no page annotation represents (a
+                  parent field, or a field whose widget no page lists) as a form field action with its name, and shall
+                  report an inventory as truncated when the form was read only in part.
+                justification: |
+                  A field script must be found whether the field is a widget on a page or only in the form, must not be
+                  counted twice, and a field beyond the form's own limits was not examined.
+                tests:
+                  - PdfJavaScriptInventory_Read_MergedFieldAndWidget_ListedOnceAsAnnotationWithFieldName
+                  - PdfJavaScriptInventory_Read_FieldsWithoutPageAnnotation_ListedAsFormFieldActions
+                  - PdfJavaScriptInventory_Read_SharedAction_ListedForEachPlace
+                  - PdfJavaScriptInventory_Read_TruncatedForm_PropagatesTruncation
+
+              - id: PdfKitCore-PdfJavaScriptInventory-Chains
+                title: >-
+                  The PdfJavaScriptInventory unit shall follow every action along its /Next entry (one action or an
+                  array of actions, to any depth, using an explicit stack), list the JavaScript actions behind actions
+                  of other kinds and mark them as chained, end a chain that returns to an action or array it already
+                  visited, and report that cycle as one JavaScript defect warning.
+                justification: |
+                  A script can hide behind a harmless first action, and a hostile chain must neither loop nor
+                  overflow the stack.
+                tests:
+                  - PdfJavaScriptInventory_Read_NextChain_FollowedAndMarkedChained
+                  - PdfJavaScriptInventory_Read_NextArrays_BranchesFollowedInOrderAndSelfReferenceEnds
+                  - PdfJavaScriptInventory_Read_NextCycle_EndsAndIsReported
+
+              - id: PdfKitCore-PdfJavaScriptInventory-Source
+                title: >-
+                  The PdfJavaScriptInventory unit shall give for each script the source text decoded as a PDF text
+                  string from the /JS string, or from the /JS stream after its filters (a byte order mark selecting
+                  UTF-16 or UTF-8, otherwise PDFDocEncoding), cut at MaxSourceLength characters (32,768 by default,
+                  never inside a surrogate pair) with the script flagged as truncated; a stream that decodes to more
+                  than four bytes for each character of the limit and three more shall not be decoded, and the script is
+                  listed with an empty, truncated source.
+                justification: |
+                  The source shows what a script does, but a hostile file must not make the inventory hold or decode
+                  an unbounded amount of text.
+                tests:
+                  - PdfJavaScriptInventory_Read_SourceFromStringsAndStreams_DecodedAsText
+                  - PdfJavaScriptInventory_Read_MaxSourceLength_CutsStringsAndFlagsThem
+                  - PdfJavaScriptInventory_Read_MaxSourceLength_StreamsCutOrSkipped
+                  - PdfJavaScriptInventory_Read_ZeroMaxSourceLength_DetectsWithoutSource
+
+              - id: PdfKitCore-PdfJavaScriptInventory-JavaScriptOnly
+                title: >-
+                  The PdfJavaScriptInventory unit shall list an action only when its /S is /JavaScript or it has a /JS
+                  entry, and shall never list a URI, launch, go-to, named, submit-form, or other action, and shall never
+                  run a script.
+                justification: |
+                  The inventory is an audit of active script content; other action kinds have their own checks, and
+                  running untrusted code is never the job of a reader.
+                tests:
+                  - PdfJavaScriptInventory_Read_OtherActions_NotListedButJsEntryIs
+                  - PdfJavaScriptInventory_Read_NoJavaScript_EmptyAndNotTruncated
+
+              - id: PdfKitCore-PdfJavaScriptInventory-Bounds
+                title: >-
+                  The PdfJavaScriptInventory unit shall list at most MaxScripts scripts (1,000 by default, ending the
+                  read at the first script beyond it), spend at most MaxNodes nodes (1,048,576 by default) for
+                  annotation entries, action dictionaries, additional-action entries, and form fields, and shall report
+                  each spent limit as a limit-reached issue named after the option with the truncated flag set, keeping
+                  what it has, so that an empty inventory is conclusive only when it is not truncated.
+                justification: |
+                  A hostile file must not make the inventory grow or run without bound, or hide that it was cut short;
+                  a caller asserting that a document has no JavaScript must be able to tell a clean scan from an
+                  interrupted one.
+                tests:
+                  - PdfJavaScriptInventory_Read_MaxScripts_StopsAndReportsLimit
+                  - PdfJavaScriptInventory_Read_MaxNodes_EmptyButTruncatedIsInconclusive
+                  - PdfJavaScriptInventory_Read_MaxNodes_BoundsTheNameTreeRead
+                  - PdfJavaScriptInventory_Read_TruncatedForm_PropagatesTruncation
+
+              - id: PdfKitCore-PdfJavaScriptInventory-Issues
+                title: >-
+                  The PdfJavaScriptInventory unit shall not throw for damaged data: it shall skip an action entry that
+                  is not a dictionary, an additional-actions entry that is not a dictionary, an annotation entry that is
+                  not a dictionary, and an /Annots entry that is not an array, list a JavaScript action that has no
+                  source, a source of the wrong type, or a stream that cannot be decoded with an empty source, and
+                  report each as one JavaScript defect warning.
+                justification: |
+                  Active content must not disappear from an audit because it is damaged, and the rest of the inventory
+                  must stay usable with the damage visible.
+                tests:
+                  - PdfJavaScriptInventory_Read_ActionsWithoutReadableSource_ListedWithDefects
+                  - PdfJavaScriptInventory_Read_DamagedEntries_SkippedWithWarnings
+
+              - id: PdfKitCore-PdfJavaScriptInventory-Fresh
+                title: >-
+                  The PdfJavaScriptInventory unit shall read the document on each call and not cache the result, so that
+                  a call after an edit sees the edit, and shall agree with the PDF/A checker on whether a document has
+                  JavaScript.
+                justification: |
+                  The read is not constant time, so it is a method and not a property, and an audit after an edit must
+                  not see stale data.
+                tests:
+                  - PdfJavaScriptInventory_Read_AfterEdit_SeesTheEdit
+                  - PdfJavaScriptInventory_Read_AgreesWithPdfAChecker
+                  - PdfJavaScriptInventory_Read_ListContract_IndexerEnumeratorAndToString
+
+              - id: PdfKitCore-PdfJavaScriptInventory-Cancellation
+                title: >-
+                  The PdfJavaScriptInventory unit shall end the read with an operation-canceled exception, returning no
+                  partial inventory, when the token is cancelled before the read, for each page, or every 256 nodes.
+                justification: |
+                  A caller that must stay responsive over a large document needs to stop the read, and a partial
+                  inventory must never be mistaken for a complete one.
+                tests:
+                  - PdfJavaScriptInventory_Read_CancelledToken_ThrowsOperationCanceled
+
+              - id: PdfKitCore-PdfJavaScriptInventory-Arguments
+                title: >-
+                  The PdfJavaScriptInventory unit shall refuse a null document, a disposed document, MaxScripts or
+                  MaxNodes below 1, and MaxSourceLength below 0, with the documented exceptions.
+                justification: |
+                  Caller mistakes are reported as such, not as damaged data.
+                tests:
+                  - PdfJavaScriptInventory_Read_ArgumentsAndOptions_Validated
+
+              - id: PdfKitCore-PdfJavaScriptInventory-IssueKind
+                title: >-
+                  The library shall identify a defect of the JavaScript inventory by the issue kind JavaScriptDefect
+                  (value 27) with the stable code javascript.defect, a warning, and shall give the default code of that
+                  kind to every issue of it.
+                justification: |
+                  Callers filter issues by kind and code; the value and the code are part of the stable contract.
+                tests:
+                  - PdfIssueKind_DocumentKinds_HaveExplicitValues
+                  - PdfJavaScriptInventory_Read_NextCycle_EndsAndIsReported

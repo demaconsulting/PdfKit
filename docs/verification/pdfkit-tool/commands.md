@@ -80,3 +80,13 @@ label examples, `Embedded files: 2 `, `PDF/A: PDF/A-2b`, and `PDF/UA: PDF/UA-1`;
 pages, and `PDF/UA: PDF/UA-1`; the plain document's summary has no language, page labels, embedded files, PDF/A, or
 PDF/UA line. This scenario is tested by
 `CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures`.
+
+**CommandsSubsystem_InfoDocumentProperties_DispatchedOnLinearizedFileAndItsCopy_ReportsPropertyLines**: a linearized
+file that opens with the bookmarks, uses Courier without a font program, and runs a script is summarized with `info`
+through the dispatcher, rewritten in full with `metadata --set Title=Rewritten`, and the copy is summarized; a document
+without text is summarized too. The first summary has
+`Display: page layout SinglePage, page mode UseOutlines, display title no`, `Linearized: yes (valid)`,
+`Fonts: 1 (1 not embedded: Courier)`, and `JavaScript: 1 script`; the copy keeps the display, fonts, and script lines
+and has no `Linearized:` line (a full save is not linearized); the plain document's summary has none of the four lines.
+This scenario is tested by
+`CommandsSubsystem_InfoDocumentProperties_DispatchedOnLinearizedFileAndItsCopy_ReportsPropertyLines`.

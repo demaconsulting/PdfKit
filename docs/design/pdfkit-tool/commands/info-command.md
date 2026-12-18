@@ -6,7 +6,9 @@
 version, the page count with the page sizes, the encryption status with its details for an encrypted file, the revision
 count, the tagged status, the optional content summary (for a file with layers), the form summary (for a file with an
 interactive form), the language, page label examples, embedded file summary, and PDF/A and PDF/UA identification (each
-only for a file that has the feature), the signature summary, and the document
+only for a file that has the feature), how a viewer opens the document, whether it is linearized, the fonts it uses
+and whether each is embedded, the number of scripts it carries (each only for a file that has the property), the
+signature summary, and the document
 information.
 
 #### Data Model
@@ -17,6 +19,7 @@ information.
 - `ValueOptions` — the private array `["--password"]`, the only option the command accepts. The
   command has no flag options.
 - `MaxLabelExamples` — the private constant 4, the most page label examples printed.
+- `MaxFontNames` — the private constant 5, the most fonts named on the `Fonts` line.
 
 #### Key Methods
 
@@ -35,9 +38,10 @@ read the `--password` value; (3) read the bytes with `PdfFile.ReadAllBytes` and 
 set; (5) write the pages and `Encrypted:` lines, then the encryption details with `WriteEncryption`, then the
 `Revisions:` line; (6) write the tagged line, the optional content summary (`WriteOptionalContent`), the form summary
 (`WriteForm`), the language (`WriteLanguage`), the page label examples (`WritePageLabels`), the embedded files
-(`WriteEmbeddedFiles`), the PDF/A and PDF/UA identification (`WriteConformance`), and the signature
-line; (7) write the `Document information:` heading followed by each line of `PdfFile.DescribeInfo`, indented by two
-spaces.
+(`WriteEmbeddedFiles`), how a viewer opens the document (`WriteDisplay`), the linearization (`WriteLinearization`), the
+fonts (`WriteFonts`), the scripts (`WriteJavaScript`), the PDF/A and PDF/UA identification (`WriteConformance`), and the
+signature line; (7) write the `Document information:` heading followed by each line of `PdfFile.DescribeInfo`, indented
+by two spaces.
 
 **WritePages**: Writes the `Pages:` line and the page sizes. The pages are grouped with LINQ by the key (`MediaBox`,
 `CropBox`, `Rotation`) with all four coordinates of each box, in order of first appearance; the sizes are rounded only
@@ -100,6 +104,34 @@ file is left out) and `, incomplete` is appended when `IsTruncated` says a limit
 printed; names and sizes are not, and nothing is extracted. (A command that extracts attachments, `pdfkit attachments`,
 is a follow-up and not part of this design.)
 
+**WriteDisplay**: Reads `PdfDocument.PageLayout`, `PdfDocument.PageMode`, and
+`PdfDocument.ViewerPreferences.DisplayDocTitle` (PdfKitCore; none of them throws for damage) and writes nothing when the
+layout is `SinglePage`, the mode is `UseNone`, and the title display is not `true`, so the output for an ordinary file
+is unchanged. Otherwise it writes
+`Display: page layout {PdfPageLayout name}, page mode {PdfPageMode name}, display title yes|no`, where `yes` means the
+viewer preferences say `/DisplayDocTitle true` (null and false are `no`).
+
+**WriteLinearization**: Writes `Linearized: yes (valid)` or `Linearized: yes (not valid)` from
+`PdfLinearization.IsValid` when `PdfDocument.Linearization` is not null, and nothing otherwise. Only the verdict is
+printed; the library gives the reasons (`HasMatchingFileLength`, `HasLaterRevisions`).
+
+**WriteFonts**: Reads `PdfFontInventory.Read(document)` with the default options (the fonts of the page resources,
+forms, patterns, annotation appearances, and Type 3 fonts, without reading content) and writes nothing when there is no
+font and the inventory is not truncated. Otherwise it writes `Fonts: N (all embedded)` or
+`Fonts: N (M not embedded: name, name)` where the names are those of the fonts whose `IsEmbedded` is false (a standard
+14 font without a font file is not embedded), in the order the inventory lists them, at most `MaxFontNames` (5),
+followed by `, and K more` for the rest; an empty name is shown as `(unnamed)` and `Printable` replaces each control
+character of a name read from the file, so a hostile name cannot start another line. `, incomplete` is appended when
+`IsTruncated` says a limit cut the reading short. A `PdfException` is caught and the line is skipped, so the summary
+never fails on fonts. The command is the one user of the inventory that reads every page's resources, so its cost grows
+with the number of distinct resource dictionaries and is bounded by the inventory's `MaxFonts` and `MaxNodes` limits.
+
+**WriteJavaScript**: Reads `PdfJavaScriptInventory.Read(document)` with the default options and writes nothing when it
+is empty and not truncated (the assertion "no JavaScript"). Otherwise it writes `JavaScript: N scripts` (`1 script` for
+one), with `, incomplete` appended when `IsTruncated` says a limit cut the reading short (so that a count is never
+presented as complete when it is not). The scripts are only counted: their text is never printed and nothing is run. A
+`PdfException` is caught and the line is skipped.
+
 **WriteConformance**: Reads `PdfDocument.GetXmpInfo()` (which does not throw for unreadable metadata) and writes
 `PDF/A: {identification}` (for example `PDF/A-2b`, from `PdfAIdentification.ToString`) when `PdfA` is declared and
 `PDF/UA: PDF/UA-{part}` when `PdfUaPart` is declared, each through `Printable`. The lines report the claim in the
@@ -129,9 +161,11 @@ unreadable signature structure does not fail the command.
 - **PdfKitCore** — `PdfDocument` (`Version`, `IsRepaired`, `PageCount`, `Pages`, `IsEncrypted`, `Revisions`, `Info`,
   `Encryption` with `PdfEncryptionInfo`), `PdfStructureTree.Read`, `PdfDocument.OptionalContent` with
   `PdfOptionalContent.Groups`, `IsOn`, and `PdfOptionalContentContext`, `PdfDocument.Form` with `PdfForm`
-  (`TerminalFields`, `FilledFieldCount`, `SignedFieldCount`, `NeedAppearances`, `IsTruncated`), and the
-  `Language`, `PageLabels` (`PdfPageLabels`), `EmbeddedFiles` (`PdfEmbeddedFiles`, `PdfEmbeddedFileSources`), and
-  `GetXmpInfo()` (`PdfXmpInfo`, `PdfAIdentification`) members of `PdfDocument`.
+  (`TerminalFields`, `FilledFieldCount`, `SignedFieldCount`, `NeedAppearances`, `IsTruncated`), and the `Language`,
+  `PageLabels` (`PdfPageLabels`), `EmbeddedFiles` (`PdfEmbeddedFiles`, `PdfEmbeddedFileSources`), and `GetXmpInfo()`
+  (`PdfXmpInfo`, `PdfAIdentification`) members of `PdfDocument`, and `PdfDocument.PageLayout`, `PageMode`,
+  `ViewerPreferences` (`PdfViewerPreferences.DisplayDocTitle`), `Linearization` (`PdfLinearization.IsValid`),
+  `PdfFontInventory.Read`, and `PdfJavaScriptInventory.Read` for the document property lines.
 - **PdfKitSigning** — `PdfSignatureVerifier.Verify` and `PdfVerificationOptions`.
 - **.NET BCL** — `System.Linq` and `CultureInfo`.
 
