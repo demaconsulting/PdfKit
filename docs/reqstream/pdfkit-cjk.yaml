@@ -91,6 +91,7 @@ sections:
         tests:
           - PdfKitCjk_ExtractText_PackageReferenced_ReportsNothingUnmapped
           - PdfKitCjk_Data_ServedCMaps_MatchRecordedChecksumsWithLicensesAccompanying
+          - PdfKitCjk_Package_ThirdPartyNoticesShipped
 
       - id: PdfKitCjk-FlatPublicNamespaces
         title: >-

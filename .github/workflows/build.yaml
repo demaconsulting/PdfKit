@@ -341,6 +341,15 @@ jobs:
           --results artifacts/fileassert-sbommark-${{ matrix.os }}.trx
           sbommark
 
+      # FileAssert opens the packed CJK package and asserts that it carries the Adobe CMap data and, at the documented
+      # paths, the BSD-3-Clause license texts, the provenance, and the checksums (system evidence for the CJK data
+      # requirement).
+      - name: Assert CJK package third-party notices with FileAssert
+        run: >
+          dotnet fileassert
+          --results artifacts/fileassert-cjk-package-${{ matrix.os }}.trx
+          cjk-package
+
       # === UPLOAD ARTIFACTS ===
       # This section uploads all generated artifacts for use by downstream jobs.
       # Downstream projects: Add any additional artifact uploads here.
