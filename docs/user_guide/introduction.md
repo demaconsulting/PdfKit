@@ -4983,7 +4983,8 @@ stores it once.
 - `PdfImage.FromJpeg` embeds the JPEG data unchanged, so there is no loss of quality; readers decode it themselves.
   Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. An Adobe CMYK JPEG gets the inverting `/Decode`
   array, and a JPEG with an Adobe marker states its color transform as `/ColorTransform`. EXIF orientation is not
-  applied.
+  applied. A JPEG that is truncated (no entropy-coded data, or no end-of-image marker) is rejected with
+  `format.image-invalid`; the data is walked to check this, never decoded.
 - `PdfImage.FromJpeg2000` embeds a `.jp2` file or a raw `.j2k` codestream unchanged with the `JPXDecode` filter (PDF
   1.5). Only headers are read: the size, the depth of the first component, the color channels (gray, RGB or sYCC, or
   CMYK; a palette makes its columns the channels), and the alpha channel. `/BitsPerComponent` is left out because the

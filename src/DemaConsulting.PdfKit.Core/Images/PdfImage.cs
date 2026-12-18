@@ -332,7 +332,8 @@ public sealed class PdfImage
     /// </summary>
     /// <remarks>
     ///     The JPEG markers up to the first scan are read for the width, height, component count (1 gray, 3 RGB, 4
-    ///     CMYK). The data itself is embedded unchanged with the <c>DCTDecode</c> filter. A
+    ///     CMYK), and the entropy-coded data is checked, without decoding it, to end with the end-of-image marker.
+    ///     The data itself is embedded unchanged with the <c>DCTDecode</c> filter. A
     ///     four-component JPEG with an Adobe APP14 marker gets the decode array <c>[1 0 1 0 1 0 1 0]</c>, because
     ///     Adobe applications store CMYK inverted; a three- or four-component JPEG with that marker also gets the
     ///     decode parameter <c>/ColorTransform</c> from the marker's transform byte (1 for YCbCr or YCCK, 0 for
@@ -342,7 +343,8 @@ public sealed class PdfImage
     /// <returns>The image, embedding the data unchanged.</returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the JPEG data is malformed: no start-of-image marker, a missing or invalid frame header, an
-    ///     invalid or truncated marker segment, or no start-of-scan marker. <see cref="PdfFormatException.Offset"/>
+    ///     invalid or truncated marker segment, no start-of-scan marker, a scan without entropy-coded data, or no
+    ///     end-of-image marker after the last scan. <see cref="PdfFormatException.Offset"/>
     ///     is the position in the JPEG data.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">

@@ -93,7 +93,8 @@ public class JpegReaderTests
             TestJpegBuilder.StartOfImage,
             TestJpegBuilder.Frame(0xC0, 8, 8, 8, 4),
             TestJpegBuilder.Adobe(2),
-            TestJpegBuilder.Scan(4));
+            TestJpegBuilder.Scan(4),
+            TestJpegBuilder.EndOfImage);
 
         // Act: read the markers
         var info = JpegReader.Read(data);
@@ -114,7 +115,8 @@ public class JpegReaderTests
             TestJpegBuilder.Segment(0xEE, (byte)'A', (byte)'d', (byte)'o', (byte)'b', (byte)'e', 0x00),
             TestJpegBuilder.Segment(0xEE, (byte)'O', (byte)'t', (byte)'h', (byte)'e', (byte)'r', 0, 0, 0, 0, 0, 0, 2),
             TestJpegBuilder.Frame(0xC0, 8, 8, 8, 4),
-            TestJpegBuilder.Scan(4));
+            TestJpegBuilder.Scan(4),
+            TestJpegBuilder.EndOfImage);
 
         // Act: read the markers
         var info = JpegReader.Read(data);
@@ -136,7 +138,8 @@ public class JpegReaderTests
             [0xFF, 0xFF, 0xFF],
             TestJpegBuilder.Frame(0xC0, 8, 12, 34, 1),
             [0xFF, 0xD0],
-            TestJpegBuilder.Scan(1));
+            TestJpegBuilder.Scan(1),
+            TestJpegBuilder.EndOfImage);
 
         // Act: read the markers
         var info = JpegReader.Read(data);
@@ -144,6 +147,31 @@ public class JpegReaderTests
         // Assert: the frame values are read
         Assert.Equal(12, info.Width);
         Assert.Equal(34, info.Height);
+    }
+
+    /// <summary>
+    ///     Proves that a progressive image with several scans, fill bytes before the end-of-image marker, and bytes
+    ///     after it is accepted.
+    /// </summary>
+    [Fact]
+    public void JpegReader_Read_MultipleScansAndTrailingBytes_Accepted()
+    {
+        // Arrange: two scans with a table between them, fill bytes before EOI, and trailing padding
+        var data = TestJpegBuilder.Concat(
+            TestJpegBuilder.StartOfImage,
+            TestJpegBuilder.Frame(0xC2, 8, 8, 8, 1),
+            TestJpegBuilder.Scan(1),
+            TestJpegBuilder.HuffmanTable(),
+            TestJpegBuilder.Scan(1),
+            [0xFF, 0xFF],
+            TestJpegBuilder.EndOfImage,
+            [0x00, 0x00, 0x12]);
+
+        // Act: read the markers
+        var info = JpegReader.Read(data);
+
+        // Assert: the frame is read
+        Assert.True(info.IsProgressive);
     }
 
     /// <summary>
@@ -219,6 +247,11 @@ public class JpegReaderTests
     [InlineData("zero components", 2)]
     [InlineData("undefined precision", 2)]
     [InlineData("no scan", 21)]
+    [InlineData("ends after scan header", 35)]
+    [InlineData("ends in entropy data without end-of-image", 42)]
+    [InlineData("scan without entropy data", 35)]
+    [InlineData("second start-of-image in scan", 36)]
+    [InlineData("segment between scans runs past the end", 44)]
     public void JpegReader_Read_MalformedData_ThrowsPdfFormatException(string name, long offset)
     {
         // Arrange: the damaged data
@@ -259,6 +292,11 @@ public class JpegReaderTests
             "zero width" => TestJpegBuilder.Concat(soi, TestJpegBuilder.Frame(0xC0, 8, 0, 8, 3), scan),
             "zero components" => TestJpegBuilder.Concat(soi, TestJpegBuilder.Frame(0xC0, 8, 8, 8, 0), scan),
             "undefined precision" => TestJpegBuilder.Concat(soi, TestJpegBuilder.Frame(0xC0, 16, 8, 8, 3), scan),
+            "ends after scan header" => TestJpegBuilder.Concat(soi, frame, scan[..14]),
+            "ends in entropy data without end-of-image" => TestJpegBuilder.Concat(soi, frame, scan),
+            "scan without entropy data" => TestJpegBuilder.Concat(soi, frame, scan[..14], TestJpegBuilder.EndOfImage),
+            "second start-of-image in scan" => TestJpegBuilder.Concat(soi, frame, scan[..14], [0x12], soi),
+            "segment between scans runs past the end" => TestJpegBuilder.Concat(soi, frame, scan, [0xFF, 0xC4, 0x00, 0x40]),
             _ => TestJpegBuilder.Concat(soi, frame),
         };
     }

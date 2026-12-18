@@ -201,7 +201,8 @@ with `TextPositioner.TryMultiply`. `J` and `j` accept 0, 1, and 2; `d` needs an 
 numbers, read once per array in a run (`TryReadDash` counts the elements with `TryCountWork` and caches the pattern).
 `gs` looks up `/ExtGState` and applies its `ExtGStateEffect`, read once per dictionary in a run (`ReadExtGState`): the
 line entries (a `/D` array of more than `MaxDashLength` elements is reported and ignored), the transparency entries
-(`/SMask /None` clears the soft mask), the overprint entries (`/OP` also sets the fill flag when `/op` is absent), and
+(`/CA` and `/ca` are clamped to 0 to 1 by `GetAlpha`, with an `OperandMismatch` issue when out of range; `/SMask /None`
+clears the soft mask), the overprint entries (`/OP` also sets the fill flag when `/op` is absent), and
 `/Font` (a font dictionary and size, with no resource name); the dictionary is kept as `LastExtGState`.
 
 **Soft masks**: a `/SMask` dictionary is read once per dictionary in a run (`ReadSoftMask`), into the cached

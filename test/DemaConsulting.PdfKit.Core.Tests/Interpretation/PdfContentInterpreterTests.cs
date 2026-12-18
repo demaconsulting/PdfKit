@@ -1319,6 +1319,31 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that out-of-range constant alphas of a graphics state parameter dictionary are clamped to 0 to 1 with
+    ///     one issue each, and that in-range ones are untouched.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ExtGStateAlphaOutOfRange_ClampedWithIssue()
+    {
+        // Arrange: a dictionary with alphas above and below the range, and one with valid alphas
+        var world = new ContentTestWorld();
+        world.AddResource("ExtGState", "Wild", ContentTestWorld.Dictionary("<< /CA 2 /ca -1 >>"));
+        world.AddResource("ExtGState", "Fine", ContentTestWorld.Dictionary("<< /CA 0 /ca 1 >>"));
+
+        // Act: apply each twice, painting after each
+        var device = world.Run("/Wild gs 0 0 m S /Wild gs 0 0 m S /Fine gs 0 0 m S");
+
+        // Assert: the clamped values and the valid ones
+        Assert.Equal([(1.0, 0.0), (1.0, 0.0), (0.0, 1.0)], device.Paths.Select(path => (path.State.StrokeAlpha, path.State.FillAlpha)));
+
+        // Assert: one issue per entry, reported when the dictionary was first read
+        Assert.Equal(2, device.Issues.Count);
+        Assert.All(device.Issues, issue => Assert.Equal(PdfContentIssueKind.OperandMismatch, issue.Kind));
+        Assert.Contains("/CA", device.Issues[0].Message, StringComparison.Ordinal);
+        Assert.Contains("/ca", device.Issues[1].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that the parsed content of every stream of a run is charged to the parsed content limit and the
     ///     decoded bytes to the decoded content limit, so that nested compressed forms and a decompression bomb beyond
     ///     them are skipped as unreadable, once each, and that a filter chain beyond its limit is unreadable.
