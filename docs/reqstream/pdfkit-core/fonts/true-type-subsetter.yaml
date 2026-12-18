@@ -86,8 +86,8 @@ sections:
                 justification: |
                   Fonts with CFF outlines or a license that forbids subsetting are embedded whole, and a face of a
                   collection must be embedded as a standalone program; a digital signature no longer matches the
-                  reassembled file, and a font program can only name its tables in ASCII, so a table whose tag the reader
-                  accepted but the writer cannot write is left out instead of failing the save.
+                  reassembled file, and a font program can only name its tables in ASCII, so a table whose tag the
+                  reader accepted but the writer cannot write is left out instead of failing the save.
                 tests:
                   - TrueTypeSubsetter_ExtractFace_CollectionFace_RebasesTables
                   - TrueTypeSubsetter_ExtractFace_CffFont_KeepsEveryTableButSignature

@@ -58,7 +58,7 @@ sections:
                   - PdfAChecker_Check_SchemasWithoutDescription_ReportedUntilDescribed
                   - PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry
                   - PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata
-                - PdfAChecker_Check_UnreadableInformationDictionary_DoesNotThrow
+                  - PdfAChecker_Check_UnreadableInformationDictionary_DoesNotThrow
 
               - id: PdfKitCore-PdfAChecker-Fonts
                 title: >-
