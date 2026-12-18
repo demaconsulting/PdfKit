@@ -358,6 +358,7 @@ The system exposes the following public API to external consumers:
   `ExtractAnnotationAppearances` for annotation text), the text-under-region helpers (`PdfPageText.GetLettersIn` and
   `GetTextIn`, `PdfLetter.IsIn`, `PdfOverlapRule`), `PdfTextExtractionOptions` (`IncludeInvisibleText`,
   `UnmappedCharacter`, `ApplyActualText`, `MaxTextLength`, `MaxIssues`, `HiddenText`, `MinimumVisibleFontSize`,
+  `MinimumContrast`,
   `OptionalContent`, `AnnotationAppearances`), `PdfPageText` (`Letters`, `Text`, `IsTruncated`, `Issues`, `Statistics`,
   `AnnotationTexts`), `PdfTextStatistics` (`UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`,
   `HiddenGlyphReasonCounts`, and `Empty`), `PdfLetter` (text, `HasUnicode`, `CharacterCode`, font, sizes, page-space and

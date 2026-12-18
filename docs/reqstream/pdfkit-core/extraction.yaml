@@ -285,21 +285,26 @@ sections:
           - id: PdfKitCore-Extraction-HiddenHeuristics
             title: >-
               The Extraction subsystem shall, with documented thresholds and conservatively, also give each letter the
-              reasons SameColorAsBackground, Occluded, SoftMasked, and BelowMinimumSize, and each image the reason
-              Occluded, from the painted content alone (never from pixels, glyph outlines, or shaping), give each
-              letter the visible fraction of its box, count and mark or exclude them with the other hidden reasons,
-              and bound the work and memory of the paint-dependent reasons.
+              reasons SameColorAsBackground, LowContrast, Occluded, SoftMasked, BelowMinimumSize, and
+              GlyphDrawsNothing, and each image the reason Occluded and a visible fraction that takes off what later
+              opaque paint covers, from the painted content and the structure of fonts alone (never from pixels, drawn
+              glyph outlines, or shaping), give each letter the visible fraction of its box, count and mark or exclude
+              them with the other hidden reasons, and bound the work and memory of the paint-dependent reasons.
             justification: |
-              White text on a white page, text under a later white box, text under a soft mask, and text below a point
-              are the usual disguises of injected text; the extractor that returns the text must also say so, in terms
-              the consumer can act on, without reporting ordinary pages.
+              White text on a white page or in a ruled cell, text of almost the same color, text under a later white
+              box, text under a soft mask, text below a point or squeezed to a sliver, and glyphs that draw nothing are
+              the usual disguises of injected text; the extractor that returns the text must also say so, in terms the
+              consumer can act on, without reporting ordinary pages.
             children:
               - PdfKitCore-PdfTextExtractor-HiddenSameColor
+              - PdfKitCore-PdfTextExtractor-HiddenLowContrast
+              - PdfKitCore-PdfTextExtractor-HiddenGlyphDrawsNothing
               - PdfKitCore-PdfTextExtractor-HiddenOccluded
               - PdfKitCore-PdfTextExtractor-HiddenSoftMaskAndSize
               - PdfKitCore-PdfTextExtractor-VisibleFraction
               - PdfKitCore-PdfTextExtractor-HiddenWorkBounded
               - PdfKitCore-PdfImageExtractor-HiddenOccluded
+              - PdfKitCore-PdfImageExtractor-PartialOcclusion
             tests:
               - ExtractionSubsystem_HiddenHeuristics_FlaggedCountedMarkedAndExcluded
 

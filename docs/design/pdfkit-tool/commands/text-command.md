@@ -56,10 +56,11 @@ is the plain concatenation and `mark` only adds the warning. `WriteHiddenWarning
 each page with hidden glyphs, `page N: K hidden glyphs (reason: count, ...)` through `Context.WriteWarning` (stderr, the
 log; suppressed by `--silent`), whether or not `--show-issues` is given, because the caller asked for the hidden text to
 be handled; with `--show-issues` the extraction's own `HiddenText` issue is listed as well. The reasons include the
-conservative heuristics `SameColorAsBackground`, `Occluded`, `SoftMasked`, and `BelowMinimumSize`, which
-`DescribeReason` words as "same color as the background", "covered by later content", "soft masked", and "below the
-minimum size". Hidden text the heuristics cannot decide (over a non-solid background, covered by shapes other than
-opaque rectangles and images, a color only almost that of its background, low contrast, beyond the paint cap) is not
+conservative heuristics `SameColorAsBackground`, `LowContrast`, `Occluded`, `SoftMasked`, `BelowMinimumSize`, and
+`GlyphDrawsNothing`, which `DescribeReason` words as "same color as the background", "low contrast with the background",
+"covered by later content", "soft masked", "below the minimum size", and "glyph draws nothing". Hidden text the
+heuristics cannot decide (over a non-solid background, covered by shapes other than
+opaque rectangles and images, a contrast above the minimum, beyond the paint cap) is not
 reported, so no warning is not proof that all text is visible, as the help card says.
 
 **Annotation text.** `ParseAnnotations` reads `--annotations` as a comma-separated list of case-insensitive `widgets`,

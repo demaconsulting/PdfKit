@@ -456,7 +456,7 @@ src/
 │   │                               PdfPathSegmentKind.cs, PathBuilder.cs, TextPositioner.cs)
 │   ├── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
 │   │                               PdfTextStatistics.cs, PdfTextExtractionOptions.cs, ExtractionIssueMapper.cs,
-│   │                               ExtractionVisibility.cs,
+│   │                               ExtractionVisibility.cs, ColorConversions.cs,
 │   │                               PdfHiddenReasons.cs, PdfHiddenTextHandling.cs, PdfOverlapRule.cs,
 │   │                               PdfRegionGeometry.cs, PdfImageExtractor.cs,
 │   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs,

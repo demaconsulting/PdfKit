@@ -57,7 +57,9 @@ structure tree is not applied (marked-content `/ActualText` is).
   `Mark`, `Exclude`), and `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has
   `HiddenReasons` (a `PdfHiddenReasons` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`,
   `IsOptionalContentHidden`, and `VisibleFraction`, and `PdfTextExtractionOptions.MinimumVisibleFontSize` (1 point) sets
-  the size below which text is `BelowMinimumSize`; `PdfTextStatistics` has `HiddenGlyphCount` and
+  the size below which text is `BelowMinimumSize` (measured on the rendered glyph: height, and width against a quarter
+  of it) and `MinimumContrast` (a WCAG contrast ratio, 1.1; 1 turns it off) the contrast with its background below which
+  text is `LowContrast`; `PdfTextStatistics` has `HiddenGlyphCount` and
   `HiddenGlyphReasonCounts`. `PdfTextExtractionOptions.AnnotationAppearances` (a `PdfAnnotationAppearanceKinds` flags
   value, `None` by default) opts in to the text of annotations: `PdfLetter` has `SourceAnnotation`,
   `SourceAnnotationIndex`, and `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a `PdfAnnotationText` per
@@ -168,44 +170,88 @@ extraction uses; touching counts as inside), `OptionalContentHidden` (the event'
 `ZeroSize` (a point size of zero, or an image placement with no area). The reasons are conservative and computed for
 every letter, whatever the handling.
 
-Four **heuristic** reasons were added after `0.1.0-beta.2` (new members appended to the flags, values 64 to 512). They
-are documented heuristics, never certain, and they favor misses over false positives. `SameColorAsBackground` (text
-only) compares the color the glyph paints with its background: the glyph box is looked up in the paint recorded so far
-(`PaintTracker`), and the newest paint that overlaps the box in an area decides: nothing — the white page; an opaque
-solid fill of a known color that covers the whole box — that color; anything else (an image, a shading, a pattern, a
-curved or rotated or translucent fill, a stroke, a fill that covers only part of the box, a Type 3 glyph, or a full
-tracker) — unknown, which never matches. The match is every RGB channel within 0.03
-(`ExtractionVisibility.ColorTolerance`, about 8 of 255 levels) after the glyph's color is reduced by `ExtractionColors`
-(gray, RGB, CMYK as `(1 − c)(1 − k)`, CalGray, CalRGB, ICC by `/N`, indexed through its palette; Lab, separation,
-DeviceN, pattern, and unknown spaces are unknown) and composited over the background with its constant alpha;
-stroke-only modes use the stroke color, fill-and- stroke needs both, and a blend mode other than Normal never matches.
-The check is skipped for a glyph that already has a certain reason. `Occluded` (text and images) needs one later paint
-whose axis-aligned region contains the whole box of the glyph or the bounds of the image: an opaque solid fill (one
-axis-aligned rectangle, constant alpha 1, Normal blend mode, no soft mask, outside translucent or soft-masked groups,
-inside only rectangular clips, so that its region is the rectangle within the clip bounds) or an opaque image
-(axis-aligned outline, no `/SMask`, `/Mask`, or `/SMaskInData`, not a stencil, same conditions). Because it is known
-only after the later content ran, it is decided in `GetResult` over the letters' recorded paint position
-(`FindOccluded`, a snapshot: repeated reads agree and the extractor's state is not changed); with `Exclude` the occluded
-letters and their text pieces (and a replacement text whose letters are all gone) are then removed from the result.
-Annotation appearance paint is not recorded and annotation letters are never occluded. `SoftMasked` (text only) is set
-when the state has a soft mask, or the transparency group the glyph is in was drawn with one (the mask is not
-evaluated). `BelowMinimumSize` (text only) is set when the size on the page (`PointSize`) is above zero and below
-`PdfTextExtractionOptions.MinimumVisibleFontSize` (default 1 point; 0 turns it off). Partly clipped or partly off-page
-text is not hidden; `PdfLetter.VisibleFraction` is the fraction of the glyph's page-space box inside the crop box and
-the clip bounds (1 for a zero-area box inside both regions).
+Six **heuristic** reasons were added after `0.1.0-beta.2` (new members appended to the flags, values 64 to 2048). They
+are documented heuristics, never certain, and they favor misses over false positives.
+
+*Background colors.* `SameColorAsBackground` (text only) compares the color the glyph paints with its background: the
+glyph box is looked up in the paint recorded so far (`PaintTracker`), and the newest paint that paints over the box
+decides: nothing — the white page; an opaque solid fill of a known color that covers the whole box — that color;
+anything else (an image, a shading, a pattern, a curved or rotated or translucent fill, a stroke the box touches, a fill
+that covers only part of the box, a Type 3 glyph, or a full tracker) — unknown, which never matches. A stroke is never a
+background and never a cover: a stroked rectangle is recorded as a ring (its outline's band, the inside left unpainted),
+a stroked line as a thin strip, so glyphs inside a hairline box or a ruled table cell see what lies behind the shape
+(`SameColorAsBackground` for white text on the white page). Both colors are converted to **sRGB** before they are
+compared (`ExtractionColors`, `ColorConversions`): DeviceGray, DeviceRGB, DeviceCMYK as `(1 − c)(1 − k)`, CalGray,
+CalRGB, and Lab through CIE XYZ with the space's gamma, matrix, white point, and range (adapted to the D65 white of sRGB
+by scaling X, Y, and Z; the black point is ignored), ICC based through its `/Alternate` space when it has one with `/N`
+components, else by `/N` (a profile with a `/Range` other than 0 to 1 is unknown), indexed through its palette
+(`TryToAlternate`) and the base space, and separation and DeviceN through the tint transform to the alternate space
+(`TryToAlternate`); when the transform cannot be evaluated, tints that are all 0 (no ink) are the white of the paper,
+and a colorant named `None` (or DeviceN of only `None`) paints nothing, so it matches any known background. A pattern, a
+space the resources do not define, a damaged space, and any color that cannot be converted are unknown and never match;
+nesting is bounded (4 levels). The match is every sRGB channel within 0.03 (`ExtractionVisibility.ColorTolerance`, about
+8 of 255 levels, with a slack of 1e-9 for floating-point rounding, so 0.97 gray on white matches) after the color is
+composited over the background with its constant alpha; stroke-only modes use the stroke color, fill-and-stroke needs
+both, and a blend mode other than Normal never matches. The check is skipped for a glyph that already has a certain
+reason.
+
+`LowContrast` (text only) covers the band beyond that tolerance: when the background is known under the same rules and
+the colors are not within the tolerance, the WCAG 2.x contrast ratio `(L1 + 0.05) / (L2 + 0.05)` of the relative
+luminances of the two sRGB colors (`ColorConversions.RelativeLuminance`) below
+`PdfTextExtractionOptions.MinimumContrast` (default **1.1**; 1 turns it off; 1 to 21) gives the reason. The reasons are
+exclusive: a glyph that matches within the tolerance has `SameColorAsBackground` only, and with fill and stroke the
+weakest channel decides (both channels must be low contrast for `LowContrast`, both the same color for
+`SameColorAsBackground`). On white the default flags gray from 0.957 up to the tolerance edge (0.96 gray has ratio 1.09,
+and is flagged; 0.95 has 1.12, and is not); 0.85 gray (ratio 1.42), light watermark text, is not.
+
+*Covers.* `Occluded` (text and images) needs one later paint whose axis-aligned region contains the whole box of the
+glyph or the bounds of the image: an opaque solid fill (one axis-aligned rectangle, constant alpha 1, Normal blend mode,
+no soft mask, outside translucent or soft-masked groups, inside only rectangular clips, so that its region is the
+rectangle within the clip bounds) or an opaque image (axis-aligned outline, no `/SMask`, `/Mask`, or `/SMaskInData`, not
+a stencil, same conditions). Because it is known only after the later content ran, it is decided in `GetResult` over the
+letters' recorded paint position (`FindLate`, a snapshot: repeated reads agree and the extractor's state is not
+changed); with `Exclude` the late letters and their text pieces (and a replacement text whose letters are all gone) are
+then removed from the result. Annotation appearance paint is not recorded and annotation letters are never occluded. For
+images, `PdfPageImage.VisibleFraction` also takes off the area the later covers cover (`GetUncoveredFraction`, see the
+paint tracker below).
+
+*Other reasons.* `SoftMasked` (text only) is set when the state has a soft mask, or the transparency group the glyph is
+in was drawn with one (the mask is not evaluated). `BelowMinimumSize` (text only) measures the glyph as rendered, from
+its text rendering matrix `[Tfs × Th 0 0 Tfs 0 Trise] × Tm × CTM`: the height is the length of the matrix's vertical
+unit vector (`PointSize`, the font size scaled by everything), the width is the glyph's font width times the length of
+the horizontal unit vector (so `Tz`, rotation, and every scale count, while `Tc` and `Tw` do not). It is set when the
+height is above zero and below `PdfTextExtractionOptions.MinimumVisibleFontSize` (default 1 point; 0 turns it off), or
+when a non-zero glyph width is below a quarter (`ExtractionVisibility.MinimumWidthFraction`) of it (a `1 Tz` sliver).
+`GlyphDrawsNothing` (text only; exempt: text of white space, control, or format characters only) is set for a glyph that
+draws nothing: an embedded font's glyph with an empty outline (`PdfDocumentFont.IsGlyphOutlineEmpty`: a TrueType glyph
+with no `glyf` data or no contours, a CFF charstring with no line, curve, subroutine call, or accent composition; the
+outline is never drawn, and the answer is remembered per font and glyph), or a Type 3 glyph whose glyph procedure was
+interpreted and painted nothing visible. The latter is decided while the procedure runs: the extractor watches the
+procedure's scope (`BeginContent` and `EndContent`) and its paint events, a path counts when it has a fill with an area
+or a stroke with a segment, an image when not degenerate, a shading when the clip has an area, text when it paints and
+is not white space, always inside the clip, in visible optional content, and with an alpha above zero for the channel
+painted; the verdict is remembered per font, code, and alpha context (at most 8,192 verdicts), so every later occurrence
+is flagged as it is shown, and the first one is added by `FindLate` when the result is read (a run stopped by a limit
+proves nothing). Partly clipped or partly off-page text is not hidden; `PdfLetter.VisibleFraction` is the fraction of
+the glyph's page-space box inside the crop box and the clip bounds (1 for a zero-area box inside both regions).
 
 **Paint tracker.** `PaintTracker` (internal) records, in paint order and in page space, up to 4,096 paints: opaque solid
-rectangles and opaque images (covers and known backgrounds) and everything else as unknown paints over their bounds
-(strokes widened by half the line width times the miter limit; shadings over the clip; everything inside a Type 3
-procedure; paths in hidden optional content or outside the clip are not recorded). It mirrors the state stack
-(`SaveState`, `RestoreState`, `BeginContent`, `EndContent`) to know whether the clip in effect is exactly rectangular
-and whether an enclosing group was drawn translucent or soft masked. Records are indexed by a 16 × 16 grid over the crop
-box; a record over more than 16 cells goes to a list of at most 64 large records; a query reads the large list and the
-cells of the glyph box (at most 16 cells, else unknown), newest first, and examines at most 64 records of each list,
-answering "unknown" or "not occluded" when that does not decide it. The work of a query is therefore bounded by a
-constant (`Probes` counts it), recording costs the cells a record covers, and memory is bounded by the cap. When the
-4,096th record is exceeded, later paint is dropped and every later background query answers unknown (so that a dropped
-fill never turns into a false white-on-white); occlusion by dropped paint is missed.
+rectangles and opaque images (covers and known backgrounds) and everything else as unknown paints over their bounds (a
+stroke of axis-aligned lines and rectangles as one ring or strip per part, at most 32 parts, else over its bounds
+widened by half the line width times the miter limit; shadings over the clip; everything inside a Type 3 procedure;
+paths in hidden optional content or outside the clip are not recorded). It mirrors the state stack (`SaveState`,
+`RestoreState`, `BeginContent`, `EndContent`) to know whether the clip in effect is exactly rectangular and whether an
+enclosing group was drawn translucent or soft masked. Records are indexed by a 16 × 16 grid over the crop box; a record
+over more than 16 cells goes to a list of at most 64 large records; a query reads the large list and the cells of the
+glyph box (at most 16 cells, else unknown), newest first, and examines at most 64 records of each list, answering
+"unknown" or "not occluded" when that does not decide it. The work of a query is therefore bounded by a constant
+(`Probes` counts it), recording costs the cells a record covers, and memory is bounded by the cap. When the 4,096th
+record is exceeded, later paint is dropped and every later background query answers unknown (so that a dropped fill
+never turns into a false white-on-white); occlusion by dropped paint is missed. The coverage query of an image
+(`GetUncoveredFraction`) collects the later opaque records that overlap the image's visible part, newest first, from the
+large list and the cells it spans, examining at most 512 records and combining at most 64 rectangles, and computes the
+exact area of their union by a sweep over the distinct x edges (`RectangleUnion`); what is not examined is not counted,
+so the visible fraction is too large, never too small.
 
 The `PdfTextExtractionOptions.OptionalContent` context is passed to
 the interpreter the static `Extract` methods create (a caller with its own interpreter sets it in the interpreter's

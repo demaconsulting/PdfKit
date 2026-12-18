@@ -18,7 +18,7 @@ package PdfKitCore_PdfDocumentFont {
     private import PdfKitCore_PdfException::*;
 
     part def PdfDocumentFont {
-        doc /* The public decoded font of an existing document, loaded tolerantly from its font dictionary: kind and name, the standard font a name refers to, character codes (one byte, or by the Type 0 CMap's codespace ranges), Unicode text (ToUnicode CMap, then the simple font's encoding and glyph names), CIDs and glyph IDs (CIDToGIDMap, CID-keyed CFF charsets, and for simple fonts the TrueType character map by ISO 32000-2 9.6.5.4 or the CFF charset by glyph name), the built-in encodings of embedded Type 1 and CFF programs as base encodings, widths (Widths, the embedded TrueType program's advances without Widths, MissingWidth, AFM fallback, W, DW) and vertical metrics (W2, DW2), the font descriptor, the Type 3 font matrix and glyph procedures, the embedded font program, a fallback font, and warnings for every defect, and a reason a code is unmapped to Unicode; each font stream is decoded within a size limit, and fonts loaded with one stream cache decode a shared stream once within the cache's budget. */
+        doc /* The public decoded font of an existing document, loaded tolerantly from its font dictionary: kind and name, the standard font a name refers to, character codes (one byte, or by the Type 0 CMap's codespace ranges), Unicode text (ToUnicode CMap, then the simple font's encoding and glyph names), CIDs and glyph IDs (CIDToGIDMap, CID-keyed CFF charsets, and for simple fonts the TrueType character map by ISO 32000-2 9.6.5.4 or the CFF charset by glyph name), the built-in encodings of embedded Type 1 and CFF programs as base encodings, widths (Widths, the embedded TrueType program's advances without Widths, MissingWidth, AFM fallback, W, DW) and vertical metrics (W2, DW2), the font descriptor, the Type 3 font matrix and glyph procedures, the embedded font program, whether a glyph of an embedded TrueType, OpenType, or CFF program has no outline (from the structure of the program only), a fallback font, and warnings for every defect, and a reason a code is unmapped to Unicode; each font stream is decoded within a size limit, and fonts loaded with one stream cache decode a shared stream once within the cache's budget. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -28,6 +28,7 @@ package PdfKitCore_PdfDocumentFont {
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Type3.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Widths.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Programs.cs",
+                "src/DemaConsulting.PdfKit.Core/Fonts/GlyphOutlineProbe.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Streams.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFontKind.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontDescriptor.cs",
@@ -35,7 +36,10 @@ package PdfKitCore_PdfDocumentFont {
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontProgramKind.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfCharacterCode.cs"
             );
-            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfDocumentFontTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfDocumentFontTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Fonts/GlyphOutlineProbeTests.cs"
+            );
             designFiles = ("docs/design/pdfkit-core/fonts/pdf-document-font.md");
             verificationFiles = ("docs/verification/pdfkit-core/fonts/pdf-document-font.md");
             requirementFiles = ("docs/reqstream/pdfkit-core/fonts/pdf-document-font.yaml");

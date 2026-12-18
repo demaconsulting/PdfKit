@@ -271,3 +271,21 @@ sections:
                 tests:
                   - PredefinedCMaps_FontDecoding_PredefinedCMapAndCollection_MapsCidsAndText
                   - PredefinedCMaps_FontDecoding_IdentityEncodingInCollection_UsesCollectionMapOnlyWithoutToUnicode
+
+              - id: PdfKitCore-PdfDocumentFont-EmptyOutlines
+                title: >-
+                  The PdfDocumentFont unit shall tell, from the structure of an embedded TrueType, OpenType, or CFF font
+                  program alone and without drawing anything, that a glyph has no outline: a TrueType glyph with no data
+                  or a header of zero contours (never a composite glyph, a malformed entry, or a glyph outside the
+                  font), a CFF charstring of only numbers, stem hints, hint masks, moves, and an end operator with at
+                  most a width (never one with a line, curve, subroutine call, escaped operator, accent composition, or
+                  no end operator, and never one that needs more than a fixed number of steps to walk), and report any
+                  glyph it cannot tell, a Type 1 program, and a font without a program as not empty.
+                justification: |
+                  A glyph with an empty outline draws nothing, so the text it stands for is invisible to a reader; the
+                  structure of the program is enough to tell, and an uncertain answer must be that the glyph draws.
+                tests:
+                  - GlyphOutlineProbe_IsGlyphEmpty_TrueTypeGlyphs_EmptyOnlyWithoutData
+                  - GlyphOutlineProbe_Create_WithoutGlyfTable_ReturnsNull
+                  - GlyphOutlineProbe_IsCharStringEmpty_Charstrings_EmptyOnlyWhenProvablyBlank
+                  - GlyphOutlineProbe_IsCharStringEmpty_VeryLongCharstring_NotWalkedToTheEnd

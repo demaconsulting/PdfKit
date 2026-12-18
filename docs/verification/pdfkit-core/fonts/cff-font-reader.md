@@ -54,6 +54,11 @@ tested by `CffFontReader_Read_ExpertCharsetAndEncoding_Unsupported`.
 1 to 3, CIDs 5 and 0 select glyph 0, and the program has no names or encoding. This scenario is tested by
 `CffFontReader_Read_CidKeyed_MapsCidsThroughCharset`.
 
+**CffFontReader_IsCharStringEmpty_EndOnlyCharstrings_EmptyOthersNot**: in a program of three glyphs whose charstrings
+are the end operator, glyphs 0 and 2 are empty (asked twice); glyph 3, glyph −1, and any glyph of a program with a
+truncated CharStrings INDEX are not. This scenario is tested by
+`CffFontReader_IsCharStringEmpty_EndOnlyCharstrings_EmptyOthersNot`.
+
 **CffFontReader_Read_FontMatrix_ReadsRealNumbers**: the matrix [0.0005 0 −0.25 1E−3 12.5 0] is read. This scenario is
 tested by `CffFontReader_Read_FontMatrix_ReadsRealNumbers`.
 

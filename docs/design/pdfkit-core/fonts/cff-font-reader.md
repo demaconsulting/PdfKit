@@ -53,7 +53,10 @@ standard strings, data only).
 
 **GetGlyphName(glyphId)**, **GetGlyphId(name)**: name-keyed lookups (null when unknown). **GetGlyphIdForCid(cid)**:
 the glyph of a CID in a CID-keyed program, 0 when absent. **GetBuiltInGlyphId(code)**: the glyph of a built-in code,
-0 when none.
+0 when none. **IsCharStringEmpty(glyphId)**: whether the glyph's charstring draws nothing: the reader keeps the program
+bytes and the position of the CharStrings INDEX, reads the INDEX on first use (kept afterwards; a benign race gives the
+same array), and passes the charstring to `GlyphOutlineProbe.IsCharStringEmpty`; false for a glyph outside the font, a
+program whose CharStrings INDEX could not be read, and an INDEX that cannot be read again.
 
 #### Error Handling
 

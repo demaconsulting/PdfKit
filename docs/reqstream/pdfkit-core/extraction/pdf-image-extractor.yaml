@@ -218,9 +218,10 @@ sections:
               - id: PdfKitCore-PdfImageExtractor-VisibleFraction
                 title: >-
                   The PdfImageExtractor unit shall give each image the fraction of its axis-aligned page-space bounds,
-                  from 0 to 1, that lies inside the crop box and the bounds of the clip, 1 for an image fully inside
-                  and for an image the content does not draw, and 0 for an image with nothing inside, without hiding
-                  the images that are partly visible.
+                  from 0 to 1, that lies inside the crop box and the bounds of the clip (less the part later opaque
+                  paint covers: see PdfKitCore-PdfImageExtractor-PartialOcclusion), 1 for an image fully inside and for
+                  an image the content does not draw, and 0 for an image with nothing inside, without hiding the images
+                  that are partly visible.
                 justification: |
                   A figure that is mostly clipped or off the page cannot be told from a fully visible one by the hidden
                   reasons alone; a fraction lets a consumer apply its own threshold, with the same approximation as the
@@ -241,6 +242,25 @@ sections:
                 tests:
                   - PdfImageExtractor_Extract_LaterOpaquePaint_OccludesImage
                   - PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed
+
+              - id: PdfKitCore-PdfImageExtractor-PartialOcclusion
+                title: >-
+                  The PdfImageExtractor unit shall, when its result is read, take from the visible fraction of a drawn
+                  image that is an axis-aligned rectangle the exact area of the union of the later opaque rectangle
+                  fills and opaque images (the covers that give Occluded) within the part of the image inside the clip
+                  and the crop box, counting overlapping covers once and ignoring translucent fills, strokes, curved
+                  shapes, shadings, and masked images, give 0 with the reason Occluded to an image of any shape whose
+                  bounds one later cover contains, leave a rotated or skewed image its fraction under a partial cover,
+                  repeat across reads, and bound the work of each image by a constant (at most 512 records examined and
+                  64 covers combined, among the first 4,096 paints), never counting more cover than there is.
+                justification: |
+                  A consumer that decides whether a page is a scan from the area its images cover must not be fooled
+                  by a figure mostly hidden under later opaque shapes; the area is computed from rectangles alone, never
+                  from pixels, and the bound keeps hostile content from making the read quadratic.
+                tests:
+                  - PdfImageExtractor_Extract_PartlyCoveredImage_VisibleFractionTakesOffTheCover
+                  - PdfImageExtractor_Extract_CoverOfClippedAndRotatedImages_UsesVisiblePartAndOutline
+                  - PdfImageExtractor_Extract_ImageUnderThousandsOfCovers_WorkStaysBounded
 
               - id: PdfKitCore-PdfImageExtractor-DecodeArray
                 title: >-

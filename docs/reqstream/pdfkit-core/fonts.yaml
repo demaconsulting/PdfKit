@@ -426,6 +426,20 @@ sections:
             tests:
               - FontsSubsystem_PredefinedCMaps_ProviderSuppliesCjkCMaps_DecodesCodesCidsAndText
 
+          - id: PdfKitCore-Fonts-EmptyOutlines
+            title: >-
+              The Fonts subsystem shall tell, for a font read from a document that embeds a TrueType, OpenType, or CFF
+              program, whether a glyph has no outline to draw (the space, a blanked glyph) from the structure of the
+              program alone, reporting a glyph that draws or cannot be told as not empty.
+            justification: |
+              A glyph that draws nothing hides the text it stands for from a reader; callers that must not be misled by
+              such text need the font to say so without rendering.
+            children:
+              - PdfKitCore-PdfDocumentFont-EmptyOutlines
+              - PdfKitCore-CffFontReader-EmptyCharStrings
+            tests:
+              - FontsSubsystem_EmptyOutlines_OpenSansAndSourceSans3_SpaceIsEmptyLettersAreNot
+
           - id: PdfKitCore-Fonts-Widths
             title: >-
               The Fonts subsystem shall give the width of each code of a font read from a document: for simple fonts

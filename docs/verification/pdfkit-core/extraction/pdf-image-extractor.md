@@ -167,6 +167,23 @@ within the first 4,096 paints is occluded; a second image followed by 4,100 smal
 is not, because the cover is past the cap and is missed rather than guessed. This scenario is tested by
 `PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed`.
 
+**PdfImageExtractor_Extract_PartlyCoveredImage_VisibleFractionTakesOffTheCover**: of seven images, the one with a
+rectangle over its left half has the visible fraction 0.5; the one under two overlapping rectangles (100 to 150 and 120
+to 170 over 100 to 200) 0.3, the overlap counted once; the one under a later image over its left half 0.5; the covering
+image itself, the one under a half transparent rectangle, and the one under a stroked rectangle and an oval 1; and the
+one under a rectangle that contains it 0 with the reason `Occluded`; reading the result twice gives the same fractions.
+This scenario is tested by `PdfImageExtractor_Extract_PartlyCoveredImage_VisibleFractionTakesOffTheCover`.
+
+**PdfImageExtractor_Extract_CoverOfClippedAndRotatedImages_UsesVisiblePartAndOutline**: an image clipped to its left
+half keeps 0.5 under a cover over the clipped away half and has 0.25 under a cover over the left quarter of the image
+(half of the visible part); a rotated image keeps 1 under a cover over part of its bounds and has 0 with `Occluded`
+under a cover that contains its bounds. This scenario is tested by
+`PdfImageExtractor_Extract_CoverOfClippedAndRotatedImages_UsesVisiblePartAndOutline`.
+
+**PdfImageExtractor_Extract_ImageUnderThousandsOfCovers_WorkStaysBounded** (boundary): a large image under 3,000 small
+covers is read with at most the constant bound of probes, and its fraction is that of the covers combined (at least one,
+at most 64). This scenario is tested by `PdfImageExtractor_Extract_ImageUnderThousandsOfCovers_WorkStaysBounded`.
+
 **PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues**: eight images give their decode arrays as stored
 (an inverted RGB array, the CMYK array `[1 0 1 0 1 0 1 0]`, a stencil mask's `[1 0]`, real numbers, a DeviceN array, and
 the array of an image whose component count is unknown), no array for an indexed image and for JPEG 2000 data without a

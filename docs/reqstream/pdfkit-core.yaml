@@ -1247,6 +1247,7 @@ sections:
           - PdfKitCore-Fonts-TolerantDecoding
           - PdfKitCore-Fonts-EmbeddedEncodings
           - PdfKitCore-Fonts-GlyphIds
+          - PdfKitCore-Fonts-EmptyOutlines
         tests:
           - PdfKitCore_DecodeFonts_SavedDocument_TextDecodesThroughPageFonts
           - PdfKitCore_DecodeFonts_HandWrittenFonts_CMapDifferencesAndType3
@@ -1388,10 +1389,12 @@ sections:
 
       - id: PdfKitCore-HiddenContentHeuristics
         title: >-
-          The library shall also tell, by documented heuristics from the painted content alone, which glyphs a reader
-          does not see although they are drawn — the color of their background (white on white), covered by a later
-          opaque rectangle or image, under a soft mask, or below a minimum size — and which images a later opaque shape
-          covers, report the visible fraction of each letter, handle these reasons with the other hidden reasons
+          The library shall also tell, by documented heuristics from the painted content and the structure of fonts
+          alone, which glyphs a reader does not see although they are drawn — the color of their background (white on
+          white, also in a stroked box or in any color space), colors too close to it, covered by a later opaque
+          rectangle or image, under a soft mask, below a minimum size as rendered, or drawing nothing (an empty
+          outline, a Type 3 procedure that paints nothing) — and which images a later opaque shape covers, and how
+          much, report the visible fraction of each letter, handle these reasons with the other hidden reasons
           (counted, marked with an issue, or excluded, keeping all text by default), and bound the work and memory of
           the detection.
         tags: [system]
