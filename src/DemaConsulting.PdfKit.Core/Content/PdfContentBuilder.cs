@@ -8,15 +8,15 @@ namespace DemaConsulting.PdfKit;
 
 /// <summary>
 ///     Builds the content stream of a page or form XObject with checked, fluent drawing methods: graphics state,
-///     colors, paths, text, images, forms, transparency, and marked content.
+///     colors, paths, text, images, forms, transparency, gradients, and marked content.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         A builder is obtained from <see cref="PdfPage.BeginContent"/> or <see cref="PdfFormXObject.BeginContent"/>.
 ///         Each method writes one content-stream operator (ISO 32000-2 §8 and §9), or a short sequence for the
-///         shape and placement helpers, and returns the builder so calls can be chained. Fonts, images, forms, and
-///         graphics states are registered automatically: the first use adds the object to the document (once per
-///         document) and gives it a unique name in the target's resource dictionary (once per page or form).
+///         shape and placement helpers, and returns the builder so calls can be chained. Fonts, images, forms,
+///         graphics states, and shadings are registered automatically: the first use adds the object to the document
+///         (once per document) and gives it a unique name in the target's resource dictionary (once per page or form).
 ///         <see cref="Finish"/> checks that the content is complete and stores it in the target.
 ///     </para>
 ///     <para>
@@ -445,11 +445,10 @@ public sealed partial class PdfContentBuilder
         ArgumentNullException.ThrowIfNull(state);
         RequirePageOrText("gs");
 
-        // Register the state, then refer to it by its resource name
-        var name = _target.GetResources().GetName(
-            ResourceRegistry.ExtGStateCategory,
-            "GS",
-            _target.ResourceCache.GetGraphicsState(state));
+        // Register the state (which may draw a soft mask), then refer to it by its resource name; the cache is asked
+        // first, so a failing mask callback leaves the target's resources untouched
+        var reference = _target.ResourceCache.GetGraphicsState(state);
+        var name = _target.GetResources().GetName(ResourceRegistry.ExtGStateCategory, "GS", reference);
         _writer.Name(name);
         _writer.Operator("gs");
         return this;

@@ -17,8 +17,8 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfPage.BeginContent"/>) draws checked shapes, text, and images with
 ///                 <see cref="PdfColor"/>, <see cref="PdfMatrix"/>, <see cref="PdfStandardFont"/>,
 ///                 <see cref="PdfEmbeddedFont"/>, <see cref="PdfGlyphRun"/>, <see cref="PdfImage"/>, and
-///                 <see cref="PdfFormXObject"/>, and soft masks (<see cref="PdfExtGState.SoftMask"/> with a
-///                 <see cref="PdfSoftMaskDefinition"/>).
+///                 <see cref="PdfFormXObject"/>, gradients (<see cref="PdfShading"/>), and soft masks
+///                 (<see cref="PdfExtGState.SoftMask"/> with a <see cref="PdfSoftMaskDefinition"/>).
 ///             </description>
 ///         </item>
 ///         <item>
@@ -171,6 +171,16 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfContentBuilder"/> it returns, with a <see cref="PdfStandardFont"/> or an
 ///                 <see cref="PdfEmbeddedFont"/> (which subsets), and <see cref="PdfImage.FromJpeg(ReadOnlySpan{byte})"/>,
 ///                 <see cref="PdfImage.FromPng(ReadOnlySpan{byte})"/>, or <see cref="PdfImage.FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Paint a gradient (an SVG linearGradient or radialGradient): <see cref="PdfShading.Axial(PdfPoint, PdfPoint, IEnumerable{PdfGradientStop}, PdfShadingOptions?)"/>
+///                 or <see cref="PdfShading.Radial(PdfPoint, double, PdfPoint, double, IEnumerable{PdfGradientStop}, PdfShadingOptions?)"/>
+///                 with <see cref="PdfGradientStop"/> stops, painted over the clipping path with
+///                 <see cref="PdfContentBuilder.PaintShading(PdfShading)"/> or used as a color with
+///                 <see cref="PdfContentBuilder.SetFillShading(PdfShading, PdfMatrix?)"/> and
+///                 <see cref="PdfContentBuilder.SetStrokeShading(PdfShading, PdfMatrix?)"/>.
 ///             </description>
 ///         </item>
 ///         <item>

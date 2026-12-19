@@ -1142,3 +1142,32 @@ static DemaConsulting.PdfKit.PdfSoftMaskDefinition.Alpha(DemaConsulting.PdfKit.P
 static DemaConsulting.PdfKit.PdfSoftMaskDefinition.Luminosity(DemaConsulting.PdfKit.PdfRectangle boundingBox, System.Action<DemaConsulting.PdfKit.PdfContentBuilder!>! draw, DemaConsulting.PdfKit.PdfSoftMaskOptions? options = null) -> DemaConsulting.PdfKit.PdfSoftMaskDefinition!
 static DemaConsulting.PdfKit.PdfSoftMaskDefinition.None.get -> DemaConsulting.PdfKit.PdfSoftMaskDefinition!
 static DemaConsulting.PdfKit.PdfSoftMaskOptions.Default.get -> DemaConsulting.PdfKit.PdfSoftMaskOptions!
+DemaConsulting.PdfKit.PdfContentBuilder.PaintShading(DemaConsulting.PdfKit.PdfShading! shading) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfContentBuilder.SetFillShading(DemaConsulting.PdfKit.PdfShading! shading, DemaConsulting.PdfKit.PdfMatrix? matrix = null) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfContentBuilder.SetStrokeShading(DemaConsulting.PdfKit.PdfShading! shading, DemaConsulting.PdfKit.PdfMatrix? matrix = null) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfGradientStop
+DemaConsulting.PdfKit.PdfGradientStop.Color.get -> DemaConsulting.PdfKit.PdfColor
+DemaConsulting.PdfKit.PdfGradientStop.Offset.get -> double
+DemaConsulting.PdfKit.PdfGradientStop.Opacity.get -> double
+DemaConsulting.PdfKit.PdfGradientStop.PdfGradientStop(double offset, DemaConsulting.PdfKit.PdfColor color, double opacity = 1) -> void
+DemaConsulting.PdfKit.PdfShading
+DemaConsulting.PdfKit.PdfShading.ColorSpace.get -> DemaConsulting.PdfKit.PdfDeviceColorSpace
+DemaConsulting.PdfKit.PdfShading.End.get -> DemaConsulting.PdfKit.PdfPoint
+DemaConsulting.PdfKit.PdfShading.EndRadius.get -> double
+DemaConsulting.PdfKit.PdfShading.HasTransparency.get -> bool
+DemaConsulting.PdfKit.PdfShading.Kind.get -> DemaConsulting.PdfKit.PdfShadingKind
+DemaConsulting.PdfKit.PdfShading.Options.get -> DemaConsulting.PdfKit.PdfShadingOptions!
+DemaConsulting.PdfKit.PdfShading.Start.get -> DemaConsulting.PdfKit.PdfPoint
+DemaConsulting.PdfKit.PdfShading.StartRadius.get -> double
+DemaConsulting.PdfKit.PdfShading.Stops.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfGradientStop!>!
+DemaConsulting.PdfKit.PdfShadingKind
+DemaConsulting.PdfKit.PdfShadingKind.Axial = 0 -> DemaConsulting.PdfKit.PdfShadingKind
+DemaConsulting.PdfKit.PdfShadingKind.Radial = 1 -> DemaConsulting.PdfKit.PdfShadingKind
+DemaConsulting.PdfKit.PdfShadingOptions
+DemaConsulting.PdfKit.PdfShadingOptions.ExtendEnd.get -> bool
+DemaConsulting.PdfKit.PdfShadingOptions.ExtendEnd.init -> void
+DemaConsulting.PdfKit.PdfShadingOptions.ExtendStart.get -> bool
+DemaConsulting.PdfKit.PdfShadingOptions.ExtendStart.init -> void
+static DemaConsulting.PdfKit.PdfShading.Axial(DemaConsulting.PdfKit.PdfPoint start, DemaConsulting.PdfKit.PdfPoint end, System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfGradientStop!>! stops, DemaConsulting.PdfKit.PdfShadingOptions? options = null) -> DemaConsulting.PdfKit.PdfShading!
+static DemaConsulting.PdfKit.PdfShading.Radial(DemaConsulting.PdfKit.PdfPoint startCenter, double startRadius, DemaConsulting.PdfKit.PdfPoint endCenter, double endRadius, System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfGradientStop!>! stops, DemaConsulting.PdfKit.PdfShadingOptions? options = null) -> DemaConsulting.PdfKit.PdfShading!
+static DemaConsulting.PdfKit.PdfShadingOptions.Default.get -> DemaConsulting.PdfKit.PdfShadingOptions!

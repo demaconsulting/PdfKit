@@ -777,6 +777,29 @@ public class PdfContentBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a soft mask whose callback fails leaves the target untouched: the exception propagates, nothing is
+    ///     written, and the target's resources were not even requested (a page would otherwise start owning an empty
+    ///     resource dictionary).
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_SetGraphicsState_FailingMaskCallback_LeavesResourcesUntouched()
+    {
+        // Arrange: a mask whose callback fails
+        var target = new RecordingContentTarget();
+        var mask = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 10, 10), _ => throw new FormatException("callback"));
+        var builder = new PdfContentBuilder(target);
+
+        // Act
+        Assert.Throws<FormatException>(() => builder.SetGraphicsState(new PdfExtGState { SoftMask = mask }));
+        builder.Finish();
+
+        // Assert
+        Assert.Equal(0, target.ResourceRequests);
+        Assert.Equal(string.Empty, target.Text);
+        Assert.Empty(target.Resources);
+    }
+
+    /// <summary>
     ///     Proves that applying a state with a soft mask on a page of a disposed document is refused.
     /// </summary>
     [Fact]

@@ -15,7 +15,8 @@ namespace DemaConsulting.PdfKit.Content;
 ///         identity), graphics states by value (record equality). The same image used in two documents is therefore
 ///         copied into each, and the same font drawn on a hundred pages is one font dictionary. A soft mask
 ///         (<see cref="PdfSoftMaskDefinition"/>) is cached by instance: its group form is drawn with the mask's
-///         callback once per document, when a graphics state that uses it is first added.
+///         callback once per document, when a graphics state that uses it is first added. A shading
+///         (<see cref="PdfShading"/>) is cached by instance, and a shading pattern by instance and matrix.
 ///     </para>
 ///     <para>
 ///         A document opened from a file starts with an empty cache: fonts and images its pages already contain are
@@ -51,6 +52,16 @@ internal sealed class DocumentResourceCache
     ///     The transparency group forms of soft masks added so far, by mask instance.
     /// </summary>
     private readonly Dictionary<PdfSoftMaskDefinition, PdfReference> _softMaskGroups = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The shading dictionaries added so far, by shading instance.
+    /// </summary>
+    private readonly Dictionary<PdfShading, PdfReference> _shadings = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The shading pattern dictionaries added so far, by shading instance and matrix.
+    /// </summary>
+    private readonly Dictionary<(PdfShading Shading, PdfMatrix Matrix), PdfReference> _shadingPatterns = [];
 
     /// <summary>
     ///     The soft masks whose group is being drawn, to refuse a group that uses its own mask.
@@ -177,6 +188,64 @@ internal sealed class DocumentResourceCache
 
             reference = AddObject(state.ToDictionary(softMask));
             _states[state] = reference;
+        }
+
+        return reference;
+    }
+
+    /// <summary>
+    ///     Gets the reference to the shading dictionary of a shading in the document, adding it on first use.
+    /// </summary>
+    /// <param name="shading">The shading; must not be null.</param>
+    /// <returns>The reference, the same for every call with the same shading instance.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="shading"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and the shading is new to it.</exception>
+    public PdfReference GetShading(PdfShading shading)
+    {
+        ArgumentNullException.ThrowIfNull(shading);
+        if (!_shadings.TryGetValue(shading, out var reference))
+        {
+            reference = AddObject(shading.ToDictionary());
+            _shadings[shading] = reference;
+        }
+
+        return reference;
+    }
+
+    /// <summary>
+    ///     Gets the reference to the shading pattern dictionary for a shading and a matrix, adding it on first use.
+    /// </summary>
+    /// <remarks>
+    ///     The pattern is <c>&lt;&lt;/Type /Pattern /PatternType 2 /Shading … [/Matrix …]&gt;&gt;</c>; the matrix is
+    ///     left out when it is the identity. Patterns with different matrices share one shading object.
+    /// </remarks>
+    /// <param name="shading">The shading; must not be null.</param>
+    /// <param name="matrix">The matrix from pattern space to the default coordinate system of the page or form.</param>
+    /// <returns>The reference, the same for every call with the same shading instance and an equal matrix.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="shading"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and the pattern is new to it.</exception>
+    public PdfReference GetShadingPattern(PdfShading shading, PdfMatrix matrix)
+    {
+        ArgumentNullException.ThrowIfNull(shading);
+        if (!_shadingPatterns.TryGetValue((shading, matrix), out var reference))
+        {
+            var dictionary = new PdfDictionary
+            {
+                [PdfNames.Type] = new PdfName("Pattern"),
+                [new PdfName("PatternType")] = new PdfInteger(2),
+                [new PdfName("Shading")] = GetShading(shading),
+            };
+            if (matrix != PdfMatrix.Identity)
+            {
+                dictionary[new PdfName("Matrix")] = new PdfArray(
+                [
+                    new PdfReal(matrix.A), new PdfReal(matrix.B), new PdfReal(matrix.C),
+                    new PdfReal(matrix.D), new PdfReal(matrix.E), new PdfReal(matrix.F),
+                ]);
+            }
+
+            reference = AddObject(dictionary);
+            _shadingPatterns[(shading, matrix)] = reference;
         }
 
         return reference;

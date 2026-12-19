@@ -330,6 +330,72 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that axial and radial shadings used by two targets of one document are written once for the document:
+    ///     the same shading is one object named in each target's resources, a fill shading with a matrix is a pattern
+    ///     object of its own over the shared shading, and the page content refers to them by name.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Shadings_AxialAndRadialOnTwoTargets_SharedShadingObject()
+    {
+        // Arrange: two targets of one document and two shadings
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        PdfGradientStop[] stops = [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1))];
+        var axial = PdfShading.Axial((0, 0), (100, 0), stops);
+        var radial = PdfShading.Radial((50, 50), 0, (50, 50), 50, stops);
+
+        // Act
+        new PdfContentBuilder(first).PaintShading(axial).PaintShading(radial).Finish();
+        new PdfContentBuilder(second)
+            .PaintShading(radial)
+            .SetFillShading(axial, PdfMatrix.Translation(5, 5))
+            .Rectangle(0, 0, 10, 10)
+            .Fill()
+            .Finish();
+
+        // Assert: two shadings and one pattern in the document; each target names what it uses
+        Assert.Equal(3, first.Objects.Objects.Count);
+        Assert.Equal("/Sh1 sh\n/Sh2 sh\n", first.Text);
+        Assert.Equal("/Sh1 sh\n/Pattern cs\n/P1 scn\n0 0 10 10 re\nf\n", second.Text);
+        Assert.Equal(first.Category("Shading")["Sh2"], second.Category("Shading")["Sh1"]);
+        var pattern = Assert.IsType<PdfDictionary>(first.Objects.Objects[2]);
+        Assert.Equal(first.Category("Shading")["Sh1"], pattern["Shading"]);
+        Assert.Equal(3, ((PdfInteger)Assert.IsType<PdfDictionary>(first.Objects.Objects[1])["ShadingType"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that a shading with stop opacity is written as a graphics state with a luminosity soft mask whose group
+    ///     form holds a DeviceGray shading with the same geometry, and that the mask is drawn once for the document even
+    ///     when two targets paint the shading.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState()
+    {
+        // Arrange
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var shading = PdfShading.Radial(
+            (10, 10),
+            0,
+            (10, 10),
+            10,
+            [new PdfGradientStop(0, PdfColor.FromRgb(0, 0.5, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0.5, 0), 0)]);
+
+        // Act
+        new PdfContentBuilder(first).PaintShading(shading).Finish();
+        new PdfContentBuilder(second).PaintShading(shading).Finish();
+
+        // Assert: gray shading, mask group form, graphics state, color shading; both targets name the same objects
+        Assert.Equal(4, first.Objects.Objects.Count);
+        var form = Assert.Single(first.Objects.Objects.OfType<PdfStream>());
+        Assert.Equal("/Sh1 sh\n", System.Text.Encoding.Latin1.GetString(form.EncodedData.ToArray()));
+        Assert.Equal([-32767.0, -32767, 32767, 32767], Assert.IsType<PdfArray>(form.Dictionary["BBox"]).Select(item => ((PdfNumber)item).ToDouble()));
+        Assert.Equal(first.Category("ExtGState")["GS1"], second.Category("ExtGState")["GS1"]);
+        Assert.Equal(first.Category("Shading")["Sh1"], second.Category("Shading")["Sh1"]);
+        Assert.Equal("q\n/GS1 gs\n/Sh1 sh\nQ\n", second.Text);
+    }
+
+    /// <summary>
     ///     Proves that marked-content sequences are written around content, nested, with property lists and MCIDs.
     /// </summary>
     [Fact]

@@ -331,4 +331,44 @@ public class PdfContentBuilderTaggingTests
         Assert.Equal(2, xObjects.Count);
         draw.Finish();
     }
+
+    /// <summary>
+    ///     Proves that painting a shading counts as drawing for the guard: allowed inside an artifact and inside a tag,
+    ///     refused outside under the throw handling (also for a shading with stop opacity) without registering anything,
+    ///     and that setting a shading color is not drawing by itself.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Guard_PaintShading_ThrowsOutsideTagsAndWithoutSideEffects()
+    {
+        // Arrange: the throwing handling, a plain and a transparent shading, and an element
+        using var document = PdfDocument.Create();
+        document.StructureBuilder.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var plain = PdfShading.Axial((0, 0), (10, 0), [new PdfGradientStop(0, PdfColor.Black), new PdfGradientStop(1, PdfColor.White)]);
+        var faded = PdfShading.Axial((0, 0), (10, 0), [new PdfGradientStop(0, PdfColor.Black), new PdfGradientStop(1, PdfColor.White, 0.5)]);
+        var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.Figure);
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+
+        // Act and assert: refused outside any tag, and nothing is registered; a color is not drawing
+        content.SetFillShading(plain);
+        Assert.Throws<InvalidOperationException>(() => content.PaintShading(plain));
+        Assert.Throws<InvalidOperationException>(() => content.PaintShading(faded));
+        Assert.False(page.Resources.ContainsKey("Shading"));
+        Assert.False(page.Resources.ContainsKey("ExtGState"));
+
+        // Assert: inside an artifact and inside a tag the shadings are painted
+        using (content.Artifact())
+        {
+            content.PaintShading(plain);
+        }
+
+        using (content.Tag(element))
+        {
+            content.PaintShading(faded);
+            content.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        content.Finish();
+        Assert.Equal(2, Assert.IsType<PdfDictionary>(page.Resources["Shading"]).Count);
+    }
 }
