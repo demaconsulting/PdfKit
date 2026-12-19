@@ -40,6 +40,9 @@ sections:
               - VeraPdf_PdfA4_JavaScript_Compliant
               - VeraPdf_PdfA4_PdfAAttachment_Compliant
               - VeraPdf_PdfA4f_EmptyTree_Compliant
+              - VeraPdf_PdfA3b_Paint_Compliant
+              - VeraPdf_PdfA2b_Paint_Compliant
+              - VeraPdf_PdfA1b_Paint_Compliant
 
           - id: PdfKit-OTS-VeraPdf-ViolationDetection
             title: veraPDF shall report a file that violates its validation profile as not compliant, with the failed
@@ -50,7 +53,8 @@ sections:
               a font whose program is not embedded (rule 6.2.11.4.1); PDF/A-2b samples with an attachment that is not
               PDF/A (rule 6.8-5), an open action that runs JavaScript (rule 6.5.1-1), and a PDF 2.0 header (rule
               6.1.2-1); and PDF/A-1 samples that are untagged at level A (rules 6.8.2.2-1 and 6.8.3.3-1), or have an
-              image soft mask (rule 6.4-2), a blend mode and alpha (rules 6.4-4, 6.4-5, and 6.4-6), a transparency
+              image soft mask (rule 6.4-2), a graphics state soft mask written by the content builder (rule 6.4-1), a
+              blend mode and alpha (rules 6.4-4, 6.4-5, and 6.4-6), a transparency
               group (rule 6.4-3), optional content (rule 6.1.13-1), an embedded file (rules 6.1.11-1 and 6.1.11-2), an
               information title that differs from the XMP title (rule 6.7.3-2), a cross-reference stream (rule
               6.1.4-3), or the LZW filter (rule 6.1.10-1); and PDF/A-4 samples that keep the information dictionary
@@ -85,3 +89,4 @@ sections:
               - VeraPdf_PdfA4f_NullFileName_Detected
               - VeraPdf_PdfA4_UnknownAction_Detected
               - VeraPdf_PdfA2b_UnknownAction_Detected
+              - VeraPdf_PdfA1b_SoftMaskState_Detected

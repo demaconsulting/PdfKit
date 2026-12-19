@@ -178,11 +178,17 @@ sections:
               - id: PdfKitCore-PdfContentBuilder-GraphicsStateResource
                 title: >-
                   The PdfContentBuilder unit shall apply a graphics state parameter set with gs, registered as /GSN,
-                  with equal sets sharing one name.
+                  with equal sets sharing one name, draw the group of a soft mask in the set once per document before
+                  anything is written, refuse a state in a path or after Finish without running the mask's callback,
+                  and refuse a state of a disposed document.
                 justification: |
-                  Opacity and blend modes are set through named /ExtGState resources (ISO 32000-2 §8.4.5).
+                  Opacity, blend modes, and soft masks are set through named /ExtGState resources (ISO 32000-2 §8.4.5);
+                  a refused or failed state must leave the content as it was.
                 tests:
                   - PdfContentBuilder_SetGraphicsState_EqualStates_ShareOneResource
+                  - PdfContentBuilder_SetGraphicsState_SoftMask_WritesGsAndExtGStateResource
+                  - PdfContentBuilder_SetGraphicsState_SoftMaskInPathOrAfterFinish_ThrowsBeforeDrawingMask
+                  - PdfContentBuilder_SetGraphicsState_SoftMaskDisposedDocument_ThrowsObjectDisposedException
 
               - id: PdfKitCore-PdfContentBuilder-MarkedContent
                 title: >-

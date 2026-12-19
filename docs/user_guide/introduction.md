@@ -79,7 +79,7 @@ This user guide covers:
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Signing documents, adding timestamps, and verifying signatures with the signing library
 - Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
-  images, form XObjects, transparency, and marked content
+  images, form XObjects, transparency, soft masks, and marked content
 - The API reference of the library
 - The `pdfkit` command, its PDF commands, its built-in `pdfkit help` command, and its options
 - Practical examples for various scenarios
@@ -6039,6 +6039,102 @@ page.BeginContent()
 
 Transparency needs PDF 1.4; like images, the document version is not raised automatically.
 
+## Soft Masks
+
+A soft mask fades what is painted after it: each painted pixel is multiplied by the mask value there, so a shape fades
+out, a picture is cut to the outline of a drawing, or a shadow has soft edges. It is the vector form of the `mask`
+element of SVG, and it is graphics state like opacity: `PdfExtGState.SoftMask` holds a `PdfSoftMaskDefinition`, and
+`SetGraphicsState` applies it. The mask stays in effect until `RestoreState` or a state with
+`PdfSoftMaskDefinition.None`.
+
+A mask is drawn by a callback that receives a `PdfContentBuilder`, so everything the builder draws (paths, text, images,
+forms, even another mask) can make the mask. There are two kinds. `PdfSoftMaskDefinition.Luminosity` uses the lightness
+of what the group paints over a backdrop (white lets everything through, black masks it, and where the group paints
+nothing the mask is the backdrop's lightness, black by default). `PdfSoftMaskDefinition.Alpha` uses the opacity of what
+the group paints (where it paints nothing the mask is 0). Both take the bounding box of the group, which clips what the
+callback draws:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+
+// A fade to the right: the mask group paints ten gray steps from white (opaque) to black (transparent)
+var fade = PdfSoftMaskDefinition.Luminosity(
+    PdfRectangle.FromSize(72, 600, 200, 100),
+    group =>
+    {
+        for (var step = 0; step < 10; step++)
+        {
+            group.SetFillColor(PdfColor.FromGray(1 - step / 9.0))
+                .Rectangle(72 + step * 20, 600, 20, 100)
+                .Fill();
+        }
+    });
+
+// Cut a fill to a circle: the alpha mask is the shape that its group paints
+var circle = PdfSoftMaskDefinition.Alpha(
+    PdfRectangle.FromSize(300, 600, 100, 100),
+    group => group.SetFillColor(PdfColor.Black).Circle(350, 650, 45).Fill());
+
+var blue = PdfColor.FromRgb(0, 0.4, 0.8);
+content.SaveState()
+    .SetGraphicsState(new PdfExtGState { SoftMask = fade })
+    .SetFillColor(blue).Rectangle(72, 600, 200, 100).Fill()
+    .RestoreState();
+content.SaveState()
+    .SetGraphicsState(new PdfExtGState { SoftMask = circle })
+    .SetFillColor(blue).Rectangle(300, 600, 100, 100).Fill()
+    .SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None })
+    .SetFillColor(PdfColor.FromRgb(0.8, 0.1, 0.1)).Rectangle(420, 600, 60, 100).Fill()
+    .RestoreState();
+content.Finish();
+
+document.Save("masks.pdf");
+```
+
+**The coordinate system.** The group is drawn in the user space that is in effect when the state is applied, so
+`Transform` before `SetGraphicsState` moves the mask along with what it masks.
+
+**Options.** `PdfSoftMaskOptions.ColorSpace` is the color space in which the group of a luminosity mask blends and in
+which its lightness is computed (`DeviceGray` by default), and `Backdrop` is the color the group is composited over, in
+that color space (`Luminosity` throws `ArgumentException` for a backdrop in another space).
+
+**The callback.** PdfKit calls the callback at most once for each document, on your thread, when a state with the mask
+is first applied and before anything is written to the content; a mask used on every page of a document is drawn once.
+The mask group is a separate content stream with resources of its own, and PdfKit finishes its builder when the callback
+does not. A mask that is used in two documents is drawn into each. What you own: the callback must not tag content (the
+group is not part of the page's structure; `Tag` throws), must not use the mask it is drawing (that throws
+`InvalidOperationException` instead of recursing), and must not use forms, images, or other objects of another document.
+An exception of the callback, or a builder it leaves open (for example with a `SaveState` that is never restored),
+propagates from `SetGraphicsState`, and the page is unchanged. Create a mask once and reuse the instance: states are
+equal, and share one object in the document, only when they hold the same instance.
+
+**How do I fade something out?** Apply a luminosity mask whose group paints a gray ramp (white where the shape stays
+opaque, black where it disappears) before painting the shape, as in the example. For a smooth ramp, paint more steps.
+
+**How do I cut a picture to a shape?** Apply an alpha mask whose group paints the shape, then `DrawImage`.
+
+**How do I turn a mask off?** `RestoreState` to the state saved before the mask, or apply
+`new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None }`.
+
+**Which colors can the mask use in PDF/A?** The colors a mask group paints, and its blending color space, are subject
+to the output intent like every color: `DeviceGray` works with any intent, `DeviceRgb` with the sRGB intent that
+`EnablePdfA` adds, and `DeviceCmyk` only with a CMYK intent (PdfKit does not check device colors). PDF/A-2 and PDF/A-3
+allow soft masks, and the page needs no transparency group of its own because of the output intent. PDF/A-1 forbids soft
+masks: `PdfAChecker` reports a graphics state soft mask and the transparency group of the mask, while `/SMask /None`
+(`PdfSoftMaskDefinition.None`) is allowed.
+
+**How do I map the `mask` of SVG?** Use `PdfSoftMaskDefinition.Luminosity(bbox, draw)` for a default (luminance) mask:
+PDF weights the color channels of the group color space (DeviceGray: 0.30 red, 0.59 green, 0.11 blue) while SVG uses the
+linearRGB weights 0.2125, 0.7154, and 0.0721, so the results differ slightly. Use `PdfSoftMaskDefinition.Alpha(bbox,
+draw)` for `mask-type="alpha"`, and `SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None })` or
+`RestoreState()` to remove a mask.
+
+A transfer function (`/TR`, which PDF/A forbids) and a mask group that is knockout are not available, and the
+bounding box is not computed from what the callback draws: give a box that covers it.
+
 ## Marked Content
 
 Marked content labels a part of the content for readers and accessibility tools. `BeginMarkedContent` begins a
@@ -7818,7 +7914,8 @@ opened from the same `byte[]`. `PdfRectangle`, `PdfPageSize`, `PdfRevision`, `Pd
 and arrays of the object model are not synchronized.
 
 The fonts (`PdfStandardFont`), images (`PdfImage`), and the values `PdfColor`, `PdfMatrix`, `PdfTextItem`,
-`PdfExtGState`, and `PdfTransparencyGroup` are immutable and thread-safe, and can be shared between documents and
+`PdfExtGState`, `PdfTransparencyGroup`, `PdfSoftMaskDefinition`, and `PdfSoftMaskOptions` are immutable and
+thread-safe (a soft mask as far as its callback is), and can be shared between documents and
 threads. A `PdfContentBuilder` and a `PdfFormXObject` belong to their document like its pages: use them from one
 thread.
 
@@ -8060,7 +8157,8 @@ from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`. Every drawing meth
 - Graphics state: `SaveState()`, `RestoreState()`, `Transform(PdfMatrix)`, `Translate(tx, ty)`, `Scale(sx, sy)`,
   `Rotate(degrees)`, `SetLineWidth(width)`, `SetLineCap(PdfLineCap)`, `SetLineJoin(PdfLineJoin)`,
   `SetMiterLimit(limit)`, `SetDashPattern(IReadOnlyList<double> dashes, double phase)`,
-  `SetGraphicsState(PdfExtGState)`, `SetFillColor(PdfColor)`, and `SetStrokeColor(PdfColor)`.
+  `SetGraphicsState(PdfExtGState)` (opacity, blend mode, and soft mask), `SetFillColor(PdfColor)`, and
+  `SetStrokeColor(PdfColor)`.
 - Paths: `MoveTo(x, y)`, `LineTo(x, y)`, `CurveTo(x1, y1, x2, y2, x3, y3)`, `CurveToFromCurrent(x2, y2, x3, y3)`,
   `CurveToEnd(x1, y1, x3, y3)`, `ClosePath()`, `Rectangle(x, y, width, height)`,
   `RoundedRectangle(x, y, width, height, radius)`, `Ellipse(centerX, centerY, radiusX, radiusY)`, and
@@ -8194,15 +8292,32 @@ deconstructs (`var (x, y) = point;`).
 - `PdfContentBuilder BeginContent()`: begins its content; once only.
 - `bool IsFinished` and `PdfReference? Reference`: whether, and where, the form was added to the document.
 
-`public sealed record PdfExtGState`: opacity and blend mode, set with object initializers.
+`public sealed record PdfExtGState`: opacity, blend mode, and soft mask, set with object initializers.
 
 - `double? FillAlpha` and `double? StrokeAlpha`: from 0 to 1.
 - `PdfBlendMode? BlendMode`: `Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `Lighten`, `ColorDodge`,
   `ColorBurn`, `HardLight`, `SoftLight`, `Difference`, `Exclusion`, `Hue`, `Saturation`, `Color`, or `Luminosity`.
+- `PdfSoftMaskDefinition? SoftMask`: a soft mask, or `PdfSoftMaskDefinition.None` to clear it; compared by instance.
 
 `public sealed record PdfTransparencyGroup`: the transparency group of a form, set with object initializers.
 
 - `PdfDeviceColorSpace? ColorSpace`, `bool Isolated`, and `bool Knockout`.
+
+### PdfSoftMaskDefinition and PdfSoftMaskOptions
+
+`public sealed class PdfSoftMaskDefinition`: a soft mask for the graphics state, immutable and thread-safe as far as its
+callback is. It is set with `PdfExtGState.SoftMask` and applied with `PdfContentBuilder.SetGraphicsState`.
+
+- `static PdfSoftMaskDefinition None`: clears the mask in effect (`/SMask /None`).
+- `static PdfSoftMaskDefinition Alpha(PdfRectangle boundingBox, Action<PdfContentBuilder> draw)`: the mask is the
+  opacity that the group paints.
+- `static PdfSoftMaskDefinition Luminosity(PdfRectangle boundingBox, Action<PdfContentBuilder> draw,
+  PdfSoftMaskOptions? options = null)`: the mask is the luminosity of the group over its backdrop.
+- `bool IsNone`, `PdfSoftMaskSubtype? Subtype` (`null` for `None`), `PdfRectangle BoundingBox`, and
+  `PdfSoftMaskOptions Options`.
+
+`public sealed record PdfSoftMaskOptions`: the options of a luminosity mask, with `static PdfSoftMaskOptions Default`,
+`PdfDeviceColorSpace ColorSpace` (`DeviceGray` by default), and `PdfColor? Backdrop` (`null` for black).
 
 ### PdfContentOperation, PdfContentParser, and PdfContentIssue
 

@@ -3,9 +3,10 @@ package PdfKitCore_PdfExtGState {
     private import PdfKitCore_PdfObject::*;
     private import PdfKitCore_PdfName::*;
     private import PdfKitCore_PdfDictionary::*;
+    private import PdfKitCore_PdfSoftMaskDefinition::*;
 
     part def PdfExtGState {
-        doc /* The public graphics state parameter set for transparency: checked fill and stroke opacity and blend mode, compared by value, and the parameter dictionary with only the parameters that are set. */
+        doc /* The public graphics state parameter set for transparency: checked fill and stroke opacity, blend mode, and soft mask, compared by value (the soft mask by instance), and the parameter dictionary with only the parameters that are set. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -23,4 +24,7 @@ package PdfKitCore_PdfExtGState {
     dependency PdfExtGState to PdfObject;
     dependency PdfExtGState to PdfName;
     dependency PdfExtGState to PdfDictionary;
+
+    // Holds the soft mask of the state
+    dependency PdfExtGState to PdfSoftMaskDefinition;
 }

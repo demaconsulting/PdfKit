@@ -77,14 +77,19 @@ for the `/EmbeddedFiles` entry of the name dictionary and not for a file in it (
 | `pdfa-4f-uf-null.pdf` | 4f | `4f`: rule 6.9-2 (`/UF` is null) | `EmbeddedFileNotAssociated` |
 | `pdfa-4-action-unknown.pdf` | 4 | `4`: rule 6.6.1-1 (action type Bogus) | `ForbiddenAction` |
 | `pdfa-2b-action-unknown.pdf` | 2b | `2b`: rule 6.5.1-1 (action type Bogus) | `ForbiddenAction` |
+| `pdfa-3b-paint.pdf` | 3b | `3b`: compliant (soft masks, no page `/Group`) | no issue |
+| `pdfa-2b-paint.pdf` | 2b | `2b`: compliant (soft masks, no page `/Group`) | no issue |
+| `pdfa-1b-paint.pdf` | 1b | `1b`: compliant (`/SMask /None` only) | no issue |
+| `pdfa-1b-paint-soft-mask.pdf` | 1b | `1b`: rule 6.4-1 (3 checks) | 2 x `ForbiddenFeature` (soft mask and group) |
 
 The system test is `PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`; its case has the name of the sample
-without `.pdf`. Where PdfKit differs from veraPDF it is
-stricter, never more lenient on these samples: the checker enforces the language of PDF/A-3a, an output intent that is
-always present, the profile classes of the output intent, the JPEG 2000 filter and object streams of PDF/A-1, and the
-checker of this version does not check the content rules that veraPDF does (colors, glyph widths, annotation
-appearances, the `/CIDSet` of subset CID fonts that PDF/A-1 needs, the `.notdef` glyph and the optional content
-configuration names of PDF/A-4, and the syntax rules of the file).
+without `.pdf`. Where PdfKit differs from veraPDF it is stricter, never more lenient on these samples (for
+`pdfa-1b-paint-soft-mask` the checker also reports the transparency group of each mask group form, which veraPDF 1.30
+does not report for a form group, so it has two issues for the one rule that veraPDF reports): the checker enforces the
+language of PDF/A-3a, an output intent that is always present, the profile classes of the output intent, the JPEG 2000
+filter and object streams of PDF/A-1, and the checker of this version does not check the content rules that veraPDF does
+(colors, glyph widths, annotation appearances, the `/CIDSet` of subset CID fonts that PDF/A-1 needs, the `.notdef` glyph
+and the optional content configuration names of PDF/A-4, and the syntax rules of the file).
 
 #### Test Environment
 
@@ -468,6 +473,17 @@ annotation, and a transparency group on a page and on a form each give one `Forb
 **PdfAChecker_Check_Part1AllowedTransparencyValues_NotReported** (boundary): the blend modes Normal and Compatible, the
 alpha 1.0 and the integer 1, `/SMask /None`, and a group that is not a transparency group report nothing. This scenario
 is tested by `PdfAChecker_Check_Part1AllowedTransparencyValues_NotReported`.
+
+**PdfAChecker_Check_BuilderSoftMaskInPart1_ReportsSoftMaskAndGroup**: a PDF/A-1 document whose page applies a luminosity
+mask and an alpha mask written by `PdfContentBuilder` gives exactly two `ForbiddenFeature` issues, one for the graphics
+state soft mask and one for the transparency group of the mask group forms (one per kind), and a document that only
+applies `PdfSoftMaskDefinition.None` reports nothing. This scenario is tested by
+`PdfAChecker_Check_BuilderSoftMaskInPart1_ReportsSoftMaskAndGroup`.
+
+**PdfAChecker_Check_BuilderSoftMaskInPart2And3_Passes**: PDF/A-2b and PDF/A-3b documents whose page applies an alpha
+mask and a DeviceRGB luminosity mask report nothing, as claimed and as the level named, and the page has no `/Group`
+(the output intent that PDF/A output adds is enough). This scenario is tested by
+`PdfAChecker_Check_BuilderSoftMaskInPart2And3_Passes`.
 
 **PdfAChecker_Check_Part1CrossReferenceAndObjectStreams_Reported**: a file saved with a cross-reference table is clean;
 one with a cross-reference stream reports it alone; one with object streams reports the cross-reference stream and the

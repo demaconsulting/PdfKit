@@ -185,8 +185,11 @@ here.
       items
     - **PdfMatrix (Unit)** — public transformation matrix
     - **ContentWriter (Unit)** — deterministic content-stream syntax for operands and operators
-    - **ResourceRegistry (Unit)** — unique resource names per page or form, and per-document resource objects
-    - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
+    - **ResourceRegistry (Unit)** — unique resource names per page or form, per-document resource objects, and the
+      content target of mask groups
+    - **PdfExtGState (Unit)** — public opacity, blend mode, and soft mask parameter sets
+    - **PdfSoftMaskDefinition (Unit)** — public alpha and luminosity soft masks drawn by a content callback, and the
+      mask that clears them
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
     - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
     - **PdfContentOperation (Unit)** — public content operation (operator and operands, or inline image) and the
@@ -461,7 +464,8 @@ src/
 │   │                               .XObjects, and .Tagging parts, PdfMarkedContentScope.cs, PdfArtifactEnums.cs,
 │   │                               IContentTarget.cs, PdfGraphicsEnums.cs,
 │   │                               PdfTextItem.cs, PdfContentPlacement.cs, ContentWriter.cs,
-│   │                               ResourceRegistry.cs, DocumentResourceCache.cs, PdfExtGState.cs, PdfBlendMode.cs,
+│   │                               ResourceRegistry.cs, DocumentResourceCache.cs, StreamContentTarget.cs,
+│   │                               PdfExtGState.cs, PdfBlendMode.cs, PdfSoftMaskDefinition.cs, PdfSoftMaskOptions.cs,
 │   │                               PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs,
 │   │                               GlyphRunSegment.cs, PdfContentOperation.cs, PdfContentParser.cs and its
 │   │                               .InlineImages part, PdfContentIssue.cs, PdfContentIssueKind.cs)

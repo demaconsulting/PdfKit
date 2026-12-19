@@ -5,7 +5,8 @@
 The `ResourceRegistry` unit is verified with unit tests in `Content/ResourceRegistryTests.cs`. `ResourceRegistry` works
 on in-memory dictionaries with the `TestObjectResolver` double for indirect category dictionaries;
 `DocumentResourceCache` adds its objects through a `TestImageCollector` (or a failing callback) standing in for a
-document. The standard fonts, images, and `PdfExtGState` are documented dependencies used as they are; font completion
+document. The standard fonts, images, `PdfExtGState`, `PdfSoftMaskDefinition`, and `PdfContentBuilder` (which draws a
+mask group) are documented dependencies used as they are; font completion
 is observed through a test double font whose resource logs each completion and replaces its object.
 
 #### Test Environment
@@ -20,6 +21,9 @@ N/A - standard test environment.
 - Indirect category dictionaries are edited in place, missing ones created, and damaged ones replaced.
 - The cache adds each font and image instance and each distinct state once; equal-valued images are separate
   instances; a failed add propagates and is not cached.
+- The cache draws the group of a soft mask once per document and mask instance, before the graphics state that refers
+  to it, on a stream target with resources of its own; a failed callback leaves nothing behind.
+- Pattern and shading names use the prefixes `P` and `Sh` in their own categories.
 - Completing the fonts completes each cached font resource once, in first-use order, through the given callback.
 - Invalid arguments are refused.
 
@@ -59,3 +63,22 @@ callback propagates, and a later call adds the font once. This scenario is teste
 Helvetica are cached; completing logs the two completing fonts once each in first-use order, their objects are
 replaced through the callback, Helvetica's dictionary is untouched, and a null callback is rejected. This scenario is
 tested by `DocumentResourceCache_CompleteFonts_CachedFonts_EachCompletedOnceInOrder`.
+
+**ResourceRegistry_GetName_PatternAndShadingCategories_UsePAndShPrefixes**: resources that already hold `/P1` in
+`/Pattern` and `/Sh2` in `/Shading` keep those names for their references, new references get `/P2` and `/Sh1`, and the
+two categories are separate dictionaries. This scenario is tested by
+`ResourceRegistry_GetName_PatternAndShadingCategories_UsePAndShPrefixes`.
+
+**DocumentResourceCache_GetSoftMaskGroup_RepeatedMask_DrawnOnce**: asking twice for the group of one mask instance
+draws it once and returns the same reference, another instance gets its own form, and the clearing mask and null are
+refused. This scenario is tested by `DocumentResourceCache_GetSoftMaskGroup_RepeatedMask_DrawnOnce`.
+
+**DocumentResourceCache_GetGraphicsState_SoftMask_GroupAddedFirstAndStateShared** (error path): a state with a mask
+adds the group form before the state, equal states share one object, and a callback that fails leaves no object and no
+cache entry, so that a later call with the callback working adds the group and the state. This scenario is tested by
+`DocumentResourceCache_GetGraphicsState_SoftMask_GroupAddedFirstAndStateShared`.
+
+**ResourceRegistry_StreamContentTarget_FinishedContent_HandedToStoreWithOwnResources**: two stream targets, one that
+registers a font and one that registers nothing, each hand their content and their own resource dictionary (the second
+empty) to the delegate once; the owner is the target itself; null arguments are refused. This scenario is tested by
+`ResourceRegistry_StreamContentTarget_FinishedContent_HandedToStoreWithOwnResources`.

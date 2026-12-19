@@ -132,10 +132,10 @@ sections:
 
           - id: PdfKitCore-Content-Resources
             title: >-
-              The Content subsystem shall name every font, image, form, and graphics state that content uses in the
-              resources of its page or form, with names that are unique per category and never overwrite existing
-              names, reuse the name of a resource already named there, and add each font, image, and graphics state
-              to a document once however many pages and forms use it.
+              The Content subsystem shall name every font, image, form, graphics state, pattern, and shading that
+              content uses in the resources of its page or form, with names that are unique per category and never
+              overwrite existing names, reuse the name of a resource already named there, and add each font, image, and
+              graphics state to a document once however many pages and forms use it.
             justification: |
               Content refers to resources by name (ISO 32000-2 §7.8.3); a duplicated font or image on every page would
               bloat documents, and overwriting an existing name would change what existing content shows.
@@ -144,6 +144,7 @@ sections:
               - PdfKitCore-ResourceRegistry-Reuse
               - PdfKitCore-ResourceRegistry-Categories
               - PdfKitCore-ResourceRegistry-DocumentCache
+              - PdfKitCore-ResourceRegistry-PatternAndShadingResources
             tests:
               - ContentSubsystem_Resources_SharedAcrossTargets_OneObjectPerResource
               - ContentSubsystem_Resources_ExistingNames_NotOverwritten
@@ -176,6 +177,25 @@ sections:
             tests:
               - ContentSubsystem_Transparency_OpacityAndBlendMode_WrittenAsExtGState
               - ContentSubsystem_Forms_GroupedFormDrawnOnTwoTargets_SharedFormObject
+
+          - id: PdfKitCore-Content-SoftMasks
+            title: >-
+              The Content subsystem shall apply alpha and luminosity soft masks, and the mask that clears them, through
+              graphics state parameter dictionaries: each mask drawn by a content callback into an isolated
+              transparency group form with resources of its own, once per document however many states, pages, and
+              forms use it, and refuse a mask that uses itself.
+            justification: |
+              Fades, shadows, and masked pictures are made with soft masks (ISO 32000-2 §11.6.5.2), which are
+              document-independent drawings that each document must contain once; SVG masks and diagram shadows need
+              them as vectors.
+            children:
+              - PdfKitCore-PdfSoftMaskDefinition-Kinds
+              - PdfKitCore-PdfSoftMaskDefinition-Validation
+              - PdfKitCore-PdfSoftMaskDefinition-DrawCallback
+              - PdfKitCore-PdfExtGState-SoftMask
+              - PdfKitCore-ResourceRegistry-SoftMaskGroups
+            tests:
+              - ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState
 
           - id: PdfKitCore-Content-MarkedContent
             title: >-

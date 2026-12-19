@@ -197,7 +197,8 @@ Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`,
 `PdfFontDescriptor`, `PdfFontProgram`, `PdfFontProgramKind`, and `PdfCharacterCode`, the image types `PdfImage`,
 `PdfPixelFormat`, and `PdfImageColorSpace`, the content types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`,
 `PdfDeviceColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`,
-`PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfFormXObject`, `PdfTransparencyGroup`, `PdfGlyphRun`,
+`PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfSoftMaskDefinition`, `PdfSoftMaskOptions`, `PdfFormXObject`,
+`PdfTransparencyGroup`, `PdfGlyphRun`,
 `PdfPoint`, `PdfContentOperation`, `PdfContentParser`, `PdfContentIssue`, and `PdfContentIssueKind`, the interpretation
 types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfContentDevice`, the events `PdfContentScopeEvent`,
 `PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`, `PdfShadingEvent`, `PdfMarkedContentEvent`, and
@@ -339,7 +340,9 @@ The system exposes the following public API to external consumers:
 - **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text (`ShowText` takes its items as a
   `ReadOnlySpan<PdfTextItem>` `params` array), glyph run, image, form, graphics state,
   and marked content methods, `Finish`, `IsFinished`, `StateDepth`, `InTextObject`, `UnmappableCharacters`),
-  `PdfMatrix`, `PdfColor`, `PdfTextItem`, `PdfExtGState`, `PdfFormXObject` (`BoundingBox`, `Matrix`, `Group`,
+  `PdfMatrix`, `PdfColor`, `PdfTextItem`, `PdfExtGState` (with `SoftMask`), `PdfSoftMaskDefinition` (`None`, `Alpha`,
+  `Luminosity`, `IsNone`, `Subtype`, `BoundingBox`, `Options`), `PdfSoftMaskOptions` (`ColorSpace`, `Backdrop`),
+  `PdfFormXObject` (`BoundingBox`, `Matrix`, `Group`,
   `IsFinished`, `Reference`, `BeginContent`), `PdfTransparencyGroup`, `PdfGlyphRun` (shaped glyph
   runs in glyph space units, with its offsets as `PdfPoint` values), and the enumerations `PdfDeviceColorSpace`,
   `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,

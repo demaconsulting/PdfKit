@@ -166,7 +166,10 @@ instance as the target, else `ArgumentException`; finished, else `InvalidOperati
 untagged-content guard, and only then register the image (cache, prefix `Im`) or the form (prefix `Fm`), so a refused
 drawing registers nothing; they write `Do`, wrapped in `q`, the placing `cm`, and `Q` for a placement.
 
-**SetGraphicsState(state)**: registers the state (cache by value, prefix `GS`) and writes `gs`.
+**SetGraphicsState(state)**: checks the graphics object (page level or text), then registers the state (cache by value,
+prefix `GS`) and writes `gs`. Registering a state with a soft mask draws the mask's group once per document
+(`DocumentResourceCache.GetSoftMaskGroup`) before the name is written, so a callback that throws, a mask that uses
+itself, or a disposed document leaves the content unchanged.
 
 **BeginMarkedContent(tag)**, **(tag, properties)**, **(tag, mcid)** and **EndMarkedContent()**: write `BMC`, or `BDC`
 with the property list serialized before anything is written (refused when it holds a reference or stream) or
@@ -231,7 +234,8 @@ thread-safe.
 - **ContentWriter** — writes the operands and operators.
 - **PdfMatrix** — the transformation helpers and the `cm` and `Tm` operands.
 - **ResourceRegistry** — `ResourceRegistry` names resources; `DocumentResourceCache` adds them to the document.
-- **PdfExtGState** — the graphics state parameters of `gs`.
+- **PdfExtGState** — the graphics state parameters of `gs`, including the soft mask, whose group the cache draws with a
+  second builder over a `StreamContentTarget` (see **ResourceRegistry**).
 - **PdfFormXObject** — forms to draw (their reference and document).
 - **PdfStructureBuilder** (StructureWriting subsystem) — `AllocateMarkedContent`, `NoteFormPainted`,
   `NoteUntaggedDrawing`, and `UntaggedContent`, reached through `DocumentResourceCache.Structure`; the document's
@@ -254,6 +258,8 @@ thread-safe.
 
 - **PdfPage** (Document subsystem) — `BeginContent` creates a builder over a `PageContentTarget`.
 - **PdfFormXObject** — `BeginContent` creates a builder over the form's target.
+- **DocumentResourceCache** (ResourceRegistry unit) — creates a builder over a `StreamContentTarget` to draw the group
+  of a soft mask.
 - **PdfStructureBuilder** (StructureWriting subsystem) — reads `IContentTarget.Owner` through the hooks above to tell
   pages from forms.
 - **PdfGraphicsState** and **PdfContentInterpreter** (Interpretation subsystem) — use the enumerations `PdfLineCap`,

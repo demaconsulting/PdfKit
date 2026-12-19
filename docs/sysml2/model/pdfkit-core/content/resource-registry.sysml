@@ -1,6 +1,7 @@
 package PdfKitCore_ResourceRegistry {
     private import SoftwareItemMetadata::*;
     private import PdfKitCore_PdfExtGState::*;
+    private import PdfKitCore_PdfSoftMaskDefinition::*;
     private import PdfKitCore_PdfFont::*;
     private import PdfKitCore_PdfImage::*;
     private import PdfKitCore_PdfObject::*;
@@ -8,12 +9,13 @@ package PdfKitCore_ResourceRegistry {
     private import PdfKitCore_PdfDictionary::*;
 
     part def ResourceRegistry {
-        doc /* Names resource references uniquely per category in the resource dictionary of a page or form, reusing existing names and never overwriting them, and keeps the per-document cache that adds each font, image, and graphics state to a document once and completes the document's fonts, in first-use order, when the document asks for its final objects. */
+        doc /* Names resource references uniquely per category (fonts, XObjects, graphics states, patterns, shadings) in the resource dictionary of a page or form, reusing existing names and never overwriting them, keeps the per-document cache that adds each font, image, and graphics state to a document once, draws the transparency group of each soft mask once per document, and completes the document's fonts, in first-use order, when the document asks for its final objects, and provides the content target for streams that are neither pages nor forms of the caller. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Content/ResourceRegistry.cs",
-                "src/DemaConsulting.PdfKit.Core/Content/DocumentResourceCache.cs"
+                "src/DemaConsulting.PdfKit.Core/Content/DocumentResourceCache.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/StreamContentTarget.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Content/ResourceRegistryTests.cs");
             designFiles = ("docs/design/pdfkit-core/content/resource-registry.md");
@@ -26,6 +28,10 @@ package PdfKitCore_ResourceRegistry {
     dependency ResourceRegistry to PdfFont;
     dependency ResourceRegistry to PdfImage;
     dependency ResourceRegistry to PdfExtGState;
+    dependency ResourceRegistry to PdfSoftMaskDefinition;
+
+    // Draws the group of a soft mask with a builder over a stream content target; qualified, because the builder imports this unit
+    dependency ResourceRegistry to PdfKitCore_PdfContentBuilder::PdfContentBuilder;
 
     // Reads and edits the resource category dictionaries, following indirect ones
     dependency ResourceRegistry to PdfObject;

@@ -4,7 +4,8 @@
 
 The `Content` subsystem is verified with integration tests in `Content/ContentSubsystemTests.cs`. Each test drives the
 subsystem through its interface, content builders over content targets and form XObjects, with the real units
-(PdfContentBuilder, PdfMatrix, ContentWriter, ResourceRegistry with DocumentResourceCache, PdfExtGState, PdfFormXObject,
+(PdfContentBuilder, PdfMatrix, ContentWriter, ResourceRegistry with DocumentResourceCache and StreamContentTarget,
+PdfExtGState, PdfSoftMaskDefinition, PdfFormXObject,
 PdfGlyphRun, PdfContentOperation, and PdfContentParser); nothing is mocked. The `RecordingContentTarget` test double
 stands in for the pages of one document: it records the finished content, keeps its resources in memory, and gives the
 resource cache a `TestImageCollector` as the "add object" callback, so several targets can share one cache like the
@@ -36,6 +37,9 @@ N/A - standard test environment; all inputs are created in memory.
 - Existing resource names are not overwritten.
 - A form with a transparency group is built with the builder, saved once, and named by two targets.
 - Opacity and blend mode are written as `gs` with the parameter dictionary.
+- Alpha and luminosity soft masks and the clearing mask are written as `/SMask` entries of graphics state dictionaries;
+  each mask's group form is drawn once for the document, has resources of its own, and is shared by the states and
+  targets that use the mask, also when a mask group uses another mask.
 - Marked-content sequences nest at page level and inside a text object.
 - Tagged content of a page and of a form is numbered per page and form and registered as the kids of the elements; the
   StructureWriting subsystem test additionally reads the tagged content back from a saved document.
@@ -88,6 +92,13 @@ graphics state resources and its group, and both targets name it `/Fm1`. This sc
 **ContentSubsystem_Transparency_OpacityAndBlendMode_WrittenAsExtGState**: a state with fill opacity 0.3, stroke opacity
 0.6, and the Screen blend mode is written as `/GS1 gs` before the shape, and its dictionary holds `/ca`, `/CA`, and
 `/BM`. This scenario is tested by `ContentSubsystem_Transparency_OpacityAndBlendMode_WrittenAsExtGState`.
+
+**ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState**: a luminosity mask whose group applies an alpha
+mask is used on two targets of one document, and the alpha mask and the clearing mask on one of them; the document holds
+two group forms (the alpha mask's first, then the luminosity mask's), the luminosity group's own resources hold the
+`/ExtGState` of the alpha mask, both targets name the luminosity state `/GS1`, and three states are named in all, one
+of them with `/SMask /None`. This scenario is tested by
+`ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState`.
 
 **ContentSubsystem_MarkedContent_NestedSequences_Written**: an artifact around a line and a paragraph with MCID 0
 inside a text object are written as the exact `BMC`, `BDC`, and `EMC` sequences. This scenario is tested by

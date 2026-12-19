@@ -17,7 +17,7 @@ content of structure elements, marks artifacts, and guards against content that 
 written by the StructureWriting subsystem.
 
 The subsystem lives in the `Content/` source folder. Its consumer-facing types are in the root namespace
-`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains nine units:
+`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains ten units:
 
 - **PdfContentBuilder** — the public builder (`PdfContentBuilder` in six partial files, one for tagging), with the
   value types it uses (`PdfColor`, `PdfDeviceColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
@@ -26,9 +26,13 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
   page or form it writes to.
 - **PdfMatrix** — the public transformation matrix.
 - **ContentWriter** — the internal syntax of content-stream operands and operators.
-- **ResourceRegistry** — the internal naming of resources in one resource dictionary (`ResourceRegistry`) and the
-  internal per-document cache of resource objects (`DocumentResourceCache`).
-- **PdfExtGState** — the public graphics state parameter set for opacity and blend mode, with `PdfBlendMode`.
+- **ResourceRegistry** — the internal naming of resources in one resource dictionary (`ResourceRegistry`), the
+  internal per-document cache of resource objects (`DocumentResourceCache`), and the internal content target of
+  streams that are neither pages nor forms of the caller (`StreamContentTarget`).
+- **PdfExtGState** — the public graphics state parameter set for opacity, blend mode, and soft mask, with
+  `PdfBlendMode`.
+- **PdfSoftMaskDefinition** — the public soft mask (alpha, luminosity, or the mask that clears), drawn by a content
+  callback, with `PdfSoftMaskOptions`.
 - **PdfFormXObject** — the public form XObject, with `PdfTransparencyGroup`.
 - **PdfGlyphRun** — the public shaped glyph run, with its offsets as `PdfPoint` values and the internal layout segments.
 - **PdfContentOperation** — the public content operation (operator and operands, or an inline image) and the
@@ -85,8 +89,19 @@ later one (transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6; 
   `GetGlyphTexts()` and `Layout(fontWidths)`.
 - *Constraints*: Checked completely when created (argument exceptions); immutable and thread-safe.
 
-**PdfMatrix**, **PdfColor**, **PdfTextItem**, **PdfExtGState**, **PdfTransparencyGroup**, and the
-enumerations: immutable public values with value equality, checked when they are created.
+**PdfMatrix**, **PdfColor**, **PdfTextItem**, **PdfExtGState**, **PdfTransparencyGroup**, **PdfSoftMaskOptions**, and
+the enumerations: immutable public values with value equality, checked when they are created.
+
+**PdfSoftMaskDefinition**: the public soft mask.
+
+- *Type*: Public sealed class with a private constructor; the static `None` and the factories `Alpha(boundingBox,
+  draw)` and `Luminosity(boundingBox, draw, options)`.
+- *Role*: Provider, consumed by applications through `PdfExtGState.SoftMask` and `PdfContentBuilder.SetGraphicsState`.
+- *Contract*: `IsNone`, `Subtype`, `BoundingBox`, and `Options`; the callback runs at most once per document, on the
+  calling thread, when a graphics state with the mask is first applied and before anything is written, on a builder
+  that PdfKit finishes when the callback does not; its group is a separate content stream with its own resources.
+- *Constraints*: Immutable and thread-safe as far as the callback is; the callback must not tag content, use the mask it
+  draws, or use objects of another document (`InvalidOperationException`).
 
 **PdfContentParser**: the public parser of existing content.
 
@@ -122,8 +137,9 @@ describe defects found when content is interpreted.
 - *Type*: Internal interface with `ResourceCache`, `Owner` (the `PdfPage` or `PdfFormXObject` the content is for, which
   tagging numbers marked content by and tells apart), `GetResources()` (the target's `ResourceRegistry`, created on
   first use), and `WriteContent(byte[])`.
-- *Role*: Consumed by `PdfContentBuilder`; implemented by `PageContentTarget` (Document subsystem) and by the form's
-  nested target.
+- *Role*: Consumed by `PdfContentBuilder`; implemented by `PageContentTarget` (Document subsystem), by the form's
+  nested target, and by `StreamContentTarget` (the group of a soft mask, with an owner that is neither a page nor a
+  form).
 
 **DocumentResourceCache**: the internal per-document cache, created lazily by `PdfDocument` with its `AddObject`
 callback and handed to its pages and forms. Its `Structure` property (`PdfStructureBuilder?`) is set when the document
@@ -213,10 +229,21 @@ resource, in the order the fonts were first used, to write its final objects thr
 **Resources.** A resource is first made an object of the document by `DocumentResourceCache`: fonts through
 `PdfFont.CreateResource` and images through `PdfImage.AddTo`, keyed by instance, and graphics states through
 `PdfExtGState.ToDictionary`, keyed by value; forms are already objects of their document. `ResourceRegistry` then
-names the reference in the target's category dictionary (`/Font`, `/XObject`, `/ExtGState`) with the prefix `F`, `Im`,
-`Fm`, or `GS`: a reference the category already holds keeps its name, and a new one gets the first `{prefix}{n}` the
-category does not hold. A page target first makes sure the page has a resource dictionary of its own (copying inherited
-resources), so registering never changes other pages.
+names the reference in the target's category dictionary (`/Font`, `/XObject`, `/ExtGState`, `/Pattern`, and `/Shading`)
+with the prefix `F`, `Im`, `Fm`, `GS`, `P`, or `Sh`: a reference the category already holds keeps its name, and a new
+one gets the first `{prefix}{n}` the category does not hold. A page target first makes sure the page has a resource
+dictionary of its own (copying inherited resources), so registering never changes other pages.
+
+**Soft masks.** A `PdfSoftMaskDefinition` is a drawing independent of any document, so the cache draws it when a
+document first uses it: `GetGraphicsState` of a state with a mask calls `GetSoftMaskGroup`, which runs the mask's
+callback with a `PdfContentBuilder` over a `StreamContentTarget`, adds the group form (`/Subtype /Form`, the mask's
+`/BBox`, always its own `/Resources`, and an isolated transparency group, with `/CS` for a luminosity mask) through
+the document's callback, and returns its reference; the graphics state dictionary then holds `/SMask <</Type /Mask /S
+… /G group [/BC …]>>`, or `/SMask /None` for the clearing mask. The group is cached per mask instance, so every state,
+page, and form of the document shares it, and an in-progress set refuses a mask that uses itself. Because the stream
+target's owner is neither a page nor a form, the builder in the callback can neither tag nor trigger the untagged
+guard: the group is part of the graphics state, not of the page's content. The mask is evaluated in the user space in
+effect when `gs` is applied, so a soft mask follows the current transformation matrix of the state that applies it.
 
 **Forms.** A `PdfFormXObject` owns its resource dictionary and its target. `Finish` adds the stream
 `<</Type /XObject /Subtype /Form /BBox … /Matrix … /Resources … /Group …>>` through the document's cache callback; the

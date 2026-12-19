@@ -336,6 +336,8 @@ sections:
                 tests:
                   - PdfAChecker_Check_Part1Transparency_ReportedByKind
                   - PdfAChecker_Check_Part1AllowedTransparencyValues_NotReported
+                  - PdfAChecker_Check_BuilderSoftMaskInPart1_ReportsSoftMaskAndGroup
+                  - PdfAChecker_Check_BuilderSoftMaskInPart2And3_Passes
                   - PdfAProfile_For_Part1_RulesOfPdf14
                   - PdfAProfile_For_LaterParts_AllowWhatPart1Forbids
 

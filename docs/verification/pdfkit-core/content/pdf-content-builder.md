@@ -7,7 +7,8 @@ content over a `RecordingContentTarget`, a test double for the page or form the 
 exact content-stream text (read one character per byte, so font codes above 127 stay visible). The resource registry,
 the resource cache (whose added objects go to a `TestImageCollector`), the standard fonts, the embedded synthetic font
 (`PdfEmbeddedFont`, for glyph runs), images, `PdfFormXObject` (created with the target's cache), `PdfGlyphRun`, and
-`PdfMatrix` are documented dependencies used as they are; nothing is mocked.
+`PdfMatrix` are documented dependencies used as they are; nothing is mocked. `PdfSoftMaskDefinition` (and its group,
+which the resource cache draws with a second builder) is a documented dependency used as it is.
 The expected Bézier coordinates and kerning values are computed by hand from κ = 0.5522847498 and the Adobe AFM files.
 
 The tagging members (`Tag`, `Artifact`, `PdfMarkedContentScope`, and the untagged-content guard) are verified in
@@ -41,6 +42,9 @@ N/A - standard test environment.
   recorded ToUnicode texts, in the order shown, do not give back the run's text, and are refused without an embedded
   font or with a glyph the font lacks, before anything is recorded or written.
 - Images and forms are registered once per name; unfinished and foreign forms are refused.
+- A graphics state is applied with `gs` under a name shared by equal states; a state with a soft mask draws the mask's
+  group once per document before the name is written, and a refused state (in a path, after `Finish`, or on a disposed
+  document) does not run the mask's callback or write anything.
 - Operators out of place, invalid operands, and incomplete content are refused without writing; the content is stored
   once.
 - A tag writes the element's type with the next marked-content identifier of the page or form, numbered per page across
@@ -188,6 +192,20 @@ referring to the form's reference. This scenario is tested by `PdfContentBuilder
 
 **PdfContentBuilder_SetGraphicsState_EqualStates_ShareOneResource**: two equal states are `/GS1` and one dictionary; a
 different state is `/GS2`. This scenario is tested by `PdfContentBuilder_SetGraphicsState_EqualStates_ShareOneResource`.
+
+**PdfContentBuilder_SetGraphicsState_SoftMask_WritesGsAndExtGStateResource**: a state with a soft mask, the same state
+again, the mask with an opacity, and the clearing mask are written as `/GS1`, `/GS1`, `/GS2`, and `/GS3`; the document
+gets one group form for the mask, both dictionaries refer to it with `/G`, and the clearing state's `/SMask` is the name
+`/None`. This scenario is tested by `PdfContentBuilder_SetGraphicsState_SoftMask_WritesGsAndExtGStateResource`.
+
+**PdfContentBuilder_SetGraphicsState_SoftMaskInPathOrAfterFinish_ThrowsBeforeDrawingMask** (error path): applying a
+state with a mask inside a path, and after `Finish`, throws `InvalidOperationException` without running the mask's
+callback. This scenario is tested by
+`PdfContentBuilder_SetGraphicsState_SoftMaskInPathOrAfterFinish_ThrowsBeforeDrawingMask`.
+
+**PdfContentBuilder_SetGraphicsState_SoftMaskDisposedDocument_ThrowsObjectDisposedException** (error path): applying a
+state with a mask on a page of a disposed document throws `ObjectDisposedException`. This scenario is tested by
+`PdfContentBuilder_SetGraphicsState_SoftMaskDisposedDocument_ThrowsObjectDisposedException`.
 
 **PdfContentBuilder_MarkedContent_AllForms_WritesBmcBdcEmc**: a property list, a tag, and an MCID inside a text object
 are written as `BDC`, `BMC`, `BDC`, and `EMC`. This scenario is tested by
