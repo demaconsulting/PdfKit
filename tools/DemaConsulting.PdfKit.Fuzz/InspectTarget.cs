@@ -155,7 +155,8 @@ internal sealed class InspectTarget : FuzzTarget
         Guard.Tolerant("IsEncrypted", () => document.IsEncrypted);
         Touch.All(Guard.Tolerant("Encryption", () => document.Encryption), "encryption", allowPdf: false, budget: 100);
         Touch.All(Guard.Tolerant("Revisions", () => document.Revisions), "revisions", allowPdf: false, budget: 200);
-        Touch.All(Guard.Tolerant("Info", () => document.Info), "info", allowPdf: false, budget: 100);
+        // The information dictionary is documented to throw a PdfFormatException when it cannot be loaded
+        Touch.All(Guard.Strict("Info", () => document.Info), "info", allowPdf: false, budget: 100);
         Touch.All(Guard.Tolerant("GetXmpInfo", () => document.GetXmpInfo()), "xmp", allowPdf: false, budget: 300);
         Guard.Strict("PageCount", () => document.PageCount);
         Guard.Tolerant("Language", () => document.Language);

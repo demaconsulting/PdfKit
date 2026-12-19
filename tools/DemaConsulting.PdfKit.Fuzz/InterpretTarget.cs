@@ -206,15 +206,17 @@ internal sealed class InterpretTarget : FuzzTarget
             }
 
             var variant = input.Length > 0 ? input[^1] % 5 : 0;
-            foreach (var page in pages)
+
+            // A content stream only changes the first page, so the others of the host are not run again
+            foreach (var page in isPdf ? pages : pages.Take(1))
             {
                 RunPage(page, variant);
             }
 
-            // Layout analysis and the checkers cost far more than everything above, so a quarter of the inputs run them
-            if (pages.Count > 0 && input.Length > 1 && input[^2] % 4 == 0)
+            // Layout analysis and the checkers cost far more than everything above, so one input in eight runs them
+            if (pages.Count > 0 && input.Length > 1 && input[^2] % 8 == 0)
             {
-                Layout(document);
+                Layout(document, variant);
                 Checkers(document);
             }
         }
@@ -298,14 +300,18 @@ internal sealed class InterpretTarget : FuzzTarget
         }
     }
 
-    private static void Layout(PdfDocument document)
+    private static void Layout(PdfDocument document, int variant)
     {
-        Touch.All(Guard.Tolerant("PdfLayoutAnalyzer.Analyze", () => PdfLayoutAnalyzer.Analyze(document)), "layout", allowPdf: false, budget: 3000);
-        var marked = new PdfLayoutOptions { InferHeadings = true, Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } };
-        Touch.All(Guard.Tolerant("PdfLayoutAnalyzer.Analyze(mark)", () => PdfLayoutAnalyzer.Analyze(document, marked)), "layout-mark", allowPdf: false, budget: 1500);
-        var excluded = new PdfLayoutOptions { InferHeadings = true, Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, RegionDetection = PdfLayoutRegionDetection.Tagged };
-        Guard.Tolerant("PdfLayoutAnalyzer.Analyze(exclude)", () => PdfLayoutAnalyzer.Analyze(document, excluded).Pages.Select(p => p.GetText()).ToList());
-        var text = Guard.Tolerant("PdfLayoutAnalyzer.AnalyzePage", () => PdfLayoutAnalyzer.AnalyzePage(document, 0));
+        // One analysis of the document with the options of the variant (hidden text handling, heading inference), and the first page alone
+        var options = variant switch
+        {
+            1 or 4 => new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } },
+            3 => new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } },
+            2 => new PdfLayoutOptions { InferHeadings = false },
+            _ => PdfLayoutOptions.Default,
+        };
+        Touch.All(Guard.Tolerant("PdfLayoutAnalyzer.Analyze", () => PdfLayoutAnalyzer.Analyze(document, options)), "layout", allowPdf: false, budget: 3000);
+        var text = Guard.Tolerant("PdfLayoutAnalyzer.AnalyzePage", () => PdfLayoutAnalyzer.AnalyzePage(document, 0, options));
         if (text != null)
         {
             Guard.Tolerant("LayoutPage.GetText", () => text.GetText());
