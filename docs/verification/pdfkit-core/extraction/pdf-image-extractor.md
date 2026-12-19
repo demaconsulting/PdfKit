@@ -162,6 +162,11 @@ under a half transparent rectangle, drawn over a rectangle, and the covering ima
 result a second time gives the same reasons. This scenario is tested by
 `PdfImageExtractor_Extract_LaterOpaquePaint_OccludesImage`.
 
+**PdfImageExtractor_Extract_BlendModeArrayCover_OccludesOnlyWhenNormal**: of three images, each under a rectangle
+painted with a `/BM` array, the ones under `[/Normal]` and `[/Foo /Normal]` are occluded and the one under
+`[/Foo /Multiply]` is not (an array counts as Normal when its first recognized name is). This scenario is tested by
+`PdfImageExtractor_Extract_BlendModeArrayCover_OccludesOnlyWhenNormal`.
+
 **PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed** (boundary): an image under a rectangle painted
 within the first 4,096 paints is occluded; a second image followed by 4,100 small fills and then a covering rectangle
 is not, because the cover is past the cap and is missed rather than guessed. This scenario is tested by

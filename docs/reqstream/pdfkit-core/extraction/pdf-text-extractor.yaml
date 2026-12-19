@@ -377,7 +377,10 @@ sections:
                   ISO 32000-2 11.3.5 for all sixteen modes (Normal, Multiply, Screen, Overlay, Darken, Lighten,
                   ColorDodge, ColorBurn, HardLight, SoftLight, Difference, Exclusion, and the non-separable Hue,
                   Saturation, Color, and Luminosity), then apply the SameColorAsBackground and LowContrast checks to the
-                  composite; take the first recognized name of an array of modes and Compatible as Normal; and give the
+                  composite; take the first recognized name of an array of modes and Compatible as Normal, in one
+                  place for the comparison of colors and for the opacity of a fill or image that is a background or
+                  a cover (so a fill painted under [/Unknown /Normal] is an opaque fill like one under /Normal); and
+                  give the
                   reason BlendModeUnevaluated, which is undetermined (the letter is not hidden, is kept by the exclusion
                   of hidden text, and is flagged as of undetermined visibility), for a glyph that paints under a
                   mode whose name is not recognized, or under a mode other than Normal over a background that is not
@@ -405,6 +408,8 @@ sections:
                   - BlendModes_Blend_EveryModeAtTheCorners_StaysInGamut
                   - BlendModes_Composite_ConstantAlpha_MixesBackdropAndBlend
                   - BlendModes_TryResolve_NamesArraysAndOthers_ResolvedOrNot
+                  - BlendModes_TryResolve_ArraysAgreeWithPaintTrackerNormalTest
+                  - PdfTextExtractor_Extract_BlendModeArrayFill_SolidBackdropOnlyWhenNormal
 
               - id: PdfKitCore-PdfTextExtractor-HiddenLowContrast
                 title: >-
@@ -473,6 +478,7 @@ sections:
                   leave the plain text and the letters consistent.
                 tests:
                   - PdfTextExtractor_Extract_LaterRectangle_OccludesOnlyWhenOpaqueAndCovering
+                  - PdfTextExtractor_Extract_BlendModeArrayCover_OccludesOnlyWhenNormal
                   - PdfTextExtractor_Extract_LaterRectangleInClip_RegionIsTheClipBounds
                   - PdfTextExtractor_Extract_LaterRectangleFromLines_OccludesOtherShapesDoNot
                   - PdfTextExtractor_Extract_LaterImage_OccludesOnlyWhenOpaque
@@ -522,7 +528,8 @@ sections:
                   GlyphDrawsNothing; undetermined reasons are SoftMasked, BlendModeUnevaluated, and the new
                   BackdropUnknown, which a letter gets when it has no definite reason, is painted under the Normal blend
                   mode over a background that is not known (for any cause, including a page whose paint exceeded the
-                  tracking limit, with the unchanged guard of a tenth of the box), and every channel it paints has an
+                  tracking limit, after which no earlier fill is taken as the background, with the unchanged guard of a
+                  tenth of the box), and every channel it paints has an
                   extreme sRGB color (all three channels at least 0.9, or all at most 0.1; fill and stroke both; a
                   pattern or an unconvertible color never; the None colorant does), so that colored and mid-tone text
                   is never flagged. The unit shall give the letter IsHidden for a definite reason only and
@@ -530,7 +537,8 @@ sections:
                   one, offer the masks Definite and Undetermined of the reason flags (every single reason in exactly one
                   of them), keep all flags of a letter with a definite and an undetermined reason in HiddenReasons
                   (counted once, as hidden, and without BackdropUnknown or BlendModeUnevaluated, which it never
-                  adds to a letter that has a definite reason), keep letters of undetermined visibility when hidden text
+                  adds to a letter that has a definite reason, also when the definite reason Occluded is found when the
+                  result is read; SoftMasked stays), keep letters of undetermined visibility when hidden text
                   is excluded, move a letter that a later cover makes occluded from the undetermined to the hidden
                   count, and give the statistics of each page the count of glyphs of undetermined visibility and the
                   count for each undetermined reason, so that a page with an undetermined count above zero can be
@@ -551,7 +559,10 @@ sections:
                   - PdfTextExtractor_Extract_BackdropUnknownCauses_ReportedForWhiteAndBlackText
                   - PdfTextExtractor_Extract_BackdropUnknownColorRule_OnlyExtremeColorsReported
                   - PdfTextExtractor_Extract_OverflowedTracker_ExtremeTextBackdropUnknown
+                  - PdfTextExtractor_Extract_OverflowedTracker_EarlierFillIsNotTheBackdrop
                   - PdfTextExtractor_Extract_LateOcclusion_UndeterminedBecomesHidden
+                  - PdfTextExtractor_Extract_LateOcclusion_BackdropUnknownDroppedWithDefiniteReason
+                  - PdfTextExtractor_Extract_LateOcclusion_BlendModeUnevaluatedDroppedSoftMaskedKept
                   - PdfTextExtractor_Extract_TwoPages_UndeterminedSignalPerPage
                   - PdfHiddenReasons_Masks_PartitionEverySingleReason
                   - PdfLetter_IsVisibilityUndetermined_TruthTable

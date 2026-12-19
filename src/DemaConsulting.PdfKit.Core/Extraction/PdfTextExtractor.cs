@@ -286,6 +286,12 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     ];
 
     /// <summary>
+    ///     The undetermined flags that are never given next to a definite reason (<see cref="PdfHiddenReasons.SoftMasked"/>
+    ///     is the exception: it is kept).
+    /// </summary>
+    private const PdfHiddenReasons NotWithDefinite = PdfHiddenReasons.BlendModeUnevaluated | PdfHiddenReasons.BackdropUnknown;
+
+    /// <summary>
     ///     The number of issues of <see cref="_issues"/> that count against the issue budget (limit issues do not).
     /// </summary>
     private int _budgetedIssues;

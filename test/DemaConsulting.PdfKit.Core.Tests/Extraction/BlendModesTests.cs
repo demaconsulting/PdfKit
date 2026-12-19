@@ -187,6 +187,34 @@ public class BlendModesTests
     }
 
     /// <summary>
+    ///     Proves that an array resolves to its first recognized name (so <c>[/Foo /Normal /Multiply]</c> is Normal and
+    ///     <c>[/Foo /Multiply]</c> is Multiply), and that the paint tracker's Normal test agrees with the resolver for
+    ///     names, arrays, and values that are not recognized.
+    /// </summary>
+    [Fact]
+    public void BlendModes_TryResolve_ArraysAgreeWithPaintTrackerNormalTest()
+    {
+        // Act / Assert: the first recognized name of an array decides
+        Assert.True(BlendModes.TryResolve(new PdfArray([new PdfName("Foo"), new PdfName("Normal"), new PdfName("Multiply")]), out var normal));
+        Assert.Equal(PdfBlendMode.Normal, normal);
+        Assert.True(BlendModes.TryResolve(new PdfArray([new PdfName("Foo"), new PdfName("Multiply")]), out var multiply));
+        Assert.Equal(PdfBlendMode.Multiply, multiply);
+
+        // Assert: the tracker treats exactly the values that resolve to Normal as Normal
+        bool IsNormal(PdfObject value) => PaintTracker.IsNormalBlend(new PdfGraphicsState { RawBlendMode = value });
+        Assert.True(IsNormal(new PdfName("Normal")));
+        Assert.True(IsNormal(new PdfName("Compatible")));
+        Assert.True(IsNormal(new PdfArray([new PdfName("Normal")])));
+        Assert.True(IsNormal(new PdfArray([new PdfName("Foo"), new PdfName("Normal")])));
+        Assert.True(IsNormal(new PdfArray([new PdfName("Foo"), new PdfName("Normal"), new PdfName("Multiply")])));
+        Assert.False(IsNormal(new PdfName("Multiply")));
+        Assert.False(IsNormal(new PdfArray([new PdfName("Foo"), new PdfName("Multiply")])));
+        Assert.False(IsNormal(new PdfArray([new PdfName("Foo")])));
+        Assert.False(IsNormal(new PdfName("Bogus")));
+        Assert.True(PaintTracker.IsNormalBlend(PdfGraphicsState.Initial));
+    }
+
+    /// <summary>
     ///     Asserts that a color has the expected channels.
     /// </summary>
     /// <param name="expected">The expected channels.</param>

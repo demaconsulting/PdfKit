@@ -100,8 +100,7 @@ value and listing `include, mark, or exclude`. This scenario is tested by
 `TextCommand_Run_HiddenInvalidValue_ThrowsArgumentException`.
 
 **TextCommand_Run_UndeterminedMark_KeepsTextAndWarnsOnStderr**: a page with soft-masked text is read with
-`--hidden mark`
-while the console is captured; the text is printed without `[hidden:`, and standard error has one line
+`--hidden mark` while the console is captured; the text is printed without `[hidden:`, and standard error has one line
 `page 1: K glyphs with undetermined visibility (soft masked: K); render the page to check` and no hidden warning. This
 scenario is tested by `TextCommand_Run_UndeterminedMark_KeepsTextAndWarnsOnStderr`.
 

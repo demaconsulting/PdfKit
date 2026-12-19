@@ -182,9 +182,9 @@ public partial class PdfKitLayoutTests
 
     /// <summary>
     ///     Proves that soft-masked text, which was hidden in 0.1.0-beta.11, is undetermined in the layout: its words and
-    ///     blocks are flagged by <c>IsVisibilityUndetermined</c> and not hidden, the text carries no <c>[hidden:</c>
-    ///     mark, and <see cref="PdfBlockTextOptions.ExcludeHiddenText"/> keeps it while it drops white text on the white
-    ///     page.
+    ///     blocks are flagged by <c>IsVisibilityUndetermined</c> and not hidden, the hidden text issue does not name
+    ///     it, and both the <c>Exclude</c> handling and <see cref="PdfBlockTextOptions.ExcludeHiddenText"/> keep it
+    ///     while they drop white text on the white page.
     /// </summary>
     [Fact]
     public void PdfKitLayout_HiddenText_SoftMasked_UndeterminedKeptAndFlagged()
@@ -192,8 +192,9 @@ public partial class PdfKitLayoutTests
         // Arrange: a visible heading, soft-masked text, and white text on the white page
         using var document = OpenSoftMaskedPage();
 
-        // Act: analyze the document with Mark
+        // Act: analyze the document with Mark and with Exclude
         var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
 
         // Assert: the soft-masked block and its words are undetermined and not hidden
         var page = Assert.Single(marked.Pages);
@@ -213,10 +214,14 @@ public partial class PdfKitLayoutTests
         Assert.False(white.IsVisibilityUndetermined);
         Assert.Equal("page 1 contains 12 hidden characters (same color as the background: 12)", Assert.Single(marked.Issues).Message);
 
-        // Assert: nothing is wrapped as hidden for the soft mask, and ExcludeHiddenText keeps the undetermined text only
+        // Assert: ExcludeHiddenText and the Exclude handling keep the undetermined text and drop the white text
         var excludeHidden = new PdfBlockTextOptions { ExcludeHiddenText = true };
         Assert.Equal("Quarterly report\n\nMasked note", marked.GetText(excludeHidden));
-        Assert.Contains("Masked note", marked.GetText(), StringComparison.Ordinal);
+        Assert.Equal("Quarterly report\n\nMasked note", excluded.GetText());
+        var keptBlock = Assert.Single(Assert.Single(excluded.Pages).Blocks, block => block.Text == "Masked note");
+        Assert.True(keptBlock.IsVisibilityUndetermined);
+        Assert.Equal(11, excluded.Statistics.UndeterminedGlyphCount);
+        Assert.Equal(12, excluded.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>

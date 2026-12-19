@@ -892,12 +892,13 @@ internal sealed partial class PaintTracker
         alpha >= 1 && IsNormalBlend(state) && !HasSoftMask(state) && !_translucent && !_softMasked && _type3Depth == 0;
 
     /// <summary>
-    ///     Determines whether the blend mode of a state is Normal (or Compatible).
+    ///     Determines whether the blend mode of a state is Normal (or Compatible), as <see cref="BlendModes"/> resolves
+    ///     it: a name, or the first recognized name of an array.
     /// </summary>
     /// <param name="state">The graphics state.</param>
-    /// <returns><see langword="true"/> for the Normal and Compatible names.</returns>
+    /// <returns><see langword="true"/> when the blend mode resolves to Normal; false for any other mode and for one that is not recognized.</returns>
     internal static bool IsNormalBlend(PdfGraphicsState state) =>
-        state.RawBlendMode is PdfName { Value: "Normal" or "Compatible" };
+        BlendModes.TryResolve(state.RawBlendMode, out var mode) && mode == PdfBlendMode.Normal;
 
     /// <summary>
     ///     Determines whether a state has a soft mask.

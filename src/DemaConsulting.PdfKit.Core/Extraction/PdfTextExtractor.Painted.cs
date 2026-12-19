@@ -549,7 +549,9 @@ public sealed partial class PdfTextExtractor
         {
             var letter = letters[index];
             var before = letter.HiddenReasons;
-            var after = before | reasons;
+            // A late reason is definite: like the early path, the flags that must not accompany a definite reason go
+            // (SoftMasked stays, as it does when the definite reason is found at once)
+            var after = (before | reasons) & ~NotWithDefinite;
             letters[index] = letter with { HiddenReasons = after };
             if ((before & PdfHiddenReasons.Definite) != 0)
             {

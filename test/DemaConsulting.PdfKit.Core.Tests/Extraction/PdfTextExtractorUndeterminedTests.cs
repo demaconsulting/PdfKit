@@ -29,7 +29,9 @@ public class PdfTextExtractorUndeterminedTests
         OptionalContentTestFile.StandardResources +
         " /XObject << /Im0 12 0 R >>" +
         " /Shading << /Sh0 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [50 0 150 0] /Function << /FunctionType 2 /Domain [0 1] /N 1 /C0 [0] /C1 [1] >> >> >>" +
-        " /ExtGState << /Half << /ca 0.5 >> /Mask << /SMask << /Type /Mask /S /Alpha /G 14 0 R >> >> /None << /SMask /None >> /Mul << /BM /Multiply >> >>";
+        " /ExtGState << /Half << /ca 0.5 >> /Mask << /SMask << /Type /Mask /S /Alpha /G 14 0 R >> >> /None << /SMask /None >> /Mul << /BM /Multiply >>" +
+        " /BmNormal << /BM [/Normal] >> /BmUnknownNormal << /BM [/Unknown /Normal] >> /BmUnknownNormalMultiply << /BM [/Foo /Normal /Multiply] >>" +
+        " /BmUnknownMultiply << /BM [/Foo /Multiply] >> /BmUnknown << /BM [/Foo] >> >>";
 
     /// <summary>
     ///     Proves that black and white text drawn under Multiply over an image is undetermined, not hidden: the blend
@@ -324,6 +326,150 @@ public class PdfTextExtractorUndeterminedTests
         Assert.Equal("b", string.Concat(excluded.Letters.Select(letter => letter.Text)));
         Assert.Equal(1, excluded.Statistics.HiddenGlyphCount);
         Assert.Equal(1, excluded.Statistics.UndeterminedGlyphCount);
+    }
+
+    /// <summary>
+    ///     Proves that a later opaque rectangle turns white and black text over an image into hidden text with the
+    ///     definite reason only: the text was <see cref="PdfHiddenReasons.BackdropUnknown"/> and does not keep that flag
+    ///     next to <see cref="PdfHiddenReasons.Occluded"/>, and the letters are counted as hidden, not undetermined.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_LateOcclusion_BackdropUnknownDroppedWithDefiniteReason()
+    {
+        // Arrange: white and black text over an image, a rectangle over the first two letters later, and the page without it
+        const string Text = Image + " BT /F1 10 Tf 72 700 Td 1 g (w) Tj 0 g (b) Tj 20 0 Td (c) Tj ET";
+        using var covered = Open(Text + " 1 g 60 690 30 30 re f");
+        using var uncovered = Open(Text);
+
+        // Act: extract the covered page with each handling, and the page without the cover
+        var kept = PdfTextExtractor.Extract(covered.Pages[0], null, TestContext.Current.CancellationToken);
+        var excluded = PdfTextExtractor.Extract(covered.Pages[0], new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+        var before = PdfTextExtractor.Extract(uncovered.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: without the cover all three are BackdropUnknown
+        Assert.All(before.Letters, letter => Assert.Equal(PdfHiddenReasons.BackdropUnknown, letter.HiddenReasons));
+        Assert.Equal(3, before.Statistics.UndeterminedGlyphCount);
+
+        // Assert: with it the first two are only Occluded and hidden; the third stays BackdropUnknown
+        Assert.Equal(
+            [PdfHiddenReasons.Occluded, PdfHiddenReasons.Occluded, PdfHiddenReasons.BackdropUnknown],
+            kept.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.True(kept.Letters[0].IsHidden && kept.Letters[1].IsHidden);
+        Assert.False(kept.Letters[0].IsVisibilityUndetermined);
+        Assert.True(kept.Letters[2].IsVisibilityUndetermined);
+
+        // Assert: the tallies count them as hidden and not as undetermined, with no BackdropUnknown among the hidden reasons
+        Assert.Equal(2, kept.Statistics.HiddenGlyphCount);
+        Assert.Equal(2, kept.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.Occluded]);
+        Assert.False(kept.Statistics.HiddenGlyphReasonCounts.ContainsKey(PdfHiddenReasons.BackdropUnknown));
+        Assert.Equal(1, kept.Statistics.UndeterminedGlyphCount);
+        Assert.Equal(1, kept.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.BackdropUnknown]);
+
+        // Assert: excluding drops the hidden letters and keeps the undetermined one
+        Assert.Equal("c", excluded.Text);
+        Assert.Equal(2, excluded.Statistics.HiddenGlyphCount);
+        Assert.Equal(1, excluded.Statistics.UndeterminedGlyphCount);
+    }
+
+    /// <summary>
+    ///     Proves that a later occlusion also drops <see cref="PdfHiddenReasons.BlendModeUnevaluated"/> but keeps
+    ///     <see cref="PdfHiddenReasons.SoftMasked"/>, as a definite reason found at once does.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_LateOcclusion_BlendModeUnevaluatedDroppedSoftMaskedKept()
+    {
+        // Arrange: text under Multiply over an image, and soft-masked text, both covered later
+        using var document = Open(
+            Image + " q /Mul gs BT /F1 10 Tf 0 g 72 700 Td (m) Tj ET Q q /Mask gs BT /F1 10 Tf 0 g 100 600 Td (s) Tj ET Q 1 g 60 690 30 30 re f 90 590 30 30 re f");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: m is only occluded, s is soft masked and occluded; both are hidden, none undetermined
+        Assert.Equal([PdfHiddenReasons.Occluded, PdfHiddenReasons.SoftMasked | PdfHiddenReasons.Occluded], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal(2, text.Statistics.HiddenGlyphCount);
+        Assert.Equal(0, text.Statistics.UndeterminedGlyphCount);
+        Assert.Empty(text.Statistics.UndeterminedGlyphReasonCounts);
+        Assert.False(text.Statistics.HiddenGlyphReasonCounts.ContainsKey(PdfHiddenReasons.BlendModeUnevaluated));
+    }
+
+    /// <summary>
+    ///     Proves that a paint dropped at the tracker's bound makes the backdrop unknown for every later glyph, even
+    ///     where an earlier solid fill lies: the dropped paint may have covered it. Red text over a red fill is not
+    ///     reported as the same color, and black text is undetermined.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_OverflowedTracker_EarlierFillIsNotTheBackdrop()
+    {
+        // Arrange: a red fill, more fills than the tracker records, a white rectangle over the red one (dropped), then red and black text
+        var content = new System.Text.StringBuilder("1 0 0 rg 60 740 30 30 re f ");
+        for (var index = 0; index < PaintTracker.MaxRecords + 100; index++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"0.8 g {10 + ((index % 60) * 10)} {10 + ((index / 60) * 10)} 1 1 re f ");
+        }
+
+        content.Append("1 g 60 740 30 30 re f BT /F1 10 Tf 72 750 Td 1 0 0 rg (r) Tj 0 g (b) Tj ET");
+        using var document = Open(content.ToString());
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the stale red backdrop is not used: red text is clean, black text is undetermined
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.BackdropUnknown], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal(0, text.Statistics.HiddenGlyphCount);
+        Assert.Equal(1, text.Statistics.UndeterminedGlyphCount);
+    }
+
+    /// <summary>
+    ///     Proves that a <c>/BM</c> array is read like the blend mode resolver reads it (the first recognized name), so
+    ///     an opaque fill painted under an array that resolves to Normal is a solid backdrop, and one that resolves to
+    ///     another mode, or to none, is not: red text over a red fill is hidden only for the first kind.
+    /// </summary>
+    /// <param name="state">The name of the graphics state that the fill uses.</param>
+    /// <param name="isNormal">Whether the array resolves to Normal.</param>
+    [Theory]
+    [InlineData("BmNormal", true)]
+    [InlineData("BmUnknownNormal", true)]
+    [InlineData("BmUnknownNormalMultiply", true)]
+    [InlineData("BmUnknownMultiply", false)]
+    [InlineData("BmUnknown", false)]
+    [InlineData("Mul", false)]
+    public void PdfTextExtractor_Extract_BlendModeArrayFill_SolidBackdropOnlyWhenNormal(string state, bool isNormal)
+    {
+        // Arrange: a red fill under the graphics state, then red text over it
+        using var document = Open($"q /{state} gs 1 0 0 rg 60 690 30 30 re f Q BT /F1 10 Tf 72 700 Td 1 0 0 rg (r) Tj ET");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the text matches the fill only when the fill is an opaque solid cover
+        Assert.Equal(isNormal ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.None, text.Letters[0].HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Proves that an opaque rectangle or image painted under a <c>/BM</c> array that resolves to Normal covers text
+    ///     painted earlier, and one under an array that resolves to another mode does not.
+    /// </summary>
+    /// <param name="state">The name of the graphics state that the cover uses.</param>
+    /// <param name="isNormal">Whether the array resolves to Normal.</param>
+    /// <param name="cover">The paint operators of the cover.</param>
+    [Theory]
+    [InlineData("BmNormal", true, "1 g 60 690 30 30 re f")]
+    [InlineData("BmUnknownNormal", true, "1 g 60 690 30 30 re f")]
+    [InlineData("BmUnknownMultiply", false, "1 g 60 690 30 30 re f")]
+    [InlineData("BmNormal", true, "30 0 0 30 60 690 cm /Im0 Do")]
+    [InlineData("BmUnknownNormal", true, "30 0 0 30 60 690 cm /Im0 Do")]
+    [InlineData("BmUnknownMultiply", false, "30 0 0 30 60 690 cm /Im0 Do")]
+    public void PdfTextExtractor_Extract_BlendModeArrayCover_OccludesOnlyWhenNormal(string state, bool isNormal, string cover)
+    {
+        // Arrange: black text, then the cover under the graphics state
+        using var document = Open($"BT /F1 10 Tf 0 g 72 700 Td (a) Tj ET q /{state} gs {cover} Q");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the cover occludes the text only when it is opaque
+        Assert.Equal(isNormal, text.Letters[0].HiddenReasons.HasFlag(PdfHiddenReasons.Occluded));
     }
 
     /// <summary>

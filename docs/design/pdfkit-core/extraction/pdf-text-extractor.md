@@ -320,7 +320,9 @@ records the reason for the letter in `_lateReasons` (nothing is recorded after t
 which stop a run early). `FindLate` does this on a snapshot, never changing the recorded letters or counts, so repeated
 reads agree: the letters found are copied with the extra reasons, the hidden count and the count of each reason are
 adjusted (a letter that was of undetermined visibility and gets a late definite reason moves from the undetermined
-tally, subtracting its flags from the undetermined counts, to the hidden tally, adding all of its flags, old and new;
+tally, subtracting its flags from the undetermined counts, to the hidden tally, adding the flags it keeps, which are
+those of before except `BackdropUnknown` and `BlendModeUnevaluated` (`NotWithDefinite`: the check at once never gives
+them next to a definite reason, so neither does the late one; `SoftMasked` stays) plus the late ones;
 a letter that was hidden gets only the new flags; a clean one counts as hidden), and with `Exclude` the letters are
 dropped (the late definite ones only) and the text rebuilt from the pieces `AppendText` recorded
 (`_segments`, kept only for `Exclude`): a piece goes with its letter, and a replacement text with its span only when

@@ -1964,7 +1964,7 @@ reports, for every letter and image, why a reader cannot see it, counts those gl
 > text clipped away or placed outside the crop box, text in an optional content layer that is off by default, text with
 > zero opacity or zero size, text of the same color as its background (white on white, also inside a hairline box or a
 > ruled table cell, and in any color space), text of almost the same color, text that a blend mode makes invisible
-> (white under Multiply, black under Screen), text covered by a later opaque rectangle or image, text under a soft mask,
+> (white under Multiply, black under Screen), text covered by a later opaque rectangle or image,
 > text smaller than a point or squeezed by a small horizontal scaling, and glyphs that draw nothing (an empty outline, a
 > Type 3 glyph that paints nothing). If the extracted text is passed to a language model, such text is an injection
 > vector. PdfKit's defaults keep all text included. Consumers that feed models should use
@@ -1997,7 +1997,8 @@ is in neither). `IsHidden` is true when a letter or image has a **definite** rea
 `IsVisibilityUndetermined` are never both true. A letter with a definite and an undetermined reason is hidden: all its
 flags stay in `HiddenReasons`, it is counted once in the hidden counts (every flag in `HiddenGlyphReasonCounts`), and
 never in the undetermined counts, because an unevaluated mask or backdrop cannot make glyphs that are clipped, tiny, or
-covered visible (`BackdropUnknown` and `BlendModeUnevaluated` are not even reported next to a definite reason).
+covered visible (`BackdropUnknown` and `BlendModeUnevaluated` are not even reported next to a definite reason, also when
+the definite reason, `Occluded`, is found after the page ran; `SoftMasked` is kept next to one).
 `PdfLetter` also has `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden` as shortcuts; `PdfPageImage` has
 only definite reasons.
 
@@ -2139,15 +2140,17 @@ default.
   0.85 gray on white, and the WCAG minimum of 3 would flag most gray body text on white.
 - **`Occluded`** (text and images). One later paint whose region contains the whole glyph box (or image bounds) hides
   it: a filled rectangle (a `re`, or four axis-aligned lines) or an image, painted after it, with constant alpha 1,
-  Normal blend mode, no soft mask, outside a transparency group that was drawn translucent, soft masked, or blended, and
-  inside only rectangular clips (a curved clip makes the region unknown); an image must also have no `/SMask`, `/Mask`,
-  or `/SMaskInData`, must not be a stencil mask, and must have an axis-aligned outline (the image's bounds are used;
-  pixels are never read). A rotated shape, a curve, several rectangles in one path, a half covering rectangle, a stroke,
-  and a translucent one do not occlude. At most the first 4,096 paints of a page are tracked, and a glyph is checked
-  against at most 64 records per lookup, so a page with more paint than that can miss occlusion late in its content
-  (never the other way round). Paint of annotation appearances is not tracked, and their letters are never occluded.
-  Occlusion is known only after the later content ran, so the reason is added when the result is read; with `Exclude`
-  the occluded letters are then taken out of `Letters` and `Text`.
+  Normal blend mode (a `/BM` array counts as Normal when its first recognized name is), no soft mask, outside a
+  transparency group that was drawn translucent, soft masked, or blended, and inside only rectangular clips (a curved
+  clip makes the region unknown); an image must also have no `/SMask`, `/Mask`, or `/SMaskInData`, must not be a stencil
+  mask, and must have an axis-aligned outline (the image's bounds are used; pixels are never read). A rotated shape, a
+  curve, several rectangles in one path, a half covering rectangle, a stroke, and a translucent one do not occlude. At
+  most the first 4,096 paints of a page are tracked, and a glyph is checked against at most 64 records per lookup, so a
+  page with more paint than that can miss occlusion late in its content (never the other way round). Paint of annotation
+  appearances is not tracked, and their letters are never occluded. Occlusion is known only after the later content ran,
+  so the reason is added when the result is read; with `Exclude` the occluded letters are then taken out of `Letters`
+  and `Text`. A letter that was `BackdropUnknown` or `BlendModeUnevaluated` and is found occluded keeps only `Occluded`
+  (and `SoftMasked`, if it has it), and moves from the undetermined counts to the hidden counts.
 - **`SoftMasked`** (text, **undetermined**). A soft mask (`/SMask` of a graphics state) is in effect when the glyph is
   painted, directly or through the form that was drawn with one. The mask is not evaluated, and most soft masks
   (shadows, fades, vignettes) leave text readable, so the text is **not hidden**: it is kept by `Exclude`, never marked
@@ -2183,25 +2186,26 @@ default.
   the undetermined counts. It is not given to a glyph that already has a definite reason, and a glyph that does not
   paint is not examined. Text drawn in a Type 3 procedure and under soft masks or blended groups is a documented limit.
 - **`BackdropUnknown`** (text, **undetermined**, new). The glyph is painted with the Normal blend mode over a background
-  that PdfKit cannot see, and its color could match what is behind it. A background is unknown when an image, a
-  shading, a curve, a rotated shape, or a translucent fill covers more than a tenth of the glyph box (the guard of
+  that PdfKit cannot see, and its color could match what is behind it. A background is unknown when an image, a shading,
+  a curve, a rotated shape, or a translucent fill covers more than a tenth of the glyph box (the guard of
   `SameColorAsBackground`, unchanged), when strokes cover more than half of it, when no paint covers more than half of
-  it, when more than 16 fills overlap it, and when the page has more than 4,096 paints (the paint tracker is then
-  full, and every later background is unknown; without this a page could be flooded with paint so that white on white
-  passed unreported). The reason is given only when all of these hold: the glyph has no definite reason, it paints (fill
-  and/or stroke), the blend mode is Normal and recognized (other modes give `BlendModeUnevaluated`), the background is
-  unknown for any cause above, and **every channel the glyph paints has an extreme color**: a known sRGB color whose
-  three channels are all at least 0.9 (near white) or all at most 0.1 (near black). Text that fills and strokes needs
-  both channels extreme; a pattern or a color that cannot be converted is not extreme; the `None` colorant is. The
-  color of the paint is judged, not its composite with the alpha. So white or black text over a photo is
-  `BackdropUnknown`, while **colored and mid-tone text is not flagged**: hiding text over a picture or shape that PdfKit
-  cannot see through needs the white (or black) of a white (or dark) region, and colored or gray text matches a random
-  backdrop only by luck. `BackdropUnknown` is not given next to a definite reason. It is an advisory: PdfKit does not
-  know that the text is hidden, only that it cannot rule it out from the content. Known limits: mid-tone text on a
-  mid-tone backdrop is not flagged, nor is text over a backdrop paint that covers less than a tenth of its box, and the
-  band edges (0.9 and 0.1) are sharp: 0.89 gray is not near white. Expect false alarms on ordinary documents: black or
-  white body text on a photo, on a rounded box or an ellipse (curve), on a translucent highlight, under a thick rule,
-  and on any page with more than 4,096 paints. The cost of a false alarm is one rendered page.
+  it, when more than 16 fills overlap it, and when the page has more than 4,096 paints (the paint tracker is then full,
+  and every later background is unknown, even where an earlier fill lies, because a dropped paint may cover it; without
+  this a page could be flooded with paint so that white on white passed unreported). The reason is given only when all
+  of these hold: the glyph has no definite reason, it paints (fill and/or stroke), the blend mode is Normal and
+  recognized (other modes give `BlendModeUnevaluated`), the background is unknown for any cause above, and **every
+  channel the glyph paints has an extreme color**: a known sRGB color whose three channels are all at least 0.9 (near
+  white) or all at most 0.1 (near black). Text that fills and strokes needs both channels extreme; a pattern or a color
+  that cannot be converted is not extreme; the `None` colorant is. The color of the paint is judged, not its composite
+  with the alpha. So white or black text over a photo is `BackdropUnknown`, while **colored and mid-tone text is not
+  flagged**: hiding text over a picture or shape that PdfKit cannot see through needs the white (or black) of a white
+  (or dark) region, and colored or gray text matches a random backdrop only by luck. `BackdropUnknown` is not given next
+  to a definite reason. It is an advisory: PdfKit does not know that the text is hidden, only that it cannot rule it out
+  from the content. Known limits: mid-tone text on a mid-tone backdrop is not flagged, nor is text over a backdrop paint
+  that covers less than a tenth of its box, and the band edges (0.9 and 0.1) are sharp: 0.89 gray is not near white.
+  Expect false alarms on ordinary documents: black or white body text on a photo, on a rounded box or an ellipse
+  (curve), on a translucent highlight, under a thick rule, and on any page with more than 4,096 paints. The cost of a
+  false alarm is one rendered page.
 - **`GlyphDrawsNothing`** (text). The glyph's text is not white space, a control character, a format character, or a
   combining mark, but the glyph draws nothing. For an **embedded TrueType or OpenType font with TrueType outlines**, its
   `glyf` entry has length 0 or states 0 contours (a composite glyph is never reported); for an **embedded CFF font**,

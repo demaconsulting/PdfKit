@@ -278,8 +278,10 @@ letters' recorded paint position (`FindLate`, a snapshot: repeated reads agree a
 changed); with `Exclude` the late letters and their text pieces (and a replacement text whose letters are all gone) are
 then removed from the result. A late decision can turn a letter of undetermined visibility into a hidden one (a
 soft-masked letter that a later box covers): the snapshot recount then moves it from the undetermined tally to the
-hidden tally, subtracting its flags from `UndeterminedGlyphReasonCounts` and adding all of its flags to
-`HiddenGlyphReasonCounts`; letters of undetermined visibility are never in the list of letters `Exclude` drops.
+hidden tally, subtracting its flags from `UndeterminedGlyphReasonCounts` and adding its flags to
+`HiddenGlyphReasonCounts`. A late definite reason takes `BackdropUnknown` and `BlendModeUnevaluated` off the letter, as
+the check at once never gives them next to a definite reason (`SoftMasked` stays, as it does there), so such a letter
+ends with `Occluded` only; letters of undetermined visibility are never in the list of letters `Exclude` drops.
 Annotation appearance paint is not recorded and annotation letters are never occluded. For
 images, `PdfPageImage.VisibleFraction` also takes off the area the later covers cover (`GetUncoveredFraction`, see the
 paint tracker below).
@@ -326,7 +328,12 @@ cells, else unknown), newest first, and examines at most 64 records of each list
 when that does not decide it (a backdrop query stops a list at a fill that contains the whole box). The work of a query
 is therefore bounded by a constant (`Probes` counts it), recording costs the cells a record covers, and memory is
 bounded by the cap. When the 4,096th record is exceeded, later paint is dropped and every later background query answers
-unknown (so that a dropped fill never turns into a false white-on-white); occlusion by dropped paint is missed. The
+unknown, also where an earlier solid fill lies (a dropped paint may cover it, so that a dropped fill never turns into a
+false white-on-white or a stale same color); occlusion by dropped paint is missed, which can only leave a glyph visible,
+never hide one. The `/BM` entry is read in one place, `BlendModes.TryResolve` (a name, or the first recognized name of
+an array); the tracker's opacity test (`IsNormalBlend`) uses it, so an opaque fill or image painted under `[/Normal]` or
+`[/Unknown /Normal]` is a cover and a known background like one painted under `/Normal`, and a mode that is not
+recognized is not Normal. The
 coverage query of an image (`GetUncoveredFraction`) collects the later opaque records that overlap the image's visible
 part, newest first, from the large list and the cells it spans, examining at most 512 records and combining at most 64
 rectangles, and computes the exact area of their union by a sweep over the distinct x edges (`RectangleUnion`); what is

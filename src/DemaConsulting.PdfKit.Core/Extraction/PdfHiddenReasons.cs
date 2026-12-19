@@ -173,7 +173,8 @@ public enum PdfHiddenReasons
     ///     recognized name), or the background is not known (an image, a shading, or a curve lies behind the glyph),
     ///     so the color that results cannot be computed. The glyph may be visible, as it may be hidden: undetermined
     ///     means PdfKit cannot decide from the content alone; render the page to check. It is not reported for a glyph
-    ///     that has a definite reason. Soft masks and transparency groups drawn with a blend mode are not evaluated.
+    ///     that has a definite reason (also <see cref="Occluded"/>, which is found when the result is read: it replaces
+    ///     this reason). Soft masks and transparency groups drawn with a blend mode are not evaluated.
     /// </summary>
     BlendModeUnevaluated = 4096,
 
@@ -185,7 +186,8 @@ public enum PdfHiddenReasons
     ///     at least 0.9) or near black (every channel at most 0.1). Such text could match a white or dark region
     ///     behind it, which PdfKit cannot see: undetermined means PdfKit cannot decide from the content alone; render
     ///     the page to check. Colored and mid-tone text over an unknown backdrop is not reported. It is not reported
-    ///     for a glyph that has a definite reason.
+    ///     for a glyph that has a definite reason (also <see cref="Occluded"/>, which is found when the result is read:
+    ///     it replaces this reason).
     /// </summary>
     BackdropUnknown = 8192,
 

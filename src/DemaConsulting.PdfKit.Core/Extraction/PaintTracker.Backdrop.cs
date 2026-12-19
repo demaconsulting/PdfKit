@@ -20,8 +20,9 @@ namespace DemaConsulting.PdfKit;
 ///         <b>Bounds.</b> The query reads the large records and the cells the box touches, at most
 ///         <see cref="PaintTracker.MaxProbesPerList"/> records of each list, stopping a list at a fill that contains
 ///         the whole box (older records lie beneath it); when the probe bound is reached before a list is decided, or
-///         more than <see cref="MaxBackdropFills"/> fills overlap the box, the answer is unknown. So the work of a
-///         query is bounded by a constant.
+///         more than <see cref="MaxBackdropFills"/> fills overlap the box, the answer is unknown. Once a paint was
+///         dropped (<see cref="PaintTracker.Overflowed"/>) every answer is unknown, because the dropped paint may lie
+///         over any recorded fill. So the work of a query is bounded by a constant.
 ///     </para>
 /// </remarks>
 internal sealed partial class PaintTracker
@@ -59,7 +60,10 @@ internal sealed partial class PaintTracker
     internal BackdropKind FindBackdrop(PaintBox glyph, out ResolvedColor color)
     {
         color = default;
-        if (!glyph.HasArea || !TryGetCellRange(glyph, out var first, out var last) || CellCount(first, last) > MaxQueryCells)
+
+        // Paint dropped at a bound may lie over any recorded fill and over the glyph, so nothing recorded is a
+        // reliable backdrop any more
+        if (Overflowed || !glyph.HasArea || !TryGetCellRange(glyph, out var first, out var last) || CellCount(first, last) > MaxQueryCells)
         {
             return BackdropKind.Unknown;
         }
@@ -84,7 +88,7 @@ internal sealed partial class PaintTracker
 
         if (found is null)
         {
-            return Overflowed ? BackdropKind.Unknown : BackdropKind.Page;
+            return BackdropKind.Page;
         }
 
         // Newest first; a record is in the list of each cell it touches
@@ -215,8 +219,7 @@ internal sealed partial class PaintTracker
 
         if (isPage)
         {
-            // Paints that were dropped at the bound might have covered the page
-            return Overflowed ? BackdropKind.Unknown : BackdropKind.Page;
+            return BackdropKind.Page;
         }
 
         color = best.Color;

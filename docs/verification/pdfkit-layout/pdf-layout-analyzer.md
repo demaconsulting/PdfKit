@@ -361,13 +361,11 @@ neither. This scenario is tested by `PdfLayoutBlock_IsVisibilityUndetermined_Und
 
 **PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_UndeterminedCountedAndKept**: caller letters with undetermined
 reasons are counted in the page's `UndeterminedGlyphCount` and reason counts, kept under every handling (also
-`Exclude`),
-and not named by the hidden text issue. This scenario is tested by
+`Exclude`), and not named by the hidden text issue. This scenario is tested by
 `PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_UndeterminedCountedAndKept`.
 
 **PdfLayoutAnalyzer_AnalyzeLetters_LetterLimit_UndeterminedRecountedOverKeptLetters** (boundary): with a letter limit
-that
-cuts some letters of undetermined visibility, the undetermined counts are those of the kept letters only, also with
+that cuts some letters of undetermined visibility, the undetermined counts are those of the kept letters only, also with
 `Exclude`. This scenario is tested by
 `PdfLayoutAnalyzer_AnalyzeLetters_LetterLimit_UndeterminedRecountedOverKeptLetters`.
 
