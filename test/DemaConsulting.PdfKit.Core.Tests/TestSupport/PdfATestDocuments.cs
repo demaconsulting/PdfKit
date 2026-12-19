@@ -1,5 +1,7 @@
+using System.Text;
 using System.Xml.Linq;
 using DemaConsulting.PdfKit.Core.Tests.Document;
+using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.TestSupport;
 
@@ -125,6 +127,37 @@ internal static class PdfATestDocuments
         var document = PdfAOutputTests.BuildTagged();
         configure?.Invoke(document);
         return document;
+    }
+
+    /// <summary>
+    ///     Replaces the <c>GTS_PDFA1</c> output intent of a document (or of a page) with one whose profile has another color
+    ///     space: a synthetic profile that is the sRGB profile with the color space signature of its header changed, which
+    ///     the checker accepts (the header says <c>RGB </c>, <c>CMYK</c>, or <c>GRAY</c> and the stream says <c>/N</c> 3, 4, or
+    ///     1) and veraPDF reads for the rule about device colors.
+    /// </summary>
+    /// <param name="document">The document, created or reopened.</param>
+    /// <param name="signature">The color space signature of the profile header: <c>RGB </c>, <c>CMYK</c>, or <c>GRAY</c>.</param>
+    /// <param name="holder">The dictionary that gets the <c>/OutputIntents</c>: a page for a page-level output intent (PDF/A-4), or null for the catalog.</param>
+    public static void SetOutputIntent(PdfDocument document, string signature, PdfDictionary? holder = null)
+    {
+        var components = signature switch
+        {
+            "RGB " => 3,
+            "CMYK" => 4,
+            "GRAY" => 1,
+            _ => throw new ArgumentOutOfRangeException(nameof(signature), signature, "The signature must be RGB, CMYK, or GRAY."),
+        };
+        var bytes = PdfIccProfiles.SRgb.ToArray();
+        Encoding.ASCII.GetBytes(signature).CopyTo(bytes, 16);
+        var profile = document.AddObject(new PdfStream(new PdfDictionary { ["N"] = new PdfInteger(components) }, bytes));
+        var intent = new PdfDictionary
+        {
+            ["Type"] = new PdfName("OutputIntent"),
+            ["S"] = new PdfName("GTS_PDFA1"),
+            ["OutputConditionIdentifier"] = PdfString.FromText("Test " + signature.Trim()),
+            ["DestOutputProfile"] = profile,
+        };
+        (holder ?? document.Catalog)["OutputIntents"] = new PdfArray { intent };
     }
 
     /// <summary>

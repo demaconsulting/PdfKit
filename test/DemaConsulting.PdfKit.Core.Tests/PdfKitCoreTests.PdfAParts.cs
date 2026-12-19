@@ -154,7 +154,10 @@ public partial class PdfKitCoreTests
     [InlineData("pdfa-2b-javascript", PdfAIssueKind.ForbiddenAction, 1, "6.5.1-1")]
     [InlineData("pdfa-2b-pdf20", PdfAIssueKind.VersionNotSupported, 1, "6.1.2-1")]
     [InlineData("pdfa-3b", null, 0, "")]
+    [InlineData("pdfa-3u", null, 0, "")]
+    [InlineData("pdfa-3a-ua1", null, 0, "")]
     [InlineData("pdfa-3b-paint", null, 0, "")]
+    [InlineData("pdfa-3b-paint-cmyk-shading", PdfAIssueKind.DeviceColorSpace, 1, "6.2.4.3-3")]
     [InlineData("pdfa-2b-paint", null, 0, "")]
     [InlineData("pdfa-1b-paint", null, 0, "")]
     [InlineData("pdfa-1b-paint-soft-mask", PdfAIssueKind.ForbiddenFeature, 2, "6.4-1")]
@@ -249,7 +252,10 @@ public partial class PdfKitCoreTests
         "pdfa-2b-javascript" => PdfATestDocuments.Claiming(2, "B", configure: AddReportContent, reopened: built => built.Catalog["OpenAction"] = new PdfDictionary { ["S"] = new PdfName("JavaScript"), ["JS"] = PdfString.FromText("app.alert('PdfKit');") }),
         "pdfa-2b-pdf20" => PdfATestDocuments.Claiming(2, "B", configure: built => built.Version = new Version(2, 0)),
         "pdfa-3b" => PdfATestDocuments.Claiming(3, "B", configure: AddReportContent),
+        "pdfa-3u" => PdfATestDocuments.Claiming(3, "U", configure: AddReportContent),
+        "pdfa-3a-ua1" => PdfATestDocuments.Claiming(3, "A", tagged: true, configure: AddReportContent),
         "pdfa-3b-paint" => PdfATestDocuments.Claiming(3, "B", configure: built => DrawPaintSample(built, true)),
+        "pdfa-3b-paint-cmyk-shading" => PdfATestDocuments.Claiming(3, "B", configure: DrawCmykShadingSample),
         "pdfa-2b-paint" => PdfATestDocuments.Claiming(2, "B", configure: built => DrawPaintSample(built, true)),
         "pdfa-1b-paint" => PdfATestDocuments.Claiming(1, "B", configure: built => DrawPaintSample(built, false)),
         "pdfa-1b-paint-soft-mask" => PdfATestDocuments.Claiming(1, "B", configure: built => DrawPaintSample(built, true)),

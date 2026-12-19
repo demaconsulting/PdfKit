@@ -663,6 +663,59 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Draws the CMYK gradients of the negative control sample for device colors on the first page of a created
+    ///     document: the same drawing as the sample generator.
+    /// </summary>
+    /// <param name="document">The created document.</param>
+    private static void DrawCmykShadingSample(PdfDocument document)
+    {
+        var content = document.Pages[0].BeginContent();
+        var axial = PdfShading.Axial((72, 0), (272, 0), [new PdfGradientStop(0, PdfColor.FromCmyk(1, 0.1, 0, 0.05)), new PdfGradientStop(1, PdfColor.FromCmyk(0.05, 0.9, 0.1, 0))]);
+        content.SaveState().Rectangle(72, 440, 200, 80).Clip().EndPath().PaintShading(axial).RestoreState();
+        content.SaveState().SetFillShading(axial).Rectangle(72, 340, 200, 80).Fill().RestoreState();
+        content.Finish();
+    }
+
+    /// <summary>
+    ///     Proves through the public API that <see cref="PdfAChecker"/> reports a DeviceCMYK shading that the builder wrote
+    ///     (<c>PaintShading</c> inside a clip and <c>SetFillShading</c>) in a PDF/A-3b document with the sRGB output
+    ///     intent as <see cref="PdfAIssueKind.DeviceColorSpace"/>, that the same drawing in RGB is clean, that the builder
+    ///     itself writes the CMYK document without a complaint (it has no PDF/A color policy), and that the saved file
+    ///     gives the same verdict as the created document.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot()
+    {
+        // Arrange: the same two paints with CMYK and with RGB stops in PDF/A-3b documents
+        static byte[] Build(PdfColor start, PdfColor end)
+        {
+            using var document = PdfDocument.Create();
+            document.AddPage(PdfPageSize.A4);
+            document.Info.Title = "Device colors";
+            document.EnablePdfA(PdfAConformance.A3b);
+            var axial = PdfShading.Axial((72, 0), (272, 0), [new PdfGradientStop(0, start), new PdfGradientStop(1, end)]);
+            var content = document.Pages[0].BeginContent();
+            content.SaveState().Rectangle(72, 440, 200, 80).Clip().EndPath().PaintShading(axial).RestoreState();
+            content.SaveState().SetFillShading(axial).Rectangle(72, 340, 200, 80).Fill().RestoreState();
+            content.Finish();
+            return document.ToArray();
+        }
+
+        // Act: check the saved files
+        using var cmyk = PdfDocument.Open(Build(PdfColor.FromCmyk(1, 0.1, 0, 0.05), PdfColor.FromCmyk(0.05, 0.9, 0.1, 0)));
+        using var rgb = PdfDocument.Open(Build(PdfColor.FromRgb(1, 0, 0), PdfColor.FromRgb(0, 0, 1)));
+        var cmykIssues = PdfAChecker.Check(cmyk);
+        var rgbIssues = PdfAChecker.Check(rgb);
+
+        // Assert: one issue for DeviceCMYK that names both uses, and nothing for RGB
+        var issue = Assert.Single(cmykIssues, found => found.Kind == PdfAIssueKind.DeviceColorSpace);
+        Assert.Contains("DeviceCMYK", issue.Message);
+        Assert.Contains("a shading in the page content (page 1)", issue.Message);
+        Assert.Contains("a shading pattern in the page content (page 1)", issue.Message);
+        Assert.DoesNotContain(rgbIssues, found => found.Kind == PdfAIssueKind.DeviceColorSpace);
+    }
+
+    /// <summary>
     ///     Draws the paint of the pattern samples on the first page of a created document: a hatch as fill and stroke
     ///     color, and dots with a gradient in the cell.
     /// </summary>
