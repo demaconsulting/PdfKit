@@ -3,28 +3,22 @@ using DemaConsulting.PdfKit.Parsing;
 
 namespace DemaConsulting.PdfKit;
 
-/// <summary>
-///     The scan mode of the content parser: a lean, streaming reader for callers that look for a few operators and the
-///     names they use, and need nothing else (the device color scan of <see cref="PdfAChecker"/>).
-/// </summary>
-/// <remarks>
-///     <para>
-///         <see cref="TryReadScan"/> reads the same syntax as <see cref="ReadOperations"/> with the same lexical rules
-///         (the common tokens are recognized in place, and every defect and rare token goes through the shared
-///         <see cref="Lexer"/> and its recovery, so malformed content is reported and skipped identically), but it builds
-///         no operands and no operation objects, keeps nothing, and reports only the operators that matter, with the
-///         name they use. It counts operands and remembers their kinds, so that the rules of the operand
-///         signatures (<c>rg</c> takes three numbers, <c>Do</c> a name, and so on) are applied as the interpreter
-///         applies them: an operation whose operands do not match is reported as <see cref="ScanOperator.Other"/>.
-///         Arrays and dictionaries are skipped token by token, keeping only whether a <c>TJ</c> array holds a
-///         non-empty string.
-///     </para>
-///     <para>
-///         Every value is charged to the value budget as in the other mode (an estimate of the units of the values
-///         read, not refunded, because nothing is retained here), so the budget still bounds the work. The scan mode and
-///         <see cref="ReadOperations"/> exclude each other for one parser. Not thread-safe.
-///     </para>
-/// </remarks>
+// The scan mode of the content parser: a lean, streaming reader for callers that look for a few operators and the names
+// they use, and need nothing else (the device color scan of PdfAChecker). It is internal and not part of the public
+// contract of the parser, so it is described here and not in the XML documentation of the public type.
+//
+// TryReadScan reads the same syntax as ReadOperations with the same lexical rules: the common tokens are recognized in
+// place, and every defect and rare token goes through the shared lexer and its recovery, so malformed content is
+// reported and skipped identically. It builds no operands and no operation objects, keeps nothing, and reports only
+// the operators that matter, with the name they use. It counts operands and remembers their kinds, so that the rules of
+// the operand signatures (rg takes three numbers, Do a name, and so on) are applied as the interpreter applies them: an
+// operation whose operands do not match is reported as ScanOperator.Other. Simple arrays and dictionaries are skipped
+// token by token, keeping only whether a TJ array holds a non-empty string; any other container is read by the object
+// parser, as the other mode reads it.
+//
+// Every value is charged to the value budget as in the other mode (an estimate of the units of the values read, not
+// refunded, because nothing is retained here), so the budget still bounds the work. The scan mode and ReadOperations
+// exclude each other for one parser. Not thread-safe.
 public sealed partial class PdfContentParser
 {
     /// <summary>
