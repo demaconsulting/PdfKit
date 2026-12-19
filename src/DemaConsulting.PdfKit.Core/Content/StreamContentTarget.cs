@@ -4,7 +4,7 @@ namespace DemaConsulting.PdfKit.Content;
 
 /// <summary>
 ///     The content target of a content stream that is not a page or a form XObject of the caller: the group of a soft
-///     mask, and later the cell of a tiling pattern. It has its own resource dictionary and hands the finished
+///     mask and the cell of a tiling pattern. It has its own resource dictionary and hands the finished
 ///     content and that dictionary to a delegate that builds the stream.
 /// </summary>
 /// <remarks>
