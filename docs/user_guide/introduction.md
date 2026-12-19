@@ -3757,10 +3757,10 @@ after `EnablePdfA` (`encryption.pdfa-forbidden`).
 
 `PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind`, `Code`, `Severity`, and `Message`) for the level
 the file claims; *Checking PDF/A Files* below lists what it checks per part. It is a checker, not a validator: an empty
-result does not mean that the document conforms (color spaces, glyph widths, annotation appearances, and many other
-requirements are not checked), so use a validator such as veraPDF for conformance. Check the saved file, because saving
-writes entries such as the file identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and
-PDF/UA-1 profiles of veraPDF 1.30.4.
+result does not mean that the document conforms (glyph widths, other color rules, annotation appearances, and many other
+requirements are not checked; device colors are checked against the output intent), so use a validator such as veraPDF
+for conformance. Check the saved file, because saving writes entries such as the file identifier. The sample above,
+saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and PDF/UA-1 profiles of veraPDF 1.30.4.
 
 ## Checking PDF/A Files
 
@@ -3939,22 +3939,25 @@ specification must be strings; a null, a missing entry, and a value of another t
 attachment completely; PdfKit checks only what it can see. PDF/A-3, PDF/A-4e, and PDF/A-4f allow attachments of any
 format.
 
-**Not checked.** What none of the parts has a check for: color spaces and default color spaces, ICC profiles of
-`ICCBased` spaces, image details (alternates, OPI, interpolation, JPEG 2000 boxes), halftones and rendering intents,
-content stream operators and resources, fonts beyond "embedded, with a Unicode map for levels A and U" (glyph widths,
-CID and TrueType encodings, `.notdef`), implementation limits, stream, cross-reference, and end-of-line syntax,
-annotation flags and appearance dictionaries, the actions of widget annotations (PDF/A-2 to PDF/A-4), form fields, the
-syntax of the XMP packet, optional content configuration details, digital signature rules, and the complete validation
-of embedded PDF files. Per part, in addition: for PDF/A-1 the `/CIDSet` of subset CID fonts (6.3.5-3); for PDF/A-4 the
-names and order of optional content configurations (6.10), the `Requirements`, `AlternatePresentations`, and `PresSteps`
-entries (6.11 and 6.12), the structure of 3D and rich media content in level E, and page-level output intents. For all
-parts this table is what is checked, and the rest is left to veraPDF:
+**Not checked.** What none of the parts has a check for: color space rules other than the device colors below (default
+color spaces are only read to exempt a device color, `DeviceGray` is not examined, and the ICC profiles of `ICCBased`
+spaces are not validated), image details (alternates, OPI, interpolation, JPEG 2000 boxes), halftones and rendering
+intents, content stream operators and resources, fonts beyond "embedded, with a Unicode map for levels A and U" (glyph
+widths, CID and TrueType encodings, `.notdef`), implementation limits, stream, cross-reference, and end-of-line syntax,
+annotation flags and appearance dictionaries (except the device colors in their content), the actions of widget
+annotations (PDF/A-2 to PDF/A-4), form fields, the syntax of the XMP packet, optional content configuration details,
+digital signature rules, and the complete validation of embedded PDF files. Per part, in addition: for PDF/A-1 the
+`/CIDSet` of subset CID fonts (6.3.5-3); for PDF/A-4 the names and order of optional content configurations (6.10), the
+`Requirements`, `AlternatePresentations`, and `PresSteps` entries (6.11 and 6.12), the structure of 3D and rich media
+content in level E, and the validity of page-level output intents. For all parts this table is what is checked, and the
+rest is left to veraPDF:
 
 | Area | PDF/A-1 | PDF/A-2 | PDF/A-3 | PDF/A-4 |
 | --- | --- | --- | --- | --- |
 | Identification, letter, revision | Checked | Checked | Checked | Checked |
 | Header, file identifier, encryption | Checked | Checked | Checked | Checked |
 | Output intent and ICC header | Checked | Checked | Checked | Checked |
+| Device colors against the output intent | Checked | Checked | Checked | Checked, with page intent and blending space |
 | XMP extension schemas | Checked | Checked | Checked | Not needed |
 | Information dictionary | Matches XMP | Not checked | Not checked | Absence rules |
 | Fonts embedded, Unicode (A, U) | Checked | Checked | Checked | Embedded only |
@@ -3964,12 +3967,28 @@ parts this table is what is checked, and the rest is left to veraPDF:
 | Annotation types | Checked | Checked | Checked | Checked |
 | Transparency, PDF 1.5 features | Forbidden | Allowed | Allowed | Allowed |
 | Embedded files | Forbidden | PDF/A files | Associated | By level |
-| Colors, glyphs, appearances | Not checked | Not checked | Not checked | Not checked |
+| Other colors, glyphs, appearances | Not checked | Not checked | Not checked | Not checked |
+
+**Device colors.** `DeviceRGB` and `DeviceCMYK` may be used only when the output intent has a color space of that kind
+(`EnablePdfA` writes an sRGB intent, so DeviceRGB and DeviceGray are fine and DeviceCMYK is not) or the resources of the
+content that uses the color have a device-independent `DefaultRGB` or `DefaultCMYK` color space (ISO 19005-1, 6.2.3.3;
+ISO 19005-2 to 19005-4, 6.2.4.3). `PdfAChecker` reports a violation as one `DeviceColorSpace` issue
+(`pdfa.device-color-space`) per space with the first places, for example "The document uses DeviceCMYK (a shading in the
+page content (page 1), ...), but its output intent has an RGB color space". It follows use, as veraPDF does: flat colors
+(`k`, `K`, `cs`), shadings (`sh` and as a pattern), tiling pattern cells, forms, the color space of a transparency
+group, drawn and inline images (a CMYK JPEG from `PdfImage.FromJpeg` is the likely hit), annotation appearances (a free
+text annotation with a CMYK `TextColor`), Type 3 glyphs, and the base or alternate of indexed, separation, and DeviceN
+spaces; a resource that nothing uses is not reported. `PdfContentBuilder` has no PDF/A color policy and writes CMYK
+without a complaint, so check the saved file. To use CMYK in a PDF/A document, give the document a CMYK output intent
+(PdfKit writes only the sRGB profile; replace the intent in the catalog with your own) or use a `DefaultCMYK` color
+space.
 
 **Stricter than veraPDF.** The language of PDF/A-3a, an output intent that is always required (PDF/A asks for it only
 when device colors are used), the ban on the Crypt filter even with the Identity filter, the profile classes of the
 output intent, the budget of the attachments that one check examines and an incomplete list of embedded files (the
-checker does not pass what it did not see), and, for PDF/A-1, JPEG 2000 images and object
+checker does not pass what it did not see), the colors of the group of a soft mask (a DeviceCMYK mask group under an
+RGB output intent is reported, because ISO 19005 applies the rule to all content, although veraPDF does not look into
+soft-mask groups), and, for PDF/A-1, JPEG 2000 images and object
 streams are PdfKit rules or readings that veraPDF does not
 apply in the same way. A file that PdfKit reports can
 still pass veraPDF, and a file that PdfKit accepts can still fail it: PdfKit checks a subset.
@@ -6122,11 +6141,12 @@ painted after it and is in the coordinate system of the content, not of the patt
 **PDF/A, PDF/UA, and device colors.** Shadings are allowed in PDF/A-1, PDF/A-2, and PDF/A-3, and the check of the
 library accepts them. A gradient with stop opacity is a soft mask, which PDF/A-1 forbids (`PdfAChecker` reports the soft
 mask and its transparency group) and PDF/A-2 and PDF/A-3 allow. The color space of the stops is subject to the output
-intent like every color: `DeviceRgb` and `DeviceGray` work with the sRGB intent that `EnablePdfA` adds, and
-`DeviceCmyk` fails veraPDF rule 6.2.4.3 unless the document has a CMYK output intent (PdfKit does not check device
-colors). For PDF/UA, painting a shading counts as drawing like a path: in a tagged document put it inside `Artifact()`
-(a decorative banner) or inside `Tag(element)` (a figure), or the untagged-content handling of the document applies.
-Setting a shading color is not drawing by itself; the fill or stroke that uses it is.
+intent like every color: `DeviceRgb` and `DeviceGray` work with the sRGB intent that `EnablePdfA` adds, and `DeviceCmyk`
+fails veraPDF rule 6.2.4.3 unless the document has a CMYK output intent, and `PdfAChecker` reports it as
+`DeviceColorSpace` (`pdfa.device-color-space`), the same as a flat CMYK color; `PdfContentBuilder` itself writes it
+without a complaint, so check the saved file. For PDF/UA, painting a shading counts as drawing like a path: in a tagged
+document put it inside `Artifact()` (a decorative banner) or inside `Tag(element)` (a figure), or the untagged-content
+handling of the document applies. Setting a shading color is not drawing by itself; the fill or stroke that uses it is.
 
 **How do I paint a gradient inside a shape?** Clip to the shape, then paint:
 `SaveState().Rectangle(...).Clip().EndPath() .PaintShading(shading).RestoreState()`. Any path can be the clip, so a
@@ -6372,7 +6392,9 @@ opaque, black where it disappears) before painting the shape, as in the example.
 
 **Which colors can the mask use in PDF/A?** The colors a mask group paints, and its blending color space, are subject
 to the output intent like every color: `DeviceGray` works with any intent, `DeviceRgb` with the sRGB intent that
-`EnablePdfA` adds, and `DeviceCmyk` only with a CMYK intent (PdfKit does not check device colors). PDF/A-2 and PDF/A-3
+`EnablePdfA` adds, and `DeviceCmyk` only with a CMYK intent. `PdfAChecker` reports a mask group that breaks this as
+`DeviceColorSpace`, which is stricter than veraPDF 1.30: ISO 19005 applies the rule to all content, but veraPDF does not
+look into soft-mask groups. PDF/A-2 and PDF/A-3
 allow soft masks, and the page needs no transparency group of its own because of the output intent. PDF/A-1 forbids soft
 masks: `PdfAChecker` reports a graphics state soft mask and the transparency group of the mask, while `/SMask /None`
 (`PdfSoftMaskDefinition.None`) is allowed.
@@ -7969,6 +7991,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `pdfa.embedded-file-not-associated` | `PdfAIssue` | An embedded file lacks what the checked level requires. |
 | `pdfa.unsupported-conformance` | `PdfAIssue` | The claimed PDF/A part is not checked (a part other than 1 to 4). |
 | `pdfa.embedded-file-not-pdfa` | `PdfAIssue` | An embedded file that must be PDF/A is not. |
+| `pdfa.device-color-space` | `PdfAIssue` | Content uses a device color space that the output intent does not allow. |
 | `signature.malformed` | `PdfSignatureIssue` | The signature dictionary is malformed. |
 | `signature.invalid-byte-range` | `PdfSignatureIssue` | The byte range of a signature is invalid. |
 | `signature.contents-mismatch` | `PdfSignatureIssue` | The signature contents do not match the signed range. |
@@ -8129,6 +8152,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `PdfAEmbeddedFileNotAssociated` | `pdfa.embedded-file-not-associated` |
 | `PdfAUnsupportedConformance` | `pdfa.unsupported-conformance` |
 | `PdfAEmbeddedFileNotPdfA` | `pdfa.embedded-file-not-pdfa` |
+| `PdfADeviceColorSpace` | `pdfa.device-color-space` |
 | `SignatureMalformed` | `signature.malformed` |
 | `SignatureInvalidByteRange` | `signature.invalid-byte-range` |
 | `SignatureContentsMismatch` | `signature.contents-mismatch` |
@@ -9316,7 +9340,7 @@ a valid level of part 1 to 4.
 `IdentificationMismatch`, `NotTagged`, `MissingLanguage`, `MissingOutputIntent`, `InvalidOutputIntent`,
 `MissingExtensionSchema`, `InformationMismatch`, `MissingFileIdentifier`, `VersionNotSupported`, `Encrypted`,
 `FontNotEmbedded`, `MissingUnicodeMapping`, `ForbiddenFilter`, `ForbiddenAction`, `ExternalContent`, `ForbiddenFeature`,
-`EmbeddedFileNotAssociated`, `UnsupportedConformance`, or `EmbeddedFileNotPdfA`.
+`EmbeddedFileNotAssociated`, `UnsupportedConformance`, `EmbeddedFileNotPdfA`, or `DeviceColorSpace`.
 
 ### PdfLayoutAnalyzer and PdfLayoutOptions
 
@@ -9706,6 +9730,10 @@ chapter lists what changes after 0.1.0-beta.11; the chapters after it list what 
 - `PdfAIssueKind.UnsupportedConformance` (`pdfa.unsupported-conformance`) and `PdfAIssueKind.EmbeddedFileNotPdfA`
   (`pdfa.embedded-file-not-pdfa`), with the constants `PdfErrorCodes.PdfAUnsupportedConformance` and
   `PdfErrorCodes.PdfAEmbeddedFileNotPdfA`.
+- `PdfAIssueKind.DeviceColorSpace` (`pdfa.device-color-space`), with the constant `PdfErrorCodes.PdfADeviceColorSpace`:
+  `PdfAChecker` now compares the device colors that content uses (`DeviceRGB`, `DeviceCMYK`) with the output intent. A
+  document that passed before (CMYK content, a CMYK JPEG, or a free text annotation with a CMYK text color under the
+  sRGB output intent that `EnablePdfA` writes) is now reported, as veraPDF reports it (rule 6.2.4.3).
 - `PdfAIdentification.TryGetConformance`, which maps a claim to a `PdfAConformance`.
 - `pdfkit check-pdfa --level <level>` and the line `Checked as PDF/A-2b (claimed by the XMP metadata)` of its output.
 

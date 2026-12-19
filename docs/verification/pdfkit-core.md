@@ -1352,7 +1352,9 @@ PDF/A-4 files that keep the information dictionary (`VeraPdf_PdfA4_InformationDi
 (`VeraPdf_PdfA4f_AttachmentMissing_Detected`, and `VeraPdf_PdfA4f_AssociatedOnly_Detected` when the only file is an
 associated file, rule 6.9-5), have a null `/UF` (`VeraPdf_PdfA4f_NullFileName_Detected`, rule 6.9-2), have a page action
 with the key `O` (`VeraPdf_PdfA4_AdditionalActions_Detected`, rule 6.6.3-1), or have an open action of an unknown type
-(`VeraPdf_PdfA4_UnknownAction_Detected`, rule 6.6.1-1, and `VeraPdf_PdfA2b_UnknownAction_Detected`, rule 6.5.1-1). The
+(`VeraPdf_PdfA4_UnknownAction_Detected`, rule 6.6.1-1, and `VeraPdf_PdfA2b_UnknownAction_Detected`, rule 6.5.1-1), and a
+PDF/A-3b file with DeviceCMYK shadings under the sRGB output intent (`VeraPdf_PdfA3b_CmykShading_Detected`, rule
+6.2.4.3-3, the only rule that fails; the checker of the library reports it as `DeviceColorSpace`). The
 checker of the library gives the matching verdict on the same documents, built in memory (see the verification of the
 `PdfAChecker` unit). The scenarios run in the build only where the veraPDF Docker image runs, and can be run locally as
 described in the veraPDF OTS design.
@@ -1362,8 +1364,9 @@ described in the veraPDF OTS design.
 **Tests**: `PdfKitCore_PdfAChecker_ClaimedLevels_ValidatedPerPart`,
 `PdfKitCore_PdfAChecker_ClaimedPart4Levels_ValidatedPerLevel`,
 `PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty`,
-`PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`, and
-`PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot`
+`PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`,
+`PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot`, and
+`PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot`
 
 Through the public API, a report document (embedded font, a highlight, a link, an outline, page labels, and tags for
 level A; without the highlight for PDF/A-1) is saved and reopened with the claim of each of the levels 1a, 1b, 2a, 2b,
@@ -1372,12 +1375,14 @@ level A; without the highlight for PDF/A-1) is saved and reopened with the claim
 information dictionary, `pdfaid:rev` 2020) is checked as 4, 4e, and 4f, where another level of the part is a mismatch.
 Files without metadata or without a claim report the missing identification, files that claim parts 5 and 9 report
 exactly one unsupported issue with the code `pdfa.unsupported-conformance`, and a clean document that is checked against
-each level of the enumeration is never reported as unsupported, so that an empty result is never a document that was
-not checked. The fourth test
-builds, in memory, the documents that mirror the samples of the build and asserts the checker verdict that matches the
-rule veraPDF reports for the sample. The fifth builds a PDF/A-1 file with a JPEG 2000 image and one saved with a
-cross-reference stream and object streams and asserts that the checker rejects them for PDF/A-1 and accepts them for
-PDF/A-2, the two rules that veraPDF 1.30 does not report on their own.
+each level of the enumeration is never reported as unsupported, so that an empty result is never a document that was not
+checked. The fourth test builds, in memory, the documents that mirror the samples of the build and asserts the checker
+verdict that matches the rule veraPDF reports for the sample (every sample of the build, the new CMYK shading negative
+control included). The fifth builds a PDF/A-1 file with a JPEG 2000 image and one saved with a cross-reference stream
+and object streams and asserts that the checker rejects them for PDF/A-1 and accepts them for PDF/A-2, the two rules
+that veraPDF 1.30 does not report on their own. The sixth writes CMYK and RGB shadings with the builder into PDF/A-3b
+documents (the builder has no PDF/A color policy), saves and reopens them, and asserts that the checker reports one
+`DeviceColorSpace` issue for the CMYK document, naming both uses, and none for the RGB one.
 
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 

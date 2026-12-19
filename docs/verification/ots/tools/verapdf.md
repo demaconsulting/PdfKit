@@ -19,7 +19,8 @@ paint samples of PDF/A-3b, PDF/A-2b, and PDF/A-1b (gradients and tiling patterns
 them), and negative controls that each break one rule (a PDF/A-3b file with a font that is not embedded, PDF/A-2b files
 with an attachment that is not PDF/A, JavaScript, and a PDF 2.0 header, PDF/A-1 files that are untagged at level A or
 have a soft mask (of an image, or of a graphics state), a blend mode and alpha, a transparency group, optional content,
-an embedded file, an information title that differs from the XMP title, a cross-reference stream, or the LZW filter, and
+an embedded file, an information title that differs from the XMP title, a cross-reference stream, or the LZW filter, a
+PDF/A-3b file with DeviceCMYK shadings under the sRGB output intent, and
 PDF/A-4 files that keep the information dictionary, have no `pdfaid:rev`, have a PDF 1.7 header, have an attachment that
 is not PDF/A, are level F without an embedded file, or have a page action with a key that PDF/A-4 does not allow),
 veraPDF validates them, and `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf` asserts on the
@@ -454,6 +455,17 @@ transparency group of the mask's form (rule 6.4-3), so that is the one rule that
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
 
+#### VeraPdf_PdfA3b_CmykShading_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-3b file whose DeviceCMYK axial gradient (painted with `sh`
+and used as a fill color) lies under the sRGB output intent, with the PDF/A-3b profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.2.4.3` with the test number `3`
+(DeviceCMYK shall only be used with a CMYK output intent or a default CMYK color space), has exactly one failed rule
+(`failedRules="1"`), and has `failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
 ### Requirements Coverage
 
 - **`PdfKit-OTS-VeraPdf-Validation`**: VeraPdf_PdfA3a_Compliant, VeraPdf_PdfUa1_Compliant, VeraPdf_PdfA3b_Compliant,
@@ -471,4 +483,4 @@ transparency group of the mask's form (rule 6.4-3), so that is the one rule that
   VeraPdf_PdfA4_Header17_Detected, VeraPdf_PdfA4_Attachment_Detected, VeraPdf_PdfA4f_AttachmentMissing_Detected,
   VeraPdf_PdfA4_AdditionalActions_Detected, VeraPdf_PdfA4f_AssociatedOnly_Detected,
   VeraPdf_PdfA4f_NullFileName_Detected, VeraPdf_PdfA4_UnknownAction_Detected, VeraPdf_PdfA2b_UnknownAction_Detected,
-  VeraPdf_PdfA1b_SoftMaskState_Detected
+  VeraPdf_PdfA1b_SoftMaskState_Detected, VeraPdf_PdfA3b_CmykShading_Detected

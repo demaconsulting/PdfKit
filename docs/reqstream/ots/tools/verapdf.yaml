@@ -62,8 +62,9 @@ sections:
               an attachment that is not PDF/A (rule 6.9-3), are level F without an /EmbeddedFiles entry (rule 6.9-5;
               also when the only file is an associated file), have a null /UF in a file specification (rule 6.9-2),
               have a page action with the key O (rule 6.6.3-1), or have an open action of an unknown type (rule
-              6.6.1-1 for PDF/A-4; rule 6.5.1-1 for PDF/A-2b); FileAssert asserts that veraPDF reports each as not
-              compliant, for that rule.
+              6.6.1-1 for PDF/A-4; rule 6.5.1-1 for PDF/A-2b); and a PDF/A-3b sample with DeviceCMYK shadings under the
+              sRGB output intent (rule 6.2.4.3-3, the only rule that fails); FileAssert asserts that veraPDF reports
+              each as not compliant, for that rule.
             tags: [ots]
             tests:
               - VeraPdf_NonCompliant_Detected
@@ -90,3 +91,4 @@ sections:
               - VeraPdf_PdfA4_UnknownAction_Detected
               - VeraPdf_PdfA2b_UnknownAction_Detected
               - VeraPdf_PdfA1b_SoftMaskState_Detected
+              - VeraPdf_PdfA3b_CmykShading_Detected

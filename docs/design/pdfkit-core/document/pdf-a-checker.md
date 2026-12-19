@@ -7,8 +7,10 @@
 The `PdfAChecker` unit looks for common problems that keep a document from conforming to the PDF/A level it claims, or
 to a level the caller names (ISO 19005), and reports them as `PdfAIssue` values, in the way `PdfUaChecker` does for
 PDF/UA. It is a checker, not a validator: it reports what a consumer of the object model can see, and an empty result
-means that no rule of the level that was resolved was found broken, not that the document conforms. Color spaces, glyph
-widths, annotation appearances, the details of the XMP packet, and most other requirements are not checked, so a PDF/A
+means that no rule of the level that was resolved was found broken, not that the document conforms. Device colors are
+checked against the output intent (see below), but other color rules (`DeviceGray`, overprint, rendering intents, the
+validity of the ICC profiles of color spaces), glyph widths, the details of the XMP packet, and most other requirements
+are not checked, so a PDF/A
 validator such as veraPDF is still needed for conformance. The rules follow the requirements of ISO 19005 that can be
 decided from the object model, and are cross-checked against veraPDF 1.30 on the sample documents (see the
 verification).
@@ -25,8 +27,10 @@ user guide).
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAChecker.cs` (the public method, the identification
 resolution, and the order of the rules), `PdfAChecker.Parts.cs` (the level A, file, output intent, metadata, and catalog
 rules), `PdfAChecker.EmbeddedFiles.cs` (the embedded file and attachment rules), `PdfAObjectScan.cs` (the internal scan
-of the reachable objects), `PdfAIssue.cs`, and `PdfAIssueKind.cs`. The checker also uses `PdfAMetadata` and
-`PdfIccProfiles` of the `PdfAOutput` unit and `PdfAProfile`.
+of the reachable objects), `PdfADeviceColors.cs` (the internal scan of the device colors that the content uses),
+`PdfAIssue.cs`, and `PdfAIssueKind.cs`. The checker also uses `PdfAMetadata` and
+`PdfIccProfiles` of the `PdfAOutput` unit and `PdfAProfile`, and `PdfADeviceColors` is a device of the
+`PdfContentInterpreter` unit (`PdfContentDevice`).
 
 #### Data Model
 
@@ -35,10 +39,14 @@ of the reachable objects), `PdfAIssue.cs`, and `PdfAIssueKind.cs`. The checker a
 `IdentificationMismatch`, `NotTagged`, `MissingLanguage`, `MissingOutputIntent`, `InvalidOutputIntent`,
 `MissingExtensionSchema`, `InformationMismatch`, `MissingFileIdentifier`, `VersionNotSupported`, `Encrypted`,
 `FontNotEmbedded`, `MissingUnicodeMapping`, `ForbiddenFilter`, `ForbiddenAction`, `ExternalContent`, `ForbiddenFeature`,
-`EmbeddedFileNotAssociated`, `UnsupportedConformance` (`pdfa.unsupported-conformance`), and `EmbeddedFileNotPdfA`
-(`pdfa.embedded-file-not-pdfa`). Messages state the problem in terms of the checked part (for example "PDF/A-2 needs PDF
+`EmbeddedFileNotAssociated`, `UnsupportedConformance` (`pdfa.unsupported-conformance`), `EmbeddedFileNotPdfA`
+(`pdfa.embedded-file-not-pdfa`), and `DeviceColorSpace` (`pdfa.device-color-space`, additive: the kind is last, value
+20). Messages state the problem in terms of the checked part (for example "PDF/A-2 needs PDF
 1.0 to 1.7"); callers match `Kind` and `Code`, not the message. `PdfAObjectScan` is an internal single-use class that
 holds the profile, the visited objects (a set of object identifiers and a stack), the counts, and the names found.
+`PdfADeviceColors` is an internal single-use `PdfContentDevice` that holds the profile, the signatures of the output
+intents, a queue of content streams still to run, the set of streams and fonts it queued (by reference), and for each
+device space the first places found and a count of the others.
 
 #### Key Methods
 
@@ -129,7 +137,9 @@ holds the profile, the visited objects (a set of object identifiers and a stack)
       `PdfDocument.EmbeddedFiles` lists, which includes the files that the embedded file builder has not written yet;
       and the count of widget annotations (`/A` or `/AA`) and form fields (`/AA`) with actions
       (`ForbidsFormFieldActions`, `ForbiddenFeature`).
-   7. The embedded files, from `PdfDocument.EmbeddedFiles` (`CheckEmbeddedFiles`), unless the profile forbids them
+   7. The device colors (`PdfADeviceColors`, below; `DeviceColorSpace`): `DeviceRGB` or `DeviceCMYK` that the content
+      uses although the output intent does not allow it.
+   8. The embedded files, from `PdfDocument.EmbeddedFiles` (`CheckEmbeddedFiles`), unless the profile forbids them
       (PDF/A-1, reported by the scan). The snapshot is read first, so that the files of the embedded file builder are
       in the name tree. When the profile `RequiresEmbeddedFile` (PDF/A-4f, veraPDF 6.9-5) the name dictionary of the
       catalog must have an `/EmbeddedFiles` entry whose value is not null, or one `EmbeddedFileNotAssociated` issue is
@@ -190,6 +200,59 @@ of an `/Annots` array, or (for the subtypes `Sound`, `Movie`, `Screen`, `3D`, an
 has) a dictionary without `/Type`; its subtype must be in the profile's allow list. Another kind of dictionary with a
 similar subtype, such as an image, is not an annotation.
 
+**PdfADeviceColors.Run()**: the rule is ISO 19005-1, 6.2.3.3 and ISO 19005-2 to 19005-4, 6.2.4.3 (veraPDF 6.2.3.3-1 and
+-2, 6.2.4.3-2 and -3): `DeviceRGB` or `DeviceCMYK` may be used only when the output intent has an RGB or CMYK color
+space (bytes 16 to 19 of the ICC header of the first `GTS_PDFA1` intent with a readable profile) or a
+device-independent `DefaultRGB` or `DefaultCMYK` color space is in the resources of the content that uses it. The scan
+decides *use* and not presence: veraPDF fails a file that uses a space and passes one that only holds an unused
+resource (a color space, shading, image, pattern, or form that nothing uses), and so does the scan.
+
+- *No usable intent.* When the catalog has no readable `GTS_PDFA1` profile (the signature must be `RGB `, `CMYK`, or
+  `GRAY`), the scan adds nothing: `MissingOutputIntent` or `InvalidOutputIntent` fails the document already, and a
+  device color issue for every space would be noise. `DeviceGray` is not examined, because veraPDF only asks that some
+  intent exists (rule 6.2.4.3-4).
+- *Driven by the interpreter.* The scan is a `PdfContentDevice`. A `PdfContentInterpreter` runs every page (options:
+  Type 3 glyphs are not interpreted by the interpreter, and one `PdfInterpreterBudget` of 20 million operations, 256 MiB
+  of decoded content, and the like is shared by the whole document), so form recursion, resource scoping, and the limits
+  come from the interpreter. The device overrides `AfterOperation` (the color operators `rg RG k K cs CS` give the
+  device spaces and color spaces that were set; `sc scn SC SCN` give the pattern a color selected; `gs` the soft mask
+  that was set), `PaintShading` (the shading's `/ColorSpace`), `PaintImage` (the image's `/ColorSpace`; image masks have
+  none; the interpreter reports inline images with the parameter names expanded), `BeginContent` (the `/CS` of the
+  transparency group of a page or form that starts), and `ShowGlyph` (a Type 3 font that shows text). A color space
+  object is followed through the base of an `Indexed` space and the alternate of a `Separation` or `DeviceN` space and
+  through names that the resources define, to a depth of 8, with a set of the arrays being read; the alternate of an
+  `ICCBased` space and the base of an uncolored pattern's `[/Pattern base]` space are not examined, as veraPDF does not.
+- *The queue.* A device cannot start another run of its interpreter, so what needs content run is queued (each stream
+  once, by reference, at most 100,000 streams) and run after the page with `RunForm` until the queue is empty: the cell
+  of a tiling pattern that `scn` selects (set, not painted: veraPDF reports it at the selection; a cell that selects
+  another pattern queues that one), the group form of a soft mask that `gs` set (decision: reported although veraPDF
+  does not, see below), every glyph procedure of a Type 3 font that showed text (not only the shown glyphs, as in
+  veraPDF; the `/Resources` of the font serve a procedure that has none), and the appearance streams of the annotations
+  of the page (`/N`, `/R`, and `/D`, also each state of a dictionary; the annotation flags and `/AS` are not looked at,
+  as in veraPDF). A shading pattern (`/PatternType 2`) counts its shading's color space where the color is selected.
+- *Default color spaces.* `DefaultRGB` and `DefaultCMYK` count only when they are an `ICCBased`, `CalRGB`, `CalGray`, or
+  `Lab` color space, and only in the `/Resources` of the content that uses the color: the resources of the page for the
+  page, and the stream's own `/Resources` for a form, cell, or appearance stream. A form without `/Resources` has none:
+  it does not take those of the page, which is how veraPDF reads them (verified with probes). `DeviceN`, `Separation`,
+  and a device space as a default do not count.
+- *PDF/A-4 (`PdfAProfile.DeviceColorsUsePageContext`).* The output intent of the page (`/OutputIntents` of the page
+  dictionary) replaces the one of the document, and the blending space of the page (the `/CS` of its `/Group`, an
+  `ICCBased` space with 3 or 4 components or a `CalRGB` space) allows the device space of its kind. The blending space
+  of a form and a device space as blending space do not count (veraPDF 6.2.4.3 tests 2 and 3 for PDF/A-4, verified with
+  probes). PDF/A-1 to PDF/A-3 look at the output intent of the document only.
+- *Result.* One `DeviceColorSpace` issue per device space and document (RGB first): "The document uses DeviceCMYK (a
+  shading in the page content (page 1), ...), but its output intent has an RGB color space; PDF/A-3 allows DeviceCMYK
+  only with a CMYK output intent or a DefaultCMYK color space in the resources of the content (ISO 19005-3, 6.2.4.3)."
+  The first four places are listed (what is used, in which content, on which page) and the others counted.
+- *Soft-mask groups (decision D1).* ISO 19005 applies the rule to all content, but veraPDF 1.30 does not look into the
+  group of a soft mask: it reports neither DeviceCMYK in the content of the group nor in its `/CS`. The scan reports
+  both, as it does for the transparency group rule of PDF/A-1 that veraPDF does not apply separately; the constant
+  `ReportSoftMaskGroups` of `PdfADeviceColors` switches it off, and nothing else depends on it.
+- *Failure behavior.* A page or stream that cannot be read is skipped (`PdfException` caught), a looping pattern, form,
+  or soft mask is run once, content that exceeds the shared budget ends the scan with what was found (the issues of the
+  interpreter are ignored), and the scan never throws, except `ObjectDisposedException` for a document that was
+  disposed.
+
 **Relation to `PdfFontInventory`.** The checker does not use the font inventory and the inventory does not use the
 checker. The scopes differ: the scan reaches every object reachable from the catalog and also needs the ToUnicode state
 of each font (which needs `PdfDocumentFont.Load`), while the inventory walks only the resources the pages can reach and
@@ -211,15 +274,16 @@ inventory does not list.
 `Check` throws `ArgumentNullException` for a null document, `ArgumentOutOfRangeException` for an undefined level,
 `ObjectDisposedException` when the document has been disposed, and `PdfFormatException` when the catalog cannot be
 loaded. Unreadable metadata, an unreadable information dictionary (left out of the comparison with the XMP metadata), an
-object that cannot be loaded, a profile that cannot be decoded, and an attachment that cannot be read or opened are
-reported or skipped, never thrown. An attachment that is not examined because a budget is used up, and a list of
-embedded files that is cut short or lacks a file that could not be listed, are reported, never passed. A claim of a part
-that is not checked is reported as `UnsupportedConformance`, and a document without a claim as `MissingIdentification`,
-so no case that leaves the level unresolved returns an empty list. The checker does not change the document, except that
-reading `EmbeddedFiles` first writes the pending files of the embedded file builder into the name tree, as every reader
-of them does. It is stateless and thread-safe for a document that is safe on the calling thread. A document that was
-built in memory should be saved and reopened before it is checked, because saving writes the identifier and synchronizes
-the metadata.
+object that cannot be loaded, a profile that cannot be decoded (it gives no color space to the device color scan),
+content that cannot be read or interpreted (skipped by the device color scan), and an attachment that cannot be read or
+opened are reported or skipped, never thrown. An attachment that is not examined because a budget is used up, and a list
+of embedded files that is cut short or lacks a file that could not be listed, are reported, never passed. A claim of a
+part that is not checked is reported as `UnsupportedConformance`, and a document without a claim as
+`MissingIdentification`, so no case that leaves the level unresolved returns an empty list. The checker does not change
+the document, except that reading `EmbeddedFiles` first writes the pending files of the embedded file builder into the
+name tree, as every reader of them does. It is stateless and thread-safe for a document that is safe on the calling
+thread. A document that was built in memory should be saved and reopened before it is checked, because saving writes the
+identifier and synchronizes the metadata.
 
 #### Coverage per Part
 
@@ -243,6 +307,7 @@ the metadata.
 | Additional actions (`/AA`) | Catalog, fields | Catalog, pages | The same |
 | Action types | 6 allowed | 7 allowed (allow-list) | The same |
 | Annotation types | PDF 1.4 list | ISO 32000-1 list | The same |
+| Device colors (6.2.3.3, 6.2.4.3) | 6.2.3.3, document intent | 6.2.4.3, document intent | The same |
 
 PDF/A-4 (4e, 4f) differs from the others in these rules:
 
@@ -258,19 +323,23 @@ PDF/A-4 (4e, 4f) differs from the others in these rules:
 | Attachment details | `/F`, `/UF`, relationship, and media type; no `/AF` listing |
 | Additional actions (`/AA`) | Keys E, X, D, U, Fo, and Bl only (6.6.3-1) |
 | Action types | Allow-list: PDF/A-2 types, JavaScript, RichMediaExecute, GoToDp; 4e: +SetOCGState, GoTo3DView |
+| Device colors (6.2.4.3) | Page intent replaces the document's; the page's ICC or calibrated blending space counts |
 | Annotation types | ISO 32000-1 list and Projection; 4e adds 3D and RichMedia; 4f adds FileAttachment |
 
-Not checked in any part: color spaces and default color spaces, ICC profiles of `ICCBased` spaces, image details,
+Not checked in any part: color space rules other than the device color rule (default color spaces are read only to
+exempt it, `DeviceGray`, the validity of the ICC profiles of `ICCBased` spaces), image details,
 halftones, rendering intents, content stream operators, fonts beyond "embedded, with a Unicode map for levels A and U"
 (for PDF/A-1 also the `/CIDSet` that each subset CID font needs, 6.3.5-3, which PdfKit does not write and the checker
 does not look for; for PDF/A-4 also the `.notdef` glyph, 6.2.10.9-1), implementation limits, stream, cross-reference,
 and end-of-line syntax, annotation flags and appearances, the actions of widget annotations (6.4.1-1, all parts but
 PDF/A-1), form fields, the syntax of the XMP packet, digital signatures, optional content configuration details (the
 names and the order of PDF/A-4, 6.10), `Requirements`, `AlternatePresentations`, and `PresSteps` entries (PDF/A-4,
-6.11 and 6.12), the structure of 3D and rich media content, page-level output intents (PDF/A-4), and the complete
+6.11 and 6.12), the structure of 3D and rich media content, the validity of page-level output intents (PDF/A-4; the
+device color rule reads their color space), and the complete
 validation of embedded PDF files. PdfKit is stricter than veraPDF 1.30 in these places: `/Lang` for
 PDF/A-3a, an output intent that is always required, the ban on the Crypt filter even with the Identity filter, an
-attachment that cannot be verified or an embedded file list that is incomplete, and for PDF/A-1 the
+attachment that cannot be verified or an embedded file list that is incomplete, the color of the group of a soft mask
+under the device color rule, and for PDF/A-1 the
 `JPXDecode` filter and object streams, which veraPDF does not
 report on their own (a file with object streams has a cross-reference stream, which veraPDF reports).
 
@@ -280,5 +349,9 @@ report on their own (a file with object streams has a cross-reference stream, wh
   language, revisions, resolving, open from bytes), `PdfXmpInfo`, `PdfAIdentification`, `PdfDocumentInfo`,
   `PdfEmbeddedFiles`, the `PdfAOutput` unit's `PdfAMetadata` and `PdfIccProfiles`, and the `PdfAProfile` unit.
 - **Structure subsystem** — `PdfStructureTree` (is the document tagged).
-- **Fonts subsystem** — `PdfDocumentFont` (the embedded font program of a font dictionary).
+- **Fonts subsystem** — `PdfDocumentFont` (the embedded font program of a font dictionary; the kind of the font that a
+  glyph event carries, for the Type 3 rule of the device color scan).
+- **Interpretation subsystem** — `PdfContentInterpreter`, `PdfContentDevice`, `PdfInterpreterBudget`,
+  `PdfInterpreterCache`, and the event types, which the device color scan uses (the same layer, an accepted dependency
+  cycle of the internal layering).
 - **Objects subsystem** — the object model walked by the scan.

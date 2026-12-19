@@ -6,22 +6,23 @@ The `PdfAChecker` unit is verified with unit tests in `Document/PdfACheckerTests
 PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4 shares), `Document/PdfACheckerPartsTests.cs` (the level model, the identification
 resolution, and the rules that differ by part), `Document/PdfACheckerPart1Tests.cs` (the rules of PDF/A-1), and
 `Document/PdfACheckerPart4Tests.cs` (the rules of PDF/A-4, 4e, and 4f), `Document/PdfACheckerActionTests.cs` (the action
-types, an allow-list in every part), and `Document/PdfACheckerEmbeddedFilesTests.cs` (the `/EmbeddedFiles` name tree of
-PDF/A-4f, the types of `/F` and `/UF`, an incomplete list of embedded files, and the budget of the attachments that one
-check examines, through the internal `CheckWithAttachmentBudget` with small limits). A clean
-document is written with `EnablePdfA` and an embedded font, saved, and reopened;
-each defect is introduced on its own, through the public object model before saving (when the writer does not repair it)
-or on the reopened document, so each scenario shows the single entry that produces the expected issue. PdfKit writes
-PDF/A-3 only, so a document of another part is the saved PDF/A-3 document with the identification in its XMP metadata
-changed after it was reopened (`TestSupport/PdfATestDocuments.cs`; for PDF/A-4 also the header version 2.0 set before
-the first save, `pdfaid:rev` 2020, and the information dictionary removed from the trailer, `ClaimingPart4`); a reopened
-document does not rewrite the
-identification. Forbidden content is added as objects the catalog reaches (a stream with the `LZWDecode` filter, a
+types, an allow-list in every part), `Document/PdfACheckerDeviceColorsTests.cs` (the rule about device colors: a probe
+matrix that was validated with veraPDF 1.30.4, default color spaces, CMYK and gray output intents, the page rules of
+PDF/A-4, and damaged, looping, and oversized content), and `Document/PdfACheckerEmbeddedFilesTests.cs` (the
+`/EmbeddedFiles` name tree of PDF/A-4f, the types of `/F` and `/UF`, an incomplete list of embedded files, and the
+budget of the attachments that one check examines, through the internal `CheckWithAttachmentBudget` with small limits).
+A clean document is written with `EnablePdfA` and an embedded font, saved, and reopened; each defect is introduced on
+its own, through the public object model before saving (when the writer does not repair it) or on the reopened document,
+so each scenario shows the single entry that produces the expected issue. PdfKit writes PDF/A-3 only, so a document of
+another part is the saved PDF/A-3 document with the identification in its XMP metadata changed after it was reopened
+(`TestSupport/PdfATestDocuments.cs`; for PDF/A-4 also the header version 2.0 set before the first save, `pdfaid:rev`
+2020, and the information dictionary removed from the trailer, `ClaimingPart4`); a reopened document does not rewrite
+the identification. Forbidden content is added as objects the catalog reaches (a stream with the `LZWDecode` filter, a
 stream with `/F`, action dictionaries, graphics states, an annotation dictionary, and catalog entries), because the
 checker reads the object model, not the content. Expected counts are hand-evaluated from what each test adds. The rule
-that only a level whose profile requires the equivalence applies to the information dictionary (PDF/A-1) is verified
-for PDF/A-1 itself and, through the internal `CheckRules` method with the profile of PDF/A-3b changed, for the
-per-entry details (the PDF/A-3 profile does not apply the rule).
+that only a level whose profile requires the equivalence applies to the information dictionary (PDF/A-1) is verified for
+PDF/A-1 itself and, through the internal `CheckRules` method with the profile of PDF/A-3b changed, for the per-entry
+details (the PDF/A-3 profile does not apply the rule).
 
 The checker's verdicts are cross-checked with veraPDF 1.30 on the sample documents of the build (`.fileassert.yaml` and
 the OTS verification of veraPDF): the table below maps each sample to the rule that veraPDF reports for it and to the
@@ -38,9 +39,19 @@ its check, within a bounded depth and a bounded budget of decoded bytes and atta
 embedded files is reported) are PdfKit-verdict tests as well. For PDF/A-4f, PdfKit and veraPDF agree exactly: both ask
 for the `/EmbeddedFiles` entry of the name dictionary and not for a file in it (6.9-5).
 
+The device color rule (`DeviceColorSpace`) is verified against veraPDF in a second way: a probe program wrote about 100
+small PDF/A documents with the public API (flat colors, shadings, tiling cells, forms, images, nested color spaces,
+annotations, Type 3 fonts, default color spaces, CMYK and gray output intents, page-level intents, and blending
+spaces), and veraPDF 1.30.4 and the checker were run on each for the profiles 1b, 3b, and 4. The verdicts agreed on
+all of them (rule 6.2.3.3 for PDF/A-1 and 6.2.4.3 for the others) except the two soft-mask group documents, which the
+checker reports and veraPDF does not (decision D1, documented as stricter than veraPDF). The scenarios of
+`Document/PdfACheckerDeviceColorsTests.cs` are those probes, with the verdict of veraPDF noted in the test.
+
 | Sample | Level | veraPDF (profile and result) | Checker verdict |
 | --- | --- | --- | --- |
 | `pdfa-3b.pdf` | 3b | `3b`: compliant | no issue |
+| `pdfa-3u.pdf` | 3u | `3u`: compliant | no issue |
+| `pdfa-3a-ua1.pdf` | 3a | `3a` and `ua1`: compliant | no issue |
 | `pdfa-3b-broken.pdf` | 3b | `3b`: rule 6.2.11.4.1 | `FontNotEmbedded` |
 | `pdfa-2b.pdf` | 2b | `2b`: compliant | no issue |
 | `pdfa-2u.pdf` | 2u | `2u`: compliant | no issue |
@@ -81,15 +92,18 @@ for the `/EmbeddedFiles` entry of the name dictionary and not for a file in it (
 | `pdfa-2b-paint.pdf` | 2b | `2b`: compliant (soft masks, gradients, and tiling patterns, no page `/Group`) | no issue |
 | `pdfa-1b-paint.pdf` | 1b | `1b`: compliant (opaque gradients, tiling patterns, `/SMask /None` only) | no issue |
 | `pdfa-1b-paint-soft-mask.pdf` | 1b | `1b`: rule 6.4-1 (4 checks) | 2 x `ForbiddenFeature` (soft mask and group) |
+| `pdfa-3b-paint-cmyk-shading.pdf` | 3b | `3b`: rule 6.2.4.3-3 only (CMYK shadings) | `DeviceColorSpace` (once) |
 
 The system test is `PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`; its case has the name of the sample
 without `.pdf`. Where PdfKit differs from veraPDF it is stricter, never more lenient on these samples (for
 `pdfa-1b-paint-soft-mask` the checker also reports the transparency group of each mask group form, which veraPDF 1.30
 does not report for a form group, so it has two issues for the one rule that veraPDF reports): the checker enforces the
 language of PDF/A-3a, an output intent that is always present, the profile classes of the output intent, the JPEG 2000
-filter and object streams of PDF/A-1, and the checker of this version does not check the content rules that veraPDF does
-(colors, glyph widths, annotation appearances, the `/CIDSet` of subset CID fonts that PDF/A-1 needs, the `.notdef` glyph
-and the optional content configuration names of PDF/A-4, and the syntax rules of the file).
+filter and object streams of PDF/A-1, the color of the group of a soft mask under the device color rule (veraPDF 1.30
+does not look into soft-mask groups, so a mask group in DeviceCMYK under an RGB output intent is reported by the checker
+and passes veraPDF; no sample has one), and the checker of this version does not check the content rules that veraPDF
+does (color rules other than the device colors, glyph widths, the `/CIDSet` of subset CID fonts that PDF/A-1 needs, the
+`.notdef` glyph and the optional content configuration names of PDF/A-4, and the syntax rules of the file).
 
 #### Test Environment
 
@@ -142,6 +156,14 @@ N/A - standard test environment.
   kind that fits the level, and one check examines at most 256 MiB of attachments and 1,000 attachments in all, nested
   ones included: each attachment that the budget kept from being verified is reported, so a document is never passed
   because its attachments were not examined.
+- DeviceRGB and DeviceCMYK that content uses (flat colors, shadings, tiling cells also when only selected, forms, group
+  color spaces, drawn and inline images, nested color spaces, annotation appearances, Type 3 glyph procedures) are
+  reported once per space with the stable code, the clause of the part (6.2.3.3 for PDF/A-1, 6.2.4.3 otherwise), and the
+  first places, when the output intent has another color space and no device-independent default color space is in the
+  resources of the content; what nothing uses, an ICC alternate, and `DeviceGray` are not; a CMYK or gray output intent
+  changes which space is reported; PDF/A-4 lets a page-level output intent and an ICC-based or calibrated blending space
+  of the page decide; a document without a usable output intent gets only the output intent issue; and looping, damaged,
+  and oversized content ends the scan without an exception.
 
 #### Test Scenarios
 
@@ -546,3 +568,73 @@ file saved with a cross-reference stream and object streams are reported for PDF
 cross-reference stream and the object streams) and accepted for PDF/A-2, although veraPDF 1.30 reports neither the
 filter nor the object streams on their own. This scenario is tested by
 `PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot`.
+
+**PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce**: each scenario of a list (flat fill and stroke, a color
+space name, `sh`, a shading pattern also when never painted, tiling cells flat, with a shading, nested, two deep, and
+selected but never painted, a form, the group color space of a form and of the page, a drawn, inline, and nested image,
+indexed, separation, and DeviceN spaces, annotation appearances (normal, a state that is not selected, down, hidden,
+and with a group), a Type 3 glyph that is not shown, and the content and color space of a soft-mask group) uses
+DeviceCMYK under the sRGB output intent and gives exactly one `DeviceColorSpace` issue, with the code, the space, the
+clause of PDF/A-3, and the page. This scenario is tested by
+`PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce`.
+
+**PdfACheckerDeviceColors_UnusedOrAllowed_NotReported**: RGB and gray content, CMYK that nothing uses (a color space,
+shading, image, pattern, or form in the resources), an ICC-based space with a DeviceCMYK alternate, an ICC-based
+image, an indexed space over an ICC-based space, the base of an uncolored pattern, an annotation color array, a Type 3
+font that shows no text, an uncolored glyph, an image soft mask, and an RGB soft-mask group give no issue. This
+scenario is tested by `PdfACheckerDeviceColors_UnusedOrAllowed_NotReported`.
+
+**PdfACheckerDeviceColors_OutputIntentOfAnotherColorSpace_AllowsItsOwnSpaceOnly**: with a CMYK output intent CMYK
+content and a CMYK shading are clean and RGB is reported; with a gray output intent both are reported, RGB first. This
+scenario is tested by `PdfACheckerDeviceColors_OutputIntentOfAnotherColorSpace_AllowsItsOwnSpaceOnly`.
+
+**PdfACheckerDeviceColors_DefaultColorSpaces_ExemptInTheResourcesOfTheContent**: a `DefaultCMYK` that is ICC-based or
+calibrated exempts the page, a shading, an image, and the group color space of the page, and a form, cell, or annotation
+appearance that carries it in its own resources; it does not exempt a form or cell that has other or no resources of
+its own, and a default that is a device, DeviceN, or separation space does not count; `DefaultRGB` serves a CMYK output
+intent and does not serve CMYK. This scenario is tested by
+`PdfACheckerDeviceColors_DefaultColorSpaces_ExemptInTheResourcesOfTheContent`.
+
+**PdfACheckerDeviceColors_EveryPart_MessageNamesTheClause**: the message names the clause and the part for PDF/A-1
+(6.2.3.3), PDF/A-2, PDF/A-3, and PDF/A-4 (6.2.4.3, with the blending space). This scenario is tested by
+`PdfACheckerDeviceColors_EveryPart_MessageNamesTheClause`.
+
+**PdfACheckerDeviceColors_Part4PageRules_PageIntentAndBlendingSpace**: for eleven documents the verdict of PDF/A-3 and
+PDF/A-4 differs as veraPDF's does: a page-level output intent replaces the document's, an ICC-based or `CalRGB`
+blending space of the page allows its kind, a device space as blending space and the blending space of a form do not,
+and PDF/A-3 ignores all of it. This scenario is tested by
+`PdfACheckerDeviceColors_Part4PageRules_PageIntentAndBlendingSpace`.
+
+**PdfACheckerDeviceColors_NoUsableOutputIntent_OnlyTheOutputIntentIssue**: with no intent, an intent without a
+profile, and an intent with a truncated profile the document gets `MissingOutputIntent` or `InvalidOutputIntent` and no
+device color issue. This scenario is tested by `PdfACheckerDeviceColors_NoUsableOutputIntent_OnlyTheOutputIntentIssue`.
+
+**PdfACheckerDeviceColors_ManyUses_OneIssuePerSpaceWithPlacesAndCount**: CMYK on six pages gives one issue that lists
+the first four places and counts the other two. This scenario is tested by
+`PdfACheckerDeviceColors_ManyUses_OneIssuePerSpaceWithPlacesAndCount`.
+
+**PdfACheckerDeviceColors_UseOnLaterPage_NamesThatPage**: CMYK on the second page only is reported for page 2. This
+scenario is tested by `PdfACheckerDeviceColors_UseOnLaterPage_NamesThatPage`.
+
+**PdfACheckerDeviceColors_FreeTextAnnotationWithCmykTextColor_ReportedFromItsAppearance**: a free text annotation that
+PdfKit writes with a CMYK text color is reported from its appearance stream, and one with an RGB text color is not. This
+scenario is tested by `PdfACheckerDeviceColors_FreeTextAnnotationWithCmykTextColor_ReportedFromItsAppearance`.
+
+**PdfACheckerDeviceColors_LoopingPatternAndForm_TerminatesAndReportsOnce**: a tiling cell that selects itself and a form
+that draws itself end the scan, and the CMYK in them is reported once. This scenario is tested by
+`PdfACheckerDeviceColors_LoopingPatternAndForm_TerminatesAndReportsOnce`.
+
+**PdfACheckerDeviceColors_DamagedAndHostileContent_NeverThrows**: content that does not parse, a stream with a filter
+that cannot be decoded, a dangling `/Contents`, resources and annotations of the wrong type, a color space that
+contains itself, a chain of forms deeper than the interpreter allows, and a fan-out of forms each end without an
+exception. This scenario is tested by `PdfACheckerDeviceColors_DamagedAndHostileContent_NeverThrows`.
+
+**PdfACheckerDeviceColors_SpentBudget_EndsTheScanWithoutThrowing**: with the default budget the scan of a fan-out of
+forms reaches a CMYK fill after it; with a budget of 10,000 operations (the internal constructor) the scan ends early
+with nothing found. This scenario is tested by `PdfACheckerDeviceColors_SpentBudget_EndsTheScanWithoutThrowing`.
+
+**PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot** (system): a shading painted with
+`PaintShading` and used with `SetFillShading` in a PDF/A-3b document, saved and reopened, is reported for DeviceCMYK
+(naming both uses) and not for RGB; the builder writes the CMYK document without a complaint, since it has no PDF/A
+color policy. This scenario is tested by
+`PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot`.

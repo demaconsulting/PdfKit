@@ -373,3 +373,48 @@ sections:
                   - PdfAChecker_Check_Part1NamedActions_PageNavigationOnly
                   - PdfAChecker_Check_Part1AdditionalActions_PageAllowedCatalogAndFieldsForbidden
                   - PdfAChecker_Check_Part1Annotations_PdfAnnotationTypesOfVersion14
+
+              - id: PdfKitCore-PdfAChecker-DeviceColors
+                title: >-
+                  The PdfAChecker unit shall report, for every checked part, content that uses DeviceRGB or DeviceCMYK
+                  although the color space of the GTS_PDFA1 output intent (the signature of its profile header) is
+                  another one, and no device-independent DefaultRGB or DefaultCMYK color space is in the resources of
+                  the content that uses it (ISO 19005-1, 6.2.3.3; ISO 19005-2 to 19005-4, 6.2.4.3), as one
+                  DeviceColorSpace issue per space and document with the stable code pdfa.device-color-space, the
+                  clause, and the first places (the page and what uses the space), counting the others. The unit shall
+                  find the uses that veraPDF 1.30 finds, and only those: color operators (also a color space name and
+                  the base or alternate of an indexed, separation, or DeviceN space), shadings painted by sh and as a
+                  pattern, the cell of a tiling pattern that a color selects (also when it is never painted, and
+                  nested), images that are drawn (inline images included), the color space of the transparency group of
+                  a page or a form, every appearance stream of an annotation, and the glyph procedures of a Type 3 font
+                  that shows text, but not a resource that nothing uses, an ICC-based alternate, or the base of an
+                  uncolored pattern, and not DeviceGray. For PDF/A-4 it shall let the output intent of a page replace
+                  the one of the document and let an ICC-based or calibrated blending space of the page allow the device
+                  space of its kind. It shall also report the color of a soft-mask group, which ISO 19005 requires and
+                  veraPDF does not examine, shall add no device color issue for a document without a usable output
+                  intent (the output intent issue fails it already), and shall end on content that loops, is damaged, or
+                  exceeds the budget of the scan without throwing.
+                justification: |
+                  A file whose DeviceCMYK content has no CMYK output intent is not PDF/A, and a checker that reports
+                  nothing for it would give a false pass (flat colors included, not only shadings). veraPDF 1.30.4 fails
+                  such files with rule 6.2.4.3 test 3 (6.2.3.3 test 2 for PDF/A-1); the scenarios of the tests are the
+                  probes that were validated with it for the profiles 1b, 3b, and 4, so that the checker and the
+                  validator agree, and the sample pdfa-3b-paint-cmyk-shading is the negative control that the build
+                  validates. The scan follows use because veraPDF does, and it is bounded because content is hostile
+                  input.
+                tests:
+                  - PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce
+                  - PdfACheckerDeviceColors_UnusedOrAllowed_NotReported
+                  - PdfACheckerDeviceColors_OutputIntentOfAnotherColorSpace_AllowsItsOwnSpaceOnly
+                  - PdfACheckerDeviceColors_DefaultColorSpaces_ExemptInTheResourcesOfTheContent
+                  - PdfACheckerDeviceColors_EveryPart_MessageNamesTheClause
+                  - PdfACheckerDeviceColors_Part4PageRules_PageIntentAndBlendingSpace
+                  - PdfACheckerDeviceColors_NoUsableOutputIntent_OnlyTheOutputIntentIssue
+                  - PdfACheckerDeviceColors_ManyUses_OneIssuePerSpaceWithPlacesAndCount
+                  - PdfACheckerDeviceColors_UseOnLaterPage_NamesThatPage
+                  - PdfACheckerDeviceColors_FreeTextAnnotationWithCmykTextColor_ReportedFromItsAppearance
+                  - PdfACheckerDeviceColors_LoopingPatternAndForm_TerminatesAndReportsOnce
+                  - PdfACheckerDeviceColors_DamagedAndHostileContent_NeverThrows
+                  - PdfACheckerDeviceColors_SpentBudget_EndsTheScanWithoutThrowing
+                  - PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot
+                  - PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules

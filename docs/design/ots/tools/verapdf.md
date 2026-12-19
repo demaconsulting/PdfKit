@@ -81,16 +81,19 @@ patterns, and the cleared mask, the one soft mask entry that PDF/A-1 allows), an
 `pdfa-1b-paint-soft-mask.pdf` (the same masks in a PDF/A-1b document, rule 6.4-1: a graphics state with a soft mask
 other than `/None`). The tagged sample `pdfa-3a-ua1.pdf` (and its PDF/A-1a variant) has a gradient banner in an
 artifact, a figure that is filled with a gradient, and a figure that is hatched with a tiling pattern. A gradient in
-DeviceCMYK is not in a sample: it fails rule 6.2.4.3 in a document whose output intent is RGB, like any CMYK color.
-veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with `3b`, `pdfa-3u.pdf` with `3u`,
-`pdfa-3b-broken.pdf` with `3b`, `pdfa-3b-paint.pdf` with `3b`, the PDF/A-2 samples that must be compliant with `2b`,
-`2u`, `2a`, `2b`, and `2b` and `pdfa-2b-paint.pdf` with `2b`, the PDF/A-2b negative controls with `2b`, `pdfa-1b.pdf`,
-`pdfa-1b-paint.pdf`, and `pdfa-1a.pdf` with `1b`, `1b`, and `1a`, the PDF/A-1 negative controls with `1a` (the untagged
-one) and `1b`, the PDF/A-4 samples with `4`, `4e`, and `4f` (the `pdfa-4f-*` samples with `4f`, the others with `4`),
-and writes the XML reports `artifacts/verapdf/*.xml`. The checker verdicts on the same samples are tested in the unit
-and system tests of PdfKitCore (see the verification), so the checker and veraPDF are compared on each sample. The exit
-code of veraPDF for a file that is not compliant is not an error of the step; the step fails only when veraPDF produces
-no validation report.
+DeviceCMYK fails rule 6.2.4.3 in a document whose output intent is RGB, like any CMYK color, so it is only in the
+negative control `pdfa-3b-paint-cmyk-shading.pdf` (a PDF/A-3b document with the sRGB output intent and a DeviceCMYK
+axial gradient painted with `sh` and used as a fill color: rule 6.2.4.3 test 3 is the only rule that fails, and the
+checker reports one `DeviceColorSpace` issue). veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`,
+`pdfa-3b.pdf` with `3b`, `pdfa-3u.pdf` with `3u`, `pdfa-3b-broken.pdf` with `3b`, `pdfa-3b-paint.pdf` and
+`pdfa-3b-paint-cmyk-shading.pdf` with `3b`, the PDF/A-2 samples that must be compliant with `2b`, `2u`, `2a`, `2b`, and
+`2b` and `pdfa-2b-paint.pdf` with `2b`, the PDF/A-2b negative controls with `2b`, `pdfa-1b.pdf`, `pdfa-1b-paint.pdf`,
+and `pdfa-1a.pdf` with `1b`, `1b`, and `1a`, the PDF/A-1 negative controls with `1a` (the untagged one) and `1b`, the
+PDF/A-4 samples with `4`, `4e`, and `4f` (the `pdfa-4f-*` samples with `4f`, the others with `4`), and writes the XML
+reports `artifacts/verapdf/*.xml`. The checker verdicts on the same samples are tested in the unit and system tests of
+PdfKitCore (see the verification), so the checker and veraPDF are compared on each sample. The exit code of veraPDF for
+a file that is not compliant is not an error of the step; the step fails only when veraPDF produces no validation
+report.
 
 veraPDF has no self-validation. The build then runs
 `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf`, which applies the tests tagged `verapdf`

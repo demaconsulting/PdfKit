@@ -421,7 +421,7 @@ src/
 │   │                               PdfAConformance.cs, PdfIccProfiles.cs, SRgbProfileBuilder.cs, PdfAMetadata.cs,
 │   │                               PdfDocument.PdfA.cs, PdfAChecker.cs, PdfAChecker.Parts.cs,
 │   │                               PdfAChecker.EmbeddedFiles.cs, PdfAProfile.cs, PdfAObjectScan.cs, PdfAIssue.cs,
-│   │                               PdfAIssueKind.cs,
+│   │                               PdfADeviceColors.cs, PdfAIssueKind.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, PdfDestinationTarget.cs,
 │   │                               PdfNamedDestinationBuilder.cs, NameTreeReader.cs, NumberTreeReader.cs,
 │   │                               ReviewAnnotationWriter.cs, ReviewAppearance.cs, FreeTextAppearance.cs,

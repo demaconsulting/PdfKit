@@ -2274,6 +2274,7 @@ sections:
           - PdfKitCore_PdfAChecker_ClaimedPart4Levels_ValidatedPerLevel
           - PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty
           - PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules
+          - PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot
 
       - id: PdfKitCore-PdfAOutput-VeraPdf
         title: >-
@@ -2289,7 +2290,8 @@ sections:
           state soft mask, a blend mode and alpha, a transparency group, optional content, an embedded file, an
           information title that differs from the XMP title, a cross-reference stream, and LZW; an information
           dictionary, a missing revision, a PDF 1.7 header, an attachment that is not PDF/A, a level F file without an
-          embedded file, and an additional action key that PDF/A-4 does not allow) for the rule each one breaks, the
+          embedded file, and an additional action key that PDF/A-4 does not allow; DeviceCMYK shadings under the sRGB
+          output intent in PDF/A-3b) for the rule each one breaks, the
           same rule that the checker of the library reports for the same samples.
         tags: [system]
         justification: |

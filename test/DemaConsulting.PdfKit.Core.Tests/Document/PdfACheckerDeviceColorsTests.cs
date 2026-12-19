@@ -106,7 +106,7 @@ public class PdfACheckerDeviceColorsTests
             Sub(document, res, "ColorSpace")["Cs0"] = new PdfArray([new PdfName("Indexed"), new PdfName("DeviceCMYK"), new PdfInteger(0), new PdfString(new byte[] { 0, 0, 0, 255 })])),
         ["separation-alternate"] = document => SetContent(document, "/Cs0 cs 1 sc " + Rectangle, resources: res =>
             Sub(document, res, "ColorSpace")["Cs0"] = new PdfArray([new PdfName("Separation"), new PdfName("Spot"), new PdfName("DeviceCMYK"), Function(4)])),
-        ["devicen-alternate"] = document => SetContent(document, "/Cs0 cs 1 1 1 1 sc " + Rectangle, resources: res =>
+        ["device-n-alternate"] = document => SetContent(document, "/Cs0 cs 1 1 1 1 sc " + Rectangle, resources: res =>
             Sub(document, res, "ColorSpace")["Cs0"] = new PdfArray([new PdfName("DeviceN"), new PdfArray([new PdfName("C"), new PdfName("M"), new PdfName("Y"), new PdfName("K")]), new PdfName("DeviceCMYK"), Function(4)])),
         ["annotation-appearance"] = document => SetAnnotations(document, Annotation(document, new PdfDictionary { ["N"] = Form(document, CmykFill) })),
         ["annotation-appearance-state"] = document => SetAnnotations(document, Annotation(document, new PdfDictionary
@@ -231,7 +231,7 @@ public class PdfACheckerDeviceColorsTests
     [InlineData("image-in-form")]
     [InlineData("indexed-base")]
     [InlineData("separation-alternate")]
-    [InlineData("devicen-alternate")]
+    [InlineData("device-n-alternate")]
     [InlineData("annotation-appearance")]
     [InlineData("annotation-appearance-state")]
     [InlineData("annotation-appearance-down")]
@@ -356,7 +356,7 @@ public class PdfACheckerDeviceColorsTests
     [InlineData("page-default-form-without-resources", true)]
     [InlineData("page-default-cell", true)]
     [InlineData("default-is-device-space", true)]
-    [InlineData("default-is-devicen", true)]
+    [InlineData("default-is-device-n", true)]
     [InlineData("default-is-separation", true)]
     [InlineData("default-rgb-under-cmyk-intent", false)]
     [InlineData("default-rgb-does-not-serve-cmyk", true)]
@@ -426,7 +426,7 @@ public class PdfACheckerDeviceColorsTests
     [InlineData("page-intent-rgb-over-cmyk-document-draws-rgb", true, false)]
     [InlineData("blending-icc-cmyk-draws-cmyk", true, false)]
     [InlineData("blending-icc-rgb-over-cmyk-intent-draws-rgb", true, false)]
-    [InlineData("blending-calrgb-over-cmyk-intent-draws-rgb", true, false)]
+    [InlineData("blending-cal-rgb-over-cmyk-intent-draws-rgb", true, false)]
     [InlineData("blending-device-cmyk-draws-cmyk", true, true)]
     [InlineData("blending-device-rgb-over-cmyk-intent-draws-rgb", true, true)]
     [InlineData("form-blending-icc-cmyk-draws-cmyk", true, true)]
@@ -531,9 +531,13 @@ public class PdfACheckerDeviceColorsTests
         {
             var cellDictionary = new PdfDictionary
             {
-                ["Type"] = new PdfName("Pattern"), ["PatternType"] = new PdfInteger(1), ["PaintType"] = new PdfInteger(1), ["TilingType"] = new PdfInteger(1),
+                ["Type"] = new PdfName("Pattern"),
+                ["PatternType"] = new PdfInteger(1),
+                ["PaintType"] = new PdfInteger(1),
+                ["TilingType"] = new PdfInteger(1),
                 ["BBox"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(8), new PdfInteger(8)]),
-                ["XStep"] = new PdfInteger(8), ["YStep"] = new PdfInteger(8),
+                ["XStep"] = new PdfInteger(8),
+                ["YStep"] = new PdfInteger(8),
             };
             var cell = new PdfStream(cellDictionary, Encoding.ASCII.GetBytes("/Pattern cs /P0 scn 0 0 8 8 re f 0 0 0 1 k 0 0 4 4 re f"));
             var cellReference = document.AddObject(cell);
@@ -541,7 +545,8 @@ public class PdfACheckerDeviceColorsTests
 
             var formDictionary = new PdfDictionary
             {
-                ["Type"] = new PdfName("XObject"), ["Subtype"] = new PdfName("Form"),
+                ["Type"] = new PdfName("XObject"),
+                ["Subtype"] = new PdfName("Form"),
                 ["BBox"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(200), new PdfInteger(200)]),
             };
             var form = new PdfStream(formDictionary, Encoding.ASCII.GetBytes("/Fm0 Do 0 0 0 1 k 0 0 4 4 re f"));
@@ -623,6 +628,31 @@ public class PdfACheckerDeviceColorsTests
         // Assert: the default budget reaches the fill, and the spent one does not
         Assert.Equal(PdfAIssueKind.DeviceColorSpace, Assert.Single(complete).Kind);
         Assert.Empty(limited);
+    }
+
+    /// <summary>
+    ///     Proves that a free text annotation whose text color is CMYK (the likely hit in practice, with a CMYK JPEG) is
+    ///     reported from its appearance stream, and one with an RGB text color is not.
+    /// </summary>
+    [Fact]
+    public void PdfACheckerDeviceColors_FreeTextAnnotationWithCmykTextColor_ReportedFromItsAppearance()
+    {
+        // Arrange
+        static void AddFreeText(PdfDocument document, PdfColor color) =>
+            document.Pages[0].AddFreeTextAnnotation(
+                new PdfRectangle(72, 600, 172, 660),
+                "Alpha beta",
+                new PdfFreeTextAnnotationOptions { Font = PdfEmbeddedFont.Load(FontFixtures.OpenSans()), FontSize = 12, TextColor = color });
+
+        // Act
+        var cmyk = Issues(document => AddFreeText(document, Cmyk));
+        var rgb = Issues(document => AddFreeText(document, PdfColor.FromRgb(0, 0, 1)));
+
+        // Assert
+        var issue = Assert.Single(cmyk);
+        Assert.Equal(PdfAIssueKind.DeviceColorSpace, issue.Kind);
+        Assert.Contains("an annotation appearance", issue.Message);
+        Assert.Empty(rgb);
     }
 
     /// <summary>
@@ -720,8 +750,12 @@ public class PdfACheckerDeviceColorsTests
     {
         var dictionary = new PdfDictionary
         {
-            ["Type"] = new PdfName("XObject"), ["Subtype"] = new PdfName("Image"), ["Width"] = new PdfInteger(1), ["Height"] = new PdfInteger(1),
-            ["ColorSpace"] = colorSpace, ["BitsPerComponent"] = new PdfInteger(8),
+            ["Type"] = new PdfName("XObject"),
+            ["Subtype"] = new PdfName("Image"),
+            ["Width"] = new PdfInteger(1),
+            ["Height"] = new PdfInteger(1),
+            ["ColorSpace"] = colorSpace,
+            ["BitsPerComponent"] = new PdfInteger(8),
         };
         if (softMask is not null)
         {
@@ -781,7 +815,8 @@ public class PdfACheckerDeviceColorsTests
     {
         var dictionary = new PdfDictionary
         {
-            ["Type"] = new PdfName("XObject"), ["Subtype"] = new PdfName("Form"),
+            ["Type"] = new PdfName("XObject"),
+            ["Subtype"] = new PdfName("Form"),
             ["BBox"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(200), new PdfInteger(200)]),
         };
         if (resources is not null)
@@ -845,9 +880,14 @@ public class PdfACheckerDeviceColorsTests
         document.AddObject(new PdfStream(
             new PdfDictionary
             {
-                ["Type"] = new PdfName("Pattern"), ["PatternType"] = new PdfInteger(1), ["PaintType"] = new PdfInteger(paintType), ["TilingType"] = new PdfInteger(1),
+                ["Type"] = new PdfName("Pattern"),
+                ["PatternType"] = new PdfInteger(1),
+                ["PaintType"] = new PdfInteger(paintType),
+                ["TilingType"] = new PdfInteger(1),
                 ["BBox"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(8), new PdfInteger(8)]),
-                ["XStep"] = new PdfInteger(8), ["YStep"] = new PdfInteger(8), ["Resources"] = resources ?? new PdfDictionary(),
+                ["XStep"] = new PdfInteger(8),
+                ["YStep"] = new PdfInteger(8),
+                ["Resources"] = resources ?? new PdfDictionary(),
             },
             Encoding.ASCII.GetBytes(content)));
 
@@ -861,7 +901,8 @@ public class PdfACheckerDeviceColorsTests
     private static PdfObject Type3Font(PdfDocument document, string procedureA, string procedureB) =>
         document.AddObject(new PdfDictionary
         {
-            ["Type"] = new PdfName("Font"), ["Subtype"] = new PdfName("Type3"),
+            ["Type"] = new PdfName("Font"),
+            ["Subtype"] = new PdfName("Type3"),
             ["FontBBox"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(1000), new PdfInteger(1000)]),
             ["FontMatrix"] = new PdfArray([new PdfReal(0.001), new PdfInteger(0), new PdfInteger(0), new PdfReal(0.001), new PdfInteger(0), new PdfInteger(0)]),
             ["CharProcs"] = new PdfDictionary
@@ -870,7 +911,8 @@ public class PdfACheckerDeviceColorsTests
                 ["b"] = document.AddObject(new PdfStream(new PdfDictionary(), Encoding.ASCII.GetBytes(procedureB))),
             },
             ["Encoding"] = new PdfDictionary { ["Type"] = new PdfName("Encoding"), ["Differences"] = new PdfArray([new PdfInteger(97), new PdfName("a"), new PdfName("b")]) },
-            ["FirstChar"] = new PdfInteger(97), ["LastChar"] = new PdfInteger(98),
+            ["FirstChar"] = new PdfInteger(97),
+            ["LastChar"] = new PdfInteger(98),
             ["Widths"] = new PdfArray([new PdfInteger(1000), new PdfInteger(1000)]),
             ["Resources"] = new PdfDictionary(),
         });
@@ -886,9 +928,11 @@ public class PdfACheckerDeviceColorsTests
     {
         var annotation = new PdfDictionary
         {
-            ["Type"] = new PdfName("Annot"), ["Subtype"] = new PdfName("Square"),
+            ["Type"] = new PdfName("Annot"),
+            ["Subtype"] = new PdfName("Square"),
             ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(600), new PdfInteger(172), new PdfInteger(650)]),
-            ["F"] = new PdfInteger(4), ["AP"] = appearance,
+            ["F"] = new PdfInteger(4),
+            ["AP"] = appearance,
         };
         foreach (var key in extra?.Keys ?? [])
         {
@@ -980,7 +1024,7 @@ public class PdfACheckerDeviceColorsTests
             case "default-is-device-space":
                 SetContent(document, CmykFill, res => Sub(document, res, "ColorSpace")["DefaultCMYK"] = new PdfName("DeviceCMYK"));
                 break;
-            case "default-is-devicen":
+            case "default-is-device-n":
                 SetContent(document, CmykFill, res => Sub(document, res, "ColorSpace")["DefaultCMYK"] =
                     new PdfArray([new PdfName("DeviceN"), new PdfArray([new PdfName("C"), new PdfName("M"), new PdfName("Y"), new PdfName("K")]), new PdfName("DeviceCMYK"), Function(4)]));
                 break;
@@ -1039,7 +1083,7 @@ public class PdfACheckerDeviceColorsTests
                 PdfATestDocuments.SetOutputIntent(document, CmykProfile);
                 page.Dictionary["Group"] = Group(IccGroup(RgbProfile, 3));
                 break;
-            case "blending-calrgb-over-cmyk-intent-draws-rgb":
+            case "blending-cal-rgb-over-cmyk-intent-draws-rgb":
                 SetContent(document, RgbFill);
                 PdfATestDocuments.SetOutputIntent(document, CmykProfile);
                 page.Dictionary["Group"] = Group(new PdfArray([new PdfName("CalRGB"), new PdfDictionary { ["WhitePoint"] = new PdfArray([new PdfReal(0.95), new PdfInteger(1), new PdfReal(1.09)]) }]));
