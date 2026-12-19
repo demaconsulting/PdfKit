@@ -1,0 +1,64 @@
+---
+# PdfSoftMaskDefinition Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfSoftMaskDefinition unit (and its PdfSoftMaskOptions) of the Content subsystem: soft
+#   masks for the graphics state, drawn by a content callback, as alpha masks, luminosity masks, or the mask that clears
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: PdfSoftMaskDefinition Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfSoftMaskDefinition-Kinds
+                title: >-
+                  The PdfSoftMaskDefinition unit shall write an alpha mask as a /Type /Mask dictionary with /S /Alpha, a
+                  luminosity mask as /S /Luminosity with the backdrop color as /BC when one is set, and the clearing
+                  mask as the name /None, each mask referring through /G to an isolated transparency group form XObject
+                  that has the bounding box of the mask, the content its callback drew, and a resource dictionary of its
+                  own, with the group color space as /CS for a luminosity mask only.
+                justification: |
+                  A soft mask is a dictionary that refers to a transparency group (ISO 32000-2 §11.6.5.2); the group
+                  carries the mask values, and a PDF/A reader or validator needs the group to be a well-formed
+                  transparency group whose resources are not inherited.
+                tests:
+                  - PdfSoftMaskDefinition_Alpha_WritesAlphaMaskDictionaryAndGroupForm
+                  - PdfSoftMaskDefinition_Luminosity_WritesGroupColorSpaceAndBackdrop
+                  - PdfSoftMaskDefinition_Luminosity_DefaultOptions_GrayGroupAndNoBackdrop
+                  - PdfSoftMaskDefinition_None_WritesNameNone
+                  - PdfSoftMaskDefinition_DrawCallback_Resources_RegisteredInGroupNotInPage
+
+              - id: PdfKitCore-PdfSoftMaskDefinition-Validation
+                title: >-
+                  The PdfSoftMaskDefinition unit shall refuse a null callback, a bounding box without area, a backdrop
+                  color that is not in the color space of the group, and an undefined group color space.
+                justification: |
+                  An invalid mask would be written into a file that readers show differently or not at all; the mistake
+                  belongs to the call that made it.
+                tests:
+                  - PdfSoftMaskDefinition_Luminosity_BackdropOfOtherColorSpace_ThrowsArgumentException
+                  - PdfSoftMaskDefinition_Factories_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfSoftMaskDefinition-DrawCallback
+                title: >-
+                  The PdfSoftMaskDefinition unit shall run the callback of a mask once per document, when a graphics
+                  state with the mask is first applied and before anything is written to the content, finish the
+                  callback's builder when it did not, refuse a mask that (indirectly) uses itself, a builder left in a
+                  state that cannot be finished, and tagging inside the callback, and let an exception of the callback
+                  propagate without writing anything and with the objects and cache entries it added discarded.
+                justification: |
+                  The callback is a public seam (a mask is created before any document exists), so what the library
+                  guarantees and what the caller owns is part of the contract; running it once per document keeps
+                  documents small, and refusing cycles keeps a mistake from becoming an endless recursion.
+                tests:
+                  - PdfSoftMaskDefinition_DrawCallback_UsedTwiceInDocument_RunsOnce
+                  - PdfSoftMaskDefinition_DrawCallback_SameDefinitionInTwoDocuments_DrawnPerDocument
+                  - PdfSoftMaskDefinition_DrawCallback_UsesOwnMask_ThrowsInvalidOperationException
+                  - PdfSoftMaskDefinition_DrawCallback_MasksUseEachOther_ThrowsInvalidOperationException
+                  - PdfSoftMaskDefinition_DrawCallback_FinishesBuilder_IsAccepted
+                  - PdfSoftMaskDefinition_DrawCallback_LeavesStateOpen_ThrowsInvalidOperationException
+                  - PdfSoftMaskDefinition_DrawCallback_Throws_PropagatesAndWritesNothing
+                  - PdfSoftMaskDefinition_DrawCallback_DrawsThenThrows_DiscardsWhatItAdded
+                  - PdfSoftMaskDefinition_DrawCallback_TagInsideCallback_ThrowsInvalidOperationException

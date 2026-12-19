@@ -769,6 +769,104 @@ tests:
           - query: "//batchSummary[@failedToParse='0']"
             count: 1
 
+  - name: VeraPdf_PdfA3b_Paint_Compliant
+    description: "veraPDF validated the PDF/A-3b paint sample, which paints gradients, tiling patterns,
+      luminosity and alpha soft masks and a cleared mask, against the PDF/A-3b profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-3b-paint.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-3b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA2b_Paint_Compliant
+    description: "veraPDF validated the PDF/A-2b paint sample, which paints gradients, tiling patterns,
+      luminosity and alpha soft masks and a cleared mask, against the PDF/A-2b profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-2b-paint.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-2b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA1b_Paint_Compliant
+    description: "veraPDF validated the PDF/A-1b paint sample, which paints gradients and tiling patterns,
+      clears the soft mask with /SMask /None and uses none of the paint that PDF/A-1 forbids, against the
+      PDF/A-1b profile without a failed rule"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-1b-paint.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-1b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA1b_SoftMaskState_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-1b file whose graphics state has a soft mask written by
+      PdfContentBuilder, for rule 6.4-1"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-1b-paint-soft-mask.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-1b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.4' and @testNumber='1' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA3b_CmykShading_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-3b file whose DeviceCMYK shadings (painted with sh and
+      used as a fill color) lie under the sRGB output intent, for rule 6.2.4.3-3 only"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-3b-paint-cmyk-shading.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-3b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.2.4.3' and @testNumber='3' and @status='failed']"
+            min: 1
+          - query: "//validationReport/details[@failedRules='1']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
   - name: VeraPdf_NonCompliant_Detected
     description: "veraPDF rejected the negative control, a PDF/A-3b file with a font that is not embedded, for that
       rule"

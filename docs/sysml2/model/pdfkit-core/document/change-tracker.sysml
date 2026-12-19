@@ -6,7 +6,7 @@ package PdfKitCore_ChangeTracker {
     private import PdfKitCore_PdfStream::*;
 
     part def ChangeTracker {
-        doc /* Records the objects a document adds or replaces, allocates object numbers past every number of the file, and finds the loaded objects whose direct value was edited in place, which together are the changes an incremental save writes. */
+        doc /* Records the objects a document adds or replaces, allocates object numbers past every number of the file, discards an added object on request (without rewinding the numbers, so that the objects of a failed drawing callback are not saved), and finds the loaded objects whose direct value was edited in place, which together are the changes an incremental save writes. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/ChangeTracker.cs");

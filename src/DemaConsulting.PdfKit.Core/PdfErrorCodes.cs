@@ -861,6 +861,12 @@ public static class PdfErrorCodes
     public const string PdfAEmbeddedFileNotPdfA = "pdfa.embedded-file-not-pdfa";
 
     /// <summary>
+    ///     Content uses a device color space (<c>DeviceRGB</c> or <c>DeviceCMYK</c>) that the output intent and the
+    ///     default color spaces in effect do not allow (a PDF/A issue).
+    /// </summary>
+    public const string PdfADeviceColorSpace = "pdfa.device-color-space";
+
+    /// <summary>
     ///     The signature dictionary is malformed (a signature issue).
     /// </summary>
     public const string SignatureMalformed = "signature.malformed";

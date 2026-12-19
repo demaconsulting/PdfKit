@@ -8,15 +8,15 @@ namespace DemaConsulting.PdfKit;
 
 /// <summary>
 ///     Builds the content stream of a page or form XObject with checked, fluent drawing methods: graphics state,
-///     colors, paths, text, images, forms, transparency, and marked content.
+///     colors, paths, text, images, forms, transparency, gradients, patterns, and marked content.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         A builder is obtained from <see cref="PdfPage.BeginContent"/> or <see cref="PdfFormXObject.BeginContent"/>.
 ///         Each method writes one content-stream operator (ISO 32000-2 §8 and §9), or a short sequence for the
-///         shape and placement helpers, and returns the builder so calls can be chained. Fonts, images, forms, and
-///         graphics states are registered automatically: the first use adds the object to the document (once per
-///         document) and gives it a unique name in the target's resource dictionary (once per page or form).
+///         shape and placement helpers, and returns the builder so calls can be chained. Fonts, images, forms,
+///         graphics states, shadings, and patterns are registered automatically: the first use adds the object to the document
+///         (once per document) and gives it a unique name in the target's resource dictionary (once per page or form).
 ///         <see cref="Finish"/> checks that the content is complete and stores it in the target.
 ///     </para>
 ///     <para>
@@ -422,27 +422,33 @@ public sealed partial class PdfContentBuilder
     }
 
     /// <summary>
-    ///     Applies a graphics state parameter dictionary, for opacity and blend mode (<c>gs</c>).
+    ///     Applies a graphics state parameter dictionary, for opacity, blend mode, and soft mask (<c>gs</c>).
     /// </summary>
     /// <remarks>
     ///     The state is added to the document once and named in the target's <c>/ExtGState</c> resources
-    ///     (<c>/GS1</c>, <c>/GS2</c>, …); equal states share one dictionary and one name.
+    ///     (<c>/GS1</c>, <c>/GS2</c>, …); equal states share one dictionary and one name. A soft mask in the state
+    ///     (<see cref="PdfExtGState.SoftMask"/>) is drawn the first time the document uses it, before anything is
+    ///     written to this content; its callback runs on the calling thread (see
+    ///     <see cref="PdfSoftMaskDefinition"/> for the contract), and an exception it throws propagates from this
+    ///     method.
     /// </remarks>
     /// <param name="state">The state; must not be null.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="state"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">Thrown in a path, after a clip, or after <see cref="Finish"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown in a path, after a clip, or after <see cref="Finish"/>, and when the soft mask's callback uses the
+    ///     mask it draws or leaves its builder in a state that cannot be finished.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public PdfContentBuilder SetGraphicsState(PdfExtGState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         RequirePageOrText("gs");
 
-        // Register the state, then refer to it by its resource name
-        var name = _target.GetResources().GetName(
-            ResourceRegistry.ExtGStateCategory,
-            "GS",
-            _target.ResourceCache.GetGraphicsState(state));
+        // Register the state (which may draw a soft mask), then refer to it by its resource name; the cache is asked
+        // first, so a failing mask callback leaves the target's resources untouched
+        var reference = _target.ResourceCache.GetGraphicsState(state);
+        var name = _target.GetResources().GetName(ResourceRegistry.ExtGStateCategory, "GS", reference);
         _writer.Name(name);
         _writer.Operator("gs");
         return this;

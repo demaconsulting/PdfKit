@@ -132,10 +132,10 @@ sections:
 
           - id: PdfKitCore-Content-Resources
             title: >-
-              The Content subsystem shall name every font, image, form, and graphics state that content uses in the
-              resources of its page or form, with names that are unique per category and never overwrite existing
-              names, reuse the name of a resource already named there, and add each font, image, and graphics state
-              to a document once however many pages and forms use it.
+              The Content subsystem shall name every font, image, form, graphics state, pattern, and shading that
+              content uses in the resources of its page or form, with names that are unique per category and never
+              overwrite existing names, reuse the name of a resource already named there, and add each font, image, and
+              graphics state to a document once however many pages and forms use it.
             justification: |
               Content refers to resources by name (ISO 32000-2 §7.8.3); a duplicated font or image on every page would
               bloat documents, and overwriting an existing name would change what existing content shows.
@@ -144,6 +144,7 @@ sections:
               - PdfKitCore-ResourceRegistry-Reuse
               - PdfKitCore-ResourceRegistry-Categories
               - PdfKitCore-ResourceRegistry-DocumentCache
+              - PdfKitCore-ResourceRegistry-PatternAndShadingResources
             tests:
               - ContentSubsystem_Resources_SharedAcrossTargets_OneObjectPerResource
               - ContentSubsystem_Resources_ExistingNames_NotOverwritten
@@ -176,6 +177,69 @@ sections:
             tests:
               - ContentSubsystem_Transparency_OpacityAndBlendMode_WrittenAsExtGState
               - ContentSubsystem_Forms_GroupedFormDrawnOnTwoTargets_SharedFormObject
+
+          - id: PdfKitCore-Content-SoftMasks
+            title: >-
+              The Content subsystem shall apply alpha and luminosity soft masks, and the mask that clears them, through
+              graphics state parameter dictionaries: each mask drawn by a content callback into an isolated
+              transparency group form with resources of its own, once per document however many states, pages, and
+              forms use it, and refuse a mask that uses itself.
+            justification: |
+              Fades, shadows, and masked pictures are made with soft masks (ISO 32000-2 §11.6.5.2), which are
+              document-independent drawings that each document must contain once; SVG masks and diagram shadows need
+              them as vectors.
+            children:
+              - PdfKitCore-PdfSoftMaskDefinition-Kinds
+              - PdfKitCore-PdfSoftMaskDefinition-Validation
+              - PdfKitCore-PdfSoftMaskDefinition-DrawCallback
+              - PdfKitCore-PdfExtGState-SoftMask
+              - PdfKitCore-ResourceRegistry-SoftMaskGroups
+              - PdfKitCore-ResourceRegistry-FailedCallbackRollback
+            tests:
+              - ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState
+
+          - id: PdfKitCore-Content-Shadings
+            title: >-
+              The Content subsystem shall paint axial and radial gradients, with color stops, an extension at each end,
+              and stop opacity, over the clipping path or as fill and stroke colors, each shading written once per
+              document however many shapes, pages, and forms use it, and refuse invalid gradients and the misuse of the
+              painting operators.
+            justification: |
+              The SVG linearGradient and radialGradient elements must stay vector content (ISO 32000-2 §8.7.4);
+              without shadings an application paints the whole picture as pixels or injects raw dictionaries that
+              bypass the resource naming, the structure, and the PDF/A checks.
+            children:
+              - PdfKitCore-PdfShading-Axial
+              - PdfKitCore-PdfShading-Radial
+              - PdfKitCore-PdfShading-StopFunctions
+              - PdfKitCore-PdfShading-Validation
+              - PdfKitCore-PdfShading-StopOpacity
+              - PdfKitCore-PdfContentBuilder-PaintShading
+              - PdfKitCore-PdfContentBuilder-ShadingColors
+              - PdfKitCore-ResourceRegistry-ShadingCaches
+            tests:
+              - ContentSubsystem_Shadings_AxialAndRadialOnTwoTargets_SharedShadingObject
+              - ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState
+
+          - id: PdfKitCore-Content-TilingPatterns
+            title: >-
+              The Content subsystem shall fill and stroke with colored tiling patterns whose cell is drawn by a content
+              callback (with paths, text, images, gradients, soft masks, and other patterns) once per document however
+              many shapes, pages, and forms use it, with the steps and the matrix of the pattern, and refuse invalid
+              patterns and the misuse of the color operators.
+            justification: |
+              The SVG pattern element must stay vector content (ISO 32000-2 §8.7.3); without tiling patterns an
+              application paints the whole picture as pixels or injects raw streams that bypass the resource naming,
+              the structure, and the PDF/A checks.
+            children:
+              - PdfKitCore-PdfTilingPattern-Cell
+              - PdfKitCore-PdfTilingPattern-DrawCallback
+              - PdfKitCore-PdfTilingPattern-Validation
+              - PdfKitCore-PdfContentBuilder-PatternColors
+              - PdfKitCore-ResourceRegistry-TilingPatternCache
+              - PdfKitCore-ResourceRegistry-FailedCallbackRollback
+            tests:
+              - ContentSubsystem_TilingPatterns_UsedByFillAndStroke_SharedPatternAndResources
 
           - id: PdfKitCore-Content-MarkedContent
             title: >-
@@ -253,18 +317,23 @@ sections:
             title: >-
               The Content subsystem shall parse content-stream data, lazily one operation at a time or into an editable
               list, into operations whose operands are numbers, strings, names, arrays, dictionaries, booleans, and null
-              and whose operator is any other keyword, including operators ISO 32000-2 does not define.
+              and whose operator is any other keyword, including operators ISO 32000-2 does not define, and shall read
+              the operators in a lean scan mode, without building them, for callers inside the library that need only a
+              few operators and the names they use.
             justification: |
               Content is a sequence of operands followed by operators (ISO 32000-2 §7.8.2); callers that interpret
               content need the operations one at a time, callers that edit it need a list, and producer extensions must
-              not be lost.
+              not be lost. Interpreting content for a handful of operators costs more than the rest of the work on a
+              long document, so the library also reads the same content without building anything.
             children:
               - PdfKitCore-PdfContentParser-Operands
               - PdfKitCore-PdfContentParser-Operators
               - PdfKitCore-PdfContentParser-Lazy
+              - PdfKitCore-PdfContentParser-Scan
               - PdfKitCore-PdfContentOperation-Create
             tests:
               - ContentSubsystem_ParseOperations_BuilderOutput_SameOperatorsAndOperands
+              - ContentSubsystem_ScanOperations_BuilderOutput_ToldApartAsTheOperationsRead
 
           - id: PdfKitCore-Content-InlineImages
             title: >-

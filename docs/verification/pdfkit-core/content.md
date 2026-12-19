@@ -4,7 +4,8 @@
 
 The `Content` subsystem is verified with integration tests in `Content/ContentSubsystemTests.cs`. Each test drives the
 subsystem through its interface, content builders over content targets and form XObjects, with the real units
-(PdfContentBuilder, PdfMatrix, ContentWriter, ResourceRegistry with DocumentResourceCache, PdfExtGState, PdfFormXObject,
+(PdfContentBuilder, PdfMatrix, ContentWriter, ResourceRegistry with DocumentResourceCache and StreamContentTarget,
+PdfExtGState, PdfSoftMaskDefinition, PdfShading, PdfTilingPattern, PdfFormXObject,
 PdfGlyphRun, PdfContentOperation, and PdfContentParser); nothing is mocked. The `RecordingContentTarget` test double
 stands in for the pages of one document: it records the finished content, keeps its resources in memory, and gives the
 resource cache a `TestImageCollector` as the "add object" callback, so several targets can share one cache like the
@@ -36,6 +37,14 @@ N/A - standard test environment; all inputs are created in memory.
 - Existing resource names are not overwritten.
 - A form with a transparency group is built with the builder, saved once, and named by two targets.
 - Opacity and blend mode are written as `gs` with the parameter dictionary.
+- Alpha and luminosity soft masks and the clearing mask are written as `/SMask` entries of graphics state dictionaries;
+  each mask's group form is drawn once for the document, has resources of its own, and is shared by the states and
+  targets that use the mask, also when a mask group uses another mask.
+- Axial and radial shadings are painted with `sh` or used as pattern colors, each shading and each shading pattern is
+  one object for the document however many targets use it, and a shading with stop opacity is painted through one
+  luminosity mask group that paints a gray shading of the opacities.
+- Colored tiling patterns are used as fill and stroke colors; the cell is drawn once for the document however many
+  targets and matrices use the pattern, has resources of its own, and is one pattern stream per matrix.
 - Marked-content sequences nest at page level and inside a text object.
 - Tagged content of a page and of a form is numbered per page and form and registered as the kids of the elements; the
   StructureWriting subsystem test additionally reads the tagged content back from a saved document.
@@ -88,6 +97,31 @@ graphics state resources and its group, and both targets name it `/Fm1`. This sc
 **ContentSubsystem_Transparency_OpacityAndBlendMode_WrittenAsExtGState**: a state with fill opacity 0.3, stroke opacity
 0.6, and the Screen blend mode is written as `/GS1 gs` before the shape, and its dictionary holds `/ca`, `/CA`, and
 `/BM`. This scenario is tested by `ContentSubsystem_Transparency_OpacityAndBlendMode_WrittenAsExtGState`.
+
+**ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState**: a luminosity mask whose group applies an alpha
+mask is used on two targets of one document, and the alpha mask and the clearing mask on one of them; the document holds
+two group forms (the alpha mask's first, then the luminosity mask's), the luminosity group's own resources hold the
+`/ExtGState` of the alpha mask, both targets name the luminosity state `/GS1`, and three states are named in all, one
+of them with `/SMask /None`. This scenario is tested by
+`ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState`.
+
+**ContentSubsystem_Shadings_AxialAndRadialOnTwoTargets_SharedShadingObject**: an axial and a radial shading painted on
+two targets of one document, and the axial one set as fill color with a matrix on the second, are two shading objects
+and one pattern object for the document; each target names what it uses (`/Sh1`, `/Sh2`, `/P1`), the pattern refers to
+the axial shading, and the content is the exact `sh`, `cs`, and `scn` text. This scenario is tested by
+`ContentSubsystem_Shadings_AxialAndRadialOnTwoTargets_SharedShadingObject`.
+
+**ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState**: a radial shading that fades out, painted on
+two targets, is written as `q /GS1 gs /Sh1 sh Q`; the document holds the gray shading, one mask group form with the
+bounding box `[-32767 -32767 32767 32767]` that paints it, the graphics state, and the shading, shared by both targets.
+This scenario is tested by `ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState`.
+
+**ContentSubsystem_TilingPatterns_UsedByFillAndStroke_SharedPatternAndResources**: a pattern whose cell shows text,
+used for fill and stroke on one target and with a translation on a second target of the document, is drawn once and is
+two pattern streams (identity and translation) for the document; each target names what it uses (`/P1`, `/P2`), the
+content is the exact `cs`, `scn`, `CS`, and `SCN` text, and the font is registered in the pattern's resources and not in
+the targets'. This scenario is tested by
+`ContentSubsystem_TilingPatterns_UsedByFillAndStroke_SharedPatternAndResources`.
 
 **ContentSubsystem_MarkedContent_NestedSequences_Written**: an artifact around a line and a paragraph with MCID 0
 inside a text object are written as the exact `BMC`, `BDC`, and `EMC` sequences. This scenario is tested by
@@ -144,6 +178,12 @@ combining dieresis, and an empty destination (no text) to the dieresis glyph and
 shapes, marked content, kerned text, and an image parses into the 29 expected operators, with `cm` holding integers and
 the reals 3000000000.0 and 0.25 and `BDC` holding its MCID property list; writing the operations gives the builder's
 bytes exactly. This scenario is tested by `ContentSubsystem_ParseOperations_BuilderOutput_SameOperatorsAndOperands`.
+
+**ContentSubsystem_ScanOperations_BuilderOutput_ToldApartAsTheOperationsRead**: the content of the parse scenario above
+read in the scan mode gives 29 operations, as many as the parse, with `RG` and `k` told apart as flat colors, `Tf`,
+`TJ`, `Do`, `q`, and `Q` told apart with the font and image names the parse has, every other operator as a plain
+operation, and no issue. This scenario is tested by
+`ContentSubsystem_ScanOperations_BuilderOutput_ToldApartAsTheOperationsRead`.
 
 **ContentSubsystem_SerializeOperations_ParseSerializeParse_Equal**: content with a comment, CR LF and tab separators,
 operators directly followed by names and arrays, a real with twelve decimals, nested dictionaries, operand keywords, an

@@ -62,6 +62,62 @@ public class PdfExtGStateTests
     }
 
     /// <summary>
+    ///     Proves that the soft-mask entry that the resource cache built is written as /SMask, and that it is left out
+    ///     when none is given.
+    /// </summary>
+    [Fact]
+    public void PdfExtGState_ToDictionary_SoftMaskEntry_WrittenAsSMask()
+    {
+        // Arrange: a state with a soft mask, and the soft-mask dictionary the cache would have built
+        var state = new PdfExtGState { SoftMask = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 1, 1), _ => { }) };
+        var entry = new PdfDictionary { ["S"] = new PdfName("Alpha") };
+
+        // Act
+        var withEntry = state.ToDictionary(entry);
+        var without = state.ToDictionary();
+
+        // Assert: the entry is written as given, and nothing without one
+        Assert.Same(entry, withEntry["SMask"]);
+        Assert.False(without.ContainsKey("SMask"));
+    }
+
+    /// <summary>
+    ///     Proves that the clearing soft mask is written as the name /None next to the other parameters.
+    /// </summary>
+    [Fact]
+    public void PdfExtGState_ToDictionary_SoftMaskNone_WritesName()
+    {
+        // Arrange: a state that clears the mask and sets an opacity
+        var state = new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None, FillAlpha = 0.5 };
+
+        // Act
+        var dictionary = state.ToDictionary(PdfSoftMaskDefinition.None.CreateEntry(null));
+
+        // Assert
+        Assert.Equal(new PdfName("None"), dictionary["SMask"]);
+        Assert.Equal(0.5, Assert.IsType<PdfReal>(dictionary["ca"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that states with the same soft mask instance are equal and states with different instances are not,
+    ///     because a soft mask is compared by instance.
+    /// </summary>
+    [Fact]
+    public void PdfExtGState_Equality_SoftMaskInstances_ComparedByInstance()
+    {
+        // Arrange: two masks with the same definition and one state with each
+        var box = PdfRectangle.FromSize(0, 0, 1, 1);
+        var first = PdfSoftMaskDefinition.Alpha(box, _ => { });
+        var second = PdfSoftMaskDefinition.Alpha(box, _ => { });
+
+        // Act / Assert
+        Assert.Equal(new PdfExtGState { SoftMask = first }, new PdfExtGState { SoftMask = first });
+        Assert.NotEqual(new PdfExtGState { SoftMask = first }, new PdfExtGState { SoftMask = second });
+        Assert.NotEqual(new PdfExtGState { SoftMask = first }, new PdfExtGState());
+        Assert.Equal(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None }, new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None });
+    }
+
+    /// <summary>
     ///     Proves that opacities outside 0 to 1 and undefined blend modes are refused when set.
     /// </summary>
     /// <param name="value">The invalid opacity.</param>

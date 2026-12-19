@@ -14,12 +14,12 @@ structure builder's handling of content drawn outside both.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs` (state, graphics state, colors, marked
 content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs`, `PdfContentBuilder.Glyphs.cs`,
-`PdfContentBuilder.XObjects.cs`, `PdfContentBuilder.Tagging.cs` (`Tag`, `Artifact`, and the guard),
+`PdfContentBuilder.XObjects.cs`, `PdfContentBuilder.Shading.cs` (`PaintShading`, `SetFillShading`, `SetStrokeShading`,
+`SetFillPattern`, and `SetStrokePattern`), `PdfContentBuilder.Tagging.cs` (`Tag`, `Artifact`, and the guard),
 `PdfMarkedContentScope.cs`, `PdfArtifactEnums.cs` (`PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`),
-`IContentTarget.cs`, `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`,
-`PdfFillRule`, `PdfTextRenderingMode`), `PdfTextItem.cs`, and `PdfContentPlacement.cs`, and `Foundation/PdfColor.cs`
-(`PdfColor` with `PdfDeviceColorSpace`, which belongs to this unit and is in the `Foundation` folder because every layer
-uses it).
+`IContentTarget.cs`, `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`),
+`PdfTextItem.cs`, and `PdfContentPlacement.cs`, and `Foundation/PdfColor.cs` (`PdfColor` with `PdfDeviceColorSpace`,
+which belongs to this unit and is in the `Foundation` folder because every layer uses it).
 
 #### Data Model
 
@@ -166,7 +166,31 @@ instance as the target, else `ArgumentException`; finished, else `InvalidOperati
 untagged-content guard, and only then register the image (cache, prefix `Im`) or the form (prefix `Fm`), so a refused
 drawing registers nothing; they write `Do`, wrapped in `q`, the placing `cm`, and `Q` for a placement.
 
-**SetGraphicsState(state)**: registers the state (cache by value, prefix `GS`) and writes `gs`.
+**SetGraphicsState(state)**: checks the graphics object (page level or text), then registers the state (cache by value,
+prefix `GS`) and writes `gs`. Registering a state with a soft mask draws the mask's group once per document
+(`DocumentResourceCache.GetSoftMaskGroup`) before the name is written, so a callback that throws, a mask that uses
+itself, or a disposed document leaves the content unchanged and the document without the objects and cache entries the
+callback added (see **ResourceRegistry**; the cache is asked before the target's resources, so a
+failed callback does not even make a page create a resource dictionary of its own).
+
+**PaintShading(shading)**: at page level only, checks the shading, notes the drawing for the guard, then gets the
+graphics state of the shading's stop-opacity mask from the cache (which draws the mask's group on first use), the
+shading from the cache, names them (`GS`, `Sh`) in the target's `/ExtGState` and `/Shading` categories, and writes
+`/Sh1 sh`, or `q /GS1 gs /Sh1 sh Q` for a shading with stop opacity. A refused or failed call writes and registers
+nothing (a callback that throws propagates).
+
+**SetFillShading(shading, matrix)** and **SetStrokeShading(shading, matrix)**: refuse (`ArgumentException`) a shading
+with stop opacity, check the state (page level or text object, like the other color operators), get the shading pattern
+for the shading and the matrix (the identity when null) from the cache, name it in `/Pattern` (`P`), and write
+`/Pattern cs /P1 scn` or `/Pattern CS /P1 SCN`. The matrix maps the shading's coordinates to the default coordinate
+system of the page or form; the builder does not track the current transformation matrix.
+
+**SetFillPattern(pattern, matrix)** and **SetStrokePattern(pattern, matrix)**: check the state (page level or text
+object, like the other color operators) and get the pattern stream for the pattern and the matrix (the identity when
+null) from the cache, which draws the cell on first use (a callback that throws, or a cell that uses its own pattern,
+propagates before anything is registered or written); then name it in `/Pattern` (`P`) and write `/Pattern cs /P1 scn`
+or `/Pattern CS /P1 SCN`. The matrix is applied after the pattern's own matrix and maps to the default coordinate system
+of the page or form. Choosing the pattern is not drawing; the fill or stroke that uses it is.
 
 **BeginMarkedContent(tag)**, **(tag, properties)**, **(tag, mcid)** and **EndMarkedContent()**: write `BMC`, or `BDC`
 with the property list serialized before anything is written (refused when it holds a reference or stream) or
@@ -196,15 +220,15 @@ call does nothing. **EndScope(depth)** does nothing once the builder is finished
 innermost open one (the open count differs from `depth`), and otherwise calls `EndMarkedContent()`, so a scope stays
 open when `EMC` is refused and can be disposed again after the cause is removed.
 
-**Untagged-content guard (`NoteDrawing`)**: called before the operator is written by every painting operator except
-`n` (so a path that is only a clip is not drawing), by text showing (through `RequireFont`, after the font is checked),
-by `DrawImage`, and by `DrawForm`, unless the form carries tagged content. When a covering sequence is open, the builder
-was already noted, or there is no structure builder or its handling is `Allow`, it does nothing; otherwise it calls
-`NoteUntaggedDrawing(Owner)`, which under `Report` records one issue per content builder of a page (and under `Throw`
-throws before anything is written). Content builders of forms are exempt. **NoteFormDrawn(form)**, called by both
-`DrawForm` overloads before the form is registered, calls `NoteFormPainted(form, Owner)`, which returns whether the form
-carries tagged content and, for such a form, records the page it is painted on, refusing painting it inside another
-form or more than once.
+**Untagged-content guard (`NoteDrawing`)**: called before the operator is written by every painting operator except `n`
+(so a path that is only a clip is not drawing), by `PaintShading` (the shading is painted without a path), by text
+showing (through `RequireFont`, after the font is checked), by `DrawImage`, and by `DrawForm`, unless the form carries
+tagged content. When a covering sequence is open, the builder was already noted, or there is no structure builder or its
+handling is `Allow`, it does nothing; otherwise it calls `NoteUntaggedDrawing(Owner)`, which under `Report` records one
+issue per content builder of a page (and under `Throw` throws before anything is written). Content builders of forms are
+exempt. **NoteFormDrawn(form)**, called by both `DrawForm` overloads before the form is registered, calls
+`NoteFormPainted(form, Owner)`, which returns whether the form carries tagged content and, for such a form, records the
+page it is painted on, refusing painting it inside another form or more than once.
 
 **Finish()**: refuses a finished builder, a state other than page level, an open `q`, and an open sequence, then calls
 `WriteContent` and sets `IsFinished`; a failure of the target leaves the builder unfinished.
@@ -231,8 +255,13 @@ thread-safe.
 - **ContentWriter** — writes the operands and operators.
 - **PdfMatrix** — the transformation helpers and the `cm` and `Tm` operands.
 - **ResourceRegistry** — `ResourceRegistry` names resources; `DocumentResourceCache` adds them to the document.
-- **PdfExtGState** — the graphics state parameters of `gs`.
+- **PdfExtGState** — the graphics state parameters of `gs`, including the soft mask, whose group the cache draws with a
+  second builder over a `StreamContentTarget` (see **ResourceRegistry**).
 - **PdfFormXObject** — forms to draw (their reference and document).
+- **PdfShading** — the shadings to paint and to use as colors; the cache adds their shading and pattern dictionaries,
+  and the stop-opacity mask is a `PdfSoftMaskDefinition` whose group callback calls `PaintShading` again.
+- **PdfTilingPattern** — the patterns to use as colors; the cache draws their cell with a second builder over a
+  `StreamContentTarget` and adds the pattern streams.
 - **PdfStructureBuilder** (StructureWriting subsystem) — `AllocateMarkedContent`, `NoteFormPainted`,
   `NoteUntaggedDrawing`, and `UntaggedContent`, reached through `DocumentResourceCache.Structure`; the document's
   `PdfStructureBuilder` and this builder depend on each other, as the structure builder tells forms from pages by their
@@ -254,6 +283,8 @@ thread-safe.
 
 - **PdfPage** (Document subsystem) — `BeginContent` creates a builder over a `PageContentTarget`.
 - **PdfFormXObject** — `BeginContent` creates a builder over the form's target.
+- **DocumentResourceCache** (ResourceRegistry unit) — creates a builder over a `StreamContentTarget` to draw the group
+  of a soft mask and the cell of a tiling pattern.
 - **PdfStructureBuilder** (StructureWriting subsystem) — reads `IContentTarget.Owner` through the hooks above to tell
   pages from forms.
 - **PdfGraphicsState** and **PdfContentInterpreter** (Interpretation subsystem) — use the enumerations `PdfLineCap`,

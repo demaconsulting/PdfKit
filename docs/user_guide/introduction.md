@@ -79,7 +79,7 @@ This user guide covers:
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Signing documents, adding timestamps, and verifying signatures with the signing library
 - Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
-  images, form XObjects, transparency, and marked content
+  images, form XObjects, transparency, gradients, tiling patterns, soft masks, and marked content
 - The API reference of the library
 - The `pdfkit` command, its PDF commands, its built-in `pdfkit help` command, and its options
 - Practical examples for various scenarios
@@ -3757,10 +3757,10 @@ after `EnablePdfA` (`encryption.pdfa-forbidden`).
 
 `PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind`, `Code`, `Severity`, and `Message`) for the level
 the file claims; *Checking PDF/A Files* below lists what it checks per part. It is a checker, not a validator: an empty
-result does not mean that the document conforms (color spaces, glyph widths, annotation appearances, and many other
-requirements are not checked), so use a validator such as veraPDF for conformance. Check the saved file, because saving
-writes entries such as the file identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and
-PDF/UA-1 profiles of veraPDF 1.30.4.
+result does not mean that the document conforms (glyph widths, other color rules, annotation appearances, and many other
+requirements are not checked; device colors are checked against the output intent), so use a validator such as veraPDF
+for conformance. Check the saved file, because saving writes entries such as the file identifier. The sample above,
+saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and PDF/UA-1 profiles of veraPDF 1.30.4.
 
 ## Checking PDF/A Files
 
@@ -3939,22 +3939,25 @@ specification must be strings; a null, a missing entry, and a value of another t
 attachment completely; PdfKit checks only what it can see. PDF/A-3, PDF/A-4e, and PDF/A-4f allow attachments of any
 format.
 
-**Not checked.** What none of the parts has a check for: color spaces and default color spaces, ICC profiles of
-`ICCBased` spaces, image details (alternates, OPI, interpolation, JPEG 2000 boxes), halftones and rendering intents,
-content stream operators and resources, fonts beyond "embedded, with a Unicode map for levels A and U" (glyph widths,
-CID and TrueType encodings, `.notdef`), implementation limits, stream, cross-reference, and end-of-line syntax,
-annotation flags and appearance dictionaries, the actions of widget annotations (PDF/A-2 to PDF/A-4), form fields, the
-syntax of the XMP packet, optional content configuration details, digital signature rules, and the complete validation
-of embedded PDF files. Per part, in addition: for PDF/A-1 the `/CIDSet` of subset CID fonts (6.3.5-3); for PDF/A-4 the
-names and order of optional content configurations (6.10), the `Requirements`, `AlternatePresentations`, and `PresSteps`
-entries (6.11 and 6.12), the structure of 3D and rich media content in level E, and page-level output intents. For all
-parts this table is what is checked, and the rest is left to veraPDF:
+**Not checked.** What none of the parts has a check for: color space rules other than the device colors below (default
+color spaces are only read to exempt a device color, `DeviceGray` is not examined, and the ICC profiles of `ICCBased`
+spaces are not validated), image details (alternates, OPI, interpolation, JPEG 2000 boxes), halftones and rendering
+intents, content stream operators and resources, fonts beyond "embedded, with a Unicode map for levels A and U" (glyph
+widths, CID and TrueType encodings, `.notdef`), implementation limits, stream, cross-reference, and end-of-line syntax,
+annotation flags and appearance dictionaries (except the device colors in their content), the actions of widget
+annotations (PDF/A-2 to PDF/A-4), form fields, the syntax of the XMP packet, optional content configuration details,
+digital signature rules, and the complete validation of embedded PDF files. Per part, in addition: for PDF/A-1 the
+`/CIDSet` of subset CID fonts (6.3.5-3); for PDF/A-4 the names and order of optional content configurations (6.10), the
+`Requirements`, `AlternatePresentations`, and `PresSteps` entries (6.11 and 6.12), the structure of 3D and rich media
+content in level E, and the validity of page-level output intents. For all parts this table is what is checked, and the
+rest is left to veraPDF:
 
 | Area | PDF/A-1 | PDF/A-2 | PDF/A-3 | PDF/A-4 |
 | --- | --- | --- | --- | --- |
 | Identification, letter, revision | Checked | Checked | Checked | Checked |
 | Header, file identifier, encryption | Checked | Checked | Checked | Checked |
 | Output intent and ICC header | Checked | Checked | Checked | Checked |
+| Device colors against the output intent | Checked | Checked | Checked | Checked, with page intent and blending space |
 | XMP extension schemas | Checked | Checked | Checked | Not needed |
 | Information dictionary | Matches XMP | Not checked | Not checked | Absence rules |
 | Fonts embedded, Unicode (A, U) | Checked | Checked | Checked | Embedded only |
@@ -3964,15 +3967,47 @@ parts this table is what is checked, and the rest is left to veraPDF:
 | Annotation types | Checked | Checked | Checked | Checked |
 | Transparency, PDF 1.5 features | Forbidden | Allowed | Allowed | Allowed |
 | Embedded files | Forbidden | PDF/A files | Associated | By level |
-| Colors, glyphs, appearances | Not checked | Not checked | Not checked | Not checked |
+| Other colors, glyphs, appearances | Not checked | Not checked | Not checked | Not checked |
+
+**Device colors.** `DeviceRGB` and `DeviceCMYK` may be used only when the output intent has a color space of that kind
+(`EnablePdfA` writes an sRGB intent, so DeviceRGB and DeviceGray are fine and DeviceCMYK is not) or the resources of the
+content that uses the color have a device-independent `DefaultRGB` or `DefaultCMYK` color space (ISO 19005-1, 6.2.3.3;
+ISO 19005-2 to 19005-4, 6.2.4.3). `PdfAChecker` reports a violation as one `DeviceColorSpace` issue
+(`pdfa.device-color-space`) per space with the first places, for example "The document uses DeviceCMYK (a shading in the
+page content (page 1), ...), but its output intent has an RGB color space". It follows use, as veraPDF does: flat colors
+(`k`, `K`, `cs`), shadings (`sh` and as a pattern), tiling pattern cells, forms, the color space of a transparency
+group, drawn and inline images (a CMYK JPEG from `PdfImage.FromJpeg` is the likely hit), annotation appearances (a free
+text annotation with a CMYK `TextColor`), Type 3 glyphs (of a font that shows text with any `Tj`, `TJ`, `'`, or `"`,
+whatever its operands, with the font taken from the first operand of `Tf`, as veraPDF does), and the base or alternate
+of indexed, separation, and DeviceN spaces; a resource that nothing uses is not reported. The scan reads the content of
+every page, form, pattern cell, glyph procedure, and appearance stream once, with a lean reader that does not interpret
+it (a form that a page draws many times is scanned once), so it adds only the decoding and a quick read of the content
+to the check: a fraction of a millisecond per page for pages of text or vector graphics. `PdfContentBuilder` has no
+PDF/A color policy and writes CMYK without a complaint, so check the saved file. To use CMYK in a PDF/A document, give
+the document a CMYK output intent (PdfKit writes only the sRGB profile; replace the intent in the catalog with your own)
+or use a `DefaultCMYK` color space (which must have four components, and a `DefaultRGB` three: ISO 32000-1, 8.6.5.6
+requires it, but, like veraPDF, `PdfAChecker` does not verify the component count of a default, so make sure of it
+yourself). For PDF/A-4 the output intent of a page (`/OutputIntents` of the page dictionary)
+replaces the one of the document for that page, also when the catalog has none, and the message names the intent that
+applied (several, when the pages differ).
 
 **Stricter than veraPDF.** The language of PDF/A-3a, an output intent that is always required (PDF/A asks for it only
-when device colors are used), the ban on the Crypt filter even with the Identity filter, the profile classes of the
-output intent, the budget of the attachments that one check examines and an incomplete list of embedded files (the
-checker does not pass what it did not see), and, for PDF/A-1, JPEG 2000 images and object
-streams are PdfKit rules or readings that veraPDF does not
-apply in the same way. A file that PdfKit reports can
-still pass veraPDF, and a file that PdfKit accepts can still fail it: PdfKit checks a subset.
+when device colors are used; the catalog needs one even when every page of a PDF/A-4 document has an output intent of
+its own, which veraPDF accepts, and the device colors of a page that has no intent of its own nor the document's are
+left to that output intent issue, where veraPDF reports them too), the ban on the Crypt filter even with the Identity
+filter, the profile classes of the output intent, the budget of the attachments that one check examines and an
+incomplete list of embedded files (the checker does not pass what it did not see; the same holds for the device color
+scan: when its budget of operations and parsed content, which the document and its attachments share, is spent, or more
+than 100,000 content streams wait, a `DeviceColorSpace` issue says that the device colors could not be checked
+completely), and, for PDF/A-1, JPEG 2000 images and object streams are PdfKit rules or readings that veraPDF does not
+apply in the same way. A file that PdfKit reports can still pass veraPDF, and a file that PdfKit accepts can still fail
+it: PdfKit checks a subset. As veraPDF, the device color scan does not examine the content or the `/CS` of soft-mask
+groups, so a DeviceCMYK mask group under an RGB output intent passes both, although a strict reading of ISO 19005 would
+flag it. The abbreviations `RGB`, `CMYK`, and `G` are no direct names for the color space operators `cs` and `CS` (ISO
+32000-1, 8.6.3, as in veraPDF: `/CMYK cs` looks up a resource called `CMYK`), but the scan counts them inside inline
+images, image and shading dictionaries, and the base of an indexed space (resource arrays and inline arrays alike),
+where veraPDF ignores some of them: a document that uses them for DeviceCMYK or DeviceRGB under another output intent is
+reported by PdfKit and can pass veraPDF.
 
 ## Reading Tagged Structure
 
@@ -5074,11 +5109,12 @@ into 0 to 270, so -90 becomes 270.
 
 ## Writing Page Content
 
-`BeginContent` starts drawing on a page. It returns a `PdfContentBuilder`, whose methods each write one
-content-stream operator (ISO 32000-2) and return the builder, so calls can be chained. `Finish` checks that the
-content is complete and stores it; nothing is stored before. The fonts, images, form XObjects, and graphics states the
+`BeginContent` starts drawing on a page. It returns a `PdfContentBuilder`, whose methods each write one content-stream
+operator (ISO 32000-2) and return the builder, so calls can be chained. `Finish` checks that the content is complete and
+stores it; nothing is stored before. The fonts, images, form XObjects, graphics states, shadings, and patterns the
 content uses are registered automatically: each is added to the document once, however many pages use it, and named in
-the page's resources (`/F1`, `/Im1`, `/Fm1`, `/GS1`, and so on), never overwriting a name the page already has.
+the page's resources (`/F1`, `/Im1`, `/Fm1`, `/GS1`, `/Sh1`, `/P1`, and so on), never overwriting a name the page
+already has.
 
 Coordinates are in points (1/72 inch), with y increasing upward; on pages created with `PdfPageSize`, the origin is the
 lower-left corner. This page has a filled and outlined rectangle, a rounded rectangle, an ellipse, a circle, and a
@@ -6018,7 +6054,7 @@ makes each of its elements replace the ones drawn before it, and `ColorSpace` se
 // An isolated group: the two circles are blended with each other, then the result with the page
 var badge = document.CreateFormXObject(
     new PdfRectangle(0, 0, 140, 100),
-    group: new PdfTransparencyGroup { Isolated = true });
+    group: new PdfTransparencyGroup { IsIsolated = true });
 badge.BeginContent()
     .SetFillColor(PdfColor.FromRgb(0.1, 0.5, 0.9)).Circle(50, 50, 45).Fill()
     .SetGraphicsState(new PdfExtGState { BlendMode = PdfBlendMode.Multiply })
@@ -6038,6 +6074,357 @@ page.BeginContent()
 ```
 
 Transparency needs PDF 1.4; like images, the document version is not raised automatically.
+
+## Gradients, Patterns, and Soft Masks
+
+These are the vector forms of what SVG draws with `linearGradient`, `radialGradient`, `pattern`, and `mask`: a color
+that blends along a line or between two circles (a gradient), a small drawing that repeats to fill a shape (a tiling
+pattern), and a mask that fades what is painted after it (a soft mask). They are resources like fonts and images: each
+is created without a document, can be shared, and is added to every document that uses it, once.
+
+### Gradients
+
+A gradient is a `PdfShading` made with `PdfShading.Axial` (along the line between two points) or `PdfShading.Radial`
+(between two circles) and a list of color stops. A `PdfGradientStop` has an offset from 0 to 1, a color, and an optional
+opacity. Between neighboring stops the color blends linearly; two stops at one offset make a hard edge. All stops of a
+gradient must use one color space (`DeviceRgb`, `DeviceGray`, or `DeviceCmyk`). Paint the gradient over the current
+clipping path with `PaintShading`, or use it as a fill or stroke color with `SetFillShading` and `SetStrokeShading`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+
+// A horizontal gradient of three stops, from x = 72 to x = 272
+var linear = PdfShading.Axial(
+    (72, 0),
+    (272, 0),
+    [
+        new PdfGradientStop(0, PdfColor.FromRgb(0.85, 0.1, 0.1)),
+        new PdfGradientStop(0.5, PdfColor.FromRgb(0.95, 0.8, 0.1)),
+        new PdfGradientStop(1, PdfColor.FromRgb(0.1, 0.2, 0.8)),
+    ]);
+
+// PaintShading fills the clipping path, so clip to the shape first
+content.SaveState()
+    .Rectangle(72, 600, 200, 100)
+    .Clip()
+    .EndPath()
+    .PaintShading(linear)
+    .RestoreState();
+
+// A radial gradient with a focal point left of the center, as the fill color of a circle; the matrix places the
+// gradient (its coordinates are given for a unit circle at the origin) on the page
+var radial = PdfShading.Radial(
+    (-0.3, 0),
+    0,
+    (0, 0),
+    1,
+    [new PdfGradientStop(0, PdfColor.White), new PdfGradientStop(1, PdfColor.FromRgb(0.1, 0.4, 0.2))]);
+content.SaveState()
+    .SetFillShading(radial, new PdfMatrix(50, 0, 0, 50, 380, 650))
+    .Circle(380, 650, 50)
+    .Fill()
+    .RestoreState();
+content.Finish();
+
+document.Save("gradients.pdf");
+```
+
+**Where the gradient ends.** The gradient is defined between its first and last stop (the two points of an axial
+gradient, the two circles of a radial one). By default the color of the first and last stop continues beyond them, as
+the SVG spread method `pad` does. `PdfShadingOptions` with `ExtendStart` or `ExtendEnd` set to `false` leaves that side
+unpainted instead. A first stop after offset 0 and a last stop before offset 1 also continue with their color. When
+stops share the offset 0 or the offset 1, the part beyond that end uses the color of the stop nearest to the inside.
+
+**The coordinate system.** With `PaintShading` the gradient's coordinates are the user space in effect, so `Transform`
+moves, scales, and rotates the gradient together with what is drawn. With `SetFillShading` and `SetStrokeShading` the
+gradient is a pattern color, and **the coordinates of a pattern are in the default coordinate system of the page or
+form, not in the user space in effect**: `Transform` does not move it. The `matrix` argument maps the gradient's
+coordinates into that default system (the identity when omitted), so pass the transformation of the element, as in the
+example. The matrix is part of the identity of the pattern: the same shading with the same matrix is one object in the
+document, and with another matrix it is another pattern over the same shading.
+
+**Opacity of stops.** A stop with an opacity below 1 makes `HasTransparency` true. PDF has no alpha in a shading, so
+PdfKit writes such a gradient as a luminosity soft mask built from the opacities, and `PaintShading` applies it for the
+painting only (`q`, a graphics state, `sh`, `Q`; the mask replaces a soft mask that is in effect while the gradient
+paints). A gradient with stop opacity cannot be a fill or stroke color, because the mask would also apply to everything
+painted after it and is in the coordinate system of the content, not of the pattern; `SetFillShading` throws
+`ArgumentException`. Paint it inside a clip instead. The opacity of the stops multiplies with the `FillAlpha` of a
+`PdfExtGState` in effect.
+
+**PDF/A, PDF/UA, and device colors.** Shadings are allowed in PDF/A-1, PDF/A-2, and PDF/A-3, and the check of the
+library accepts them. A gradient with stop opacity is a soft mask, which PDF/A-1 forbids (`PdfAChecker` reports the soft
+mask and its transparency group) and PDF/A-2 and PDF/A-3 allow. The color space of the stops is subject to the output
+intent like every color: `DeviceRgb` and `DeviceGray` work with the sRGB intent that `EnablePdfA` adds, and `DeviceCmyk`
+fails veraPDF rule 6.2.4.3 unless the document has a CMYK output intent, and `PdfAChecker` reports it as
+`DeviceColorSpace` (`pdfa.device-color-space`), the same as a flat CMYK color; `PdfContentBuilder` itself writes it
+without a complaint, so check the saved file. For PDF/UA, painting a shading counts as drawing like a path: in a tagged
+document put it inside `Artifact()` (a decorative banner) or inside `Tag(element)` (a figure), or the untagged-content
+handling of the document applies. Setting a shading color is not drawing by itself; the fill or stroke that uses it is.
+
+**How do I paint a gradient inside a shape?** Clip to the shape, then paint:
+`SaveState().Rectangle(...).Clip().EndPath() .PaintShading(shading).RestoreState()`. Any path can be the clip, so a
+circle or a rounded rectangle works the same.
+
+**How do I fill text or a stroke with a gradient?** `SetFillShading` inside or before the text object, or
+`SetStrokeShading` before the stroke, with a `matrix` that places the gradient on the page. The stop opacities must
+all be 1; use a clip and `PaintShading` for anything else.
+
+**How do I fade a gradient out?** Give the last stop an opacity of 0, as in `new PdfGradientStop(1, color, opacity: 0)`,
+and paint the gradient with `PaintShading` inside a clip. PdfKit adds the soft mask. The color of the last stop is the
+color that fades, so use the same color as the first stop for a fade-out of one color.
+
+**How do I use a gradient in PDF/A?** Use `DeviceRgb` or `DeviceGray` stops with the PDF/A output of `EnablePdfA`;
+leave out stop opacity for PDF/A-1.
+
+**How do I map an SVG gradient, pattern, or mask?** The table lists the attributes of SVG and what to call; the
+sections on patterns and soft masks explain the rows for `pattern` and `mask`. Convert the colors of the `stop` elements
+to `PdfColor` and clamp the offsets to be non-decreasing, as SVG does.
+
+| SVG | PdfKit |
+| --- | --- |
+| `linearGradient x1 y1 x2 y2` | `PdfShading.Axial((x1, y1), (x2, y2), stops)` |
+| `radialGradient cx cy r` | `PdfShading.Radial(center, 0, center, r, stops)` |
+| `fx`, `fy` (focal point) | start circle of `Radial` |
+| `fr` (focal radius) | `startRadius` of `Radial` |
+| `gradientUnits="userSpaceOnUse"` | coordinates as given |
+| `gradientUnits="objectBoundingBox"` | matrix of the box, below |
+| `gradientTransform` | multiplied into the matrix |
+| `spreadMethod="pad"` | the default (both ends extend) |
+| `spreadMethod="reflect"`, `"repeat"` | not supported, see below |
+| `stop offset`, `stop-color` | `new PdfGradientStop(offset, color)` |
+| `stop-opacity` | the `opacity` of the stop |
+| `fill-opacity`, `opacity` | `PdfExtGState.FillAlpha` |
+| gradient as `stroke` | `SetStrokeShading` |
+| `pattern width height` | `BoundingBox` of `PdfTilingPattern.Colored` |
+| `pattern x y` | translation in the pattern `Matrix` |
+| `patternTransform` | the pattern `Matrix`, after the translation |
+| `patternUnits`, `patternContentUnits` | scale in the `Matrix` or the cell |
+| `pattern` as `fill` or `stroke` | `SetFillPattern`, `SetStrokePattern` |
+| `mask`, `mask-type="alpha"` | `PdfSoftMaskDefinition.Luminosity`, `.Alpha` |
+
+*Units and transforms.* For `userSpaceOnUse` pass the coordinates unchanged. To place a gradient on a shape, either
+paint it with `PaintShading` after `Transform(ctm)` inside a clip, or use `SetFillShading(shading, matrix)` where
+`matrix` maps the user space of the SVG element to the default space of the page or form (the accumulated transformation
+of the element). For `objectBoundingBox` the coordinates are fractions of the bounding box of the shape: use the
+coordinates as given and the matrix `new PdfMatrix(width, 0, 0, height, x, y)` of the box, multiplied with the element's
+transformation and `gradientTransform` using `PdfMatrix.Multiply`. The focal point of SVG 1.1 is clamped to the circle;
+clamp it before the call, because PDF also paints a cone when the focal point is outside the end circle.
+
+*Spread methods.* `reflect` and `repeat` are not supported, and PdfKit has no raster fallback: a converter that meets
+them can emulate them with more stops, or draw the picture as pixels. To emulate `repeat` of an axial gradient over
+`n` periods, extend the axis to `n` times its length and give the stops of period `k` (counting from 0) the offsets
+`(k + offset) / n`, adding a hard edge (the last color and the first color at the same offset) between periods; for
+`reflect`, reverse the stops of every odd period (offset `(k + 1 - offset) / n`). The same works for a radial gradient
+whose circles share a center by scaling the end radius by `n`. Choose `n` so that the periods cover the painted area.
+
+**What is not available.** Mesh shadings, a shading background or bounding box, function-based shadings, and transfer
+functions (which PDF/A forbids) are not offered, and the number of periods of a repeating gradient is yours to choose.
+
+### Patterns
+
+A tiling pattern repeats a small drawing, the cell, to fill a shape or an outline: hatching, dots, and textures, the
+`pattern` element of SVG. `PdfTilingPattern.Colored` takes the cell's rectangle and a callback that draws one cell with
+a `PdfContentBuilder`, so everything the builder draws (paths, text, images, forms, gradients, soft masks, even another
+pattern) can be in the cell. The pattern is the fill or stroke color from `SetFillPattern` or `SetStrokePattern` on, and
+every shape filled or stroked meanwhile shows the part of the tiled plane that lies under it:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+
+// A hatch: a diagonal line in an 8 by 8 cell, used for the fill and, as a thick line, for the outline
+var hatch = PdfTilingPattern.Colored(
+    PdfRectangle.FromSize(0, 0, 8, 8),
+    cell => cell.SetStrokeColor(PdfColor.FromRgb(0.1, 0.3, 0.6)).SetLineWidth(1).MoveTo(0, 0).LineTo(8, 8).Stroke());
+content.SaveState()
+    .SetFillPattern(hatch)
+    .SetStrokePattern(hatch)
+    .SetLineWidth(8)
+    .Rectangle(80, 600, 160, 80)
+    .FillAndStroke()
+    .RestoreState();
+
+// Dots with a gradient inside the cell: 14 units apart although the cell is 12 wide, turned by 15 degrees, and moved
+// by a matrix that shifts the whole pattern
+var sphere = PdfShading.Radial(
+    (4, 8),
+    0,
+    (5, 7),
+    5,
+    [new PdfGradientStop(0, PdfColor.FromRgb(1, 1, 0.8)), new PdfGradientStop(1, PdfColor.FromRgb(0.7, 0.2, 0.1))]);
+var dots = PdfTilingPattern.Colored(
+    PdfRectangle.FromSize(0, 0, 12, 12),
+    cell => cell.SaveState().Circle(6, 6, 5).Clip().EndPath().PaintShading(sphere).RestoreState(),
+    new PdfTilingPatternOptions { XStep = 14, YStep = 14, Matrix = PdfMatrix.Rotation(15) });
+content.SaveState()
+    .SetFillPattern(dots, PdfMatrix.Translation(40, 0))
+    .Rectangle(280, 600, 200, 80)
+    .Fill()
+    .RestoreState();
+content.Finish();
+
+document.Save("patterns.pdf");
+```
+
+**The cell and the steps.** The cell is the rectangle `boundingBox` in pattern space (what the callback paints outside
+it is clipped), and the cells are repeated every `XStep` to the right and every `YStep` upward. Without options the
+steps are the width and height of the cell, so the cells touch. Larger steps leave gaps, smaller steps overlap the
+cells, and a step must be a finite number greater than zero.
+
+**The coordinate system.** As for gradients as colors, **the coordinates of a pattern are in the default coordinate
+system of the page or form, not in the user space in effect**: `Transform` does not move, scale, or rotate the tiles.
+Two matrices place the pattern. `PdfTilingPatternOptions.Matrix` belongs to the pattern (the SVG `patternTransform`),
+and the `matrix` argument of `SetFillPattern` and `SetStrokePattern` maps the result to the default system of the page
+or form (pass the accumulated transformation of an SVG element); the first is applied first. The pattern with a matrix
+is part of its identity: the same pattern with the same matrix is one object in the document, and with another matrix it
+is another pattern object that shares the drawn cell.
+
+**The callback.** PdfKit calls the callback at most once for each document, on your thread, when the pattern is first
+used and before anything is written to the content; a pattern used on every page of a document is drawn once, and a
+pattern used in two documents is drawn into each. The cell is a separate content stream with resources of its own, and
+PdfKit finishes its builder when the callback does not. What you own: the callback must not tag content (the cell is
+not part of the page's structure; `Tag` throws), must not use the pattern it is drawing, directly or through another
+pattern (that throws `InvalidOperationException` instead of recursing), and must not use forms, images, or other objects
+of another document. An exception of the callback, or a builder it leaves open, propagates from `SetFillPattern`, and
+the page is unchanged. Create a pattern once and reuse the instance, because patterns are shared by instance.
+
+**PDF/A and PDF/UA.** Tiling patterns are allowed in every part of PDF/A, also in PDF/A-1, and `PdfAChecker` accepts
+them; the colors of the cell are subject to the output intent like every color (see the notes on gradients). For
+PDF/UA, filling or stroking with a pattern counts as drawing like any path: in a tagged document do it inside
+`Artifact()` or `Tag(element)`. Setting the pattern is not drawing by itself, and the cell needs neither a tag nor an
+artifact.
+
+**How do I tile a pattern over a shape?** `SetFillPattern(pattern)`, then fill the shape, as in the example. Use
+`SaveState` and `RestoreState` around it so that the pattern color ends with the shape.
+
+**How do I hatch or outline with a pattern?** Use `SetStrokePattern` for lines and outlines, `SetFillPattern` for areas,
+and both with `FillAndStroke`. The cell paints with its own colors: a pattern has no color of its own to change at the
+point of use, so make one pattern for each color.
+
+**How do I put a gradient in a pattern?** Clip to a shape in the cell and call `PaintShading`, as the dots in the
+example do. A gradient with stop opacity works as well, because the cell has its own resources.
+
+**How do I keep a pattern from moving when I transform?** It does not move with `Transform`; that is how PDF defines
+it. To scale a pattern together with a shape, put the scaling in `PdfTilingPatternOptions.Matrix` or in the `matrix`
+argument.
+
+**How do I map the SVG `pattern`?** Draw the cell with its origin at the tile's origin and use the tile's `width` and
+`height` as the cell, `PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, width, height), draw, options)` (the steps
+are the cell's size, as in SVG). Put the tile's `x` and `y` and the `patternTransform` in the pattern matrix:
+`Matrix = PdfMatrix.Translation(x, y).Multiply(patternTransform)`. For `patternUnits="objectBoundingBox"` multiply `x`,
+`y`, `width`, and `height` by the shape's bounding box first (`x = box.X + fractionX * box.Width`, and so on), because
+PDF knows no units; for `patternContentUnits="objectBoundingBox"` call `Scale(box.Width, box.Height)` first in the
+callback. Then `SetFillPattern(pattern, matrix)` (or `SetStrokePattern`) with the accumulated transformation of the
+element as `matrix`. The table in the section on gradients lists the attributes.
+
+**What is not available.** Uncolored tiling patterns (`/PaintType 2`, whose cell takes its color from the painting
+operator) and tiling patterns with another spacing type (`/TilingType 2` and `3`, which let the reader adjust the
+spacing) are not offered; the cell is always clipped to its bounding box.
+
+### Soft Masks
+
+A soft mask fades what is painted after it: each painted pixel is multiplied by the mask value there, so a shape fades
+out, a picture is cut to the outline of a drawing, or a shadow has soft edges. It is the vector form of the `mask`
+element of SVG, and it is graphics state like opacity: `PdfExtGState.SoftMask` holds a `PdfSoftMaskDefinition`, and
+`SetGraphicsState` applies it. The mask stays in effect until `RestoreState` or a state with
+`PdfSoftMaskDefinition.None`.
+
+A mask is drawn by a callback that receives a `PdfContentBuilder`, so everything the builder draws (paths, text, images,
+forms, even another mask) can make the mask. There are two kinds. `PdfSoftMaskDefinition.Luminosity` uses the lightness
+of what the group paints over a backdrop (white lets everything through, black masks it, and where the group paints
+nothing the mask is the backdrop's lightness, black by default). `PdfSoftMaskDefinition.Alpha` uses the opacity of what
+the group paints (where it paints nothing the mask is 0). Both take the bounding box of the group, which clips what the
+callback draws:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+
+// A fade to the right: the mask group paints ten gray steps from white (opaque) to black (transparent)
+var fade = PdfSoftMaskDefinition.Luminosity(
+    PdfRectangle.FromSize(72, 600, 200, 100),
+    group =>
+    {
+        for (var step = 0; step < 10; step++)
+        {
+            group.SetFillColor(PdfColor.FromGray(1 - step / 9.0))
+                .Rectangle(72 + step * 20, 600, 20, 100)
+                .Fill();
+        }
+    });
+
+// Cut a fill to a circle: the alpha mask is the shape that its group paints
+var circle = PdfSoftMaskDefinition.Alpha(
+    PdfRectangle.FromSize(300, 600, 100, 100),
+    group => group.SetFillColor(PdfColor.Black).Circle(350, 650, 45).Fill());
+
+var blue = PdfColor.FromRgb(0, 0.4, 0.8);
+content.SaveState()
+    .SetGraphicsState(new PdfExtGState { SoftMask = fade })
+    .SetFillColor(blue).Rectangle(72, 600, 200, 100).Fill()
+    .RestoreState();
+content.SaveState()
+    .SetGraphicsState(new PdfExtGState { SoftMask = circle })
+    .SetFillColor(blue).Rectangle(300, 600, 100, 100).Fill()
+    .SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None })
+    .SetFillColor(PdfColor.FromRgb(0.8, 0.1, 0.1)).Rectangle(420, 600, 60, 100).Fill()
+    .RestoreState();
+content.Finish();
+
+document.Save("masks.pdf");
+```
+
+**The coordinate system.** The group is drawn in the user space that is in effect when the state is applied, so
+`Transform` before `SetGraphicsState` moves the mask along with what it masks.
+
+**Options.** `PdfSoftMaskOptions.ColorSpace` is the color space in which the group of a luminosity mask blends and in
+which its lightness is computed (`DeviceGray` by default), and `Backdrop` is the color the group is composited over, in
+that color space (`Luminosity` throws `ArgumentException` for a backdrop in another space).
+
+**The callback.** PdfKit calls the callback at most once for each document, on your thread, when a state with the mask
+is first applied and before anything is written to the content; a mask used on every page of a document is drawn once.
+The mask group is a separate content stream with resources of its own, and PdfKit finishes its builder when the callback
+does not. A mask that is used in two documents is drawn into each. What you own: the callback must not tag content (the
+group is not part of the page's structure; `Tag` throws), must not use the mask it is drawing (that throws
+`InvalidOperationException` instead of recursing), and must not use forms, images, or other objects of another document.
+An exception of the callback, or a builder it leaves open (for example with a `SaveState` that is never restored),
+propagates from `SetGraphicsState`, and the page is unchanged. Create a mask once and reuse the instance: states are
+equal, and share one object in the document, only when they hold the same instance.
+
+**How do I fade something out?** Apply a luminosity mask whose group paints a gray ramp (white where the shape stays
+opaque, black where it disappears) before painting the shape, as in the example. For a smooth ramp, paint more steps.
+
+**How do I cut a picture to a shape?** Apply an alpha mask whose group paints the shape, then `DrawImage`.
+
+**How do I turn a mask off?** `RestoreState` to the state saved before the mask, or apply
+`new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None }`.
+
+**Which colors can the mask use in PDF/A?** The colors a mask group paints, and its blending color space, are subject
+to the output intent like every color: `DeviceGray` works with any intent, `DeviceRgb` with the sRGB intent that
+`EnablePdfA` adds, and `DeviceCmyk` only with a CMYK intent. ISO 19005 applies the rule to the mask group, but
+`PdfAChecker` does not examine the content or the `/CS` of soft-mask groups, as veraPDF 1.30 does not, so it reports
+nothing for a mask group that breaks it (a strict reading of the standard would flag it; this is a documented limit
+of the check). Keep mask groups in `DeviceGray` (it works with any intent) or in the color space of the intent.
+PDF/A-2 and PDF/A-3
+allow soft masks, and the page needs no transparency group of its own because of the output intent. PDF/A-1 forbids soft
+masks: `PdfAChecker` reports a graphics state soft mask and the transparency group of the mask, while `/SMask /None`
+(`PdfSoftMaskDefinition.None`) is allowed.
+
+**How do I map the `mask` of SVG?** Use `PdfSoftMaskDefinition.Luminosity(bbox, draw)` for a default (luminance) mask:
+PDF weights the color channels of the group color space (DeviceGray: 0.30 red, 0.59 green, 0.11 blue) while SVG uses the
+linearRGB weights 0.2125, 0.7154, and 0.0721, so the results differ slightly. Use `PdfSoftMaskDefinition.Alpha(bbox,
+draw)` for `mask-type="alpha"`, and `SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None })` or
+`RestoreState()` to remove a mask.
+
+A transfer function (`/TR`, which PDF/A forbids) and a mask group that is knockout are not available, and the
+bounding box is not computed from what the callback draws: give a box that covers it.
 
 ## Marked Content
 
@@ -7622,6 +8009,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `pdfa.embedded-file-not-associated` | `PdfAIssue` | An embedded file lacks what the checked level requires. |
 | `pdfa.unsupported-conformance` | `PdfAIssue` | The claimed PDF/A part is not checked (a part other than 1 to 4). |
 | `pdfa.embedded-file-not-pdfa` | `PdfAIssue` | An embedded file that must be PDF/A is not. |
+| `pdfa.device-color-space` | `PdfAIssue` | Content uses a device color space that the output intent does not allow. |
 | `signature.malformed` | `PdfSignatureIssue` | The signature dictionary is malformed. |
 | `signature.invalid-byte-range` | `PdfSignatureIssue` | The byte range of a signature is invalid. |
 | `signature.contents-mismatch` | `PdfSignatureIssue` | The signature contents do not match the signed range. |
@@ -7782,6 +8170,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `PdfAEmbeddedFileNotAssociated` | `pdfa.embedded-file-not-associated` |
 | `PdfAUnsupportedConformance` | `pdfa.unsupported-conformance` |
 | `PdfAEmbeddedFileNotPdfA` | `pdfa.embedded-file-not-pdfa` |
+| `PdfADeviceColorSpace` | `pdfa.device-color-space` |
 | `SignatureMalformed` | `signature.malformed` |
 | `SignatureInvalidByteRange` | `signature.invalid-byte-range` |
 | `SignatureContentsMismatch` | `signature.contents-mismatch` |
@@ -7818,7 +8207,9 @@ opened from the same `byte[]`. `PdfRectangle`, `PdfPageSize`, `PdfRevision`, `Pd
 and arrays of the object model are not synchronized.
 
 The fonts (`PdfStandardFont`), images (`PdfImage`), and the values `PdfColor`, `PdfMatrix`, `PdfTextItem`,
-`PdfExtGState`, and `PdfTransparencyGroup` are immutable and thread-safe, and can be shared between documents and
+`PdfExtGState`, `PdfTransparencyGroup`, `PdfSoftMaskDefinition`, `PdfSoftMaskOptions`, `PdfShading`,
+`PdfGradientStop`, `PdfShadingOptions`, `PdfTilingPattern`, and `PdfTilingPatternOptions` are immutable and
+thread-safe (a soft mask and a tiling pattern as far as their callbacks are), and can be shared between documents and
 threads. A `PdfContentBuilder` and a `PdfFormXObject` belong to their document like its pages: use them from one
 thread.
 
@@ -8060,7 +8451,15 @@ from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`. Every drawing meth
 - Graphics state: `SaveState()`, `RestoreState()`, `Transform(PdfMatrix)`, `Translate(tx, ty)`, `Scale(sx, sy)`,
   `Rotate(degrees)`, `SetLineWidth(width)`, `SetLineCap(PdfLineCap)`, `SetLineJoin(PdfLineJoin)`,
   `SetMiterLimit(limit)`, `SetDashPattern(IReadOnlyList<double> dashes, double phase)`,
-  `SetGraphicsState(PdfExtGState)`, `SetFillColor(PdfColor)`, and `SetStrokeColor(PdfColor)`.
+  `SetGraphicsState(PdfExtGState)` (opacity, blend mode, and soft mask), `SetFillColor(PdfColor)`, and
+  `SetStrokeColor(PdfColor)`.
+- Gradients: `PaintShading(PdfShading)` (over the clipping path, page level only), and `SetFillShading(PdfShading,
+  PdfMatrix? matrix = null)` and `SetStrokeShading(PdfShading, PdfMatrix? matrix = null)` (a shading as the fill or
+  stroke color; `matrix` maps the shading to the default coordinate system of the page or form; refused for a shading
+  with stop opacity).
+- Patterns: `SetFillPattern(PdfTilingPattern, PdfMatrix? matrix = null)` and `SetStrokePattern(PdfTilingPattern,
+  PdfMatrix? matrix = null)` (a tiling pattern as the fill or stroke color; `matrix` maps the pattern to the default
+  coordinate system of the page or form, after the pattern's own matrix).
 - Paths: `MoveTo(x, y)`, `LineTo(x, y)`, `CurveTo(x1, y1, x2, y2, x3, y3)`, `CurveToFromCurrent(x2, y2, x3, y3)`,
   `CurveToEnd(x1, y1, x3, y3)`, `ClosePath()`, `Rectangle(x, y, width, height)`,
   `RoundedRectangle(x, y, width, height, radius)`, `Ellipse(centerX, centerY, radiusX, radiusY)`, and
@@ -8194,15 +8593,84 @@ deconstructs (`var (x, y) = point;`).
 - `PdfContentBuilder BeginContent()`: begins its content; once only.
 - `bool IsFinished` and `PdfReference? Reference`: whether, and where, the form was added to the document.
 
-`public sealed record PdfExtGState`: opacity and blend mode, set with object initializers.
+`public sealed record PdfExtGState`: opacity, blend mode, and soft mask, set with object initializers.
 
 - `double? FillAlpha` and `double? StrokeAlpha`: from 0 to 1.
 - `PdfBlendMode? BlendMode`: `Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `Lighten`, `ColorDodge`,
   `ColorBurn`, `HardLight`, `SoftLight`, `Difference`, `Exclusion`, `Hue`, `Saturation`, `Color`, or `Luminosity`.
+- `PdfSoftMaskDefinition? SoftMask`: a soft mask, or `PdfSoftMaskDefinition.None` to clear it; compared by instance.
 
 `public sealed record PdfTransparencyGroup`: the transparency group of a form, set with object initializers.
 
-- `PdfDeviceColorSpace? ColorSpace`, `bool Isolated`, and `bool Knockout`.
+- `PdfDeviceColorSpace? ColorSpace`, `bool IsIsolated`, and `bool IsKnockout`.
+
+### PdfSoftMaskDefinition and PdfSoftMaskOptions
+
+`public sealed class PdfSoftMaskDefinition`: a soft mask for the graphics state, immutable and thread-safe as far as its
+callback is. It is set with `PdfExtGState.SoftMask` and applied with `PdfContentBuilder.SetGraphicsState`.
+
+- `static PdfSoftMaskDefinition None`: clears the mask in effect (`/SMask /None`).
+- `static PdfSoftMaskDefinition Alpha(PdfRectangle boundingBox, Action<PdfContentBuilder> draw)`: the mask is the
+  opacity that the group paints. The callback follows the rules of the callback of a tiling pattern (at most once per
+  document unless it throws, with a builder that PdfKit finishes; when it throws, the exception propagates from
+  `SetGraphicsState` and what it added through its builder is discarded, except for the object numbers it used and
+  glyphs shown with a font that was already in the document).
+- `static PdfSoftMaskDefinition Luminosity(PdfRectangle boundingBox, Action<PdfContentBuilder> draw,
+  PdfSoftMaskOptions? options = null)`: the mask is the luminosity of the group over its backdrop.
+- `bool IsNone`, `PdfSoftMaskSubtype? Subtype` (`null` for `None`), `PdfRectangle BoundingBox`, and
+  `PdfSoftMaskOptions Options`.
+
+`public sealed record PdfSoftMaskOptions`: the options of a luminosity mask, with `static PdfSoftMaskOptions Default`,
+`PdfDeviceColorSpace ColorSpace` (`DeviceGray` by default), and `PdfColor? Backdrop` (`null` for black).
+
+### PdfShading, PdfGradientStop, and PdfShadingOptions
+
+`public sealed class PdfShading`: an axial or radial gradient, immutable and thread-safe. It is painted with
+`PdfContentBuilder.PaintShading` or used as a color with `SetFillShading` and `SetStrokeShading`.
+
+- `static PdfShading Axial(PdfPoint start, PdfPoint end, IEnumerable<PdfGradientStop> stops, PdfShadingOptions? options
+  = null)`: a gradient along the line between two points.
+- `static PdfShading Radial(PdfPoint startCenter, double startRadius, PdfPoint endCenter, double endRadius,
+  IEnumerable<PdfGradientStop> stops, PdfShadingOptions? options = null)`: a gradient between two circles (the start
+  circle is the focal point of SVG).
+- `PdfShadingKind Kind` (`Axial` or `Radial`), `PdfPoint Start`, `PdfPoint End`, `double StartRadius`,
+  `double EndRadius` (0 for an axial shading), `IReadOnlyList<PdfGradientStop> Stops`,
+  `PdfDeviceColorSpace ColorSpace` (the one space all stops share), `PdfShadingOptions Options`, and
+  `bool HasTransparency` (a stop opacity is below 1, so the shading can only be painted with `PaintShading`).
+- The factories throw `ArgumentNullException` for null stops, `ArgumentOutOfRangeException` for coordinates that are
+  not finite and radii that are negative or not finite, and `ArgumentException` for fewer than two stops, a null
+  stop, decreasing offsets, stops of different color spaces, coincident points, equal circles, and two radii of 0.
+
+`public sealed record PdfGradientStop`: `PdfGradientStop(double offset, PdfColor color, double opacity = 1)` with
+`double Offset`, `PdfColor Color`, and `double Opacity`; the offset and the opacity are checked to lie between 0 and 1
+(`ArgumentOutOfRangeException`).
+
+`public sealed record PdfShadingOptions`: `static PdfShadingOptions Default`, `bool ExtendStart`, and `bool ExtendEnd`
+(both `true` by default, the SVG spread method `pad`).
+
+`public enum PdfShadingKind`: `Axial` and `Radial`.
+
+### PdfTilingPattern and PdfTilingPatternOptions
+
+`public sealed class PdfTilingPattern`: a colored tiling pattern, immutable and thread-safe as far as its callback is.
+It is used as a color with `PdfContentBuilder.SetFillPattern` and `SetStrokePattern`.
+
+- `static PdfTilingPattern Colored(PdfRectangle boundingBox, Action<PdfContentBuilder> draw, PdfTilingPatternOptions?
+  options = null)`: a pattern whose cell, the rectangle `boundingBox` in pattern space, is drawn by `draw`. The callback
+  is called at most once per document (again at the next use when it throws), when the pattern is first used, with a
+  builder that PdfKit finishes; the cell
+  has resources of its own and cannot be tagged. When the callback throws, the exception propagates from the method
+  that used the pattern, and the objects and cache entries the callback added through its builder (nested patterns and
+  masks that succeeded included) are discarded, so an incremental save does not write them; the object numbers they
+  used stay unused, and glyphs shown with a font that was already in the document stay in its subset. It throws
+  `ArgumentNullException` for a null callback and
+  `ArgumentException` for a cell with no area.
+- `PdfRectangle BoundingBox`, `double XStep`, `double YStep` (the cell's width and height unless the options say
+  otherwise), and `PdfMatrix Matrix`.
+
+`public sealed record PdfTilingPatternOptions`: `static PdfTilingPatternOptions Default`, `double? XStep` and
+`double? YStep` (a finite number greater than zero, or `null` for the size of the cell; `ArgumentOutOfRangeException`
+otherwise), and `PdfMatrix Matrix` (the SVG `patternTransform`; the identity by default).
 
 ### PdfContentOperation, PdfContentParser, and PdfContentIssue
 
@@ -8898,7 +9366,7 @@ a valid level of part 1 to 4.
 `IdentificationMismatch`, `NotTagged`, `MissingLanguage`, `MissingOutputIntent`, `InvalidOutputIntent`,
 `MissingExtensionSchema`, `InformationMismatch`, `MissingFileIdentifier`, `VersionNotSupported`, `Encrypted`,
 `FontNotEmbedded`, `MissingUnicodeMapping`, `ForbiddenFilter`, `ForbiddenAction`, `ExternalContent`, `ForbiddenFeature`,
-`EmbeddedFileNotAssociated`, `UnsupportedConformance`, or `EmbeddedFileNotPdfA`.
+`EmbeddedFileNotAssociated`, `UnsupportedConformance`, `EmbeddedFileNotPdfA`, or `DeviceColorSpace`.
 
 ### PdfLayoutAnalyzer and PdfLayoutOptions
 
@@ -9288,6 +9756,11 @@ chapter lists what changes after 0.1.0-beta.11; the chapters after it list what 
 - `PdfAIssueKind.UnsupportedConformance` (`pdfa.unsupported-conformance`) and `PdfAIssueKind.EmbeddedFileNotPdfA`
   (`pdfa.embedded-file-not-pdfa`), with the constants `PdfErrorCodes.PdfAUnsupportedConformance` and
   `PdfErrorCodes.PdfAEmbeddedFileNotPdfA`.
+- `PdfAIssueKind.DeviceColorSpace` (`pdfa.device-color-space`), with the constant `PdfErrorCodes.PdfADeviceColorSpace`:
+  `PdfAChecker` now compares the device colors that content uses (`DeviceRGB`, `DeviceCMYK`) with the output intent. A
+  document that passed before (CMYK content, a CMYK JPEG, or a free text annotation with a CMYK text color under the
+  sRGB output intent that `EnablePdfA` writes) is now reported, as veraPDF reports it (rule 6.2.4.3; for PDF/A-4 the
+  output intent of a page replaces the one of the document for that page, also when the catalog has none).
 - `PdfAIdentification.TryGetConformance`, which maps a claim to a `PdfAConformance`.
 - `pdfkit check-pdfa --level <level>` and the line `Checked as PDF/A-2b (claimed by the XMP metadata)` of its output.
 

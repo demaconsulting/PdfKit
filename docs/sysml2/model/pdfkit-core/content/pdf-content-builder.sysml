@@ -4,6 +4,8 @@ package PdfKitCore_PdfContentBuilder {
     private import PdfKitCore_PdfMatrix::*;
     private import PdfKitCore_ResourceRegistry::*;
     private import PdfKitCore_PdfExtGState::*;
+    private import PdfKitCore_PdfShading::*;
+    private import PdfKitCore_PdfTilingPattern::*;
     private import PdfKitCore_PdfFormXObject::*;
     private import PdfKitCore_PdfFont::*;
     private import PdfKitCore_PdfEmbeddedFont::*;
@@ -20,7 +22,7 @@ package PdfKitCore_PdfContentBuilder {
     private import PdfKitCore_PdfStructureBuilder::*;
 
     part def PdfContentBuilder {
-        doc /* The public checked, fluent content builder of a page or form XObject: writes graphics state, color, path, shape, text, image, form, graphics state, and marked-content operators, shows shaped glyph runs with embedded fonts, tracks the graphics object, the font and text rise in effect, and open pairs to refuse misuse before writing, registers the resources it uses, and stores the content once when finished; tags content for structure elements and marks artifacts with scopes that end their sequence, and applies the structure builder's handling of untagged content; with its colors, text items, graphics enumerations, placements, artifact enumerations, and content target contract. */
+        doc /* The public checked, fluent content builder of a page or form XObject: writes graphics state, color, path, shape, text, image, form, shading, graphics state, and marked-content operators, shows shaped glyph runs with embedded fonts, tracks the graphics object, the font and text rise in effect, and open pairs to refuse misuse before writing, registers the resources it uses, and stores the content once when finished; tags content for structure elements and marks artifacts with scopes that end their sequence, and applies the structure builder's handling of untagged content; with its colors, text items, graphics enumerations, placements, artifact enumerations, and content target contract. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -29,6 +31,7 @@ package PdfKitCore_PdfContentBuilder {
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Text.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Glyphs.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.XObjects.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Shading.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Tagging.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfMarkedContentScope.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfArtifactEnums.cs",
@@ -40,6 +43,7 @@ package PdfKitCore_PdfContentBuilder {
             );
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderShadingTests.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTaggingTests.cs"
             );
             designFiles = ("docs/design/pdfkit-core/content/pdf-content-builder.md");
@@ -60,6 +64,12 @@ package PdfKitCore_PdfContentBuilder {
     // Draws graphics state parameter sets and finished forms of the same document
     dependency PdfContentBuilder to PdfExtGState;
     dependency PdfContentBuilder to PdfFormXObject;
+
+    // Paints shadings and uses them as fill and stroke colors
+    dependency PdfContentBuilder to PdfShading;
+
+    // Uses tiling patterns as fill and stroke colors
+    dependency PdfContentBuilder to PdfTilingPattern;
 
     // Encodes and kerns text with the font in effect and draws images
     dependency PdfContentBuilder to PdfFont;

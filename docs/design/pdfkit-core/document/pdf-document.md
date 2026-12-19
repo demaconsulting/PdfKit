@@ -54,7 +54,8 @@ class.
   their copies in this document, so that later imports from the same source reuse the copies without keeping the
   source alive;
 - the internal `ResourceCache`, a `DocumentResourceCache` (Content subsystem) created on first access with
-  `AddObject` as its callback and the document as its resolver, shared by every page and form of the document;
+  `AddObject` as its callback, the document as its resolver, and a discard callback that removes an object through the
+  change tracker (`ChangeTracker.Discard`), shared by every page and form of the document;
 - the page index map: a dictionary from each page dictionary (by reference identity) to its index, built on first use
   for one page list and rebuilt when the page list is replaced;
 - the structure builder, a `PdfStructureBuilder` (StructureWriting subsystem) created on first access of

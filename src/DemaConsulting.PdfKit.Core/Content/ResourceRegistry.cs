@@ -8,9 +8,9 @@ namespace DemaConsulting.PdfKit.Content;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Content names a font, image, form, or graphics state by a key of a category subdictionary of its
-///         <c>/Resources</c> (ISO 32000-2 §7.8.3). The registry hands out names of the form <c>{prefix}{n}</c>
-///         (<c>/F1</c>, <c>/Im1</c>, <c>/Fm1</c>, <c>/GS1</c>), taking the first free number so that names that the
+///         Content names a font, image, form, graphics state, pattern, or shading by a key of a category
+///         subdictionary of its <c>/Resources</c> (ISO 32000-2 §7.8.3). The registry hands out names of the form
+///         <c>{prefix}{n}</c> (<c>/F1</c>, <c>/Im1</c>, <c>/Fm1</c>, <c>/GS1</c>, <c>/P1</c>, <c>/Sh1</c>), taking the first free number so that names that the
 ///         dictionary already holds, for example from the producer of an opened file, are never overwritten. A
 ///         resource that the category already holds under some name (compared by reference, so by object number) gets
 ///         that name again, so a page uses one name per resource even across several builders.
@@ -63,6 +63,17 @@ internal sealed class ResourceRegistry
     ///     Gets the category name of graphics state parameter dictionaries.
     /// </summary>
     public static PdfName ExtGStateCategory { get; } = new("ExtGState");
+
+    /// <summary>
+    ///     Gets the category name of patterns, tiling and shading (name prefix <c>P</c>).
+    /// </summary>
+    public static PdfName PatternCategory { get; } = new("Pattern");
+
+    /// <summary>
+    ///     Gets the category name of shading dictionaries, painted with the <c>sh</c> operator (name prefix
+    ///     <c>Sh</c>).
+    /// </summary>
+    public static PdfName ShadingCategory { get; } = new("Shading");
 
     /// <summary>
     ///     Gets the resource dictionary the registry writes to.

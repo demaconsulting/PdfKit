@@ -777,6 +777,84 @@ the new pages name the same font, image, and graphics state objects as `/F1`, `/
 Draws an isolated RGB transparency group form under a graphics state with fill opacity 0.25, stroke opacity 0.75, and
 the Multiply blend mode, then saves. Asserts the content and the saved `/ExtGState` and `/Group` dictionaries.
 
+### Draw Soft Masks: Alpha, Luminosity, and None Read Back, Shared, Checked for PDF/A
+
+**Tests**: `PdfKitCore_DrawSoftMasks_AlphaLuminosityAndNone_RoundTripReportsSoftMasks`,
+`PdfKitCore_DrawSoftMasks_MaskOnTwoPages_OneGroupFormPerDocument`,
+`PdfKitCore_DrawSoftMasks_PdfA_SoftMaskAllowedInPart2And3AndFlaggedInPart1`,
+`PdfKitCore_DrawSoftMasks_UntaggedDrawingRefused_MaskGroupNotGuarded`,
+`PdfKitCore_DrawSoftMasks_MisuseRefused_PageUnchanged`, and
+`PdfKitCore_DrawSoftMasks_FailedGroupCallback_LeavesNothingInIncrementalSave` (in `PdfKitCoreTests.Shading.cs`)
+
+The first test fills a square under an alpha mask whose group paints a circle, under a luminosity mask in DeviceRGB with
+a white backdrop on a translated coordinate system, after the clearing mask, and after the `Q` that ends a mask; saves
+and reopens; and runs the page and the mask groups through `PdfContentInterpreter`. It asserts the subtype, the
+transform (the translation of the state that applied the mask), and the backdrop `1 1 1` of each mask, null where no
+mask is in effect, the isolated transparency groups with `/CS` for the luminosity mask only, and, running each group
+form, the circle (bounds 10 to 90) and the filled square with the callback's color. The second applies one mask on two
+pages and asserts the callback ran once and both pages' masks refer to the same group object. The third builds PDF/A-1,
+PDF/A-2, and PDF/A-3 documents with masks and asserts that `PdfAChecker` reports nothing for parts 2 and 3 and, for part
+1, one `ForbiddenFeature` issue for the graphics state soft mask and one for the transparency group, and nothing for a
+PDF/A-1 document that only clears the mask. The fourth refuses untagged page drawing in a document with the throwing
+handling while a mask group fills a shape without being refused, and the fifth asserts that a null state, a failing
+callback, and a state in a path are refused and leave the page with only the calls that worked. The sixth opens a saved
+document from bytes, applies a mask whose group draws an image and a shading and then throws, and asserts that an
+incremental save writes neither the image nor the shading (it is as long as the save of a control document that never
+saw the call), that a retry with a mask that works succeeds, and that the full save opens with its `/ExtGState`.
+
+### Draw Gradients: Axial, Radial, Fill and Stroke Colors, Stop Opacity Read Back, Checked for PDF/A and PDF/UA
+
+**Tests**: `PdfKitCore_DrawGradients_AxialAndRadial_RoundTripReportsShadingEvents`,
+`PdfKitCore_DrawGradients_FillAndStrokeShading_RoundTripReportsPatternColorSpaceAndShadingPattern`,
+`PdfKitCore_DrawGradients_StopOpacity_RoundTripReportsLuminositySoftMaskWithGrayShadingGroup`,
+`PdfKitCore_DrawGradients_PdfA_StopOpacityAllowedInPart2And3AndFlaggedInPart1`,
+`PdfKitCore_DrawGradients_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues`,
+`PdfKitCore_DrawGradients_SavedTwice_ReopenedDocumentParsesPaintContent`, and
+`PdfKitCore_DrawGradients_MisuseRefused_PageUnchanged` (in `PdfKitCoreTests.Shading.cs`)
+
+The first test paints a three-stop axial gradient that does not extend at its start and a gray radial gradient, each
+clipped to a rectangle, then saves, reopens, and runs the page through `PdfContentInterpreter`. It asserts the two
+shading events (resource names, shading types, color spaces, coordinates, and extension) and, loading the written
+functions with `PdfFunction` and evaluating them, the stop colors and the interpolation. The second sets a shading as
+fill and stroke color with a matrix and asserts the pattern color space of both colors, the shared pattern
+dictionary (type 2, matrix, shading), and the plain color of a later fill. The third paints a gradient that fades out
+and asserts the luminosity soft mask of the shading event, a group whose gray shading has the same axis and a function
+that gives the opacities, and no mask for the path painted afterwards. The fourth builds PDF/A-1, PDF/A-2, and PDF/A-3
+documents with gradients and asserts that `PdfAChecker` reports nothing for parts 2 and 3 and for the opaque PDF/A-1
+document (also with pattern colors), and for the PDF/A-1 document with stop opacity one `ForbiddenFeature` issue for the
+graphics state soft mask and one for the transparency group. The fifth paints gradients in an artifact and in a tagged
+figure of a document that refuses untagged drawing and asserts that the shading events are inside the artifact and the
+marked content with an MCID, and that the PDF/UA checker reports no untagged content. The sixth saves a document twice
+and asserts equal sizes and the same shading events after reopening, and the seventh asserts that a null shading,
+stop opacity as a color, and a shading in a path are refused and leave the page with only the calls that worked.
+
+### Draw Patterns: Tiling Patterns Read Back, Nested Resources, Checked for PDF/A and PDF/UA
+
+**Tests**: `PdfKitCore_DrawPatterns_TilingFill_RoundTripReportsTilingPatternStream`,
+`PdfKitCore_DrawPatterns_CellWithGradientMaskAndNestedPattern_RoundTripResolvesResources`,
+`PdfKitCore_DrawPatterns_PdfA_AllowedInEveryPart`,
+`PdfKitCore_DrawPatterns_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues`,
+`PdfKitCore_DrawPatterns_MisuseRefused_PageUnchanged`, and
+`PdfKitCore_DrawPatterns_FailedCellCallback_LeavesNothingInIncrementalOrFullSave` (in `PdfKitCoreTests.Shading.cs`)
+
+The first test fills and strokes a rectangle with a pattern that has steps and a matrix, placed by a translation, saves,
+reopens, and runs the page through `PdfContentInterpreter`. It asserts the pattern color space of both colors, the one
+pattern stream they share (type 1, paint type 1, tiling type 1, bounding box, steps, the matrix of the pattern followed
+by the translation, and the resources), the plain color of a later fill, and, running the cell as a form, the rectangle
+the callback drew. The second uses a cell that clips a gradient with stop opacity, fills under a soft mask, and fills
+with another pattern, and asserts that the cell's own resources (not the page's) hold the shading, the graphics state,
+and the nested pattern and that running the cell reports the shading event, the mask, and the nested pattern color. The
+third builds PDF/A-1, PDF/A-2, and PDF/A-3 documents with a hatch and dots that have a gradient in the cell and asserts
+that `PdfAChecker` reports nothing for any part. The fourth paints with a pattern in an artifact and in a tagged figure
+of a document that refuses untagged drawing, asserts that painting outside both is refused after choosing the pattern is
+not, that the paths are inside the artifact and the marked content with an MCID, and that the PDF/UA checker reports no
+untagged content. The fifth asserts that a null pattern, a pattern in a path, and a cell that uses its own pattern are
+refused and leave the page with only the calls that worked and no pattern resources. The sixth opens a saved document
+from bytes, fills with a pattern whose cell draws an image and a shading and then throws, and asserts that an
+incremental save writes neither (it is as long as the save of a control document that never saw the call), that a retry
+with a cell that works is written, and that the full save, which has a gap in the object numbers, opens with the pattern
+in the resources of its page.
+
 ### Marked Content: Tags, Properties, and MCIDs
 
 **Test**: `PdfKitCore_MarkedContent_TagsPropertiesAndMcid_Saved`
@@ -1237,7 +1315,8 @@ output is the next scenario.
 `VeraPdf_PdfA3u_Compliant`, `VeraPdf_PdfA2b_Compliant`, `VeraPdf_PdfA2u_Compliant`, `VeraPdf_PdfA2a_Compliant`,
 `VeraPdf_PdfA2b_PdfAAttachment_Compliant`, `VeraPdf_PdfA2b_PdfA1Attachment_Compliant`, `VeraPdf_PdfA1b_Compliant`,
 `VeraPdf_PdfA1a_Compliant`, `VeraPdf_PdfA4_Compliant`, `VeraPdf_PdfA4e_Compliant`, `VeraPdf_PdfA4f_Compliant`,
-`VeraPdf_PdfA4_JavaScript_Compliant`, `VeraPdf_PdfA4_PdfAAttachment_Compliant`, and `VeraPdf_PdfA4f_EmptyTree_Compliant`
+`VeraPdf_PdfA4_JavaScript_Compliant`, `VeraPdf_PdfA4_PdfAAttachment_Compliant`, `VeraPdf_PdfA4f_EmptyTree_Compliant`,
+`VeraPdf_PdfA3b_Paint_Compliant`, `VeraPdf_PdfA2b_Paint_Compliant`, and `VeraPdf_PdfA1b_Paint_Compliant`
 (FileAssert tests of
 `.fileassert.yaml`, tagged `verapdf`)
 
@@ -1253,35 +1332,50 @@ annotation and no soft mask, which need transparency, and a `/CIDSet` in each su
 header, `pdfaid:rev` 2020, and no information dictionary): an untagged 2b and 2u, a tagged 2a, a 2b with a PDF/A-2b
 document attached, a 2b with a PDF/A-1b document attached, an untagged 1b, a tagged 1a, a 4, a 4e, a 4f with the
 Markdown source attached, a 4f with an empty `/EmbeddedFiles` name tree, a 4 with JavaScript, and a 4 with a PDF/A-4
-document attached. On the Ubuntu leg of the Build job veraPDF 1.30.4 validates the PDF/A-3a document with the profiles
-PDF/A-3a and PDF/UA-1, the others with the profile of their level, and writes XML reports. FileAssert asserts that each
-report names its profile, states `isCompliant="true"`, and has no failed rule, no failed check, and no file that failed
-to parse. The negative controls (see the veraPDF OTS verification) show that veraPDF rejects a PDF/A-3b file that PdfKit
-writes with a standard font that is not embedded (`VeraPdf_NonCompliant_Detected`), PDF/A-2b files with an attachment
-that is not PDF/A (`VeraPdf_PdfA2b_Attachment_Detected`, rule 6.8-5), an open action that runs JavaScript
+document attached. The paint samples (a 3b, a 2b, and a 1b) are the untagged sample with content that only
+`PdfContentBuilder` paints beyond flat colors: luminosity and alpha soft masks (a DeviceGray group, a DeviceRGB group
+over a white backdrop, and a group that paints a circle), a cleared mask (`/SMask /None`), and axial and radial
+gradients (DeviceRGB and DeviceGray, painted with `sh` under a clip, as fill and stroke colors with a matrix, and, in
+the 3b and 2b samples, with stop opacity, which is a soft mask), and tiling patterns (a hatch used as fill and stroke
+color and dots that have a gradient in the cell, in every paint sample, because patterns are allowed in PDF/A-1); the
+1b paint sample has the opaque gradients, the patterns, and the cleared mask only, because PDF/A-1 forbids the other
+masks. The tagged sample also has a gradient banner in an artifact, a figure filled with a gradient, and a hatched
+figure, so the PDF/A-3a with PDF/UA-1 and the PDF/A-1a validations cover the shading and pattern operators in artifact
+and tagged scopes. On the Ubuntu leg of the Build job veraPDF 1.30.4 validates the PDF/A-3a document with the
+profiles PDF/A-3a and PDF/UA-1, the others with the profile of their level, and writes XML reports. FileAssert asserts
+that each report names its profile, states `isCompliant="true"`, and has no failed rule, no failed check, and no file
+that failed to parse. The negative controls (see the veraPDF OTS verification) show that veraPDF rejects a PDF/A-3b file
+that PdfKit writes with a standard font that is not embedded (`VeraPdf_NonCompliant_Detected`), PDF/A-2b files with an
+attachment that is not PDF/A (`VeraPdf_PdfA2b_Attachment_Detected`, rule 6.8-5), an open action that runs JavaScript
 (`VeraPdf_PdfA2b_JavaScript_Detected`, rule 6.5.1-1), and a PDF 2.0 header (`VeraPdf_PdfA2b_Pdf20Header_Detected`, rule
 6.1.2-1), PDF/A-1 files that are untagged at level A (`VeraPdf_PdfA1a_Untagged_Detected`) or have a soft mask, a blend
 mode and alpha, a transparency group, optional content, an embedded file, an information title that differs from the XMP
 title, a cross-reference stream, or the LZW filter (the `VeraPdf_PdfA1b_..._Detected` tests, rules 6.4-2, 6.4-4 to
-6.4-6, 6.4-3, 6.1.13-1, 6.1.11-1 and 6.1.11-2, 6.7.3-2, 6.1.4-3, and 6.1.10-1), and PDF/A-4 files that keep the
-information dictionary (`VeraPdf_PdfA4_InformationDictionary_Detected`, rules 6.1.3-4 and 6.1.3-5), have no `pdfaid:rev`
-(`VeraPdf_PdfA4_RevisionMissing_Detected`, rule 6.7.3-5), have a PDF 1.7 header (`VeraPdf_PdfA4_Header17_Detected`, rule
-6.1.2-1), have an attachment that is not PDF/A (`VeraPdf_PdfA4_Attachment_Detected`, rule 6.9-3), are level F without an
-`/EmbeddedFiles` entry (`VeraPdf_PdfA4f_AttachmentMissing_Detected`, and `VeraPdf_PdfA4f_AssociatedOnly_Detected` when
-the only file is an associated file, rule 6.9-5), have a null `/UF` (`VeraPdf_PdfA4f_NullFileName_Detected`, rule
-6.9-2), have a page action with the key `O` (`VeraPdf_PdfA4_AdditionalActions_Detected`, rule 6.6.3-1), or have an open
-action of an unknown type (`VeraPdf_PdfA4_UnknownAction_Detected`, rule 6.6.1-1, and
-`VeraPdf_PdfA2b_UnknownAction_Detected`, rule 6.5.1-1). The checker of the library gives the matching verdict on the
-same documents, built in memory (see the verification of the `PdfAChecker` unit). The scenarios run in the build only
-where the veraPDF Docker image runs, and can be run locally as described in the veraPDF OTS design.
+6.4-6, 6.4-3, 6.1.13-1, 6.1.11-1 and 6.1.11-2, 6.7.3-2, 6.1.4-3, and 6.1.10-1), a PDF/A-1 file whose graphics state has
+a soft mask written by `PdfContentBuilder` (`VeraPdf_PdfA1b_SoftMaskState_Detected`, rule 6.4-1; the checker of the
+library also reports the transparency group of the mask, which veraPDF 1.30 does not report for a form group), and
+PDF/A-4 files that keep the information dictionary (`VeraPdf_PdfA4_InformationDictionary_Detected`, rules 6.1.3-4 and
+6.1.3-5), have no `pdfaid:rev` (`VeraPdf_PdfA4_RevisionMissing_Detected`, rule 6.7.3-5), have a PDF 1.7 header
+(`VeraPdf_PdfA4_Header17_Detected`, rule 6.1.2-1), have an attachment that is not PDF/A
+(`VeraPdf_PdfA4_Attachment_Detected`, rule 6.9-3), are level F without an `/EmbeddedFiles` entry
+(`VeraPdf_PdfA4f_AttachmentMissing_Detected`, and `VeraPdf_PdfA4f_AssociatedOnly_Detected` when the only file is an
+associated file, rule 6.9-5), have a null `/UF` (`VeraPdf_PdfA4f_NullFileName_Detected`, rule 6.9-2), have a page action
+with the key `O` (`VeraPdf_PdfA4_AdditionalActions_Detected`, rule 6.6.3-1), or have an open action of an unknown type
+(`VeraPdf_PdfA4_UnknownAction_Detected`, rule 6.6.1-1, and `VeraPdf_PdfA2b_UnknownAction_Detected`, rule 6.5.1-1), and a
+PDF/A-3b file with DeviceCMYK shadings under the sRGB output intent (`VeraPdf_PdfA3b_CmykShading_Detected`, rule
+6.2.4.3-3, the only rule that fails; the checker of the library reports it as `DeviceColorSpace`). The
+checker of the library gives the matching verdict on the same documents, built in memory (see the verification of the
+`PdfAChecker` unit). The scenarios run in the build only where the veraPDF Docker image runs, and can be run locally as
+described in the veraPDF OTS design.
 
 ### PDF/A Checking: Claimed Levels, Unsupported Claims, and Sample Verdicts
 
 **Tests**: `PdfKitCore_PdfAChecker_ClaimedLevels_ValidatedPerPart`,
 `PdfKitCore_PdfAChecker_ClaimedPart4Levels_ValidatedPerLevel`,
 `PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty`,
-`PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`, and
-`PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot`
+`PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`,
+`PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot`, and
+`PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot`
 
 Through the public API, a report document (embedded font, a highlight, a link, an outline, page labels, and tags for
 level A; without the highlight for PDF/A-1) is saved and reopened with the claim of each of the levels 1a, 1b, 2a, 2b,
@@ -1290,12 +1384,14 @@ level A; without the highlight for PDF/A-1) is saved and reopened with the claim
 information dictionary, `pdfaid:rev` 2020) is checked as 4, 4e, and 4f, where another level of the part is a mismatch.
 Files without metadata or without a claim report the missing identification, files that claim parts 5 and 9 report
 exactly one unsupported issue with the code `pdfa.unsupported-conformance`, and a clean document that is checked against
-each level of the enumeration is never reported as unsupported, so that an empty result is never a document that was
-not checked. The fourth test
-builds, in memory, the documents that mirror the samples of the build and asserts the checker verdict that matches the
-rule veraPDF reports for the sample. The fifth builds a PDF/A-1 file with a JPEG 2000 image and one saved with a
-cross-reference stream and object streams and asserts that the checker rejects them for PDF/A-1 and accepts them for
-PDF/A-2, the two rules that veraPDF 1.30 does not report on their own.
+each level of the enumeration is never reported as unsupported, so that an empty result is never a document that was not
+checked. The fourth test builds, in memory, the documents that mirror the samples of the build and asserts the checker
+verdict that matches the rule veraPDF reports for the sample (every sample of the build, the new CMYK shading negative
+control included). The fifth builds a PDF/A-1 file with a JPEG 2000 image and one saved with a cross-reference stream
+and object streams and asserts that the checker rejects them for PDF/A-1 and accepts them for PDF/A-2, the two rules
+that veraPDF 1.30 does not report on their own. The sixth writes CMYK and RGB shadings with the builder into PDF/A-3b
+documents (the builder has no PDF/A color policy), saves and reopens them, and asserts that the checker reports one
+`DeviceColorSpace` issue for the CMYK document, naming both uses, and none for the RGB one.
 
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 

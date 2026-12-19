@@ -238,6 +238,20 @@ internal sealed record PdfAProfile
     public IReadOnlyList<int>? AttachmentParts { get; init; }
 
     /// <summary>
+    ///     Gets the clause that limits the device color spaces to those the output intent allows, for messages, such as
+    ///     <c>ISO 19005-2, 6.2.4.3</c> (the clause of PDF/A-1 is 6.2.3.3).
+    /// </summary>
+    public string DeviceColorClause { get; init; } = string.Empty;
+
+    /// <summary>
+    ///     Gets a value indicating whether the rule for device colors also looks at the page (PDF/A-4, veraPDF rule
+    ///     6.2.4.3 tests 2 and 3): an output intent of the page takes the place of the one of the document, and a
+    ///     transparency blending space of the page (an ICC-based or calibrated space) allows the device space of the same
+    ///     kind.
+    /// </summary>
+    public bool DeviceColorsUsePageContext { get; init; }
+
+    /// <summary>
     ///     Gets the profile of a level.
     /// </summary>
     /// <param name="level">The level; must be a defined member.</param>
@@ -392,6 +406,8 @@ internal sealed record PdfAProfile
             AllowedAdditionalActionKeys = ["E", "X", "D", "U", "Fo", "Bl"],
             AllowedActions = allowed,
             ActionClause = "ISO 19005-4, 6.6.1",
+            DeviceColorClause = "ISO 19005-4, 6.2.4.3",
+            DeviceColorsUsePageContext = true,
             AllowedAnnotations = annotations,
             RequiresAssociation = false,
             RequiresEmbeddedFile = letter == "F",
@@ -433,6 +449,7 @@ internal sealed record PdfAProfile
             AttachmentParts = null,
             AllowedActions = new HashSet<string>(StringComparer.Ordinal) { "GoTo", "GoToR", "Thread", "URI", "Named", "SubmitForm" },
             ActionClause = "ISO 19005-1, 6.6.1",
+            DeviceColorClause = "ISO 19005-1, 6.2.3.3",
             AllowedAnnotations = new HashSet<string>(StringComparer.Ordinal)
             {
                 "Text", "Link", "FreeText", "Line", "Square", "Circle", "Highlight", "Underline", "Squiggly", "StrikeOut",
@@ -484,6 +501,7 @@ internal sealed record PdfAProfile
         ForbidsPageAdditionalActions = true,
         AllowedActions = new HashSet<string>(StringComparer.Ordinal) { "GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm" },
         ActionClause = $"ISO 19005-{part.ToString(CultureInfo.InvariantCulture)}, 6.5.1",
+        DeviceColorClause = $"ISO 19005-{part.ToString(CultureInfo.InvariantCulture)}, 6.2.4.3",
         AllowedAnnotations = new HashSet<string>(StringComparer.Ordinal)
         {
             "Text", "Link", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight", "Underline", "Squiggly", "StrikeOut",

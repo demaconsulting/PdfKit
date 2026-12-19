@@ -345,6 +345,11 @@ jobs:
           validate 4f pdfa-4f-uf-null.pdf verapdf-4f-uf-null.xml
           validate 4 pdfa-4-action-unknown.pdf verapdf-4-action-unknown.xml
           validate 2b pdfa-2b-action-unknown.pdf verapdf-2b-action-unknown.xml
+          validate 3b pdfa-3b-paint.pdf verapdf-3b-paint.xml
+          validate 2b pdfa-2b-paint.pdf verapdf-2b-paint.xml
+          validate 1b pdfa-1b-paint.pdf verapdf-1b-paint.xml
+          validate 1b pdfa-1b-paint-soft-mask.pdf verapdf-1b-paint-soft-mask.xml
+          validate 3b pdfa-3b-paint-cmyk-shading.pdf verapdf-3b-paint-cmyk-shading.xml
 
       - name: Assert veraPDF validation with FileAssert
         if: matrix.os == 'ubuntu-latest'

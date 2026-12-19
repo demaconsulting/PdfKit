@@ -102,6 +102,9 @@ input-files:
   - docs/verification/pdfkit-core/content/content-writer.md
   - docs/verification/pdfkit-core/content/resource-registry.md
   - docs/verification/pdfkit-core/content/pdf-ext-gstate.md
+  - docs/verification/pdfkit-core/content/pdf-soft-mask-definition.md
+  - docs/verification/pdfkit-core/content/pdf-shading.md
+  - docs/verification/pdfkit-core/content/pdf-tiling-pattern.md
   - docs/verification/pdfkit-core/content/pdf-form-xobject.md
   - docs/verification/pdfkit-core/content/pdf-glyph-run.md
   - docs/verification/pdfkit-core/content/pdf-content-operation.md

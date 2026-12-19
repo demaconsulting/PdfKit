@@ -74,6 +74,11 @@ internal static class Program
         ("pdfa-4f-uf-null.pdf", SampleDocuments.CreatePdfA4fWithNullFileName),
         ("pdfa-4-action-unknown.pdf", SampleDocuments.CreatePdfA4WithUnknownAction),
         ("pdfa-2b-action-unknown.pdf", SampleDocuments.CreatePdfA2WithUnknownAction),
+        ("pdfa-3b-paint.pdf", SampleDocuments.CreatePdfA3Paint),
+        ("pdfa-2b-paint.pdf", SampleDocuments.CreatePdfA2Paint),
+        ("pdfa-1b-paint.pdf", SampleDocuments.CreatePdfA1Paint),
+        ("pdfa-1b-paint-soft-mask.pdf", SampleDocuments.CreatePdfA1WithPaintSoftMask),
+        ("pdfa-3b-paint-cmyk-shading.pdf", SampleDocuments.CreatePdfA3WithPaintCmykShading),
     ];
 
     /// <summary>

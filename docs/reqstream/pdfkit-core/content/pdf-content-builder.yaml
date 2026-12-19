@@ -178,11 +178,79 @@ sections:
               - id: PdfKitCore-PdfContentBuilder-GraphicsStateResource
                 title: >-
                   The PdfContentBuilder unit shall apply a graphics state parameter set with gs, registered as /GSN,
-                  with equal sets sharing one name.
+                  with equal sets sharing one name, draw the group of a soft mask in the set once per document before
+                  anything is written, refuse a state in a path or after Finish without running the mask's callback,
+                  and refuse a state of a disposed document.
                 justification: |
-                  Opacity and blend modes are set through named /ExtGState resources (ISO 32000-2 §8.4.5).
+                  Opacity, blend modes, and soft masks are set through named /ExtGState resources (ISO 32000-2 §8.4.5);
+                  a refused or failed state must leave the content as it was.
                 tests:
                   - PdfContentBuilder_SetGraphicsState_EqualStates_ShareOneResource
+                  - PdfContentBuilder_SetGraphicsState_SoftMask_WritesGsAndExtGStateResource
+                  - PdfContentBuilder_SetGraphicsState_SoftMaskInPathOrAfterFinish_ThrowsBeforeDrawingMask
+                  - PdfContentBuilder_SetGraphicsState_SoftMaskDisposedDocument_ThrowsObjectDisposedException
+                  - PdfContentBuilder_SetGraphicsState_FailingMaskCallback_LeavesResourcesUntouched
+
+              - id: PdfKitCore-PdfContentBuilder-PaintShading
+                title: >-
+                  The PdfContentBuilder unit shall paint a shading over the clipping path with sh under a name in the
+                  /Shading resources, for a shading with stop opacity inside q, a graphics state with the soft mask
+                  derived from the opacities, and Q, count the painting as drawing for the untagged-content guard before
+                  anything is registered, and refuse a null shading, a path or text object, a finished builder, and a
+                  disposed document.
+                justification: |
+                  The sh operator paints a gradient without a path (ISO 32000-2 §8.7.4.2); for the PDF/UA rule that
+                  content is tagged or an artifact it is drawing like a path, and a refused painting must change
+                  nothing.
+                tests:
+                  - PdfContentBuilder_PaintShading_Opaque_WritesShOperatorAndResources
+                  - PdfContentBuilder_PaintShading_TwoShadingsAndRepeat_NamedOncePerShading
+                  - PdfContentBuilder_PaintShading_TwoPagesSameShading_OneDocumentObject
+                  - PdfContentBuilder_PaintShading_InPathTextOrAfterFinish_ThrowsInvalidOperationException
+                  - PdfContentBuilder_PaintShading_StopOpacity_WritesQGsShQWithLuminosityMask
+                  - PdfContentBuilder_PaintShading_StopOpacityTwice_SharesExtGStateAndMaskForm
+                  - PdfContentBuilder_PaintShading_ExistingNames_NotOverwritten
+                  - PdfContentBuilder_PaintShading_InForm_RegistersInFormResources
+                  - PdfContentBuilder_PaintShading_DisposedDocument_ThrowsObjectDisposedException
+                  - PdfContentBuilderTagging_Guard_PaintShading_ThrowsOutsideTagsAndWithoutSideEffects
+
+              - id: PdfKitCore-PdfContentBuilder-ShadingColors
+                title: >-
+                  The PdfContentBuilder unit shall set a shading as the fill or stroke color with the pattern color
+                  space and the scn or SCN operator, naming a shading pattern whose matrix maps the shading to the
+                  default coordinate system of the page or form (left out for the identity) and which is shared per
+                  shading and matrix, allow it at page level and in a text object, and refuse a null shading, a shading
+                  with stop opacity, a path or clip, and a finished builder before anything is registered.
+                justification: |
+                  A shading pattern makes a gradient the color of shapes, text, and strokes (ISO 32000-2 §8.7.4.3); its
+                  coordinate system is the default one of the page, which the caller must be able to set and the
+                  library must pin; a soft mask cannot be scoped to a color, so stop opacity is refused.
+                tests:
+                  - PdfContentBuilder_SetFillShading_WritesPatternColorSpaceAndScn
+                  - PdfContentBuilder_SetStrokeShading_WritesUppercaseOperators
+                  - PdfContentBuilder_SetFillShading_Matrix_WrittenInPatternDictionary
+                  - PdfContentBuilder_SetFillShading_SameAndDifferentMatrix_PatternsSharedPerMatrix
+                  - PdfContentBuilder_SetFillShading_InTextObject_Allowed
+                  - PdfContentBuilder_SetFillShading_StopOpacity_ThrowsArgumentException
+                  - PdfContentBuilder_SetFillShading_InPath_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfContentBuilder-PatternColors
+                title: >-
+                  The PdfContentBuilder unit shall set a tiling pattern as the fill or stroke color with the pattern
+                  color space and the scn or SCN operator, naming the pattern stream (which maps the pattern to the
+                  default coordinate system of the page or form by its own matrix followed by the matrix of the use) in
+                  the /Pattern resources once per pattern and matrix, allow it at page level and in a text object,
+                  count filling with it as drawing for the untagged-content guard (choosing it is not drawing), and
+                  refuse a null pattern, a path or clip, a finished builder, and a cell that cannot be drawn before
+                  anything is registered.
+                justification: |
+                  A tiling pattern makes a repeated cell the color of shapes, text, and strokes (ISO 32000-2 §8.7.3);
+                  like the paint of a path it must be tagged or an artifact in a tagged document, and a refused call
+                  must change nothing.
+                tests:
+                  - PdfContentBuilder_SetStrokePattern_WritesPatternColorSpaceAndSCN
+                  - PdfContentBuilder_SetFillPattern_InvalidStateOrNull_ThrowsAndRegistersNothing
+                  - PdfContentBuilderTagging_Guard_FillWithPattern_ThrowsOutsideTagsAndCellCannotTag
 
               - id: PdfKitCore-PdfContentBuilder-MarkedContent
                 title: >-

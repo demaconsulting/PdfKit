@@ -423,6 +423,7 @@ const DemaConsulting.PdfKit.PdfErrorCodes.ImageJpeg2000Unsupported = "image.jpeg
 const DemaConsulting.PdfKit.PdfErrorCodes.ImageTiffUnsupported = "image.tiff-unsupported" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.LimitDecodedSize = "limit.decoded-size" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.PagesNoneRecoverable = "pages.none-recoverable" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.PdfADeviceColorSpace = "pdfa.device-color-space" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.PdfAEmbeddedFileNotAssociated = "pdfa.embedded-file-not-associated" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.PdfAEmbeddedFileNotPdfA = "pdfa.embedded-file-not-pdfa" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.PdfAEncrypted = "pdfa.encrypted" -> string!
@@ -500,6 +501,7 @@ DemaConsulting.PdfKit.PdfAConformance.A4f = 10 -> DemaConsulting.PdfKit.PdfAConf
 DemaConsulting.PdfKit.PdfAIdentification.TryGetConformance(out DemaConsulting.PdfKit.PdfAConformance conformance) -> bool
 DemaConsulting.PdfKit.PdfAIssue.Code.get -> string!
 DemaConsulting.PdfKit.PdfAIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
+DemaConsulting.PdfKit.PdfAIssueKind.DeviceColorSpace = 20 -> DemaConsulting.PdfKit.PdfAIssueKind
 DemaConsulting.PdfKit.PdfAIssueKind.EmbeddedFileNotPdfA = 19 -> DemaConsulting.PdfKit.PdfAIssueKind
 DemaConsulting.PdfKit.PdfAIssueKind.UnsupportedConformance = 18 -> DemaConsulting.PdfKit.PdfAIssueKind
 DemaConsulting.PdfKit.PdfAnnotation.Flags.get -> DemaConsulting.PdfKit.PdfAnnotationFlags
@@ -1126,3 +1128,64 @@ DemaConsulting.PdfKit.PdfViewerPreferences.ViewArea.get -> DemaConsulting.PdfKit
 DemaConsulting.PdfKit.PdfViewerPreferences.ViewArea.set -> void
 DemaConsulting.PdfKit.PdfViewerPreferences.ViewClip.get -> DemaConsulting.PdfKit.PdfPageBox?
 DemaConsulting.PdfKit.PdfViewerPreferences.ViewClip.set -> void
+DemaConsulting.PdfKit.PdfExtGState.SoftMask.get -> DemaConsulting.PdfKit.PdfSoftMaskDefinition?
+DemaConsulting.PdfKit.PdfExtGState.SoftMask.init -> void
+DemaConsulting.PdfKit.PdfSoftMaskDefinition
+DemaConsulting.PdfKit.PdfSoftMaskDefinition.BoundingBox.get -> DemaConsulting.PdfKit.PdfRectangle
+DemaConsulting.PdfKit.PdfSoftMaskDefinition.IsNone.get -> bool
+DemaConsulting.PdfKit.PdfSoftMaskDefinition.Options.get -> DemaConsulting.PdfKit.PdfSoftMaskOptions!
+DemaConsulting.PdfKit.PdfSoftMaskDefinition.Subtype.get -> DemaConsulting.PdfKit.PdfSoftMaskSubtype?
+DemaConsulting.PdfKit.PdfSoftMaskOptions
+DemaConsulting.PdfKit.PdfSoftMaskOptions.Backdrop.get -> DemaConsulting.PdfKit.PdfColor?
+DemaConsulting.PdfKit.PdfSoftMaskOptions.Backdrop.init -> void
+DemaConsulting.PdfKit.PdfSoftMaskOptions.ColorSpace.get -> DemaConsulting.PdfKit.PdfDeviceColorSpace
+DemaConsulting.PdfKit.PdfSoftMaskOptions.ColorSpace.init -> void
+static DemaConsulting.PdfKit.PdfSoftMaskDefinition.Alpha(DemaConsulting.PdfKit.PdfRectangle boundingBox, System.Action<DemaConsulting.PdfKit.PdfContentBuilder!>! draw) -> DemaConsulting.PdfKit.PdfSoftMaskDefinition!
+static DemaConsulting.PdfKit.PdfSoftMaskDefinition.Luminosity(DemaConsulting.PdfKit.PdfRectangle boundingBox, System.Action<DemaConsulting.PdfKit.PdfContentBuilder!>! draw, DemaConsulting.PdfKit.PdfSoftMaskOptions? options = null) -> DemaConsulting.PdfKit.PdfSoftMaskDefinition!
+static DemaConsulting.PdfKit.PdfSoftMaskDefinition.None.get -> DemaConsulting.PdfKit.PdfSoftMaskDefinition!
+static DemaConsulting.PdfKit.PdfSoftMaskOptions.Default.get -> DemaConsulting.PdfKit.PdfSoftMaskOptions!
+DemaConsulting.PdfKit.PdfContentBuilder.PaintShading(DemaConsulting.PdfKit.PdfShading! shading) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfContentBuilder.SetFillShading(DemaConsulting.PdfKit.PdfShading! shading, DemaConsulting.PdfKit.PdfMatrix? matrix = null) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfContentBuilder.SetStrokeShading(DemaConsulting.PdfKit.PdfShading! shading, DemaConsulting.PdfKit.PdfMatrix? matrix = null) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfGradientStop
+DemaConsulting.PdfKit.PdfGradientStop.Color.get -> DemaConsulting.PdfKit.PdfColor
+DemaConsulting.PdfKit.PdfGradientStop.Offset.get -> double
+DemaConsulting.PdfKit.PdfGradientStop.Opacity.get -> double
+DemaConsulting.PdfKit.PdfGradientStop.PdfGradientStop(double offset, DemaConsulting.PdfKit.PdfColor color, double opacity = 1) -> void
+DemaConsulting.PdfKit.PdfShading
+DemaConsulting.PdfKit.PdfShading.ColorSpace.get -> DemaConsulting.PdfKit.PdfDeviceColorSpace
+DemaConsulting.PdfKit.PdfShading.End.get -> DemaConsulting.PdfKit.PdfPoint
+DemaConsulting.PdfKit.PdfShading.EndRadius.get -> double
+DemaConsulting.PdfKit.PdfShading.HasTransparency.get -> bool
+DemaConsulting.PdfKit.PdfShading.Kind.get -> DemaConsulting.PdfKit.PdfShadingKind
+DemaConsulting.PdfKit.PdfShading.Options.get -> DemaConsulting.PdfKit.PdfShadingOptions!
+DemaConsulting.PdfKit.PdfShading.Start.get -> DemaConsulting.PdfKit.PdfPoint
+DemaConsulting.PdfKit.PdfShading.StartRadius.get -> double
+DemaConsulting.PdfKit.PdfShading.Stops.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfGradientStop!>!
+DemaConsulting.PdfKit.PdfShadingKind
+DemaConsulting.PdfKit.PdfShadingKind.Axial = 0 -> DemaConsulting.PdfKit.PdfShadingKind
+DemaConsulting.PdfKit.PdfShadingKind.Radial = 1 -> DemaConsulting.PdfKit.PdfShadingKind
+DemaConsulting.PdfKit.PdfShadingOptions
+DemaConsulting.PdfKit.PdfShadingOptions.ExtendEnd.get -> bool
+DemaConsulting.PdfKit.PdfShadingOptions.ExtendEnd.init -> void
+DemaConsulting.PdfKit.PdfShadingOptions.ExtendStart.get -> bool
+DemaConsulting.PdfKit.PdfShadingOptions.ExtendStart.init -> void
+static DemaConsulting.PdfKit.PdfShading.Axial(DemaConsulting.PdfKit.PdfPoint start, DemaConsulting.PdfKit.PdfPoint end, System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfGradientStop!>! stops, DemaConsulting.PdfKit.PdfShadingOptions? options = null) -> DemaConsulting.PdfKit.PdfShading!
+static DemaConsulting.PdfKit.PdfShading.Radial(DemaConsulting.PdfKit.PdfPoint startCenter, double startRadius, DemaConsulting.PdfKit.PdfPoint endCenter, double endRadius, System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfGradientStop!>! stops, DemaConsulting.PdfKit.PdfShadingOptions? options = null) -> DemaConsulting.PdfKit.PdfShading!
+static DemaConsulting.PdfKit.PdfShadingOptions.Default.get -> DemaConsulting.PdfKit.PdfShadingOptions!
+DemaConsulting.PdfKit.PdfContentBuilder.SetFillPattern(DemaConsulting.PdfKit.PdfTilingPattern! pattern, DemaConsulting.PdfKit.PdfMatrix? matrix = null) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfContentBuilder.SetStrokePattern(DemaConsulting.PdfKit.PdfTilingPattern! pattern, DemaConsulting.PdfKit.PdfMatrix? matrix = null) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfTilingPattern
+DemaConsulting.PdfKit.PdfTilingPattern.BoundingBox.get -> DemaConsulting.PdfKit.PdfRectangle
+DemaConsulting.PdfKit.PdfTilingPattern.Matrix.get -> DemaConsulting.PdfKit.PdfMatrix
+DemaConsulting.PdfKit.PdfTilingPattern.XStep.get -> double
+DemaConsulting.PdfKit.PdfTilingPattern.YStep.get -> double
+DemaConsulting.PdfKit.PdfTilingPatternOptions
+DemaConsulting.PdfKit.PdfTilingPatternOptions.Matrix.get -> DemaConsulting.PdfKit.PdfMatrix
+DemaConsulting.PdfKit.PdfTilingPatternOptions.Matrix.init -> void
+DemaConsulting.PdfKit.PdfTilingPatternOptions.XStep.get -> double?
+DemaConsulting.PdfKit.PdfTilingPatternOptions.XStep.init -> void
+DemaConsulting.PdfKit.PdfTilingPatternOptions.YStep.get -> double?
+DemaConsulting.PdfKit.PdfTilingPatternOptions.YStep.init -> void
+static DemaConsulting.PdfKit.PdfTilingPattern.Colored(DemaConsulting.PdfKit.PdfRectangle boundingBox, System.Action<DemaConsulting.PdfKit.PdfContentBuilder!>! draw, DemaConsulting.PdfKit.PdfTilingPatternOptions? options = null) -> DemaConsulting.PdfKit.PdfTilingPattern!
+static DemaConsulting.PdfKit.PdfTilingPatternOptions.Default.get -> DemaConsulting.PdfKit.PdfTilingPatternOptions!

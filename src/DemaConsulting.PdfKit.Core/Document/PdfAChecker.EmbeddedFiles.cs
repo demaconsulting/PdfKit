@@ -41,11 +41,17 @@ public static partial class PdfAChecker
     /// <param name="conformance">The level to check against, or null for the level the XMP metadata claims.</param>
     /// <param name="maxTotalBytes">The most bytes of attachments to decode in all.</param>
     /// <param name="maxAttachments">The most attachments to examine in all.</param>
+    /// <param name="scanBudget">The budget of the device color scans of the document and of its attachments, or null for a new one with the default limits; a test passes a small one to reach it.</param>
     /// <returns>The problems found.</returns>
-    internal static IReadOnlyList<PdfAIssue> CheckWithAttachmentBudget(PdfDocument document, PdfAConformance? conformance, long maxTotalBytes, int maxAttachments)
+    internal static IReadOnlyList<PdfAIssue> CheckWithAttachmentBudget(
+        PdfDocument document,
+        PdfAConformance? conformance,
+        long maxTotalBytes,
+        int maxAttachments,
+        PdfInterpreterBudget? scanBudget = null)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return CheckNested(document, conformance, 0, new AttachmentBudget(maxTotalBytes, maxAttachments));
+        return CheckNested(document, conformance, 0, new AttachmentBudget(maxTotalBytes, maxAttachments, scanBudget));
     }
 
     /// <summary>
@@ -286,8 +292,9 @@ public static partial class PdfAChecker
 
     /// <summary>
     ///     What is left of the limits on the attachments that one call of the checker examines: the bytes decoded and the
-    ///     number of attachments, shared by the document and the attachments inside attachments. Single use, not
-    ///     thread-safe (one call of the checker).
+    ///     number of attachments, shared by the document and the attachments inside attachments, and the budget of the
+    ///     device color scans (operations, parsed content, and the like), which the document and every attachment that is
+    ///     examined share too. Single use, not thread-safe (one call of the checker).
     /// </summary>
     private sealed class AttachmentBudget
     {
@@ -296,13 +303,21 @@ public static partial class PdfAChecker
         /// </summary>
         /// <param name="maxBytes">The most bytes to decode in all.</param>
         /// <param name="maxAttachments">The most attachments to examine in all.</param>
-        public AttachmentBudget(long maxBytes, int maxAttachments)
+        /// <param name="scanBudget">The budget of the device color scans, or null for a new one with the default limits.</param>
+        public AttachmentBudget(long maxBytes, int maxAttachments, PdfInterpreterBudget? scanBudget = null)
         {
             MaxBytes = maxBytes;
             MaxAttachments = maxAttachments;
             BytesLeft = maxBytes;
             AttachmentsLeft = maxAttachments;
+            ScanBudget = scanBudget ?? PdfADeviceColors.CreateDefaultBudget();
         }
+
+        /// <summary>
+        ///     Gets the budget that every device color scan of the call charges, so that the attachments of a call cannot
+        ///     each use a full budget.
+        /// </summary>
+        public PdfInterpreterBudget ScanBudget { get; }
 
         /// <summary>
         ///     Gets the most bytes that are decoded in all.

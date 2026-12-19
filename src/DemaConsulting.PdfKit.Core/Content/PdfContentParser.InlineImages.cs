@@ -47,13 +47,42 @@ public sealed partial class PdfContentParser
     /// <exception cref="PdfFormatException">Thrown when the value budget is exceeded or the stack runs low.</exception>
     private PdfContentOperation? ReadInlineImage(int offset)
     {
-        // Read the parameters; a dropped image releases what its parameters charged
-        var before = _budget.Used;
-        if (ReadInlineImageParameters(offset) is not { } parameters)
+        if (!TryReadInlineImage(offset, out var parameters, out var end))
         {
-            _budget.Refund(_budget.Used - before);
             return null;
         }
+
+        // Keep a copy of the data, which the operation owns
+        var data = _content.Span[end.DataStart..end.DataEnd].ToArray();
+        _budget.Charge(OperationCost + 2 + (data.Length / 32), offset);
+        _lexer.Position = end.Resume;
+        _operationCount++;
+        return PdfContentOperation.CreateParsedInlineImage(parameters, data, offset);
+    }
+
+    /// <summary>
+    ///     Reads the parameters of an inline image after its <c>BI</c> operator and finds the end of its data, which
+    ///     the reader of operations and the scan reader share.
+    /// </summary>
+    /// <param name="offset">The byte offset of <c>BI</c>.</param>
+    /// <param name="parameters">Receives the parameters as written, when the image is not dropped.</param>
+    /// <param name="end">Receives where the data starts and ends and where reading continues.</param>
+    /// <returns><see langword="true"/> when the image has data; <see langword="false"/> when it was dropped (no <c>ID</c>).</returns>
+    /// <exception cref="PdfFormatException">Thrown when the value budget is exceeded or the stack runs low.</exception>
+    private bool TryReadInlineImage(int offset, out PdfDictionary parameters, out InlineImageEnd end)
+    {
+        // Read the parameters; a dropped image releases what its parameters charged
+        var before = _budget.Used;
+        end = default;
+        var read = ReadInlineImageParameters(offset);
+        if (read is null)
+        {
+            _budget.Refund(_budget.Used - before);
+            parameters = new PdfDictionary();
+            return false;
+        }
+
+        parameters = read;
 
         // One white-space byte separates ID from the data
         var span = _content.Span;
@@ -64,7 +93,7 @@ public sealed partial class PdfContentParser
         }
 
         // Find the end of the data and continue after EI
-        var end = FindInlineImageEnd(dataStart, PdfContentOperation.ExpandInlineImageParameters(parameters));
+        end = FindInlineImageEnd(dataStart, PdfContentOperation.ExpandInlineImageParameters(parameters));
         if (!end.Found)
         {
             Report(
@@ -74,11 +103,7 @@ public sealed partial class PdfContentParser
                 _operationCount);
         }
 
-        var data = span[end.DataStart..end.DataEnd].ToArray();
-        _budget.Charge(OperationCost + 2 + (data.Length / 32), offset);
-        _lexer.Position = end.Resume;
-        _operationCount++;
-        return PdfContentOperation.CreateParsedInlineImage(parameters, data, offset);
+        return true;
     }
 
     /// <summary>

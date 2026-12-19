@@ -37,6 +37,13 @@ number below the highest one in use is never handed out.
 **Set(id, value)**: stores the value under the identity's number, replacing any earlier overlay entry, and moves
 `NextNumber` past the number. Object 0 (the free-list head) and `int.MaxValue` are refused.
 
+**Discard(id)**: removes the overlay entry with exactly this identity, so that an object that was added and never became
+part of the document is not saved again; an unknown identity and an entry another generation replaced are left alone,
+`NextNumber` is not rewound (a reference that escaped would collide with the next object; the gap is harmless, because a
+full save writes only reachable objects), and it never throws, also after `Close`, because a rollback may run while the
+document is disposed. The document passes it to the resource cache, which discards the objects of a failed drawing
+callback.
+
 **TryGet(id, out value)**: when the number is in the overlay, returns the value for the same generation and the null
 object for another generation, so a replacement hides every generation of the loaded object; otherwise reports that
 the loaded file decides.
@@ -64,6 +71,7 @@ number below `int.MaxValue` is left. Nothing is caught. Not thread-safe, like th
 
 #### Callers
 
-- **PdfDocument** — consults the overlay in `GetObject`, adds and replaces objects, and collects the changes of an
+- **PdfDocument** — consults the overlay in `GetObject`, adds and replaces objects, discards the objects of a failed
+  drawing callback (through the resource cache), and collects the changes of an
   incremental save.
 - **ObjectStore** — clears the flags of each object as it is cached.

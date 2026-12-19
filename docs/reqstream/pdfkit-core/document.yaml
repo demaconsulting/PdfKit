@@ -330,6 +330,7 @@ sections:
               - PdfKitCore-ChangeTracker-NewObjects
               - PdfKitCore-ChangeTracker-ReplacedObjects
               - PdfKitCore-ChangeTracker-NumberAllocation
+              - PdfKitCore-ChangeTracker-DiscardObject
               - PdfKitCore-ChangeTracker-Disposal
             tests:
               - DocumentSubsystem_EditObjects_AddedAndReplacedObjects_Saved
@@ -1123,8 +1124,9 @@ sections:
               GTS_PDFA1 output intent with an embedded sRGB profile generated in code, and its embedded files as
               associated files, at once and at every save, so that a tagged document can be written as PDF/A-3a and
               PDF/UA-1, and shall report the common problems of a document against the PDF/A level it claims or is
-              checked against (PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4: identification, output intent, metadata, fonts,
-              forbidden content, encryption, and embedded files; for PDF/A-1 also transparency and what PDF 1.4 does
+              checked against (PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4: identification, output intent, the device colors
+              that the output intent does not allow, metadata, fonts, forbidden content, encryption, and embedded
+              files; for PDF/A-1 also transparency and what PDF 1.4 does
               not have; for PDF/A-4 the information dictionary, the header of PDF 2.0, the additional action keys, and
               the attachments of levels E and F) without reporting transparency for PDF/A-2, PDF/A-3, and PDF/A-4, and
               shall report a claim of a part it does not check as not checked.
@@ -1158,6 +1160,7 @@ sections:
               - PdfKitCore-PdfAChecker-Part1Transparency
               - PdfKitCore-PdfAChecker-Part1Basis
               - PdfKitCore-PdfAChecker-Part1ActionsAndAnnotations
+              - PdfKitCore-PdfAChecker-DeviceColors
               - PdfKitCore-PdfAChecker-Part4Basis
               - PdfKitCore-PdfAChecker-Part4ActionsAndAnnotations
             tests:

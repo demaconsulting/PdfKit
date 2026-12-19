@@ -32,8 +32,10 @@ resolution).
   allow-list of action types, as in veraPDF), `ActionClause` (the clause of that list, such as `ISO 19005-2, 6.5.1`, for
   messages), `KnownActions` (static: the action types ISO 32000 defines, to tell a forbidden type from an unknown one),
   `AllowedAnnotations`, `RequiresFileSpecificationNames`,
-  `RequiresMediaType`, `RequiresRelationship`, `RequiresAssociation`, and `AttachmentParts` (null: an attachment may be
-  of any format).
+  `RequiresMediaType`, `RequiresRelationship`, `RequiresAssociation`, `AttachmentParts` (null: an attachment may be
+  of any format), `DeviceColorClause` (the clause of the device color rule, such as `ISO 19005-2, 6.2.4.3`; PDF/A-1 has
+  6.2.3.3, for messages), and `DeviceColorsUsePageContext` (PDF/A-4: the output intent and the blending space of the
+  page take part in the device color rule).
 - **PdfAClaimResolution** (internal record struct): the profile of a claim (the base level of the part for an invalid
   claim, null for a part outside 1 to 4) and the problem with the claim.
 - The table: one profile per `PdfAConformance` member, built once at type initialization. The supported parts share the
@@ -85,4 +87,4 @@ or to nothing. The unit is immutable and thread-safe.
 #### Dependencies
 
 - **Document subsystem** — `PdfAConformance` (the level enumeration of the `PdfAOutput` unit) and `PdfAIdentification`
-  (the claim, of the `PdfXmpInfo` unit). It is used by `PdfAChecker` and `PdfAObjectScan`.
+  (the claim, of the `PdfXmpInfo` unit). It is used by `PdfAChecker`, `PdfAObjectScan`, and `PdfADeviceColors`.

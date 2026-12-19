@@ -4,18 +4,20 @@
 
 #### Purpose
 
-The `PdfExtGState` unit is the public graphics state parameter set for transparency: fill opacity, stroke opacity, and
-the blend mode, which content applies with `gs` (ISO 32000-2 §8.4.5 and §11.3.5). Its single responsibility is to hold
-checked transparency parameters and produce the parameter dictionary a document stores for them.
+The `PdfExtGState` unit is the public graphics state parameter set for transparency: fill opacity, stroke opacity, the
+blend mode, and the soft mask, which content applies with `gs` (ISO 32000-2 §8.4.5 and §11.3.5). Its single
+responsibility is to hold checked transparency parameters and produce the parameter dictionary a document stores for
+them.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfExtGState.cs` and `Content/PdfBlendMode.cs`.
 
 #### Data Model
 
-`PdfExtGState` is a public sealed record with three optional `init` properties backed by fields: `FillAlpha`
-(`double?`, 0 to 1, `/ca`), `StrokeAlpha` (`double?`, 0 to 1, `/CA`), and `BlendMode` (`PdfBlendMode?`, `/BM`). A
-property left null is not written, so it keeps the value in effect. Record equality compares the three values, so
-equal states share one dictionary in a document.
+`PdfExtGState` is a public sealed record with four optional `init` properties: `FillAlpha`
+(`double?`, 0 to 1, `/ca`), `StrokeAlpha` (`double?`, 0 to 1, `/CA`), `BlendMode` (`PdfBlendMode?`, `/BM`), and
+`SoftMask` (`PdfSoftMaskDefinition?`, `/SMask`). A property left null is not written, so it keeps the value in effect.
+Record equality compares the four values, the soft mask by instance, so equal states that hold the same mask share one
+dictionary in a document.
 
 `PdfBlendMode` is a public enumeration of the 16 blend modes, `Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`,
 `Lighten`, `ColorDodge`, `ColorBurn`, `HardLight`, `SoftLight`, `Difference`, `Exclusion`, `Hue`, `Saturation`,
@@ -27,8 +29,10 @@ equal states share one dictionary in a document.
 
 **BlendMode (init)**: accepts null or a defined value.
 
-**ToDictionary()** (internal): `<</Type /ExtGState>>` plus `/ca` and `/CA` as reals and `/BM` as the mode's name, each
-only when set.
+**ToDictionary(softMask)** (internal): `<</Type /ExtGState>>` plus `/ca` and `/CA` as reals, `/BM` as the mode's name,
+and `/SMask` as the value that the resource cache built for `SoftMask` (the name `/None` or a soft-mask dictionary,
+see **PdfSoftMaskDefinition**), each only when set. The state does not build the mask itself: drawing the mask group
+needs the document, which the document-independent record does not have, so the cache passes the entry in.
 
 #### Error Handling
 
@@ -38,6 +42,7 @@ blend mode, so an invalid state never exists. Immutable and thread-safe.
 #### Dependencies
 
 - **PdfDictionary**, **PdfName**, and **PdfReal** (Objects subsystem) — the parameter dictionary.
+- **PdfSoftMaskDefinition** — the type of `SoftMask`.
 
 #### Callers
 

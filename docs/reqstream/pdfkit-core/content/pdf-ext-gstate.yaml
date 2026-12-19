@@ -33,3 +33,16 @@ sections:
                   Opacity is a fraction; an invalid value must be reported where it is set.
                 tests:
                   - PdfExtGState_Init_InvalidValues_ThrowArgumentOutOfRangeException
+
+              - id: PdfKitCore-PdfExtGState-SoftMask
+                title: >-
+                  The PdfExtGState unit shall write the soft mask that the resource cache built for its SoftMask
+                  property as /SMask (the name /None for the clearing mask), omit /SMask when there is none, and compare
+                  states by the mask instance.
+                justification: |
+                  A soft mask is graphics state (ISO 32000-2 §11.6.5.2); the mask is drawn once per document, so states
+                  are equal only for the same mask instance, which lets a document share one dictionary for them.
+                tests:
+                  - PdfExtGState_ToDictionary_SoftMaskEntry_WrittenAsSMask
+                  - PdfExtGState_ToDictionary_SoftMaskNone_WritesName
+                  - PdfExtGState_Equality_SoftMaskInstances_ComparedByInstance

@@ -288,6 +288,151 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that soft masks of every kind are written as graphics state parameters on two targets of one document:
+    ///     one group form per mask for the whole document, group content with resources of its own (also a mask used
+    ///     inside a mask group), and the clearing mask as /None.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState()
+    {
+        // Arrange: two targets of one document; a luminosity mask that uses an alpha mask in its own group
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var alpha = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 20, 20), group => group.Circle(10, 10, 8).Fill());
+        var luminosity = PdfSoftMaskDefinition.Luminosity(
+            PdfRectangle.FromSize(0, 0, 40, 40),
+            group => group
+                .SetGraphicsState(new PdfExtGState { SoftMask = alpha })
+                .SetFillColor(PdfColor.FromGray(0.5)).Rectangle(0, 0, 40, 40).Fill());
+
+        // Act: apply the luminosity mask on both targets and the alpha mask and the clearing mask on the first
+        foreach (var target in new[] { first, second })
+        {
+            new PdfContentBuilder(target)
+                .SaveState().SetGraphicsState(new PdfExtGState { SoftMask = luminosity }).Rectangle(0, 0, 40, 40).Fill().RestoreState()
+                .Finish();
+        }
+
+        new PdfContentBuilder(first)
+            .SetGraphicsState(new PdfExtGState { SoftMask = alpha })
+            .SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None })
+            .Finish();
+
+        // Assert: two group forms for the document (the alpha mask's, then the luminosity mask's) and the states
+        Assert.Equal(2, first.Objects.Objects.OfType<PdfStream>().Count());
+        var luminosityForm = first.Objects.Objects.OfType<PdfStream>().Single(form => form.Dictionary.ContainsKey("Group") &&
+            Assert.IsType<PdfDictionary>(form.Dictionary["Group"]).ContainsKey("CS"));
+        var groupResources = Assert.IsType<PdfDictionary>(luminosityForm.Dictionary["Resources"]);
+        Assert.Single(Assert.IsType<PdfDictionary>(groupResources["ExtGState"]));
+        Assert.Equal(first.Category("ExtGState")["GS1"], second.Category("ExtGState")["GS1"]);
+        Assert.Equal(3, first.Category("ExtGState").Count);
+        Assert.Contains(first.Objects.Objects.OfType<PdfDictionary>(), state => state.Get("SMask") is PdfName { Value: "None" });
+    }
+
+    /// <summary>
+    ///     Proves that axial and radial shadings used by two targets of one document are written once for the document:
+    ///     the same shading is one object named in each target's resources, a fill shading with a matrix is a pattern
+    ///     object of its own over the shared shading, and the page content refers to them by name.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Shadings_AxialAndRadialOnTwoTargets_SharedShadingObject()
+    {
+        // Arrange: two targets of one document and two shadings
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        PdfGradientStop[] stops = [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1))];
+        var axial = PdfShading.Axial((0, 0), (100, 0), stops);
+        var radial = PdfShading.Radial((50, 50), 0, (50, 50), 50, stops);
+
+        // Act
+        new PdfContentBuilder(first).PaintShading(axial).PaintShading(radial).Finish();
+        new PdfContentBuilder(second)
+            .PaintShading(radial)
+            .SetFillShading(axial, PdfMatrix.Translation(5, 5))
+            .Rectangle(0, 0, 10, 10)
+            .Fill()
+            .Finish();
+
+        // Assert: two shadings and one pattern in the document; each target names what it uses
+        Assert.Equal(3, first.Objects.Objects.Count);
+        Assert.Equal("/Sh1 sh\n/Sh2 sh\n", first.Text);
+        Assert.Equal("/Sh1 sh\n/Pattern cs\n/P1 scn\n0 0 10 10 re\nf\n", second.Text);
+        Assert.Equal(first.Category("Shading")["Sh2"], second.Category("Shading")["Sh1"]);
+        var pattern = Assert.IsType<PdfDictionary>(first.Objects.Objects[2]);
+        Assert.Equal(first.Category("Shading")["Sh1"], pattern["Shading"]);
+        Assert.Equal(3, ((PdfInteger)Assert.IsType<PdfDictionary>(first.Objects.Objects[1])["ShadingType"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that a shading with stop opacity is written as a graphics state with a luminosity soft mask whose group
+    ///     form holds a DeviceGray shading with the same geometry, and that the mask is drawn once for the document even
+    ///     when two targets paint the shading.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState()
+    {
+        // Arrange
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var shading = PdfShading.Radial(
+            (10, 10),
+            0,
+            (10, 10),
+            10,
+            [new PdfGradientStop(0, PdfColor.FromRgb(0, 0.5, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0.5, 0), 0)]);
+
+        // Act
+        new PdfContentBuilder(first).PaintShading(shading).Finish();
+        new PdfContentBuilder(second).PaintShading(shading).Finish();
+
+        // Assert: gray shading, mask group form, graphics state, color shading; both targets name the same objects
+        Assert.Equal(4, first.Objects.Objects.Count);
+        var form = Assert.Single(first.Objects.Objects.OfType<PdfStream>());
+        Assert.Equal("/Sh1 sh\n", System.Text.Encoding.Latin1.GetString(form.EncodedData.ToArray()));
+        Assert.Equal([-32767.0, -32767, 32767, 32767], Assert.IsType<PdfArray>(form.Dictionary["BBox"]).Select(item => ((PdfNumber)item).ToDouble()));
+        Assert.Equal(first.Category("ExtGState")["GS1"], second.Category("ExtGState")["GS1"]);
+        Assert.Equal(first.Category("Shading")["Sh1"], second.Category("Shading")["Sh1"]);
+        Assert.Equal("q\n/GS1 gs\n/Sh1 sh\nQ\n", second.Text);
+    }
+
+    /// <summary>
+    ///     Proves that a tiling pattern used by two targets of one document is drawn once for the document: the cell is
+    ///     one pattern stream (one per matrix) that both targets name in their own /Pattern resources, the cell's
+    ///     resources are its own, and the page content refers to the pattern by name for fill and stroke alike.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_TilingPatterns_UsedByFillAndStroke_SharedPatternAndResources()
+    {
+        // Arrange: two targets of one document and a pattern whose cell uses a font
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var calls = 0;
+        var pattern = PdfTilingPattern.Colored(
+            PdfRectangle.FromSize(0, 0, 10, 10),
+            cell =>
+            {
+                calls++;
+                cell.BeginText().SetFont(PdfStandardFont.Helvetica, 8).ShowText("a").EndText();
+            });
+
+        // Act
+        new PdfContentBuilder(first).SetFillPattern(pattern).SetStrokePattern(pattern).Rectangle(0, 0, 10, 10).FillAndStroke().Finish();
+        new PdfContentBuilder(second).SetFillPattern(pattern).SetStrokePattern(pattern, PdfMatrix.Translation(1, 2)).Finish();
+
+        // Assert: one call; the font and two pattern streams (identity, translation) exist
+        Assert.Equal(1, calls);
+        Assert.Equal("/Pattern cs\n/P1 scn\n/Pattern CS\n/P1 SCN\n0 0 10 10 re\nB\n", first.Text);
+        Assert.Equal("/Pattern cs\n/P1 scn\n/Pattern CS\n/P2 SCN\n", second.Text);
+        Assert.Equal(first.Category("Pattern")["P1"], second.Category("Pattern")["P1"]);
+        Assert.NotEqual(second.Category("Pattern")["P1"], second.Category("Pattern")["P2"]);
+        Assert.Equal(2, first.Objects.Objects.OfType<PdfStream>().Count());
+        var stream = first.Objects.GetStream(first.Category("Pattern")["P1"]);
+        var resources = Assert.IsType<PdfDictionary>(stream.Dictionary["Resources"]);
+        Assert.Single(Assert.IsType<PdfDictionary>(resources["Font"]));
+        Assert.False(first.Resources.ContainsKey("Font"));
+    }
+
+    /// <summary>
     ///     Proves that marked-content sequences are written around content, nested, with property lists and MCIDs.
     /// </summary>
     [Fact]
@@ -502,6 +647,55 @@ public class ContentSubsystemTests
         Assert.Equal("BDC name:50 <<name:4D434944 int:0>>", ContentOperationText.Describe(operations[21]));
         Assert.Empty(issues);
         Assert.Equal(built, written);
+    }
+
+    /// <summary>
+    ///     Proves that the scan mode reads the content that the builder wrote as the mode that builds operations does,
+    ///     operator for operator, and tells apart the operators of interest with the names they use: the flat colors, the
+    ///     font, shown text, saved and restored states, and the drawn XObject.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_ScanOperations_BuilderOutput_ToldApartAsTheOperationsRead()
+    {
+        // Arrange: the content of the parse test
+        var target = new RecordingContentTarget();
+        new PdfContentBuilder(target)
+            .SaveState()
+            .Transform(new PdfMatrix(1, 0, 0, 1, 3E+9, 0.25))
+            .SetLineWidth(0.5).SetDashPattern([2, 1], 0).SetStrokeColor(PdfColor.FromRgb(0, 0, 1))
+            .Rectangle(0, 0, 50, 25).Stroke()
+            .RestoreState()
+            .BeginMarkedContent(new PdfName("Artifact"))
+            .SetFillColor(PdfColor.FromCmyk(0, 0, 0, 1)).Circle(100, 100, 1).Fill(PdfFillRule.EvenOdd)
+            .EndMarkedContent()
+            .BeginText().SetFont(PdfStandardFont.TimesRoman, 11).MoveText(72, 720)
+            .BeginMarkedContent(new PdfName("P"), 0).ShowText("AV (x)", kerning: true).EndMarkedContent()
+            .EndText()
+            .DrawImage(PdfImage.FromPixels([0, 0, 0], 1, 1, PdfPixelFormat.Rgb24), 0, 0, 10, 10)
+            .Finish();
+        var built = Assert.Single(target.Writes);
+
+        // Act: read the operations in both modes
+        var operations = PdfContentParser.Parse(built);
+        var parser = new PdfContentParser(built);
+        var scanned = new List<PdfContentParser.ScanOperation>();
+        while (parser.TryReadScan(out var operation))
+        {
+            scanned.Add(operation);
+        }
+
+        // Assert: one operation per operator, the operators of interest told apart, and the names the font and the image have
+        Assert.Equal(operations.Count, scanned.Count);
+        Assert.Equal(
+            [
+                "Save", "Other", "Other", "Other", "FlatRgb", "Other", "Other", "Restore", "Other", "FlatCmyk", "Other", "Other",
+                "Other", "Other", "Other", "Other", "Other", "Other", "Other", "SelectFont", "Other", "Other", "ShowText", "Other",
+                "Other", "Save", "Other", "XObject", "Restore",
+            ],
+            scanned.Select(operation => operation.Operator.ToString()));
+        Assert.Equal(((PdfName)operations[19].Operands[0]).Value, scanned[19].Name?.Value);
+        Assert.Equal(((PdfName)operations[27].Operands[0]).Value, scanned[27].Name?.Value);
+        Assert.Empty(parser.Issues);
     }
 
     /// <summary>

@@ -101,6 +101,59 @@ public class ChangeTrackerTests
     }
 
     /// <summary>
+    ///     Proves that discarding an added object removes it from the lookup and from the changes a save writes, leaves
+    ///     the other objects, and does not rewind the allocation, so the next object gets a new number.
+    /// </summary>
+    [Fact]
+    public void ChangeTracker_Discard_AddedObject_RemovedWithoutRewindingNumbers()
+    {
+        // Arrange: three added objects
+        var tracker = new ChangeTracker(5);
+        var first = tracker.Add(new PdfInteger(1));
+        var second = tracker.Add(new PdfInteger(2));
+        var third = tracker.Add(new PdfInteger(3));
+
+        // Act: discard the middle one
+        tracker.Discard(second.Id);
+        var next = tracker.Add(new PdfInteger(4));
+        var changes = tracker.CollectChanges([]);
+
+        // Assert: it no longer resolves or saves, the others do, and its number is not reused
+        Assert.False(tracker.TryGet(second.Id, out _));
+        Assert.True(tracker.TryGet(first.Id, out _));
+        Assert.True(tracker.TryGet(third.Id, out _));
+        Assert.Equal(new PdfObjectId(8, 0), next.Id);
+        Assert.Equal([5, 7, 8], changes.Select(change => change.Key.Number));
+        Assert.Equal(3, tracker.Count);
+        Assert.Equal(9, tracker.NextNumber);
+    }
+
+    /// <summary>
+    ///     Proves that discarding an unknown identity, or an object that was replaced with another generation, changes
+    ///     nothing, and that discarding does not throw once the tracker is closed.
+    /// </summary>
+    [Fact]
+    public void ChangeTracker_Discard_UnknownReplacedAndClosed_IgnoredWithoutThrowing()
+    {
+        // Arrange: an object that Set replaced with generation 2, and an unknown number
+        var tracker = new ChangeTracker(1);
+        tracker.Set(new PdfObjectId(3, 2), new PdfInteger(3));
+        var added = tracker.Add(new PdfInteger(4));
+
+        // Act: discard the unknown number, the other generation, and (after Close) the added object
+        tracker.Discard(new PdfObjectId(2, 0));
+        tracker.Discard(new PdfObjectId(3, 0));
+        var afterIgnored = tracker.Count;
+        tracker.Close();
+        tracker.Discard(added.Id);
+
+        // Assert: only the closed tracker's discard removed something, and nothing threw
+        Assert.Equal(2, afterIgnored);
+        Assert.Equal(1, tracker.Count);
+        Assert.True(tracker.TryGet(new PdfObjectId(3, 2), out _));
+    }
+
+    /// <summary>
     ///     Proves that a closed tracker refuses additions with ObjectDisposedException.
     /// </summary>
     [Fact]

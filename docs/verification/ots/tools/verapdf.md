@@ -14,21 +14,23 @@ compliant, with the rule it breaks.
 veraPDF has no self-validation, so it is verified by the evidence of its CI run. On the Ubuntu leg of the Build job the
 sample generator writes the PDF/A-3a with PDF/UA-1, PDF/A-3b, and PDF/A-3u samples, the PDF/A-2a, PDF/A-2b, and PDF/A-2u
 samples (also PDF/A-2b samples with a PDF/A-2b and a PDF/A-1b attachment), the PDF/A-1a and PDF/A-1b samples, the
-PDF/A-4, PDF/A-4e, and PDF/A-4f samples (also a PDF/A-4 sample with JavaScript and one with a PDF/A-4 attachment), and
-negative controls that each break one rule (a PDF/A-3b file with a font that is not embedded, PDF/A-2b files with an
-attachment that is not PDF/A, JavaScript, and a PDF 2.0 header, PDF/A-1 files that are untagged at level A or have
-a soft mask, a blend mode and alpha, a transparency group, optional content, an embedded file, an information title that
-differs from the XMP title, a cross-reference stream, or the LZW filter, and PDF/A-4 files that keep the information
-dictionary, have no `pdfaid:rev`, have a PDF 1.7 header, have an attachment that is not PDF/A, are level F without an
-embedded file, or have a page action with a key that PDF/A-4 does not allow), veraPDF validates them, and
-`dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf` asserts on the XML reports. The compliant
-samples show that veraPDF runs each profile and parses the files; the negative controls show that veraPDF does not
-accept everything and name the rule each one breaks. The evidence exists only where the pinned veraPDF Docker image
-runs, which is the Ubuntu leg. The rules of the negative controls were also confirmed on veraPDF 1.30.4 with hand-built
-single-feature files during the planning of the checks, and the same rules are tested for the checker of the library on
-the same samples (see the verification of the `PdfAChecker` unit). The two rules of PDF/A-1 that veraPDF 1.30 does not
-report (the JPEG 2000 filter and object streams, which a PDF 1.4 file cannot have) are rules of the PdfKit checker only
-and have no sample here.
+PDF/A-4, PDF/A-4e, and PDF/A-4f samples (also a PDF/A-4 sample with JavaScript and one with a PDF/A-4 attachment), the
+paint samples of PDF/A-3b, PDF/A-2b, and PDF/A-1b (gradients and tiling patterns, and soft masks where the part allows
+them), and negative controls that each break one rule (a PDF/A-3b file with a font that is not embedded, PDF/A-2b files
+with an attachment that is not PDF/A, JavaScript, and a PDF 2.0 header, PDF/A-1 files that are untagged at level A or
+have a soft mask (of an image, or of a graphics state), a blend mode and alpha, a transparency group, optional content,
+an embedded file, an information title that differs from the XMP title, a cross-reference stream, or the LZW filter, a
+PDF/A-3b file with DeviceCMYK shadings under the sRGB output intent, and
+PDF/A-4 files that keep the information dictionary, have no `pdfaid:rev`, have a PDF 1.7 header, have an attachment that
+is not PDF/A, are level F without an embedded file, or have a page action with a key that PDF/A-4 does not allow),
+veraPDF validates them, and `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf` asserts on the
+XML reports. The compliant samples show that veraPDF runs each profile and parses the files; the negative controls show
+that veraPDF does not accept everything and name the rule each one breaks. The evidence exists only where the pinned
+veraPDF Docker image runs, which is the Ubuntu leg. The rules of the negative controls were also confirmed on veraPDF
+1.30.4 with hand-built single-feature files during the planning of the checks, and the same rules are tested for the
+checker of the library on the same samples (see the verification of the `PdfAChecker` unit). The two rules of PDF/A-1
+that veraPDF 1.30 does not report (the JPEG 2000 filter and object streams, which a PDF 1.4 file cannot have) are rules
+of the PdfKit checker only and have no sample here.
 
 ### Test Scenarios
 
@@ -180,6 +182,37 @@ JavaScript that PDF/A-2 forbids is accepted by PDF/A-4.
 
 **Expected**: The report names `PDF/A-4 validation profile` and has the same compliant verdict and zero failures, so the
 PDF/A attachment that the base level allows is accepted.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
+
+#### VeraPdf_PdfA3b_Paint_Compliant
+
+**Scenario**: veraPDF validates the PDF/A-3b paint sample, which paints with luminosity and alpha soft masks, a
+cleared mask, axial and radial gradients (also with stop opacity), and tiling patterns, with the PDF/A-3b profile.
+
+**Expected**: The report names `PDF/A-3b validation profile` and has the same compliant verdict and zero failures, so
+the builder's soft masks (isolated transparency groups with their own resources), shadings, and tiling patterns (cells
+with resources of their own, one with a nested shading) are accepted, with no
+`/Group` on the page because the document has the sRGB output intent.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
+
+#### VeraPdf_PdfA2b_Paint_Compliant
+
+**Scenario**: veraPDF validates the PDF/A-2b paint sample (the same document with the PDF/A-2b identification) with the
+PDF/A-2b profile.
+
+**Expected**: The report names `PDF/A-2b validation profile` and has the same compliant verdict and zero failures.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
+
+#### VeraPdf_PdfA1b_Paint_Compliant
+
+**Scenario**: veraPDF validates the PDF/A-1b paint sample, which has opaque gradients and tiling patterns (one with a
+gradient in the cell) and only clears the soft mask with `/SMask /None`, with the PDF/A-1b profile.
+
+**Expected**: The report names `PDF/A-1b validation profile` and has the same compliant verdict and zero failures, so
+shadings (painted and as pattern colors), tiling patterns, and the clearing mask are the paint that PDF/A-1 accepts.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
 
@@ -411,13 +444,36 @@ with the PDF/A-2b profile.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
 
+#### VeraPdf_PdfA1b_SoftMaskState_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-1b file whose graphics state has a soft mask written by
+`PdfContentBuilder` (a luminosity mask with a transparency group form), with the PDF/A-1b profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.4` with the test number `1` (the value
+of an `/SMask` key in an ExtGState shall be `None`), and has `failedToParse="0"`. veraPDF 1.30.4 does not report the
+transparency group of the mask's form (rule 6.4-3), so that is the one rule that fails.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
+#### VeraPdf_PdfA3b_CmykShading_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-3b file whose DeviceCMYK axial gradient (painted with `sh`
+and used as a fill color) lies under the sRGB output intent, with the PDF/A-3b profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.2.4.3` with the test number `3`
+(DeviceCMYK shall only be used with a CMYK output intent or a default CMYK color space), has exactly one failed rule
+(`failedRules="1"`), and has `failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
 ### Requirements Coverage
 
 - **`PdfKit-OTS-VeraPdf-Validation`**: VeraPdf_PdfA3a_Compliant, VeraPdf_PdfUa1_Compliant, VeraPdf_PdfA3b_Compliant,
   VeraPdf_PdfA3u_Compliant, VeraPdf_PdfA2b_Compliant, VeraPdf_PdfA2u_Compliant, VeraPdf_PdfA2a_Compliant,
   VeraPdf_PdfA2b_PdfAAttachment_Compliant, VeraPdf_PdfA2b_PdfA1Attachment_Compliant, VeraPdf_PdfA1b_Compliant,
   VeraPdf_PdfA1a_Compliant, VeraPdf_PdfA4_Compliant, VeraPdf_PdfA4e_Compliant, VeraPdf_PdfA4f_Compliant,
-  VeraPdf_PdfA4_JavaScript_Compliant, VeraPdf_PdfA4_PdfAAttachment_Compliant, VeraPdf_PdfA4f_EmptyTree_Compliant
+  VeraPdf_PdfA4_JavaScript_Compliant, VeraPdf_PdfA4_PdfAAttachment_Compliant, VeraPdf_PdfA4f_EmptyTree_Compliant,
+  VeraPdf_PdfA3b_Paint_Compliant, VeraPdf_PdfA2b_Paint_Compliant, VeraPdf_PdfA1b_Paint_Compliant
 - **`PdfKit-OTS-VeraPdf-ViolationDetection`**: VeraPdf_NonCompliant_Detected, VeraPdf_PdfA2b_Attachment_Detected,
   VeraPdf_PdfA2b_JavaScript_Detected, VeraPdf_PdfA2b_Pdf20Header_Detected, VeraPdf_PdfA1a_Untagged_Detected,
   VeraPdf_PdfA1b_SoftMask_Detected, VeraPdf_PdfA1b_BlendModeAlpha_Detected, VeraPdf_PdfA1b_TransparencyGroup_Detected,
@@ -426,4 +482,5 @@ with the PDF/A-2b profile.
   VeraPdf_PdfA1b_Lzw_Detected, VeraPdf_PdfA4_InformationDictionary_Detected, VeraPdf_PdfA4_RevisionMissing_Detected,
   VeraPdf_PdfA4_Header17_Detected, VeraPdf_PdfA4_Attachment_Detected, VeraPdf_PdfA4f_AttachmentMissing_Detected,
   VeraPdf_PdfA4_AdditionalActions_Detected, VeraPdf_PdfA4f_AssociatedOnly_Detected,
-  VeraPdf_PdfA4f_NullFileName_Detected, VeraPdf_PdfA4_UnknownAction_Detected, VeraPdf_PdfA2b_UnknownAction_Detected
+  VeraPdf_PdfA4f_NullFileName_Detected, VeraPdf_PdfA4_UnknownAction_Detected, VeraPdf_PdfA2b_UnknownAction_Detected,
+  VeraPdf_PdfA1b_SoftMaskState_Detected, VeraPdf_PdfA3b_CmykShading_Detected

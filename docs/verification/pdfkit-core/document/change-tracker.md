@@ -18,6 +18,8 @@ N/A - standard test environment.
 - Set objects hide every generation of their number, move the allocation past it, and leave other numbers to the
   loaded file; object 0, the largest number, null values, and a first number below 1 are refused.
 - A closed tracker refuses additions with `ObjectDisposedException`.
+- A discarded object is no longer found or saved, the next number is not reused, and an unknown identity, an entry of
+  another generation, and a closed tracker do not make `Discard` throw.
 - Marking clears every nested container including stream dictionaries; later nested edits are detected; references
   are not followed and cyclic values end the walk.
 - The changes are the overlay and the edited loaded objects that are not replaced, in number order.
@@ -42,6 +44,15 @@ nothing, and keep `NextNumber` at the reserved `int.MaxValue`. This scenario is 
 
 **ChangeTracker_Close_LaterAdditions_ThrowObjectDisposedException** (error path): after `Close`, `Add` and `Set`
 throw. This scenario is tested by `ChangeTracker_Close_LaterAdditions_ThrowObjectDisposedException`.
+
+**ChangeTracker_Discard_AddedObject_RemovedWithoutRewindingNumbers**: of three objects added from number 5, discarding
+the middle one removes it from the lookup and from the changes, the others stay, the next object gets number 8, and
+the count and the next number show that nothing was rewound. This scenario is tested by
+`ChangeTracker_Discard_AddedObject_RemovedWithoutRewindingNumbers`.
+
+**ChangeTracker_Discard_UnknownReplacedAndClosed_IgnoredWithoutThrowing** (boundary): discarding an unknown number and
+an entry that `Set` stored with another generation changes nothing, and discarding after `Close` removes the object
+without throwing. This scenario is tested by `ChangeTracker_Discard_UnknownReplacedAndClosed_IgnoredWithoutThrowing`.
 
 **ChangeTracker_IsModified_NestedEdit_DetectedAfterMarking**: a dictionary holding an array holding a dictionary is
 clean after marking and modified after an entry is added to the innermost dictionary. This scenario is tested by

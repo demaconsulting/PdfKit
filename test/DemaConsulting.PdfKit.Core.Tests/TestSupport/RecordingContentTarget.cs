@@ -27,7 +27,7 @@ internal sealed class RecordingContentTarget : IContentTarget
     /// <param name="cache">The resource cache to use, or <see langword="null"/> for a new one backed by <see cref="Objects"/>.</param>
     public RecordingContentTarget(DocumentResourceCache? cache = null)
     {
-        ResourceCache = cache ?? new DocumentResourceCache(Objects.Add, new TestObjectResolver());
+        ResourceCache = cache ?? new DocumentResourceCache(Objects.Add, new TestObjectResolver(), Objects.Discard);
     }
 
     /// <summary>

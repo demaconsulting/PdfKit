@@ -253,8 +253,8 @@ internal static partial class SampleDocuments
     }
 
     /// <summary>
-    ///     Writes the first page: a heading, a paragraph with review annotations, a link, a table, two figures, and a
-    ///     list.
+    ///     Writes the first page: a gradient banner (an artifact), a heading, a paragraph with review annotations, a
+    ///     link, a table, three figures and a gradient figure, and a list.
     /// </summary>
     /// <param name="page">The first page.</param>
     /// <param name="content">The content of the first page.</param>
@@ -270,6 +270,16 @@ internal static partial class SampleDocuments
         PdfFont heading,
         bool forPdfA1)
     {
+        // A decorative gradient bar above the heading: an artifact, not content of the structure tree
+        var banner = PdfShading.Axial(
+            (72, 0),
+            (540, 0),
+            [new PdfGradientStop(0, PdfColor.FromRgb(0.1, 0.3, 0.7)), new PdfGradientStop(1, PdfColor.FromRgb(0.5, 0.8, 0.9))]);
+        using (content.Artifact(PdfArtifactType.Layout))
+        {
+            content.SaveState().Rectangle(72, 762, 468, 8).Clip().EndPath().PaintShading(banner).RestoreState();
+        }
+
         using (var title = root.BeginChild(PdfStandardStructureType.H1))
         {
             WriteTagged(content, title, heading, 24, 72, 720, "PdfKit tagged sample");
@@ -374,8 +384,8 @@ internal static partial class SampleDocuments
     }
 
     /// <summary>
-    ///     Writes three figures, a JPEG image, a PNG image, and an image from pixels with a soft mask, each with an
-    ///     alternate description.
+    ///     Writes four figures, a JPEG image, a PNG image, an image from pixels with a soft mask, and a rectangle
+    ///     filled with a gradient, and a rectangle hatched with a tiling pattern, each with an alternate description.
     /// </summary>
     /// <param name="content">The content of the page.</param>
     /// <param name="root">The document element.</param>
@@ -412,8 +422,43 @@ internal static partial class SampleDocuments
             }
         }
 
+        using (var figure = root.BeginChild(PdfStandardStructureType.Figure))
+        {
+            figure.AlternateDescription = "A rectangle filled with a gradient from orange to purple.";
+            using (content.Tag(figure))
+            {
+                // The gradient is the fill color (a shading pattern), placed over the rectangle by its matrix
+                var gradient = PdfShading.Axial(
+                    (0, 0),
+                    (1, 0),
+                    [new PdfGradientStop(0, PdfColor.FromRgb(1, 0.6, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0.5, 0, 0.6))]);
+                content.SaveState()
+                    .SetFillShading(gradient, new PdfMatrix(100, 0, 0, 64, 430, 470))
+                    .Rectangle(430, 470, 100, 64)
+                    .Fill()
+                    .RestoreState();
+            }
+        }
+
+        using (var figure = root.BeginChild(PdfStandardStructureType.Figure))
+        {
+            figure.AlternateDescription = "A rectangle hatched with blue diagonal lines.";
+            using (content.Tag(figure))
+            {
+                // A tiling pattern as the fill color: the cell is a diagonal line; the pattern is not artifact content
+                var hatch = PdfTilingPattern.Colored(
+                    PdfRectangle.FromSize(0, 0, 6, 6),
+                    cell => cell.SetStrokeColor(PdfColor.FromRgb(0.1, 0.3, 0.7)).SetLineWidth(1).MoveTo(0, 0).LineTo(6, 6).Stroke());
+                content.SaveState()
+                    .SetFillPattern(hatch)
+                    .Rectangle(72, 300, 160, 60)
+                    .Fill()
+                    .RestoreState();
+            }
+        }
+
         using var caption = root.BeginChild(PdfStandardStructureType.Caption);
-        WriteTagged(content, caption, body, 10, 72, 450, "Figure 1: a JPEG image, a PNG image, and an image from pixels.");
+        WriteTagged(content, caption, body, 10, 72, 450, "Figure 1: a JPEG image, a PNG image, an image from pixels, a gradient, and a hatch.");
     }
 
     /// <summary>
