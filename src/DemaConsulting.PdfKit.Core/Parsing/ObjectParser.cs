@@ -121,6 +121,17 @@ internal sealed class ObjectParser
     public Lexer Lexer { get; }
 
     /// <summary>
+    ///     Gets or sets the list that records the offsets of the arrays and dictionaries being read, outermost
+    ///     first, or <see langword="null"/> to record nothing.
+    /// </summary>
+    /// <remarks>
+    ///     A container adds its offset when it starts and removes it when it ends, so after a read has thrown, the
+    ///     list holds the containers that were open at the failure. The content parser uses it to know which later
+    ///     openers are doomed to fail the same way. The caller clears the list before a read.
+    /// </remarks>
+    public List<int>? OpenContainers { get; set; }
+
+    /// <summary>
     ///     Parses one direct object at the current position.
     /// </summary>
     /// <remarks>
@@ -346,6 +357,7 @@ internal sealed class ObjectParser
     private PdfArray ParseArray(int offset, int depth)
     {
         CheckDepth(offset, depth);
+        OpenContainers?.Add(offset);
         var array = new PdfArray();
         while (true)
         {
@@ -353,6 +365,7 @@ internal sealed class ObjectParser
             switch (token.Kind)
             {
                 case TokenKind.ArrayEnd:
+                    OpenContainers?.RemoveAt(OpenContainers.Count - 1);
                     return array;
 
                 case TokenKind.EndOfInput:
@@ -378,6 +391,7 @@ internal sealed class ObjectParser
     private PdfDictionary ParseDictionary(int offset, int depth)
     {
         CheckDepth(offset, depth);
+        OpenContainers?.Add(offset);
         var dictionary = new PdfDictionary();
         while (true)
         {
@@ -385,6 +399,7 @@ internal sealed class ObjectParser
             var key = Lexer.NextToken();
             if (key.Kind == TokenKind.DictionaryEnd)
             {
+                OpenContainers?.RemoveAt(OpenContainers.Count - 1);
                 return dictionary;
             }
 
@@ -406,6 +421,7 @@ internal sealed class ObjectParser
             if (value.Kind == TokenKind.DictionaryEnd)
             {
                 dictionary[name] = PdfNull.Instance;
+                OpenContainers?.RemoveAt(OpenContainers.Count - 1);
                 return dictionary;
             }
 

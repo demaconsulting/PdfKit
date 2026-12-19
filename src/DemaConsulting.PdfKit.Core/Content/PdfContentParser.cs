@@ -120,6 +120,23 @@ public sealed partial class PdfContentParser
     private int _malformedContainers;
 
     /// <summary>
+    ///     The offsets of the arrays and dictionaries the object parser has open, filled while it reads one.
+    /// </summary>
+    private readonly List<int> _openContainers = [];
+
+    /// <summary>
+    ///     The containers that failed because of a container started inside them failing, by the offset of their
+    ///     opening delimiter, with the failure they share.
+    /// </summary>
+    /// <remarks>
+    ///     A container that was open where a read failed (not because of the nesting limit) fails in the same way
+    ///     when it is read on its own: its content up to the failure is the same, and it nests less deeply. The
+    ///     entries stay true for the rest of the content, and the failures that add them are limited by
+    ///     <see cref="MaxMalformedContainers"/>.
+    /// </remarks>
+    private readonly Dictionary<int, DoomedContainer> _doomed = [];
+
+    /// <summary>
     ///     A value indicating whether operands have been dropped for the pending operation (reported once).
     /// </summary>
     private bool _operandsDropped;
@@ -151,9 +168,20 @@ public sealed partial class PdfContentParser
         _content = content;
         _budget = new ObjectParser.ValueBudget(valueLimit);
         _lexer = new Lexer(content) { MaxKeywordLength = PdfContentOperation.MaxOperatorLength };
-        _objects = new ObjectParser(_lexer, null, _budget);
+        _objects = new ObjectParser(_lexer, null, _budget) { OpenContainers = _openContainers };
         Issues = _issues.AsReadOnly();
     }
+
+    /// <summary>
+    ///     Gets the number of arrays and dictionaries handed to the object parser so far, a measure of the work
+    ///     spent on containers (including those that failed).
+    /// </summary>
+    internal int ContainerReads { get; private set; }
+
+    /// <summary>
+    ///     Gets the number of times the scan mode has tried to skip a simple container so far.
+    /// </summary>
+    internal int SimpleContainerSkips { get; private set; }
 
     /// <summary>
     ///     Gets the issues recorded so far, in the order found; the list grows while <see cref="ReadOperations"/> is
@@ -505,9 +533,21 @@ public sealed partial class PdfContentParser
             return false;
         }
 
+        // A container that was open where the last read failed fails there again: it is read as the failed one was,
+        // so the failure is repeated without reading the container, which would take as long as the first time
+        if (!_budget.IsExceeded && _doomed.TryGetValue(token.Offset, out var doomed))
+        {
+            ReportMalformedContainer(doomed.Message, doomed.Offset, token, delimiter);
+            value = PdfNull.Instance;
+            cost = 0;
+            return false;
+        }
+
         // Containers are read by the object parser from their opening delimiter
         var before = _budget.Used;
         _lexer.Position = token.Offset;
+        _openContainers.Clear();
+        ContainerReads++;
         try
         {
             value = _objects.ParseObject();
@@ -518,17 +558,42 @@ public sealed partial class PdfContentParser
         {
             // Release what the failed container charged and read its contents as plain tokens instead
             _budget.Refund(_budget.Used - before);
-            _malformedContainers++;
-            Report(
-                PdfContentIssueKind.SyntaxError,
-                $"{exception.Message} The {(delimiter == 1 ? "array" : "dictionary")} is skipped up to its opening delimiter.",
-                (int)(exception.Offset ?? token.Offset),
-                -1);
-            _lexer.Position = token.Offset + delimiter;
+            ReportMalformedContainer(exception.Message, exception.Offset, token, delimiter);
+
+            // Unless the nesting limit failed it (a container that starts deeper in the failed one nests less deeply),
+            // every container that was open at the failure fails the same way when it is read on its own
+            if (exception.Code != PdfErrorCodes.LimitNestingDepth)
+            {
+                var failure = new DoomedContainer(exception.Message, exception.Offset);
+                foreach (var opener in _openContainers)
+                {
+                    _doomed[opener] = failure;
+                }
+            }
+
             value = PdfNull.Instance;
             cost = 0;
             return false;
         }
+    }
+
+    /// <summary>
+    ///     Counts and reports a malformed array or dictionary, and moves the lexer after its opening delimiter, so
+    ///     that its contents are read as plain tokens.
+    /// </summary>
+    /// <param name="message">The message of the failure.</param>
+    /// <param name="failureOffset">The offset of the failure, when it has one.</param>
+    /// <param name="token">The opening delimiter.</param>
+    /// <param name="delimiter">The length of the opening delimiter: 1 for an array, 2 for a dictionary.</param>
+    private void ReportMalformedContainer(string message, long? failureOffset, Token token, int delimiter)
+    {
+        _malformedContainers++;
+        Report(
+            PdfContentIssueKind.SyntaxError,
+            $"{message} The {(delimiter == 1 ? "array" : "dictionary")} is skipped up to its opening delimiter.",
+            (int)(failureOffset ?? token.Offset),
+            -1);
+        _lexer.Position = token.Offset + delimiter;
     }
 
     /// <summary>
@@ -675,4 +740,11 @@ public sealed partial class PdfContentParser
     /// <param name="Offset">The byte offset of its first token.</param>
     /// <param name="Cost">The budget units charged for it.</param>
     private readonly record struct PendingOperand(PdfObject Value, int Offset, long Cost);
+
+    /// <summary>
+    ///     The failure shared by the containers that were open where a read failed.
+    /// </summary>
+    /// <param name="Message">The message of the failure.</param>
+    /// <param name="Offset">The offset of the failure, when it has one.</param>
+    private sealed record DoomedContainer(string Message, long? Offset);
 }

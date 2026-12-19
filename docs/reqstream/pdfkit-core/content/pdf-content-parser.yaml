@@ -85,7 +85,12 @@ sections:
                   - PdfContentParser_Parse_MalformedTokens_SkippedAndReported
                   - PdfContentParser_Parse_UnterminatedString_EndsParsing
                   - PdfContentParser_Parse_MalformedContainers_ContentsReadAsTokens
-                  - PdfContentParser_Parse_InlineImageMalformedParameters_DroppedOrSkipped
+                  - PdfContentParser_Parse_NestedContainersThatFail_SameOperationsAndIssues
+                  - PdfContentParser_Parse_NestedOpenersThenManyNumbers_WorkDoesNotGrowWithNesting
+                  - PdfContentParser_Parse_ClosedContainersBetweenOpeners_EachReadOnce
+                  - PdfContentParser_TryReadScan_NestedOpenersThenManyNumbers_ReadOnce
+                  - PdfContentParser_TryReadScan_ClosedContainersBetweenOpeners_EachReadOnce                  -
+                    PdfContentParser_Parse_InlineImageMalformedParameters_DroppedOrSkipped
 
               - id: PdfKitCore-PdfContentParser-Limits
                 title: >-

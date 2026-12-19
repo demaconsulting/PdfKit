@@ -282,6 +282,54 @@ public class PdfContentParserScanTests
     }
 
     /// <summary>
+    ///     Proves that nested array openers followed by many numbers are read once in scan mode: the containers that were
+    ///     open where skipping or reading the first one failed are neither skipped nor read again, since each of them fails
+    ///     the same way; and that the issues are those of the mode that builds operations (60 openers and 3 million
+    ///     numbers took about 45 seconds, because every opener read all the numbers again).
+    /// </summary>
+    [Fact]
+    public void PdfContentParser_TryReadScan_NestedOpenersThenManyNumbers_ReadOnce()
+    {
+        // Arrange: 60 openers and 4,000 numbers
+        var content = string.Concat(Enumerable.Repeat("[ ", 60)) + string.Concat(Enumerable.Repeat("1 ", 4_000));
+        var reference = new PdfContentParser(Bytes(content));
+        var expected = reference.ReadOperations().ToList();
+
+        // Act
+        var operations = Scan(content, out var parser);
+
+        // Assert: one skip and one read of the container (60 each before the fix), and the same issues as the other mode
+        Assert.Equal(expected.Count, operations.Count);
+        Assert.Equal(1, parser.SimpleContainerSkips);
+        Assert.Equal(1, parser.ContainerReads);
+        Assert.Equal(
+            reference.Issues.Select(issue => (issue.Kind, issue.Offset, issue.Message)),
+            parser.Issues.Select(issue => (issue.Kind, issue.Offset, issue.Message)));
+    }
+
+    /// <summary>
+    ///     Proves that closed containers between the openers are read once in scan mode, and that the openers that fail
+    ///     are not read again after the first of them has failed.
+    /// </summary>
+    [Fact]
+    public void PdfContentParser_TryReadScan_ClosedContainersBetweenOpeners_EachReadOnce()
+    {
+        // Arrange: 30 openers, each followed by an array with a reference, then 1,000 numbers
+        var content = string.Concat(Enumerable.Repeat("[ [1 0 R] ", 30)) + string.Concat(Enumerable.Repeat("3 ", 1_000));
+        var reference = new PdfContentParser(Bytes(content));
+        var expected = reference.ReadOperations().ToList();
+
+        // Act
+        var operations = Scan(content, out var parser);
+
+        // Assert: the first opener fails once and each closed array is read once (the openers read everything again
+        // before the fix), with the issues of the other mode
+        Assert.Equal(expected.Count, operations.Count);
+        Assert.Equal(31, parser.ContainerReads);
+        Assert.Equal(reference.Issues.Select(issue => issue.Message), parser.Issues.Select(issue => issue.Message));
+    }
+
+    /// <summary>
     ///     Proves that containers nested deeper than 64 levels are handled as the other mode handles them (skipped up to
     ///     the opening delimiter, then read as plain tokens), without a stack overflow, and that 64 levels are read.
     /// </summary>
