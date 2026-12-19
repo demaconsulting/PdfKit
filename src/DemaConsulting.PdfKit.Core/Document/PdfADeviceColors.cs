@@ -557,7 +557,8 @@ internal sealed class PdfADeviceColors
                         UseImage(operation.Image!, work);
                         break;
                     case PdfContentParser.ScanOperator.SelectFont:
-                        font = GetType3Font(work, operation.Name!);
+                        // The first operand of Tf names the font; any other first operand, or none, clears it
+                        font = operation.Name is null ? null : GetType3Font(work, operation.Name);
                         break;
                     case PdfContentParser.ScanOperator.Save:
                         _savedFonts ??= new PdfDictionary?[MaxStateDepth];

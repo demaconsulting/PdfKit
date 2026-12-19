@@ -48,29 +48,19 @@ public sealed partial class PdfContentParser
     private const uint OperandName = 2;
 
     /// <summary>
-    ///     The kind of a string operand that has at least one byte.
+    ///     The kind of a string operand.
     /// </summary>
     private const uint OperandString = 3;
 
     /// <summary>
-    ///     The kind of an empty string operand.
+    ///     The kind of an array operand.
     /// </summary>
-    private const uint OperandEmptyString = 4;
-
-    /// <summary>
-    ///     The kind of an array operand that holds a non-empty string.
-    /// </summary>
-    private const uint OperandTextArray = 5;
-
-    /// <summary>
-    ///     The kind of an array operand that holds no non-empty string.
-    /// </summary>
-    private const uint OperandArray = 6;
+    private const uint OperandArray = 4;
 
     /// <summary>
     ///     The kind of a dictionary operand.
     /// </summary>
-    private const uint OperandDictionary = 7;
+    private const uint OperandDictionary = 5;
 
     /// <summary>
     ///     The class of whitespace bytes in <see cref="ByteClasses"/>.
@@ -144,6 +134,10 @@ public sealed partial class PdfContentParser
     private int _scanFirstOffset;
 
     /// <summary>
+    ///     The kind of the first operand since the last operator, which <c>Tf</c> takes its font name from.
+    /// </summary>
+    private uint _scanFirstKind;
+    /// <summary>
     ///     The budget units of the operands since the last operator, charged with the operator and dropped with the
     ///     operands.
     /// </summary>
@@ -178,7 +172,7 @@ public sealed partial class PdfContentParser
         /// <summary>An inline image; <see cref="ScanOperation.Image"/> holds its expanded parameters.</summary>
         InlineImage,
 
-        /// <summary><c>Tf</c> with a name and a size; <see cref="ScanOperation.Name"/> holds the name.</summary>
+        /// <summary><c>Tf</c>; <see cref="ScanOperation.Name"/> holds the name when the first operand is a name, else null.</summary>
         SelectFont,
 
         /// <summary><c>q</c>.</summary>
@@ -187,7 +181,7 @@ public sealed partial class PdfContentParser
         /// <summary><c>Q</c>.</summary>
         Restore,
 
-        /// <summary><c>Tj</c>, <c>TJ</c>, <c>'</c>, or <c>"</c> with operands that match and show at least one byte.</summary>
+        /// <summary><c>Tj</c>, <c>TJ</c>, <c>'</c>, or <c>"</c>, whatever the operands.</summary>
         ShowText,
     }
 
@@ -252,14 +246,8 @@ public sealed partial class PdfContentParser
         /// <summary><c>Q</c>.</summary>
         Restore,
 
-        /// <summary><c>Tj</c> and <c>'</c>, which take a string.</summary>
-        ShowString,
-
-        /// <summary><c>TJ</c>, which takes an array.</summary>
-        ShowArray,
-
-        /// <summary><c>"</c>, which takes two numbers and a string.</summary>
-        ShowQuoted,
+        /// <summary><c>Tj</c>, <c>TJ</c>, <c>'</c>, and <c>"</c>.</summary>
+        ShowText,
     }
 
     /// <summary>
@@ -498,7 +486,7 @@ public sealed partial class PdfContentParser
     /// <returns>What the step produced.</returns>
     private ScanStep ScanLiteralString(ReadOnlySpan<byte> data, ref int position, out ScanOperation operation)
     {
-        var end = SkipLiteralString(data, position, out var isEmpty);
+        var end = SkipLiteralString(data, position);
         if (end < 0)
         {
             // Unterminated: the lexer reports it and ends the content
@@ -507,7 +495,7 @@ public sealed partial class PdfContentParser
 
         operation = default;
         _scanPending += 2 + ((end - position) / 32);
-        AddScanOperand(isEmpty ? OperandEmptyString : OperandString, position);
+        AddScanOperand(OperandString, position);
         position = end;
         return ScanStep.Continue;
     }
@@ -521,7 +509,7 @@ public sealed partial class PdfContentParser
     /// <returns>What the step produced.</returns>
     private ScanStep ScanHexString(ReadOnlySpan<byte> data, ref int position, out ScanOperation operation)
     {
-        var end = SkipHexString(data, position, out var isEmpty);
+        var end = SkipHexString(data, position);
         if (end < 0)
         {
             // A character that is not a hexadecimal digit, or no end: the lexer reports it
@@ -530,7 +518,7 @@ public sealed partial class PdfContentParser
 
         operation = default;
         _scanPending += 2 + ((end - position) / 64);
-        AddScanOperand(isEmpty ? OperandEmptyString : OperandString, position);
+        AddScanOperand(OperandString, position);
         position = end;
         return ScanStep.Continue;
     }
@@ -619,7 +607,7 @@ public sealed partial class PdfContentParser
                     {
                         TokenKind.Integer or TokenKind.Real => OperandNumber,
                         TokenKind.Name => OperandName,
-                        _ => token.Bytes!.Length > 0 ? OperandString : OperandEmptyString,
+                        _ => OperandString,
                     },
                     token.Offset);
                 if (token.Kind == TokenKind.Name)
@@ -737,7 +725,10 @@ public sealed partial class PdfContentParser
                     last == OperandName && _scanSinceName == 0 && _scanRunBeforeName >= Math.Min(_scanCount - 1, MaxScanColorComponents));
 
             case RawOperator.SelectFont:
-                return NameOperation(ScanOperator.SelectFont, _scanCount >= 2 && (_scanKinds & 0xFF) == 0x21 && _scanSinceName == 1);
+                // The font comes from the first operand, whatever else is given: another kind of first operand clears it
+                return new ScanOperation(
+                    ScanOperator.SelectFont,
+                    _scanCount > 0 && _scanFirstKind == OperandName ? GetScanName(_scanFirstOffset) : null);
 
             case RawOperator.Save:
                 return new ScanOperation(ScanOperator.Save);
@@ -745,14 +736,9 @@ public sealed partial class PdfContentParser
             case RawOperator.Restore:
                 return new ScanOperation(ScanOperator.Restore);
 
-            case RawOperator.ShowString:
-                return last == OperandString ? new ScanOperation(ScanOperator.ShowText) : default;
-
-            case RawOperator.ShowArray:
-                return last == OperandTextArray ? new ScanOperation(ScanOperator.ShowText) : default;
-
-            case RawOperator.ShowQuoted:
-                return _scanCount >= 3 && (_scanKinds & 0xFFF) == 0x113 ? new ScanOperation(ScanOperator.ShowText) : default;
+            case RawOperator.ShowText:
+                // Whatever the operands: the glyph procedures of a Type 3 font are examined for any text-showing operator
+                return new ScanOperation(ScanOperator.ShowText);
 
             default:
                 return default;
@@ -767,7 +753,7 @@ public sealed partial class PdfContentParser
     /// <returns>The operation; <see cref="ScanOperator.Other"/> when they do not, or the name is too long.</returns>
     private ScanOperation NameOperation(ScanOperator kind, bool matches)
     {
-        if (!matches || GetScanName() is not { } name)
+        if (!matches || _scanNameOffset < 0 || GetScanName(_scanNameOffset) is not { } name)
         {
             return default;
         }
@@ -776,24 +762,29 @@ public sealed partial class PdfContentParser
     }
 
     /// <summary>
-    ///     Gets the latest name operand, building it on the first use.
+    ///     Gets a name operand, building it on the first use.
     /// </summary>
-    /// <returns>The name; null when there is none, or it is longer than 255 characters (the operation is skipped).</returns>
-    private PdfName? GetScanName()
+    /// <param name="offset">The offset of the name operand.</param>
+    /// <returns>The name; null when it is longer than 255 characters (the operation is skipped, or the font cleared).</returns>
+    private PdfName? GetScanName(int offset)
     {
-        if (_scanName is null)
+        PdfName name;
+        if (offset == _scanNameOffset && _scanName is { } built)
         {
-            if (_scanNameOffset < 0)
-            {
-                return null;
-            }
-
+            name = built;
+        }
+        else
+        {
             // The name is a run of regular bytes, which the lexer reads without a defect
-            _lexer.Position = _scanNameOffset;
-            _scanName = PdfName.FromBytes(_lexer.NextToken().Bytes!);
+            _lexer.Position = offset;
+            name = PdfName.FromBytes(_lexer.NextToken().Bytes!);
+            if (offset == _scanNameOffset)
+            {
+                _scanName = name;
+            }
         }
 
-        return _scanName.Value.Length > MaxScanNameLength ? null : _scanName;
+        return name.Value.Length > MaxScanNameLength ? null : name;
     }
 
     /// <summary>
@@ -806,6 +797,7 @@ public sealed partial class PdfContentParser
         if (_scanCount == 0)
         {
             _scanFirstOffset = offset;
+            _scanFirstKind = kind;
         }
 
         _scanKinds = (_scanKinds << 4) | kind;
@@ -881,16 +873,10 @@ public sealed partial class PdfContentParser
         operation = default;
         var start = position;
         var isArray = data[start] == (byte)'[';
-        if (_malformedContainers < MaxMalformedContainers && TrySkipSimpleContainer(data, start, out var end, out var holdsText, out var units))
+        if (_malformedContainers < MaxMalformedContainers && TrySkipSimpleContainer(data, start, out var end, out var units))
         {
             _scanPending += units;
-            var kind = OperandDictionary;
-            if (isArray)
-            {
-                kind = holdsText ? OperandTextArray : OperandArray;
-            }
-
-            AddScanOperand(kind, start);
+            AddScanOperand(isArray ? OperandArray : OperandDictionary, start);
             position = end;
             return ScanStep.Continue;
         }
@@ -900,7 +886,7 @@ public sealed partial class PdfContentParser
         var token = _lexer.NextToken();
         if (TryReadValue(token, out var value, out _))
         {
-            AddScanOperand(value is PdfArray array ? ArrayKind(array) : OperandDictionary, start);
+            AddScanOperand(value is PdfArray ? OperandArray : OperandDictionary, start);
         }
 
         position = _lexer.Position;
@@ -908,23 +894,14 @@ public sealed partial class PdfContentParser
     }
 
     /// <summary>
-    ///     Gets the kind of an array operand: whether it holds a string that is not empty.
-    /// </summary>
-    /// <param name="array">The array.</param>
-    /// <returns><see cref="OperandTextArray"/> or <see cref="OperandArray"/>.</returns>
-    private static uint ArrayKind(PdfArray array) =>
-        array.Any(item => item is PdfString { Bytes.Length: > 0 }) ? OperandTextArray : OperandArray;
-
-    /// <summary>
     ///     Skips an array or dictionary of the simple kind (see <see cref="ScanContainer"/>).
     /// </summary>
     /// <param name="data">The content.</param>
     /// <param name="start">The offset of the opening delimiter.</param>
     /// <param name="end">Receives the offset after the container.</param>
-    /// <param name="holdsText">Receives whether an array holds a non-empty string directly (not in a nested container).</param>
     /// <param name="units">Receives the budget units of the values in the container.</param>
     /// <returns><see langword="true"/> when the container is simple and was skipped; <see langword="false"/> when it is not (nothing is skipped).</returns>
-    private static bool TrySkipSimpleContainer(ReadOnlySpan<byte> data, int start, out int end, out bool holdsText, out long units)
+    private static bool TrySkipSimpleContainer(ReadOnlySpan<byte> data, int start, out int end, out long units)
     {
         // Bit n of each mask describes the container at depth n + 1: whether it is a dictionary, and whether it has read a
         // key and waits for the value
@@ -932,7 +909,6 @@ public sealed partial class PdfContentParser
         var waiting = 0UL;
         var depth = 0;
         var position = start;
-        holdsText = false;
         units = 0;
         end = start;
         while (SkipBlanks(data, ref position))
@@ -1008,14 +984,12 @@ public sealed partial class PdfContentParser
 
                 case (byte)'(':
                 case (byte)'<':
-                    var stringEnd = value == (byte)'(' ? SkipLiteralString(data, position, out var isEmpty) : SkipHexString(data, position, out isEmpty);
+                    var stringEnd = value == (byte)'(' ? SkipLiteralString(data, position) : SkipHexString(data, position);
                     if (stringEnd < 0)
                     {
                         return false;
                     }
 
-                    // Only a string of the array itself shows text (the interpreter ignores other values of a TJ array)
-                    holdsText |= !isEmpty && depth == 1 && !inDictionary;
                     units += 2 + ((stringEnd - position) / 32);
                     position = stringEnd;
                     waiting &= ~top;
@@ -1100,13 +1074,10 @@ public sealed partial class PdfContentParser
     /// </summary>
     /// <param name="data">The content.</param>
     /// <param name="start">The offset of the opening parenthesis.</param>
-    /// <param name="isEmpty">Receives whether the string decodes to no bytes.</param>
     /// <returns>The offset after the closing parenthesis; -1 when the content ends first.</returns>
-    private static int SkipLiteralString(ReadOnlySpan<byte> data, int start, out bool isEmpty)
+    private static int SkipLiteralString(ReadOnlySpan<byte> data, int start)
     {
-        // Balanced parentheses need no escape; a backslash escapes the next byte, and a backslash before an end of
-        // line continues the string and adds no byte, so a string is empty when nothing but continuations is in it
-        isEmpty = true;
+        // Balanced parentheses need no escape; a backslash escapes the next byte
         var depth = 1;
         var index = start + 1;
         while (index < data.Length)
@@ -1117,17 +1088,11 @@ public sealed partial class PdfContentParser
                 return -1;
             }
 
-            if (relative > 0)
-            {
-                isEmpty = false;
-            }
-
             index += relative;
             switch (data[index])
             {
                 case (byte)'(':
                     depth++;
-                    isEmpty = false;
                     index++;
                     break;
 
@@ -1137,31 +1102,11 @@ public sealed partial class PdfContentParser
                         return index + 1;
                     }
 
-                    isEmpty = false;
                     index++;
                     break;
 
                 default:
-                    index++;
-                    if (index >= data.Length)
-                    {
-                        return -1;
-                    }
-
-                    if (data[index] == (byte)'\r')
-                    {
-                        index += index + 1 < data.Length && data[index + 1] == (byte)'\n' ? 2 : 1;
-                    }
-                    else if (data[index] == (byte)'\n')
-                    {
-                        index++;
-                    }
-                    else
-                    {
-                        isEmpty = false;
-                        index++;
-                    }
-
+                    index += 2;
                     break;
             }
         }
@@ -1174,11 +1119,9 @@ public sealed partial class PdfContentParser
     /// </summary>
     /// <param name="data">The content.</param>
     /// <param name="start">The offset of the opening angle bracket.</param>
-    /// <param name="isEmpty">Receives whether the string holds no digit.</param>
     /// <returns>The offset after the closing angle bracket; -1 for a character that is not a digit or white space, or when the content ends first.</returns>
-    private static int SkipHexString(ReadOnlySpan<byte> data, int start, out bool isEmpty)
+    private static int SkipHexString(ReadOnlySpan<byte> data, int start)
     {
-        isEmpty = true;
         for (var index = start + 1; index < data.Length; index++)
         {
             var value = data[index];
@@ -1197,7 +1140,6 @@ public sealed partial class PdfContentParser
                 return -1;
             }
 
-            isEmpty = false;
         }
 
         return -1;
@@ -1226,8 +1168,7 @@ public sealed partial class PdfContentParser
                     (byte)'q' => RawOperator.Save,
                     (byte)'Q' => RawOperator.Restore,
                     (byte)'k' or (byte)'K' => RawOperator.Cmyk,
-                    (byte)'\'' => RawOperator.ShowString,
-                    (byte)'"' => RawOperator.ShowQuoted,
+                    (byte)'\'' or (byte)'"' => RawOperator.ShowText,
                     _ => RawOperator.Other,
                 };
 
@@ -1239,8 +1180,7 @@ public sealed partial class PdfContentParser
                     ('s' << 8) | 'h' => RawOperator.Shading,
                     ('D' << 8) | 'o' => RawOperator.XObject,
                     ('T' << 8) | 'f' => RawOperator.SelectFont,
-                    ('T' << 8) | 'j' => RawOperator.ShowString,
-                    ('T' << 8) | 'J' => RawOperator.ShowArray,
+                    ('T' << 8) | 'j' or ('T' << 8) | 'J' => RawOperator.ShowText,
                     ('B' << 8) | 'I' => RawOperator.InlineImage,
                     _ => RawOperator.Other,
                 };

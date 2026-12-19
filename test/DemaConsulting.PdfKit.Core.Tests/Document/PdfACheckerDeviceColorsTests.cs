@@ -649,6 +649,74 @@ public class PdfACheckerDeviceColorsTests
     }
 
     /// <summary>
+    ///     Proves that Type 3 text handling agrees with veraPDF 1.30.4, which examines the glyph procedures of a Type 3 font
+    ///     for any text-showing operator whatever its operands (an empty string or array, an array of numbers only, a
+    ///     missing operand, too few operands for <c>"</c>) and takes the font from the first operand of <c>Tf</c> (a
+    ///     second operand of any kind, or one more, changes nothing; a first operand that is not a name, or none, clears
+    ///     the font). The glyph procedure of the font fills in DeviceCMYK, as in the probes that were run with veraPDF.
+    ///     The oracle of the parity tests drops operations whose operands do not match, so it cannot model these.
+    /// </summary>
+    /// <param name="content">The content of the page.</param>
+    /// <param name="reported">Whether veraPDF fails the document, and so does the checker.</param>
+    [Theory]
+    [InlineData("BT /F1 12 Tf () Tj ET", true)]
+    [InlineData("BT /F1 12 Tf <> Tj ET", true)]
+    [InlineData("BT /F1 12 Tf (\\\n) Tj ET", true)]
+    [InlineData("BT /F1 12 Tf [] TJ ET", true)]
+    [InlineData("BT /F1 12 Tf [-20] TJ ET", true)]
+    [InlineData("BT /F1 12 Tf [-20 30] TJ ET", true)]
+    [InlineData("BT /F1 12 Tf [() -20] TJ ET", true)]
+    [InlineData("BT /F1 12 Tf [[(a)]] TJ ET", true)]
+    [InlineData("BT /F1 12 Tf Tj ET", true)]
+    [InlineData("BT /F1 12 Tf 2 (a) \" ET", true)]
+    [InlineData("BT /F1 12 13 Tf (a) Tj ET", true)]
+    [InlineData("BT /F1 /F2 Tf (a) Tj ET", true)]
+    [InlineData("BT /F1 Tf (a) Tj ET", true)]
+    [InlineData("BT /F1 12 Tf Tf (a) Tj ET", false)]
+    [InlineData("BT 5 /F1 12 Tf (a) Tj ET", false)]
+    [InlineData("BT /F1 12 Tf ET", false)]
+    public void PdfACheckerDeviceColors_Type3TextOperands_AgreeWithVeraPdf(string content, bool reported)
+    {
+        // Arrange and act
+        var issues = Issues(document => SetContent(document, content + " " + GrayFill, resources: res =>
+            Sub(document, res, "Font")["F1"] = Type3Font(document, "1000 0 d0 0 0 0 1 k 0 0 500 500 re f", "1000 0 d0 0 0 500 500 re f")));
+
+        // Assert
+        if (reported)
+        {
+            var found = Assert.Single(issues);
+            Assert.Contains("a flat color in a Type 3 glyph procedure", found.Message);
+        }
+        else
+        {
+            Assert.Empty(issues);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that the limit of content bytes of the budget is reported: 5 KB of content against a budget of 1,000
+    ///     bytes gives one issue that says the device colors could not be checked completely and names the limit.
+    /// </summary>
+    [Fact]
+    public void PdfACheckerDeviceColors_ContentBeyondTheByteBudget_ReportsAnIncompleteScan()
+    {
+        // Arrange: about 5 KB of content
+        var content = string.Concat(Enumerable.Repeat("/Sh0 sh ", 640));
+        using var document = PdfATestDocuments.Claiming(3, "B", configure: built =>
+            SetContent(built, content, resources: res => Sub(built, res, "Shading")["Sh0"] = Shading("DeviceRGB", 3)));
+        var issues = new List<PdfAIssue>();
+
+        // Act
+        new PdfADeviceColors(document, PdfAProfile.For(PdfAConformance.A3b), issues, new PdfInterpreterBudget(maxContentBytes: 1_000)).Run();
+
+        // Assert
+        var incomplete = Assert.Single(issues);
+        Assert.Equal(PdfAIssueKind.DeviceColorSpace, incomplete.Kind);
+        Assert.Contains("could not be checked completely", incomplete.Message);
+        Assert.Contains("MaxContentBytes", incomplete.Message);
+    }
+
+    /// <summary>
     ///     Proves that the scan does not pass what a spent budget kept it from reaching: a page of 10,001 shadings and a
     ///     CMYK fill after them is scanned to the fill within the default budget, and with a budget of 10,000
     ///     operations the scan ends early, does not throw, and adds one issue that says the device colors could not be

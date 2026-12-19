@@ -112,10 +112,11 @@ public class PdfContentParserScanTests
     }
 
     /// <summary>
-    ///     Proves that the scan mode tells apart the operators of interest when their operands match the signature, and
-    ///     reports the others as plain operations: the flat colors, the color space and pattern operators, shading, the
-    ///     drawing of an XObject, the font, the saving and restoring of the graphics state, and the text showing operators
-    ///     with a string that is not empty.
+    ///     Proves that the scan mode tells apart the operators of interest, and reports the others as plain operations:
+    ///     the flat colors, the color space and pattern operators, shading, and the drawing of an XObject when their
+    ///     operands match the signature; the font (the name of the first operand of <c>Tf</c>, whatever follows, or no name
+    ///     when the first operand is not a name or there is none); the saving and restoring of the graphics state; and
+    ///     the text showing operators whatever their operands, as veraPDF treats them.
     /// </summary>
     /// <param name="content">The operation.</param>
     /// <param name="expected">The name of the operator it is reported as (<c>ScanOperator</c> is internal).</param>
@@ -149,31 +150,37 @@ public class PdfContentParserScanTests
     [InlineData("/Im0 Do", "XObject", "Im0")]
     [InlineData("Do", "Other", null)]
     [InlineData("/F1 12 Tf", "SelectFont", "F1")]
-    [InlineData("/F1 Tf", "Other", null)]
-    [InlineData("/F1 /F2 Tf", "Other", null)]
-    [InlineData("12 Tf", "Other", null)]
+    [InlineData("/F1 Tf", "SelectFont", "F1")]
+    [InlineData("/F1 /F2 Tf", "SelectFont", "F1")]
+    [InlineData("/F1 12 13 Tf", "SelectFont", "F1")]
+    [InlineData("/F1 12 Tf Tf", "SelectFont", null)]
+    [InlineData("12 Tf", "SelectFont", null)]
+    [InlineData("5 /F1 12 Tf", "SelectFont", null)]
+    [InlineData("[] /F1 12 Tf", "SelectFont", null)]
+    [InlineData("Tf", "SelectFont", null)]
     [InlineData("q", "Save", null)]
     [InlineData("Q", "Restore", null)]
     [InlineData("(a) Tj", "ShowText", null)]
     [InlineData("<61> Tj", "ShowText", null)]
-    [InlineData("() Tj", "Other", null)]
-    [InlineData("<> Tj", "Other", null)]
-    [InlineData("(\\\n) Tj", "Other", null)]
-    [InlineData("(\\\r\n) Tj", "Other", null)]
+    [InlineData("() Tj", "ShowText", null)]
+    [InlineData("<> Tj", "ShowText", null)]
+    [InlineData("(\\\n) Tj", "ShowText", null)]
+    [InlineData("(\\\r\n) Tj", "ShowText", null)]
     [InlineData("(\\() Tj", "ShowText", null)]
     [InlineData("((a)) Tj", "ShowText", null)]
-    [InlineData("1 Tj", "Other", null)]
+    [InlineData("1 Tj", "ShowText", null)]
+    [InlineData("Tj", "ShowText", null)]
     [InlineData("(a) '", "ShowText", null)]
     [InlineData("1 2 (a) \"", "ShowText", null)]
-    [InlineData("2 (a) \"", "Other", null)]
+    [InlineData("2 (a) \"", "ShowText", null)]
     [InlineData("[(a) -20] TJ", "ShowText", null)]
     [InlineData("[-20 (a)] TJ", "ShowText", null)]
-    [InlineData("[] TJ", "Other", null)]
-    [InlineData("[() -20] TJ", "Other", null)]
-    [InlineData("[[(a)]] TJ", "Other", null)]
-    [InlineData("[<< /K (a) >>] TJ", "Other", null)]
+    [InlineData("[] TJ", "ShowText", null)]
+    [InlineData("[() -20] TJ", "ShowText", null)]
+    [InlineData("[[(a)]] TJ", "ShowText", null)]
+    [InlineData("[<< /K (a) >>] TJ", "ShowText", null)]
     [InlineData("[1 0 R (a)] TJ", "ShowText", null)]
-    [InlineData("(a) TJ", "Other", null)]
+    [InlineData("(a) TJ", "ShowText", null)]
     [InlineData("0 0 0 1 k % remark\n", "FlatCmyk", null)]
     [InlineData("/Cs#30 cs", "ColorSpace", "Cs0")]
     [InlineData("/Cs#2F0 cs", "ColorSpace", "Cs/0")]
@@ -199,10 +206,14 @@ public class PdfContentParserScanTests
         // Arrange and act
         var longName = Scan($"/{new string('A', 256)} cs", out _);
         var limitName = Scan($"/{new string('A', 255)} cs", out _);
+        var longFont = Scan($"/{new string('A', 256)} 12 Tf", out _);
 
-        // Assert
+        // Assert: a font with a name that is too long is a font selection that names none
         Assert.Equal(PdfContentParser.ScanOperator.Other, Assert.Single(longName).Operator);
         Assert.Equal(PdfContentParser.ScanOperator.ColorSpace, Assert.Single(limitName).Operator);
+        var font = Assert.Single(longFont);
+        Assert.Equal(PdfContentParser.ScanOperator.SelectFont, font.Operator);
+        Assert.Null(font.Name);
     }
 
     /// <summary>
