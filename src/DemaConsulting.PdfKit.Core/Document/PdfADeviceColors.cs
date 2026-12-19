@@ -24,7 +24,7 @@ namespace DemaConsulting.PdfKit;
 ///         that <c>scn</c> or <c>SCN</c> selects (tiling cells run as content, shading patterns count their shading),
 ///         <c>sh</c>, an image that is drawn (including inline images), the color space of a transparency group that
 ///         starts, the glyph procedures of a Type 3 font that shows text, annotation appearance streams (all of them,
-///         whatever the state), and the group of a soft mask in a graphics state that is set. A color space is examined
+///         whatever the state). A color space is examined
 ///         through <c>Indexed</c> bases and <c>Separation</c> and <c>DeviceN</c> alternates; <c>ICCBased</c> alternates and
 ///         the base of an uncolored pattern are not examined, as veraPDF does not. A resource that nothing reaches is not
 ///         reported.
@@ -34,7 +34,8 @@ namespace DemaConsulting.PdfKit;
 ///         color (a form, cell, or appearance stream without its own <c>/Resources</c> has none, and a default must be
 ///         an ICC-based or calibrated space), as veraPDF reads it. PDF/A-4 also lets the output intent of the page replace
 ///         the one of the document and lets an ICC-based or calibrated blending space of the page allow the device space of
-///         the same kind. Soft-mask groups are reported although veraPDF does not (see <see cref="ReportSoftMaskGroups"/>).
+///         the same kind. The group of a soft mask is not scanned, as in veraPDF 1.30: ISO 19005 applies the rule to it, so a
+///         strict reading would report a device color there, which is a documented limit of the check.
 ///     </para>
 ///     <para>
 ///         <b>Limits.</b> One issue per device space and document, naming the first places found. The scan shares one
@@ -50,14 +51,7 @@ namespace DemaConsulting.PdfKit;
 internal sealed class PdfADeviceColors : PdfContentDevice
 {
     /// <summary>
-    ///     A value indicating whether the content and the color space of a soft-mask group are scanned: ISO 19005 applies the
-    ///     rule to all content, but veraPDF 1.30 does not look into soft-mask groups, so this is stricter than veraPDF. Set
-    ///     to false to agree with veraPDF; no other code depends on it.
-    /// </summary>
-    internal const bool ReportSoftMaskGroups = true;
-
-    /// <summary>
-    ///     The most content streams (pattern cells, soft-mask groups, glyph procedures, appearance streams) the scan runs
+    ///     The most content streams (pattern cells, glyph procedures, appearance streams) the scan runs
     ///     in addition to the pages.
     /// </summary>
     internal const int DefaultMaxQueuedItems = 100_000;
@@ -327,13 +321,6 @@ internal sealed class PdfADeviceColors : PdfContentDevice
                 break;
             case "SC" or "SCN":
                 UsePattern(e.State.StrokeColor, scope);
-                break;
-            case "gs":
-                if (ReportSoftMaskGroups && e.State.SoftMask?.Group is { } group)
-                {
-                    Enqueue(group, "a soft mask group", null);
-                }
-
                 break;
             default:
                 break;

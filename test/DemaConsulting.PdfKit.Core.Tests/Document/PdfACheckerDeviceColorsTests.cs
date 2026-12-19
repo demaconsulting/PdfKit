@@ -16,8 +16,8 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 ///         back, with one construct drawn with the public API or, where the public API cannot write it (a default color
 ///         space, an inline image, a color space array), with objects. Each scenario mirrors a probe that was validated with
 ///         veraPDF 1.30.4 (<c>--flavour 3b</c>, <c>4</c>, and <c>1b</c>): the scenarios of the first test are the ones
-///         veraPDF fails with rule 6.2.4.3 test 3, and the scenarios of the second are the ones it passes. The soft-mask
-///         scenarios are the exception: veraPDF passes them, and the checker reports them (documented as stricter).
+///         veraPDF fails with rule 6.2.4.3 test 3, and the scenarios of the second are the ones it passes. All scenarios
+///         agree with veraPDF 1.30.4, the soft-mask group scenarios included (veraPDF passes them, and so does the checker).
 ///     </para>
 /// </remarks>
 public class PdfACheckerDeviceColorsTests
@@ -121,19 +121,6 @@ public class PdfACheckerDeviceColorsTests
         })),
         ["type3-glyph-that-is-not-shown"] = document => SetContent(document, "BT /F1 12 Tf 72 700 Td (b) Tj ET", resources: res =>
             Sub(document, res, "Font")["F1"] = Type3Font(document, "1000 0 d0 0 0 0 1 k 0 0 500 500 re f", "1000 0 d0 0 0 500 500 re f")),
-        ["soft-mask-group-content"] = document =>
-        {
-            var mask = PdfSoftMaskDefinition.Luminosity(PdfRectangle.FromSize(72, 600, 100, 50), group => group.SetFillColor(PdfColor.FromCmyk(0, 0, 0, 0.5)).Rectangle(72, 600, 100, 50).Fill());
-            document.Pages[0].BeginContent().SaveState().SetGraphicsState(new PdfExtGState { SoftMask = mask }).SetFillColor(PdfColor.FromRgb(0.1, 0.3, 0.7)).Rectangle(72, 600, 100, 50).Fill().RestoreState().Finish();
-        },
-        ["soft-mask-group-color-space"] = document =>
-        {
-            var mask = PdfSoftMaskDefinition.Luminosity(
-                PdfRectangle.FromSize(72, 600, 100, 50),
-                group => group.SetFillColor(PdfColor.FromGray(0.5)).Rectangle(72, 600, 100, 50).Fill(),
-                new PdfSoftMaskOptions { ColorSpace = PdfDeviceColorSpace.DeviceCmyk });
-            document.Pages[0].BeginContent().SaveState().SetGraphicsState(new PdfExtGState { SoftMask = mask }).SetFillColor(PdfColor.FromRgb(0.1, 0.3, 0.7)).Rectangle(72, 600, 100, 50).Fill().RestoreState().Finish();
-        },
     };
 
     /// <summary>
@@ -180,6 +167,19 @@ public class PdfACheckerDeviceColorsTests
                 new PdfSoftMaskOptions { ColorSpace = PdfDeviceColorSpace.DeviceRgb });
             document.Pages[0].BeginContent().SaveState().SetGraphicsState(new PdfExtGState { SoftMask = mask }).SetFillColor(PdfColor.FromRgb(0.1, 0.3, 0.7)).Rectangle(72, 600, 100, 50).Fill().RestoreState().Finish();
         },
+        ["soft-mask-group-content"] = document =>
+        {
+            var mask = PdfSoftMaskDefinition.Luminosity(PdfRectangle.FromSize(72, 600, 100, 50), group => group.SetFillColor(PdfColor.FromCmyk(0, 0, 0, 0.5)).Rectangle(72, 600, 100, 50).Fill());
+            document.Pages[0].BeginContent().SaveState().SetGraphicsState(new PdfExtGState { SoftMask = mask }).SetFillColor(PdfColor.FromRgb(0.1, 0.3, 0.7)).Rectangle(72, 600, 100, 50).Fill().RestoreState().Finish();
+        },
+        ["soft-mask-group-color-space"] = document =>
+        {
+            var mask = PdfSoftMaskDefinition.Luminosity(
+                PdfRectangle.FromSize(72, 600, 100, 50),
+                group => group.SetFillColor(PdfColor.FromGray(0.5)).Rectangle(72, 600, 100, 50).Fill(),
+                new PdfSoftMaskOptions { ColorSpace = PdfDeviceColorSpace.DeviceCmyk });
+            document.Pages[0].BeginContent().SaveState().SetGraphicsState(new PdfExtGState { SoftMask = mask }).SetFillColor(PdfColor.FromRgb(0.1, 0.3, 0.7)).Rectangle(72, 600, 100, 50).Fill().RestoreState().Finish();
+        },
     };
 
     /// <summary>
@@ -208,7 +208,7 @@ public class PdfACheckerDeviceColorsTests
     ///     transparency group of a form and a page, images (used and inline), the base and alternate of an indexed,
     ///     separation, and DeviceN space, every appearance stream of an annotation (also a state that is not selected, the
     ///     down appearance, and a hidden annotation), a Type 3 glyph procedure of a font that shows text (also a glyph that
-    ///     is not shown), and the group of a soft mask (which veraPDF does not report).
+    ///     is not shown).
     /// </summary>
     /// <param name="scenario">The name of the scenario.</param>
     [Theory]
@@ -238,8 +238,6 @@ public class PdfACheckerDeviceColorsTests
     [InlineData("annotation-appearance-hidden")]
     [InlineData("annotation-appearance-group")]
     [InlineData("type3-glyph-that-is-not-shown")]
-    [InlineData("soft-mask-group-content")]
-    [InlineData("soft-mask-group-color-space")]
     public void PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce(string scenario)
     {
         // Arrange and act
@@ -261,7 +259,8 @@ public class PdfACheckerDeviceColorsTests
     ///     CMYK space that no operator reaches (a color space, shading, image, pattern, or form that resources hold and
     ///     nothing uses), an ICC-based space with a DeviceCMYK alternate, an ICC-based image, an indexed space over an
     ///     ICC-based space, the base of an uncolored pattern, a CMYK color array of an annotation, a Type 3 font that is
-    ///     selected and shows no text, an uncolored Type 3 glyph, the soft mask of an image, and a soft-mask group in RGB.
+    ///     selected and shows no text, an uncolored Type 3 glyph, the soft mask of an image, and soft-mask groups in any color space
+    ///     (veraPDF does not examine them).
     /// </summary>
     /// <param name="scenario">The name of the scenario.</param>
     [Theory]
@@ -284,6 +283,8 @@ public class PdfACheckerDeviceColorsTests
     [InlineData("type3-uncolored-glyph")]
     [InlineData("image-soft-mask")]
     [InlineData("soft-mask-group-rgb")]
+    [InlineData("soft-mask-group-content")]
+    [InlineData("soft-mask-group-color-space")]
     public void PdfACheckerDeviceColors_UnusedOrAllowed_NotReported(string scenario)
     {
         // Arrange and act
@@ -520,8 +521,8 @@ public class PdfACheckerDeviceColorsTests
     }
 
     /// <summary>
-    ///     Proves that a tiling pattern that uses itself, a form that draws itself, and a soft mask whose group paints with
-    ///     the mask's own graphics state end the scan, and that CMYK in them is reported once.
+    ///     Proves that a tiling pattern that uses itself and a form that draws itself end the scan, and that CMYK in them
+    ///     is reported once.
     /// </summary>
     [Fact]
     public void PdfACheckerDeviceColors_LoopingPatternAndForm_TerminatesAndReportsOnce()

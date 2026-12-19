@@ -213,23 +213,23 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   intent exists (rule 6.2.4.3-4).
 - *Driven by the interpreter.* The scan is a `PdfContentDevice`. A `PdfContentInterpreter` runs every page (options:
   Type 3 glyphs are not interpreted by the interpreter, and one `PdfInterpreterBudget` of 20 million operations, 256 MiB
-  of decoded content, and the like is shared by the document and its attachments), so form recursion, resource scoping, and the limits
-  come from the interpreter. The device overrides `AfterOperation` (the color operators `rg RG k K cs CS` give the
-  device spaces and color spaces that were set; `sc scn SC SCN` give the pattern a color selected; `gs` the soft mask
-  that was set), `PaintShading` (the shading's `/ColorSpace`), `PaintImage` (the image's `/ColorSpace`; image masks have
-  none; the interpreter reports inline images with the parameter names expanded), `BeginContent` (the `/CS` of the
-  transparency group of a page or form that starts), and `ShowGlyph` (a Type 3 font that shows text). A color space
-  object is followed through the base of an `Indexed` space and the alternate of a `Separation` or `DeviceN` space and
-  through names that the resources define, to a depth of 8, with a set of the arrays being read; the alternate of an
-  `ICCBased` space and the base of an uncolored pattern's `[/Pattern base]` space are not examined, as veraPDF does not.
+  of decoded content, and the like is shared by the document and its attachments), so form recursion, resource scoping,
+  and the limits come from the interpreter. The device overrides `AfterOperation` (the color operators `rg RG k K cs CS`
+  give the device spaces and color spaces that were set; `sc scn SC SCN` give the pattern a color selected),
+  `PaintShading` (the shading's `/ColorSpace`), `PaintImage` (the image's `/ColorSpace`; image masks have none; the
+  interpreter reports inline images with the parameter names expanded), `BeginContent` (the `/CS` of the transparency
+  group of a page or form that starts), and `ShowGlyph` (a Type 3 font that shows text). A color space object is
+  followed through the base of an `Indexed` space and the alternate of a `Separation` or `DeviceN` space and through
+  names that the resources define, to a depth of 8, with a set of the arrays being read; the alternate of an `ICCBased`
+  space and the base of an uncolored pattern's `[/Pattern base]` space are not examined, as veraPDF does not.
 - *The queue.* A device cannot start another run of its interpreter, so what needs content run is queued (each stream
   once, by reference, at most 100,000 streams) and run after the page with `RunForm` until the queue is empty: the cell
   of a tiling pattern that `scn` selects (set, not painted: veraPDF reports it at the selection; a cell that selects
-  another pattern queues that one), the group form of a soft mask that `gs` set (decision: reported although veraPDF
-  does not, see below), every glyph procedure of a Type 3 font that showed text (not only the shown glyphs, as in
-  veraPDF; the `/Resources` of the font serve a procedure that has none), and the appearance streams of the annotations
-  of the page (`/N`, `/R`, and `/D`, also each state of a dictionary; the annotation flags and `/AS` are not looked at,
-  as in veraPDF). A shading pattern (`/PatternType 2`) counts its shading's color space where the color is selected.
+  another pattern queues that one), every glyph procedure of a Type 3 font that showed text (not only the shown glyphs,
+  as in veraPDF; the `/Resources` of the font serve a procedure that has none), and the appearance streams of the
+  annotations of the page (`/N`, `/R`, and `/D`, also each state of a dictionary; the annotation flags and `/AS` are not
+  looked at, as in veraPDF). A shading pattern (`/PatternType 2`) counts its shading's color space where the color is
+  selected.
 - *Default color spaces.* `DefaultRGB` and `DefaultCMYK` count only when they are an `ICCBased`, `CalRGB`, `CalGray`, or
   `Lab` color space, and only in the `/Resources` of the content that uses the color: the resources of the page for the
   page, and the stream's own `/Resources` for a form, cell, or appearance stream. A form without `/Resources` has none:
@@ -244,12 +244,13 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   shading in the page content (page 1), ...), but its output intent has an RGB color space; PDF/A-3 allows DeviceCMYK
   only with a CMYK output intent or a DefaultCMYK color space in the resources of the content (ISO 19005-3, 6.2.4.3)."
   The first four places are listed (what is used, in which content, on which page) and the others counted.
-- *Soft-mask groups (decision D1).* ISO 19005 applies the rule to all content, but veraPDF 1.30 does not look into the
-  group of a soft mask: it reports neither DeviceCMYK in the content of the group nor in its `/CS`. The scan reports
-  both, as it does for the transparency group rule of PDF/A-1 that veraPDF does not apply separately; the constant
-  `ReportSoftMaskGroups` of `PdfADeviceColors` switches it off, and nothing else depends on it.
-- *Failure behavior.* A page or stream that cannot be read is skipped (`PdfException` caught), and a looping pattern,
-  form, or soft mask is run once. The limits are never a silent pass. The limits of one interpreter run are set to the
+- *Soft-mask groups.* ISO 19005 applies the rule to all content, but veraPDF 1.30 does not look into the group of a
+  soft mask: it reports neither DeviceCMYK in the content of the group nor in its `/CS`. The scan does not look into
+  it either, because the checker must agree with veraPDF by default (FileAssert relies on that agreement), and there is
+  no switch. A strict reading of ISO 19005 would flag a device color in a soft-mask group, so this is a documented
+  limit of the check.
+- *Failure behavior.* A page or stream that cannot be read is skipped (`PdfException` caught), and a looping pattern or
+  form is run once. The limits are never a silent pass. The limits of one interpreter run are set to the
   totals of the shared `PdfInterpreterBudget` (20 million operations, 32 million parsed value units, 256 MiB of decoded
   content, and the like), so that the budget is the effective limit and not the smaller defaults of one run. One budget
   is held in the `AttachmentBudget` of a call of `Check` and passed to the scan of the document and of every attachment
@@ -349,8 +350,7 @@ names and the order of PDF/A-4, 6.10), `Requirements`, `AlternatePresentations`,
 device color rule reads their color space), and the complete
 validation of embedded PDF files. PdfKit is stricter than veraPDF 1.30 in these places: `/Lang` for
 PDF/A-3a, an output intent that is always required, the ban on the Crypt filter even with the Identity filter, an
-attachment that cannot be verified or an embedded file list that is incomplete, the color of the group of a soft mask
-under the device color rule, and for PDF/A-1 the
+attachment that cannot be verified or an embedded file list that is incomplete, and for PDF/A-1 the
 `JPXDecode` filter and object streams, which veraPDF does not
 report on their own (a file with object streams has a cross-reference stream, which veraPDF reports).
 

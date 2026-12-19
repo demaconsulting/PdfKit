@@ -43,8 +43,8 @@ The device color rule (`DeviceColorSpace`) is verified against veraPDF in a seco
 small PDF/A documents with the public API (flat colors, shadings, tiling cells, forms, images, nested color spaces,
 annotations, Type 3 fonts, default color spaces, CMYK and gray output intents, page-level intents, and blending
 spaces), and veraPDF 1.30.4 and the checker were run on each for the profiles 1b, 3b, and 4. The verdicts agreed on
-all of them (rule 6.2.3.3 for PDF/A-1 and 6.2.4.3 for the others) except the two soft-mask group documents, which the
-checker reports and veraPDF does not (decision D1, documented as stricter than veraPDF). The scenarios of
+all of them (rule 6.2.3.3 for PDF/A-1 and 6.2.4.3 for the others), the two soft-mask group documents included (neither
+veraPDF nor the checker reports them). The scenarios of
 `Document/PdfACheckerDeviceColorsTests.cs` are those probes, with the verdict of veraPDF noted in the test.
 
 | Sample | Level | veraPDF (profile and result) | Checker verdict |
@@ -99,9 +99,7 @@ without `.pdf`. Where PdfKit differs from veraPDF it is stricter, never more len
 `pdfa-1b-paint-soft-mask` the checker also reports the transparency group of each mask group form, which veraPDF 1.30
 does not report for a form group, so it has two issues for the one rule that veraPDF reports): the checker enforces the
 language of PDF/A-3a, an output intent that is always present, the profile classes of the output intent, the JPEG 2000
-filter and object streams of PDF/A-1, the color of the group of a soft mask under the device color rule (veraPDF 1.30
-does not look into soft-mask groups, so a mask group in DeviceCMYK under an RGB output intent is reported by the checker
-and passes veraPDF; no sample has one), and the checker of this version does not check the content rules that veraPDF
+filter and object streams of PDF/A-1, and the checker of this version does not check the content rules that veraPDF
 does (color rules other than the device colors, glyph widths, the `/CIDSet` of subset CID fonts that PDF/A-1 needs, the
 `.notdef` glyph and the optional content configuration names of PDF/A-4, and the syntax rules of the file).
 
@@ -573,7 +571,7 @@ filter nor the object streams on their own. This scenario is tested by
 space name, `sh`, a shading pattern also when never painted, tiling cells flat, with a shading, nested, two deep, and
 selected but never painted, a form, the group color space of a form and of the page, a drawn, inline, and nested image,
 indexed, separation, and DeviceN spaces, annotation appearances (normal, a state that is not selected, down, hidden,
-and with a group), a Type 3 glyph that is not shown, and the content and color space of a soft-mask group) uses
+and with a group), and a Type 3 glyph that is not shown) uses
 DeviceCMYK under the sRGB output intent and gives exactly one `DeviceColorSpace` issue, with the code, the space, the
 clause of PDF/A-3, and the page. This scenario is tested by
 `PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce`.
@@ -581,7 +579,8 @@ clause of PDF/A-3, and the page. This scenario is tested by
 **PdfACheckerDeviceColors_UnusedOrAllowed_NotReported**: RGB and gray content, CMYK that nothing uses (a color space,
 shading, image, pattern, or form in the resources), an ICC-based space with a DeviceCMYK alternate, an ICC-based
 image, an indexed space over an ICC-based space, the base of an uncolored pattern, an annotation color array, a Type 3
-font that shows no text, an uncolored glyph, an image soft mask, and an RGB soft-mask group give no issue. This
+font that shows no text, an uncolored glyph, an image soft mask, and soft-mask groups (RGB, and DeviceCMYK content or
+`/CS` under the RGB intent, which veraPDF does not examine) give no issue. This
 scenario is tested by `PdfACheckerDeviceColors_UnusedOrAllowed_NotReported`.
 
 **PdfACheckerDeviceColors_OutputIntentOfAnotherColorSpace_AllowsItsOwnSpaceOnly**: with a CMYK output intent CMYK

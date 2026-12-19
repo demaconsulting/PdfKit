@@ -3988,11 +3988,11 @@ when device colors are used), the ban on the Crypt filter even with the Identity
 output intent, the budget of the attachments that one check examines and an incomplete list of embedded files (the
 checker does not pass what it did not see; the same holds for the device color scan: when its budget of operations and
 parsed content, which the document and its attachments share, is spent, or forms are nested too deeply, a
-`DeviceColorSpace` issue says that the device colors could not be checked completely), the colors of the group of a soft
-mask (a DeviceCMYK mask group under an RGB output intent is reported, because ISO 19005 applies the rule to all content,
-although veraPDF does not look into soft-mask groups), and, for PDF/A-1, JPEG 2000 images and object streams are PdfKit
-rules or readings that veraPDF does not apply in the same way. A file that PdfKit reports can still pass veraPDF, and a
-file that PdfKit accepts can still fail it: PdfKit checks a subset.
+`DeviceColorSpace` issue says that the device colors could not be checked completely), and, for PDF/A-1, JPEG 2000
+images and object streams are PdfKit rules or readings that veraPDF does not apply in the same way. A file that PdfKit
+reports can still pass veraPDF, and a file that PdfKit accepts can still fail it: PdfKit checks a subset. As veraPDF,
+the device color scan does not examine the content or the `/CS` of soft-mask groups, so a DeviceCMYK mask group under an
+RGB output intent passes both, although a strict reading of ISO 19005 would flag it.
 
 ## Reading Tagged Structure
 
@@ -6393,9 +6393,11 @@ opaque, black where it disappears) before painting the shape, as in the example.
 
 **Which colors can the mask use in PDF/A?** The colors a mask group paints, and its blending color space, are subject
 to the output intent like every color: `DeviceGray` works with any intent, `DeviceRgb` with the sRGB intent that
-`EnablePdfA` adds, and `DeviceCmyk` only with a CMYK intent. `PdfAChecker` reports a mask group that breaks this as
-`DeviceColorSpace`, which is stricter than veraPDF 1.30: ISO 19005 applies the rule to all content, but veraPDF does not
-look into soft-mask groups. PDF/A-2 and PDF/A-3
+`EnablePdfA` adds, and `DeviceCmyk` only with a CMYK intent. ISO 19005 applies the rule to the mask group, but
+`PdfAChecker` does not examine the content or the `/CS` of soft-mask groups, as veraPDF 1.30 does not, so it reports
+nothing for a mask group that breaks it (a strict reading of the standard would flag it; this is a documented limit
+of the check). Keep mask groups in `DeviceGray` (it works with any intent) or in the color space of the intent.
+PDF/A-2 and PDF/A-3
 allow soft masks, and the page needs no transparency group of its own because of the output intent. PDF/A-1 forbids soft
 masks: `PdfAChecker` reports a graphics state soft mask and the transparency group of the mask, while `/SMask /None`
 (`PdfSoftMaskDefinition.None`) is allowed.

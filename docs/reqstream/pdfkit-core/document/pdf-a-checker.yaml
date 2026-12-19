@@ -390,13 +390,13 @@ sections:
                   that shows text, but not a resource that nothing uses, an ICC-based alternate, or the base of an
                   uncolored pattern, and not DeviceGray. For PDF/A-4 it shall let the output intent of a page replace
                   the one of the document and let an ICC-based or calibrated blending space of the page allow the device
-                  space of its kind. It shall also report the color of a soft-mask group, which ISO 19005 requires and
-                  veraPDF does not examine, shall add no device color issue for a document without a usable output
-                  intent (the output intent issue fails it already), and shall end on content that loops or is damaged
-                  without throwing. When a limit keeps it from scanning content (the budget of the scan, which the
-                  document and its attachments share, is spent, forms are nested too deeply, or too many content
-                  streams wait), it shall not pass the document silently but add one more DeviceColorSpace issue that
-                  says the device colors could not be checked completely.
+                  space of its kind. It shall not examine the group of a soft mask, as veraPDF 1.30 does not, shall add
+                  no device color issue for a document without a usable output intent (the output intent issue fails it
+                  already), and shall end on content that loops or is damaged without throwing. When a limit keeps it
+                  from scanning content (the budget of the scan, which the document and its attachments share, is spent,
+                  forms are nested too deeply, or too many content streams wait), it shall not pass the document
+                  silently but add one more DeviceColorSpace issue that says the device colors could not be checked
+                  completely.
                 justification: |
                   A file whose DeviceCMYK content has no CMYK output intent is not PDF/A, and a checker that reports
                   nothing for it would give a false pass (flat colors included, not only shadings). veraPDF 1.30.4 fails
@@ -404,7 +404,9 @@ sections:
                   probes that were validated with it for the profiles 1b, 3b, and 4, so that the checker and the
                   validator agree, and the sample pdfa-3b-paint-cmyk-shading is the negative control that the build
                   validates. The scan follows use because veraPDF does, and it is bounded because content is hostile
-                  input.
+                  input. The group of a soft mask is not examined because veraPDF does not examine it and the checker
+                  must agree with it by default (a strict reading of ISO 19005 would flag it; this is a documented
+                  limit).
                 tests:
                   - PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce
                   - PdfACheckerDeviceColors_UnusedOrAllowed_NotReported
