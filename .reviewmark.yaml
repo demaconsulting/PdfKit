@@ -91,6 +91,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.CatalogWriting.cs"  # catalog writing system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.PdfAParts.cs"  # PDF/A level checking system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.ReviewAnnotations.cs"  # review annotation system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Architecture.cs"  # layering and namespace system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.RawObjectGraph.cs"  # raw object graph system tests
@@ -967,10 +968,31 @@ reviews:
       - "docs/design/pdfkit-core/document/pdf-a-checker.md"                   # unit design
       - "docs/verification/pdfkit-core/document/pdf-a-checker.md"             # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAChecker.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAChecker.Parts.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAChecker.EmbeddedFiles.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAObjectScan.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAIssue.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAIssueKind.cs"            # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerPartsTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerPart1Tests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerPart4Tests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/PdfATestDocuments.cs"  # unit test support
+
+  # PdfKitCore-Document-PdfAProfile Review (one per unit)
+  - id: PdfKitCore-Document-PdfAProfile
+    title: Review that PdfKitCore Document PdfAProfile Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-a-profile.yaml"              # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-a-profile.md"                   # unit design
+      - "docs/verification/pdfkit-core/document/pdf-a-profile.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAProfile.cs"              # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAProfileTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfPageLabels Review (one per unit)
   - id: PdfKitCore-Document-PdfPageLabels

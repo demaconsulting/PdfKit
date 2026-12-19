@@ -49,7 +49,7 @@ reads a file also accepts `--password <text>` for an encrypted file.
 | `decrypt` | `<file> -o <out>` | `Wrote unencrypted copy {out}` |
 | `verify` | `<file> [--trust cert]...` | One block per signature, verdict |
 | `check-ua` | `<file>` | One line per issue, verdict |
-| `check-pdfa` | `<file>` | One line per issue, verdict, and the note that it is not a conformance validator |
+| `check-pdfa` | `<file> [--level <level>]` | The checked level, one line per issue, verdict, note |
 
 The `--no-*` switches of `merge` are `--no-outlines`, `--no-forms`, `--no-structure`, and `--no-info`;
 `pages --select` accepts the first three. Each leaves one kind of document-level feature out of the imported pages.

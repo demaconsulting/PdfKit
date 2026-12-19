@@ -466,17 +466,20 @@ sections:
 
       - id: PdfKitTool-CheckPdfA
         title: >-
-          The tool shall check a PDF file for common PDF/A-3 violations when run with the `check-pdfa` command,
-          state that this is not a conformance validator, and return a non-zero exit code when there are issues.
+          The tool shall check a PDF file for common violations of the PDF/A level it claims, or of the level named
+          with `--level`, when run with the `check-pdfa` command, state that this is not a conformance validator,
+          report a claim of a part it does not check instead of passing it, and return a non-zero exit code when there
+          are issues.
         tags: [system]
         justification: |
           PDF/A output must be checkable in a pipeline without writing code, with an exit code that fails the
           build when issues are found. The check covers common violations only, so the output recommends veraPDF
-          for certification.
+          for certification, and a file that was not checked must never pass.
         children:
           - PdfKitTool-Commands-CheckPdfA
         tests:
           - PdfKitTool_CheckPdfACommand_Files_ExitCodeFollowsIssues
+          - PdfKitTool_CheckPdfACommand_Level_ChecksNamedLevelAndNeverPassesUnchecked
 
       - id: PdfKitTool-PageRanges
         title: The tool shall accept one validated page-range syntax wherever a command selects pages.

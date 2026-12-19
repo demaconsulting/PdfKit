@@ -223,13 +223,15 @@ sections:
 
           - id: PdfKitTool-Commands-CheckPdfA
             title: >-
-              The Commands subsystem shall check a PDF file for common PDF/A-3 violations with the check-pdfa
-              command.
+              The Commands subsystem shall check a PDF file for common violations of the PDF/A level it claims, or of
+              the level named with --level, with the check-pdfa command.
             justification: |
               PDF/A violations must be checkable in a pipeline without writing code, with an exit code that
-              fails the build when issues are found. The command states that it is not a conformance validator.
+              fails the build when issues are found. The command states that it is not a conformance validator and
+              never reports a file that was not checked as clean.
             children:
               - PdfKitTool-CheckPdfACommand-Issues
+              - PdfKitTool-CheckPdfACommand-Level
               - PdfKitTool-CheckPdfACommand-Verdict
               - PdfKitTool-CheckPdfACommand-Limitation
               - PdfKitTool-CheckPdfACommand-Arguments

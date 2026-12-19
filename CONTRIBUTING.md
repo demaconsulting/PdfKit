@@ -204,8 +204,43 @@ vp --flavour ua1 --format mrr /data/pdfa-3a-ua1.pdf    > artifacts/verapdf/verap
 vp --flavour 3b  --format mrr /data/pdfa-3b.pdf        > artifacts/verapdf/verapdf-3b.xml
 vp --flavour 3u  --format mrr /data/pdfa-3u.pdf        > artifacts/verapdf/verapdf-3u.xml
 vp --flavour 3b  --format mrr /data/pdfa-3b-broken.pdf > artifacts/verapdf/verapdf-3b-broken.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b.pdf        > artifacts/verapdf/verapdf-2b.xml
+vp --flavour 2u  --format mrr /data/pdfa-2u.pdf        > artifacts/verapdf/verapdf-2u.xml
+vp --flavour 2a  --format mrr /data/pdfa-2a.pdf        > artifacts/verapdf/verapdf-2a.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-attachment-pdfa.pdf > artifacts/verapdf/verapdf-2b-attachment-pdfa.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-attachment.pdf      > artifacts/verapdf/verapdf-2b-attachment.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-javascript.pdf      > artifacts/verapdf/verapdf-2b-javascript.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-pdf20.pdf           > artifacts/verapdf/verapdf-2b-pdf20.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-attachment-pdfa1.pdf > artifacts/verapdf/verapdf-2b-attachment-pdfa1.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b.pdf          > artifacts/verapdf/verapdf-1b.xml
+vp --flavour 1a  --format mrr /data/pdfa-1a.pdf          > artifacts/verapdf/verapdf-1a.xml
+vp --flavour 1a  --format mrr /data/pdfa-1a-untagged.pdf > artifacts/verapdf/verapdf-1a-untagged.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-soft-mask.pdf    > artifacts/verapdf/verapdf-1b-soft-mask.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-alpha.pdf    > artifacts/verapdf/verapdf-1b-alpha.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-group.pdf    > artifacts/verapdf/verapdf-1b-group.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-ocg.pdf      > artifacts/verapdf/verapdf-1b-ocg.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-attachment.pdf > artifacts/verapdf/verapdf-1b-attachment.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-info.pdf     > artifacts/verapdf/verapdf-1b-info.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-cross-reference-stream.pdf > artifacts/verapdf/verapdf-1b-cross-reference-stream.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-lzw.pdf      > artifacts/verapdf/verapdf-1b-lzw.xml
+vp --flavour 4   --format mrr /data/pdfa-4.pdf           > artifacts/verapdf/verapdf-4.xml
+vp --flavour 4e  --format mrr /data/pdfa-4e.pdf          > artifacts/verapdf/verapdf-4e.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f.pdf          > artifacts/verapdf/verapdf-4f.xml
+vp --flavour 4   --format mrr /data/pdfa-4-javascript.pdf        > artifacts/verapdf/verapdf-4-javascript.xml
+vp --flavour 4   --format mrr /data/pdfa-4-attachment-pdfa.pdf   > artifacts/verapdf/verapdf-4-attachment-pdfa.xml
+vp --flavour 4   --format mrr /data/pdfa-4-info.pdf              > artifacts/verapdf/verapdf-4-info.xml
+vp --flavour 4   --format mrr /data/pdfa-4-rev-missing.pdf       > artifacts/verapdf/verapdf-4-rev-missing.xml
+vp --flavour 4   --format mrr /data/pdfa-4-header-17.pdf         > artifacts/verapdf/verapdf-4-header-17.xml
+vp --flavour 4   --format mrr /data/pdfa-4-attachment.pdf        > artifacts/verapdf/verapdf-4-attachment.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f-attachment-missing.pdf > artifacts/verapdf/verapdf-4f-attachment-missing.xml
+vp --flavour 4   --format mrr /data/pdfa-4-additional-actions.pdf > artifacts/verapdf/verapdf-4-additional-actions.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f-empty-tree.pdf       > artifacts/verapdf/verapdf-4f-empty-tree.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f-associated-only.pdf  > artifacts/verapdf/verapdf-4f-associated-only.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f-uf-null.pdf          > artifacts/verapdf/verapdf-4f-uf-null.xml
+vp --flavour 4   --format mrr /data/pdfa-4-action-unknown.pdf    > artifacts/verapdf/verapdf-4-action-unknown.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-action-unknown.pdf   > artifacts/verapdf/verapdf-2b-action-unknown.xml
 
-# Assert on the reports; the broken file must be reported as not compliant
+# Assert on the reports; the broken files must be reported as not compliant, for the rule each one breaks
 dotnet fileassert verapdf
 ```
 
@@ -222,6 +257,41 @@ verapdf --flavour ua1 --format mrr "$s/pdfa-3a-ua1.pdf"    > artifacts/verapdf/v
 verapdf --flavour 3b  --format mrr "$s/pdfa-3b.pdf"        > artifacts/verapdf/verapdf-3b.xml
 verapdf --flavour 3u  --format mrr "$s/pdfa-3u.pdf"        > artifacts/verapdf/verapdf-3u.xml
 verapdf --flavour 3b  --format mrr "$s/pdfa-3b-broken.pdf" > artifacts/verapdf/verapdf-3b-broken.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b.pdf"        > artifacts/verapdf/verapdf-2b.xml
+verapdf --flavour 2u  --format mrr "$s/pdfa-2u.pdf"        > artifacts/verapdf/verapdf-2u.xml
+verapdf --flavour 2a  --format mrr "$s/pdfa-2a.pdf"        > artifacts/verapdf/verapdf-2a.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-attachment-pdfa.pdf" > artifacts/verapdf/verapdf-2b-attachment-pdfa.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-attachment.pdf"      > artifacts/verapdf/verapdf-2b-attachment.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-javascript.pdf"      > artifacts/verapdf/verapdf-2b-javascript.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-pdf20.pdf"           > artifacts/verapdf/verapdf-2b-pdf20.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-attachment-pdfa1.pdf" > artifacts/verapdf/verapdf-2b-attachment-pdfa1.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b.pdf"          > artifacts/verapdf/verapdf-1b.xml
+verapdf --flavour 1a  --format mrr "$s/pdfa-1a.pdf"          > artifacts/verapdf/verapdf-1a.xml
+verapdf --flavour 1a  --format mrr "$s/pdfa-1a-untagged.pdf" > artifacts/verapdf/verapdf-1a-untagged.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-soft-mask.pdf"    > artifacts/verapdf/verapdf-1b-soft-mask.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-alpha.pdf"    > artifacts/verapdf/verapdf-1b-alpha.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-group.pdf"    > artifacts/verapdf/verapdf-1b-group.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-ocg.pdf"      > artifacts/verapdf/verapdf-1b-ocg.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-attachment.pdf" > artifacts/verapdf/verapdf-1b-attachment.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-info.pdf"     > artifacts/verapdf/verapdf-1b-info.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-cross-reference-stream.pdf" > artifacts/verapdf/verapdf-1b-cross-reference-stream.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-lzw.pdf"      > artifacts/verapdf/verapdf-1b-lzw.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4.pdf"           > artifacts/verapdf/verapdf-4.xml
+verapdf --flavour 4e  --format mrr "$s/pdfa-4e.pdf"          > artifacts/verapdf/verapdf-4e.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f.pdf"          > artifacts/verapdf/verapdf-4f.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-javascript.pdf"        > artifacts/verapdf/verapdf-4-javascript.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-attachment-pdfa.pdf"   > artifacts/verapdf/verapdf-4-attachment-pdfa.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-info.pdf"              > artifacts/verapdf/verapdf-4-info.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-rev-missing.pdf"       > artifacts/verapdf/verapdf-4-rev-missing.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-header-17.pdf"         > artifacts/verapdf/verapdf-4-header-17.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-attachment.pdf"        > artifacts/verapdf/verapdf-4-attachment.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f-attachment-missing.pdf" > artifacts/verapdf/verapdf-4f-attachment-missing.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-additional-actions.pdf" > artifacts/verapdf/verapdf-4-additional-actions.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f-empty-tree.pdf"       > artifacts/verapdf/verapdf-4f-empty-tree.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f-associated-only.pdf"  > artifacts/verapdf/verapdf-4f-associated-only.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f-uf-null.pdf"          > artifacts/verapdf/verapdf-4f-uf-null.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-action-unknown.pdf"    > artifacts/verapdf/verapdf-4-action-unknown.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-action-unknown.pdf"   > artifacts/verapdf/verapdf-2b-action-unknown.xml
 dotnet fileassert verapdf
 ```
 

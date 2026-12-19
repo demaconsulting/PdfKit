@@ -850,6 +850,17 @@ public static class PdfErrorCodes
     public const string PdfAEmbeddedFileNotAssociated = "pdfa.embedded-file-not-associated";
 
     /// <summary>
+    ///     The claimed PDF/A part is not checked by this version (a part other than 1 to 4), so no verdict was reached (a
+    ///     PDF/A issue).
+    /// </summary>
+    public const string PdfAUnsupportedConformance = "pdfa.unsupported-conformance";
+
+    /// <summary>
+    ///     An embedded file that the checked PDF/A level requires to be a PDF/A file is not one (a PDF/A issue).
+    /// </summary>
+    public const string PdfAEmbeddedFileNotPdfA = "pdfa.embedded-file-not-pdfa";
+
+    /// <summary>
     ///     The signature dictionary is malformed (a signature issue).
     /// </summary>
     public const string SignatureMalformed = "signature.malformed";

@@ -12,8 +12,9 @@ sections:
         requirements:
           - id: PdfKit-OTS-VeraPdf-Validation
             title: >-
-              veraPDF shall validate PDF files against the PDF/A-3a, PDF/A-3b, PDF/A-3u, and PDF/UA-1 validation
-              profiles and report the profile, the compliance, and the number of failed rules in an XML report.
+              veraPDF shall validate PDF files against the PDF/A-1a, PDF/A-1b, PDF/A-2a, PDF/A-2b, PDF/A-2u,
+              PDF/A-3a, PDF/A-3b, PDF/A-3u, PDF/A-4, PDF/A-4e, PDF/A-4f, and PDF/UA-1 validation profiles and report
+              the profile, the compliance, and the number of failed rules in an XML report.
             justification: |
               veraPDF is the validator that the PDF/A and PDF/UA standards communities use to certify conformance, so
               it is the independent check of the PDF/A and PDF/UA output of PdfKit, which the PdfAChecker and
@@ -26,14 +27,61 @@ sections:
               - VeraPdf_PdfUa1_Compliant
               - VeraPdf_PdfA3b_Compliant
               - VeraPdf_PdfA3u_Compliant
+              - VeraPdf_PdfA2b_Compliant
+              - VeraPdf_PdfA2u_Compliant
+              - VeraPdf_PdfA2a_Compliant
+              - VeraPdf_PdfA2b_PdfAAttachment_Compliant
+              - VeraPdf_PdfA2b_PdfA1Attachment_Compliant
+              - VeraPdf_PdfA1b_Compliant
+              - VeraPdf_PdfA1a_Compliant
+              - VeraPdf_PdfA4_Compliant
+              - VeraPdf_PdfA4e_Compliant
+              - VeraPdf_PdfA4f_Compliant
+              - VeraPdf_PdfA4_JavaScript_Compliant
+              - VeraPdf_PdfA4_PdfAAttachment_Compliant
+              - VeraPdf_PdfA4f_EmptyTree_Compliant
 
           - id: PdfKit-OTS-VeraPdf-ViolationDetection
             title: veraPDF shall report a file that violates its validation profile as not compliant, with the failed
               rule.
             justification: |
               A validator that accepted every file would make the compliant results above worthless. The negative
-              control is a PDF/A-3b sample that PdfKit writes with a font whose program is not embedded; FileAssert
-              asserts that veraPDF reports it as not compliant, for the rule that forbids the missing font program.
+              controls are PDF/A samples that PdfKit writes with one construct the part forbids: a PDF/A-3b sample with
+              a font whose program is not embedded (rule 6.2.11.4.1); PDF/A-2b samples with an attachment that is not
+              PDF/A (rule 6.8-5), an open action that runs JavaScript (rule 6.5.1-1), and a PDF 2.0 header (rule
+              6.1.2-1); and PDF/A-1 samples that are untagged at level A (rules 6.8.2.2-1 and 6.8.3.3-1), or have an
+              image soft mask (rule 6.4-2), a blend mode and alpha (rules 6.4-4, 6.4-5, and 6.4-6), a transparency
+              group (rule 6.4-3), optional content (rule 6.1.13-1), an embedded file (rules 6.1.11-1 and 6.1.11-2), an
+              information title that differs from the XMP title (rule 6.7.3-2), a cross-reference stream (rule
+              6.1.4-3), or the LZW filter (rule 6.1.10-1); and PDF/A-4 samples that keep the information dictionary
+              (rules 6.1.3-4 and 6.1.3-5), have no pdfaid:rev (rule 6.7.3-5), have a PDF 1.7 header (rule 6.1.2-1), have
+              an attachment that is not PDF/A (rule 6.9-3), are level F without an /EmbeddedFiles entry (rule 6.9-5;
+              also when the only file is an associated file), have a null /UF in a file specification (rule 6.9-2),
+              have a page action with the key O (rule 6.6.3-1), or have an open action of an unknown type (rule
+              6.6.1-1 for PDF/A-4; rule 6.5.1-1 for PDF/A-2b); FileAssert asserts that veraPDF reports each as not
+              compliant, for that rule.
             tags: [ots]
             tests:
               - VeraPdf_NonCompliant_Detected
+              - VeraPdf_PdfA2b_Attachment_Detected
+              - VeraPdf_PdfA2b_JavaScript_Detected
+              - VeraPdf_PdfA2b_Pdf20Header_Detected
+              - VeraPdf_PdfA1a_Untagged_Detected
+              - VeraPdf_PdfA1b_SoftMask_Detected
+              - VeraPdf_PdfA1b_BlendModeAlpha_Detected
+              - VeraPdf_PdfA1b_TransparencyGroup_Detected
+              - VeraPdf_PdfA1b_OptionalContent_Detected
+              - VeraPdf_PdfA1b_Attachment_Detected
+              - VeraPdf_PdfA1b_InformationMismatch_Detected
+              - VeraPdf_PdfA1b_CrossReferenceStream_Detected
+              - VeraPdf_PdfA1b_Lzw_Detected
+              - VeraPdf_PdfA4_InformationDictionary_Detected
+              - VeraPdf_PdfA4_RevisionMissing_Detected
+              - VeraPdf_PdfA4_Header17_Detected
+              - VeraPdf_PdfA4_Attachment_Detected
+              - VeraPdf_PdfA4f_AttachmentMissing_Detected
+              - VeraPdf_PdfA4_AdditionalActions_Detected
+              - VeraPdf_PdfA4f_AssociatedOnly_Detected
+              - VeraPdf_PdfA4f_NullFileName_Detected
+              - VeraPdf_PdfA4_UnknownAction_Detected
+              - VeraPdf_PdfA2b_UnknownAction_Detected

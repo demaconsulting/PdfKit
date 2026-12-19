@@ -149,7 +149,7 @@ public sealed partial class PdfEmbeddedFiles
         }
         catch (PdfException)
         {
-            _log.AddDefect("the pages could not be read, so file attachment annotations and the associated files of pages were not searched");
+            Skip("the pages could not be read, so file attachment annotations and the associated files of pages were not searched");
             return pageFiles;
         }
 
@@ -275,20 +275,29 @@ public sealed partial class PdfEmbeddedFiles
         var resolved = NameTreeReader.TryResolve(raw, Resolver);
         if (resolved is PdfString)
         {
-            _log.AddDefect($"{where}: the file specification names an external file and embeds nothing");
+            Skip($"{where}: the file specification names an external file and embeds nothing");
             return;
         }
 
         if (resolved is not PdfDictionary specification)
         {
-            _log.AddDefect($"{where}: the file specification is missing or is not a dictionary");
+            // A missing value hides no file; anything else in its place may be a damaged attachment that is not listed
+            if (resolved is null or PdfNull)
+            {
+                _log.AddDefect($"{where}: the file specification is missing or is not a dictionary");
+            }
+            else
+            {
+                Skip($"{where}: the file specification is missing or is not a dictionary");
+            }
+
             return;
         }
 
         var name = ReadName(specification);
         if (!TryFindStream(specification, out var stream, out var id))
         {
-            _log.AddDefect($"{where}: file specification '{Shorten(name ?? treeName ?? string.Empty)}' has no embedded file stream (external or broken)");
+            Skip($"{where}: file specification '{Shorten(name ?? treeName ?? string.Empty)}' has no embedded file stream (external or broken)");
             return;
         }
 

@@ -23,21 +23,24 @@ associated-file completion is a member of `PdfEmbeddedFileBuilder` (`EnsureAssoc
 
 #### Data Model
 
-- **PdfAConformance** (public enumeration): `A3a`, `A3b`, and `A3u`. The last letter of the name is the
-  `pdfaid:conformance` value in upper case; the part is always 3.
-- **PdfDocument** state: the chosen level (`PdfDocument.PdfA`, null until `EnablePdfA` is called).
+- **PdfAConformance** (public enumeration): `A3a`, `A3b`, and `A3u` (the levels `EnablePdfA` writes; values 0 to 2),
+  then `A1a`, `A1b`, `A2a`, `A2b`, `A2u`, `A4`, `A4e`, and `A4f` (values 3 to 10), which `PdfAChecker` can be asked to
+  check and `EnablePdfA` refuses. The part and the letter of a level are in the name; the `pdfaid:conformance` value
+  written is the last letter in upper case and the part written is always 3.
+- **PdfDocument** state: the chosen level (`PdfDocument.PdfA`, null until `EnablePdfA` is called; always a PDF/A-3
+  level).
 - **PdfIccProfiles** (public static class): `SRgb` (read-only memory over one static array, built once at type
-  initialization) and `SRgbName` (`sRGB IEC61966-2.1`); the internal `CheckHeader(profile, components)` that the checker
-  uses.
+  initialization) and `SRgbName` (`sRGB IEC61966-2.1`); the internal `CheckHeader(profile, components, maxMajorVersion)`
+  that the checker uses.
 - **SRgbProfileBuilder** (internal static class): builds the profile bytes. The layout follows ICC.1:2001-04 and is
   described under *Key Methods*.
 - **PdfAMetadata** (internal static class): the XMP writer and the finder of schemas without a description.
 
 #### Key Methods
 
-**EnablePdfA(conformance)**: refuses an undefined value (`ArgumentOutOfRangeException`) and a disposed document, stores
-the level, and completes at once. **CompletePdfA** (private, called by `EnablePdfA` and from `CompleteCatalogWriters`
-before every full save and incremental update; it does nothing without a level) then:
+**EnablePdfA(conformance)**: refuses every value that is not `A3a`, `A3b`, or `A3u` (`ArgumentOutOfRangeException`) and
+a disposed document, stores the level, and completes at once. **CompletePdfA** (private, called by `EnablePdfA` and from
+`CompleteCatalogWriters` before every full save and incremental update; it does nothing without a level) then:
 
 1. Sets the producer of the information dictionary to `DemaConsulting.PdfKit` when it has none, and the creation date to
    the current time and the modification date to the creation date when they are missing. Existing values are kept, so
@@ -83,15 +86,18 @@ adapted to D50 with the Bradford transform: (0.43607, 0.22249, 0.01392), (0.3851
 0.71410)), and `rTRC`, `gTRC`, and `bTRC` as one `curv` table of 1,024 samples of the sRGB transfer function (the linear
 segment below 0.04045 and the power 2.4 above) with the three entries sharing it. The result is deterministic.
 
-**PdfIccProfiles.CheckHeader(profile, components)**: returns the first problem of a profile header or null: shorter than
-128 bytes, no `acsp` at offset 36, a size field smaller than the 128-byte header or larger than the data, a major
-version other than 2 or 4, a class other than `mntr`, `scnr`, `prtr`, or `spac`, or a color space whose component count
-(`GRAY` 1, `RGB ` 3, `CMYK` 4) differs from `/N`. It is a deliberately shallow check of the header, not a validation of
-the tag table.
+**PdfIccProfiles.CheckHeader(profile, components, maxMajorVersion = 4)**: returns the first problem of a profile header
+or null: shorter than 128 bytes, no `acsp` at offset 36, a size field smaller than the 128-byte header or larger than
+the data, a major version other than 2 or 4 or above `maxMajorVersion` (2 for PDF/A-1, 4 for the other parts), a class
+other than `mntr` or `prtr` (an output intent profile is a display or output profile; `scnr` and `spac` are refused), or
+a color space whose component count (`GRAY` 1, `RGB ` 3, `CMYK` 4) differs from `/N`. It is a deliberately shallow check
+of the header, not a validation of the tag table.
 
 #### Error Handling
 
-`EnablePdfA` throws `ArgumentOutOfRangeException` for an undefined level, `ObjectDisposedException` for a disposed
+`EnablePdfA` throws `ArgumentOutOfRangeException` for any level that is not `A3a`, `A3b`, or `A3u` (the members of the
+other parts are checked, not written, and an undefined value is refused too), leaving the enabled level unchanged,
+`ObjectDisposedException` for a disposed
 document, `PdfFormatException` when the existing XMP metadata cannot be read, and `InvalidOperationException` when no
 object number is left. Saving throws the same for the same reasons. An encrypted document cannot be saved without
 `PdfSaveOptions.RemoveEncryption`, which PDF/A requires anyway, so no further check is made; a decrypted copy carries

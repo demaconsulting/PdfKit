@@ -1,0 +1,49 @@
+---
+# PdfAProfile Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfAProfile unit of the Document subsystem: the data that describes each PDF/A
+#   conformance level (what it requires, what it allows, and the limits the shared rules of PdfAChecker apply) and the
+#   mapping of a PDF/A identification to a profile; internal, used by PdfAChecker and PdfAObjectScan
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfAProfile Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfAProfile-Levels
+                title: >-
+                  The PdfAProfile unit shall describe each of the 11 levels of PdfAConformance as data (part, letter,
+                  name, tags, Unicode, language, header range, ICC version, extension schema, information equivalence,
+                  information dictionary, additional action, action, annotation, embedded file, and PDF/A-1 content
+                  rules), and refuse an undefined level.
+                justification: |
+                  The checker has one rule set and a level is a row of data, so a part is added by adding data and its
+                  rules, not by copying the checker.
+                tests:
+                  - PdfAProfile_All_OneProfilePerLevel_IdentityFollowsName
+                  - PdfAProfile_For_UndefinedLevel_Throws
+                  - PdfAProfile_For_SupportedLevels_RequirementsByLetter
+                  - PdfAProfile_For_Part1_RulesOfPdf14
+                  - PdfAProfile_For_LaterParts_AllowWhatPart1Forbids
+                  - PdfAProfile_For_EmbeddedFileRules_DifferByPart
+                  - PdfAProfile_For_Part4_RulesOfPdf20
+                  - PdfAProfile_For_EarlierParts_HaveNoPart4Rules
+                  - PdfAProfile_For_AllowedActions_AreTheAllowListOfVeraPdf
+
+              - id: PdfKitCore-PdfAProfile-ClaimMapping
+                title: >-
+                  The PdfAProfile unit shall map a PDF/A identification to the profile of the level it names, to the
+                  profile of the base level of the part with a problem that names what the part allows when the letter
+                  or the revision is not valid for the part, and to no profile for a part outside 1 to 4, and shall tell
+                  whether a claim satisfies a level (the same part with the same or a stronger letter in parts 1 to 3,
+                  and an exact match in part 4).
+                justification: |
+                  The identification decides which rules apply, and a stronger level of the same part also meets the
+                  rules of a weaker one.
+                tests:
+                  - PdfAProfile_Resolve_Claim_MapsToProfile
+                  - PdfAProfile_Resolve_InvalidClaims_ProblemNamesWhatIsAllowed
+                  - PdfAProfile_IsSatisfiedBy_Claim_ByPartAndLetter

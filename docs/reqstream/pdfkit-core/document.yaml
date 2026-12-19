@@ -1105,6 +1105,7 @@ sections:
               - PdfKitCore-PdfXmpInfo-Basic
               - PdfKitCore-PdfXmpInfo-PdfSchema
               - PdfKitCore-PdfXmpInfo-PdfA
+              - PdfKitCore-PdfXmpInfo-PdfAConformance
               - PdfKitCore-PdfXmpInfo-PdfUa
               - PdfKitCore-PdfXmpInfo-Dates
               - PdfKitCore-PdfXmpInfo-Tolerant
@@ -1116,13 +1117,17 @@ sections:
 
           - id: PdfKitCore-Document-PdfAOutput
             title: >-
-              The Document subsystem shall write a document enabled for PDF/A-3 (level A, B, or U) with the PDF/A
-              identification, the extension schema description of the PDF/UA identification when used, the XMP
-              properties kept equal to the information dictionary, a GTS_PDFA1 output intent with an embedded sRGB
-              profile generated in code, and its embedded files as associated files, at once and at every save, so that
-              a tagged document can be written as PDF/A-3a and PDF/UA-1, and shall report the common PDF/A-3 problems of
-              a document (identification, output intent, metadata, fonts, forbidden content, encryption, and embedded
-              files that are not associated files) without reporting transparency.
+              The Document subsystem shall write a document enabled for PDF/A-3 (level A, B, or U; the levels of the
+              other parts are checked, not written) with the PDF/A identification, the extension schema description of
+              the PDF/UA identification when used, the XMP properties kept equal to the information dictionary, a
+              GTS_PDFA1 output intent with an embedded sRGB profile generated in code, and its embedded files as
+              associated files, at once and at every save, so that a tagged document can be written as PDF/A-3a and
+              PDF/UA-1, and shall report the common problems of a document against the PDF/A level it claims or is
+              checked against (PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4: identification, output intent, metadata, fonts,
+              forbidden content, encryption, and embedded files; for PDF/A-1 also transparency and what PDF 1.4 does
+              not have; for PDF/A-4 the information dictionary, the header of PDF 2.0, the additional action keys, and
+              the attachments of levels E and F) without reporting transparency for PDF/A-2, PDF/A-3, and PDF/A-4, and
+              shall report a claim of a part it does not check as not checked.
             justification: |
               Compliance documents are archived as PDF/A, and the writer and the checker must agree on what the entries
               are, so that a producer can write and verify an archival file without another tool.
@@ -1133,15 +1138,31 @@ sections:
               - PdfKitCore-PdfAOutput-SRgbProfile
               - PdfKitCore-PdfAOutput-AssociatedFiles
               - PdfKitCore-PdfAOutput-Arguments
+              - PdfKitCore-PdfAProfile-Levels
+              - PdfKitCore-PdfAProfile-ClaimMapping
               - PdfKitCore-PdfAChecker-Clean
+              - PdfKitCore-PdfAChecker-Levels
+              - PdfKitCore-PdfAChecker-Unsupported
               - PdfKitCore-PdfAChecker-Identification
               - PdfKitCore-PdfAChecker-OutputIntent
               - PdfKitCore-PdfAChecker-Metadata
               - PdfKitCore-PdfAChecker-Fonts
+              - PdfKitCore-PdfAChecker-FileStructure
               - PdfKitCore-PdfAChecker-ForbiddenContent
+              - PdfKitCore-PdfAChecker-ActionAllowList
+              - PdfKitCore-PdfAChecker-ActionsAndAnnotations
               - PdfKitCore-PdfAChecker-EmbeddedFiles
+              - PdfKitCore-PdfAChecker-EmbeddedFilesComplete
+              - PdfKitCore-PdfAChecker-EmbeddedPdfA
+              - PdfKitCore-PdfAChecker-AttachmentBudget
+              - PdfKitCore-PdfAChecker-Part1Transparency
+              - PdfKitCore-PdfAChecker-Part1Basis
+              - PdfKitCore-PdfAChecker-Part1ActionsAndAnnotations
+              - PdfKitCore-PdfAChecker-Part4Basis
+              - PdfKitCore-PdfAChecker-Part4ActionsAndAnnotations
             tests:
               - DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked
+              - DocumentSubsystem_PdfAChecker_LevelsOfParts_ClaimedAndExplicitChecked
 
           - id: PdfKitCore-Document-AnnotationAppearance
             title: >-

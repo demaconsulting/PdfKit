@@ -1948,6 +1948,65 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the Document subsystem checks the levels of PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4 end to end: a
+    ///     document written as PDF/A-3 is saved, given the claim of each level (for PDF/A-4 also the PDF 2.0 header, the
+    ///     revision, and no information dictionary), saved again, and reopened, and is checked against the claimed level
+    ///     and against the level named explicitly, in memory and after the save, while a claim of a part this version
+    ///     does not check is reported and never passes.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PdfAChecker_LevelsOfParts_ClaimedAndExplicitChecked()
+    {
+        // Arrange: the levels with the part, letter, and whether the document is tagged
+        var levels = new (int Part, string Letter, PdfAConformance Level, bool Tagged)[]
+        {
+            (1, "A", PdfAConformance.A1a, true),
+            (1, "B", PdfAConformance.A1b, false),
+            (2, "A", PdfAConformance.A2a, true),
+            (2, "B", PdfAConformance.A2b, false),
+            (2, "U", PdfAConformance.A2u, false),
+            (3, "A", PdfAConformance.A3a, true),
+            (3, "B", PdfAConformance.A3b, false),
+            (3, "U", PdfAConformance.A3u, false),
+        };
+
+        foreach (var (part, letter, level, tagged) in levels)
+        {
+            // Act: write the claim, save, and reopen
+            using var claimed = PdfATestDocuments.Claiming(part, letter, tagged: tagged);
+            using var reopened = PdfDocument.Open(claimed.ToArray());
+
+            // Assert: clean as claimed and as the level, before and after the save; the claim is read back
+            Assert.Empty(PdfAChecker.Check(claimed));
+            Assert.Empty(PdfAChecker.Check(reopened));
+            Assert.Empty(PdfAChecker.Check(reopened, level));
+            Assert.True(reopened.GetXmpInfo()!.PdfA!.TryGetConformance(out var read));
+            Assert.Equal(level, read);
+        }
+
+        // Arrange and assert: the same for the levels of PDF/A-4, where level F needs an embedded file
+        var part4 = new (string? Letter, PdfAConformance Level)[] { (null, PdfAConformance.A4), ("E", PdfAConformance.A4e), ("F", PdfAConformance.A4f) };
+        foreach (var (letter, level) in part4)
+        {
+            Action<PdfDocument>? attach = letter == "F"
+                ? built => built.EmbeddedFileBuilder.Add("notes.txt", "notes"u8.ToArray(), new PdfEmbeddedFileOptions { MediaType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data })
+                : null;
+            using var claimed = PdfATestDocuments.ClaimingPart4(letter, attach);
+            using var reopened = PdfDocument.Open(claimed.ToArray());
+
+            Assert.Empty(PdfAChecker.Check(claimed));
+            Assert.Empty(PdfAChecker.Check(reopened));
+            Assert.Empty(PdfAChecker.Check(reopened, level));
+            Assert.True(reopened.GetXmpInfo()!.PdfA!.TryGetConformance(out var read));
+            Assert.Equal(level, read);
+        }
+
+        // Assert: a claim of a part that is not checked is reported, not passed
+        using var unknown = PdfATestDocuments.Claiming(9, "B");
+        Assert.Equal(PdfAIssueKind.UnsupportedConformance, Assert.Single(PdfAChecker.Check(unknown)).Kind);
+    }
+
+    /// <summary>
     ///     Proves that the Document subsystem writes review annotations end to end: a highlight over the letters of a
     ///     word extracted from the page marks the same word when it is read back, a note with a reply and a review state
     ///     resolves through the reader, and annotations added to the saved file by an incremental update keep the

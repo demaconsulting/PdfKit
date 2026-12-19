@@ -442,9 +442,11 @@ The system exposes the following public API to external consumers:
   `CreationDate`, `ModificationDate`, `Relationship`, and `AssociatedPage`), and the enumeration
   `PdfAssociatedFileRelationship`; the issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of
   extraction
-- **PDF/A output**: `PdfDocument.EnablePdfA(PdfAConformance)` and `PdfDocument.PdfA`, the enumeration `PdfAConformance`
-  (`A3a`, `A3b`, `A3u`), `PdfIccProfiles` (`SRgb`, the generated sRGB ICC profile, and `SRgbName`), and
-  `PdfAChecker.Check` with the record `PdfAIssue` and the enumeration `PdfAIssueKind`
+- **PDF/A output and checking**: `PdfDocument.EnablePdfA(PdfAConformance)` and `PdfDocument.PdfA` (PDF/A-3 levels only),
+  the enumeration `PdfAConformance` (`A3a`, `A3b`, `A3u`, and `A1a`, `A1b`, `A2a`, `A2b`, `A2u`, `A4`, `A4e`, `A4f`,
+  which are checked, not written), `PdfIccProfiles` (`SRgb`, the generated sRGB ICC profile, and `SRgbName`), and
+  `PdfAChecker.Check(document, conformance)` with the record `PdfAIssue`, the enumeration `PdfAIssueKind`, and
+  `PdfAIdentification.TryGetConformance`
 - **Page labels and metadata**: `PdfDocument.PageLabels` (never null; `IsPresent` is false without labels, and then
   there are no ranges and no issues), `GetPageLabel`, `TryGetPageIndex`, and
   `PdfPage.Label`; `PdfDocument.SetPageLabels(IEnumerable<PdfPageLabelRange>)` and `RemovePageLabels()`; `PdfPageLabels`

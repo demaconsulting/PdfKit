@@ -11,8 +11,9 @@ validators; veraPDF is.
 ### Features Used
 
 - The Greenfield command-line application (`verapdf`), delivered as the official Docker image `verapdf/cli` (its entry
-  point is `verapdf`), run with `--flavour` for the profiles `3a`, `3b`, `3u`, and `ua1`, and with `--format mrr` for
-  the machine-readable XML report
+  point is `verapdf`), run with `--flavour` for the profiles `1a`, `1b`, `2a`, `2b`, `2u`, `3a`, `3b`, `3u`, `4`, `4e`,
+  `4f`, and `ua1`,
+  and with `--format mrr` for the machine-readable XML report
 - The report attributes `profileName`, `isCompliant`, `failedRules`, `failedChecks`, and `failedToParse`, and the
   `clause` of a failed rule
 
@@ -30,16 +31,54 @@ updates to the version and also refreshes the digest of the same version when ve
 request runs the validation before it is merged. Do not extend the Dockerfile.
 
 After the build and the tests, the leg runs the sample generator `tools/DemaConsulting.PdfKit.Samples`, which uses the
-public API of PdfKitCore only, the way a consumer such as PrintMark does. It writes four documents:
-`pdfa-3a-ua1.pdf` (tagged, with headings, paragraphs, a table with header cells, figures with an alternate
-description, a list, a link to a named destination, review annotations, an outline, page labels, a TrueType and a CFF
-font subset, JPEG, PNG, and pixel images, and the Markdown source as an associated file), `pdfa-3b.pdf` and
-`pdfa-3u.pdf` (untagged, with the same kinds of fonts, images, annotations, and attachment), and
-`pdfa-3b-broken.pdf`, a negative control that shows text in the standard font Helvetica, whose font program is not
-embedded. veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with `3b`,
-`pdfa-3u.pdf` with `3u`, and `pdfa-3b-broken.pdf` with `3b`, and writes the XML reports `artifacts/verapdf/*.xml`.
-The exit code of veraPDF for a file that is not compliant is not an error of the step; the step fails only when
-veraPDF produces no validation report.
+public API of PdfKitCore only, the way a consumer such as PrintMark does. It writes these documents: `pdfa-3a-ua1.pdf`
+(tagged, with headings, paragraphs, a table with header cells, figures with an alternate description, a list, a link to
+a named destination, review annotations, an outline, page labels, a TrueType and a CFF font subset, JPEG, PNG, and pixel
+images, and the Markdown source as an associated file), `pdfa-3b.pdf` and `pdfa-3u.pdf` (untagged, with the same kinds
+of fonts, images, annotations, and attachment), and `pdfa-3b-broken.pdf`, a negative control that shows text in the
+standard font Helvetica, whose font program is not embedded. PdfKit writes PDF/A-3 only, so the PDF/A-4, PDF/A-2 and
+PDF/A-1 samples are PDF/A-3 documents that the generator saves, opens again, and gives the identification of the part in
+the XMP metadata (`SamplePdfARetargeting`, with the public API only): `pdfa-2b.pdf` and `pdfa-2u.pdf` (the untagged
+content without an attachment, because PDF/A-2 allows only PDF/A attachments), `pdfa-2a.pdf` (the tagged content without
+the attachment), `pdfa-2b-attachment-pdfa.pdf` (a PDF/A-2b document that has `pdfa-2b.pdf` attached, which PDF/A-2
+allows), `pdfa-2b-attachment-pdfa1.pdf` (a PDF/A-2b document that has `pdfa-1b.pdf` attached, which PDF/A-2 also
+allows), and four negative controls of PDF/A-2b, each with one construct the part forbids: `pdfa-2b-attachment.pdf`
+(the Markdown source attached, which is not PDF/A), `pdfa-2b-javascript.pdf` (an open action that runs JavaScript),
+`pdfa-2b-pdf20.pdf` (a header that names PDF 2.0), and `pdfa-2b-action-unknown.pdf` (an open action of a type that ISO
+32000 does not define, rule 6.5.1-1). The PDF/A-1 samples are made the same way from documents that PdfKit
+writes for PDF 1.4 (version 1.4 before the first save, no review annotation and no image with a soft mask, because both
+need transparency), and the retargeting adds a `/CIDSet` that lists every CID to the font descriptor of each CID font,
+which PDF/A-1 requires for subset fonts (rule 6.3.5-3) and PdfKit does not write: `pdfa-1b.pdf` (untagged),
+`pdfa-1a.pdf` (tagged, without the PDF/UA identification and its extension schema), and the negative controls
+`pdfa-1a-untagged.pdf` (an untagged document that claims level A), `pdfa-1b-soft-mask.pdf` (an image with a soft mask),
+`pdfa-1b-alpha.pdf` (the blend mode Multiply and the constant alpha 0.5), `pdfa-1b-group.pdf` (a transparency group on a
+page), `pdfa-1b-ocg.pdf` (`/OCProperties`), `pdfa-1b-attachment.pdf` (the Markdown source attached), `pdfa-1b-info.pdf`
+(an information title that differs from the XMP title), `pdfa-1b-cross-reference-stream.pdf` (saved with a
+cross-reference stream), and `pdfa-1b-lzw.pdf` (an image that uses the LZWDecode filter, encoded by the generator with
+literal codes). veraPDF 1.30.4 does not report the JPEG 2000 filter or object streams for PDF/A-1 on their own (a file
+with object streams is rejected for its cross-reference stream), so those two rules of the PdfKit checker have no sample
+here; the tests of the checker cover them. The PDF/A-4 samples are made the same way from documents that PdfKit writes
+for PDF 2.0 (version 2.0 before the first save); the retargeting adds `pdfaid:rev` 2020 (and `pdfaid:conformance` `E` or
+`F` for levels E and F) and removes the information dictionary from the trailer, which PDF/A-4 forbids: `pdfa-4.pdf`,
+`pdfa-4e.pdf`, and `pdfa-4f.pdf` (with the Markdown source attached, which levels E and F allow in any format and which
+gives level F the `/EmbeddedFiles` name tree that it needs), `pdfa-4f-empty-tree.pdf` (level F with an empty name tree
+and no file, which veraPDF accepts, because rule 6.9-5 asks for the entry only), `pdfa-4-javascript.pdf` (an open action
+that runs JavaScript, which PDF/A-4 allows), `pdfa-4-attachment-pdfa.pdf` (a PDF/A-4 document that has `pdfa-4.pdf`
+attached, which the base level allows), and the negative controls `pdfa-4-info.pdf` (the information dictionary kept,
+rules 6.1.3-4 and 6.1.3-5), `pdfa-4-rev-missing.pdf` (no `pdfaid:rev`, rule 6.7.3-5), `pdfa-4-header-17.pdf` (a header
+that names PDF 1.7, rule 6.1.2-1), `pdfa-4-attachment.pdf` (the Markdown source attached to the base level, rule 6.9-3),
+`pdfa-4f-attachment-missing.pdf` (level F without an `/EmbeddedFiles` entry, rule 6.9-5), `pdfa-4f-associated-only.pdf`
+(level F whose only file is an associated file, rule 6.9-5), `pdfa-4f-uf-null.pdf` (a file specification with `/UF`
+null, rule 6.9-2), `pdfa-4-action-unknown.pdf` (an open action of the type `Bogus`, rule 6.6.1-1), and
+`pdfa-4-additional-actions.pdf` (a page action with the key `O`, rule 6.6.3-1). veraPDF validates `pdfa-3a-ua1.pdf` with
+the profiles `3a` and `ua1`, `pdfa-3b.pdf`
+with `3b`, `pdfa-3u.pdf` with `3u`, `pdfa-3b-broken.pdf` with `3b`, the PDF/A-2 samples that must be compliant with
+`2b`, `2u`, `2a`, `2b`, and `2b`, the PDF/A-2b negative controls with `2b`, `pdfa-1b.pdf` and `pdfa-1a.pdf` with
+`1b` and `1a`, the PDF/A-1 negative controls with `1a` (the untagged one) and `1b`, the PDF/A-4 samples with `4`, `4e`,
+and `4f` (the `pdfa-4f-*` samples with `4f`, the others with `4`), and writes the XML reports `artifacts/verapdf/*.xml`.
+The checker verdicts on the same samples are tested in the unit and system tests of PdfKitCore (see the verification),
+so the checker and veraPDF are compared on each sample. The exit code of veraPDF for a file that is not compliant is not
+an error of the step; the step fails only when veraPDF produces no validation report.
 
 veraPDF has no self-validation. The build then runs
 `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf`, which applies the tests tagged `verapdf`
@@ -53,5 +92,5 @@ then either build the pinned image with `docker build --tag pdfkit-verapdf .gith
 `docker run --rm --volume "$PWD/artifacts/verapdf-samples:/data:ro" pdfkit-verapdf --flavour 3a --format mrr /data/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml`,
 or install veraPDF natively (<https://docs.verapdf.org/install/>) and pass the host paths instead, as in
 `verapdf --flavour 3a --format mrr artifacts/verapdf-samples/pdfa-3a-ua1.pdf > artifacts/verapdf/verapdf-3a.xml`.
-Run the other four reports the same way (see the workflow or CONTRIBUTING.md for the names), then
+Run the other reports the same way (see the workflow or CONTRIBUTING.md for the names), then
 `dotnet fileassert verapdf`.

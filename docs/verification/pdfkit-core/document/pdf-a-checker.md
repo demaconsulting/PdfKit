@@ -2,14 +2,89 @@
 
 #### Verification Approach
 
-The `PdfAChecker` unit is verified with unit tests in `Document/PdfACheckerTests.cs`. A clean document is written with
-`EnablePdfA` and an embedded font, saved, and reopened; each defect is introduced on its own, through the public object
-model before saving (when the writer does not repair it) or on the reopened document, so each scenario shows the single
-entry that produces the expected issue. Forbidden content is added as objects the catalog reaches (a stream with the
-`LZWDecode` filter, a stream with `/F`, action dictionaries, graphics states, an annotation dictionary, and catalog
-entries), because the checker reads the object model, not the content. Expected counts are hand-evaluated from what each
-test adds. The checker's verdict on PdfKit's own output was compared with veraPDF 1.30.4 manually (see the verification
-of the `PdfAOutput` unit): the validator accepts the document that the checker finds clean.
+The `PdfAChecker` unit is verified with unit tests in `Document/PdfACheckerTests.cs` (the rules that every level of
+PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4 shares), `Document/PdfACheckerPartsTests.cs` (the level model, the identification
+resolution, and the rules that differ by part), `Document/PdfACheckerPart1Tests.cs` (the rules of PDF/A-1), and
+`Document/PdfACheckerPart4Tests.cs` (the rules of PDF/A-4, 4e, and 4f), `Document/PdfACheckerActionTests.cs` (the action
+types, an allow-list in every part), and `Document/PdfACheckerEmbeddedFilesTests.cs` (the `/EmbeddedFiles` name tree of
+PDF/A-4f, the types of `/F` and `/UF`, an incomplete list of embedded files, and the budget of the attachments that one
+check examines, through the internal `CheckWithAttachmentBudget` with small limits). A clean
+document is written with `EnablePdfA` and an embedded font, saved, and reopened;
+each defect is introduced on its own, through the public object model before saving (when the writer does not repair it)
+or on the reopened document, so each scenario shows the single entry that produces the expected issue. PdfKit writes
+PDF/A-3 only, so a document of another part is the saved PDF/A-3 document with the identification in its XMP metadata
+changed after it was reopened (`TestSupport/PdfATestDocuments.cs`; for PDF/A-4 also the header version 2.0 set before
+the first save, `pdfaid:rev` 2020, and the information dictionary removed from the trailer, `ClaimingPart4`); a reopened
+document does not rewrite the
+identification. Forbidden content is added as objects the catalog reaches (a stream with the `LZWDecode` filter, a
+stream with `/F`, action dictionaries, graphics states, an annotation dictionary, and catalog entries), because the
+checker reads the object model, not the content. Expected counts are hand-evaluated from what each test adds. The rule
+that only a level whose profile requires the equivalence applies to the information dictionary (PDF/A-1) is verified
+for PDF/A-1 itself and, through the internal `CheckRules` method with the profile of PDF/A-3b changed, for the
+per-entry details (the PDF/A-3 profile does not apply the rule).
+
+The checker's verdicts are cross-checked with veraPDF 1.30 on the sample documents of the build (`.fileassert.yaml` and
+the OTS verification of veraPDF): the table below maps each sample to the rule that veraPDF reports for it and to the
+checker verdict on the same document built in memory (the case of the system test below), so the checker and the
+validator are compared on
+the same constructs. veraPDF is a validator and PdfKit a checker of a subset: the verdict that must agree is "compliant"
+against "no issue", and, for a negative control, the rule that is broken. The checks that only PdfKit applies (the
+language of PDF/A-3a, the output intent that is always required, the ban on the Crypt filter even with the Identity
+filter, and for PDF/A-1 the JPEG 2000 filter and object streams, which veraPDF 1.30 does not report) are PdfKit-verdict
+tests and are not asserted against veraPDF; the system test
+`PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot` covers the two rules of PDF/A-1. The
+rules that PdfKit applies to attachments that veraPDF validates completely (an attachment is a PDF/A file that passes
+its check, within a bounded depth and a bounded budget of decoded bytes and attachments, and an incomplete list of
+embedded files is reported) are PdfKit-verdict tests as well. For PDF/A-4f, PdfKit and veraPDF agree exactly: both ask
+for the `/EmbeddedFiles` entry of the name dictionary and not for a file in it (6.9-5).
+
+| Sample | Level | veraPDF (profile and result) | Checker verdict |
+| --- | --- | --- | --- |
+| `pdfa-3b.pdf` | 3b | `3b`: compliant | no issue |
+| `pdfa-3b-broken.pdf` | 3b | `3b`: rule 6.2.11.4.1 | `FontNotEmbedded` |
+| `pdfa-2b.pdf` | 2b | `2b`: compliant | no issue |
+| `pdfa-2u.pdf` | 2u | `2u`: compliant | no issue |
+| `pdfa-2a.pdf` | 2a | `2a`: compliant | no issue |
+| `pdfa-2b-attachment-pdfa.pdf` | 2b | `2b`: compliant | no issue |
+| `pdfa-2b-attachment-pdfa1.pdf` | 2b | `2b`: compliant | no issue |
+| `pdfa-2b-attachment.pdf` | 2b | `2b`: rule 6.8-5 | `EmbeddedFileNotPdfA` |
+| `pdfa-2b-javascript.pdf` | 2b | `2b`: rule 6.5.1-1 | `ForbiddenAction` |
+| `pdfa-2b-pdf20.pdf` | 2b | `2b`: rule 6.1.2-1 | `VersionNotSupported` |
+| `pdfa-1b.pdf` | 1b | `1b`: compliant | no issue |
+| `pdfa-1a.pdf` | 1a | `1a`: compliant | no issue |
+| `pdfa-1a-untagged.pdf` | 1a | `1a`: 6.8.2.2-1, 6.8.3.3-1 | `NotTagged` |
+| `pdfa-1b-soft-mask.pdf` | 1b | `1b`: rule 6.4-2 | `ForbiddenFeature` (soft mask) |
+| `pdfa-1b-alpha.pdf` | 1b | `1b`: 6.4-4, 6.4-5, 6.4-6 | 3 x `ForbiddenFeature` |
+| `pdfa-1b-group.pdf` | 1b | `1b`: rule 6.4-3 | `ForbiddenFeature` (group) |
+| `pdfa-1b-ocg.pdf` | 1b | `1b`: rule 6.1.13-1 | `ForbiddenFeature` |
+| `pdfa-1b-attachment.pdf` | 1b | `1b`: 6.1.11-1, 6.1.11-2 | `ForbiddenFeature` (once) |
+| `pdfa-1b-info.pdf` | 1b | `1b`: rule 6.7.3-2 | `InformationMismatch` |
+| `pdfa-1b-cross-reference-stream.pdf` | 1b | `1b`: rule 6.1.4-3 | `ForbiddenFeature` |
+| `pdfa-1b-lzw.pdf` | 1b | `1b`: rule 6.1.10-1 | `ForbiddenFilter` |
+| `pdfa-4.pdf` | 4 | `4`: compliant | no issue |
+| `pdfa-4e.pdf` | 4e | `4e`: compliant | no issue |
+| `pdfa-4f.pdf` | 4f | `4f`: compliant | no issue |
+| `pdfa-4-javascript.pdf` | 4 | `4`: compliant | no issue |
+| `pdfa-4-attachment-pdfa.pdf` | 4 | `4`: compliant | no issue |
+| `pdfa-4-info.pdf` | 4 | `4`: 6.1.3-4, 6.1.3-5 | 2 x `ForbiddenFeature` |
+| `pdfa-4-rev-missing.pdf` | 4 | `4`: rule 6.7.3-5 | `IdentificationMismatch` |
+| `pdfa-4-header-17.pdf` | 4 | `4`: rule 6.1.2-1 | `VersionNotSupported` |
+| `pdfa-4-attachment.pdf` | 4 | `4`: rule 6.9-3 | `EmbeddedFileNotPdfA` |
+| `pdfa-4f-attachment-missing.pdf` | 4f | `4f`: rule 6.9-5 | `EmbeddedFileNotAssociated` |
+| `pdfa-4-additional-actions.pdf` | 4 | `4`: rule 6.6.3-1 | `ForbiddenFeature` |
+| `pdfa-4f-empty-tree.pdf` | 4f | `4f`: compliant (an empty `/EmbeddedFiles` tree) | no issue |
+| `pdfa-4f-associated-only.pdf` | 4f | `4f`: rule 6.9-5 (no name tree) | `EmbeddedFileNotAssociated` |
+| `pdfa-4f-uf-null.pdf` | 4f | `4f`: rule 6.9-2 (`/UF` is null) | `EmbeddedFileNotAssociated` |
+| `pdfa-4-action-unknown.pdf` | 4 | `4`: rule 6.6.1-1 (action type Bogus) | `ForbiddenAction` |
+| `pdfa-2b-action-unknown.pdf` | 2b | `2b`: rule 6.5.1-1 (action type Bogus) | `ForbiddenAction` |
+
+The system test is `PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`; its case has the name of the sample
+without `.pdf`. Where PdfKit differs from veraPDF it is
+stricter, never more lenient on these samples: the checker enforces the language of PDF/A-3a, an output intent that is
+always present, the profile classes of the output intent, the JPEG 2000 filter and object streams of PDF/A-1, and the
+checker of this version does not check the content rules that veraPDF does (colors, glyph widths, annotation
+appearances, the `/CIDSet` of subset CID fonts that PDF/A-1 needs, the `.notdef` glyph and the optional content
+configuration names of PDF/A-4, and the syntax rules of the file).
 
 #### Test Environment
 
@@ -18,51 +93,292 @@ N/A - standard test environment.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
-- A clean PDF/A-3 document reports nothing and a null document is refused; a document without PDF/A output reports the
-  identification, the output intent, and the standard font.
-- A wrong part or conformance is reported; level A needs tags and a language, levels B and U do not.
-- Each output intent defect is described, including two different direct profile streams; schemas without descriptions
-  are reported until described; each information entry that differs is reported, an empty entry included, and the same
-  instant in another offset is not.
+- A clean document of each level of PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4 reports nothing, as claimed and as the level
+  named, and a null document is refused; a document without PDF/A output reports the identification, the output intent,
+  and the standard font.
+- A claim that is not a valid level of its part is reported and the document is checked as the base level; a claim of a
+  part that does not exist gives exactly one `UnsupportedConformance` issue and no other, whatever else the document
+  holds; every level of the enumeration can be requested; an undefined level is refused.
+- A requested level is compared with the claim: a stronger letter of the same part satisfies it (not in PDF/A-4, where
+  the letter must match), another part or a weaker letter does not, and the mismatch names both levels.
+- Level A needs tags (and, for PDF/A-3a only, a language); levels B and U do not; PDF/A-4 needs neither; Unicode mapping
+  is needed at levels A and U of parts 1 to 3.
+- Each output intent defect is described, including two different direct profile streams and a scanner class or a
+  version outside 2 and 4 (outside 2 for PDF/A-1); schemas without descriptions are reported until described; each
+  information entry that differs is reported, an empty entry included, and the same instant in another offset is not, by
+  a level that requires the equivalence (PDF/A-1); PDF/A-2 and PDF/A-3 do not require it.
 - Fonts without a program are reported at every level and fonts without a usable Unicode mapping (a missing, dangling,
   non-stream, or garbage `/ToUnicode`) at levels A and U only.
-- Forbidden content, encryption, and a header version after 1.7 are reported once per kind; allowed named actions and
-  transparency are not.
-- Embedded files that are not associated files are reported with what is missing.
+- Forbidden content, encryption, a header version outside 1.0 to 1.7 (any header from `%PDF-1.0` to `%PDF-1.7` for
+  PDF/A-1, whose PDF 1.4 basis is not a header rule), page additional actions (not for PDF/A-1), and annotation types
+  that the part does not allow are reported once per kind; allowed named actions, allowed annotation types, and, for
+  PDF/A-2 and PDF/A-3, transparency are not.
+- For PDF/A-1, each kind of transparency, optional content, embedded files (once, however embedded), a cross-reference
+  stream, object streams, the JPEG 2000 filter, the actions and annotation types that PDF 1.4 does not have, actions of
+  form fields, and a second `dc:creator` are reported by name, and PDF/A-2 reports none of them.
+- The action types of every part are an allow-list (as in veraPDF 6.6.1-1 and 6.5.1-1): a type that the part does not
+  allow, an unknown type, and an action dictionary without `/S` are reported wherever the action is (the open action,
+  an annotation, an additional action, a chained action, also long or looping chains), a structure element and a
+  transparency group are not taken for actions, and the allowed types of each part are the veraPDF ones.
+- An embedded file without the strings `/F` and `/UF` (null, missing, or of another type) is reported for PDF/A-2 and
+  PDF/A-3; only PDF/A-3 needs the relationship, the
+  media type, and the association; a PDF/A-2 attachment that is not a PDF/A-1 or PDF/A-2 file that passes its check is
+  reported with the reason, attachments nested deeper than 2 levels are reported, and a PDF/A-2 attachment that is a
+  PDF/A-1 or PDF/A-2 file that passes is accepted.
+- For PDF/A-4, the header must be PDF 2.0; `pdfaid:rev` must be 2020 and the letter none, E, or F; the trailer has no
+  information dictionary unless the catalog has `/PieceInfo`, and then only `/ModDate` (a date alone without
+  `/PieceInfo` is reported); no extension schema is required; JavaScript is allowed; additional actions may have the
+  keys E, X, D, U, Fo, and Bl only (the others are named once; a widget is not held to it); SetOCGState, GoTo3DView, 3D,
+  and rich media are allowed in PDF/A-4e only and file attachment annotations in PDF/A-4f only; the base level allows
+  only PDF/A-1, PDF/A-2, and PDF/A-4 attachments, levels E and F any format, and level F needs an `/EmbeddedFiles` entry
+  in the name dictionary (an empty tree passes; a file that is only associated or attached by an annotation does not);
+  the attachment details need the names, a media type, and a relationship but no `/AF` listing.
+- An embedded file list that is cut short or lacks a file that could not be listed is reported (never passed) with the
+  kind that fits the level, and one check examines at most 256 MiB of attachments and 1,000 attachments in all, nested
+  ones included: each attachment that the budget kept from being verified is reported, so a document is never passed
+  because its attachments were not examined.
 
 #### Test Scenarios
 
 **PdfAChecker_Check_CleanDocument_ReportsNothing**: a document written with `EnablePdfA` reports nothing and a null
 document is refused. This scenario is tested by `PdfAChecker_Check_CleanDocument_ReportsNothing`.
 
+**PdfAChecker_Check_CleanDocumentOfSupportedLevel_ReportsNothing**: a clean document of each of the levels 1a, 1b, 2a,
+2b, 2u, 3a, 3b, and 3u reports nothing against the level it claims and against the same level named explicitly. This
+scenario is tested by `PdfAChecker_Check_CleanDocumentOfSupportedLevel_ReportsNothing`.
+
+**PdfAChecker_Check_CleanDocumentOfPart4_ReportsNothing**: a clean document built for each of the levels 4, 4e, and 4f
+(PDF 2.0, `pdfaid:rev` 2020, no information dictionary; level F with an attached text file) reports nothing against the
+level it claims and against the same level named explicitly. This scenario is tested by
+`PdfAChecker_Check_CleanDocumentOfPart4_ReportsNothing`.
+
 **PdfAChecker_Check_PlainDocument_ReportsMissingIdentificationIntentAndFont** (error path): a document drawn with
 Helvetica reports, in order, the missing identification (no XMP), the missing output intent, and the font naming
 Helvetica; metadata without `pdfaid:part` reports the missing identification with that reason. This scenario is tested
 by `PdfAChecker_Check_PlainDocument_ReportsMissingIdentificationIntentAndFont`.
 
+**PdfAChecker_Check_NoClaim_ReportsMissingIdentificationAndChecksAsPart3** (error path): a document that has XMP
+metadata without a claim and no output intent reports the missing identification and then the missing output intent, so
+it was also checked as PDF/A-3b. This scenario is tested by
+`PdfAChecker_Check_NoClaim_ReportsMissingIdentificationAndChecksAsPart3`.
+
+**PdfAChecker_Check_ClaimedLevel_SelectsTheRulesOfThePart**: the same document with a text attachment reports one
+`EmbeddedFileNotPdfA` issue (code `pdfa.embedded-file-not-pdfa`, naming the file and the allowed parts) when it claims
+PDF/A-2b and nothing when it claims PDF/A-3b. This scenario is tested by
+`PdfAChecker_Check_ClaimedLevel_SelectsTheRulesOfThePart`.
+
+**PdfAChecker_Check_ExplicitLevel_ComparedWithTheClaim**: a PDF/A-3b file checked as PDF/A-2b reports the mismatch with
+the text "The XMP metadata claims PDF/A-3b; the document is checked as PDF/A-2b."; a 2u file passes as 2b and a 2a file
+as 2u and 2b; a 2b file checked as 2u or 2a reports the mismatch; a file without a claim reports the missing
+identification; a file that claims part 5 and is checked as PDF/A-3b reports the mismatch and not the unsupported issue;
+and an undefined level is refused with `ArgumentOutOfRangeException`. This scenario is tested by
+`PdfAChecker_Check_ExplicitLevel_ComparedWithTheClaim`.
+
+**PdfAChecker_Check_InvalidLetterOfPart2_MismatchAndBaseLevelRules** (error path): a claim of PDF/A-2 with the
+conformance `X`, and one without a conformance, report the mismatch (with the text that lists the letters of the part)
+and then the rules of PDF/A-2b (a missing output intent). This scenario is tested by
+`PdfAChecker_Check_InvalidLetterOfPart2_MismatchAndBaseLevelRules`.
+
+**PdfAChecker_Check_UnsupportedPart_ReportedAloneNeverEmpty** (error path): documents that claim PDF/A-5b, PDF/A-5
+(revision 2025), and PDF/A-9u each give exactly one `UnsupportedConformance` issue with the code
+`pdfa.unsupported-conformance` that names the claim, lists the checked parts (PDF/A-1, PDF/A-2, PDF/A-3 and PDF/A-4),
+and says that no rule was applied. This scenario is tested by
+`PdfAChecker_Check_UnsupportedPart_ReportedAloneNeverEmpty`.
+
+**PdfAChecker_Check_EveryLevelRequested_NeverUnsupported**: each member of `PdfAConformance`, requested for a clean
+PDF/A-3b document and for a document without a claim, never gives the `UnsupportedConformance` issue, and a document
+without a claim gives the missing identification. This scenario is tested by
+`PdfAChecker_Check_EveryLevelRequested_NeverUnsupported`.
+
+**PdfAChecker_Check_InvalidClaim_ReportsClaimAndChecksBaseLevel** (error path): a claim of PDF/A-1 with the conformance
+`U` reports the mismatch with the text that lists the letters `A, B` and, as the document is checked as PDF/A-1b,
+nothing else; a claim of part 5 with a letter reports only the unsupported issue. This scenario is tested by
+`PdfAChecker_Check_InvalidClaim_ReportsClaimAndChecksBaseLevel`.
+
+**PdfAChecker_Check_Part4HeaderVersion_MustBePdf20** (error path): a document of PDF/A-4 whose header names PDF 1.7
+reports one `VersionNotSupported` issue with the text "The file header names PDF 1.7; PDF/A-4 needs PDF 2.0 (%PDF-2.n)."
+(rule 6.1.2-1). This scenario is tested by `PdfAChecker_Check_Part4HeaderVersion_MustBePdf20`.
+
+**PdfAChecker_Check_Part4Identification_RevisionAndLetter** (error path): a claim of PDF/A-4 without `pdfaid:rev`, with
+`pdfaid:rev` 2017, and with the conformance `B` each report one `IdentificationMismatch` issue with the text that names
+what the part needs (rule 6.7.3-5, and 6.7.3-3 for the letter), and the rules of the base level still run (a missing
+output intent is reported after the mismatch). This scenario is tested by
+`PdfAChecker_Check_Part4Identification_RevisionAndLetter`.
+
+**PdfAChecker_Check_Part4ExplicitLevel_LetterMustMatchExactly**: a document that claims PDF/A-4f checked as PDF/A-4 or
+PDF/A-4e reports the mismatch ("The XMP metadata claims PDF/A-4f; the document is checked as PDF/A-4."), and so does a
+PDF/A-3b document checked as PDF/A-4. This scenario is tested by
+`PdfAChecker_Check_Part4ExplicitLevel_LetterMustMatchExactly`.
+
+**PdfAChecker_Check_Part4InformationDictionary_AbsentUnlessPieceInfoAndOnlyModDate** (error path): a trailer with an
+information dictionary that has only `/ModDate` reports one issue (rule 6.1.3-4); one with `/ModDate` and `/Title`
+reports two (rules 6.1.3-4 and 6.1.3-5, the second naming `/Title`); with `/PieceInfo` in the catalog the date alone is
+accepted and the title is reported once; PDF/A-2 reports none of them. This scenario is tested by
+`PdfAChecker_Check_Part4InformationDictionary_AbsentUnlessPieceInfoAndOnlyModDate`.
+
+**PdfAChecker_Check_Part4PrivateSchema_NeedsNoExtensionSchema**: a property of a schema that PDF/A does not predefine
+and nothing describes is reported as a missing extension schema for PDF/A-2 and PDF/A-3 and not for PDF/A-4. This
+scenario is tested by `PdfAChecker_Check_Part4PrivateSchema_NeedsNoExtensionSchema`.
+
+**PdfAChecker_Check_Part4Actions_JavaScriptAllowedOthersForbidden**: JavaScript in an open action and in a link action
+is not reported for PDF/A-4 and is for PDF/A-2 and PDF/A-3; a RichMediaExecute action and a named navigation action
+pass; a Launch action and a named action that is not navigation are reported by name. This scenario is tested by
+`PdfAChecker_Check_Part4Actions_JavaScriptAllowedOthersForbidden`.
+
+**PdfAChecker_Check_Part4Actions_SetOcgStateAndGoTo3DViewOnlyInLevelE**: SetOCGState and GoTo3DView actions are reported
+for PDF/A-4 and PDF/A-4f by name and accepted for PDF/A-4e. This scenario is tested by
+`PdfAChecker_Check_Part4Actions_SetOcgStateAndGoTo3DViewOnlyInLevelE`.
+
+**PdfAChecker_Check_Part4AdditionalActions_OnlyTheAllowedKeys**: additional actions with the keys E, Fo, and Bl on a
+page pass; the keys WC (catalog), O and C (page, named once together), PO (annotation), and PV (an indirect dictionary)
+are reported with the allowed list; a widget annotation is not held to the limit; PDF/A-2 and PDF/A-3 forbid the entry
+itself. This scenario is tested by `PdfAChecker_Check_Part4AdditionalActions_OnlyTheAllowedKeys`.
+
+**PdfAChecker_Check_Part4AnnotationTypes_ByLevel**: a file attachment annotation is reported for the base level and E
+and allowed for F; 3D and rich media annotations are allowed for E only; a projection annotation is allowed for all
+three; sound, movie, and screen annotations are reported for all. This scenario is tested by
+`PdfAChecker_Check_Part4AnnotationTypes_ByLevel`.
+
+**PdfAChecker_Check_Part4Attachments_BaseLevelAllowsOnlyPdfA124** (error path): in the base level, PDF/A-1, PDF/A-2, and
+PDF/A-4 attachments that pass their check are accepted, and a PDF/A-3 file, a file that is not a PDF, a file without a
+claim, and a PDF/A-4 file that fails its check are each reported once with the reason and the allowed parts. This
+scenario is tested by `PdfAChecker_Check_Part4Attachments_BaseLevelAllowsOnlyPdfA124`.
+
+**PdfAChecker_Check_Part4Attachments_LevelsEAndFAllowAnyFormat**: a text attachment is reported for the base level and
+accepted for levels E and F. This scenario is tested by `PdfAChecker_Check_Part4Attachments_LevelsEAndFAllowAnyFormat`.
+
+**PdfAChecker_Check_Part4EmbeddedFiles_LevelFNeedsOneAndDetailsFollowThePart** (error path): level F without an
+`/EmbeddedFiles` name tree reports the missing tree (rule 6.9-5), level E does not; an attachment of level F not listed
+in `/AF` is accepted; one without `/AFRelationship` or without `/UF` is reported with what is missing. This scenario is
+tested by `PdfAChecker_Check_Part4EmbeddedFiles_LevelFNeedsOneAndDetailsFollowThePart`.
+
+**PdfAChecker_Check_Part4fEmbeddedFilesTree_OnlyTheNameTreeEntryCounts** (error path): level F with an empty name tree
+and no file reports nothing (as veraPDF), and a document whose only file is in `/AF`, whose only file is attached by a
+file attachment annotation, whose `/EmbeddedFiles` value is null, or that has no name dictionary each report the missing
+tree once with the text "The catalog has no /EmbeddedFiles name tree in its name dictionary; PDF/A-4f needs one.". This
+scenario is tested by `PdfAChecker_Check_Part4fEmbeddedFilesTree_OnlyTheNameTreeEntryCounts`.
+
+**PdfAChecker_Check_FileSpecificationNames_MustBeStrings** (error path): for PDF/A-3 and PDF/A-4f an attachment whose
+`/F` or `/UF` is null, missing, an integer, a name, or a reference to null is reported with "has no /F and /UF in its
+file specification", and one whose `/F` is an empty string or whose `/UF` is a reference to a string is accepted, as
+veraPDF rules 6.8-2 and 6.9-2 do. This scenario is tested by `PdfAChecker_Check_FileSpecificationNames_MustBeStrings`.
+
+**PdfAChecker_Check_TruncatedEmbeddedFileList_IsReported** (error path): a catalog whose associated files array has
+1,001 entries (the reader lists 1,000) is reported once for PDF/A-2 (`EmbeddedFileNotPdfA`), PDF/A-3, and PDF/A-4f
+(`EmbeddedFileNotAssociated`) with "could not be checked completely", "the list was cut short", and the limit. This
+scenario is tested by `PdfAChecker_Check_TruncatedEmbeddedFileList_IsReported`.
+
+**PdfAChecker_Check_SkippedFileSpecification_IsReported** (error path): an associated file entry that names an external
+file, is an integer, or is a dictionary whose `/EF` has no stream is reported once with the count of one for each
+kind of level, and an entry that is null (a missing file specification, which hides no file) is not. This scenario is
+tested by `PdfAChecker_Check_SkippedFileSpecification_IsReported`.
+
+**PdfAChecker_Check_CompleteEmbeddedFileList_IsNotReported**: a document of PDF/A-2, PDF/A-3, or PDF/A-4f with a
+complete list reports nothing. This scenario is tested by `PdfAChecker_Check_CompleteEmbeddedFileList_IsNotReported`.
+
+**PdfAChecker_Check_AttachmentCountBudget_ReportsTheAttachmentsNotVerified** (boundary): with three PDF/A attachments, a
+budget of three attachments reports nothing, a budget of one reports "2 embedded files were not verified" naming the
+second, and a budget of none reports three. This scenario is tested by
+`PdfAChecker_Check_AttachmentCountBudget_ReportsTheAttachmentsNotVerified`.
+
+**PdfAChecker_Check_AttachmentByteBudget_FailsClosed** (boundary): with a byte budget for one attachment and 100 bytes
+more, the second attachment is reported as larger than the 100 bytes that may still be decoded and the third as not
+verified; a budget of 10 bytes reports the first and the other two; a budget for all three reports nothing. This
+scenario is tested by `PdfAChecker_Check_AttachmentByteBudget_FailsClosed`.
+
+**PdfAChecker_Check_NestedAttachments_ShareTheBudget** (boundary): a document that holds a PDF/A-2b file that holds
+another one is clean with a budget of two attachments, and with a budget of one attachment, or of the bytes of the
+first, the attachment that holds the other fails its check with the reason from the inner level. This scenario is
+tested by `PdfAChecker_Check_NestedAttachments_ShareTheBudget`.
+
+**PdfAChecker_Check_DefaultBudget_IsLargeEnoughForOrdinaryAttachments**: a document with 20 PDF/A attachments is clean
+with the documented limits, and `CheckWithAttachmentBudget` refuses a null document. This scenario is tested by
+`PdfAChecker_Check_DefaultBudget_IsLargeEnoughForOrdinaryAttachments`.
+
+**PdfAChecker_Check_UnknownActionType_ReportedWhereverTheActionIs** (error path): an action with the type Bogus in the
+open action, in a link annotation, as a chained action, as an additional action, and as an indirect object is reported
+once, with the allowed types and the clause of the part, for 1b, 2b, 3b, 4, 4e, and 4f (veraPDF reports each of them
+for rule 6.6.1-1 or 6.5.1-1). This scenario is tested by
+`PdfAChecker_Check_UnknownActionType_ReportedWhereverTheActionIs`.
+
+**PdfAChecker_Check_UnknownActionType_MessageNamesTheTypeTheAllowedTypesAndTheClause**: the exact messages for PDF/A-2
+(seven allowed types, ISO 19005-2, 6.5.1) and PDF/A-4 (ten, ISO 19005-4, 6.6.1). This scenario is tested by
+`PdfAChecker_Check_UnknownActionType_MessageNamesTheTypeTheAllowedTypesAndTheClause`.
+
+**PdfAChecker_Check_ActionWithoutType_Reported** (error path): an action dictionary with only `/Type /Action`, one with
+unrelated keys in a link annotation, and both together (counted as 2) are reported for each of the six levels. This
+scenario is tested by `PdfAChecker_Check_ActionWithoutType_Reported`.
+
+**PdfAChecker_Check_AllowedActionTypes_AcceptedAndForbiddenOnesKeepTheirMessage**: a chain that holds every allowed type
+of the level reports nothing, the named action `Print` is reported as `Named Print`, and every known type that the level
+does not allow is reported by name with "which PDF/A forbids". This scenario is tested by
+`PdfAChecker_Check_AllowedActionTypes_AcceptedAndForbiddenOnesKeepTheirMessage`.
+
+**PdfAChecker_Check_DictionariesThatAreNotActions_AreNotReported**: a structure element with an `/S` and attributes in
+its `/A`, a dictionary with `/S /Document`, a transparency group, and a text annotation are not reported for any of the
+six levels. This scenario is tested by `PdfAChecker_Check_DictionariesThatAreNotActions_AreNotReported`.
+
+**PdfAChecker_Check_ActionChains_LoopsEndAndLongChainsAreFollowed** (boundary): an action that names itself as the next
+one is reported as nothing, and a chain of 20,000 indirect actions that ends in an unknown type is followed without a
+stack overflow and reports the type once. This scenario is tested by
+`PdfAChecker_Check_ActionChains_LoopsEndAndLongChainsAreFollowed`.
+
+**PdfAChecker_Check_TypesOfLaterParts_AreForbiddenNotUnknownInEarlierParts**: GoToE (PDF/A-1) and GoToDp (PDF/A-2) are
+reported by name as forbidden actions, not as unknown types, and PDF/A-4 allows GoToDp. This scenario is tested by
+`PdfAChecker_Check_TypesOfLaterParts_AreForbiddenNotUnknownInEarlierParts`.
+
+**PdfAChecker_Check_Part1Header_IsAnyPdf1xVersionNotOnlyPdf14** (boundary): a PDF/A-1b file with the header `%PDF-1.0`,
+`%PDF-1.3`, `%PDF-1.4`, `%PDF-1.5`, or `%PDF-1.7` reports nothing (veraPDF 1.30 accepts the same headers: its rule
+6.1.2-1 asks for `%PDF-n.m`), and one with `%PDF-2.0` reports the unsupported version with the range 1.0 to 1.7. This
+scenario is tested by `PdfAChecker_Check_Part1Header_IsAnyPdf1xVersionNotOnlyPdf14`.
+
+**PdfAChecker_Check_Part4SharedRules_KeptAndDropped**: a PDF/A-4 document that is untagged, has a font without program
+or Unicode mapping, a graphics state with alpha and a blend mode, and optional content reports only the font program.
+This scenario is tested by `PdfAChecker_Check_Part4SharedRules_KeptAndDropped`.
+
+**PdfAChecker_Check_Part4OptionalContentAutomaticState_Reported** (error path): an optional content configuration with
+`/AS` is reported for PDF/A-4 as it is for the earlier parts. This scenario is tested by
+`PdfAChecker_Check_Part4OptionalContentAutomaticState_Reported`.
+
 **PdfAChecker_Check_FontsWithoutProgramOrUnicode_ReportedByLevel**: a font dictionary with neither a font program nor a
 Unicode mapping is reported as not embedded at every level and as lacking a Unicode mapping at levels A and U only. This
 scenario is tested by `PdfAChecker_Check_FontsWithoutProgramOrUnicode_ReportedByLevel`.
+
+**PdfAChecker_Check_Letters_TagsAndUnicode**: for PDF/A-1 and PDF/A-2, an untagged document with a font that has no
+program and no Unicode mapping reports not tagged at level A, the missing Unicode mapping at levels A and U, and the
+font at all levels. This scenario is tested by `PdfAChecker_Check_Letters_TagsAndUnicode`.
 
 **PdfAChecker_Check_LevelA_NeedsTagsAndLanguage**: an untagged level A document reports not tagged and a missing
 language, a level B document reports nothing, and a tagged level A document with a language reports nothing. This
 scenario is tested by `PdfAChecker_Check_LevelA_NeedsTagsAndLanguage`.
 
-**PdfAChecker_Check_WrongIdentification_ReportsMismatch** (error path): `pdfaid:part` 2 and the conformance `x` are each
-reported once with the offending value. This scenario is tested by
-`PdfAChecker_Check_WrongIdentification_ReportsMismatch`.
+**PdfAChecker_Check_LanguageOfLevelA_RequiredByPart3Only**: a tagged level A document without a language reports nothing
+for PDF/A-1a and PDF/A-2a and the missing language for PDF/A-3a. This scenario is tested by
+`PdfAChecker_Check_LanguageOfLevelA_RequiredByPart3Only`.
+
+**PdfAChecker_Check_WrongIdentification_ReportsUnsupportedOrMismatch** (error path): a claim of part 5 is reported as
+the only issue, `UnsupportedConformance`, naming PDF/A-5b and the parts this version checks; a claim of part 3 with the
+letter `x` is reported once as a mismatch with the offending value and the document is checked as PDF/A-3b. This
+scenario is tested by `PdfAChecker_Check_WrongIdentification_ReportsUnsupportedOrMismatch`.
 
 **PdfAChecker_Check_SchemasWithoutDescription_ReportedUntilDescribed**: metadata with the PDF/UA identification and a
 private schema reports both namespaces; describing the private schema leaves only the PDF/UA one. This scenario is
 tested by `PdfAChecker_Check_SchemasWithoutDescription_ReportedUntilDescribed`.
 
-**PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry**: the creation date in another offset is equal; a
-changed title, author, subject, and modification date are four issues naming the entries. This scenario is tested by
+**PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry**: with the profile of PDF/A-3b changed to require
+the equivalence, the creation date in another offset is equal and a changed title, author, subject, and modification
+date are four issues naming the entries; the standard check of PDF/A-3 reports none of them. This scenario is tested by
 `PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry`.
 
-**PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata** (boundary): an emptied title that the XMP still names
-`Report` is reported, while an empty keywords entry that the XMP has nothing for is not. This scenario is tested by
-`PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata`.
+**PdfAChecker_Check_Part1InformationEquivalence_TitleAndSingleCreator**: for PDF/A-1, a synchronized document is clean,
+a changed information title is reported as not the same as `dc:title`, an author with two `dc:creator` entries is
+reported with the count, and the same documents are clean as PDF/A-2. This scenario is tested by
+`PdfAChecker_Check_Part1InformationEquivalence_TitleAndSingleCreator`.
+
+**PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata** (boundary): with the same changed profile, an emptied
+title that the XMP still names `Report` and an empty keywords entry that the XMP has nothing for are each reported,
+while entries that the writer wrote empty (and the XMP has as empty properties) agree and report nothing. This scenario
+is tested by `PdfAChecker_Check_EmptyInformationEntry_ComparedWithMetadata`.
 
 **PdfAChecker_Check_UnreadableInformationDictionary_DoesNotThrow** (error path): well-formed XMP metadata with an
 information dictionary that cannot be read (a hexadecimal string that holds a character that is not a digit) is checked
@@ -83,9 +399,21 @@ identifier, no profile, a profile of 13 bytes, a profile with `/N 1`, a profile 
 profiles each give one issue with its reason. This scenario is tested by
 `PdfAChecker_Check_OutputIntents_ProblemsDescribed`.
 
+**PdfAChecker_Check_OutputIntentProfile_ClassAndVersion** (error path): for PDF/A-2 and PDF/A-3, a profile of the class
+`scnr` is reported as not `mntr` or `prtr`, and a version 4 profile is accepted. This scenario is tested by
+`PdfAChecker_Check_OutputIntentProfile_ClassAndVersion`.
+
+**PdfAChecker_Check_Part1OutputIntentProfile_Version2Only** (error path): for PDF/A-1 a version 2 profile is accepted
+and a version 4 profile is reported as "not 2", while PDF/A-2 accepts version 4. This scenario is tested by
+`PdfAChecker_Check_Part1OutputIntentProfile_Version2Only`.
+
 **PdfAChecker_Check_EncryptionAndVersion_Reported** (error path): an encrypted file reports encryption and a document
 saved as PDF 2.0 reports the unsupported version only. This scenario is tested by
 `PdfAChecker_Check_EncryptionAndVersion_Reported`.
+
+**PdfAChecker_Check_HeaderVersion_RangeOfThePart** (boundary): for PDF/A-1, PDF/A-2, and PDF/A-3 a header of PDF 1.4
+reports nothing and one of PDF 2.0 reports exactly the unsupported version with the text "The file header names PDF 2.0;
+PDF/A-{n} needs PDF 1.0 to 1.7.". This scenario is tested by `PdfAChecker_Check_HeaderVersion_RangeOfThePart`.
 
 **PdfAChecker_Check_ForbiddenContent_Reported** (error path): an LZW stream, a stream with `/F`, JavaScript, Launch, the
 named actions `Print` (forbidden) and `NextPage` (allowed), a transfer function, a movie annotation, catalog additional
@@ -93,10 +421,112 @@ actions, `/NeedAppearances`, XFA, and `/AS` give the documented issues, with six
 external count of 1, and no issue for `NextPage` or for a `/TR2` of `Default`. This scenario is tested by
 `PdfAChecker_Check_ForbiddenContent_Reported`.
 
+**PdfAChecker_Check_PageAdditionalActions_Reported** (error path): for PDF/A-2 and PDF/A-3, two pages with `/AA` give
+one `ForbiddenFeature` issue that counts them and names the part. This scenario is tested by
+`PdfAChecker_Check_PageAdditionalActions_Reported`.
+
+**PdfAChecker_Check_AnnotationTypes_AllowListEnforced** (error path): link, polygon, and file attachment annotations
+listed by a page are accepted, an undefined type (`Mystery`) and a 3D annotation listed by a page and a sound annotation
+found by its type entry are reported by name, an image dictionary with a subtype and no type, and an annotation without
+a subtype, are not taken for annotations. This scenario is tested by
+`PdfAChecker_Check_AnnotationTypes_AllowListEnforced`.
+
 **PdfAChecker_Check_EmbeddedFilesAndTransparency_ReportsOnlyFiles**: an attachment without options reports that it has
 no relationship, no media type, and no place in the associated files, while a complete associated file reports nothing,
 and a graphics state with alpha and a blend mode is not reported. This scenario is tested by
 `PdfAChecker_Check_EmbeddedFilesAndTransparency_ReportsOnlyFiles`.
 
+**PdfAChecker_Check_FileSpecificationWithoutNames_Reported** (error path): for PDF/A-2 and PDF/A-3 a PDF attachment that
+lost its `/UF` entry is reported with "has no /F and /UF in its file specification" and the ending that names what the
+part needs (file specifications with `/F` and `/UF` for PDF/A-2, associated files for PDF/A-3). This scenario is tested
+by `PdfAChecker_Check_FileSpecificationWithoutNames_Reported`.
+
+**PdfAChecker_Check_AttachmentWithoutAssociation_ReportedOnlyForPart3**: a PDF/A-2 document whose PDF/A-2 attachment has
+no relationship and no `/AF` entry reports nothing as PDF/A-2, and the mismatch and the missing association when it is
+checked as PDF/A-3b. This scenario is tested by `PdfAChecker_Check_AttachmentWithoutAssociation_ReportedOnlyForPart3`.
+
+**PdfAChecker_Check_Part2Attachments_AcceptedOnlyWhenPdfA** (error path): in one PDF/A-2b document, a PDF/A-2b and a
+PDF/A-2u attachment are accepted, and each of these is reported once with its reason: a text file, a PDF/A-3b file, a
+PDF without a claim, a damaged file that begins with `%PDF-`, a PDF/A-4 file, a PDF/A-5b file, a file with the invalid
+claim PDF/A-2x, a PDF/A-1b file that fails its check (transparency or no output intent), and a PDF/A-2b file that has no
+output intent; PDF/A-1b and PDF/A-1a attachments that pass their check are accepted. This scenario is tested by
+`PdfAChecker_Check_Part2Attachments_AcceptedOnlyWhenPdfA`.
+
+**PdfAChecker_Check_NestedAttachments_CheckedToDepthTwo** (boundary): a PDF/A-2b file that holds a PDF/A-2b file that
+holds a PDF/A-2b file is accepted, and one more level is reported as nested more than 2 levels deep. This scenario is
+tested by `PdfAChecker_Check_NestedAttachments_CheckedToDepthTwo`.
+
 **PdfAChecker_Issue_RecordEquality_ByValue**: records with equal members are equal and records of other kinds are not.
 This scenario is tested by `PdfAChecker_Issue_RecordEquality_ByValue`.
+
+**PdfAChecker_Check_Part1Transparency_ReportedByKind**: for PDF/A-1, an image soft mask, a graphics state soft mask, a
+blend mode (Multiply, and the first name of an array), a stroking alpha, a nonstroking alpha, the opacity of an
+annotation, and a transparency group on a page and on a form each give one `ForbiddenFeature` issue with the text
+"The document uses transparency ({kind}), which PDF/A-1 forbids."; PDF/A-2 reports none. This scenario is tested by
+`PdfAChecker_Check_Part1Transparency_ReportedByKind`.
+
+**PdfAChecker_Check_Part1AllowedTransparencyValues_NotReported** (boundary): the blend modes Normal and Compatible, the
+alpha 1.0 and the integer 1, `/SMask /None`, and a group that is not a transparency group report nothing. This scenario
+is tested by `PdfAChecker_Check_Part1AllowedTransparencyValues_NotReported`.
+
+**PdfAChecker_Check_Part1CrossReferenceAndObjectStreams_Reported**: a file saved with a cross-reference table is clean;
+one with a cross-reference stream reports it alone; one with object streams reports the cross-reference stream and the
+object streams in that order; PDF/A-2 reports neither. This scenario is tested by
+`PdfAChecker_Check_Part1CrossReferenceAndObjectStreams_Reported`.
+
+**PdfAChecker_Check_Part1Jpx_ReportedOnceWithCount**: two streams with the `JPXDecode` filter (one in a filter array)
+give one `ForbiddenFilter` issue that counts them for PDF/A-1 and none for PDF/A-2. This scenario is tested by
+`PdfAChecker_Check_Part1Jpx_ReportedOnceWithCount`.
+
+**PdfAChecker_Check_Part1OptionalContent_ReportedInsteadOfAutomaticStates**: `/OCProperties` is one issue for PDF/A-1
+with or without `/AS`, while PDF/A-2 accepts the same catalog entry and reports only the `/AS`. This scenario is tested
+by `PdfAChecker_Check_Part1OptionalContent_ReportedInsteadOfAutomaticStates`.
+
+**PdfAChecker_Check_Part1EmbeddedFiles_ReportedOnce**: an attachment, an empty `/EmbeddedFiles` name tree, and a file
+specification with `/EF` each give the same single issue for PDF/A-1; PDF/A-2 judges the attachment by what it is; a
+document without them is clean. This scenario is tested by `PdfAChecker_Check_Part1EmbeddedFiles_ReportedOnce`.
+
+**PdfAChecker_Check_Part1Actions_AllowListEnforced**: GoTo, GoToR, Thread, URI, and SubmitForm are accepted for PDF/A-1,
+PDF/A-2, and PDF/A-3; GoToE is reported for PDF/A-1 but not for PDF/A-2 or PDF/A-3; SetState, NoOp, RichMediaExecute,
+GoToDp, Hide, JavaScript, Launch, and Rendition are reported by all three. This scenario is tested by
+`PdfAChecker_Check_Part1Actions_AllowListEnforced`.
+
+**PdfAChecker_Check_Part1NamedActions_PageNavigationOnly**: `NextPage` is accepted and `Print` is reported for PDF/A-1.
+This scenario is tested by `PdfAChecker_Check_Part1NamedActions_PageNavigationOnly`.
+
+**PdfAChecker_Check_Part1AdditionalActions_PageAllowedCatalogAndFieldsForbidden**: page additional actions are accepted
+for PDF/A-1 and reported for PDF/A-2; catalog additional actions, a widget with `/A` or `/AA`, and a field with `/AA`
+are reported for PDF/A-1 (the last three as one count); a widget without actions and, for PDF/A-2, a widget with `/A`
+are not. This scenario is tested by `PdfAChecker_Check_Part1AdditionalActions_PageAllowedCatalogAndFieldsForbidden`.
+
+**PdfAChecker_Check_Part1Annotations_PdfAnnotationTypesOfVersion14**: Text, Link, FreeText, Stamp, Ink, and Popup are
+accepted for PDF/A-1; Polygon, PolyLine, Caret, FileAttachment, Watermark, and Redact are each reported by name; PDF/A-2
+accepts all of them. This scenario is tested by `PdfAChecker_Check_Part1Annotations_PdfAnnotationTypesOfVersion14`.
+
+**PdfAChecker_Check_ExplicitPart1_ComparedWithTheClaim**: a PDF/A-3b file checked as PDF/A-1b reports only the mismatch;
+a PDF/A-1a file passes as PDF/A-1b and PDF/A-1a. This scenario is tested by
+`PdfAChecker_Check_ExplicitPart1_ComparedWithTheClaim`.
+
+**PdfKitCore_PdfAChecker_ClaimedLevels_ValidatedPerPart** (system): a report document of each of the eight levels
+reports nothing as claimed and as the level, the claim maps to the level, and a different part reports the mismatch.
+(PDF/A-1 documents have no review annotation, whose transparency PDF/A-1 forbids.) This scenario is tested by
+`PdfKitCore_PdfAChecker_ClaimedLevels_ValidatedPerPart`.
+
+**PdfKitCore_PdfAChecker_ClaimedPart4Levels_ValidatedPerLevel** (system): a report document of each of the levels 4, 4e,
+and 4f (PDF 2.0, no information dictionary; level F with the attached Markdown source) reports nothing as claimed and as
+the level, the claim maps to the level, and another level of part 4 reports the mismatch. This scenario is tested by
+`PdfKitCore_PdfAChecker_ClaimedPart4Levels_ValidatedPerLevel`.
+
+**PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty** (system): files without metadata or without a claim
+report the missing identification; files that claim parts 5 and 9 report one unsupported issue with the stable code; a
+clean PDF/A-3b document is empty, and none of the levels of the enumeration, requested for it, is reported as not
+checked. This scenario is tested by `PdfKitCore_PdfAChecker_UnsupportedOrMissingClaim_NeverEmpty`.
+
+**PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules** (system): the table above, one case per sample, with the
+number of issues. This scenario is tested by `PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`.
+
+**PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot** (system): a JPEG 2000 image and a
+file saved with a cross-reference stream and object streams are reported for PDF/A-1 (the JPEG 2000 filter alone; the
+cross-reference stream and the object streams) and accepted for PDF/A-2, although veraPDF 1.30 reports neither the
+filter nor the object streams on their own. This scenario is tested by
+`PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot`.

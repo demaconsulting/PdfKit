@@ -455,6 +455,13 @@ saved and reopened: the identification reads part 3, conformance `A`, and the PD
 has the relationship `Source`, the catalog has one output intent, and the PDF/A and PDF/UA checkers report nothing. This
 scenario is tested by `DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked`.
 
+**DocumentSubsystem_PdfAChecker_LevelsOfParts_ClaimedAndExplicitChecked**: a document written as PDF/A-3 is given the
+claim of each of the levels 1a, 1b, 2a, 2b, 2u, 3a, 3b, 3u, 4, 4e, and 4f (PDF/A-4 with a PDF 2.0 header, `pdfaid:rev`
+2020, no information dictionary, and level F with an attached file), saved, and reopened; it reports nothing as claimed
+and as the level named, before and after the save, the claim maps back to the level, and a claim of a part that this
+version does not check (PDF/A-9) is reported as unsupported. This scenario is tested by
+`DocumentSubsystem_PdfAChecker_LevelsOfParts_ClaimedAndExplicitChecked`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

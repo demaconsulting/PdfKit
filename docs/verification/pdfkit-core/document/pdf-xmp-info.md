@@ -84,6 +84,13 @@ characters is cut to 65,536 with one defect. This scenario is tested by
 `PDF/A-4`, one of PDF/A-1 with level A `PDF/A-1a`, and claims with the same values are equal. This scenario is tested by
 `PdfXmpInfo_PdfAIdentification_ToStringAndEquality_ByValue`.
 
+**PdfXmpInfo_TryGetConformance_ClaimReadFromMetadata_MapsToLevel**: claims read from the metadata of saved documents map
+to the level they name when they are valid levels (PDF/A-2b, 2a, 3u, 1b, and part 4 with `pdfaid:rev` 2020 and the
+letter `F` or none), and do not for part 4 without the revision, an unknown letter, or part 5; the level is the default
+value when the claim does not map. This scenario is tested by
+`PdfXmpInfo_TryGetConformance_ClaimReadFromMetadata_MapsToLevel`; the mapping table is tested by
+`PdfAProfile_Resolve_Claim_MapsToProfile` (see the verification of the `PdfAProfile` unit).
+
 **PdfXmpInfo_XmpDate_ValidForms_Parsed**, **PdfXmpInfo_XmpDate_InvalidText_Refused** (boundary, error path): nine valid
 forms (a year, a month, a day, a time to the minute, to the second, with `Z`, with a fraction and a positive offset,
 with a negative offset, and with seven or more fraction digits and surrounding white space) give the hand-evaluated

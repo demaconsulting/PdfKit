@@ -30,7 +30,7 @@ namespace DemaConsulting.PdfKit.Samples;
 ///     The documents use fixed dates, fonts, images, and text, so the content does not depend on the machine. The class
 ///     is stateless and thread-safe.
 /// </remarks>
-internal static class SampleDocuments
+internal static partial class SampleDocuments
 {
     /// <summary>
     ///     The date written as the creation and modification date of every sample.
@@ -48,14 +48,28 @@ internal static class SampleDocuments
     ///     labels, a TrueType and a CFF font, a JPEG and a PNG image, and the embedded Markdown source.
     /// </summary>
     /// <returns>The bytes of the document.</returns>
-    public static byte[] CreateTaggedPdfA3aUa1()
+    public static byte[] CreateTaggedPdfA3aUa1() => BuildTagged("PdfKit PDF/A-3a and PDF/UA-1 sample", true);
+
+    /// <summary>
+    ///     Builds the tagged sample that <see cref="CreateTaggedPdfA3aUa1"/> describes, with the choices the samples of
+    ///     the other parts need.
+    /// </summary>
+    /// <param name="title">The document title.</param>
+    /// <param name="withMarkdownSource">Whether the Markdown source is embedded as an associated file.</param>
+    /// <param name="forPdfA1">Whether the document is made for PDF/A-1: PDF 1.4, none of the transparency that PDF/A-1 forbids (no review annotations, an opaque image), and no PDF/UA identification.</param>
+    /// <returns>The bytes of the PDF/A-3a document.</returns>
+    private static byte[] BuildTagged(string title, bool withMarkdownSource, bool forPdfA1 = false)
     {
         using var document = PdfDocument.Create();
         var body = SampleAssets.LoadTrueTypeFont();
         var heading = SampleAssets.LoadCffFont();
         var structure = document.StructureBuilder;
         document.Language = "en-US";
-        Describe(document, "PdfKit PDF/A-3a and PDF/UA-1 sample");
+        Describe(document, title);
+        if (forPdfA1)
+        {
+            document.Version = new Version(1, 4);
+        }
 
         var first = document.AddPage(PdfPageSize.Letter);
         var second = document.AddPage(PdfPageSize.Letter);
@@ -76,14 +90,22 @@ internal static class SampleDocuments
         next.SetFillColor(Black).SetStrokeColor(Black);
         using (var root = structure.BeginElement(PdfStandardStructureType.Document))
         {
-            AddFirstPage(first, content, root, body, heading);
+            AddFirstPage(first, content, root, body, heading, forPdfA1);
             AddSecondPage(next, root, body, heading);
         }
 
         content.Finish();
         next.Finish();
-        AddMarkdownSource(document);
-        structure.EnablePdfUa("PdfKit PDF/A-3a and PDF/UA-1 sample");
+        if (withMarkdownSource)
+        {
+            AddMarkdownSource(document);
+        }
+
+        if (!forPdfA1)
+        {
+            structure.EnablePdfUa(title);
+        }
+
         document.EnablePdfA(PdfAConformance.A3a);
         return document.ToArray();
     }
@@ -99,13 +121,33 @@ internal static class SampleDocuments
     /// </param>
     /// <returns>The bytes of the document.</returns>
     [SuppressMessage("Major Code Smell", "S1075:URIs should not be hardcoded", Justification = "The link target is fixed sample data and is never fetched.")]
-    public static byte[] CreateUntagged(PdfAConformance conformance, bool withStandardFont)
+    public static byte[] CreateUntagged(PdfAConformance conformance, bool withStandardFont) =>
+        BuildUntagged(conformance, withStandardFont, true, null, null);
+
+    /// <summary>
+    ///     Builds the untagged sample that <see cref="CreateUntagged"/> describes, with the choices the samples of the
+    ///     other parts need.
+    /// </summary>
+    /// <param name="conformance">The PDF/A-3 level that PdfKit writes.</param>
+    /// <param name="withStandardFont">Whether the document also shows text in the standard font Helvetica.</param>
+    /// <param name="withMarkdownSource">Whether the Markdown source is embedded as an associated file.</param>
+    /// <param name="title">The document title, or null for the title of the PDF/A-3 sample.</param>
+    /// <param name="configure">Changes the document before it is saved, or null.</param>
+    /// <param name="forPdfA1">Whether the document is made for PDF/A-1: PDF 1.4 and none of the transparency that PDF/A-1 forbids (review annotations and an image with a soft mask).</param>
+    /// <returns>The bytes of the document.</returns>
+    [SuppressMessage("Major Code Smell", "S1075:URIs should not be hardcoded", Justification = "The link target is fixed sample data and is never fetched.")]
+    private static byte[] BuildUntagged(PdfAConformance conformance, bool withStandardFont, bool withMarkdownSource, string? title, Action<PdfDocument>? configure, bool forPdfA1 = false)
     {
         using var document = PdfDocument.Create();
         var body = SampleAssets.LoadTrueTypeFont();
         var heading = SampleAssets.LoadCffFont();
         var level = conformance == PdfAConformance.A3u ? "3u" : "3b";
-        Describe(document, withStandardFont ? "PdfKit PDF/A-3b negative control" : $"PdfKit PDF/A-{level} sample");
+        Describe(document, title ?? (withStandardFont ? "PdfKit PDF/A-3b negative control" : $"PdfKit PDF/A-{level} sample"));
+        if (forPdfA1)
+        {
+            // PDF/A-1 is based on PDF 1.4
+            document.Version = new Version(1, 4);
+        }
 
         var first = document.AddPage(PdfPageSize.A4);
         var second = document.AddPage(PdfPageSize.A4);
@@ -120,21 +162,26 @@ internal static class SampleDocuments
         content.BeginText().SetFont(body, 11).MoveText(72, 720).ShowText(line, true).EndText();
         content.DrawImage(SampleAssets.LoadJpegImage(), 72, 620, 96, 64);
         content.DrawImage(SampleAssets.LoadPngImage(), 200, 620, 96, 64);
-        content.DrawImage(SampleAssets.CreatePixelImage(), 330, 620, 64, 64);
+        content.DrawImage(SampleAssets.CreatePixelImage(!forPdfA1), 330, 620, 64, 64);
         if (withStandardFont)
         {
             content.BeginText().SetFont(PdfStandardFont.Helvetica, 11).MoveText(72, 580).ShowText("Helvetica is not embedded.").EndText();
         }
 
-        var width = body.MeasureWidth(line, 11, true);
-        first.AddHighlightAnnotation(
-            [new PdfQuadrilateral((72, 717), (72 + width, 717), (72 + width, 731), (72, 731))],
-            "Highlighted for review.",
-            new PdfMarkupAnnotationOptions { Author = "Reviewer", Subject = "Review", Color = PdfColor.FromRgb(1, 1, 0), CreationDate = FixedDate, ModificationDate = FixedDate });
-        first.AddTextAnnotation(
-            new PdfRectangle(480, 715, 500, 735),
-            "A note for the author.",
-            new PdfTextAnnotationOptions { Markup = new PdfMarkupAnnotationOptions { Author = "Reviewer", Subject = "Note", CreationDate = FixedDate, ModificationDate = FixedDate } });
+        if (!forPdfA1)
+        {
+            // The appearance streams of review annotations use blend modes and alpha, which PDF/A-1 forbids
+            var width = body.MeasureWidth(line, 11, true);
+            first.AddHighlightAnnotation(
+                [new PdfQuadrilateral((72, 717), (72 + width, 717), (72 + width, 731), (72, 731))],
+                "Highlighted for review.",
+                new PdfMarkupAnnotationOptions { Author = "Reviewer", Subject = "Review", Color = PdfColor.FromRgb(1, 1, 0), CreationDate = FixedDate, ModificationDate = FixedDate });
+            first.AddTextAnnotation(
+                new PdfRectangle(480, 715, 500, 735),
+                "A note for the author.",
+                new PdfTextAnnotationOptions { Markup = new PdfMarkupAnnotationOptions { Author = "Reviewer", Subject = "Note", CreationDate = FixedDate, ModificationDate = FixedDate } });
+        }
+
         first.AddLinkAnnotation(new PdfRectangle(72, 560, 200, 574), new Uri("https://github.com/demaconsulting/PdfKit"), "PdfKit on GitHub");
         content.Finish();
 
@@ -144,7 +191,12 @@ internal static class SampleDocuments
         next.BeginText().SetFont(body, 11).MoveText(72, 720).ShowText("More text in the TrueType font.", true).EndText();
         next.Finish();
 
-        AddMarkdownSource(document);
+        if (withMarkdownSource)
+        {
+            AddMarkdownSource(document);
+        }
+
+        configure?.Invoke(document);
         document.EnablePdfA(conformance);
         return document.ToArray();
     }
@@ -209,12 +261,14 @@ internal static class SampleDocuments
     /// <param name="root">The document element.</param>
     /// <param name="body">The TrueType body font.</param>
     /// <param name="heading">The CFF heading font.</param>
+    /// <param name="forPdfA1">Whether the page is made for PDF/A-1: no review annotations and an opaque image.</param>
     private static void AddFirstPage(
         PdfPage page,
         PdfContentBuilder content,
         PdfStructureElementBuilder root,
         PdfFont body,
-        PdfFont heading)
+        PdfFont heading,
+        bool forPdfA1)
     {
         using (var title = root.BeginChild(PdfStandardStructureType.H1))
         {
@@ -227,6 +281,34 @@ internal static class SampleDocuments
             WriteTagged(content, paragraph, body, 11, 72, 690, paragraphText);
         }
 
+        if (!forPdfA1)
+        {
+            AddReviewAnnotations(page, root, body, paragraphText);
+        }
+
+        using (var paragraph = root.BeginChild(PdfStandardStructureType.P))
+        {
+            using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
+            var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 656, 200, 670), PdfDestinationTarget.Named("details"), "Go to the details page");
+            WriteTagged(content, link, body, 11, 72, 658, "Go to the details page");
+            link.AddAnnotation(page, annotation);
+        }
+
+        AddTable(content, root, body, heading);
+        AddFigures(content, root, body, !forPdfA1);
+        AddList(content, root, body);
+    }
+
+    /// <summary>
+    ///     Adds the highlight and text annotations that review the first paragraph, each in an <c>Annot</c> structure
+    ///     element; their appearance streams use blend modes and alpha, which PDF/A-1 forbids.
+    /// </summary>
+    /// <param name="page">The first page.</param>
+    /// <param name="root">The document element.</param>
+    /// <param name="body">The TrueType body font.</param>
+    /// <param name="paragraphText">The text of the paragraph that is highlighted.</param>
+    private static void AddReviewAnnotations(PdfPage page, PdfStructureElementBuilder root, PdfFont body, string paragraphText)
+    {
         var width = body.MeasureWidth(paragraphText, 11, true);
         var highlight = page.AddHighlightAnnotation(
             [new PdfQuadrilateral((72, 687), (72 + width, 687), (72 + width, 701), (72, 701))],
@@ -245,18 +327,6 @@ internal static class SampleDocuments
         {
             element.AddAnnotation(page, note);
         }
-
-        using (var paragraph = root.BeginChild(PdfStandardStructureType.P))
-        {
-            using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
-            var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 656, 200, 670), PdfDestinationTarget.Named("details"), "Go to the details page");
-            WriteTagged(content, link, body, 11, 72, 658, "Go to the details page");
-            link.AddAnnotation(page, annotation);
-        }
-
-        AddTable(content, root, body, heading);
-        AddFigures(content, root, body);
-        AddList(content, root, body);
     }
 
     /// <summary>
@@ -310,7 +380,8 @@ internal static class SampleDocuments
     /// <param name="content">The content of the page.</param>
     /// <param name="root">The document element.</param>
     /// <param name="body">The TrueType body font.</param>
-    private static void AddFigures(PdfContentBuilder content, PdfStructureElementBuilder root, PdfFont body)
+    /// <param name="withSoftMask">Whether the image from pixels has a soft mask (PDF/A-1 forbids it).</param>
+    private static void AddFigures(PdfContentBuilder content, PdfStructureElementBuilder root, PdfFont body, bool withSoftMask)
     {
         using (var figure = root.BeginChild(PdfStandardStructureType.Figure))
         {
@@ -332,10 +403,12 @@ internal static class SampleDocuments
 
         using (var figure = root.BeginChild(PdfStandardStructureType.Figure))
         {
-            figure.AlternateDescription = "A square image from pixels, a white-to-blue gradient that fades out toward the bottom.";
+            figure.AlternateDescription = withSoftMask
+                ? "A square image from pixels, a white-to-blue gradient that fades out toward the bottom."
+                : "A square image from pixels, a white-to-blue gradient.";
             using (content.Tag(figure))
             {
-                content.DrawImage(SampleAssets.CreatePixelImage(), 330, 470, 64, 64);
+                content.DrawImage(SampleAssets.CreatePixelImage(withSoftMask), 330, 470, 64, 64);
             }
         }
 

@@ -299,6 +299,12 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public int HighestObjectNumber => _table.Entries.Count == 0 ? 0 : _table.Entries.Keys.Max();
 
     /// <summary>
+    ///     Gets a value indicating whether the cross-reference table has an object that is stored compressed in an
+    ///     object stream.
+    /// </summary>
+    public bool HasCompressedObjects => _table.Entries.Values.Any(entry => entry.Type == CrossReferenceEntryType.Compressed);
+
+    /// <summary>
     ///     Gets the objects loaded so far, each with the identity it was loaded for.
     /// </summary>
     /// <remarks>

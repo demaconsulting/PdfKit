@@ -251,14 +251,24 @@ jobs:
 
       # === VERAPDF VALIDATION OF THE PDF/A AND PDF/UA OUTPUT (Ubuntu only) ===
       # The sample generator writes PDF/A-3a with PDF/UA-1, PDF/A-3b, and PDF/A-3u documents (and a deliberately
-      # broken PDF/A-3b file as a negative control) through the public API of PdfKit. veraPDF validates each with its
-      # profile and writes an XML report to artifacts/verapdf/. Exit codes of the veraPDF CLI, as documented at
-      # https://docs.verapdf.org/cli/validation/#exit-codes: 0 = all files validated and compliant; 1 = all files
-      # validated and at least one is not compliant; 2 = invalid arguments; 3 = out of heap memory; 4 = no files to
-      # process; 6 = I/O error; 7 = parse failure; 8 = encryption; 9 = internal exception; 10 = report write error;
-      # 11 = multiprocessing failure; 12 = interrupted. Only 0 and 1 mean the validation ran, so the step accepts those
-      # (the bash shell runs with -e, so the exit code is captured with '|| rc=$?') and fails on any other code or on
-      # a missing or empty report. FileAssert, not the exit code, judges compliance of each report.
+      # broken PDF/A-3b file as a negative control), PDF/A-2a, PDF/A-2b, and PDF/A-2u documents with negative controls
+      # for the rules of PDF/A-2 that the checker covers (an attachment that is not PDF/A, JavaScript, a PDF 2.0
+      # header), and PDF/A-1a and PDF/A-1b documents with negative controls for the rules of PDF/A-1 that the checker
+      # covers (transparency, optional content, an embedded file, an information dictionary that differs from the XMP
+      # metadata, a cross-reference stream, LZW, and an untagged level A file), and PDF/A-4, PDF/A-4e, and PDF/A-4f
+      # documents (PDF 2.0, no information dictionary) with negative controls for the rules of PDF/A-4 that the
+      # checker covers (an information dictionary, a missing revision, a PDF 1.7 header, an attachment that is not
+      # PDF/A, a level F file without an embedded file, and an additional action with a key that PDF/A-4 does not
+      # allow), through the public API of PdfKit.
+      # PdfKit writes PDF/A-3 only, so the samples of the other parts are
+      # PDF/A-3 documents whose identification was changed (see docs/design/ots/tools/verapdf.md). veraPDF validates
+      # each with its profile and writes an XML report to artifacts/verapdf/. Exit codes of the veraPDF CLI, as
+      # documented at https://docs.verapdf.org/cli/validation/#exit-codes: 0 = all files validated and compliant; 1 =
+      # all files validated and at least one is not compliant; 2 = invalid arguments; 3 = out of heap memory; 4 = no
+      # files to process; 6 = I/O error; 7 = parse failure; 8 = encryption; 9 = internal exception; 10 = report write
+      # error; 11 = multiprocessing failure; 12 = interrupted. Only 0 and 1 mean the validation ran, so the step accepts
+      # those (the bash shell runs with -e, so the exit code is captured with '|| rc=$?') and fails on any other code or
+      # on a missing or empty report. FileAssert, not the exit code, judges compliance of each report.
 
       - name: Generate PDF/A and PDF/UA samples
         if: matrix.os == 'ubuntu-latest'
@@ -300,6 +310,41 @@ jobs:
           validate 3b pdfa-3b.pdf verapdf-3b.xml
           validate 3u pdfa-3u.pdf verapdf-3u.xml
           validate 3b pdfa-3b-broken.pdf verapdf-3b-broken.xml
+          validate 2b pdfa-2b.pdf verapdf-2b.xml
+          validate 2u pdfa-2u.pdf verapdf-2u.xml
+          validate 2a pdfa-2a.pdf verapdf-2a.xml
+          validate 2b pdfa-2b-attachment-pdfa.pdf verapdf-2b-attachment-pdfa.xml
+          validate 2b pdfa-2b-attachment.pdf verapdf-2b-attachment.xml
+          validate 2b pdfa-2b-javascript.pdf verapdf-2b-javascript.xml
+          validate 2b pdfa-2b-pdf20.pdf verapdf-2b-pdf20.xml
+          validate 2b pdfa-2b-attachment-pdfa1.pdf verapdf-2b-attachment-pdfa1.xml
+          validate 1b pdfa-1b.pdf verapdf-1b.xml
+          validate 1a pdfa-1a.pdf verapdf-1a.xml
+          validate 1a pdfa-1a-untagged.pdf verapdf-1a-untagged.xml
+          validate 1b pdfa-1b-soft-mask.pdf verapdf-1b-soft-mask.xml
+          validate 1b pdfa-1b-alpha.pdf verapdf-1b-alpha.xml
+          validate 1b pdfa-1b-group.pdf verapdf-1b-group.xml
+          validate 1b pdfa-1b-ocg.pdf verapdf-1b-ocg.xml
+          validate 1b pdfa-1b-attachment.pdf verapdf-1b-attachment.xml
+          validate 1b pdfa-1b-info.pdf verapdf-1b-info.xml
+          validate 1b pdfa-1b-cross-reference-stream.pdf verapdf-1b-cross-reference-stream.xml
+          validate 1b pdfa-1b-lzw.pdf verapdf-1b-lzw.xml
+          validate 4 pdfa-4.pdf verapdf-4.xml
+          validate 4e pdfa-4e.pdf verapdf-4e.xml
+          validate 4f pdfa-4f.pdf verapdf-4f.xml
+          validate 4 pdfa-4-javascript.pdf verapdf-4-javascript.xml
+          validate 4 pdfa-4-attachment-pdfa.pdf verapdf-4-attachment-pdfa.xml
+          validate 4 pdfa-4-info.pdf verapdf-4-info.xml
+          validate 4 pdfa-4-rev-missing.pdf verapdf-4-rev-missing.xml
+          validate 4 pdfa-4-header-17.pdf verapdf-4-header-17.xml
+          validate 4 pdfa-4-attachment.pdf verapdf-4-attachment.xml
+          validate 4f pdfa-4f-attachment-missing.pdf verapdf-4f-attachment-missing.xml
+          validate 4 pdfa-4-additional-actions.pdf verapdf-4-additional-actions.xml
+          validate 4f pdfa-4f-empty-tree.pdf verapdf-4f-empty-tree.xml
+          validate 4f pdfa-4f-associated-only.pdf verapdf-4f-associated-only.xml
+          validate 4f pdfa-4f-uf-null.pdf verapdf-4f-uf-null.xml
+          validate 4 pdfa-4-action-unknown.pdf verapdf-4-action-unknown.xml
+          validate 2b pdfa-2b-action-unknown.pdf verapdf-2b-action-unknown.xml
 
       - name: Assert veraPDF validation with FileAssert
         if: matrix.os == 'ubuntu-latest'

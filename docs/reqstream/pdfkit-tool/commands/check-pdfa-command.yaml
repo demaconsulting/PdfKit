@@ -2,7 +2,8 @@
 # Software Unit Requirements for the CheckPdfACommand Class
 #
 # The CheckPdfACommand class implements the check-pdfa command: it checks a PDF
-# file for common PDF/A-3 violations and reports them.
+# file for common violations of the PDF/A level it claims, or of a level named with
+# --level, and reports them.
 
 sections:
   - title: PdfKitTool Requirements
@@ -21,11 +22,32 @@ sections:
                   - CheckPdfACommand_Run_NotPdfADocument_PrintsIssuesAndFails
                   - CheckPdfACommand_Run_StandardFont_ReportsOnlyFontIssue
 
+              - id: PdfKitTool-CheckPdfACommand-Level
+                title: >-
+                  The CheckPdfACommand class shall check the level the XMP metadata of the file claims when no level is
+                  given, check the level named by --level (1a, 1b, 2a, 2b, 2u, 3a, 3b, 3u, 4, 4e, or 4f, with or without
+                  the A or PDF/A- prefix and in any case), reject another value with a message that lists the levels,
+                  print which level was checked and why (claimed, requested, or, for a file without a claim, PDF/A-3b),
+                  and print no checked level, and no success line, for a claim of a part that is not checked, which the
+                  checker reports as an issue.
+                justification: |
+                  A file is checked against what it claims or against the level a pipeline requires, the output says
+                  which, and a file that was not checked must never look clean.
+                tests:
+                  - CheckPdfACommand_Run_ClaimedPart2_ChecksClaimedLevel
+                  - CheckPdfACommand_Run_Part1_ChecksClaimedLevelAndReportsViolations
+                  - CheckPdfACommand_Run_Part4_ChecksClaimedLevelAndReportsViolations
+                  - CheckPdfACommand_Run_LevelOptionForms_AllNameTheSameLevel
+                  - CheckPdfACommand_Run_InvalidLevel_ThrowsArgumentException
+                  - CheckPdfACommand_Run_LevelOtherThanClaim_ReportsMismatch
+                  - CheckPdfACommand_Run_UnsupportedClaim_ReportedNotClean
+                  - CheckPdfACommand_Run_NoClaim_ChecksAsPdfA3b
+
               - id: PdfKitTool-CheckPdfACommand-Verdict
                 title: >-
-                  The CheckPdfACommand class shall print a success line and return exit code 0 when there
-                  are no issues, and print a failure summary with the issue count and return exit code 1
-                  when there are issues.
+                  The CheckPdfACommand class shall print a success line that names the checked level and return exit
+                  code 0 when there are no issues, and print a failure summary with the issue count and return exit code
+                  1 when there are issues.
                 justification: |
                   The exit code lets a build pipeline reject a document with violations.
                 tests:

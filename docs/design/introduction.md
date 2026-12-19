@@ -95,7 +95,10 @@ here.
       of damage
     - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile
       generated in code, and associated files
-    - **PdfAChecker (Unit)** — checker of common PDF/A-3 problems
+    - **PdfAChecker (Unit)** — checker of common problems against the claimed or a named PDF/A level (PDF/A-1 to
+      PDF/A-4)
+    - **PdfAProfile (Unit)** — per-level data of the PDF/A rules and the mapping of a claimed identification to a
+      profile
     - **PdfAction (Unit)** — link actions and destinations resolved to pages, and the description of a destination to
       write
     - **PdfNamedDestinationBuilder (Unit)** — named destinations registered and written into the destinations name tree
@@ -411,7 +414,8 @@ src/
 │   │                               PdfPrintScaling.cs, PdfDuplexMode.cs, PdfPageRange.cs,
 │   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
 │   │                               PdfAConformance.cs, PdfIccProfiles.cs, SRgbProfileBuilder.cs, PdfAMetadata.cs,
-│   │                               PdfDocument.PdfA.cs, PdfAChecker.cs, PdfAObjectScan.cs, PdfAIssue.cs,
+│   │                               PdfDocument.PdfA.cs, PdfAChecker.cs, PdfAChecker.Parts.cs,
+│   │                               PdfAChecker.EmbeddedFiles.cs, PdfAProfile.cs, PdfAObjectScan.cs, PdfAIssue.cs,
 │   │                               PdfAIssueKind.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, PdfDestinationTarget.cs,
 │   │                               PdfNamedDestinationBuilder.cs, NameTreeReader.cs, NumberTreeReader.cs,

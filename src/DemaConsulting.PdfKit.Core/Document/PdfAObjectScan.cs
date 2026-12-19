@@ -23,14 +23,6 @@ internal sealed class PdfAObjectScan
     private const int MaxObjects = 2_000_000;
 
     /// <summary>
-    ///     The action types that PDF/A forbids.
-    /// </summary>
-    private static readonly HashSet<string> ForbiddenActions = new(StringComparer.Ordinal)
-    {
-        "JavaScript", "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetOCGState", "Rendition", "Trans", "GoTo3DView",
-    };
-
-    /// <summary>
     ///     The named actions that PDF/A allows.
     /// </summary>
     private static readonly HashSet<string> AllowedNamedActions = new(StringComparer.Ordinal)
@@ -39,9 +31,10 @@ internal sealed class PdfAObjectScan
     };
 
     /// <summary>
-    ///     The annotation types that PDF/A forbids.
+    ///     The annotation types that are recognized as annotations even in a dictionary without <c>/Type /Annot</c>,
+    ///     because no other kind of dictionary has such a subtype.
     /// </summary>
-    private static readonly HashSet<string> ForbiddenAnnotations = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> UntypedAnnotations = new(StringComparer.Ordinal)
     {
         "Sound", "Movie", "Screen", "3D", "RichMedia",
     };
@@ -52,9 +45,9 @@ internal sealed class PdfAObjectScan
     private readonly PdfDocument _document;
 
     /// <summary>
-    ///     Whether the fonts need a Unicode mapping (levels A and U).
+    ///     The profile of the level that is checked.
     /// </summary>
-    private readonly bool _requiresUnicode;
+    private readonly PdfAProfile _profile;
 
     /// <summary>
     ///     Receives the problems.
@@ -72,14 +65,46 @@ internal sealed class PdfAObjectScan
     private readonly Stack<PdfObject> _pending = new();
 
     /// <summary>
-    ///     The names of the forbidden actions found.
+    ///     The names of the actions found that PDF/A names as forbidden for the level, or a named action other than page navigation.
     /// </summary>
     private readonly SortedSet<string> _actions = new(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     The action types found that ISO 32000 does not define (the level allows only the types of its allow-list).
+    /// </summary>
+    private readonly SortedSet<string> _unknownActions = new(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     The objects whose action has been checked, so that a chain of actions that loops ends.
+    /// </summary>
+    private readonly HashSet<PdfObjectId> _actionIds = [];
+
+    /// <summary>
+    ///     The action dictionaries that have been checked (compared by reference), so that an action that is found by its
+    ///     place and by its type is counted once.
+    /// </summary>
+
+    private readonly HashSet<PdfDictionary> _checkedActions = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The number of action dictionaries that have no action type (<c>/S</c>).
+    /// </summary>
+    private int _actionsWithoutType;
 
     /// <summary>
     ///     The types of the forbidden annotations found.
     /// </summary>
     private readonly SortedSet<string> _annotations = new(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     The names of the additional-actions keys found that the level does not allow, such as <c>O</c> or <c>C</c>.
+    /// </summary>
+    private readonly SortedSet<string> _additionalActionKeys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     The number of pages with additional actions.
+    /// </summary>
+    private int _pageActions;
 
     /// <summary>
     ///     The number of streams with a forbidden filter.
@@ -97,15 +122,40 @@ internal sealed class PdfAObjectScan
     private int _transferFunctions;
 
     /// <summary>
+    ///     The number of streams with the JPXDecode filter, counted only for a level that forbids it.
+    /// </summary>
+    private int _jpxStreams;
+
+    /// <summary>
+    ///     The number of file specifications with an embedded file stream (<c>/EF</c>), counted only for a level that forbids them.
+    /// </summary>
+    private int _embeddedFileSpecifications;
+
+    /// <summary>
+    ///     A value indicating whether a name dictionary has an <c>/EmbeddedFiles</c> entry.
+    /// </summary>
+    private bool _hasEmbeddedFilesTree;
+
+    /// <summary>
+    ///     The number of widget annotations and form fields with actions, counted only for a level that forbids them.
+    /// </summary>
+    private int _formFieldActions;
+
+    /// <summary>
+    ///     The kinds of transparency found, such as <c>a soft mask</c>, counted only for a level that forbids transparency.
+    /// </summary>
+    private readonly SortedSet<string> _transparency = new(StringComparer.Ordinal);
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfAObjectScan"/> class.
     /// </summary>
     /// <param name="document">The document.</param>
-    /// <param name="requiresUnicode">Whether the fonts need a Unicode mapping.</param>
+    /// <param name="profile">The profile of the level that is checked.</param>
     /// <param name="issues">Receives the problems.</param>
-    internal PdfAObjectScan(PdfDocument document, bool requiresUnicode, List<PdfAIssue> issues)
+    internal PdfAObjectScan(PdfDocument document, PdfAProfile profile, List<PdfAIssue> issues)
     {
         _document = document;
-        _requiresUnicode = requiresUnicode;
+        _profile = profile;
         _issues = issues;
     }
 
@@ -116,6 +166,7 @@ internal sealed class PdfAObjectScan
     internal void Run()
     {
         _pending.Push(_document.Catalog);
+        CheckAdditionalActionKeys(_document.Catalog);
         if (_document.Trailer.Get(PdfNames.Info) is { } info)
         {
             _pending.Push(info);
@@ -179,20 +230,201 @@ internal sealed class PdfAObjectScan
             CheckFont(dictionary);
         }
 
-        CheckAction(dictionary);
+        CheckActions(dictionary, type);
         if (type is null or "ExtGState")
         {
             CheckTransfer(dictionary);
         }
 
-        if (subtype is not null && ForbiddenAnnotations.Contains(subtype) && (type is null or "Annot"))
+        if (type == "Page" && _profile.ForbidsPageAdditionalActions && dictionary.ContainsKey("AA"))
         {
-            _annotations.Add(subtype);
+            _pageActions++;
         }
 
+        if (type == "Page")
+        {
+            CheckAdditionalActionKeys(dictionary);
+        }
+
+        if (_profile.ForbidsTransparency)
+        {
+            CheckTransparency(dictionary, type, subtype);
+        }
+
+        if (_profile.ForbidsEmbeddedFiles)
+        {
+            CheckEmbeddedFiles(dictionary, type);
+        }
+
+        if (_profile.ForbidsFormFieldActions && IsFormFieldWithActions(dictionary, subtype))
+        {
+            _formFieldActions++;
+        }
+
+        CheckAnnotations(dictionary, type, subtype);
         foreach (var (_, value) in dictionary)
         {
             _pending.Push(value);
+        }
+    }
+
+    /// <summary>
+    ///     Records the transparency a dictionary uses: an image soft mask, a graphics state with a soft mask, a blend
+    ///     mode other than Normal or Compatible, or a constant alpha other than 1.0 (also of an annotation), and a page
+    ///     or a form with a transparency group.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="type">The <c>/Type</c> name of the dictionary, or null.</param>
+    /// <param name="subtype">The <c>/Subtype</c> name of the dictionary, or null.</param>
+    private void CheckTransparency(PdfDictionary dictionary, string? type, string? subtype)
+    {
+        if (subtype == "Image" && TryResolve(dictionary.Get("SMask")) is not (null or PdfNull))
+        {
+            _transparency.Add("an image soft mask (/SMask)");
+        }
+
+        if ((type is null or "ExtGState") && subtype is null)
+        {
+            if (TryResolve(dictionary.Get("SMask")) is { } mask && mask is not (PdfNull or PdfName { Value: "None" }))
+            {
+                _transparency.Add("a graphics state soft mask (/SMask)");
+            }
+
+            if (FirstName(TryResolve(dictionary.Get("BM"))) is { } blend && blend is not ("Normal" or "Compatible"))
+            {
+                _transparency.Add($"the blend mode {blend} (/BM)");
+            }
+
+            if (HasAlpha(dictionary, "ca"))
+            {
+                _transparency.Add("a nonstroking alpha other than 1.0 (/ca)");
+            }
+        }
+
+        // The stroking alpha of a graphics state and the opacity of an annotation (6.4-5 and 6.5.3-1)
+        if ((type is null or "ExtGState" or "Annot") && HasAlpha(dictionary, "CA"))
+        {
+            _transparency.Add("a stroking alpha or annotation opacity other than 1.0 (/CA)");
+        }
+
+        if (TryResolve(dictionary.Get("Group")) is PdfDictionary group && NameOf(group, "S") == "Transparency")
+        {
+            _transparency.Add("a transparency group (/Group)");
+        }
+    }
+
+    /// <summary>
+    ///     Gets the name that a blend mode value is: the name itself, or the first name of an array.
+    /// </summary>
+    /// <param name="value">The resolved value of <c>/BM</c>, or null.</param>
+    /// <returns>The name's text, or null when the value is not a name or an array that starts with one.</returns>
+    private string? FirstName(PdfObject? value) => value switch
+    {
+        PdfName name => name.Value,
+        PdfArray { Count: > 0 } array => TryResolve(array[0]) is PdfName first ? first.Value : null,
+        _ => null,
+    };
+
+    /// <summary>
+    ///     Determines whether a dictionary has a constant alpha entry with a value other than 1.0.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="key">The key: <c>CA</c> or <c>ca</c>.</param>
+    /// <returns><see langword="true"/> when the entry is a number other than 1.0.</returns>
+    private bool HasAlpha(PdfDictionary dictionary, string key) =>
+        TryResolve(dictionary.Get(key)) is PdfNumber number && Math.Abs(number.ToDouble() - 1.0) > 1e-9;
+
+    /// <summary>
+    ///     Records an embedded file: a file specification with <c>/EF</c>, or a name dictionary with <c>/EmbeddedFiles</c>.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="type">The <c>/Type</c> name of the dictionary, or null.</param>
+    private void CheckEmbeddedFiles(PdfDictionary dictionary, string? type)
+    {
+        if ((type is null or "Filespec") && TryResolve(dictionary.Get("EF")) is PdfDictionary)
+        {
+            _embeddedFileSpecifications++;
+        }
+
+        if (dictionary.ContainsKey("EmbeddedFiles"))
+        {
+            _hasEmbeddedFilesTree = true;
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether a dictionary is a widget annotation or a form field that has actions.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="subtype">The <c>/Subtype</c> name of the dictionary, or null.</param>
+    /// <returns><see langword="true"/> when the dictionary has <c>/AA</c> and is a field or widget, or is a widget with <c>/A</c>.</returns>
+    private static bool IsFormFieldWithActions(PdfDictionary dictionary, string? subtype) =>
+        (subtype == "Widget" && (dictionary.ContainsKey("A") || dictionary.ContainsKey("AA")))
+        || (dictionary.ContainsKey("FT") && dictionary.ContainsKey("AA"));
+
+    /// <summary>
+    ///     Checks whether a dictionary is an annotation of a type that the level does not allow, and the annotations a
+    ///     dictionary lists in <c>/Annots</c> (a page).
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="type">The <c>/Type</c> name of the dictionary, or null.</param>
+    /// <param name="subtype">The <c>/Subtype</c> name of the dictionary, or null.</param>
+    private void CheckAnnotations(PdfDictionary dictionary, string? type, string? subtype)
+    {
+        if (subtype is not null && (type == "Annot" || (type is null && UntypedAnnotations.Contains(subtype))))
+        {
+            CheckAnnotationType(subtype);
+            if (subtype != "Widget")
+            {
+                CheckAdditionalActionKeys(dictionary);
+            }
+        }
+
+        if (TryResolve(dictionary.Get("Annots")) is not PdfArray annotations)
+        {
+            return;
+        }
+
+        foreach (var item in annotations)
+        {
+            if (TryResolve(item) is PdfDictionary annotation && NameOf(annotation, "Subtype") is { } annotationSubtype)
+            {
+                CheckAnnotationType(annotationSubtype);
+                if (annotationSubtype != "Widget")
+                {
+                    CheckAdditionalActionKeys(annotation);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Records the keys of the additional-actions dictionary (<c>/AA</c>) of the catalog, a page, or an annotation
+    ///     other than a widget that the level does not allow; does nothing for a level that does not limit the keys.
+    /// </summary>
+    /// <param name="owner">The catalog, page, or annotation dictionary.</param>
+    private void CheckAdditionalActionKeys(PdfDictionary owner)
+    {
+        if (_profile.AllowedAdditionalActionKeys is not { } allowed || TryResolve(owner.Get("AA")) is not PdfDictionary actions)
+        {
+            return;
+        }
+
+        foreach (var key in actions.Keys.Where(key => !allowed.Contains(key.Value)))
+        {
+            _additionalActionKeys.Add(key.Value);
+        }
+    }
+
+    /// <summary>
+    ///     Records an annotation subtype that the level does not allow.
+    /// </summary>
+    /// <param name="subtype">The annotation subtype.</param>
+    private void CheckAnnotationType(string subtype)
+    {
+        if (!_profile.AllowedAnnotations.Contains(subtype))
+        {
+            _annotations.Add(subtype);
         }
     }
 
@@ -218,34 +450,139 @@ internal sealed class PdfAObjectScan
         {
             _forbiddenFilters++;
         }
+
+        if (_profile.ForbidsJpx && names.Contains("JPXDecode"))
+        {
+            _jpxStreams++;
+        }
     }
 
     /// <summary>
-    ///     Checks whether a dictionary is an action that PDF/A forbids, or holds JavaScript.
+    ///     Checks the actions a dictionary is, and the actions it holds: its <c>/JS</c> entry, the dictionary itself when it
+    ///     is an action, and the actions in its <c>/A</c>, <c>/AA</c>, and <c>/OpenAction</c> entries.
     /// </summary>
+    /// <remarks>
+    ///     The action types of a level are an allow-list (as in veraPDF), so an action must be found where veraPDF finds
+    ///     it: a dictionary with <c>/Type /Action</c> or with a known action type in <c>/S</c> anywhere, and the value
+    ///     of <c>/A</c> of an annotation, an outline item, or a form field (not of a structure element, whose
+    ///     <c>/A</c> holds attributes), of each entry of an additional-actions dictionary (<c>/AA</c>), of
+    ///     <c>/OpenAction</c>, and of <c>/Next</c> of an action. Any other dictionary that has an <c>/S</c> entry (a
+    ///     structure element, a transparency group) is not an action.
+    /// </remarks>
     /// <param name="dictionary">The dictionary.</param>
-    private void CheckAction(PdfDictionary dictionary)
+    /// <param name="type">The <c>/Type</c> name of the dictionary, or null.</param>
+    private void CheckActions(PdfDictionary dictionary, string? type)
     {
-        if (dictionary.ContainsKey("JS"))
+        if (dictionary.ContainsKey("JS") && !_profile.AllowedActions.Contains("JavaScript"))
         {
             _actions.Add("JavaScript");
         }
 
-        var actionType = NameOf(dictionary, "S");
-        if (actionType is null)
+        if (type == "Action" || (ActionTypeOf(dictionary) is { } actionType && PdfAProfile.KnownActions.Contains(actionType)))
+        {
+            CheckActionValue(dictionary, true);
+        }
+
+        // The /A entry of a structure element holds attributes, and that of a movie annotation an activation dictionary
+        var isActionOwner = !dictionary.ContainsKey("S") && NameOf(dictionary, "Subtype") != "Movie"
+            && (dictionary.ContainsKey("Subtype") || dictionary.ContainsKey("Title") || dictionary.ContainsKey("FT") || dictionary.ContainsKey("T"));
+        if (isActionOwner)
+        {
+            CheckActionValue(dictionary.Get("A"), false);
+        }
+
+        if (TryResolve(dictionary.Get("AA")) is PdfDictionary triggers)
+        {
+            foreach (var (_, trigger) in triggers)
+            {
+                CheckActionValue(trigger, false);
+            }
+        }
+
+        CheckActionValue(dictionary.Get("OpenAction"), false);
+    }
+
+    /// <summary>
+    ///     Checks the action a value is, and the actions that follow it (<c>/Next</c>, a dictionary or an array of them).
+    /// </summary>
+    /// <param name="value">The object or reference of the action, or null.</param>
+    /// <param name="allowArray"><see langword="true"/> when an array is a list of actions (the value of <c>/Next</c>); an array in <c>/OpenAction</c> is a destination.</param>
+    private void CheckActionValue(PdfObject? value, bool allowArray)
+    {
+        if (value is null)
         {
             return;
         }
 
-        if (ForbiddenActions.Contains(actionType))
+        // A stack, not recursion: a chain of actions can be as long as the file
+        var pending = new Stack<(PdfObject Value, bool Arrays)>();
+        pending.Push((value, allowArray));
+        while (pending.Count > 0)
         {
-            _actions.Add(actionType);
+            var (current, arrays) = pending.Pop();
+            if (current is PdfReference reference && !_actionIds.Add(reference.Id))
+            {
+                continue;
+            }
+
+            switch (TryResolve(current))
+            {
+                case PdfDictionary action:
+                    CheckAction(action);
+                    if (action.Get("Next") is { } next)
+                    {
+                        pending.Push((next, true));
+                    }
+
+                    break;
+                case PdfArray list when arrays:
+                    foreach (var item in list)
+                    {
+                        pending.Push((item, false));
+                    }
+
+                    break;
+                default:
+                    break;
+            }
         }
-        else if (actionType == "Named" && NameOf(dictionary, "N") is { } named && !AllowedNamedActions.Contains(named))
+    }
+
+    /// <summary>
+    ///     Checks one action dictionary against the action types the level allows.
+    /// </summary>
+    /// <param name="action">The action dictionary.</param>
+    private void CheckAction(PdfDictionary action)
+    {
+        // An action is found by its place and by its type, and counts once
+        if (!_checkedActions.Add(action))
+        {
+            return;
+        }
+
+        var actionType = ActionTypeOf(action);
+        if (actionType is null)
+        {
+            _actionsWithoutType++;
+            return;
+        }
+
+        if (!_profile.AllowedActions.Contains(actionType))
+        {
+            (PdfAProfile.KnownActions.Contains(actionType) ? _actions : _unknownActions).Add(actionType);
+        }
+        else if (actionType == "Named" && NameOf(action, "N") is { } named && !AllowedNamedActions.Contains(named))
         {
             _actions.Add($"Named {named}");
         }
     }
+
+    /// <summary>
+    ///     Gets the action type (<c>/S</c>) of a dictionary.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <returns>The name of the action type, or null when <c>/S</c> is missing or not a name.</returns>
+    private string? ActionTypeOf(PdfDictionary dictionary) => TryResolve(dictionary.Get("S")) is PdfName name ? name.Value : null;
 
     /// <summary>
     ///     Counts a graphics state dictionary with a transfer function other than the default.
@@ -287,7 +624,7 @@ internal sealed class PdfAObjectScan
                 $"The font {font.BaseFontName} is not embedded; PDF/A requires every font program to be embedded (use PdfEmbeddedFont, not a standard font)."));
         }
 
-        if (_requiresUnicode && !font.HasToUnicode && NeedsUnicodeMapping(font, dictionary))
+        if (_profile.RequiresUnicode && !font.HasToUnicode && NeedsUnicodeMapping(font, dictionary))
         {
             _issues.Add(new PdfAIssue(
                 PdfAIssueKind.MissingUnicodeMapping,
@@ -321,6 +658,34 @@ internal sealed class PdfAObjectScan
     }
 
     /// <summary>
+    ///     Adds the problem for the transparency found, one issue per kind of transparency.
+    /// </summary>
+    private void ReportTransparency()
+    {
+        foreach (var kind in _transparency)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The document uses transparency ({kind}), which {_profile.PartName} forbids."));
+        }
+    }
+
+    /// <summary>
+    ///     Adds the problem for embedded files, one issue however many files there are.
+    /// </summary>
+    private void ReportEmbeddedFiles()
+    {
+        if (!_profile.ForbidsEmbeddedFiles)
+        {
+            return;
+        }
+
+        // Files that the embedded file builder has not written into the name tree yet are embedded files as well
+        if (_embeddedFileSpecifications > 0 || _hasEmbeddedFilesTree || _document.EmbeddedFiles.Count > 0)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The document has embedded files (an /EmbeddedFiles name tree or a file specification with /EF), which {_profile.PartName} forbids."));
+        }
+    }
+
+    /// <summary>
     ///     Adds the problems counted during the scan.
     /// </summary>
     private void Report()
@@ -330,14 +695,53 @@ internal sealed class PdfAObjectScan
             _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenAction, $"The document uses the {action} action, which PDF/A forbids."));
         }
 
+        var allowedActions = string.Join(", ", _profile.AllowedActions.Order(StringComparer.Ordinal));
+        foreach (var action in _unknownActions)
+        {
+            _issues.Add(new PdfAIssue(
+                PdfAIssueKind.ForbiddenAction,
+                $"The document uses an action of the unknown type {PdfEmbeddedFiles.Shorten(action)}; {_profile.PartName} allows only the action types {allowedActions} ({_profile.ActionClause})."));
+        }
+
+        if (_actionsWithoutType > 0)
+        {
+            _issues.Add(new PdfAIssue(
+                PdfAIssueKind.ForbiddenAction,
+                $"{_actionsWithoutType} action dictionary(ies) have no action type (/S); {_profile.PartName} allows only the action types {allowedActions} ({_profile.ActionClause})."));
+        }
+
         foreach (var annotation in _annotations)
         {
-            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The document has {annotation} annotations, which PDF/A forbids."));
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The document has {annotation} annotations, which {_profile.PartName} does not allow."));
+        }
+
+        if (_pageActions > 0)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"{_pageActions} page(s) have additional actions (/AA), which {_profile.PartName} forbids."));
+        }
+
+        if (_additionalActionKeys.Count > 0 && _profile.AllowedAdditionalActionKeys is { } allowedKeys)
+        {
+            var found = string.Join(", ", _additionalActionKeys);
+            var allowed = string.Join(", ", allowedKeys);
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"The additional actions (/AA) of the catalog, a page, or an annotation have the keys {found}; {_profile.PartName} allows only {allowed}."));
         }
 
         if (_forbiddenFilters > 0)
         {
             _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFilter, $"{_forbiddenFilters} stream(s) use the LZWDecode or Crypt filter, which PDF/A forbids."));
+        }
+
+        if (_jpxStreams > 0)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFilter, $"{_jpxStreams} stream(s) use the JPXDecode filter, which {_profile.PartName} forbids because PDF 1.4 has no JPEG 2000 compression."));
+        }
+
+        ReportTransparency();
+        ReportEmbeddedFiles();
+        if (_formFieldActions > 0)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFeature, $"{_formFieldActions} widget annotation(s) or form field(s) have actions (/A or /AA), which {_profile.PartName} forbids."));
         }
 
         if (_externalStreams > 0)
@@ -352,15 +756,20 @@ internal sealed class PdfAObjectScan
     }
 
     /// <summary>
-    ///     Resolves a reference, treating one that cannot be loaded as missing.
+    ///     Resolves an object, treating one that cannot be loaded as missing.
     /// </summary>
-    /// <param name="reference">The reference.</param>
-    /// <returns>The object, or null when it cannot be loaded.</returns>
-    private PdfObject? TryResolve(PdfReference reference)
+    /// <param name="value">The object or reference, or null.</param>
+    /// <returns>The object, or null when there is none or it cannot be loaded.</returns>
+    private PdfObject? TryResolve(PdfObject? value)
     {
+        if (value is null)
+        {
+            return null;
+        }
+
         try
         {
-            return _document.Resolve(reference);
+            return _document.Resolve(value);
         }
         catch (PdfException)
         {
