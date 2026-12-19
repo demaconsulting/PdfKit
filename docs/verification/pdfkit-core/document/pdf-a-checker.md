@@ -55,12 +55,21 @@ equivalence to the interpreter-based scan that those probes validated is proven 
 copy of the old scan without its message text, and the scan run on the same document, and the places where they found
 DeviceRGB and DeviceCMYK (what is used, in which kind of content) must be equal, not only the verdicts. The documents
 are every probe of the device color tests, the default color space and page rule scenarios (as PDF/A-3 and as PDF/A-4),
-the documents that mirror the 44 samples, about 100 probes of the operand rules, the text state (including a Type 3 font
+the documents that mirror the 44 samples, about 90 probes of the operand rules, the text state (including a Type 3 font
 that `Q` restores, which was validated with veraPDF 1.30.4: veraPDF examines the glyph procedures of a font that `Q`
 restores before text is shown and not those of one that `Q` restores away), inline image abbreviations, and damaged
 content, and 400 randomly generated documents (statements that use colors, patterns, shadings, images, forms, and Type 3
-fonts mixed with statements that break the operand rules and the syntax; the seeds repeat; a run of 30,000 seeds found
-no difference but the one pinned by a test). The 44 generated samples were also run through veraPDF 1.30.4 and the
+fonts mixed with statements that break the operand rules of the color operators and the syntax; the text operators and
+`Tf` have well-formed operands there; the seeds repeat; a run of 30,000 seeds found
+no difference but the one pinned by a test, before the operand rules of the text operators were aligned with veraPDF).
+The oracle drops an operation whose operands do not match its signature, so
+it cannot model veraPDF for the operands of the text operators and `Tf`, which veraPDF reads loosely: those cases are
+explicit tests (`PdfACheckerDeviceColors_Type3TextOperands_AgreeWithVeraPdf`) whose verdicts were taken from veraPDF
+1.30.4 with generated documents (a Type 3 font whose glyph procedure fills in DeviceCMYK, PDF/A-3b with an RGB output
+intent): `Tj`, `TJ`, `'`, and `"` fail whatever the operands (an empty string or array, an array of numbers only, no
+operand, too few operands for `"`), a `Tf` with more or other operands after the name still selects the font, a `Tf`
+whose first operand is not a name (`5 /F1 12 Tf`) or a second `Tf` without operands clears it and passes, and a font
+selected without any text shown passes. The 44 generated samples were also run through veraPDF 1.30.4 and the
 checker again after the change: the verdicts agreed on all 44 and the rules matched the table below.
 
 The cost of the scan was measured with a throwaway benchmark (not a test, and not committed): `PdfAChecker.Check` on
@@ -677,6 +686,19 @@ under the budget of the scan, and the fill is reported; with a budget of 1,000 p
 exceeds, the scan reports the incomplete scan. This scenario is tested by
 `PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass`.
 
+**PdfACheckerDeviceColors_Type3TextOperands_AgreeWithVeraPdf**: with a Type 3 font whose glyph procedure fills in
+DeviceCMYK, a page that selects it and shows text with an empty string, an empty hexadecimal string, a string of a line
+continuation only, an empty array, an array of numbers only, an array with an empty string, a nested array, no operand,
+too few operands for `"`, or with a `Tf` that has an extra size or a name instead of the size or no size, gives one
+`DeviceColorSpace` issue, and a page with a second `Tf` without operands, a first `Tf` operand that is a number, or a
+font selected without text shown gives none; each verdict is veraPDF 1.30.4's for the same document. This scenario is
+tested by `PdfACheckerDeviceColors_Type3TextOperands_AgreeWithVeraPdf`.
+
+**PdfACheckerDeviceColors_ContentBeyondTheByteBudget_ReportsAnIncompleteScan**: 5 KB of content against a budget of
+1,000 content bytes gives exactly one `DeviceColorSpace` issue that says the device colors could not be checked
+completely and names `MaxContentBytes`. This scenario is tested by
+`PdfACheckerDeviceColors_ContentBeyondTheByteBudget_ReportsAnIncompleteScan`.
+
 **PdfACheckerDeviceColors_FullQueue_ReportsAnIncompleteScan**: with the queue limit lowered to one (the internal
 constructor), a page with three annotation appearances reports the incomplete scan. This scenario is tested by
 `PdfACheckerDeviceColors_FullQueue_ReportsAnIncompleteScan`.
@@ -698,13 +720,13 @@ PDF/A-4 and as PDF/A-3, the scan and the oracle find the same places. This scena
 `PdfACheckerDeviceColorsParity_Part4PageRules_SamePlacesAsTheOracle`.
 
 **PdfACheckerDeviceColorsParity_Probes_SamePlacesAsTheOracle**: for each probe (operands that break the signatures of
-`rg`, `k`, `cs`, `scn`, `sc`, `Tf`, and the text showing operators, `scn` with a name when the color space is not a
-pattern space, flat colors inside a text object, Type 3 fonts that `q` and `Q` save and restore (also deeper than 256
-levels and a `Q` without a `q`), empty and non-empty strings and arrays, a form that inherits a font or takes names from
-the page, inline image abbreviations and masks, an image drawn twice, a form that draws itself, the cell of an uncolored
-pattern, comments, escaped names, and damaged syntax: unterminated, stray, mismatched, and deeply nested delimiters,
-operators of more than 64 bytes, numbers of 400 digits, and 5,000 operands) the scan and the oracle find the same
-places. This scenario is tested by `PdfACheckerDeviceColorsParity_Probes_SamePlacesAsTheOracle`.
+`rg`, `k`, `cs`, `scn`, and `sc`, `scn` with a name when the color space is not a pattern space, flat colors inside a
+text object, Type 3 fonts that `q` and `Q` save and restore (also deeper than 256 levels and a `Q` without a `q`),
+non-empty strings, hexadecimal strings, escaped parentheses, and arrays with a string, a form that inherits a font or
+takes names from the page, inline image abbreviations and masks, an image drawn twice, a form that draws itself, the
+cell of an uncolored pattern, comments, escaped names, and damaged syntax: unterminated, stray, mismatched, and deeply
+nested delimiters, operators of more than 64 bytes, numbers of 400 digits, and 5,000 operands) the scan and the oracle
+find the same places. This scenario is tested by `PdfACheckerDeviceColorsParity_Probes_SamePlacesAsTheOracle`.
 
 **PdfACheckerDeviceColorsParity_Samples_SamePlacesAsTheOracle**: for each of the 44 documents that mirror the samples of
 the build the scan and the oracle find the same places, with the page rules for the PDF/A-4 samples. This scenario is

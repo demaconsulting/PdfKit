@@ -389,15 +389,17 @@ sections:
                   and as a pattern, the cell of a tiling pattern that a color selects (also when it is never painted,
                   and nested), images that are drawn (inline images included), the color space of the transparency group
                   of a page or a form, every appearance stream of an annotation, and the glyph procedures of a Type 3
-                  font that shows text, but not a resource that nothing uses, an ICC-based alternate, or the base of an
-                  uncolored pattern, and not DeviceGray. For PDF/A-4 it shall let the output intent of a page replace
-                  the one of the document and let an ICC-based or calibrated blending space of the page allow the device
-                  space of its kind. It shall not examine the group of a soft mask, as veraPDF 1.30 does not, shall add
-                  no device color issue for a document without a usable output intent (the output intent issue fails it
-                  already), and shall end on content that loops or is damaged without throwing. When a limit keeps it
-                  from scanning content (the budget of the scan, which the document and its attachments share, is spent,
-                  or too many content streams wait), it shall not pass the document silently but add one more
-                  DeviceColorSpace issue that says the device colors could not be checked completely.
+                  font that shows text (with any text showing operator, whatever its operands, and the font taken from
+                  the first operand of Tf, as veraPDF reads them), but not a resource that nothing uses, an ICC-based
+                  alternate, or the base of an uncolored pattern, and not DeviceGray. For PDF/A-4 it shall let the
+                  output intent of a page replace the one of the document and let an ICC-based or calibrated blending
+                  space of the page allow the device space of its kind. It shall not examine the group of a soft mask,
+                  as veraPDF 1.30 does not, shall add no device color issue for a document without a usable output
+                  intent (the output intent issue fails it already), and shall end on content that loops or is damaged
+                  without throwing. When a limit keeps it from scanning content (the budget of the scan, which the
+                  document and its attachments share, is spent, or too many content streams wait), it shall not pass the
+                  document silently but add one more DeviceColorSpace issue that says the device colors could not be
+                  checked completely.
                 justification: |
                   A file whose DeviceCMYK content has no CMYK output intent is not PDF/A, and a checker that reports
                   nothing for it would give a false pass (flat colors included, not only shadings). veraPDF 1.30.4 fails
@@ -428,6 +430,8 @@ sections:
                   - PdfACheckerDeviceColors_FanOutOfForms_ScansEachFormOnce
                   - PdfACheckerDeviceColors_ChainOfForms_ScansToTheEnd
                   - PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass
+                  - PdfACheckerDeviceColors_Type3TextOperands_AgreeWithVeraPdf
+                  - PdfACheckerDeviceColors_ContentBeyondTheByteBudget_ReportsAnIncompleteScan
                   - PdfACheckerDeviceColorsParity_ReportedScenarios_SamePlacesAsTheOracle
                   - PdfACheckerDeviceColorsParity_AllowedScenarios_SamePlacesAsTheOracle
                   - PdfACheckerDeviceColorsParity_DefaultColorSpaces_SamePlacesAsTheOracle

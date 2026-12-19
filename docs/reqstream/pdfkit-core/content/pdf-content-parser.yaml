@@ -134,7 +134,9 @@ sections:
                   of content without building operands or operation objects and without keeping anything: one
                   operation per operator with the issues of the other mode, the operators of interest (flat colors,
                   color spaces, patterns, shadings, XObjects, inline images with their expanded parameters, fonts, saved
-                  states, and shown text) told apart when their operands match the signature, the name they use, the
+                  states, and shown text) told apart (the color operators when their operands match the signature; a
+                  font selection by the name of its first operand, and shown text whatever the operands, as veraPDF
+                  reads them), the name they use, the
                   same recovery from damaged content, and the same charge to the value budget; the two modes shall
                   exclude each other for one parser.
                 justification: |

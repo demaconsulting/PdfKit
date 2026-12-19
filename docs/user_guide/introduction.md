@@ -3977,14 +3977,15 @@ ISO 19005-2 to 19005-4, 6.2.4.3). `PdfAChecker` reports a violation as one `Devi
 page content (page 1), ...), but its output intent has an RGB color space". It follows use, as veraPDF does: flat colors
 (`k`, `K`, `cs`), shadings (`sh` and as a pattern), tiling pattern cells, forms, the color space of a transparency
 group, drawn and inline images (a CMYK JPEG from `PdfImage.FromJpeg` is the likely hit), annotation appearances (a free
-text annotation with a CMYK `TextColor`), Type 3 glyphs, and the base or alternate of indexed, separation, and DeviceN
-spaces; a resource that nothing uses is not reported. The scan reads the content of every page, form, pattern cell,
-glyph procedure, and appearance stream once, with a lean reader that does not interpret it (a form that a page draws
-many times is scanned once), so it adds only the decoding and a quick read of the content to the check: a fraction of a
-millisecond per page for pages of text or vector graphics. `PdfContentBuilder` has no PDF/A color policy and writes CMYK
-without a complaint, so check the saved file. To use CMYK in a PDF/A document, give the document a CMYK output intent
-(PdfKit writes only the sRGB profile; replace the intent in the catalog with your own) or use a `DefaultCMYK` color
-space.
+text annotation with a CMYK `TextColor`), Type 3 glyphs (of a font that shows text with any `Tj`, `TJ`, `'`, or `"`,
+whatever its operands, with the font taken from the first operand of `Tf`, as veraPDF does), and the base or alternate
+of indexed, separation, and DeviceN spaces; a resource that nothing uses is not reported. The scan reads the content of
+every page, form, pattern cell, glyph procedure, and appearance stream once, with a lean reader that does not interpret
+it (a form that a page draws many times is scanned once), so it adds only the decoding and a quick read of the content
+to the check: a fraction of a millisecond per page for pages of text or vector graphics. `PdfContentBuilder` has no
+PDF/A color policy and writes CMYK without a complaint, so check the saved file. To use CMYK in a PDF/A document, give
+the document a CMYK output intent (PdfKit writes only the sRGB profile; replace the intent in the catalog with your own)
+or use a `DefaultCMYK` color space.
 
 **Stricter than veraPDF.** The language of PDF/A-3a, an output intent that is always required (PDF/A asks for it only
 when device colors are used), the ban on the Crypt filter even with the Identity filter, the profile classes of the

@@ -32,7 +32,8 @@ N/A - standard test environment; all inputs are created in memory.
 - The interpretation context of an issue (the font, its resource name, the limit name, and the limit value) is empty on
   the issues the parser reports and can be set on a copy that keeps the rest of the issue.
 - The scan mode reads one operation per operator with the issues of the other mode, tells apart the operators of
-  interest when their operands match the signature (`Other` otherwise), builds names only for the operators that use
+  interest (the color operators when their operands match the signature, `Other` otherwise; `Tf` and the text showing
+  operators whatever their operands), builds names only for the operators that use
   them, returns the expanded parameters of an inline image, charges the value budget, and excludes the other mode.
 
 #### Test Scenarios
@@ -161,16 +162,18 @@ and containers, operands without an operator, inline images without data, refere
 not names) the scan mode reads as many operations as `ReadOperations` and records issues of the same kinds in the same
 order. This scenario is tested by `PdfContentParser_TryReadScan_Corpus_SameOperationsAndIssuesAsReadOperations`.
 
-**PdfContentParser_TryReadScan_Operation_ToldApartByOperatorAndOperands**: for 57 operations the scan mode reports the
+**PdfContentParser_TryReadScan_Operation_ToldApartByOperatorAndOperands**: for 63 operations the scan mode reports the
 operator it is told apart as and the name it uses: `rg RG k K` with three or four numbers (more leading operands are
 ignored, fewer or a name among them make the operation `Other`), `cs CS sh Do` with a name, `scn SCN` with numbers and a
-final name (`sc` never), `Tf` with a name and a number, `q`, `Q`, and `Tj TJ ' "` with a string (or an array with a
-string) that is not empty, which includes a string that only has a line continuation, an escaped parenthesis, and a
-hexadecimal string, and names with `#` escapes. This scenario is tested by
+final name (`sc` never), `Tf` always (with the name of its first operand when that is a name, also with a missing or
+extra operand, and without a name when the first operand is another kind or there is none), `q`, `Q`, and `Tj TJ ' "`
+always, whatever their operands (an empty string, a string that only has a line continuation, an array without a
+string, no operand), and names with `#` escapes. This scenario is tested by
 `PdfContentParser_TryReadScan_Operation_ToldApartByOperatorAndOperands`.
 
 **PdfContentParser_TryReadScan_LongName_OperationIsSkipped** (boundary): a name of 256 characters makes its operation
-`Other`, and one of 255 is used. This scenario is tested by `PdfContentParser_TryReadScan_LongName_OperationIsSkipped`.
+`Other`, and one of 255 is used; a `Tf` with a name of 256 characters is a font selection without a name. This
+scenario is tested by `PdfContentParser_TryReadScan_LongName_OperationIsSkipped`.
 
 **PdfContentParser_TryReadScan_InlineImage_OneOperationWithExpandedParameters**: an inline image whose data holds
 bytes that look like content is one operation with the parameters expanded (`/CS /CMYK` is `/DeviceCMYK`), the operator

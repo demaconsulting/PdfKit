@@ -224,11 +224,14 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   arrays being read; the alternate of an `ICCBased` space and the base of an uncolored pattern's `[/Pattern base]` space
   are not examined, as veraPDF does not. The `/CS` of the transparency group of a page or of a stream that starts counts
   as a use (a `/Group` of subtype `/Transparency`). The only graphics state followed is the current font, and only when
-  it is a Type 3 font: `Tf` selects it (by the `/Font` resource of the content, and its `/Subtype`), `q` saves and `Q`
-  restores it (a stack of 256 levels as in the interpreter; deeper saves are counted and matched by restores), and a
-  form that is drawn inherits it. Text shown with a Type 3 font queues every glyph procedure of the font once (a string,
-  or the strings of a `TJ` array, that is not empty). The scan keeps nothing of the content, so its cost is that of
-  decoding and tokenizing it (the parity tests compare it with the interpreter-based scan it replaced).
+  it is a Type 3 font: `Tf` selects it (by the `/Font` resource named by its first operand, whatever follows; any other
+  first operand, or none, clears the font; and the font's `/Subtype`), `q` saves and `Q` restores it (a stack of 256
+  levels as in the interpreter; deeper saves are counted and matched by restores), and a form that is drawn inherits it.
+  Text shown with a Type 3 font queues every glyph procedure of the font once (any `Tj`, `TJ`, `'`, or `"`, whatever its
+  operands, an empty string or array and a missing operand included, as veraPDF examines the glyph procedures for any
+  text showing operator). The scan keeps nothing of the content, so its cost is that of decoding and tokenizing it (the
+  parity tests compare it with the interpreter-based scan it replaced, except for the operands of the text operators and
+  `Tf`, which the explicit Type 3 tests pin to veraPDF).
 - *The queue.* What needs content scanned is queued and scanned after the content that reached it, until the queue is
   empty (iteratively: nothing is nested, so no depth limit applies and a chain of any length is followed, with at most
   100,000 streams waiting): a form that `Do` draws (with its own `/Resources`, else the resources of the content that

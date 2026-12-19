@@ -132,29 +132,33 @@ at most two passes of one inline image, plus 64 bytes of look-ahead per candidat
 
 ##### Scan mode
 
-**TryReadScan(out operation)** (internal; the device color scan of `PdfAChecker` is its caller) reads the same syntax
-as `ReadOperations` into a `ScanOperation` per operator (a record struct of the `ScanOperator`, the name operand the
+**TryReadScan(out operation)** (internal; the device color scan of `PdfAChecker` is its caller) reads the same syntax as
+`ReadOperations` into a `ScanOperation` per operator (a record struct of the `ScanOperator`, the name operand the
 operator uses, and the expanded parameters of an inline image) without building operands or operations and without
 keeping anything. The two modes exclude each other for one parser (the second request throws
 `InvalidOperationException`). The scan reports the operators `rg RG` (`FlatRgb`), `k K` (`FlatCmyk`), `cs CS`
 (`ColorSpace`), `scn SCN` (`PatternColor`), `sh` (`Shading`), `Do` (`XObject`), `BI` (`InlineImage`), `Tf`
-(`SelectFont`), `q` (`Save`), `Q` (`Restore`), and `Tj TJ ' "` with a non-empty string (`ShowText`); every other
-operator, and each of these whose operands do not match, is `Other`. The operand rules are those of the interpreter
+(`SelectFont`), `q` (`Save`), `Q` (`Restore`), and `Tj TJ ' "` (`ShowText`); every other operator, and each of the color
+operators whose operands do not match, is `Other`. The operand rules of the color operators are those of the interpreter
 (`OperatorTable.Check`): the last three or four operands of `rg` and `k` are numbers, `cs`, `sh`, and `Do` end with a
-name, `Tf` ends with a name and a number, `scn` ends with a name preceded by numbers (up to 32; extra leading operands
-are ignored), and a name of more than 255 characters makes the operation `Other`. The reader keeps, for the pending
-operands, only their kinds and the position of the latest name, and builds the `PdfName` (through the lexer, which
-decodes `#` escapes) when an operator uses it.
+name, `scn` ends with a name preceded by numbers (up to 32; extra leading operands are ignored), and a name of more than
+255 characters makes the operation `Other`. `Tf` and the text showing operators follow veraPDF instead of the
+interpreter, because the scan serves the device color check, and veraPDF examines the glyph procedures of a Type 3 font
+for any text showing operator whatever its operands, and takes the font from the first operand of `Tf` whatever follows
+it: `Tj TJ ' "` are `ShowText` with any operands or none, and `Tf` is `SelectFont` whose `Name` is the first operand
+when that is a name (of at most 255 characters), and null for any other first operand or none, which clears the font.
+The reader keeps, for the pending operands, only their kinds, the kind and position of the first, and the position of
+the latest name, and builds the `PdfName` (through the lexer, which decodes `#` escapes) when an operator uses it.
 
 The common tokens are recognized in place, with byte classes built from the lexer's definitions: names, numbers (a
 run of signs, digits, and one decimal point, as the lexer reads them), literal strings (with a vectorized search for the
-next parenthesis or backslash, tracking only whether any byte decodes), hexadecimal strings, and keywords (an operand
+next parenthesis or backslash), hexadecimal strings, and keywords (an operand
 keyword, or an operator classified from its bytes without building a string). Anything rare goes through the shared
 lexer and the recovery of the other mode (`ScanWithLexer`): a stray `]`, `>>`, `)`, `>`, `{`, or `}`, an unterminated or
 malformed string, an operator longer than 64 bytes, and a number of more than 300 digits, so those defects are
 recorded and skipped identically. An array or dictionary is skipped token by token when it is simple (numbers, names,
 strings, `true`, `false`, `null`, and simple containers, with names as the keys of a dictionary, nested at most 64
-levels), keeping only whether an array holds a non-empty string; every other container (a reference, an operator, a
+levels); every other container (a reference, an operator, a
 stray delimiter, a key that is not a name, nesting beyond 64 levels) is read by the object parser through
 `TryReadValue`, exactly as the other mode reads it, including its recovery and `MaxMalformedContainers`. An inline
 image is read by the same code as in the other mode (`TryReadInlineImage`, which both modes call), without copying its
