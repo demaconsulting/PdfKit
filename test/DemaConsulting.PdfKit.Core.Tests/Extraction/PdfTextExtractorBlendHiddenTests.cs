@@ -232,10 +232,11 @@ public class PdfTextExtractorBlendHiddenTests
 
     /// <summary>
     ///     Proves that a blend mode name that is not one of the sixteen gives <see cref="PdfHiddenReasons.BlendModeUnevaluated"/>,
-    ///     which counts as hidden, is tallied, is dropped by excluding hidden text, and is named by marking.
+    ///     which is undetermined: the glyph is not hidden, is tallied as undetermined, is kept by excluding hidden text,
+    ///     and is not reported by marking.
     /// </summary>
     [Fact]
-    public void PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsHidden()
+    public void PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsUndetermined()
     {
         // Arrange: text under /Bogus, and normal text
         using var document = Open("BT 0 g /F1 12 Tf 72 700 Td (v) Tj ET /MBogus gs BT 0 g /F1 12 Tf 72 600 Td (u) Tj ET");
@@ -246,19 +247,22 @@ public class PdfTextExtractorBlendHiddenTests
         var marked = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
         var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
 
-        // Assert: u is possibly hidden, v is not; the tally counts it; marking names the reason; excluding drops it
+        // Assert: u may be hidden, v is not; the undetermined tally counts it and the hidden one does not; marking reports
+        // no issue; excluding keeps it
         Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.BlendModeUnevaluated], kept.Letters.Select(letter => letter.HiddenReasons).ToArray());
-        Assert.True(kept.Letters[1].IsHidden);
-        Assert.Equal(1, kept.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.BlendModeUnevaluated]);
-        Assert.Equal(1, kept.Statistics.HiddenGlyphCount);
-        Assert.Contains("blend mode not evaluated: 1", Assert.Single(marked.Issues).Message, StringComparison.Ordinal);
-        Assert.Equal("v", excluded.Text);
+        Assert.False(kept.Letters[1].IsHidden);
+        Assert.True(kept.Letters[1].IsVisibilityUndetermined);
+        Assert.Equal(1, kept.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.BlendModeUnevaluated]);
+        Assert.Equal(1, kept.Statistics.UndeterminedGlyphCount);
+        Assert.Equal(0, kept.Statistics.HiddenGlyphCount);
+        Assert.Empty(marked.Issues);
+        Assert.Equal("vu", excluded.Text);
     }
 
     /// <summary>
     ///     Proves that a mode other than Normal over a background that is not known (a curved fill) cannot be evaluated,
-    ///     while Normal over the same background gives no reason, and that a glyph that is hidden for a certain reason
-    ///     is not also reported as unevaluated.
+    ///     while Normal black text over the same background is undetermined for its backdrop, and that a glyph that is
+    ///     hidden for a certain reason is not also reported as unevaluated or unknown.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Extract_BlendModeOverUnknownBackdrop_BlendModeUnevaluated()
@@ -273,10 +277,14 @@ public class PdfTextExtractorBlendHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: m is unevaluated; n is not hidden; the invisible glyphs only have the certain reason
+        // Assert: m is unevaluated; n has an unknown backdrop; the invisible glyphs only have the certain reason
         Assert.Equal(
-            [PdfHiddenReasons.BlendModeUnevaluated, PdfHiddenReasons.None, PdfHiddenReasons.InvisibleRenderMode, PdfHiddenReasons.InvisibleRenderMode],
+            [PdfHiddenReasons.BlendModeUnevaluated, PdfHiddenReasons.BackdropUnknown, PdfHiddenReasons.InvisibleRenderMode, PdfHiddenReasons.InvisibleRenderMode],
             text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.True(text.Letters[0].IsVisibilityUndetermined);
+        Assert.True(text.Letters[1].IsVisibilityUndetermined);
+        Assert.True(text.Letters[2].IsHidden);
+        Assert.False(text.Letters[2].IsVisibilityUndetermined);
     }
 
     /// <summary>

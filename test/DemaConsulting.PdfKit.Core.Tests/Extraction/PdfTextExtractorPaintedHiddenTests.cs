@@ -314,11 +314,11 @@ public class PdfTextExtractorPaintedHiddenTests
     }
 
     /// <summary>
-    ///     Proves that text painted with a soft mask in effect is flagged as possibly hidden, and text drawn after the
-    ///     mask is cleared is not.
+    ///     Proves that text painted with a soft mask in effect is flagged as undetermined (not hidden), and text drawn
+    ///     after the mask is cleared is not.
     /// </summary>
     [Fact]
-    public void PdfTextExtractor_Extract_SoftMask_FlagsPossiblyHidden()
+    public void PdfTextExtractor_Extract_SoftMask_FlagsUndetermined()
     {
         // Arrange: glyphs without a mask, with a mask, in a saved state with a mask, and after it is restored
         using var document = Open(
@@ -327,11 +327,14 @@ public class PdfTextExtractorPaintedHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: b and c are soft masked, a and d are not
+        // Assert: b and c are soft masked, a and d are not; the masked ones are undetermined, not hidden
         Assert.Equal(
             [false, true, true, false],
             text.Letters.Select(letter => (letter.HiddenReasons & PdfHiddenReasons.SoftMasked) != 0).ToArray());
-        Assert.Equal(2, text.Statistics.HiddenGlyphCount);
+        Assert.Equal(0, text.Statistics.HiddenGlyphCount);
+        Assert.Equal(2, text.Statistics.UndeterminedGlyphCount);
+        Assert.False(text.Letters[1].IsHidden);
+        Assert.False(text.Letters[2].IsHidden);
     }
 
     /// <summary>
@@ -347,10 +350,11 @@ public class PdfTextExtractorPaintedHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: the first drawing is soft masked, the second is not
+        // Assert: the first drawing is soft masked (undetermined, not hidden), the second is not
         Assert.Equal(
             [true, false],
             text.Letters.Select(letter => (letter.HiddenReasons & PdfHiddenReasons.SoftMasked) != 0).ToArray());
+        Assert.False(text.Letters[0].IsHidden);
     }
 
     /// <summary>

@@ -156,10 +156,15 @@ public sealed record PdfTextExtractionOptions
     }
 
     /// <summary>
-    ///     Gets what is done with hidden text (see <see cref="PdfHiddenReasons"/>); <see cref="PdfHiddenTextHandling.Include"/>
+    ///     Gets what is done with hidden text: text with a definite reason (see <see cref="PdfHiddenReasons.Definite"/>);
+    ///     <see cref="PdfHiddenTextHandling.Include"/>
     ///     by default, which extracts it like any other text.
     /// </summary>
     /// <remarks>
+    ///     Text whose visibility is only undetermined (<see cref="PdfHiddenReasons.Undetermined"/>: a soft mask, a blend
+    ///     mode that cannot be evaluated, white or black text over an unknown backdrop) is never excluded or reported as
+    ///     an issue by this option: it is kept and flagged (<see cref="PdfLetter.IsVisibilityUndetermined"/>,
+    ///     <see cref="PdfTextStatistics.UndeterminedGlyphCount"/>).
     ///     <see cref="PdfHiddenTextHandling.Mark"/> adds one <see cref="PdfIssueKind.HiddenText"/> warning
     ///     per page that has hidden glyphs; <see cref="PdfHiddenTextHandling.Exclude"/> also leaves the hidden letters
     ///     out of <see cref="PdfPageText.Letters"/> and <see cref="PdfPageText.Text"/>. The text length limit
@@ -234,7 +239,8 @@ public sealed record PdfTextExtractionOptions
     ///         lighter over the darker), 1 for equal colors and 21 for black on white. It is compared only when the
     ///         background is known and the colors can be converted, under the same rules as
     ///         <see cref="PdfHiddenReasons.SameColorAsBackground"/>, and it is not checked for a glyph that already
-    ///         has that reason. The default of 1.1 is deliberately close to 1: it flags a gray of 0.96 or lighter on
+    ///         has that reason. A glyph over a backdrop that is not known is not checked (white or black text there is
+    ///         reported as <see cref="PdfHiddenReasons.BackdropUnknown"/>). The default of 1.1 is deliberately close to 1: it flags a gray of 0.96 or lighter on
     ///         white (ratio up to about 1.09) but not light gray watermark-like text such as 0.85 gray (ratio about
     ///         1.4), which a reader can see, so ordinary documents are not touched; the WCAG minimum for readable
     ///         text, 3 or 4.5, would flag many legitimate pages. Raise it to catch fainter-but-visible text.

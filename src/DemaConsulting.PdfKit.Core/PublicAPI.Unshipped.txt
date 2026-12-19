@@ -638,9 +638,11 @@ DemaConsulting.PdfKit.PdfGraphicsState.RawSoftMask.get -> DemaConsulting.PdfKit.
 DemaConsulting.PdfKit.PdfGraphicsState.RawSoftMask.init -> void
 DemaConsulting.PdfKit.PdfGraphicsState.SoftMask.get -> DemaConsulting.PdfKit.PdfSoftMask?
 DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.BackdropUnknown = 8192 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.BelowMinimumSize = 512 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.BlendModeUnevaluated = 4096 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.ClippedOut = 4 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.Definite = DemaConsulting.PdfKit.PdfHiddenReasons.InvisibleRenderMode | DemaConsulting.PdfKit.PdfHiddenReasons.Transparent | DemaConsulting.PdfKit.PdfHiddenReasons.ClippedOut | DemaConsulting.PdfKit.PdfHiddenReasons.OutsideCropBox | DemaConsulting.PdfKit.PdfHiddenReasons.OptionalContentHidden | DemaConsulting.PdfKit.PdfHiddenReasons.ZeroSize | DemaConsulting.PdfKit.PdfHiddenReasons.SameColorAsBackground | DemaConsulting.PdfKit.PdfHiddenReasons.Occluded | DemaConsulting.PdfKit.PdfHiddenReasons.BelowMinimumSize | DemaConsulting.PdfKit.PdfHiddenReasons.LowContrast | DemaConsulting.PdfKit.PdfHiddenReasons.GlyphDrawsNothing -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.GlyphDrawsNothing = 2048 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.InvisibleRenderMode = 1 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.LowContrast = 1024 -> DemaConsulting.PdfKit.PdfHiddenReasons
@@ -651,6 +653,7 @@ DemaConsulting.PdfKit.PdfHiddenReasons.OutsideCropBox = 8 -> DemaConsulting.PdfK
 DemaConsulting.PdfKit.PdfHiddenReasons.SameColorAsBackground = 64 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.SoftMasked = 256 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.Transparent = 2 -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.PdfHiddenReasons.Undetermined = DemaConsulting.PdfKit.PdfHiddenReasons.SoftMasked | DemaConsulting.PdfKit.PdfHiddenReasons.BlendModeUnevaluated | DemaConsulting.PdfKit.PdfHiddenReasons.BackdropUnknown -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfHiddenReasons.ZeroSize = 32 -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfIccBasedColorSpace.Alternate.get -> DemaConsulting.PdfKit.PdfColorSpace?
 DemaConsulting.PdfKit.PdfImageExtractor.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
@@ -729,6 +732,7 @@ DemaConsulting.PdfKit.PdfLetter.CharacterCode.get -> int
 DemaConsulting.PdfKit.PdfLetter.EndPoint.get -> DemaConsulting.PdfKit.PdfPoint
 DemaConsulting.PdfKit.PdfLetter.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfLetter.IsOptionalContentHidden.get -> bool
+DemaConsulting.PdfKit.PdfLetter.IsVisibilityUndetermined.get -> bool
 DemaConsulting.PdfKit.PdfLetter.Origin.get -> DemaConsulting.PdfKit.PdfPoint
 DemaConsulting.PdfKit.PdfLogicalPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfLogicalPage.Statistics.get -> DemaConsulting.PdfKit.PdfTextStatistics!
@@ -843,6 +847,10 @@ DemaConsulting.PdfKit.PdfTextStatistics.HiddenGlyphReasonCounts.get -> System.Co
 DemaConsulting.PdfKit.PdfTextStatistics.HiddenGlyphReasonCounts.init -> void
 DemaConsulting.PdfKit.PdfTextStatistics.PrivateUseCount.get -> int
 DemaConsulting.PdfKit.PdfTextStatistics.PrivateUseCount.init -> void
+DemaConsulting.PdfKit.PdfTextStatistics.UndeterminedGlyphCount.get -> int
+DemaConsulting.PdfKit.PdfTextStatistics.UndeterminedGlyphCount.init -> void
+DemaConsulting.PdfKit.PdfTextStatistics.UndeterminedGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReasons, int>!
+DemaConsulting.PdfKit.PdfTextStatistics.UndeterminedGlyphReasonCounts.init -> void
 DemaConsulting.PdfKit.PdfTextStatistics.UnmappedGlyphCount.get -> int
 DemaConsulting.PdfKit.PdfTextStatistics.UnmappedGlyphCount.init -> void
 DemaConsulting.PdfKit.PdfTransparencyGroup.ColorSpace.get -> DemaConsulting.PdfKit.PdfDeviceColorSpace?

@@ -167,15 +167,18 @@ public sealed record PdfLetter
     public bool IsInvisible => RenderingMode == PdfTextRenderingMode.Invisible;
 
     /// <summary>
-    ///     Gets the reasons the glyph is hidden from a reader (see <see cref="PdfHiddenReasons"/>);
-    ///     <see cref="PdfHiddenReasons.None"/> for a visible glyph.
+    ///     Gets the reasons the glyph is hidden from a reader or may be (see <see cref="PdfHiddenReasons"/>);
+    ///     <see cref="PdfHiddenReasons.None"/> for a glyph with no reason.
     /// </summary>
     /// <remarks>
     ///     Computed for every letter, whatever <see cref="PdfTextExtractionOptions.HiddenText"/> says; the option only
     ///     decides whether hidden letters are kept. Detection is conservative and from the content alone; the
-    ///     heuristic reasons (same color as the background, low contrast, occluded, soft masked, below the minimum
+    ///     heuristic reasons (same color as the background, low contrast, occluded, soft masked, backdrop unknown,
+    ///     blend mode not evaluated, below the minimum
     ///     size, glyph draws nothing) are described by <see cref="PdfHiddenReasons"/>, and text over content that is
-    ///     not an opaque solid rectangle is not judged by color. <see cref="IsInvisible"/>
+    ///     not an opaque solid rectangle is not judged by color. The value holds every flag that applies, definite
+    ///     and undetermined ones together; <see cref="IsHidden"/> and <see cref="IsVisibilityUndetermined"/> say which
+    ///     category decides. <see cref="IsInvisible"/>
     ///     stays what it was (rendering mode 3); mode 7 also gives <see cref="PdfHiddenReasons.InvisibleRenderMode"/>.
     /// </remarks>
     public PdfHiddenReasons HiddenReasons { get; internal init; }
@@ -197,10 +200,20 @@ public sealed record PdfLetter
     public double VisibleFraction { get; internal init; } = 1.0;
 
     /// <summary>
-    ///     Gets a value indicating whether the glyph is hidden for any reason (<see cref="HiddenReasons"/> is not
-    ///     <see cref="PdfHiddenReasons.None"/>).
+    ///     Gets a value indicating whether the glyph is hidden: some definite reason applies
+    ///     (<see cref="HiddenReasons"/> has a flag of <see cref="PdfHiddenReasons.Definite"/>). A glyph that has only
+    ///     undetermined reasons is not hidden; see <see cref="IsVisibilityUndetermined"/>.
     /// </summary>
-    public bool IsHidden => HiddenReasons != PdfHiddenReasons.None;
+    public bool IsHidden => (HiddenReasons & PdfHiddenReasons.Definite) != 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the visibility of the glyph is undetermined: no definite reason applies
+    ///     (<see cref="IsHidden"/> is false) and at least one undetermined reason does
+    ///     (<see cref="PdfHiddenReasons.Undetermined"/>). Undetermined means PdfKit cannot decide from the content
+    ///     alone; render the page to check. A glyph that is hidden is never undetermined, even if it also has an
+    ///     undetermined flag.
+    /// </summary>
+    public bool IsVisibilityUndetermined => !IsHidden && (HiddenReasons & PdfHiddenReasons.Undetermined) != 0;
 
     /// <summary>
     ///     Gets a value indicating whether the glyph box lies entirely outside the clipping region

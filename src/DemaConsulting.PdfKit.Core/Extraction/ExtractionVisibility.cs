@@ -4,8 +4,8 @@ namespace DemaConsulting.PdfKit;
 ///     Decides why a glyph or image is hidden, so that the text extractor and the image extractor apply the same rules.
 /// </summary>
 /// <remarks>
-///     The rules are conservative: a reason is reported only when nothing of the glyph or image can be seen. Stateless
-///     and thread-safe.
+///     The rules are conservative: a definite reason is reported only when nothing of the glyph or image can be seen,
+///     and an undetermined one only when the content alone cannot decide. Stateless and thread-safe.
 /// </remarks>
 internal static class ExtractionVisibility
 {
@@ -72,6 +72,13 @@ internal static class ExtractionVisibility
     internal const double ColorTolerance = 0.03;
 
     /// <summary>
+    ///     How far from white or black, per sRGB channel, a color still counts as extreme for
+    ///     <see cref="PdfHiddenReasons.BackdropUnknown"/>: near white is at least 0.9 in every channel, near black at
+    ///     most 0.1.
+    /// </summary>
+    internal const double ExtremeColorLimit = 0.1;
+
+    /// <summary>
     ///     How well a painted color matches its background.
     /// </summary>
     private enum BackgroundMatch
@@ -117,7 +124,16 @@ internal static class ExtractionVisibility
 
         if (certain == PdfHiddenReasons.None)
         {
-            reasons |= ClassifyBackground(e.State, e.RenderingMode, PaintBox.From(e.Bounds), tracker, options.MinimumContrast);
+            var background = ClassifyBackground(e.State, e.RenderingMode, PaintBox.From(e.Bounds), tracker, options.MinimumContrast);
+
+            // A glyph that is already definitely hidden (too small) gets no undetermined background reason: a
+            // renderer could not show it either, so there is nothing to render for
+            if ((reasons & PdfHiddenReasons.Definite) != 0)
+            {
+                background &= ~PdfHiddenReasons.Undetermined;
+            }
+
+            reasons |= background;
         }
 
         return reasons;
@@ -152,19 +168,21 @@ internal static class ExtractionVisibility
     /// <summary>
     ///     Decides whether a glyph shows, in every channel it paints, the color of what lies behind it
     ///     (<see cref="PdfHiddenReasons.SameColorAsBackground"/>) or a color too close to it
-    ///     (<see cref="PdfHiddenReasons.LowContrast"/>), or whether the blend mode makes that unknowable
-    ///     (<see cref="PdfHiddenReasons.BlendModeUnevaluated"/>).
+    ///     (<see cref="PdfHiddenReasons.LowContrast"/>), or whether what lies behind it or the blend mode makes that
+    ///     unknowable (<see cref="PdfHiddenReasons.BlendModeUnevaluated"/>, <see cref="PdfHiddenReasons.BackdropUnknown"/>).
     /// </summary>
     /// <remarks>
     ///     The background is the opaque solid fill painted before the glyph that covers the largest share of its box,
     ///     or the white of the page when nothing covers most of it; strokes that cover more than half of the box and
     ///     paint of an unknown kind (images, shadings, curves, translucent fills) that covers more than a tenth make it
-    ///     unknown (<see cref="PaintTracker.FindBackdrop"/>). Colors are compared in sRGB
+    ///     unknown (<see cref="PaintTracker.FindBackdrop"/>), as does a tracker that overflowed. Colors are compared in sRGB
     ///     (<see cref="ExtractionColors"/>). The color a glyph shows is its fill or stroke color composited over the
     ///     background under the blend mode in effect (<see cref="BlendModes"/>) with the constant alpha of that channel
     ///     (<c>ca</c> for fill, <c>CA</c> for stroke); a color that cannot be reduced and a mode that paints nothing
     ///     give no reason. A blend mode other than Normal whose name is not recognized, or whose background is
-    ///     unknown, gives <see cref="PdfHiddenReasons.BlendModeUnevaluated"/>. Soft masks and transparency groups drawn
+    ///     unknown, gives <see cref="PdfHiddenReasons.BlendModeUnevaluated"/>. Normal paint over an unknown background
+    ///     gives <see cref="PdfHiddenReasons.BackdropUnknown"/> when every channel the glyph paints has an extreme
+    ///     color (<see cref="IsExtremeColor"/>), and no reason otherwise. Soft masks and transparency groups drawn
     ///     with a blend mode are not evaluated. The weakest of the painted channels decides: the same color only when
     ///     every channel is, low contrast when every channel is at least that, and a glyph is never given both reasons.
     /// </remarks>
@@ -192,8 +210,16 @@ internal static class ExtractionVisibility
         var backdrop = tracker.FindBackdrop(glyph, out var solid);
         if (backdrop == BackdropKind.Unknown)
         {
-            // Normal paint over an unknown background gives no reason; any other mode may make the glyph vanish
-            return mode == PdfBlendMode.Normal ? PdfHiddenReasons.None : PdfHiddenReasons.BlendModeUnevaluated;
+            // Any other mode may make the glyph vanish; Normal paint is judged by its color: only white or black
+            // paint could match something behind it that is not known, so only that is reported
+            if (mode != PdfBlendMode.Normal)
+            {
+                return PdfHiddenReasons.BlendModeUnevaluated;
+            }
+
+            var candidate = (!fills || IsExtremeColor(tracker.Colors.Resolve(state.FillColor))) &&
+                (!strokes || IsExtremeColor(tracker.Colors.Resolve(state.StrokeColor)));
+            return candidate ? PdfHiddenReasons.BackdropUnknown : PdfHiddenReasons.None;
         }
 
         // Nothing painted behind the glyph shows the white page
@@ -215,6 +241,31 @@ internal static class ExtractionVisibility
             BackgroundMatch.LowContrast => PdfHiddenReasons.LowContrast,
             _ => PdfHiddenReasons.None,
         };
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether a color is extreme: known, and either near white (every sRGB channel at least
+    ///     1 − <see cref="ExtremeColorLimit"/>) or near black (every channel at most <see cref="ExtremeColorLimit"/>).
+    ///     The <c>None</c> colorant counts as extreme (it paints nothing, so it could match anything). A pattern or a
+    ///     color that cannot be converted is not.
+    /// </summary>
+    /// <param name="color">The color.</param>
+    /// <returns><see langword="true"/> when the color could match a white or a dark backdrop.</returns>
+    internal static bool IsExtremeColor(ResolvedColor color)
+    {
+        if (color.PaintsNothing)
+        {
+            return true;
+        }
+
+        if (!color.IsSolid || !color.HasRgb)
+        {
+            return false;
+        }
+
+        const double Slack = 1e-9;
+        var channels = new[] { color.Red, color.Green, color.Blue };
+        return channels.All(channel => channel >= 1 - ExtremeColorLimit - Slack) || channels.All(channel => channel <= ExtremeColorLimit + Slack);
     }
 
     /// <summary>

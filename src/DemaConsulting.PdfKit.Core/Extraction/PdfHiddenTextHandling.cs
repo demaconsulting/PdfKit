@@ -1,12 +1,15 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     What text extraction and layout analysis do with hidden text (see <see cref="PdfHiddenReasons"/>).
+///     What text extraction and layout analysis do with hidden text: text with a definite reason (see
+///     <see cref="PdfHiddenReasons"/> and <see cref="PdfHiddenReasons.Definite"/>).
 /// </summary>
 /// <remarks>
 ///     The default everywhere is <see cref="Include"/>, which keeps all text, as the extraction always did. Choose
 ///     <see cref="Exclude"/> (or <see cref="Mark"/> and review the issue) when the text feeds a program that must not be
-///     misled by text a reader cannot see, such as a language model.
+///     misled by text a reader cannot see, such as a language model. Text whose visibility is only undetermined
+///     (<see cref="PdfHiddenReasons.Undetermined"/>) is kept and flagged by all three: undetermined means PdfKit
+///     cannot decide from the content alone; render the page to check.
 /// </remarks>
 public enum PdfHiddenTextHandling
 {

@@ -47,6 +47,8 @@ public sealed class PdfPageText
             PrivateUseCount = tallies.PrivateUse,
             HiddenGlyphCount = tallies.Hidden,
             HiddenGlyphReasonCounts = tallies.HiddenReasons ?? EmptyReasonCounts,
+            UndeterminedGlyphCount = tallies.Undetermined,
+            UndeterminedGlyphReasonCounts = tallies.UndeterminedReasons ?? EmptyReasonCounts,
         };
         AnnotationTexts = annotationTexts ?? [];
         DisplayTransform = displayTransform;
@@ -56,14 +58,18 @@ public sealed class PdfPageText
     ///     The counts of glyphs that the plain text does not carry as text.
     /// </summary>
     /// <param name="Unmapped">The number of letters without Unicode text that no replacement text covers.</param>
-    /// <param name="Hidden">The number of hidden glyphs seen.</param>
+    /// <param name="Hidden">The number of hidden glyphs seen (those with a definite reason).</param>
     /// <param name="HiddenReasons">The number of hidden glyphs per single reason; null for none.</param>
     /// <param name="PrivateUse">The number of letters whose text is a private use character that no replacement text covers.</param>
+    /// <param name="Undetermined">The number of glyphs seen whose visibility is undetermined.</param>
+    /// <param name="UndeterminedReasons">The number of those glyphs per single reason; null for none.</param>
     internal readonly record struct GlyphTallies(
         int Unmapped,
         int Hidden,
         IReadOnlyDictionary<PdfHiddenReasons, int>? HiddenReasons,
-        int PrivateUse = 0);
+        int PrivateUse = 0,
+        int Undetermined = 0,
+        IReadOnlyDictionary<PdfHiddenReasons, int>? UndeterminedReasons = null);
 
     /// <summary>
     ///     Gets the display transformation of the page the text comes from, or null when it is not known.
@@ -126,7 +132,9 @@ public sealed class PdfPageText
 
     /// <summary>
     ///     Gets the counts of the glyphs that the plain text does not carry as readable text: those without Unicode
-    ///     text, private use characters, and hidden glyphs (see <see cref="PdfTextStatistics"/>).
+    ///     text, private use characters, hidden glyphs, and glyphs whose visibility is undetermined (see
+    ///     <see cref="PdfTextStatistics"/>). Render the page when <see cref="PdfTextStatistics.UndeterminedGlyphCount"/>
+    ///     is above zero: undetermined means PdfKit cannot decide from the content alone; render the page to check.
     /// </summary>
     /// <remarks>
     ///     Only letters that were recorded are counted: after a limit truncated the page, glyphs that were not extracted

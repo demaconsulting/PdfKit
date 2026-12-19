@@ -177,7 +177,8 @@ public class ExtractionSubsystemTests
     /// <summary>
     ///     Proves that the Extraction subsystem evaluates blend modes and measures squeezed text: white text under
     ///     Multiply, black text under Screen, and white text crossed by a hairline are the color of the page; text under a
-    ///     blend mode that is not known is flagged as not evaluated; and 10 Tz text is below a minimum of 3 points.
+    ///     blend mode that is not known is flagged as not evaluated (undetermined, not hidden); and 10 Tz text is below a
+    ///     minimum of 3 points.
     /// </summary>
     [Fact]
     public void ExtractionSubsystem_BlendModesAndSqueezedText_ReasonsReported()
@@ -209,18 +210,24 @@ public class ExtractionSubsystemTests
             ],
             text.Letters.Take(5).Select(letter => letter.HiddenReasons).ToArray());
         Assert.All(text.Letters.Skip(5), letter => Assert.Equal(PdfHiddenReasons.BelowMinimumSize, letter.HiddenReasons));
-        Assert.Equal(11, text.Statistics.HiddenGlyphCount);
-        Assert.Equal(1, text.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.BlendModeUnevaluated]);
 
-        // Assert: Exclude leaves the visible text only
-        Assert.Equal("A", excluded.Text);
+        // Assert: the unevaluated glyph is undetermined, not hidden, so it is counted apart
+        Assert.False(text.Letters[4].IsHidden);
+        Assert.True(text.Letters[4].IsVisibilityUndetermined);
+        Assert.Equal(10, text.Statistics.HiddenGlyphCount);
+        Assert.Equal(1, text.Statistics.UndeterminedGlyphCount);
+        Assert.Equal(1, text.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.BlendModeUnevaluated]);
+
+        // Assert: Exclude leaves the visible and the undetermined text
+        Assert.Equal("Au", excluded.Text);
     }
 
     /// <summary>
     ///     Proves that the Extraction subsystem flags the text and images a person cannot see although they are painted:
-    ///     white text on the white page, text under a later opaque rectangle, text below a point, soft-masked text, and an
-    ///     image under a later opaque rectangle, and that Exclude leaves the flagged text out of the letters and the
-    ///     text while the visible text, a partly clipped letter, and text on a dark band stay.
+    ///     white text on the white page, text under a later opaque rectangle, text below a point, soft-masked text
+    ///     (undetermined, not hidden), and an
+    ///     image under a later opaque rectangle, and that Exclude leaves the definitely hidden text out of the letters and
+    ///     the text while the visible text, a partly clipped letter, soft-masked text, and text on a dark band stay.
     /// </summary>
     [Fact]
     public void ExtractionSubsystem_HiddenHeuristics_FlaggedCountedMarkedAndExcluded()
@@ -261,16 +268,20 @@ public class ExtractionSubsystemTests
             ],
             included.Letters.Select(letter => letter.HiddenReasons).ToArray());
         Assert.Equal(0.4, included.Letters[5].VisibleFraction, 6);
-        Assert.Equal(4, included.Statistics.HiddenGlyphCount);
+        Assert.Equal(3, included.Statistics.HiddenGlyphCount);
+        Assert.Equal(1, included.Statistics.UndeterminedGlyphCount);
+        Assert.Equal(1, included.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.SoftMasked]);
         Assert.Empty(included.Issues);
 
-        // Assert: marking adds the warning that names the reasons; excluding keeps the visible text only
+        // Assert: marking adds the warning that names the hidden reasons (the soft-masked glyph is undetermined, not hidden);
+        // excluding keeps the visible and the soft-masked text
         Assert.Equal(included.Text, marked.Text);
         Assert.Equal(
-            "page 1 contains 4 hidden characters (same color as the background: 1, covered by later content: 1, soft masked: 1, below the minimum size: 1)",
+            "page 1 contains 3 hidden characters (same color as the background: 1, covered by later content: 1, below the minimum size: 1)",
             Assert.Single(marked.Issues).Message);
-        Assert.Equal("ApB", excluded.Text);
-        Assert.Equal(4, excluded.Statistics.HiddenGlyphCount);
+        Assert.Equal("AspB", excluded.Text);
+        Assert.Equal(3, excluded.Statistics.HiddenGlyphCount);
+        Assert.Equal(1, excluded.Statistics.UndeterminedGlyphCount);
 
         // Assert: the image under the later rectangle is occluded
         Assert.Equal(PdfHiddenReasons.Occluded, Assert.Single(images).HiddenReasons);

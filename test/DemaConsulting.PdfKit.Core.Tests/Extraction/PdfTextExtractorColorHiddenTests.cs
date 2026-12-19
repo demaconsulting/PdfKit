@@ -202,7 +202,8 @@ public class PdfTextExtractorColorHiddenTests
 
     /// <summary>
     ///     Proves that the minimum contrast moves the threshold, that 1 turns the check off, that low contrast is
-    ///     judged against the opaque fill behind the text, and that text over an unknown background is never flagged.
+    ///     judged against the opaque fill behind the text, and that near-white text over an unknown background is
+    ///     undetermined, not low contrast.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Extract_MinimumContrastOption_MovesTheThreshold()
@@ -217,11 +218,11 @@ public class PdfTextExtractorColorHiddenTests
         var strict = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MinimumContrast = 1.5 }, TestContext.Current.CancellationToken);
         var off = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MinimumContrast = 1 }, TestContext.Current.CancellationToken);
 
-        // Assert: by default only b (ratio 1.09 over its fill) is low contrast; at 1.5 a (1.4) is too; off flags none; c is over
-        // an oval, so its background is unknown
-        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.LowContrast, PdfHiddenReasons.None], byDefault.Letters.Select(letter => letter.HiddenReasons).ToArray());
-        Assert.Equal([PdfHiddenReasons.LowContrast, PdfHiddenReasons.LowContrast, PdfHiddenReasons.None], strict.Letters.Select(letter => letter.HiddenReasons).ToArray());
-        Assert.All(off.Letters, letter => Assert.Equal(PdfHiddenReasons.None, letter.HiddenReasons));
+        // Assert: by default only b (ratio 1.09 over its fill) is low contrast; at 1.5 a (1.4) is too; off flags none of those; c is
+        // over an oval, so its background is unknown and its near-white color makes its visibility undetermined at every setting
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.LowContrast, PdfHiddenReasons.BackdropUnknown], byDefault.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal([PdfHiddenReasons.LowContrast, PdfHiddenReasons.LowContrast, PdfHiddenReasons.BackdropUnknown], strict.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.None, PdfHiddenReasons.BackdropUnknown], off.Letters.Select(letter => letter.HiddenReasons).ToArray());
     }
 
     /// <summary>
@@ -412,7 +413,7 @@ public class PdfTextExtractorColorHiddenTests
     /// <summary>
     ///     Proves that a stroke is the background only in that it is not ignored once it covers more than half of the
     ///     glyph box: a line through the middle of a 12-point glyph box that is 5 points wide or less is ignored, and
-    ///     one 7 points wide or more makes the background unknown (no reason).
+    ///     one 7 points wide or more makes the background unknown (undetermined for white text).
     /// </summary>
     /// <param name="width">The line width in points.</param>
     /// <param name="expected">Whether the white text is still the color of the page.</param>
@@ -431,9 +432,10 @@ public class PdfTextExtractorColorHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: the page's white is the background for a thin line, and unknown for a line over half the box
+        // Assert: the page's white is the background for a thin line, and unknown for a line over half the box (white text over
+        // an unknown background is undetermined)
         var letter = Assert.Single(text.Letters);
-        Assert.Equal(expected ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.None, letter.HiddenReasons);
+        Assert.Equal(expected ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.BackdropUnknown, letter.HiddenReasons);
     }
 
     /// <summary>
@@ -461,9 +463,9 @@ public class PdfTextExtractorColorHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: ignored up to half of the box, unknown above it
+        // Assert: ignored up to half of the box, unknown (undetermined for white text) above it
         var letter = Assert.Single(text.Letters);
-        Assert.Equal(expected ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.None, letter.HiddenReasons);
+        Assert.Equal(expected ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.BackdropUnknown, letter.HiddenReasons);
     }
 
     /// <summary>
@@ -487,15 +489,15 @@ public class PdfTextExtractorColorHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: a thin stroke is ignored, a thick one makes the background unknown
+        // Assert: a thin stroke is ignored, a thick one makes the background unknown (undetermined for white text)
         var letter = Assert.Single(text.Letters);
-        Assert.Equal(expected ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.None, letter.HiddenReasons);
+        Assert.Equal(expected ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.BackdropUnknown, letter.HiddenReasons);
     }
 
     /// <summary>
     ///     Proves that the background is the paint that covers the largest share of the glyph box: white text with a
     ///     third of its box on a black rectangle is on the white page, with three quarters on it is on black, and with
-    ///     half on it (a tie) is unknown; black text is judged by the same shares.
+    ///     half on it (a tie) is unknown (undetermined); black text is judged by the same shares.
     /// </summary>
     /// <param name="fill">The black rectangle, from x 60 (the glyph box is x 60 to 66).</param>
     /// <param name="textColor">The operator that sets the text color.</param>
@@ -503,7 +505,7 @@ public class PdfTextExtractorColorHiddenTests
     [Theory]
     [InlineData("60 60 2 40 re", "1 g", PdfHiddenReasons.SameColorAsBackground)]
     [InlineData("60 60 4.5 40 re", "1 g", PdfHiddenReasons.None)]
-    [InlineData("60 60 3 40 re", "1 g", PdfHiddenReasons.None)]
+    [InlineData("60 60 3 40 re", "1 g", PdfHiddenReasons.BackdropUnknown)]
     [InlineData("60 60 4.5 40 re", "0 g", PdfHiddenReasons.SameColorAsBackground)]
     [InlineData("60 60 2 40 re", "0 g", PdfHiddenReasons.None)]
     public void PdfTextExtractor_Extract_PartialFill_BackgroundIsTheLargestShare(string fill, string textColor, PdfHiddenReasons expected)
@@ -535,8 +537,8 @@ public class PdfTextExtractorColorHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: a is over unknown paint (no reason), b has a sliver of it that is ignored
-        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.SameColorAsBackground], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        // Assert: a is over unknown paint (white text there is undetermined), b has a sliver of it that is ignored
+        Assert.Equal([PdfHiddenReasons.BackdropUnknown, PdfHiddenReasons.SameColorAsBackground], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
     }
 
     /// <summary>
