@@ -134,7 +134,7 @@ internal static class Supervisor
 
         // A worker that has not ended well after the deadline (plus the time limit of an input) is stuck beyond what
         // its own watchdog can handle, so it is killed here.
-        var hard = deadline.AddMilliseconds(options.TimeoutMs * 3 + 20_000) - DateTime.UtcNow;
+        var hard = deadline.AddMilliseconds((options.TimeoutMs * 3L) + 20_000) - DateTime.UtcNow;
         if (!process.WaitForExit(hard > TimeSpan.Zero ? hard : TimeSpan.FromSeconds(20)))
         {
             process.Kill(entireProcessTree: true);
