@@ -89,11 +89,17 @@ hexadecimal form, `PdfName`, `PdfBoolean`, `PdfNull`) and charged `ObjectParser.
 parser would charge. Arrays and dictionaries are parsed by `ObjectParser.ParseObject` from their opening delimiter
 (nesting at most 64 levels). When that throws a `PdfFormatException` that is neither a refusal (stack) nor a budget
 refusal (`ValueBudget.IsExceeded`), the units it charged are refunded, a `SyntaxError` is recorded, and reading resumes
-after the opening delimiter, so the container's contents are read as plain tokens. Because nesting is limited to 64,
-each byte is re-read at most 64 times, which keeps the work linear. A failed read throws an exception through up to 64
-levels (about 20 KiB of allocation), and content made of openers (`[[[[…`) fails once per opener, so after
-`MaxMalformedContainers` (512) failed containers a `SyntaxError` is recorded once and the containers that follow are
-not parsed at all: the delimiter is skipped and the contents are read as plain tokens, as for a failed container.
+after the opening delimiter, so the container's contents are read as plain tokens. A failure that the nesting limit did
+not cause is final for every container that was open where it happened: such a container holds the same content up to
+the failure and nests less deeply, so read on its own it fails with the same message at the same offset. The parser
+records those containers (the object parser lists the containers it has open, which stay listed when it throws) and,
+when the retry reaches one of them, repeats the issue and moves on without reading it again. Without this, each of up to
+64 nested unclosed openers read all the content that follows, which made 60 openers and 3 million numbers take about 40
+seconds; now every byte is read by a failed container once, and a closed container once more. A failed read throws an
+exception through up to 64 levels (about 20 KiB of allocation), and content made of openers (`[[[[…`) fails once per
+opener, so after `MaxMalformedContainers` (512) failed containers a `SyntaxError` is recorded once and the containers
+that follow are not parsed at all: the delimiter is skipped and the contents are read as plain tokens, as for a failed
+container.
 
 **TryNextToken()**: wraps `Lexer.NextToken`. A `PdfFormatException` whose offset is the token start at `(` or `<` is
 an unterminated string: `SyntaxError`, and the lexer moves to the end of the content. A malformed number skips its
@@ -150,19 +156,20 @@ when that is a name (of at most 255 characters), and null for any other first op
 The reader keeps, for the pending operands, only their kinds, the kind and position of the first, and the position of
 the latest name, and builds the `PdfName` (through the lexer, which decodes `#` escapes) when an operator uses it.
 
-The common tokens are recognized in place, with byte classes built from the lexer's definitions: names, numbers (a
-run of signs, digits, and one decimal point, as the lexer reads them), literal strings (with a vectorized search for the
-next parenthesis or backslash), hexadecimal strings, and keywords (an operand
-keyword, or an operator classified from its bytes without building a string). Anything rare goes through the shared
-lexer and the recovery of the other mode (`ScanWithLexer`): a stray `]`, `>>`, `)`, `>`, `{`, or `}`, an unterminated or
-malformed string, an operator longer than 64 bytes, and a number of more than 300 digits, so those defects are
-recorded and skipped identically. An array or dictionary is skipped token by token when it is simple (numbers, names,
-strings, `true`, `false`, `null`, and simple containers, with names as the keys of a dictionary, nested at most 64
-levels); every other container (a reference, an operator, a
-stray delimiter, a key that is not a name, nesting beyond 64 levels) is read by the object parser through
-`TryReadValue`, exactly as the other mode reads it, including its recovery and `MaxMalformedContainers`. An inline
-image is read by the same code as in the other mode (`TryReadInlineImage`, which both modes call), without copying its
-data; its parameters are returned expanded.
+The common tokens are recognized in place, with byte classes built from the lexer's definitions: names, numbers (a run
+of signs, digits, and one decimal point, as the lexer reads them), literal strings (with a vectorized search for the
+next parenthesis or backslash), hexadecimal strings, and keywords (an operand keyword, or an operator classified from
+its bytes without building a string). Anything rare goes through the shared lexer and the recovery of the other mode
+(`ScanWithLexer`): a stray `]`, `>>`, `)`, `>`, `{`, or `}`, an unterminated or malformed string, an operator longer
+than 64 bytes, and a number of more than 300 digits, so those defects are recorded and skipped identically. An array or
+dictionary is skipped token by token when it is simple (numbers, names, strings, `true`, `false`, `null`, and simple
+containers, with names as the keys of a dictionary, nested at most 64 levels); every other container (a reference, an
+operator, a stray delimiter, a key that is not a name, nesting beyond 64 levels) is read by the object parser through
+`TryReadValue`, exactly as the other mode reads it, including its recovery and `MaxMalformedContainers`. A simple skip
+that failed for a reason other than the nesting limit is final in the same way for the containers that were open where
+it failed (the skip records them), so the nested openers of such a failure are not skipped again. An inline image is
+read by the same code as in the other mode (`TryReadInlineImage`, which both modes call), without copying its data; its
+parameters are returned expanded.
 
 The value budget is charged as the other mode charges it (an estimate of the units of the values read), but nothing is
 refunded for operands that are dropped or replaced, because nothing is retained, and the units of the operands are

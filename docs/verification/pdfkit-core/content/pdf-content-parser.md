@@ -133,6 +133,21 @@ followed by an operator are read in bounded memory (under 256 MiB, where a faile
 2 GiB): after 512 failed arrays one issue reports the limit, the later openers are not parsed, and the operator is
 still read. This scenario is tested by `PdfContentParser_Parse_ManyOpenersWithoutClosers_AllocationBounded`.
 
+**PdfContentParser_Parse_NestedOpenersThenManyNumbers_WorkDoesNotGrowWithNesting** (boundary, error path): 60 nested
+openers followed by 4,000 numbers read the numbers as an array once (60 times when every opener was retried), allocate
+less than three times what one opener and the same numbers allocate, and still report one issue per opener. This
+scenario is tested by `PdfContentParser_Parse_NestedOpenersThenManyNumbers_WorkDoesNotGrowWithNesting`.
+
+**PdfContentParser_Parse_ClosedContainersBetweenOpeners_EachReadOnce** (boundary, error path): 30 openers each followed
+by a closed array, then 1,000 numbers, make 31 container reads: the first opener fails once and each closed array is
+read once. This scenario is tested by `PdfContentParser_Parse_ClosedContainersBetweenOpeners_EachReadOnce`.
+
+**PdfContentParser_Parse_NestedContainersThatFail_SameOperationsAndIssues** (error path): ten contents of nested
+containers that fail (cut by an operator, by the end of the content, by a key that is not a name, by an unterminated
+string, and by the nesting limit) give the operands and the issues (kinds, offsets, messages, and their order) of the
+version that retried every opener, read as a list and lazily. This scenario is tested by
+`PdfContentParser_Parse_NestedContainersThatFail_SameOperationsAndIssues`.
+
 **PdfContentParser_Parse_LongOperator_SkippedWithOperands** (boundary): an operator of 65 bytes is skipped with its
 operands and reported at its offset; one of 64 bytes is accepted. This scenario is tested by
 `PdfContentParser_Parse_LongOperator_SkippedWithOperands`.
@@ -192,6 +207,16 @@ it is an operation, with the syntax issues of the other mode. This scenario is t
 **PdfContentParser_TryReadScan_DeepNesting_SameAsReadOperations** (boundary): arrays nested 64 levels are read without
 an issue, and arrays nested 65 levels are handled as `ReadOperations` handles them, without a stack overflow. This
 scenario is tested by `PdfContentParser_TryReadScan_DeepNesting_SameAsReadOperations`.
+
+**PdfContentParser_TryReadScan_NestedOpenersThenManyNumbers_ReadOnce** (boundary, error path): 60 nested openers
+followed by 4,000 numbers make one quick skip and one read of a container (60 each when every opener was retried), with
+the same issues as `ReadOperations`. This scenario is tested by
+`PdfContentParser_TryReadScan_NestedOpenersThenManyNumbers_ReadOnce`.
+
+**PdfContentParser_TryReadScan_ClosedContainersBetweenOpeners_EachReadOnce** (boundary, error path): 30 openers each
+followed by a closed array holding a reference, then 1,000 numbers, make 31 container reads (the first opener and each
+closed array once), with the same issue messages as `ReadOperations`. This scenario is tested by
+`PdfContentParser_TryReadScan_ClosedContainersBetweenOpeners_EachReadOnce`.
 
 **PdfContentParser_TryReadScan_ManyOperands_ReadWithoutKeepingThem** (boundary): 10,000 numbers before `0 0 0 1 k` are
 read and the flat color is told apart. This scenario is tested by

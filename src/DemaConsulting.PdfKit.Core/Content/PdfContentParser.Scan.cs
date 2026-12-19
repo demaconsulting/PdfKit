@@ -137,6 +137,19 @@ public sealed partial class PdfContentParser
     ///     The kind of the first operand since the last operator, which <c>Tf</c> takes its font name from.
     /// </summary>
     private uint _scanFirstKind;
+
+    /// <summary>
+    ///     The offsets of the containers that were open where the last skip of a simple container failed (not because
+    ///     of the nesting limit); skipping one of them on its own fails the same way, since it holds the same content up
+    ///     to the failure and nests less deeply.
+    /// </summary>
+    private readonly HashSet<int> _skipDoomed = [];
+
+    /// <summary>
+    ///     The offsets of the containers open while a simple container is skipped, allocated when first needed.
+    /// </summary>
+    private int[]? _skipOpeners;
+
     /// <summary>
     ///     The budget units of the operands since the last operator, charged with the operator and dropped with the
     ///     operands.
@@ -873,12 +886,29 @@ public sealed partial class PdfContentParser
         operation = default;
         var start = position;
         var isArray = data[start] == (byte)'[';
-        if (_malformedContainers < MaxMalformedContainers && TrySkipSimpleContainer(data, start, out var end, out var units))
+
+        // A container that was open where the last skip failed fails there again, so it is not skipped to find out
+        if (_malformedContainers < MaxMalformedContainers && !_skipDoomed.Contains(start))
         {
-            _scanPending += units;
-            AddScanOperand(isArray ? OperandArray : OperandDictionary, start);
-            position = end;
-            return ScanStep.Continue;
+            var openers = (_skipOpeners ??= new int[ObjectParser.MaxNestingDepth]).AsSpan();
+            SimpleContainerSkips++;
+            if (TrySkipSimpleContainer(data, start, openers, out var end, out var units, out var failedOpen))
+            {
+                _scanPending += units;
+                AddScanOperand(isArray ? OperandArray : OperandDictionary, start);
+                position = end;
+                return ScanStep.Continue;
+            }
+
+            // Unless the nesting limit failed it, a container that was open at the failure fails the same way
+            _skipDoomed.Clear();
+            if (failedOpen >= 0)
+            {
+                foreach (var opener in openers[..failedOpen])
+                {
+                    _skipDoomed.Add(opener);
+                }
+            }
         }
 
         // Not simple: the object parser reads it, or recovers from its defect by reading its contents as plain tokens
@@ -898,10 +928,18 @@ public sealed partial class PdfContentParser
     /// </summary>
     /// <param name="data">The content.</param>
     /// <param name="start">The offset of the opening delimiter.</param>
+    /// <param name="openers">
+    ///     Receives the offsets of the containers that are open, outermost first; at least
+    ///     <see cref="ObjectParser.MaxNestingDepth"/> long.
+    /// </param>
     /// <param name="end">Receives the offset after the container.</param>
     /// <param name="units">Receives the budget units of the values in the container.</param>
+    /// <param name="failedOpen">
+    ///     Receives, when the container is not simple, the number of containers open where skipping failed (the first
+    ///     of that many <paramref name="openers"/>), or -1 when the nesting limit failed it.
+    /// </param>
     /// <returns><see langword="true"/> when the container is simple and was skipped; <see langword="false"/> when it is not (nothing is skipped).</returns>
-    private static bool TrySkipSimpleContainer(ReadOnlySpan<byte> data, int start, out int end, out long units)
+    private static bool TrySkipSimpleContainer(ReadOnlySpan<byte> data, int start, Span<int> openers, out int end, out long units, out int failedOpen)
     {
         // Bit n of each mask describes the container at depth n + 1: whether it is a dictionary, and whether it has read a
         // key and waits for the value
@@ -911,8 +949,10 @@ public sealed partial class PdfContentParser
         var position = start;
         units = 0;
         end = start;
+        failedOpen = 0;
         while (SkipBlanks(data, ref position))
         {
+            failedOpen = depth;
             var value = data[position];
             var top = depth == 0 ? 0UL : 1UL << (depth - 1);
             var inDictionary = (dictionaries & top) != 0;
@@ -939,9 +979,11 @@ public sealed partial class PdfContentParser
                     // A container is a value of its parent, which then needs no more for this key
                     if (++depth > ObjectParser.MaxNestingDepth)
                     {
+                        failedOpen = -1;
                         return false;
                     }
 
+                    openers[depth - 1] = position;
                     waiting &= ~top;
                     var opensDictionary = value == (byte)'<';
                     var opened = 1UL << (depth - 1);
@@ -1014,6 +1056,7 @@ public sealed partial class PdfContentParser
         }
 
         // The content ends inside the container
+        failedOpen = depth;
         return false;
     }
 

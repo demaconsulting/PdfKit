@@ -16,7 +16,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
 - **ObjectParser** — holds the `Lexer` it reads from, an optional `IPdfObjectResolver` used only for indirect
   stream lengths, and the `ValueBudget` its values are charged to (shared when given, otherwise a private budget of
   `MaxParsedValues`). `MaxNestingDepth` (64) limits nested arrays and dictionaries; nesting is also refused when the
-  stack space left on the calling thread runs low (`PdfFormatException.EnsureSufficientStack`, a refusal).
+  stack space left on the calling thread runs low (`PdfFormatException.EnsureSufficientStack`, a refusal). An optional
+  `OpenContainers` list, set by the content parser, receives the offset of each array and dictionary when it starts and
+  loses it when it ends, so after a read has thrown it holds the containers that were open at the failure.
 - **ObjectParser.ValueBudget** — a nested class counting parsed values in units of about 50 bytes of memory (measured:
   46 to 52 bytes of live objects per unit): `Limit`, `Used`, and `Remaining`; `Charge(count, offset)` throws
   `PdfFormatException` when the units do not fit, with a message that names the library's resource limit (a large

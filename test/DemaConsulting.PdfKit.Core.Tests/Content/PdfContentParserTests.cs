@@ -534,6 +534,184 @@ public class PdfContentParserTests
     }
 
     /// <summary>
+    ///     Proves that content made of nested array openers followed by many numbers costs no more than the same
+    ///     numbers after one opener: the containers that were open where the first read failed are not read again,
+    ///     since each of them fails the same way (found by the device color scan: 60 openers and 3 million numbers
+    ///     took about 40 seconds, because every opener read all the numbers again).
+    /// </summary>
+    [Fact]
+    public void PdfContentParser_Parse_NestedOpenersThenManyNumbers_WorkDoesNotGrowWithNesting()
+    {
+        // Arrange: 4,000 numbers after 1 and after 60 openers; one warm-up parse keeps start-up allocation out of the figures
+        var shallow = Bytes("[ " + string.Concat(Enumerable.Repeat("1 ", 4_000)));
+        var deep = Bytes(string.Concat(Enumerable.Repeat("[ ", 60)) + string.Concat(Enumerable.Repeat("1 ", 4_000)));
+        _ = PdfContentParser.ParseWithIssues(shallow);
+
+        // Act: parse both, measuring the allocation (a deterministic stand-in for the work) and the containers read
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _ = PdfContentParser.ParseWithIssues(shallow);
+        var shallowAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var parser = new PdfContentParser(deep);
+        before = GC.GetAllocatedBytesForCurrentThread();
+        var operations = parser.ReadOperations().ToList();
+        var deepAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert: the numbers were read as an array once (60 times before the fix), the failure is reported for each
+        // opener as before, and the allocation is about that of the shallow content (60 times as much before the fix)
+        Assert.Empty(operations);
+        Assert.Equal(1, parser.ContainerReads);
+        Assert.Equal(61, parser.Issues.Count);
+        Assert.All(parser.Issues.Take(60), issue => Assert.Equal("Unterminated array. The array is skipped up to its opening delimiter.", issue.Message));
+        Assert.True(deepAllocated < shallowAllocated * 3, $"Nested openers allocated {deepAllocated} bytes, one opener {shallowAllocated}.");
+    }
+
+    /// <summary>
+    ///     Proves that the failure of an array does not make the containers read after it, or the containers closed
+    ///     between the openers, cost more than their own size: closed containers are read once.
+    /// </summary>
+    [Fact]
+    public void PdfContentParser_Parse_ClosedContainersBetweenOpeners_EachReadOnce()
+    {
+        // Arrange: 30 openers, each followed by a closed array, then 1,000 numbers and no closers
+        var content = Bytes(string.Concat(Enumerable.Repeat("[ [1 2] ", 30)) + string.Concat(Enumerable.Repeat("3 ", 1_000)));
+        var parser = new PdfContentParser(content);
+
+        // Act
+        var operations = parser.ReadOperations().ToList();
+
+        // Assert: one failed read, then each closed array once (before the fix, every opener read everything again)
+        Assert.Empty(operations);
+        Assert.Equal(31, parser.ContainerReads);
+        Assert.Equal(31, parser.Issues.Count);
+    }
+
+    /// <summary>
+    ///     Proves that the operations and issues for nested containers that fail are those of the reading that retried
+    ///     every opener: the same operands, the same messages and offsets, in the same order, whatever makes the
+    ///     containers fail (an operator, the end of the content, a key that is not a name, an unterminated string, or
+    ///     the nesting limit).
+    /// </summary>
+    /// <param name="content">The content.</param>
+    /// <param name="expectedOperations">The operations, described and joined by " | ".</param>
+    /// <param name="expectedIssues">The issues, one per line.</param>
+    [Theory]
+    [MemberData(nameof(NestedFailureCases))]
+    public void PdfContentParser_Parse_NestedContainersThatFail_SameOperationsAndIssues(string content, string expectedOperations, string expectedIssues)
+    {
+        // Arrange and act: read the content lazily and as a list
+        var (operations, issues) = PdfContentParser.ParseWithIssues(Bytes(content));
+        var parser = new PdfContentParser(Bytes(content));
+        var lazy = parser.ReadOperations().ToList();
+
+        // Assert: both ways agree with what the reading of every opener on its own produced
+        Assert.Equal(expectedOperations, string.Join(" | ", ContentOperationText.Describe(operations)));
+        Assert.Equal(expectedIssues, string.Join("\n", issues.Select(DescribeIssue)));
+        Assert.Equal(expectedOperations, string.Join(" | ", ContentOperationText.Describe(lazy)));
+        Assert.Equal(expectedIssues, string.Join("\n", parser.Issues.Select(DescribeIssue)));
+    }
+
+    /// <summary>
+    ///     Gets the cases of <see cref="PdfContentParser_Parse_NestedContainersThatFail_SameOperationsAndIssues"/>, with
+    ///     the results of the version that read every opener on its own.
+    /// </summary>
+    public static TheoryData<string, string, string> NestedFailureCases
+    {
+        get
+        {
+            const string keyword = "Unexpected keyword '{0}' where an object was expected. The array is skipped up to its opening delimiter.";
+            const string unterminated = "Unterminated array. The array is skipped up to its opening delimiter.";
+            const string nesting = "Arrays and dictionaries are nested more than 64 levels deep. The array is skipped up to its opening delimiter.";
+            const string dropped = "operand(s) at the end of the content have no operator; they are dropped.";
+            var tj = string.Format(System.Globalization.CultureInfo.InvariantCulture, keyword, "Tj");
+            var x = string.Format(System.Globalization.CultureInfo.InvariantCulture, keyword, "x");
+            const string notName = "Dictionary key must be a name, not 5. The {0} is skipped up to its opening delimiter.";
+            var keyArray = string.Format(System.Globalization.CultureInfo.InvariantCulture, notName, "array");
+            var keyDictionary = string.Format(System.Globalization.CultureInfo.InvariantCulture, notName, "dictionary");
+            return new TheoryData<string, string, string>
+            {
+                // An operator cuts three nested arrays
+                { "[[[ 1 2 Tj 3 x", "Tj int:1 int:2 | x int:3", Lines(Err(8, tj), Err(8, tj), Err(8, tj)) },
+
+                // The content ends inside three nested arrays
+                { "[[[ 1 2 3", string.Empty, Lines(Err(2, unterminated), Err(2, unterminated), Err(2, unterminated), (4, $"3 {dropped}", "OperandsWithoutOperator")) },
+
+                // An array, a dictionary, and an array cut by an operator
+                { "[ << /A [ 1 2 x", "x name:41 int:1 int:2", Lines(Err(14, x), Err(14, x.Replace("array", "dictionary", StringComparison.Ordinal)), Err(14, x)) },
+
+                // Closed arrays among the openers are read as operands once the openers have failed
+                {
+                    "[[[ [1 2] 3 [4 5",
+                    string.Empty,
+                    Lines(Err(12, unterminated), Err(12, unterminated), Err(12, unterminated), Err(12, unterminated), (4, $"4 {dropped}", "OperandsWithoutOperator"))
+                },
+
+                // A key that is not a name fails a dictionary and the containers around it
+                {
+                    "[ << /A [ [ 1 2 ] [ << 5 6 >> ] ] 9 >> 7 8 Tj",
+                    "Tj name:41 [int:1 int:2] int:5 int:6 int:9 int:7 int:8",
+                    Lines(
+                        Err(23, keyArray),
+                        Err(23, keyDictionary),
+                        Err(23, keyArray),
+                        Err(23, keyArray),
+                        Err(23, keyDictionary),
+                        (27, "Unexpected '>>' outside an array or dictionary; it is skipped.", "UnexpectedToken"),
+                        (30, "Unexpected ']' outside an array or dictionary; it is skipped.", "UnexpectedToken"),
+                        (32, "Unexpected ']' outside an array or dictionary; it is skipped.", "UnexpectedToken"),
+                        (36, "Unexpected '>>' outside an array or dictionary; it is skipped.", "UnexpectedToken"))
+                },
+
+                // An unterminated string ends the content
+                {
+                    "[ [ 1 0 R ] [ 2 ] 3 ( s",
+                    string.Empty,
+                    Lines(
+                        Err(20, "Unterminated literal string. The array is skipped up to its opening delimiter."),
+                        Err(20, "Unterminated literal string. The rest of the content is ignored."),
+                        (2, $"3 {dropped}", "OperandsWithoutOperator"))
+                },
+
+                // 66 nested arrays: the two outermost fail on the nesting limit, which a nested array does not, then the
+                // arrays around the operator fail
+                {
+                    new string('[', 66) + " 1 2 " + new string(']', 3) + " x",
+                    "x [[[int:1 int:2]]]",
+                    Lines([Err(64, nesting), Err(65, nesting), .. Enumerable.Repeat(Err(75, x), 61)])
+                },
+
+                // 64 nested arrays, all of them cut by an operator
+                { new string('[', 64) + " 1 2 x", "x int:1 int:2", Lines([.. Enumerable.Repeat(Err(69, x), 64)]) },
+
+                // A stray closer after nested arrays that close
+                { "[ [ [ 1 2 ] 5 ] ] ] Tj", "Tj [[[int:1 int:2] int:5]]", Lines((18, "Unexpected ']' outside an array or dictionary; it is skipped.", "UnexpectedToken")) },
+            };
+        }
+    }
+
+    /// <summary>
+    ///     Formats issues as the expected results of the nested failure cases are written.
+    /// </summary>
+    /// <param name="issue">The issue.</param>
+    /// <returns>The kind, offset, and message.</returns>
+    private static string DescribeIssue(PdfContentIssue issue) => $"{issue.Kind}@{issue.Offset}: {issue.Message}";
+
+    /// <summary>
+    ///     Writes expected issues, one per line.
+    /// </summary>
+    /// <param name="issues">The offset, message, and kind of each issue.</param>
+    /// <returns>The lines.</returns>
+    private static string Lines(params (int Offset, string Message, string Kind)[] issues) =>
+        string.Join("\n", issues.Select(issue => $"{issue.Kind}@{issue.Offset}: {issue.Message}"));
+
+    /// <summary>
+    ///     Describes an expected syntax error.
+    /// </summary>
+    /// <param name="offset">The offset.</param>
+    /// <param name="message">The message.</param>
+    /// <returns>The offset, message, and the kind <c>SyntaxError</c>.</returns>
+    private static (int Offset, string Message, string Kind) Err(int offset, string message) => (offset, message, "SyntaxError");
+
+    /// <summary>
     ///     Proves that an operator longer than 64 bytes is skipped with its operands, and one of 64 bytes accepted.
     /// </summary>
     [Fact]
