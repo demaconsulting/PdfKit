@@ -608,11 +608,12 @@ filter nor the object streams on their own. This scenario is tested by
 **PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce**: each scenario of a list (flat fill and stroke, a color
 space name, `sh`, a shading pattern also when never painted, tiling cells flat, with a shading, nested, two deep, and
 selected but never painted, a form, the group color space of a form and of the page, a drawn, inline, and nested image,
-indexed, separation, and DeviceN spaces, annotation appearances (normal, a state that is not selected, down, hidden,
-and with a group), and a Type 3 glyph that is not shown, a Type 3 font that `Q` restores before the text is shown, and
-one that a form that is drawn inherits) uses
-DeviceCMYK under the sRGB output intent and gives exactly one `DeviceColorSpace` issue, with the code, the space, the
-clause of PDF/A-3, and the page. This scenario is tested by
+indexed, separation, and DeviceN spaces, annotation appearances (normal, a state that is not selected, down, hidden, and
+with a group), and a Type 3 glyph that is not shown, a Type 3 font that `Q` restores before the text is shown, and one
+that a form that is drawn inherits) uses DeviceCMYK under the sRGB output intent and gives exactly one
+`DeviceColorSpace` issue, with the code, the space, the clause of PDF/A-3, and the page; so do an inline image with
+`/CS /CMYK` whose resources also hold an ICC-based RGB space called `CMYK` (the abbreviation wins, as in veraPDF) and
+`/CMYK cs` when the resource `CMYK` is `DeviceCMYK`. This scenario is tested by
 `PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce`.
 
 **PdfACheckerDeviceColors_UnusedOrAllowed_NotReported**: RGB and gray content, CMYK that nothing uses (a color space,
@@ -620,11 +621,18 @@ shading, image, pattern, or form in the resources), an ICC-based space with a De
 an indexed space over an ICC-based space, the base of an uncolored pattern, an annotation color array, a Type 3 font
 that shows no text, one that `Q` restores away before text is shown, an uncolored glyph, an image soft mask, and
 soft-mask groups (RGB, and DeviceCMYK content or `/CS` under the RGB intent, which veraPDF does not examine) give no
-issue. This scenario is tested by `PdfACheckerDeviceColors_UnusedOrAllowed_NotReported`.
+issue. `/CMYK cs` and `/CMYK CS` without a resource, with an ICC-based RGB resource called `CMYK`, and a color space
+name without a resource (the abbreviations are no direct names for the operators, ISO 32000-1, 8.6.3, as in veraPDF)
+give no issue. This scenario is tested by `PdfACheckerDeviceColors_UnusedOrAllowed_NotReported`.
 
 **PdfACheckerDeviceColors_OutputIntentOfAnotherColorSpace_AllowsItsOwnSpaceOnly**: with a CMYK output intent CMYK
 content and a CMYK shading are clean and RGB is reported; with a gray output intent both are reported, RGB first. This
 scenario is tested by `PdfACheckerDeviceColors_OutputIntentOfAnotherColorSpace_AllowsItsOwnSpaceOnly`.
+
+**PdfACheckerDeviceColors_RgbAbbreviationUnderCmykIntent_IsAResourceNameForTheOperators**: `/RGB cs` under a CMYK output
+intent is the lookup of a resource called `RGB` and gives no issue (as with veraPDF 1.30.4), whereas `/DeviceRGB cs` is
+reported. This scenario is tested by
+`PdfACheckerDeviceColors_RgbAbbreviationUnderCmykIntent_IsAResourceNameForTheOperators`.
 
 **PdfACheckerDeviceColors_DefaultColorSpaces_ExemptInTheResourcesOfTheContent**: a `DefaultCMYK` that is ICC-based or
 calibrated exempts the page, a shading, an image, and the group color space of the page, and a form, cell, or annotation

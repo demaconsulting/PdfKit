@@ -659,7 +659,12 @@ internal sealed class PdfADeviceColors
             return;
         }
 
-        // A device space is named directly; any other name is a resource
+        // A device space is named directly, and any other name is a resource (ISO 32000-1, 8.6.3: only DeviceGray,
+        // DeviceRGB, DeviceCMYK, and Pattern identify a space for cs and CS; the abbreviations G, RGB, and CMYK of Table
+        // 94 are a feature of inline images, so "/CMYK cs" looks up a resource called CMYK). veraPDF 1.30.4 reads the
+        // operators the same way (verified with probes): a name without a resource is no use of a device space, and a
+        // resource called CMYK counts for what it holds. Collect, which also serves the inline images, honors the
+        // abbreviations wherever a color space is read, which is stricter than veraPDF and never lenient (see there)
         if (name.Value is "DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "Pattern")
         {
             UseColorSpace(name, work, ColorUse.ColorSpace);
@@ -960,6 +965,10 @@ internal sealed class PdfADeviceColors
         switch (resolved)
         {
             case PdfName { Value: "DeviceRGB" or "RGB" }:
+                // The abbreviations are inline image names (ISO 32000-1, Table 94), which the color space operators do
+                // not use (UseNamedColorSpace); honoring them wherever a space is read, in an image or shading
+                // dictionary and in the base of an indexed space too, reports at least what veraPDF reports, and a
+                // reader that is lenient about them would draw the device space, so the scan fails closed here
                 found |= DeviceSpaces.Rgb;
                 break;
             case PdfName { Value: "DeviceCMYK" or "CMYK" }:
@@ -968,7 +977,8 @@ internal sealed class PdfADeviceColors
             case PdfName { Value: "DeviceGray" or "G" or "Pattern" }:
                 break;
             case PdfName name:
-                // A name of the resources (an inline image or a color operator names its space this way)
+                // A name that is not a device space: a resource of the content (reached by a color space operator or an
+                // inline image), which is followed
                 if (LookupResource(work, "ColorSpace", name) is { } defined && !ReferenceEquals(defined, resolved))
                 {
                     Collect(defined, work, depth + 1, ref open, ref found);

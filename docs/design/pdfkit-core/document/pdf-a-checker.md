@@ -223,19 +223,25 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   operators `rg RG` and `k K` (when their last three or four operands are numbers, as the interpreter requires), `cs CS`
   (a name operand), `scn SCN` (numbers and a final name: the pattern; `sc` and `SC` never select a pattern), `sh`, `Do`,
   inline images (with the parameter names expanded), `Tf`, `q`, `Q`, and the text showing operators, with the name
-  operand where one is used. A color space object is followed through the base of an `Indexed` space and the alternate
-  of a `Separation` or `DeviceN` space and through names that the resources define, to a depth of 8, with a set of the
-  arrays being read; the alternate of an `ICCBased` space and the base of an uncolored pattern's `[/Pattern base]` space
-  are not examined, as veraPDF does not. The `/CS` of the transparency group of a page or of a stream that starts counts
-  as a use (a `/Group` of subtype `/Transparency`). The only graphics state followed is the current font, and only when
-  it is a Type 3 font: `Tf` selects it (by the `/Font` resource named by its first operand, whatever follows; any other
-  first operand, or none, clears the font; and the font's `/Subtype`), `q` saves and `Q` restores it (a stack of 256
-  levels as in the interpreter; deeper saves are counted and matched by restores), and a form that is drawn inherits it.
-  Text shown with a Type 3 font queues every glyph procedure of the font once (any `Tj`, `TJ`, `'`, or `"`, whatever its
-  operands, an empty string or array and a missing operand included, as veraPDF examines the glyph procedures for any
-  text showing operator). The scan keeps nothing of the content, so its cost is that of decoding and tokenizing it (the
-  parity tests compare it with the interpreter-based scan it replaced, except for the operands of the text operators and
-  `Tf`, which the explicit Type 3 tests pin to veraPDF).
+  operand where one is used. A color space operator names a device space directly only with the four names `DeviceGray`,
+  `DeviceRGB`, `DeviceCMYK`, and `Pattern` (ISO 32000-1, 8.6.3); any other name, `RGB`, `CMYK`, and `G` included, is a
+  resource of `/ColorSpace`, and a name without a resource is no use of a device space (the abbreviations are inline
+  image names, and veraPDF 1.30.4 reads the operators the same way, verified with probes). The color space reader
+  (`Collect`) honors the abbreviations wherever it reads a space (inline images, image and shading dictionaries, the
+  base of an indexed space), which is stricter than veraPDF in those places and fails closed. A color space object is
+  followed through the base of an `Indexed` space and the alternate of a `Separation` or `DeviceN` space and through
+  names that the resources define, to a depth of 8, with a set of the arrays being read; the alternate of an `ICCBased`
+  space and the base of an uncolored pattern's `[/Pattern base]` space are not examined, as veraPDF does not. The `/CS`
+  of the transparency group of a page or of a stream that starts counts as a use (a `/Group` of subtype
+  `/Transparency`). The only graphics state followed is the current font, and only when it is a Type 3 font: `Tf`
+  selects it (by the `/Font` resource named by its first operand, whatever follows; any other first operand, or none,
+  clears the font; and the font's `/Subtype`), `q` saves and `Q` restores it (a stack of 256 levels as in the
+  interpreter; deeper saves are counted and matched by restores), and a form that is drawn inherits it. Text shown with
+  a Type 3 font queues every glyph procedure of the font once (any `Tj`, `TJ`, `'`, or `"`, whatever its operands, an
+  empty string or array and a missing operand included, as veraPDF examines the glyph procedures for any text showing
+  operator). The scan keeps nothing of the content, so its cost is that of decoding and tokenizing it (the parity tests
+  compare it with the interpreter-based scan it replaced, except for the operands of the text operators and `Tf`, which
+  the explicit Type 3 tests pin to veraPDF).
 - *The queue.* What needs content scanned is queued and scanned after the content that reached it, until the queue is
   empty (iteratively: nothing is nested, so no depth limit applies and a chain of any length is followed, with at most
   100,000 streams waiting): a form that `Do` draws (with its own `/Resources`, else the resources of the content that

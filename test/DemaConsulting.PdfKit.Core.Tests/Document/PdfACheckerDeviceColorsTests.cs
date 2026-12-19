@@ -121,6 +121,9 @@ public class PdfACheckerDeviceColorsTests
         },
         ["image-xobject"] = document => SetContent(document, "q 50 0 0 50 72 600 cm /Im0 Do Q", resources: res => Sub(document, res, "XObject")["Im0"] = Image(document, new PdfName("DeviceCMYK"), 4)),
         ["image-inline"] = document => SetContent(document, "q 50 0 0 50 72 600 cm BI /W 1 /H 1 /CS /CMYK /BPC 8 ID \0\0\0\0 EI Q"),
+        ["image-inline-abbreviation-beats-resource"] = document => SetContent(document, "q 50 0 0 50 72 600 cm BI /W 1 /H 1 /CS /CMYK /BPC 8 ID \0\0\0\0 EI Q", resources: res =>
+            Sub(document, res, "ColorSpace")["CMYK"] = new PdfArray([new PdfName("ICCBased"), Profile(document, RgbProfile, 3)])),
+        ["abbreviated-name-cs-resource-is-device-cmyk"] = document => SetContent(document, "/CMYK cs 0 0 0 1 sc " + Rectangle, resources: res => Sub(document, res, "ColorSpace")["CMYK"] = new PdfName("DeviceCMYK")),
         ["image-in-form"] = document =>
         {
             var form = Form(document, "q 50 0 0 50 0 0 cm /Im0 Do Q", new PdfDictionary { ["XObject"] = new PdfDictionary { ["Im0"] = Image(document, new PdfName("DeviceCMYK"), 4) } });
@@ -172,6 +175,11 @@ public class PdfACheckerDeviceColorsTests
         ["unused-image"] = document => SetContent(document, GrayFill, resources: res => Sub(document, res, "XObject")["Im0"] = Image(document, new PdfName("DeviceCMYK"), 4)),
         ["unused-pattern"] = document => SetContent(document, GrayFill, resources: res => Sub(document, res, "Pattern")["P0"] = Tile(document, "0 0 0 1 k 0 0 4 4 re f")),
         ["unused-form"] = document => SetContent(document, GrayFill, resources: res => Sub(document, res, "XObject")["Fm0"] = Form(document, CmykFill)),
+        ["abbreviated-name-cs-no-resource"] = document => SetContent(document, "/CMYK cs 0 0 0 1 sc " + Rectangle),
+        ["abbreviated-name-CS-no-resource"] = document => SetContent(document, "/CMYK CS 0 0 0 1 SC 72 600 100 50 re S"),
+        ["abbreviated-name-cs-resource-is-icc-rgb"] = document => SetContent(document, "/CMYK cs 1 0 0 sc " + Rectangle, resources: res =>
+            Sub(document, res, "ColorSpace")["CMYK"] = new PdfArray([new PdfName("ICCBased"), Profile(document, RgbProfile, 3)])),
+        ["missing-color-space-resource"] = document => SetContent(document, "/Nope cs 0 0 0 1 sc " + Rectangle),
         ["icc-alternate"] = document => SetContent(document, "/Cs0 cs 0 0 0 1 sc " + Rectangle, resources: res =>
             Sub(document, res, "ColorSpace")["Cs0"] = new PdfArray([new PdfName("ICCBased"), Profile(document, CmykProfile, 4, new PdfName("DeviceCMYK"))])),
         ["icc-image"] = document => SetContent(document, "q 50 0 0 50 72 600 cm /Im0 Do Q", resources: res =>
@@ -265,6 +273,8 @@ public class PdfACheckerDeviceColorsTests
     [InlineData("page-group-color-space")]
     [InlineData("image-xobject")]
     [InlineData("image-inline")]
+    [InlineData("image-inline-abbreviation-beats-resource")]
+    [InlineData("abbreviated-name-cs-resource-is-device-cmyk")]
     [InlineData("image-in-form")]
     [InlineData("indexed-base")]
     [InlineData("separation-alternate")]
@@ -313,6 +323,10 @@ public class PdfACheckerDeviceColorsTests
     [InlineData("unused-image")]
     [InlineData("unused-pattern")]
     [InlineData("unused-form")]
+    [InlineData("abbreviated-name-cs-no-resource")]
+    [InlineData("abbreviated-name-CS-no-resource")]
+    [InlineData("abbreviated-name-cs-resource-is-icc-rgb")]
+    [InlineData("missing-color-space-resource")]
     [InlineData("icc-alternate")]
     [InlineData("icc-image")]
     [InlineData("indexed-icc-base")]
@@ -372,6 +386,34 @@ public class PdfACheckerDeviceColorsTests
         Assert.Contains("DeviceRGB", neither[0].Message);
         Assert.Contains("DeviceCMYK", neither[1].Message);
         Assert.Contains("gray", neither[0].Message);
+    }
+
+    /// <summary>
+    ///     Proves that the color space operators read the names as veraPDF does (ISO 32000-1, 8.6.3): <c>RGB</c>,
+    ///     <c>CMYK</c>, and <c>G</c> are abbreviations of inline images and no direct names for <c>cs</c> and <c>CS</c>, so
+    ///     <c>/RGB cs</c> under a CMYK output intent looks up a resource called <c>RGB</c> and uses no device space when
+    ///     there is none (veraPDF 1.30.4 passes it, as it passes <c>/CMYK cs</c> without a resource), whereas the full name
+    ///     <c>/DeviceRGB cs</c> is a use. The scenarios of the other abbreviations are in the lists of reported and allowed
+    ///     scenarios.
+    /// </summary>
+    [Fact]
+    public void PdfACheckerDeviceColors_RgbAbbreviationUnderCmykIntent_IsAResourceNameForTheOperators()
+    {
+        // Arrange: RGB colors set with the abbreviation and with the full name, under a CMYK output intent
+        static void Abbreviated(PdfDocument document) => SetContent(document, "/RGB cs 1 0 0 sc " + Rectangle);
+        static void FullName(PdfDocument document) => SetContent(document, "/DeviceRGB cs 1 0 0 sc " + Rectangle);
+        void CmykIntent(PdfDocument document) => PdfATestDocuments.SetOutputIntent(document, CmykProfile);
+        using var abbreviated = PdfATestDocuments.Claiming(3, "B", configure: Abbreviated, reopened: CmykIntent);
+        using var fullName = PdfATestDocuments.Claiming(3, "B", configure: FullName, reopened: CmykIntent);
+
+        // Act
+        var abbreviatedIssues = PdfAChecker.Check(abbreviated);
+        var fullNameIssues = PdfAChecker.Check(fullName);
+
+        // Assert
+        Assert.Empty(abbreviatedIssues);
+        var issue = Assert.Single(fullNameIssues);
+        Assert.Contains("DeviceRGB", issue.Message);
     }
 
     /// <summary>

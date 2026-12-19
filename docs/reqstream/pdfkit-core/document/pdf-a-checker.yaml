@@ -422,6 +422,7 @@ sections:
                   - PdfACheckerDeviceColors_UnusedOrAllowed_NotReported
                   - PdfACheckerDeviceColors_OutputIntentOfAnotherColorSpace_AllowsItsOwnSpaceOnly
                   - PdfACheckerDeviceColors_DefaultColorSpaces_ExemptInTheResourcesOfTheContent
+                  - PdfACheckerDeviceColors_RgbAbbreviationUnderCmykIntent_IsAResourceNameForTheOperators
                   - PdfACheckerDeviceColors_DefaultColorSpaceComponentCount_NotVerifiedAsVeraPdfDoesNot
                   - PdfACheckerDeviceColors_EveryPart_MessageNamesTheClause
                   - PdfACheckerDeviceColors_Part4PageRules_PageIntentAndBlendingSpace

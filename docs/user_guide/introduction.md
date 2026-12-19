@@ -3995,15 +3995,19 @@ applied (several, when the pages differ).
 when device colors are used; the catalog needs one even when every page of a PDF/A-4 document has an output intent of
 its own, which veraPDF accepts, and the device colors of a page that has no intent of its own nor the document's are
 left to that output intent issue, where veraPDF reports them too), the ban on the Crypt filter even with the Identity
-filter, the profile classes of the
-output intent, the budget of the attachments that one check examines and an incomplete list of embedded files (the
-checker does not pass what it did not see; the same holds for the device color scan: when its budget of operations and
-parsed content, which the document and its attachments share, is spent, or more than 100,000 content streams wait, a
-`DeviceColorSpace` issue says that the device colors could not be checked completely), and, for PDF/A-1, JPEG 2000
-images and object streams are PdfKit rules or readings that veraPDF does not apply in the same way. A file that PdfKit
-reports can still pass veraPDF, and a file that PdfKit accepts can still fail it: PdfKit checks a subset. As veraPDF,
-the device color scan does not examine the content or the `/CS` of soft-mask groups, so a DeviceCMYK mask group under an
-RGB output intent passes both, although a strict reading of ISO 19005 would flag it.
+filter, the profile classes of the output intent, the budget of the attachments that one check examines and an
+incomplete list of embedded files (the checker does not pass what it did not see; the same holds for the device color
+scan: when its budget of operations and parsed content, which the document and its attachments share, is spent, or more
+than 100,000 content streams wait, a `DeviceColorSpace` issue says that the device colors could not be checked
+completely), and, for PDF/A-1, JPEG 2000 images and object streams are PdfKit rules or readings that veraPDF does not
+apply in the same way. A file that PdfKit reports can still pass veraPDF, and a file that PdfKit accepts can still fail
+it: PdfKit checks a subset. As veraPDF, the device color scan does not examine the content or the `/CS` of soft-mask
+groups, so a DeviceCMYK mask group under an RGB output intent passes both, although a strict reading of ISO 19005 would
+flag it. The abbreviations `RGB`, `CMYK`, and `G` are no direct names for the color space operators `cs` and `CS` (ISO
+32000-1, 8.6.3, as in veraPDF: `/CMYK cs` looks up a resource called `CMYK`), but the scan counts them inside inline
+images, image and shading dictionaries, and the base of an indexed space (resource arrays and inline arrays alike),
+where veraPDF ignores some of them: a document that uses them for DeviceCMYK or DeviceRGB under another output intent is
+reported by PdfKit and can pass veraPDF.
 
 ## Reading Tagged Structure
 
