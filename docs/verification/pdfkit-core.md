@@ -798,6 +798,32 @@ PDF/A-1 document that only clears the mask. The fourth refuses untagged page dra
 handling while a mask group fills a shape without being refused, and the fifth asserts that a null state, a failing
 callback, and a state in a path are refused and leave the page with only the calls that worked.
 
+### Draw Gradients: Axial, Radial, Fill and Stroke Colors, Stop Opacity Read Back, Checked for PDF/A and PDF/UA
+
+**Tests**: `PdfKitCore_DrawGradients_AxialAndRadial_RoundTripReportsShadingEvents`,
+`PdfKitCore_DrawGradients_FillAndStrokeShading_RoundTripReportsPatternColorSpaceAndShadingPattern`,
+`PdfKitCore_DrawGradients_StopOpacity_RoundTripReportsLuminositySoftMaskWithGrayShadingGroup`,
+`PdfKitCore_DrawGradients_PdfA_StopOpacityAllowedInPart2And3AndFlaggedInPart1`,
+`PdfKitCore_DrawGradients_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues`,
+`PdfKitCore_DrawGradients_SavedTwice_ReopenedDocumentParsesPaintContent`, and
+`PdfKitCore_DrawGradients_MisuseRefused_PageUnchanged` (in `PdfKitCoreTests.Shading.cs`)
+
+The first test paints a three-stop axial gradient that does not extend at its start and a gray radial gradient, each
+clipped to a rectangle, then saves, reopens, and runs the page through `PdfContentInterpreter`. It asserts the two
+shading events (resource names, shading types, color spaces, coordinates, and extension) and, loading the written
+functions with `PdfFunction` and evaluating them, the stop colors and the interpolation. The second sets a shading as
+fill and stroke color with a matrix and asserts the pattern color space of both colors, the shared pattern
+dictionary (type 2, matrix, shading), and the plain color of a later fill. The third paints a gradient that fades out
+and asserts the luminosity soft mask of the shading event, a group whose gray shading has the same axis and a function
+that gives the opacities, and no mask for the path painted afterwards. The fourth builds PDF/A-1, PDF/A-2, and PDF/A-3
+documents with gradients and asserts that `PdfAChecker` reports nothing for parts 2 and 3 and for the opaque PDF/A-1
+document (also with pattern colors), and for the PDF/A-1 document with stop opacity one `ForbiddenFeature` issue for the
+graphics state soft mask and one for the transparency group. The fifth paints gradients in an artifact and in a tagged
+figure of a document that refuses untagged drawing and asserts that the shading events are inside the artifact and the
+marked content with an MCID, and that the PDF/UA checker reports no untagged content. The sixth saves a document twice
+and asserts equal sizes and the same shading events after reopening, and the seventh asserts that a null shading,
+stop opacity as a color, and a shading in a path are refused and leave the page with only the calls that worked.
+
 ### Marked Content: Tags, Properties, and MCIDs
 
 **Test**: `PdfKitCore_MarkedContent_TagsPropertiesAndMcid_Saved`
@@ -1277,14 +1303,17 @@ document attached, a 2b with a PDF/A-1b document attached, an untagged 1b, a tag
 Markdown source attached, a 4f with an empty `/EmbeddedFiles` name tree, a 4 with JavaScript, and a 4 with a PDF/A-4
 document attached. The paint samples (a 3b, a 2b, and a 1b) are the untagged sample with content that only
 `PdfContentBuilder` paints beyond flat colors: luminosity and alpha soft masks (a DeviceGray group, a DeviceRGB group
-over a white backdrop, and a group that paints a circle) and a cleared mask (`/SMask /None`); the 1b paint sample has
-only the cleared mask, because PDF/A-1 forbids the others. On the Ubuntu leg of the Build job veraPDF 1.30.4 validates
-the PDF/A-3a document with the profiles PDF/A-3a and PDF/UA-1, the others with the profile of their level, and writes
-XML reports. FileAssert asserts that each report names its profile, states `isCompliant="true"`, and has no failed rule,
-no failed check, and no file that failed to parse. The negative controls (see the veraPDF OTS verification) show that
-veraPDF rejects a PDF/A-3b file that PdfKit writes with a standard font that is not embedded
-(`VeraPdf_NonCompliant_Detected`), PDF/A-2b files with an attachment that is not PDF/A
-(`VeraPdf_PdfA2b_Attachment_Detected`, rule 6.8-5), an open action that runs JavaScript
+over a white backdrop, and a group that paints a circle), a cleared mask (`/SMask /None`), and axial and radial
+gradients (DeviceRGB and DeviceGray, painted with `sh` under a clip, as fill and stroke colors with a matrix, and, in
+the 3b and 2b samples, with stop opacity, which is a soft mask); the 1b paint sample has the opaque gradients and the
+cleared mask only, because PDF/A-1 forbids the others. The tagged sample also has a gradient banner in an artifact and a
+figure filled with a gradient, so the PDF/A-3a with PDF/UA-1 and the PDF/A-1a validations cover the shading operators in
+artifact and tagged scopes. On the Ubuntu leg of the Build job veraPDF 1.30.4 validates the PDF/A-3a document with the
+profiles PDF/A-3a and PDF/UA-1, the others with the profile of their level, and writes XML reports. FileAssert asserts
+that each report names its profile, states `isCompliant="true"`, and has no failed rule, no failed check, and no file
+that failed to parse. The negative controls (see the veraPDF OTS verification) show that veraPDF rejects a PDF/A-3b file
+that PdfKit writes with a standard font that is not embedded (`VeraPdf_NonCompliant_Detected`), PDF/A-2b files with an
+attachment that is not PDF/A (`VeraPdf_PdfA2b_Attachment_Detected`, rule 6.8-5), an open action that runs JavaScript
 (`VeraPdf_PdfA2b_JavaScript_Detected`, rule 6.5.1-1), and a PDF 2.0 header (`VeraPdf_PdfA2b_Pdf20Header_Detected`, rule
 6.1.2-1), PDF/A-1 files that are untagged at level A (`VeraPdf_PdfA1a_Untagged_Detected`) or have a soft mask, a blend
 mode and alpha, a transparency group, optional content, an embedded file, an information title that differs from the XMP

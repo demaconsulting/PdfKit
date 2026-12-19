@@ -6,10 +6,11 @@
 
 The `ResourceRegistry` unit gives the resources that content uses their objects and names. `ResourceRegistry` names a
 resource reference in the resource dictionary of one page or form, uniquely per category and without overwriting
-existing names; `DocumentResourceCache` adds each font, image, and graphics state to a document once, so that every page
-and form of the document shares the same object, draws the transparency group of each soft mask once per document, and
-completes the document's fonts when the document asks for its final objects. `StreamContentTarget` is the content
-target for a content stream that is neither a page nor a form of the caller (today the group of a soft mask).
+existing names; `DocumentResourceCache` adds each font, image, graphics state, shading, and shading pattern to a
+document once, so that every page and form of the document shares the same object, draws the transparency group of each
+soft mask once per document, and completes the document's fonts when the document asks for its final objects.
+`StreamContentTarget` is the content target for a content stream that is neither a page nor a form of the caller (today
+the group of a soft mask).
 
 Source files: `src/DemaConsulting.PdfKit.Core/Content/ResourceRegistry.cs`, `Content/DocumentResourceCache.cs`, and
 `Content/StreamContentTarget.cs`.
@@ -22,10 +23,12 @@ used so far a private `Category` record: the category subdictionary (edited in p
 `FontCategory` (`/Font`), `XObjectCategory` (`/XObject`), `ExtGStateCategory` (`/ExtGState`), `PatternCategory`
 (`/Pattern`, name prefix `P`), and `ShadingCategory` (`/Shading`, name prefix `Sh`).
 
-`DocumentResourceCache` (internal sealed class) holds the document's `AddObject` callback and resolver and four
-dictionaries: `PdfFont` → `PdfFontResource`, `PdfImage` → `PdfReference`, and `PdfSoftMaskDefinition` → `PdfReference`
-(the mask's group form) keyed by reference identity, and `PdfExtGState` → `PdfReference` keyed by value (record
-equality). A list keeps the font resources in the order they were created, the order in which they are completed, and
+`DocumentResourceCache` (internal sealed class) holds the document's `AddObject` callback and resolver and six
+dictionaries: `PdfFont` → `PdfFontResource`, `PdfImage` → `PdfReference`, `PdfSoftMaskDefinition` → `PdfReference`
+(the mask's group form), and `PdfShading` → `PdfReference` keyed by reference identity, `PdfExtGState` → `PdfReference`
+keyed by value (record equality), and (`PdfShading`, `PdfMatrix`) → `PdfReference` for shading patterns (shading by
+identity, matrix by value). A list keeps the font resources in the order they were created, the order in which they are
+completed, and
 a set of the soft masks whose group is being drawn guards against a mask that uses itself.
 
 `StreamContentTarget` (internal sealed class, an `IContentTarget`) holds a `Resources` dictionary of its own, its
@@ -55,6 +58,11 @@ fonts that embed nothing do nothing.
 soft mask, if any (`PdfSoftMaskDefinition.CreateEntry`, with the group reference from `GetSoftMaskGroup`), and adds
 `state.ToDictionary(softMask)` through `AddObject`; later uses return the same reference.
 
+**DocumentResourceCache.GetShading(shading)** and **GetShadingPattern(shading, matrix)**: on first use add
+`shading.ToDictionary()` (cached per instance), respectively `<</Type /Pattern /PatternType 2 /Shading ref [/Matrix
+…]>>` (cached per shading instance and matrix; the matrix is left out for the identity, and the shading is added through
+`GetShading`, so patterns of different matrices share it), through `AddObject`; later uses return the same reference.
+
 **DocumentResourceCache.GetSoftMaskGroup(mask)**: returns the cached group form of a mask instance; on first use marks
 the mask in progress (a mask that is already in progress throws `InvalidOperationException`), creates a
 `PdfContentBuilder` on a `StreamContentTarget` whose delegate adds `mask.CreateGroupForm(resources, content)` through
@@ -79,12 +87,14 @@ category value is replaced rather than reported, as damage tolerance. Not thread
 - **PdfImage** (Images subsystem) — `AddTo`.
 - **PdfExtGState** — `ToDictionary`.
 - **PdfSoftMaskDefinition** — `CreateEntry`, `CreateGroupForm`, and `Draw`.
+- **PdfShading** — `ToDictionary`.
 - **PdfContentBuilder** — the builder that draws a mask group on a `StreamContentTarget`.
 - **PdfDictionary**, **PdfName**, **PdfReference**, **PdfObject**, and **IPdfObjectResolver** (Objects subsystem).
 
 #### Callers
 
-- **PdfContentBuilder** — names fonts, images, forms, and graphics states, and gets their objects from the cache.
+- **PdfContentBuilder** — names fonts, images, forms, graphics states, patterns, and shadings, and gets their objects
+  from the cache.
 - **PdfFormXObject** — its target creates a registry over the form's resources and adds the form through the cache.
 - **PdfPage** and **PdfDocument** (Document subsystem) — the page target creates a registry over the page's own
   resources; the document creates the cache, hands it to its pages and forms, and calls `CompleteFonts` before saving

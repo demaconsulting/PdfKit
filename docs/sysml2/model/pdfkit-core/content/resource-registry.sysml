@@ -2,6 +2,7 @@ package PdfKitCore_ResourceRegistry {
     private import SoftwareItemMetadata::*;
     private import PdfKitCore_PdfExtGState::*;
     private import PdfKitCore_PdfSoftMaskDefinition::*;
+    private import PdfKitCore_PdfShading::*;
     private import PdfKitCore_PdfFont::*;
     private import PdfKitCore_PdfImage::*;
     private import PdfKitCore_PdfObject::*;
@@ -9,7 +10,7 @@ package PdfKitCore_ResourceRegistry {
     private import PdfKitCore_PdfDictionary::*;
 
     part def ResourceRegistry {
-        doc /* Names resource references uniquely per category (fonts, XObjects, graphics states, patterns, shadings) in the resource dictionary of a page or form, reusing existing names and never overwriting them, keeps the per-document cache that adds each font, image, and graphics state to a document once, draws the transparency group of each soft mask once per document, and completes the document's fonts, in first-use order, when the document asks for its final objects, and provides the content target for streams that are neither pages nor forms of the caller. */
+        doc /* Names resource references uniquely per category (fonts, XObjects, graphics states, patterns, shadings) in the resource dictionary of a page or form, reusing existing names and never overwriting them, keeps the per-document cache that adds each font, image, graphics state, shading, and shading pattern to a document once, draws the transparency group of each soft mask once per document, and completes the document's fonts, in first-use order, when the document asks for its final objects, and provides the content target for streams that are neither pages nor forms of the caller. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -29,6 +30,7 @@ package PdfKitCore_ResourceRegistry {
     dependency ResourceRegistry to PdfImage;
     dependency ResourceRegistry to PdfExtGState;
     dependency ResourceRegistry to PdfSoftMaskDefinition;
+    dependency ResourceRegistry to PdfShading;
 
     // Draws the group of a soft mask with a builder over a stream content target; qualified, because the builder imports this unit
     dependency ResourceRegistry to PdfKitCore_PdfContentBuilder::PdfContentBuilder;

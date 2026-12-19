@@ -56,10 +56,11 @@ writes the logical structure of tagged documents. The system consists of fourtee
   and TIFF) to PDF image dictionaries, shared by image import and the lossless export of the Extraction subsystem. It
   embeds images and decodes no pixels: pictures that need decoding are decoded by an imaging library such as CanvasNet
   and passed as raw pixels
-- **Content Subsystem**: Builds the content streams of pages and form XObjects with checked graphics state, color,
-  path, text, image, form, transparency, and marked-content operators, names their resources uniquely per page or form,
-  and adds each font, image, and graphics state to a document once, completing the document's fonts on request; parses
-  existing content tolerantly into content operations (inline images included) and serializes edited operations
+- **Content Subsystem**: Builds the content streams of pages and form XObjects with checked graphics state, color, path,
+  text, image, form, transparency, shading, and marked-content operators, names their resources uniquely per page or
+  form, and adds each font, image, graphics state, and shading to a document once, completing the document's fonts on
+  request; parses existing content tolerantly into content operations (inline images included) and serializes edited
+  operations
 - **Interpretation Subsystem**: Executes the content operations of a page, a form XObject, or an operation list with a
   device-independent graphics state (transformation, line style, colors as stated, text state and matrices,
   transparency parameters), runs form XObjects and Type 3 glyph procedures, and reports glyphs (with decoded text,
@@ -197,7 +198,8 @@ Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`,
 `PdfFontDescriptor`, `PdfFontProgram`, `PdfFontProgramKind`, and `PdfCharacterCode`, the image types `PdfImage`,
 `PdfPixelFormat`, and `PdfImageColorSpace`, the content types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`,
 `PdfDeviceColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`,
-`PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfSoftMaskDefinition`, `PdfSoftMaskOptions`, `PdfFormXObject`,
+`PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfSoftMaskDefinition`, `PdfSoftMaskOptions`, `PdfShading`,
+`PdfGradientStop`, `PdfShadingKind`, `PdfShadingOptions`, `PdfFormXObject`,
 `PdfTransparencyGroup`, `PdfGlyphRun`,
 `PdfPoint`, `PdfContentOperation`, `PdfContentParser`, `PdfContentIssue`, and `PdfContentIssueKind`, the interpretation
 types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfContentDevice`, the events `PdfContentScopeEvent`,
@@ -338,10 +340,14 @@ The system exposes the following public API to external consumers:
   alpha buffer, `Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`,
   and `PdfImageColorSpace`
 - **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text (`ShowText` takes its items as a
-  `ReadOnlySpan<PdfTextItem>` `params` array), glyph run, image, form, graphics state,
+  `ReadOnlySpan<PdfTextItem>` `params` array), glyph run, image, form, graphics state, shading (`PaintShading`,
+  `SetFillShading`, `SetStrokeShading`),
   and marked content methods, `Finish`, `IsFinished`, `StateDepth`, `InTextObject`, `UnmappableCharacters`),
   `PdfMatrix`, `PdfColor`, `PdfTextItem`, `PdfExtGState` (with `SoftMask`), `PdfSoftMaskDefinition` (`None`, `Alpha`,
   `Luminosity`, `IsNone`, `Subtype`, `BoundingBox`, `Options`), `PdfSoftMaskOptions` (`ColorSpace`, `Backdrop`),
+  `PdfShading` (`Axial`, `Radial`, `Kind`, `Start`, `End`, `StartRadius`, `EndRadius`, `Stops`, `ColorSpace`,
+  `Options`, `HasTransparency`), `PdfGradientStop` (`Offset`, `Color`, `Opacity`), `PdfShadingOptions` (`ExtendStart`,
+  `ExtendEnd`), `PdfShadingKind`,
   `PdfFormXObject` (`BoundingBox`, `Matrix`, `Group`,
   `IsFinished`, `Reference`, `BeginContent`), `PdfTransparencyGroup`, `PdfGlyphRun` (shaped glyph
   runs in glyph space units, with its offsets as `PdfPoint` values), and the enumerations `PdfDeviceColorSpace`,

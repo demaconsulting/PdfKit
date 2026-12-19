@@ -73,10 +73,14 @@ null, rule 6.9-2), `pdfa-4-action-unknown.pdf` (an open action of the type `Bogu
 `pdfa-4-additional-actions.pdf` (a page action with the key `O`, rule 6.6.3-1). The paint samples are the untagged
 content with what only `PdfContentBuilder` paints beyond flat colors, so that veraPDF validates the structure the
 builder writes: `pdfa-3b-paint.pdf` and `pdfa-2b-paint.pdf` (luminosity and alpha soft masks, one with a DeviceRGB group
-over a white backdrop, and a cleared mask; they need no `/Group` on the page, because the document has the sRGB output
-intent), `pdfa-1b-paint.pdf` (the cleared mask only, the one soft mask entry that PDF/A-1 allows), and the negative
-control `pdfa-1b-paint-soft-mask.pdf` (the same masks in a PDF/A-1b document, rule 6.4-1: a graphics state with a soft
-mask other than `/None`). veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with `3b`,
+over a white backdrop, and a cleared mask, and axial and radial gradients in DeviceRGB and DeviceGray as painted
+shadings, as fill and stroke colors, and with stop opacity, which is a soft mask; they need no `/Group` on the page,
+because the document has the sRGB output intent), `pdfa-1b-paint.pdf` (the opaque gradients and the cleared mask, the
+one soft mask entry that PDF/A-1 allows), and the negative control `pdfa-1b-paint-soft-mask.pdf` (the same masks in a
+PDF/A-1b document, rule 6.4-1: a graphics state with a soft mask other than `/None`). The tagged sample
+`pdfa-3a-ua1.pdf` (and its PDF/A-1a variant) has a gradient banner in an artifact and a figure that is filled with a
+gradient. A gradient in DeviceCMYK is not in a sample: it fails rule 6.2.4.3 in a document whose output intent is RGB,
+like any CMYK color. veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with `3b`,
 `pdfa-3u.pdf` with `3u`, `pdfa-3b-broken.pdf` with `3b`, `pdfa-3b-paint.pdf` with `3b`, the PDF/A-2 samples that must be
 compliant with `2b`, `2u`, `2a`, `2b`, and `2b` and `pdfa-2b-paint.pdf` with `2b`, the PDF/A-2b negative controls with
 `2b`, `pdfa-1b.pdf`, `pdfa-1b-paint.pdf`, and `pdfa-1a.pdf` with `1b`, `1b`, and `1a`, the PDF/A-1 negative controls

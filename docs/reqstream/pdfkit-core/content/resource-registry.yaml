@@ -93,3 +93,14 @@ sections:
                   - DocumentResourceCache_GetSoftMaskGroup_RepeatedMask_DrawnOnce
                   - DocumentResourceCache_GetGraphicsState_SoftMask_GroupAddedFirstAndStateShared
                   - ResourceRegistry_StreamContentTarget_FinishedContent_HandedToStoreWithOwnResources
+
+              - id: PdfKitCore-ResourceRegistry-ShadingCaches
+                title: >-
+                  The ResourceRegistry unit shall add the dictionary of a shading to a document once per shading
+                  instance and the dictionary of a shading pattern once per shading instance and matrix, with patterns
+                  of different matrices sharing the shading object, and refuse a null shading.
+                justification: |
+                  Many shapes and pages use one gradient; one shading object per document keeps files small, and the
+                  pattern matrix is part of what makes two patterns equal.
+                tests:
+                  - DocumentResourceCache_GetShadingAndPattern_RepeatedUse_ReferencesShared

@@ -79,7 +79,7 @@ This user guide covers:
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Signing documents, adding timestamps, and verifying signatures with the signing library
 - Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
-  images, form XObjects, transparency, soft masks, and marked content
+  images, form XObjects, transparency, gradients, soft masks, and marked content
 - The API reference of the library
 - The `pdfkit` command, its PDF commands, its built-in `pdfkit help` command, and its options
 - Practical examples for various scenarios
@@ -5074,11 +5074,12 @@ into 0 to 270, so -90 becomes 270.
 
 ## Writing Page Content
 
-`BeginContent` starts drawing on a page. It returns a `PdfContentBuilder`, whose methods each write one
-content-stream operator (ISO 32000-2) and return the builder, so calls can be chained. `Finish` checks that the
-content is complete and stores it; nothing is stored before. The fonts, images, form XObjects, and graphics states the
+`BeginContent` starts drawing on a page. It returns a `PdfContentBuilder`, whose methods each write one content-stream
+operator (ISO 32000-2) and return the builder, so calls can be chained. `Finish` checks that the content is complete and
+stores it; nothing is stored before. The fonts, images, form XObjects, graphics states, shadings, and patterns the
 content uses are registered automatically: each is added to the document once, however many pages use it, and named in
-the page's resources (`/F1`, `/Im1`, `/Fm1`, `/GS1`, and so on), never overwriting a name the page already has.
+the page's resources (`/F1`, `/Im1`, `/Fm1`, `/GS1`, `/Sh1`, `/P1`, and so on), never overwriting a name the page
+already has.
 
 Coordinates are in points (1/72 inch), with y increasing upward; on pages created with `PdfPageSize`, the origin is the
 lower-left corner. This page has a filled and outlined rectangle, a rounded rectangle, an ellipse, a circle, and a
@@ -6018,7 +6019,7 @@ makes each of its elements replace the ones drawn before it, and `ColorSpace` se
 // An isolated group: the two circles are blended with each other, then the result with the page
 var badge = document.CreateFormXObject(
     new PdfRectangle(0, 0, 140, 100),
-    group: new PdfTransparencyGroup { Isolated = true });
+    group: new PdfTransparencyGroup { IsIsolated = true });
 badge.BeginContent()
     .SetFillColor(PdfColor.FromRgb(0.1, 0.5, 0.9)).Circle(50, 50, 45).Fill()
     .SetGraphicsState(new PdfExtGState { BlendMode = PdfBlendMode.Multiply })
@@ -6039,7 +6040,147 @@ page.BeginContent()
 
 Transparency needs PDF 1.4; like images, the document version is not raised automatically.
 
-## Soft Masks
+## Gradients, Patterns, and Soft Masks
+
+These are the vector forms of what SVG draws with `linearGradient`, `radialGradient`, and `mask`: a color that blends
+along a line or between two circles (a gradient), and a mask that fades what is painted after it (a soft mask). They are
+resources like fonts and images: each is created without a document, can be shared, and is added to every document
+that uses it, once.
+
+### Gradients
+
+A gradient is a `PdfShading` made with `PdfShading.Axial` (along the line between two points) or `PdfShading.Radial`
+(between two circles) and a list of color stops. A `PdfGradientStop` has an offset from 0 to 1, a color, and an optional
+opacity. Between neighboring stops the color blends linearly; two stops at one offset make a hard edge. All stops of a
+gradient must use one color space (`DeviceRgb`, `DeviceGray`, or `DeviceCmyk`). Paint the gradient over the current
+clipping path with `PaintShading`, or use it as a fill or stroke color with `SetFillShading` and `SetStrokeShading`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+
+// A horizontal gradient of three stops, from x = 72 to x = 272
+var linear = PdfShading.Axial(
+    (72, 0),
+    (272, 0),
+    [
+        new PdfGradientStop(0, PdfColor.FromRgb(0.85, 0.1, 0.1)),
+        new PdfGradientStop(0.5, PdfColor.FromRgb(0.95, 0.8, 0.1)),
+        new PdfGradientStop(1, PdfColor.FromRgb(0.1, 0.2, 0.8)),
+    ]);
+
+// PaintShading fills the clipping path, so clip to the shape first
+content.SaveState()
+    .Rectangle(72, 600, 200, 100)
+    .Clip()
+    .EndPath()
+    .PaintShading(linear)
+    .RestoreState();
+
+// A radial gradient with a focal point left of the center, as the fill color of a circle; the matrix places the
+// gradient (its coordinates are given for a unit circle at the origin) on the page
+var radial = PdfShading.Radial(
+    (-0.3, 0),
+    0,
+    (0, 0),
+    1,
+    [new PdfGradientStop(0, PdfColor.White), new PdfGradientStop(1, PdfColor.FromRgb(0.1, 0.4, 0.2))]);
+content.SaveState()
+    .SetFillShading(radial, new PdfMatrix(50, 0, 0, 50, 380, 650))
+    .Circle(380, 650, 50)
+    .Fill()
+    .RestoreState();
+content.Finish();
+
+document.Save("gradients.pdf");
+```
+
+**Where the gradient ends.** The gradient is defined between its first and last stop (the two points of an axial
+gradient, the two circles of a radial one). By default the color of the first and last stop continues beyond them, as
+the SVG spread method `pad` does. `PdfShadingOptions` with `ExtendStart` or `ExtendEnd` set to `false` leaves that side
+unpainted instead. A first stop after offset 0 and a last stop before offset 1 also continue with their color. When
+stops share the offset 0 or the offset 1, the part beyond that end uses the color of the stop nearest to the inside.
+
+**The coordinate system.** With `PaintShading` the gradient's coordinates are the user space in effect, so `Transform`
+moves, scales, and rotates the gradient together with what is drawn. With `SetFillShading` and `SetStrokeShading` the
+gradient is a pattern color, and **the coordinates of a pattern are in the default coordinate system of the page or
+form, not in the user space in effect**: `Transform` does not move it. The `matrix` argument maps the gradient's
+coordinates into that default system (the identity when omitted), so pass the transformation of the element, as in the
+example. The matrix is part of the identity of the pattern: the same shading with the same matrix is one object in the
+document, and with another matrix it is another pattern over the same shading.
+
+**Opacity of stops.** A stop with an opacity below 1 makes `HasTransparency` true. PDF has no alpha in a shading, so
+PdfKit writes such a gradient as a luminosity soft mask built from the opacities, and `PaintShading` applies it for the
+painting only (`q`, a graphics state, `sh`, `Q`; the mask replaces a soft mask that is in effect while the gradient
+paints). A gradient with stop opacity cannot be a fill or stroke color, because the mask would also apply to everything
+painted after it and is in the coordinate system of the content, not of the pattern; `SetFillShading` throws
+`ArgumentException`. Paint it inside a clip instead. The opacity of the stops multiplies with the `FillAlpha` of a
+`PdfExtGState` in effect.
+
+**PDF/A, PDF/UA, and device colors.** Shadings are allowed in PDF/A-1, PDF/A-2, and PDF/A-3, and the check of the
+library accepts them. A gradient with stop opacity is a soft mask, which PDF/A-1 forbids (`PdfAChecker` reports the soft
+mask and its transparency group) and PDF/A-2 and PDF/A-3 allow. The color space of the stops is subject to the output
+intent like every color: `DeviceRgb` and `DeviceGray` work with the sRGB intent that `EnablePdfA` adds, and
+`DeviceCmyk` fails veraPDF rule 6.2.4.3 unless the document has a CMYK output intent (PdfKit does not check device
+colors). For PDF/UA, painting a shading counts as drawing like a path: in a tagged document put it inside `Artifact()`
+(a decorative banner) or inside `Tag(element)` (a figure), or the untagged-content handling of the document applies.
+Setting a shading color is not drawing by itself; the fill or stroke that uses it is.
+
+**How do I paint a gradient inside a shape?** Clip to the shape, then paint:
+`SaveState().Rectangle(...).Clip().EndPath() .PaintShading(shading).RestoreState()`. Any path can be the clip, so a
+circle or a rounded rectangle works the same.
+
+**How do I fill text or a stroke with a gradient?** `SetFillShading` inside or before the text object, or
+`SetStrokeShading` before the stroke, with a `matrix` that places the gradient on the page. The stop opacities must
+all be 1; use a clip and `PaintShading` for anything else.
+
+**How do I fade a gradient out?** Give the last stop an opacity of 0, as in `new PdfGradientStop(1, color, opacity: 0)`,
+and paint the gradient with `PaintShading` inside a clip. PdfKit adds the soft mask. The color of the last stop is the
+color that fades, so use the same color as the first stop for a fade-out of one color.
+
+**How do I use a gradient in PDF/A?** Use `DeviceRgb` or `DeviceGray` stops with the PDF/A output of `EnablePdfA`;
+leave out stop opacity for PDF/A-1.
+
+**How do I map an SVG gradient?** The table lists the attributes of SVG and what to call. Convert the colors of the
+`stop` elements to `PdfColor` and clamp the offsets to be non-decreasing, as SVG does.
+
+| SVG | PdfKit |
+| --- | --- |
+| `linearGradient x1 y1 x2 y2` | `PdfShading.Axial((x1, y1), (x2, y2), stops)` |
+| `radialGradient cx cy r` | `PdfShading.Radial(center, 0, center, r, stops)` |
+| `fx`, `fy` (focal point) | start circle of `Radial` |
+| `fr` (focal radius) | `startRadius` of `Radial` |
+| `gradientUnits="userSpaceOnUse"` | coordinates as given |
+| `gradientUnits="objectBoundingBox"` | matrix of the box, below |
+| `gradientTransform` | multiplied into the matrix |
+| `spreadMethod="pad"` | the default (both ends extend) |
+| `spreadMethod="reflect"`, `"repeat"` | not supported, see below |
+| `stop offset`, `stop-color` | `new PdfGradientStop(offset, color)` |
+| `stop-opacity` | the `opacity` of the stop |
+| `fill-opacity`, `opacity` | `PdfExtGState.FillAlpha` |
+| gradient as `stroke` | `SetStrokeShading` |
+
+*Units and transforms.* For `userSpaceOnUse` pass the coordinates unchanged. To place a gradient on a shape, either
+paint it with `PaintShading` after `Transform(ctm)` inside a clip, or use `SetFillShading(shading, matrix)` where
+`matrix` maps the user space of the SVG element to the default space of the page or form (the accumulated transformation
+of the element). For `objectBoundingBox` the coordinates are fractions of the bounding box of the shape: use the
+coordinates as given and the matrix `new PdfMatrix(width, 0, 0, height, x, y)` of the box, multiplied with the element's
+transformation and `gradientTransform` using `PdfMatrix.Multiply`. The focal point of SVG 1.1 is clamped to the circle;
+clamp it before the call, because PDF also paints a cone when the focal point is outside the end circle.
+
+*Spread methods.* `reflect` and `repeat` are not supported, and PdfKit has no raster fallback: a converter that meets
+them can emulate them with more stops, or draw the picture as pixels. To emulate `repeat` of an axial gradient over
+`n` periods, extend the axis to `n` times its length and give the stops of period `k` (counting from 0) the offsets
+`(k + offset) / n`, adding a hard edge (the last color and the first color at the same offset) between periods; for
+`reflect`, reverse the stops of every odd period (offset `(k + 1 - offset) / n`). The same works for a radial gradient
+whose circles share a center by scaling the end radius by `n`. Choose `n` so that the periods cover the painted area.
+
+**What is not available.** Mesh shadings, a shading background or bounding box, function-based shadings, and transfer
+functions (which PDF/A forbids) are not offered, and the number of periods of a repeating gradient is yours to choose.
+
+### Soft Masks
 
 A soft mask fades what is painted after it: each painted pixel is multiplied by the mask value there, so a shape fades
 out, a picture is cut to the outline of a drawing, or a shadow has soft edges. It is the vector form of the `mask`
@@ -7914,7 +8055,8 @@ opened from the same `byte[]`. `PdfRectangle`, `PdfPageSize`, `PdfRevision`, `Pd
 and arrays of the object model are not synchronized.
 
 The fonts (`PdfStandardFont`), images (`PdfImage`), and the values `PdfColor`, `PdfMatrix`, `PdfTextItem`,
-`PdfExtGState`, `PdfTransparencyGroup`, `PdfSoftMaskDefinition`, and `PdfSoftMaskOptions` are immutable and
+`PdfExtGState`, `PdfTransparencyGroup`, `PdfSoftMaskDefinition`, `PdfSoftMaskOptions`, `PdfShading`,
+`PdfGradientStop`, and `PdfShadingOptions` are immutable and
 thread-safe (a soft mask as far as its callback is), and can be shared between documents and
 threads. A `PdfContentBuilder` and a `PdfFormXObject` belong to their document like its pages: use them from one
 thread.
@@ -8159,6 +8301,10 @@ from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`. Every drawing meth
   `SetMiterLimit(limit)`, `SetDashPattern(IReadOnlyList<double> dashes, double phase)`,
   `SetGraphicsState(PdfExtGState)` (opacity, blend mode, and soft mask), `SetFillColor(PdfColor)`, and
   `SetStrokeColor(PdfColor)`.
+- Gradients: `PaintShading(PdfShading)` (over the clipping path, page level only), and `SetFillShading(PdfShading,
+  PdfMatrix? matrix = null)` and `SetStrokeShading(PdfShading, PdfMatrix? matrix = null)` (a shading as the fill or
+  stroke color; `matrix` maps the shading to the default coordinate system of the page or form; refused for a shading
+  with stop opacity).
 - Paths: `MoveTo(x, y)`, `LineTo(x, y)`, `CurveTo(x1, y1, x2, y2, x3, y3)`, `CurveToFromCurrent(x2, y2, x3, y3)`,
   `CurveToEnd(x1, y1, x3, y3)`, `ClosePath()`, `Rectangle(x, y, width, height)`,
   `RoundedRectangle(x, y, width, height, radius)`, `Ellipse(centerX, centerY, radiusX, radiusY)`, and
@@ -8301,7 +8447,7 @@ deconstructs (`var (x, y) = point;`).
 
 `public sealed record PdfTransparencyGroup`: the transparency group of a form, set with object initializers.
 
-- `PdfDeviceColorSpace? ColorSpace`, `bool Isolated`, and `bool Knockout`.
+- `PdfDeviceColorSpace? ColorSpace`, `bool IsIsolated`, and `bool IsKnockout`.
 
 ### PdfSoftMaskDefinition and PdfSoftMaskOptions
 
@@ -8318,6 +8464,33 @@ callback is. It is set with `PdfExtGState.SoftMask` and applied with `PdfContent
 
 `public sealed record PdfSoftMaskOptions`: the options of a luminosity mask, with `static PdfSoftMaskOptions Default`,
 `PdfDeviceColorSpace ColorSpace` (`DeviceGray` by default), and `PdfColor? Backdrop` (`null` for black).
+
+### PdfShading, PdfGradientStop, and PdfShadingOptions
+
+`public sealed class PdfShading`: an axial or radial gradient, immutable and thread-safe. It is painted with
+`PdfContentBuilder.PaintShading` or used as a color with `SetFillShading` and `SetStrokeShading`.
+
+- `static PdfShading Axial(PdfPoint start, PdfPoint end, IEnumerable<PdfGradientStop> stops, PdfShadingOptions? options
+  = null)`: a gradient along the line between two points.
+- `static PdfShading Radial(PdfPoint startCenter, double startRadius, PdfPoint endCenter, double endRadius,
+  IEnumerable<PdfGradientStop> stops, PdfShadingOptions? options = null)`: a gradient between two circles (the start
+  circle is the focal point of SVG).
+- `PdfShadingKind Kind` (`Axial` or `Radial`), `PdfPoint Start`, `PdfPoint End`, `double StartRadius`,
+  `double EndRadius` (0 for an axial shading), `IReadOnlyList<PdfGradientStop> Stops`,
+  `PdfDeviceColorSpace ColorSpace` (the one space all stops share), `PdfShadingOptions Options`, and
+  `bool HasTransparency` (a stop opacity is below 1, so the shading can only be painted with `PaintShading`).
+- The factories throw `ArgumentNullException` for null stops, `ArgumentOutOfRangeException` for coordinates that are
+  not finite and radii that are negative or not finite, and `ArgumentException` for fewer than two stops, a null
+  stop, decreasing offsets, stops of different color spaces, coincident points, equal circles, and two radii of 0.
+
+`public sealed record PdfGradientStop`: `PdfGradientStop(double offset, PdfColor color, double opacity = 1)` with
+`double Offset`, `PdfColor Color`, and `double Opacity`; the offset and the opacity are checked to lie between 0 and 1
+(`ArgumentOutOfRangeException`).
+
+`public sealed record PdfShadingOptions`: `static PdfShadingOptions Default`, `bool ExtendStart`, and `bool ExtendEnd`
+(both `true` by default, the SVG spread method `pad`).
+
+`public enum PdfShadingKind`: `Axial` and `Radial`.
 
 ### PdfContentOperation, PdfContentParser, and PdfContentIssue
 

@@ -197,6 +197,29 @@ sections:
             tests:
               - ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState
 
+          - id: PdfKitCore-Content-Shadings
+            title: >-
+              The Content subsystem shall paint axial and radial gradients, with color stops, an extension at each end,
+              and stop opacity, over the clipping path or as fill and stroke colors, each shading written once per
+              document however many shapes, pages, and forms use it, and refuse invalid gradients and the misuse of the
+              painting operators.
+            justification: |
+              The SVG linearGradient and radialGradient elements must stay vector content (ISO 32000-2 §8.7.4);
+              without shadings an application paints the whole picture as pixels or injects raw dictionaries that
+              bypass the resource naming, the structure, and the PDF/A checks.
+            children:
+              - PdfKitCore-PdfShading-Axial
+              - PdfKitCore-PdfShading-Radial
+              - PdfKitCore-PdfShading-StopFunctions
+              - PdfKitCore-PdfShading-Validation
+              - PdfKitCore-PdfShading-StopOpacity
+              - PdfKitCore-PdfContentBuilder-PaintShading
+              - PdfKitCore-PdfContentBuilder-ShadingColors
+              - PdfKitCore-ResourceRegistry-ShadingCaches
+            tests:
+              - ContentSubsystem_Shadings_AxialAndRadialOnTwoTargets_SharedShadingObject
+              - ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState
+
           - id: PdfKitCore-Content-MarkedContent
             title: >-
               The Content subsystem shall write marked-content sequences with a tag, an inline property list, or a

@@ -189,6 +189,50 @@ sections:
                   - PdfContentBuilder_SetGraphicsState_SoftMask_WritesGsAndExtGStateResource
                   - PdfContentBuilder_SetGraphicsState_SoftMaskInPathOrAfterFinish_ThrowsBeforeDrawingMask
                   - PdfContentBuilder_SetGraphicsState_SoftMaskDisposedDocument_ThrowsObjectDisposedException
+                  - PdfContentBuilder_SetGraphicsState_FailingMaskCallback_LeavesResourcesUntouched
+
+              - id: PdfKitCore-PdfContentBuilder-PaintShading
+                title: >-
+                  The PdfContentBuilder unit shall paint a shading over the clipping path with sh under a name in the
+                  /Shading resources, for a shading with stop opacity inside q, a graphics state with the soft mask
+                  derived from the opacities, and Q, count the painting as drawing for the untagged-content guard before
+                  anything is registered, and refuse a null shading, a path or text object, a finished builder, and a
+                  disposed document.
+                justification: |
+                  The sh operator paints a gradient without a path (ISO 32000-2 §8.7.4.2); for the PDF/UA rule that
+                  content is tagged or an artifact it is drawing like a path, and a refused painting must change
+                  nothing.
+                tests:
+                  - PdfContentBuilder_PaintShading_Opaque_WritesShOperatorAndResources
+                  - PdfContentBuilder_PaintShading_TwoShadingsAndRepeat_NamedOncePerShading
+                  - PdfContentBuilder_PaintShading_TwoPagesSameShading_OneDocumentObject
+                  - PdfContentBuilder_PaintShading_InPathTextOrAfterFinish_ThrowsInvalidOperationException
+                  - PdfContentBuilder_PaintShading_StopOpacity_WritesQGsShQWithLuminosityMask
+                  - PdfContentBuilder_PaintShading_StopOpacityTwice_SharesExtGStateAndMaskForm
+                  - PdfContentBuilder_PaintShading_ExistingNames_NotOverwritten
+                  - PdfContentBuilder_PaintShading_InForm_RegistersInFormResources
+                  - PdfContentBuilder_PaintShading_DisposedDocument_ThrowsObjectDisposedException
+                  - PdfContentBuilderTagging_Guard_PaintShading_ThrowsOutsideTagsAndWithoutSideEffects
+
+              - id: PdfKitCore-PdfContentBuilder-ShadingColors
+                title: >-
+                  The PdfContentBuilder unit shall set a shading as the fill or stroke color with the pattern color
+                  space and the scn or SCN operator, naming a shading pattern whose matrix maps the shading to the
+                  default coordinate system of the page or form (left out for the identity) and which is shared per
+                  shading and matrix, allow it at page level and in a text object, and refuse a null shading, a shading
+                  with stop opacity, a path or clip, and a finished builder before anything is registered.
+                justification: |
+                  A shading pattern makes a gradient the color of shapes, text, and strokes (ISO 32000-2 §8.7.4.3); its
+                  coordinate system is the default one of the page, which the caller must be able to set and the
+                  library must pin; a soft mask cannot be scoped to a color, so stop opacity is refused.
+                tests:
+                  - PdfContentBuilder_SetFillShading_WritesPatternColorSpaceAndScn
+                  - PdfContentBuilder_SetStrokeShading_WritesUppercaseOperators
+                  - PdfContentBuilder_SetFillShading_Matrix_WrittenInPatternDictionary
+                  - PdfContentBuilder_SetFillShading_SameAndDifferentMatrix_PatternsSharedPerMatrix
+                  - PdfContentBuilder_SetFillShading_InTextObject_Allowed
+                  - PdfContentBuilder_SetFillShading_StopOpacity_ThrowsArgumentException
+                  - PdfContentBuilder_SetFillShading_InPath_ThrowsInvalidOperationException
 
               - id: PdfKitCore-PdfContentBuilder-MarkedContent
                 title: >-

@@ -1144,6 +1144,29 @@ sections:
           - PdfKitCore_DrawSoftMasks_UntaggedDrawingRefused_MaskGroupNotGuarded
           - PdfKitCore_DrawSoftMasks_MisuseRefused_PageUnchanged
 
+      - id: PdfKitCore-DrawGradients
+        title: >-
+          The library shall paint axial and radial gradients, also with stop opacity, over the clipping path and as
+          fill and stroke colors with a matrix that places them, keep each gradient written once per document, report
+          them as shading events and pattern colors when the document is read back, keep them inside the artifact and
+          tag scopes of a tagged document, refuse misuse without changing the page, and take part in the PDF/A checks
+          (allowed in PDF/A-2 and PDF/A-3, stop opacity reported for PDF/A-1).
+        tags: [system]
+        justification: |
+          SVG gradients, the fades and shadows of diagrams, and the figures of tagged documents must stay vector
+          content; without shadings an application has to paint the whole picture as pixels or inject raw dictionaries
+          that bypass the resource naming, the structure, and the PDF/A checks.
+        children:
+          - PdfKitCore-Content-Shadings
+        tests:
+          - PdfKitCore_DrawGradients_AxialAndRadial_RoundTripReportsShadingEvents
+          - PdfKitCore_DrawGradients_FillAndStrokeShading_RoundTripReportsPatternColorSpaceAndShadingPattern
+          - PdfKitCore_DrawGradients_StopOpacity_RoundTripReportsLuminositySoftMaskWithGrayShadingGroup
+          - PdfKitCore_DrawGradients_PdfA_StopOpacityAllowedInPart2And3AndFlaggedInPart1
+          - PdfKitCore_DrawGradients_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues
+          - PdfKitCore_DrawGradients_SavedTwice_ReopenedDocumentParsesPaintContent
+          - PdfKitCore_DrawGradients_MisuseRefused_PageUnchanged
+
       - id: PdfKitCore-ContentValidation
         title: >-
           The library shall refuse misuse of the content builder (operators out of place, text without a font,
@@ -2237,7 +2260,8 @@ sections:
           the PDF/A-1a, PDF/A-1b, PDF/A-2a, PDF/A-2b, PDF/A-2u, PDF/A-4, PDF/A-4e, and PDF/A-4f samples (also a PDF/A-2b
           sample with a PDF/A-2b and one with a PDF/A-1b attachment, a PDF/A-4 sample with a PDF/A-4 attachment, a
           PDF/A-4 sample that runs JavaScript, and the paint samples of PDF/A-3b, PDF/A-2b, and PDF/A-1b, which
-          paint with soft masks where the part allows them), shall pass veraPDF validation, and veraPDF shall reject
+          paint with gradients and with soft masks where the part allows them, and the tagged sample that has a
+          gradient banner as an artifact and a gradient figure), shall pass veraPDF validation, and veraPDF shall reject
           the negative controls of PDF/A-3, PDF/A-2, PDF/A-1, and PDF/A-4 (a font that is not embedded; an attachment
           that is not PDF/A, JavaScript, and a PDF 2.0 header; an untagged level A file, an image soft mask, a graphics
           state soft mask, a blend mode and alpha, a transparency group, optional content, an embedded file, an

@@ -190,6 +190,7 @@ here.
     - **PdfExtGState (Unit)** — public opacity, blend mode, and soft mask parameter sets
     - **PdfSoftMaskDefinition (Unit)** — public alpha and luminosity soft masks drawn by a content callback, and the
       mask that clears them
+    - **PdfShading (Unit)** — public axial and radial gradients with color stops and stop opacity
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
     - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
     - **PdfContentOperation (Unit)** — public content operation (operator and operands, or inline image) and the
@@ -461,11 +462,12 @@ src/
 │   │                               JpegReader.cs, PngReader.cs, RawImageEncoder.cs, ImageContainerMap.cs,
 │   │                               PngWriter.cs, TiffWriter.cs)
 │   ├── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, .Glyphs,
-│   │                               .XObjects, and .Tagging parts, PdfMarkedContentScope.cs, PdfArtifactEnums.cs,
+│   │                               .XObjects, .Shading, and .Tagging parts, PdfMarkedContentScope.cs, PdfArtifactEnums.cs,
 │   │                               IContentTarget.cs, PdfGraphicsEnums.cs,
 │   │                               PdfTextItem.cs, PdfContentPlacement.cs, ContentWriter.cs,
 │   │                               ResourceRegistry.cs, DocumentResourceCache.cs, StreamContentTarget.cs,
 │   │                               PdfExtGState.cs, PdfBlendMode.cs, PdfSoftMaskDefinition.cs, PdfSoftMaskOptions.cs,
+│   │                               PdfShading.cs, PdfGradientStop.cs, PdfShadingKind.cs, PdfShadingOptions.cs,
 │   │                               PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs,
 │   │                               GlyphRunSegment.cs, PdfContentOperation.cs, PdfContentParser.cs and its
 │   │                               .InlineImages part, PdfContentIssue.cs, PdfContentIssueKind.cs)

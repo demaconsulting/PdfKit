@@ -6,20 +6,21 @@
 
 The `Content` subsystem builds the content streams of pages and form XObjects (ISO 32000-2 §7.8 and §8). It gives
 applications a checked, fluent builder that writes graphics state, color, path, shape, text, image, form, transparency,
-and marked-content operators, refuses operators that are out of place or have invalid operands before anything is
-written, and registers every font, image, form, and graphics state that the content uses: each is added to the
-document once and named in the resources of each page or form that uses it. Form XObjects, reusable content painted on
-any number of pages, are built with the same builder. Shaped glyph runs, produced by the caller's own shaping engine,
-are shown with embedded fonts at the positions the caller computed. Existing content is read the other way: a tolerant
-parser turns content-stream bytes into content operations (an operator with its operands, or an inline image), which
-applications edit as a list and write back in the builder's syntax. For Tagged PDF the builder also tags content as
-content of structure elements, marks artifacts, and guards against content that is neither; the structure itself is
+shading, and marked-content operators, refuses operators that are out of place or have invalid operands before anything
+is written, and registers every font, image, form, graphics state, pattern, and shading that the content uses: each is
+added to the document once and named in the resources of each page or form that uses it. Form XObjects, reusable content
+painted on any number of pages, are built with the same builder. Shaped glyph runs, produced by the caller's own shaping
+engine, are shown with embedded fonts at the positions the caller computed. Existing content is read the other way: a
+tolerant parser turns content-stream bytes into content operations (an operator with its operands, or an inline image),
+which applications edit as a list and write back in the builder's syntax. For Tagged PDF the builder also tags content
+as content of structure elements, marks artifacts, and guards against content that is neither; the structure itself is
 written by the StructureWriting subsystem.
 
 The subsystem lives in the `Content/` source folder. Its consumer-facing types are in the root namespace
-`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains ten units:
+`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains eleven units:
 
-- **PdfContentBuilder** — the public builder (`PdfContentBuilder` in six partial files, one for tagging), with the
+- **PdfContentBuilder** — the public builder (`PdfContentBuilder` in seven partial files, one for tagging and one for
+  shadings), with the
   value types it uses (`PdfColor`, `PdfDeviceColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
   `PdfTextRenderingMode`, `PdfTextItem`, and `PdfContentPlacement`), the tagging types `PdfMarkedContentScope`,
   `PdfArtifactType`, `PdfArtifactSubtype`, and `PdfArtifactEdges`, and the internal `IContentTarget` contract with the
@@ -33,6 +34,8 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
   `PdfBlendMode`.
 - **PdfSoftMaskDefinition** — the public soft mask (alpha, luminosity, or the mask that clears), drawn by a content
   callback, with `PdfSoftMaskOptions`.
+- **PdfShading** — the public axial or radial gradient, with `PdfGradientStop`, `PdfShadingKind`, and
+  `PdfShadingOptions`.
 - **PdfFormXObject** — the public form XObject, with `PdfTransparencyGroup`.
 - **PdfGlyphRun** — the public shaped glyph run, with its offsets as `PdfPoint` values and the internal layout segments.
 - **PdfContentOperation** — the public content operation (operator and operands, or an inline image) and the
@@ -58,14 +61,15 @@ later one (transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6; 
 - *Role*: Provider, consumed by applications through `PdfPage.BeginContent` and `PdfFormXObject.BeginContent`.
 - *Contract*: Fluent methods returning the builder for `q`/`Q` (`SaveState`, `RestoreState`), `cm` (`Transform`,
   `Translate`, `Scale`, `Rotate`), `w`, `J`, `j`, `M`, `d`, `gs`, `g`/`rg`/`k` and `G`/`RG`/`K` (`SetFillColor`,
-  `SetStrokeColor`), `m`, `l`, `c`, `v`, `y`, `h`, `re`, the shape helpers `RoundedRectangle`, `Ellipse`, and `Circle`,
-  `S`, `s`, `f`, `f*`, `B`, `B*`, `b`, `b*`, `n`, `W`, `W*`, `BT`, `ET`, `Tf`, `Tc`, `Tw`, `Tz`, `TL`, `Tr`, `Ts`, `Td`,
-  `TD`, `Tm`, `T*`, `Tj`/`TJ` (`ShowText` with optional kerning, or explicit `PdfTextItem` arrays, and `ShowGlyphs`
-  for glyph runs), `'`, `"`, `Do`
-  (`DrawImage`, `DrawForm`, in place or placed), `BMC`, `BDC` (property list or MCID), and `EMC`; `Tag(element)` and
-  `Artifact(type, subtype, boundingBox, attached)`, which tag content for a structure element or mark an artifact and
-  return a `PdfMarkedContentScope` that ends the sequence when disposed; `Finish()` stores the content once;
-  `IsFinished`, `StateDepth`, `InTextObject`, and `UnmappableCharacters` report and configure state.
+  `SetStrokeColor`), `sh` (`PaintShading`), `cs`/`scn` and `CS`/`SCN` with the pattern color space (`SetFillShading`,
+  `SetStrokeShading`), `m`, `l`, `c`, `v`, `y`, `h`, `re`, the shape helpers `RoundedRectangle`, `Ellipse`, and
+  `Circle`, `S`, `s`, `f`, `f*`, `B`, `B*`, `b`, `b*`, `n`, `W`, `W*`, `BT`, `ET`, `Tf`, `Tc`, `Tw`, `Tz`, `TL`, `Tr`,
+  `Ts`, `Td`, `TD`, `Tm`, `T*`, `Tj`/`TJ` (`ShowText` with optional kerning, or explicit `PdfTextItem` arrays, and
+  `ShowGlyphs` for glyph runs), `'`, `"`, `Do` (`DrawImage`, `DrawForm`, in place or placed), `BMC`, `BDC` (property
+  list or MCID), and `EMC`; `Tag(element)` and `Artifact(type, subtype, boundingBox, attached)`, which tag content for a
+  structure element or mark an artifact and return a `PdfMarkedContentScope` that ends the sequence when disposed;
+  `Finish()` stores the content once; `IsFinished`, `StateDepth`, `InTextObject`, and `UnmappableCharacters` report and
+  configure state.
 - *Constraints*: Not thread-safe. Misuse throws `InvalidOperationException` (state, and drawing outside any tag or
   artifact when the document's untagged-content handling is `Throw`), `ArgumentOutOfRangeException`,
   `ArgumentException` (also an element of another document), or `ArgumentNullException` (operands) before anything is
@@ -102,6 +106,18 @@ the enumerations: immutable public values with value equality, checked when they
   that PdfKit finishes when the callback does not; its group is a separate content stream with its own resources.
 - *Constraints*: Immutable and thread-safe as far as the callback is; the callback must not tag content, use the mask it
   draws, or use objects of another document (`InvalidOperationException`).
+
+**PdfShading**: the public gradient.
+
+- *Type*: Public sealed class with a private constructor; the static factories `Axial(start, end, stops, options)` and
+  `Radial(startCenter, startRadius, endCenter, endRadius, stops, options)`.
+- *Role*: Provider, consumed by applications through `PdfContentBuilder.PaintShading`, `SetFillShading`, and
+  `SetStrokeShading`.
+- *Contract*: `Kind`, `Start`, `End`, `StartRadius`, `EndRadius`, `Stops` (`PdfGradientStop`: `Offset`, `Color`,
+  `Opacity`), `ColorSpace`, `Options` (`PdfShadingOptions`: `ExtendStart`, `ExtendEnd`), and `HasTransparency`;
+  internally the shading dictionary with its color function and the luminosity soft mask of the stop opacities.
+- *Constraints*: Validated completely when created (argument exceptions); immutable and thread-safe; a shading with
+  stop opacity cannot be a fill or stroke color.
 
 **PdfContentParser**: the public parser of existing content.
 
@@ -228,11 +244,12 @@ resource, in the order the fonts were first used, to write its final objects thr
 
 **Resources.** A resource is first made an object of the document by `DocumentResourceCache`: fonts through
 `PdfFont.CreateResource` and images through `PdfImage.AddTo`, keyed by instance, and graphics states through
-`PdfExtGState.ToDictionary`, keyed by value; forms are already objects of their document. `ResourceRegistry` then
-names the reference in the target's category dictionary (`/Font`, `/XObject`, `/ExtGState`, `/Pattern`, and `/Shading`)
-with the prefix `F`, `Im`, `Fm`, `GS`, `P`, or `Sh`: a reference the category already holds keeps its name, and a new
-one gets the first `{prefix}{n}` the category does not hold. A page target first makes sure the page has a resource
-dictionary of its own (copying inherited resources), so registering never changes other pages.
+`PdfExtGState.ToDictionary`, keyed by value, and shadings through `PdfShading.ToDictionary`, keyed by instance (a
+shading pattern by instance and matrix); forms are already objects of their document. `ResourceRegistry` then names the
+reference in the target's category dictionary (`/Font`, `/XObject`, `/ExtGState`, `/Pattern`, and `/Shading`) with the
+prefix `F`, `Im`, `Fm`, `GS`, `P`, or `Sh`: a reference the category already holds keeps its name, and a new one gets
+the first `{prefix}{n}` the category does not hold. A page target first makes sure the page has a resource dictionary of
+its own (copying inherited resources), so registering never changes other pages.
 
 **Soft masks.** A `PdfSoftMaskDefinition` is a drawing independent of any document, so the cache draws it when a
 document first uses it: `GetGraphicsState` of a state with a mask calls `GetSoftMaskGroup`, which runs the mask's
@@ -244,6 +261,24 @@ page, and form of the document shares it, and an in-progress set refuses a mask 
 target's owner is neither a page nor a form, the builder in the callback can neither tag nor trigger the untagged
 guard: the group is part of the graphics state, not of the page's content. The mask is evaluated in the user space in
 effect when `gs` is applied, so a soft mask follows the current transformation matrix of the state that applies it.
+
+**Shadings.** A `PdfShading` is also a document-independent value, added to a document by the cache on first use:
+`GetShading` adds the shading dictionary (`/ShadingType 2` or `3`, the device `/ColorSpace`, `/Coords`, a direct
+`/Function`, and `/Extend`) once per shading instance, and `GetShadingPattern` adds
+`<</Type /Pattern /PatternType 2 /Shading … [/Matrix …]>>` once per shading instance and matrix. The color function
+comes from the stops: pieces for the parts before the first stop, between stops, and after the last stop, each an
+exponential function with exponent 1, joined by a stitching function with strictly increasing bounds when there are
+several (a hard edge leaves no piece of zero length). `PaintShading` checks the state, notes the drawing for the
+untagged-content guard, adds the shading (and, for stop opacity, the graphics state), names them in `/Shading` and
+`/ExtGState`, and writes `/Sh1 sh`, or `q /GS1 gs /Sh1 sh Q` for stop opacity: a shading has no alpha, so the opacities
+become a luminosity soft mask whose group paints a DeviceGray shading with the same geometry and the opacities as gray
+levels over the bounding box `[-32767 -32767 32767 32767]`, which the shading creates once and which the cache draws
+once per document like any other mask. `SetFillShading` and `SetStrokeShading` write `/Pattern cs /P1 scn` (uppercase
+for the stroke); a pattern's matrix maps pattern space to the default coordinate system of the page or form, not to the
+current transformation matrix, which the builder does not track, so the matrix parameter says it explicitly. A shading
+with stop opacity is refused as a color, because the mask would apply to every later object and is in the coordinate
+system of the `gs` operator, not of the pattern. Setting a color is not drawing for the guard; the painting that uses
+it is.
 
 **Forms.** A `PdfFormXObject` owns its resource dictionary and its target. `Finish` adds the stream
 `<</Type /XObject /Subtype /Form /BBox … /Matrix … /Resources … /Group …>>` through the document's cache callback; the
@@ -273,12 +308,12 @@ flowchart LR
     Guard -->|Report or Throw| Structure
 ```
 
-**Untagged-content guard.** Every painting operator except `n`, every text-showing call, `DrawImage`, and `DrawForm` of
-a form without tagged content notes the drawing before it is written. When no covering sequence is open and the
-document's untagged-content handling is not `Allow`, the structure builder records one issue for the page's content
-builder (`Report`) or the builder throws before anything is written (`Throw`). Content builders of forms are exempt;
-a form with tagged content is its own tag. Tagging is the caller's statement of what content belongs to: the subsystem
-checks that such statements are consistent, not that they are right.
+**Untagged-content guard.** Every painting operator except `n`, `PaintShading`, every text-showing call, `DrawImage`,
+and `DrawForm` of a form without tagged content notes the drawing before it is written. When no covering sequence is
+open and the document's untagged-content handling is not `Allow`, the structure builder records one issue for the page's
+content builder (`Report`) or the builder throws before anything is written (`Throw`). Content builders of forms are
+exempt; a form with tagged content is its own tag. Tagging is the caller's statement of what content belongs to: the
+subsystem checks that such statements are consistent, not that they are right.
 
 **Parsing existing content.** `PdfContentParser` reads tokens with the Parsing subsystem's `Lexer`: numbers,
 strings, names, and `true`/`false`/`null` become operands directly, arrays and dictionaries are read by `ObjectParser`

@@ -92,7 +92,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.CatalogWriting.cs"  # catalog writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.PdfAParts.cs"  # PDF/A level checking system tests
-      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Shading.cs"    # paint (soft mask) system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Shading.cs"    # paint (soft mask, gradient) system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.ReviewAnnotations.cs"  # review annotation system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Architecture.cs"  # layering and namespace system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.RawObjectGraph.cs"  # raw object graph system tests
@@ -1775,6 +1775,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Text.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Glyphs.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.XObjects.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Shading.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Tagging.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfMarkedContentScope.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfArtifactEnums.cs"        # unit source
@@ -1784,6 +1785,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfTextItem.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentPlacement.cs"     # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderShadingTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTaggingTests.cs"  # unit tests
 
   # PdfKitCore-Content-PdfMatrix Review (one per unit)
@@ -1864,6 +1866,24 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfSoftMaskDefinition.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfSoftMaskOptions.cs"      # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfSoftMaskDefinitionTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfShading Review (one per unit)
+  - id: PdfKitCore-Content-PdfShading
+    title: Review that PdfKitCore Content PdfShading Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-shading.yaml"   # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-shading.md"        # unit design
+      - "docs/verification/pdfkit-core/content/pdf-shading.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfShading.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfGradientStop.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfShadingKind.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfShadingOptions.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfShadingTests.cs"  # unit tests
 
   # PdfKitCore-Content-PdfFormXObject Review (one per unit)
   - id: PdfKitCore-Content-PdfFormXObject

@@ -8,8 +8,12 @@ exact content-stream text (read one character per byte, so font codes above 127 
 the resource cache (whose added objects go to a `TestImageCollector`), the standard fonts, the embedded synthetic font
 (`PdfEmbeddedFont`, for glyph runs), images, `PdfFormXObject` (created with the target's cache), `PdfGlyphRun`, and
 `PdfMatrix` are documented dependencies used as they are; nothing is mocked. `PdfSoftMaskDefinition` (and its group,
-which the resource cache draws with a second builder) is a documented dependency used as it is.
-The expected Bézier coordinates and kerning values are computed by hand from κ = 0.5522847498 and the Adobe AFM files.
+which the resource cache draws with a second builder) and `PdfShading` (with its color function and the soft mask of its
+stop opacities) are documented dependencies used as they are. The shading members (`PaintShading`, `SetFillShading`, and
+`SetStrokeShading`) are verified in `Content/PdfContentBuilderShadingTests.cs`, whose tests use the prefix
+`PdfContentBuilder_`, an accepted part of the unit's tests like the tagging file; the guard test for `PaintShading` is
+in `PdfContentBuilderTaggingTests.cs`. The expected Bézier coordinates and kerning values are computed by hand from κ =
+0.5522847498 and the Adobe AFM files.
 
 The tagging members (`Tag`, `Artifact`, `PdfMarkedContentScope`, and the untagged-content guard) are verified in
 `Content/PdfContentBuilderTaggingTests.cs`, whose tests use the prefix `PdfContentBuilderTagging_`; it is an accepted
@@ -44,7 +48,13 @@ N/A - standard test environment.
 - Images and forms are registered once per name; unfinished and foreign forms are refused.
 - A graphics state is applied with `gs` under a name shared by equal states; a state with a soft mask draws the mask's
   group once per document before the name is written, and a refused state (in a path, after `Finish`, or on a disposed
-  document) does not run the mask's callback or write anything.
+  document) does not run the mask's callback or write anything, and a callback that fails leaves the target's resources
+  untouched.
+- A shading is painted with `sh` under a name in `/Shading` (`q /GS1 gs /Sh1 sh Q` with the soft mask of its stop
+  opacity), at page level only, as drawing for the untagged-content guard, before anything is registered; a shading is a
+  fill or stroke color through the pattern color space and `scn` or `SCN` with a pattern per shading and matrix, at page
+  level or in a text object, and a shading with stop opacity as a color, a null shading, a path, and a finished builder
+  are refused without registering anything.
 - Operators out of place, invalid operands, and incomplete content are refused without writing; the content is stored
   once.
 - A tag writes the element's type with the next marked-content identifier of the page or form, numbered per page across
@@ -207,6 +217,74 @@ callback. This scenario is tested by
 state with a mask on a page of a disposed document throws `ObjectDisposedException`. This scenario is tested by
 `PdfContentBuilder_SetGraphicsState_SoftMaskDisposedDocument_ThrowsObjectDisposedException`.
 
+**PdfContentBuilder_SetGraphicsState_FailingMaskCallback_LeavesResourcesUntouched** (error path): a mask whose callback
+throws propagates the exception, writes nothing, and the target's resources were never requested. This scenario is
+tested by `PdfContentBuilder_SetGraphicsState_FailingMaskCallback_LeavesResourcesUntouched`.
+
+**PdfContentBuilder_PaintShading_Opaque_WritesShOperatorAndResources**: an opaque shading is written as `/Sh1 sh`, the
+document gets one shading object, and `/Shading` names it `/Sh1`. This scenario is tested by
+`PdfContentBuilder_PaintShading_Opaque_WritesShOperatorAndResources`.
+
+**PdfContentBuilder_PaintShading_TwoShadingsAndRepeat_NamedOncePerShading**: two shadings and the first again are
+`/Sh1`, `/Sh2`, and `/Sh1`, with two objects. This scenario is tested by
+`PdfContentBuilder_PaintShading_TwoShadingsAndRepeat_NamedOncePerShading`.
+
+**PdfContentBuilder_PaintShading_TwoPagesSameShading_OneDocumentObject**: a shading painted on two pages of one document
+is one object named in both pages, and an equal shading created separately is another. This scenario is tested by
+`PdfContentBuilder_PaintShading_TwoPagesSameShading_OneDocumentObject`.
+
+**PdfContentBuilder_PaintShading_InPathTextOrAfterFinish_ThrowsInvalidOperationException** (error path): a null
+shading, a shading in a path, in a text object, and after `Finish` are refused and register nothing. This scenario is
+tested by `PdfContentBuilder_PaintShading_InPathTextOrAfterFinish_ThrowsInvalidOperationException`.
+
+**PdfContentBuilder_PaintShading_StopOpacity_WritesQGsShQWithLuminosityMask**: a shading with stop opacity is written as
+`q /GS1 gs /Sh1 sh Q`; the document gets the gray shading, the mask group form, a graphics state whose `/SMask` is a
+luminosity mask referring to the group, and the shading. This scenario is tested by
+`PdfContentBuilder_PaintShading_StopOpacity_WritesQGsShQWithLuminosityMask`.
+
+**PdfContentBuilder_PaintShading_StopOpacityTwice_SharesExtGStateAndMaskForm**: painting it twice, and on a second
+target of the document, shares the state, the group form, and the shading. This scenario is tested by
+`PdfContentBuilder_PaintShading_StopOpacityTwice_SharesExtGStateAndMaskForm`.
+
+**PdfContentBuilder_PaintShading_ExistingNames_NotOverwritten** (boundary): with `/Sh1` and `/GS1` already in the
+resources, the shading is `/Sh2` and the state `/GS2`, and the existing entries are kept. This scenario is tested by
+`PdfContentBuilder_PaintShading_ExistingNames_NotOverwritten`.
+
+**PdfContentBuilder_PaintShading_InForm_RegistersInFormResources**: a shading painted in a form is named in the form's
+own resources and not in those of the target. This scenario is tested by
+`PdfContentBuilder_PaintShading_InForm_RegistersInFormResources`.
+
+**PdfContentBuilder_PaintShading_DisposedDocument_ThrowsObjectDisposedException** (error path): painting a shading on a
+page of a disposed document throws `ObjectDisposedException`. This scenario is tested by
+`PdfContentBuilder_PaintShading_DisposedDocument_ThrowsObjectDisposedException`.
+
+**PdfContentBuilder_SetFillShading_WritesPatternColorSpaceAndScn**: a shading as fill color is written as `/Pattern cs`
+and `/P1 scn`; the pattern dictionary has `/PatternType 2` and refers to the shading, has no matrix for the identity,
+and the shading is not named in `/Shading`. This scenario is tested by
+`PdfContentBuilder_SetFillShading_WritesPatternColorSpaceAndScn`.
+
+**PdfContentBuilder_SetStrokeShading_WritesUppercaseOperators**: the stroke variant is `/Pattern CS` and `/P1 SCN`. This
+scenario is tested by `PdfContentBuilder_SetStrokeShading_WritesUppercaseOperators`.
+
+**PdfContentBuilder_SetFillShading_Matrix_WrittenInPatternDictionary**: the matrix `[100 0 0 50 72 600]` is written as
+the pattern's `/Matrix`. This scenario is tested by
+`PdfContentBuilder_SetFillShading_Matrix_WrittenInPatternDictionary`.
+
+**PdfContentBuilder_SetFillShading_SameAndDifferentMatrix_PatternsSharedPerMatrix**: fill and stroke with the same
+shading and matrix share one pattern (`/P1`), another matrix is `/P2`, and the two patterns share one shading object.
+This scenario is tested by `PdfContentBuilder_SetFillShading_SameAndDifferentMatrix_PatternsSharedPerMatrix`.
+
+**PdfContentBuilder_SetFillShading_InTextObject_Allowed**: a shading color set inside a text object is written. This
+scenario is tested by `PdfContentBuilder_SetFillShading_InTextObject_Allowed`.
+
+**PdfContentBuilder_SetFillShading_StopOpacity_ThrowsArgumentException** (error path): a shading with stop opacity as
+fill or stroke color is refused with `ArgumentException`, null with `ArgumentNullException`, and nothing is written or
+registered. This scenario is tested by `PdfContentBuilder_SetFillShading_StopOpacity_ThrowsArgumentException`.
+
+**PdfContentBuilder_SetFillShading_InPath_ThrowsInvalidOperationException** (error path): a shading color in a path,
+while a clip is pending, and after `Finish` is refused before anything is registered. This scenario is tested by
+`PdfContentBuilder_SetFillShading_InPath_ThrowsInvalidOperationException`.
+
 **PdfContentBuilder_MarkedContent_AllForms_WritesBmcBdcEmc**: a property list, a tag, and an MCID inside a text object
 are written as `BDC`, `BMC`, `BDC`, and `EMC`. This scenario is tested by
 `PdfContentBuilder_MarkedContent_AllForms_WritesBmcBdcEmc`.
@@ -288,3 +366,9 @@ shown text (both overloads), both `DrawImage` overloads, and both `DrawForm` ove
 `InvalidOperationException`; the page's resources then hold no `/XObject`, and the same builder draws the image and
 form inside an artifact, after which two XObjects are named. This scenario is tested by
 `PdfContentBuilderTagging_Guard_TextImageAndForm_ThrowWithoutSideEffects`.
+
+**PdfContentBuilderTagging_Guard_PaintShading_ThrowsOutsideTagsAndWithoutSideEffects** (error path): under the throwing
+handling, painting a shading, also one with stop opacity, outside any tag throws `InvalidOperationException` and the
+page's resources hold no `/Shading` and no `/ExtGState`; setting a shading color is not drawing and is allowed; the same
+builder paints shadings inside an artifact and inside a tag, after which two shadings are named. This scenario is
+tested by `PdfContentBuilderTagging_Guard_PaintShading_ThrowsOutsideTagsAndWithoutSideEffects`.

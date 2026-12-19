@@ -5,7 +5,7 @@
 The `Content` subsystem is verified with integration tests in `Content/ContentSubsystemTests.cs`. Each test drives the
 subsystem through its interface, content builders over content targets and form XObjects, with the real units
 (PdfContentBuilder, PdfMatrix, ContentWriter, ResourceRegistry with DocumentResourceCache and StreamContentTarget,
-PdfExtGState, PdfSoftMaskDefinition, PdfFormXObject,
+PdfExtGState, PdfSoftMaskDefinition, PdfShading, PdfFormXObject,
 PdfGlyphRun, PdfContentOperation, and PdfContentParser); nothing is mocked. The `RecordingContentTarget` test double
 stands in for the pages of one document: it records the finished content, keeps its resources in memory, and gives the
 resource cache a `TestImageCollector` as the "add object" callback, so several targets can share one cache like the
@@ -40,6 +40,9 @@ N/A - standard test environment; all inputs are created in memory.
 - Alpha and luminosity soft masks and the clearing mask are written as `/SMask` entries of graphics state dictionaries;
   each mask's group form is drawn once for the document, has resources of its own, and is shared by the states and
   targets that use the mask, also when a mask group uses another mask.
+- Axial and radial shadings are painted with `sh` or used as pattern colors, each shading and each shading pattern is
+  one object for the document however many targets use it, and a shading with stop opacity is painted through one
+  luminosity mask group that paints a gray shading of the opacities.
 - Marked-content sequences nest at page level and inside a text object.
 - Tagged content of a page and of a form is numbered per page and form and registered as the kids of the elements; the
   StructureWriting subsystem test additionally reads the tagged content back from a saved document.
@@ -99,6 +102,17 @@ two group forms (the alpha mask's first, then the luminosity mask's), the lumino
 `/ExtGState` of the alpha mask, both targets name the luminosity state `/GS1`, and three states are named in all, one
 of them with `/SMask /None`. This scenario is tested by
 `ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState`.
+
+**ContentSubsystem_Shadings_AxialAndRadialOnTwoTargets_SharedShadingObject**: an axial and a radial shading painted on
+two targets of one document, and the axial one set as fill color with a matrix on the second, are two shading objects
+and one pattern object for the document; each target names what it uses (`/Sh1`, `/Sh2`, `/P1`), the pattern refers to
+the axial shading, and the content is the exact `sh`, `cs`, and `scn` text. This scenario is tested by
+`ContentSubsystem_Shadings_AxialAndRadialOnTwoTargets_SharedShadingObject`.
+
+**ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState**: a radial shading that fades out, painted on
+two targets, is written as `q /GS1 gs /Sh1 sh Q`; the document holds the gray shading, one mask group form with the
+bounding box `[-32767 -32767 32767 32767]` that paints it, the graphics state, and the shading, shared by both targets.
+This scenario is tested by `ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState`.
 
 **ContentSubsystem_MarkedContent_NestedSequences_Written**: an artifact around a line and a paragraph with MCID 0
 inside a text object are written as the exact `BMC`, `BDC`, and `EMC` sequences. This scenario is tested by

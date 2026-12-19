@@ -5,9 +5,9 @@
 The `ResourceRegistry` unit is verified with unit tests in `Content/ResourceRegistryTests.cs`. `ResourceRegistry` works
 on in-memory dictionaries with the `TestObjectResolver` double for indirect category dictionaries;
 `DocumentResourceCache` adds its objects through a `TestImageCollector` (or a failing callback) standing in for a
-document. The standard fonts, images, `PdfExtGState`, `PdfSoftMaskDefinition`, and `PdfContentBuilder` (which draws a
-mask group) are documented dependencies used as they are; font completion
-is observed through a test double font whose resource logs each completion and replaces its object.
+document. The standard fonts, images, `PdfExtGState`, `PdfSoftMaskDefinition`, `PdfShading`, and `PdfContentBuilder`
+(which draws a mask group) are documented dependencies used as they are; font completion is observed through a test
+double font whose resource logs each completion and replaces its object.
 
 #### Test Environment
 
@@ -24,6 +24,8 @@ N/A - standard test environment.
 - The cache draws the group of a soft mask once per document and mask instance, before the graphics state that refers
   to it, on a stream target with resources of its own; a failed callback leaves nothing behind.
 - Pattern and shading names use the prefixes `P` and `Sh` in their own categories.
+- The cache adds a shading once per instance and a shading pattern once per shading instance and matrix, patterns of
+  different matrices sharing the shading object.
 - Completing the fonts completes each cached font resource once, in first-use order, through the given callback.
 - Invalid arguments are refused.
 
@@ -82,3 +84,9 @@ cache entry, so that a later call with the callback working adds the group and t
 registers a font and one that registers nothing, each hand their content and their own resource dictionary (the second
 empty) to the delegate once; the owner is the target itself; null arguments are refused. This scenario is tested by
 `ResourceRegistry_StreamContentTarget_FinishedContent_HandedToStoreWithOwnResources`.
+
+**DocumentResourceCache_GetShadingAndPattern_RepeatedUse_ReferencesShared**: asking twice for one shading returns one
+reference and an equal shading created separately gets another; a pattern of the identity matrix (also written as an
+equal matrix) is one object, a pattern of another matrix and one of the other shading are others, and five objects are
+added in all (two shadings and three patterns); null shadings are refused. This scenario is tested by
+`DocumentResourceCache_GetShadingAndPattern_RepeatedUse_ReferencesShared`.

@@ -15,16 +15,16 @@ veraPDF has no self-validation, so it is verified by the evidence of its CI run.
 sample generator writes the PDF/A-3a with PDF/UA-1, PDF/A-3b, and PDF/A-3u samples, the PDF/A-2a, PDF/A-2b, and PDF/A-2u
 samples (also PDF/A-2b samples with a PDF/A-2b and a PDF/A-1b attachment), the PDF/A-1a and PDF/A-1b samples, the
 PDF/A-4, PDF/A-4e, and PDF/A-4f samples (also a PDF/A-4 sample with JavaScript and one with a PDF/A-4 attachment), the
-paint samples of PDF/A-3b, PDF/A-2b, and PDF/A-1b (soft masks where the part allows them), and negative controls that
-each break one rule (a PDF/A-3b file with a font that is not embedded, PDF/A-2b files with an attachment that is not
-PDF/A, JavaScript, and a PDF 2.0 header, PDF/A-1 files that are untagged at level A or have a soft mask (of an image, or
-of a graphics state), a blend mode and alpha, a transparency group, optional content, an embedded file, an information
-title that differs from the XMP title, a cross-reference stream, or the LZW filter, and PDF/A-4 files that keep the
-information dictionary, have no `pdfaid:rev`, have a PDF 1.7 header, have an attachment that is not PDF/A, are level F
-without an embedded file, or have a page action with a key that PDF/A-4 does not allow), veraPDF validates them, and
-`dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf` asserts on the XML reports. The compliant
-samples show that veraPDF runs each profile and parses the files; the negative controls show that veraPDF does not
-accept everything and name the rule each one breaks. The evidence exists only where the pinned veraPDF Docker image
+paint samples of PDF/A-3b, PDF/A-2b, and PDF/A-1b (gradients, and soft masks where the part allows them), and negative
+controls that each break one rule (a PDF/A-3b file with a font that is not embedded, PDF/A-2b files with an attachment
+that is not PDF/A, JavaScript, and a PDF 2.0 header, PDF/A-1 files that are untagged at level A or have a soft mask (of
+an image, or of a graphics state), a blend mode and alpha, a transparency group, optional content, an embedded file, an
+information title that differs from the XMP title, a cross-reference stream, or the LZW filter, and PDF/A-4 files that
+keep the information dictionary, have no `pdfaid:rev`, have a PDF 1.7 header, have an attachment that is not PDF/A, are
+level F without an embedded file, or have a page action with a key that PDF/A-4 does not allow), veraPDF validates them,
+and `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf` asserts on the XML reports. The
+compliant samples show that veraPDF runs each profile and parses the files; the negative controls show that veraPDF does
+not accept everything and name the rule each one breaks. The evidence exists only where the pinned veraPDF Docker image
 runs, which is the Ubuntu leg. The rules of the negative controls were also confirmed on veraPDF 1.30.4 with hand-built
 single-feature files during the planning of the checks, and the same rules are tested for the checker of the library on
 the same samples (see the verification of the `PdfAChecker` unit). The two rules of PDF/A-1 that veraPDF 1.30 does not
@@ -186,12 +186,12 @@ PDF/A attachment that the base level allows is accepted.
 
 #### VeraPdf_PdfA3b_Paint_Compliant
 
-**Scenario**: veraPDF validates the PDF/A-3b paint sample, which paints with luminosity and alpha soft masks and a
-cleared mask, with the PDF/A-3b profile.
+**Scenario**: veraPDF validates the PDF/A-3b paint sample, which paints with luminosity and alpha soft masks, a
+cleared mask, and axial and radial gradients (also with stop opacity), with the PDF/A-3b profile.
 
 **Expected**: The report names `PDF/A-3b validation profile` and has the same compliant verdict and zero failures, so
-the builder's soft masks (isolated transparency groups with their own resources) are accepted, with no `/Group` on the
-page because the document has the sRGB output intent.
+the builder's soft masks (isolated transparency groups with their own resources) and shadings are accepted, with no
+`/Group` on the page because the document has the sRGB output intent.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
 
@@ -206,11 +206,11 @@ PDF/A-2b profile.
 
 #### VeraPdf_PdfA1b_Paint_Compliant
 
-**Scenario**: veraPDF validates the PDF/A-1b paint sample, which only clears the soft mask with `/SMask /None`, with the
-PDF/A-1b profile.
+**Scenario**: veraPDF validates the PDF/A-1b paint sample, which has opaque gradients and only clears the soft mask
+with `/SMask /None`, with the PDF/A-1b profile.
 
 **Expected**: The report names `PDF/A-1b validation profile` and has the same compliant verdict and zero failures, so
-the clearing mask is the one soft mask entry that PDF/A-1 accepts.
+shadings (painted and as pattern colors) and the clearing mask are the paint that PDF/A-1 accepts.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
 
