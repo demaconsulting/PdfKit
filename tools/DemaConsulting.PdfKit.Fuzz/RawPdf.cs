@@ -104,8 +104,9 @@ internal static class InspectionSeeds
     {
         yield return JavaScript();
         yield return Fonts();
-        yield return Linearized(true);
-        yield return Linearized(false);
+        yield return Linearized(0, true);
+        yield return Linearized(37, false);
+        yield return HostileLinearization();
         yield return Preferences("/PrintPageRange [1 3 5 7 9 9] /NumCopies 3 /Enforce [/PrintScaling] /Direction /R2L /ViewArea /CropBox /ViewClip /ArtBox /PrintArea /BleedBox /PrintClip /TrimBox /PrintScaling /None /Duplex /DuplexFlipLongEdge /PickTrayByPDFSize true /NonFullScreenPageMode /UseThumbs /DisplayDocTitle true /HideToolbar true /HideMenubar false /HideWindowUI true /FitWindow true /CenterWindow true", "/PageLayout /TwoColumnLeft /PageMode /UseOutlines");
         yield return Preferences("/PrintPageRange [5 1 -3 2147483647 0] /NumCopies -1 /Enforce /PrintScaling /Direction 7 /ViewArea (x) /PrintScaling [1] /Duplex null /HideToolbar 3 /NonFullScreenPageMode /FullScreen", "/PageLayout /Bogus /PageMode 4");
     }
@@ -116,15 +117,74 @@ internal static class InspectionSeeds
         .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
         .ToBytes();
 
-    private static byte[] Linearized(bool valid) => new RawPdf()
-        .Object(4, valid
-            ? "<< /Linearized 1 /L 1000 /H [400 100] /O 6 /E 300 /N 1 /T 600 >>"
-            : "<< /Linearized 1.5 /L -5 /H [1 2 3 4 5] /O 999999 /E 0 /N 2147483647 /T 1e30 >>")
+    /// <summary>
+    ///     A first object whose parameters are all hostile; the file reads as not linearized (a negative length).
+    /// </summary>
+    private static byte[] HostileLinearization() => new RawPdf()
+        .Object(4, "<< /Linearized 1.5 /L -5 /H [1 2 3 4 5] /O 999999 /E 0 /N 2147483647 /T 1e30 >>")
         .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
         .Object(2, "<< /Type /Pages /Kids [6 0 R] /Count 1 >>")
         .Object(6, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
         .Stream(7, "/S 20", "hint")
         .ToBytes();
+
+    /// <summary>
+    ///     Builds a linearized file with the two cross-reference sections of the layout of the specification: the
+    ///     first-page section right after the parameter dictionary (ending with <c>startxref 0</c>, and naming the main
+    ///     section with <c>/Prev</c>), and the main section at the end (whose <c>startxref</c> points at the first one).
+    ///     The numbers have a fixed width, so that the offsets are known after one pass.
+    /// </summary>
+    /// <param name="lengthError">What is added to the recorded <c>/L</c>, so that it differs from the length of the file.</param>
+    /// <param name="expectedValid">Whether <see cref="PdfLinearization.IsValid"/> must be true (the seed is checked).</param>
+    /// <returns>The bytes.</returns>
+    private static byte[] Linearized(long lengthError, bool expectedValid)
+    {
+        long[] layout = new long[8];
+        var text = string.Empty;
+        for (var pass = 0; pass < 3; pass++)
+        {
+            (text, layout) = AssembleLinearized(layout, text.Length + lengthError);
+        }
+
+        var bytes = Encoding.Latin1.GetBytes(text);
+        using var document = PdfDocument.Open(bytes);
+        var linearization = document.Linearization;
+        if (linearization is null || linearization.IsValid != expectedValid || linearization.HasMatchingFileLength != (lengthError == 0))
+        {
+            throw new InvalidOperationException($"The linearized seed (length error {lengthError}) does not read as the linearization it is meant to be: {linearization}.");
+        }
+
+        return bytes;
+    }
+
+    private static (string Text, long[] Layout) AssembleLinearized(long[] previous, long recordedLength)
+    {
+        // The layout: 0 first-page section, 1 main section, 2 first entry of the main table, 3 end of the first page,
+        // 4 hint offset, 5 hint length, 6 catalog, 7 page
+        string Number(long value) => value.ToString("D10", CultureInfo.InvariantCulture);
+        string Entry(long offset) => $"{Number(offset)} 00000 n \n";
+        var text = new StringBuilder("%PDF-1.7\n%\u00e2\u00e3\u00cf\u00d3\n");
+        var linearization = text.Length;
+        text.Append($"2 0 obj\n<< /Linearized 1 /L {Number(recordedLength)} /H [{Number(previous[4])} {Number(previous[5])}] /O 4 /E {Number(previous[3])} /N 1 /T {Number(previous[2])} >>\nendobj\n");
+        var firstXref = text.Length;
+        text.Append($"xref\n2 4\n{Entry(linearization)}{Entry(previous[6])}{Entry(previous[7])}{Entry(previous[4])}");
+        text.Append($"trailer\n<< /Size 6 /Root 3 0 R /Prev {Number(previous[1])} >>\nstartxref\n0\n%%EOF\n");
+        var catalog = text.Length;
+        text.Append("3 0 obj\n<< /Type /Catalog /Pages 1 0 R >>\nendobj\n");
+        var page = text.Length;
+        text.Append("4 0 obj\n<< /Type /Page /Parent 1 0 R >>\nendobj\n");
+        var hint = text.Length;
+        text.Append("5 0 obj\n<< /Length 4 >>\nstream\nhint\nendstream\nendobj\n");
+        var hintLength = text.Length - hint;
+        var endOfFirst = text.Length;
+        var pagesRoot = text.Length;
+        text.Append("1 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 /MediaBox [0 0 612 792] >>\nendobj\n");
+        var mainXref = text.Length;
+        const string MainHeader = "xref\n0 2\n";
+        text.Append(MainHeader).Append("0000000000 65535 f \n").Append(Entry(pagesRoot));
+        text.Append($"trailer\n<< /Size 6 >>\nstartxref\n{firstXref.ToString(CultureInfo.InvariantCulture)}\n%%EOF\n");
+        return (text.ToString(), [firstXref, mainXref, mainXref + MainHeader.Length, endOfFirst, hint, hintLength, catalog, page]);
+    }
 
     private static byte[] JavaScript() => new RawPdf()
         .Object(1, "<< /Type /Catalog /Pages 2 0 R /Names << /JavaScript 10 0 R >> /OpenAction 13 0 R /AA << /WC 14 0 R /WS 15 0 R /DS 16 0 R /WP 17 0 R /DP 18 0 R >> /AcroForm << /Fields [20 0 R 21 0 R 22 0 R] >> >>")

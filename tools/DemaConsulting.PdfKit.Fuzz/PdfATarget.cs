@@ -33,6 +33,8 @@ namespace DemaConsulting.PdfKit.Fuzz;
 /// </remarks>
 internal sealed class PdfATarget : FuzzTarget
 {
+    private const int MaxInput = 320 * 1024;
+
     /// <inheritdoc />
     public override string Name => "pdfa";
 
@@ -43,7 +45,7 @@ internal sealed class PdfATarget : FuzzTarget
     public override bool PdfAware => true;
 
     /// <inheritdoc />
-    public override int MaxInputBytes => 320 * 1024;
+    public override int MaxInputBytes => MaxInput;
 
     /// <inheritdoc />
     public override IEnumerable<byte[]> Seeds(SeedContext context)
@@ -116,15 +118,82 @@ internal sealed class PdfATarget : FuzzTarget
             yield return Attach(outer, inner, "nested.pdf");
         }
 
-        // An attachment that decodes to many megabytes of zeros after the PDF header: the decode budget cuts it off
-        if (samples.Count > 0)
+        // Attachments that decode to more than the limits of the checker, which refuse them: the checker must say so
+        foreach (var seed in BudgetSeeds(samples))
         {
-            var bomb = new byte[8 * 1024 * 1024];
-            "%PDF-1.7\n"u8.CopyTo(bomb);
-            yield return Attach(samples[0], bomb, "bomb.pdf");
+            yield return seed;
         }
     }
 
+    /// <summary>
+    ///     Builds the seeds that reach the decode budget of the attachments: one attachment that decodes to more than the
+    ///     64 MiB allowed for one attachment, and several that together decode to more than the 256 MiB allowed for one
+    ///     check. Zeros compress about a thousand to one, so the files stay within the input limit. Each seed is checked
+    ///     to make the checker report the refusal (the check fails closed), because a seed that does not reach the budget
+    ///     tests nothing.
+    /// </summary>
+    /// <param name="samples">The sample files.</param>
+    /// <returns>The seeds.</returns>
+    private static IEnumerable<byte[]> BudgetSeeds(List<byte[]> samples)
+    {
+        var outer = samples
+            .Where(s => ClaimsPartTwo(s))
+            .OrderBy(s => s.Length)
+            .FirstOrDefault();
+        if (outer == null)
+        {
+            yield break;
+        }
+
+        const int MiB = 1024 * 1024;
+
+        // One attachment of 80 MiB, over the 64 MiB limit of one attachment
+        yield return BudgetSeed(outer, 1, 80 * MiB, "larger than the 67108864 bytes");
+
+        // Five of 52 MiB: four fit into the 256 MiB, and the fifth is over what is left of it
+        yield return BudgetSeed(outer, 5, 52 * MiB, "bytes that one check may still decode");
+    }
+
+    private static bool ClaimsPartTwo(byte[] sample)
+    {
+        try
+        {
+            using var document = PdfDocument.Open(sample);
+            return document.GetXmpInfo()?.PdfA is { } claim && claim.TryGetConformance(out var level) && level == PdfAConformance.A2b;
+        }
+        catch (PdfException)
+        {
+            return false;
+        }
+    }
+
+    private static byte[] BudgetSeed(byte[] outer, int count, int size, string expected)
+    {
+        var data = new byte[size];
+        "%PDF-1.7\n"u8.CopyTo(data);
+        using var document = PdfDocument.Open(outer);
+        for (var i = 0; i < count; i++)
+        {
+            // The files differ in one byte, so that nothing can share their streams
+            data[20] = (byte)i;
+            document.EmbeddedFileBuilder.Add($"large-{i}.pdf", data, new PdfEmbeddedFileOptions { MediaType = "application/pdf" });
+        }
+
+        var bytes = document.ToArray();
+        if (bytes.Length > MaxInput)
+        {
+            throw new InvalidOperationException($"The budget seed of {count} attachment(s) is {bytes.Length} bytes, over the input limit of {MaxInput}.");
+        }
+
+        using var saved = PdfDocument.Open(bytes);
+        var issues = PdfAChecker.Check(saved, PdfAConformance.A2b);
+        if (!issues.Any(i => i.Kind == PdfAIssueKind.EmbeddedFileNotPdfA && i.Message.Contains(expected, StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException($"The checker did not report the refusal '{expected}' for the budget seed of {count} attachment(s).");
+        }
+
+        return bytes;
+    }
     private static byte[] Attach(byte[] outer, byte[] attachment, string name)
     {
         try
