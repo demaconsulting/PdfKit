@@ -45,6 +45,7 @@ internal static class StackTestRunner
                 }
                 catch (Exception exception)
                 {
+                    // Intentional catch-all: the outcome is handed to the caller, because an exception escaping a thread ends the process
                     failure = exception;
                 }
             },
@@ -87,6 +88,7 @@ internal static class StackTestRunner
             }
             catch (Exception exception)
             {
+                // Intentional catch-all: the harness returns whatever the action threw to the caller's assertion
                 return exception;
             }
         }

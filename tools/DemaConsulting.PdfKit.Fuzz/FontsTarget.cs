@@ -137,9 +137,9 @@ internal sealed class FontsTarget : FuzzTarget
 
     private static byte[] Prefix(int mode, byte[] data) => [(byte)mode, .. data];
 
-    private static IEnumerable<(int Mode, byte[] Data)> ExtractPrograms(byte[] pdf)
+    private static List<(int Mode, byte[] Data)> ExtractPrograms(byte[] pdf)
     {
-        var results = new List<(int, byte[])>();
+        var results = new List<(int Mode, byte[] Data)>();
         try
         {
             using var document = PdfDocument.Open(pdf, SeedDocuments.UserPassword);

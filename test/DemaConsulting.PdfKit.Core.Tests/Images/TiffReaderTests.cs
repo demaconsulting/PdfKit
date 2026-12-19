@@ -152,8 +152,8 @@ public class TiffReaderTests
         Assert.Throws<PdfFormatException>(() => TiffReader.Read([1, 2, 3]));
         Assert.Throws<PdfFormatException>(() => TiffReader.Read(badMagic));
         Assert.Throws<PdfFormatException>(() => TiffReader.Read(badOffset));
-        Assert.Throws<PdfFormatException>(() => TiffReader.Read(good[..20]));
-        Assert.Throws<PdfFormatException>(() => TiffReader.Read(good[..^1]));
+        Assert.Throws<PdfFormatException>(() => TiffReader.Read(good.AsSpan(..20)));
+        Assert.Throws<PdfFormatException>(() => TiffReader.Read(good.AsSpan(..^1)));
         Assert.Throws<PdfFormatException>(() => TiffReader.Read(noWidth));
         Assert.Throws<PdfFormatException>(() => TiffReader.Read(noPhotometric));
         Assert.Throws<PdfFormatException>(() => TiffReader.Read(noCompression));

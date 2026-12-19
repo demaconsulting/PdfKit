@@ -177,8 +177,8 @@ public class Jpeg2000ReaderTests
 
         // Act and assert
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read([1, 2, 3, 4, 5]));
-        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(good[..14]));
-        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(good[..^5]));
+        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(good.AsSpan(..14)));
+        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(good.AsSpan(..^5)));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(badLength));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(noCodestream));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(noHeader));
@@ -194,8 +194,8 @@ public class Jpeg2000ReaderTests
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(BuildJp2(reservedHeaderDepth)));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(BuildJp2(wrongCompression)));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(BuildJp2(wrongDepth)));
-        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(shortSiz[..20]));
-        var error = Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(good[..^5]));
+        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(shortSiz.AsSpan(..20)));
+        var error = Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(good.AsSpan(..^5)));
         Assert.Equal(PdfErrorCodes.FormatImageInvalid, error.Code);
     }
 }

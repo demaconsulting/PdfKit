@@ -186,6 +186,7 @@ internal sealed class FiltersTarget : FuzzTarget
         }
         catch (Exception ex)
         {
+            // Intentional catch-all: any other exception type escaping the decoder is a finding the fuzzer must report
             Guard.ReportUnhandled("GetDecodedData(image)", ex);
         }
     }

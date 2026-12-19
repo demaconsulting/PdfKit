@@ -382,7 +382,7 @@ public class FontsSubsystemTests
 
         // Act: subset the CFF table and read it back with the library's reader
         var program = CffSubsetter.Subset(whole, used, "ABCDEF+" + FontFixtures.SourceSans3Name);
-        var reader = CffFontReader.Read(program, new List<string>());
+        var reader = CffFontReader.Read(program, []);
 
         // Assert: a CID-keyed program of the highest used glyph plus one, with CIDs equal to glyph IDs
         Assert.NotNull(reader);

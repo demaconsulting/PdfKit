@@ -460,7 +460,7 @@ internal sealed class DeviceColorsOracle : PdfContentDevice
     /// <param name="depth">The nesting depth.</param>
     /// <param name="open">The arrays being read.</param>
     /// <param name="found">Receives true for each device space reached.</param>
-    private void Collect(PdfObject? value, PdfContentScope scope, int depth, HashSet<PdfObject> open, bool[] found)
+    private static void Collect(PdfObject? value, PdfContentScope scope, int depth, HashSet<PdfObject> open, bool[] found)
     {
         if (depth > MaxColorSpaceDepth || Resolve(scope.Resolver, value) is not { } resolved)
         {

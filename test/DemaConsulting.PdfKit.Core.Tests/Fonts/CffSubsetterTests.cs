@@ -322,8 +322,8 @@ public class CffSubsetterTests
         var cidKeyed = SyntheticFontBuilder.CffProgram(3, cidKeyed: true);
 
         // Act / Assert: each is rejected
-        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(sample[..^5], [1], "Name"));
-        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(sample[..10], [1], "Name"));
+        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(sample.AsMemory(..^5), [1], "Name"));
+        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(sample.AsMemory(..10), [1], "Name"));
         Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(cff2, [1], "Name"));
         Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(cidKeyed, [1], "Name"));
         Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(SyntheticFontBuilder.Cff(0), [0], "Name"));
