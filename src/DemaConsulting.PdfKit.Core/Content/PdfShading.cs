@@ -222,7 +222,7 @@ public sealed class PdfShading
     /// <summary>
     ///     Gets the color stops, in offset order.
     /// </summary>
-    public IReadOnlyList<PdfGradientStop> Stops => _stops;
+    public IReadOnlyList<PdfGradientStop> Stops => Array.AsReadOnly(_stops);
 
     /// <summary>
     ///     Gets the device color space that all stops share, and that the shading is written in.

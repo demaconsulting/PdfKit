@@ -770,8 +770,8 @@ tests:
             count: 1
 
   - name: VeraPdf_PdfA3b_Paint_Compliant
-    description: "veraPDF validated the PDF/A-3b paint sample, which paints with luminosity and alpha soft masks and a
-      cleared mask, against the PDF/A-3b profile without a failed rule"
+    description: "veraPDF validated the PDF/A-3b paint sample, which paints gradients, tiling patterns,
+      luminosity and alpha soft masks and a cleared mask, against the PDF/A-3b profile without a failed rule"
     tags: [verapdf]
     files:
       - pattern: "artifacts/verapdf/verapdf-3b-paint.xml"
@@ -789,8 +789,8 @@ tests:
             count: 1
 
   - name: VeraPdf_PdfA2b_Paint_Compliant
-    description: "veraPDF validated the PDF/A-2b paint sample, which paints with luminosity and alpha soft masks and a
-      cleared mask, against the PDF/A-2b profile without a failed rule"
+    description: "veraPDF validated the PDF/A-2b paint sample, which paints gradients, tiling patterns,
+      luminosity and alpha soft masks and a cleared mask, against the PDF/A-2b profile without a failed rule"
     tags: [verapdf]
     files:
       - pattern: "artifacts/verapdf/verapdf-2b-paint.xml"
@@ -808,8 +808,9 @@ tests:
             count: 1
 
   - name: VeraPdf_PdfA1b_Paint_Compliant
-    description: "veraPDF validated the PDF/A-1b paint sample, which clears the soft mask with /SMask /None and uses
-      none of the paint that PDF/A-1 forbids, against the PDF/A-1b profile without a failed rule"
+    description: "veraPDF validated the PDF/A-1b paint sample, which paints gradients and tiling patterns,
+      clears the soft mask with /SMask /None and uses none of the paint that PDF/A-1 forbids, against the
+      PDF/A-1b profile without a failed rule"
     tags: [verapdf]
     files:
       - pattern: "artifacts/verapdf/verapdf-1b-paint.xml"
