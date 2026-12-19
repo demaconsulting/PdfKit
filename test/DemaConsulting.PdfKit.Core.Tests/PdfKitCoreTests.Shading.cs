@@ -191,8 +191,7 @@ public partial class PdfKitCoreTests
         var run = RunPage(reopened, 0);
 
         // Assert: one stroked line, no soft mask, and no group form in the document's page resources
-        Assert.Single(run.Paths);
-        Assert.Null(run.Paths[0].State.SoftMask);
+        Assert.Null(Assert.Single(run.Paths).State.SoftMask);
         var states = reopened.Pages[0].Resources.Get("ExtGState");
         Assert.Null(states);
     }
@@ -457,9 +456,9 @@ public partial class PdfKitCoreTests
         var run = RunPage(reopened, 0);
 
         // Assert: one stroked line, no shading, no color change, and no shading resources
-        Assert.Single(run.Paths);
+        var path = Assert.Single(run.Paths);
         Assert.Empty(run.Shadings);
-        Assert.Equal(new PdfName("DeviceGray"), run.Paths[0].State.StrokeColor.ColorSpaceName);
+        Assert.Equal(new PdfName("DeviceGray"), path.State.StrokeColor.ColorSpaceName);
         Assert.Null(reopened.Pages[0].Resources.Get("Shading"));
         Assert.Null(reopened.Pages[0].Resources.Get("Pattern"));
     }
@@ -644,8 +643,7 @@ public partial class PdfKitCoreTests
         var run = RunPage(reopened, 0);
 
         // Assert: one stroked line with the default color, and no pattern resources
-        Assert.Single(run.Paths);
-        Assert.Equal(new PdfName("DeviceGray"), run.Paths[0].State.StrokeColor.ColorSpaceName);
+        Assert.Equal(new PdfName("DeviceGray"), Assert.Single(run.Paths).State.StrokeColor.ColorSpaceName);
         Assert.Null(reopened.Pages[0].Resources.Get("Pattern"));
     }
 
@@ -697,8 +695,8 @@ public partial class PdfKitCoreTests
         // Assert: the working cell is written, and the full save has the page and the pattern in its resources
         Assert.Contains("/Image", retried);
         Assert.DoesNotContain("/ShadingType", retried);
-        Assert.Single(reopened.Pages);
-        var patterns = Assert.IsType<PdfDictionary>(reopened.Resolve(reopened.Pages[0].Resources.Get("Pattern")));
+        var page = Assert.Single(reopened.Pages);
+        var patterns = Assert.IsType<PdfDictionary>(reopened.Resolve(page.Resources.Get("Pattern")));
         Assert.Single(patterns);
     }
 
@@ -743,8 +741,8 @@ public partial class PdfKitCoreTests
         using var reopened = PdfDocument.Open(document.ToArray());
 
         // Assert
-        Assert.Single(reopened.Pages);
-        Assert.IsType<PdfDictionary>(reopened.Resolve(reopened.Pages[0].Resources.Get("ExtGState")));
+        var page = Assert.Single(reopened.Pages);
+        Assert.IsType<PdfDictionary>(reopened.Resolve(page.Resources.Get("ExtGState")));
     }
 
     /// <summary>

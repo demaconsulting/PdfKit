@@ -299,8 +299,7 @@ public class PdfACheckerActionTests
 
         // Assert
         Assert.Empty(loop);
-        Assert.Single(chain);
-        Assert.Contains("an action of the unknown type Bogus", chain[0]);
+        Assert.Contains("an action of the unknown type Bogus", Assert.Single(chain));
     }
 
     /// <summary>

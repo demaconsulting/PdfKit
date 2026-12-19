@@ -72,7 +72,7 @@ public class PdfSoftMaskDefinitionTests
         var softMask = Assert.IsType<PdfDictionary>(Assert.IsType<PdfDictionary>(target.Objects.Objects[1])["SMask"]);
         Assert.Equal(new PdfName("Luminosity"), softMask["S"]);
         var backdrop = Assert.IsType<PdfArray>(softMask["BC"]);
-        Assert.Equal([1.0, 0.5, 0.0], backdrop.Select(item => Assert.IsAssignableFrom<PdfNumber>(item).ToDouble()));
+        Assert.Equal([1.0, 0.5, 0.0], backdrop.Select(item => Assert.IsType<PdfNumber>(item, exactMatch: false).ToDouble()));
         var group = Assert.IsType<PdfDictionary>(target.Objects.GetStream(softMask["G"]).Dictionary["Group"]);
         Assert.Equal(new PdfName("DeviceRGB"), group["CS"]);
         Assert.Equal(PdfBoolean.True, group["I"]);

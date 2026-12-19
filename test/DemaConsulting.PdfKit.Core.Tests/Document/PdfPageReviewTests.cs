@@ -49,7 +49,7 @@ public class PdfPageReviewTests
     /// <param name="key">The entry name.</param>
     /// <returns>The numbers.</returns>
     private static double[] Numbers(PdfAnnotation annotation, string key) =>
-        [.. Assert.IsType<PdfArray>(annotation.Dictionary[key]).Select(item => Assert.IsAssignableFrom<PdfNumber>(item).ToDouble())];
+        [.. Assert.IsType<PdfArray>(annotation.Dictionary[key]).Select(item => Assert.IsType<PdfNumber>(item, exactMatch: false).ToDouble())];
 
     /// <summary>
     ///     Gets the number of a number entry of an annotation dictionary.
@@ -58,7 +58,7 @@ public class PdfPageReviewTests
     /// <param name="key">The entry name.</param>
     /// <returns>The number.</returns>
     private static double Number(PdfAnnotation annotation, string key) =>
-        Assert.IsAssignableFrom<PdfNumber>(annotation.Dictionary[key]).ToDouble();
+        Assert.IsType<PdfNumber>(annotation.Dictionary[key], exactMatch: false).ToDouble();
 
     /// <summary>
     ///     Parses the normal appearance stream of an annotation.
@@ -422,7 +422,7 @@ public class PdfPageReviewTests
 
         Assert.Equal([0.9], Numbers(read, "C"));
         var border = Assert.IsType<PdfDictionary>(read.Dictionary["BS"]);
-        Assert.Equal(2.0, Assert.IsAssignableFrom<PdfNumber>(border["W"]).ToDouble());
+        Assert.Equal(2.0, Assert.IsType<PdfNumber>(border["W"], exactMatch: false).ToDouble());
     }
 
     /// <summary>

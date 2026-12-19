@@ -182,8 +182,8 @@ public partial class PdfKitCoreTests
         using var taggedFile = PdfDocument.Open(tagged.ToArray());
 
         // Assert: the configured document passes both assertions, with the other settings read back
-        Assert.True(configuredFile.ViewerPreferences.DisplayDocTitle == true);
-        Assert.True(configuredFile.PageMode == PdfPageMode.UseOutlines);
+        Assert.True(configuredFile.ViewerPreferences.DisplayDocTitle);
+        Assert.Equal(PdfPageMode.UseOutlines, configuredFile.PageMode);
         Assert.False(configuredFile.ViewerPreferences.HideToolbar);
         Assert.Equal(PdfPageLayout.OneColumn, configuredFile.PageLayout);
         Assert.Empty(configuredFile.ViewerPreferences.Issues);
@@ -195,7 +195,7 @@ public partial class PdfKitCoreTests
         Assert.Empty(plainFile.ViewerPreferences.Issues);
 
         // Assert: the PDF/UA builder's title preference is seen through the API, and the PDF/UA check agrees
-        Assert.True(taggedFile.ViewerPreferences.DisplayDocTitle == true);
+        Assert.True(taggedFile.ViewerPreferences.DisplayDocTitle);
         Assert.DoesNotContain(PdfUaIssueKind.DisplayTitleNotSet, PdfUaChecker.Check(taggedFile).Select(issue => issue.Kind));
         Assert.Contains(PdfUaIssueKind.DisplayTitleNotSet, PdfUaChecker.Check(plainFile).Select(issue => issue.Kind));
 
