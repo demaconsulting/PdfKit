@@ -425,6 +425,80 @@ public class PdfACheckerDeviceColorsTests
     }
 
     /// <summary>
+    ///     Proves that the scan, like veraPDF 1.30.4, does not check that a default color space has the number of
+    ///     components of the device space it replaces: veraPDF accepts every default of an ICC-based, <c>CalGray</c>,
+    ///     <c>CalRGB</c>, or <c>Lab</c> family (sixteen probes, <c>--flavour 3b</c>: a <c>DefaultCMYK</c> under the sRGB
+    ///     intent drawing CMYK, a <c>DefaultRGB</c> under a CMYK intent drawing RGB), whatever its <c>/N</c> or its header
+    ///     says, and the checker agrees with it by default. ISO 32000-1, 8.6.5.6 requires the same count, so an author has
+    ///     to make sure of it; the documents here are therefore clean for both.
+    /// </summary>
+    /// <param name="space">What the default is: <c>icc-n4-cmyk</c>, <c>icc-n3-rgb</c>, <c>icc-n3-rgb-header-cmyk</c> and the like (the signature of the header and <c>/N</c>), <c>icc-no-n-cmyk</c>, <c>CalGray</c>, <c>CalRGB</c>, or <c>Lab</c>.</param>
+    /// <param name="defaultRgb">Whether the default is the <c>DefaultRGB</c> space (under a CMYK intent, drawing RGB), or the <c>DefaultCMYK</c> space (under the sRGB intent, drawing CMYK).</param>
+    [Theory]
+    [InlineData("icc-n4-cmyk", false)]
+    [InlineData("icc-n3-rgb", false)]
+    [InlineData("icc-n1-gray", false)]
+    [InlineData("icc-n3-cmyk", false)]
+    [InlineData("icc-n4-rgb", false)]
+    [InlineData("icc-no-n-cmyk", false)]
+    [InlineData("CalGray", false)]
+    [InlineData("CalRGB", false)]
+    [InlineData("Lab", false)]
+    [InlineData("icc-n3-rgb", true)]
+    [InlineData("icc-n4-cmyk", true)]
+    [InlineData("icc-n1-gray", true)]
+    [InlineData("icc-n4-rgb", true)]
+    [InlineData("CalGray", true)]
+    [InlineData("CalRGB", true)]
+    [InlineData("Lab", true)]
+    public void PdfACheckerDeviceColors_DefaultColorSpaceComponentCount_NotVerifiedAsVeraPdfDoesNot(string space, bool defaultRgb)
+    {
+        // Arrange: the default in the resources of the page, which draws the space the default replaces
+        PdfObject Space(PdfDocument built)
+        {
+            var whitePoint = new PdfDictionary { ["WhitePoint"] = new PdfArray([new PdfReal(0.95), new PdfInteger(1), new PdfReal(1.09)]) };
+            return space switch
+            {
+                "icc-n4-cmyk" => new PdfArray([new PdfName("ICCBased"), Profile(built, CmykProfile, 4)]),
+                "icc-n3-rgb" => new PdfArray([new PdfName("ICCBased"), Profile(built, RgbProfile, 3)]),
+                "icc-n1-gray" => new PdfArray([new PdfName("ICCBased"), Profile(built, "GRAY", 1)]),
+                "icc-n3-cmyk" => new PdfArray([new PdfName("ICCBased"), Profile(built, CmykProfile, 3)]),
+                "icc-n4-rgb" => new PdfArray([new PdfName("ICCBased"), Profile(built, RgbProfile, 4)]),
+                "icc-no-n-cmyk" => new PdfArray([new PdfName("ICCBased"), NoCount(built)]),
+                "CalGray" => new PdfArray([new PdfName("CalGray"), whitePoint]),
+                "CalRGB" => new PdfArray([new PdfName("CalRGB"), whitePoint]),
+                "Lab" => new PdfArray([new PdfName("Lab"), whitePoint]),
+                _ => throw new InvalidOperationException($"Unknown space {space}."),
+            };
+        }
+
+        static PdfObject NoCount(PdfDocument built)
+        {
+            var bytes = PdfIccProfiles.SRgb.ToArray();
+            Encoding.ASCII.GetBytes(CmykProfile).CopyTo(bytes, 16);
+            return built.AddObject(new PdfStream(new PdfDictionary(), bytes));
+        }
+
+        using var document = PdfATestDocuments.Claiming(
+            3,
+            "B",
+            configure: built => SetContent(built, defaultRgb ? RgbFill : CmykFill, res => Sub(built, res, "ColorSpace")[defaultRgb ? "DefaultRGB" : "DefaultCMYK"] = Space(built)),
+            reopened: built =>
+            {
+                if (defaultRgb)
+                {
+                    PdfATestDocuments.SetOutputIntent(built, CmykProfile);
+                }
+            });
+
+        // Act
+        var issues = PdfAChecker.Check(document);
+
+        // Assert: accepted, as veraPDF accepts it
+        Assert.Empty(issues);
+    }
+
+    /// <summary>
     ///     Proves that the message names the clause of the part: ISO 19005-1, 6.2.3.3 for PDF/A-1, and 6.2.4.3 of the
     ///     part for PDF/A-2, PDF/A-3, and PDF/A-4 (whose message also names the page and the blending space).
     /// </summary>

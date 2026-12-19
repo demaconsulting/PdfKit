@@ -3985,7 +3985,9 @@ it (a form that a page draws many times is scanned once), so it adds only the de
 to the check: a fraction of a millisecond per page for pages of text or vector graphics. `PdfContentBuilder` has no
 PDF/A color policy and writes CMYK without a complaint, so check the saved file. To use CMYK in a PDF/A document, give
 the document a CMYK output intent (PdfKit writes only the sRGB profile; replace the intent in the catalog with your own)
-or use a `DefaultCMYK` color space. For PDF/A-4 the output intent of a page (`/OutputIntents` of the page dictionary)
+or use a `DefaultCMYK` color space (which must have four components, and a `DefaultRGB` three: ISO 32000-1, 8.6.5.6
+requires it, but, like veraPDF, `PdfAChecker` does not verify the component count of a default, so make sure of it
+yourself). For PDF/A-4 the output intent of a page (`/OutputIntents` of the page dictionary)
 replaces the one of the document for that page, also when the catalog has none, and the message names the intent that
 applied (several, when the pages differ).
 

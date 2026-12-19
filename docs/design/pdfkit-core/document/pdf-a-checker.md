@@ -254,7 +254,12 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   `Lab` color space, and only in the `/Resources` of the content that uses the color: the resources of the page for the
   page, and the stream's own `/Resources` for a form, cell, or appearance stream. A form without `/Resources` has none:
   it does not take those of the page, which is how veraPDF reads them (verified with probes). `DeviceN`, `Separation`,
-  and a device space as a default do not count.
+  and a device space as a default do not count. The component count is not verified: like veraPDF 1.30.4, which
+  accepted all sixteen mismatches that were probed (an ICC-based default with another `/N`, with a header of another
+  color space, or without `/N`, `CalGray`, `CalRGB`, and `Lab` for either default), the scan lets any default of the
+  four families allow the device space. ISO 32000-1, 8.6.5.6 requires a default to have the component count of the
+  device space it replaces, so the author has to make sure of it; the checker agrees with veraPDF by default (FileAssert
+  relies on that), and a strict variant would be a documented deviation.
 - *PDF/A-4 (`PdfAProfile.DeviceColorsUsePageContext`).* The output intent of the page (`/OutputIntents` of the page
   dictionary) replaces the one of the document (and applies when the catalog has none: `Run` does not return early for
   this profile, and a page without an effective intent is skipped), and the blending space of the page (the `/CS` of its

@@ -633,6 +633,13 @@ its own, and a default that is a device, DeviceN, or separation space does not c
 intent and does not serve CMYK. This scenario is tested by
 `PdfACheckerDeviceColors_DefaultColorSpaces_ExemptInTheResourcesOfTheContent`.
 
+**PdfACheckerDeviceColors_DefaultColorSpaceComponentCount_NotVerifiedAsVeraPdfDoesNot**: sixteen defaults whose family
+or component count does not fit the device space they replace (a `DefaultCMYK` that is ICC-based with `/N` 3, 1, or
+none, with the header of another color space, `CalGray`, `CalRGB`, or `Lab`, and a `DefaultRGB` that is ICC-based with
+`/N` 4 or 1, `CalGray`, `CalRGB`, or `Lab`) allow the device space and give no issue, as veraPDF 1.30.4 accepts all of
+them (probes), with the two matching defaults as controls. This scenario is tested by
+`PdfACheckerDeviceColors_DefaultColorSpaceComponentCount_NotVerifiedAsVeraPdfDoesNot`.
+
 **PdfACheckerDeviceColors_EveryPart_MessageNamesTheClause**: the message names the clause and the part for PDF/A-1
 (6.2.3.3), PDF/A-2, PDF/A-3, and PDF/A-4 (6.2.4.3, with the blending space). This scenario is tested by
 `PdfACheckerDeviceColors_EveryPart_MessageNamesTheClause`.

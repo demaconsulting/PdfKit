@@ -38,7 +38,9 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Where it differs.</b> A <c>Default</c> space counts only in the resources of the content that uses the
 ///         color (a form, cell, or appearance stream without its own <c>/Resources</c> has none, and a default must be
-///         an ICC-based or calibrated space), as veraPDF reads it. PDF/A-4 also lets the output intent of the page replace
+///         an ICC-based or calibrated space; like veraPDF 1.30, the scan does not verify that the default has the
+///         component count of the device space it replaces, which ISO 32000-1, 8.6.5.6 requires and the author has to
+///         make sure of), as veraPDF reads it. PDF/A-4 also lets the output intent of the page replace
 ///         the one of the document and lets an ICC-based or calibrated blending space of the page allow the device space of
 ///         the same kind. The group of a soft mask is not scanned, as in veraPDF 1.30: ISO 19005 applies the rule to it, so a
 ///         strict reading would report a device color there, which is a documented limit of the check.
@@ -1058,7 +1060,9 @@ internal sealed class PdfADeviceColors
         }
 
         // A default color space has to be device independent and in the resources of the content that uses the color: a
-        // stream without /Resources of its own has none (the page's are its own)
+        // stream without /Resources of its own has none (the page's are its own). Its component count is not compared
+        // with the device space it replaces (ISO 32000-1, 8.6.5.6), because veraPDF 1.30 accepts every count (verified
+        // with probes) and the checker agrees with veraPDF by default
         var colorSpaces = work.Own is null ? null : Resolve(_resolver, work.Own.Get("ColorSpace")) as PdfDictionary;
         return Resolve(_resolver, colorSpaces?.Get(space == DeviceSpace.Rgb ? "DefaultRGB" : "DefaultCMYK")) is PdfArray { Count: > 0 } array &&
             Resolve(_resolver, array[0]) is PdfName { Value: "ICCBased" or "CalRGB" or "CalGray" or "Lab" };
