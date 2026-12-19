@@ -22,20 +22,23 @@ namespace DemaConsulting.PdfKit.Samples;
 
 /// <summary>
 ///     The paint samples: documents of PDF/A-3b, PDF/A-2b, and PDF/A-1b that are drawn with what
-///     <see cref="PdfContentBuilder"/> paints beyond flat colors (soft masks today), and the negative control that
-///     PDF/A-1 rejects.
+///     <see cref="PdfContentBuilder"/> paints beyond flat colors (soft masks and gradients), and the negative control
+///     that PDF/A-1 rejects.
 /// </summary>
 /// <remarks>
 ///     Like the other samples, they are the untagged PDF/A-3 document that <see cref="PdfDocument.EnablePdfA"/> writes
 ///     (made for PDF 1.4 for PDF/A-1) with the paint added to the first page, so that veraPDF validates the structure
-///     that the builder writes. PDF/A-2 and PDF/A-3 allow soft masks and need no transparency group on the page,
-///     because the document has the sRGB output intent; PDF/A-1 forbids a soft mask other than <c>/None</c>, so its
-///     compliant sample clears the mask only and the negative control sets one.
+///     that the builder writes. PDF/A-2 and PDF/A-3 allow soft masks (also the one under a gradient with stop opacity)
+///     and need no transparency group on the page, because the document has the sRGB output intent; PDF/A-1 forbids a
+///     soft mask other than <c>/None</c>, so its compliant sample has opaque gradients and clears the mask only, and the
+///     negative control sets masks. The gradients are in DeviceRGB and DeviceGray, which the sRGB output intent allows;
+///     a DeviceCMYK gradient would need a CMYK output intent (rule 6.2.4.3).
 /// </remarks>
 internal static partial class SampleDocuments
 {
     /// <summary>
-    ///     Creates the PDF/A-3b paint sample: the untagged sample with luminosity and alpha soft masks and a cleared mask.
+    ///     Creates the PDF/A-3b paint sample: the untagged sample with luminosity and alpha soft masks, a cleared mask,
+    ///     and gradients (also one with stop opacity).
     /// </summary>
     /// <returns>The bytes of the document.</returns>
     public static byte[] CreatePdfA3Paint() =>
@@ -52,8 +55,8 @@ internal static partial class SampleDocuments
             "B");
 
     /// <summary>
-    ///     Creates the PDF/A-1b paint sample: only the paint that PDF/A-1 allows, which is the cleared soft mask
-    ///     (<c>/SMask /None</c>).
+    ///     Creates the PDF/A-1b paint sample: only the paint that PDF/A-1 allows, which is opaque gradients and the
+    ///     cleared soft mask (<c>/SMask /None</c>).
     /// </summary>
     /// <returns>The bytes of the document.</returns>
     public static byte[] CreatePdfA1Paint() =>
@@ -120,6 +123,70 @@ internal static partial class SampleDocuments
             .SetGraphicsState(clear)
             .SetFillColor(dark).Rectangle(300, 340, 200, 80).Fill()
             .RestoreState();
+        DrawGradients(content, softMasks);
         content.Finish();
+    }
+
+    /// <summary>
+    ///     Draws the gradients of the samples below the soft masks: an axial gradient of two stops, a radial gradient
+    ///     of three stops, a gray gradient, a shading as fill and stroke color, and, with soft masks, a gradient whose
+    ///     stop opacity fades out (a stop opacity below 1 needs a soft mask, which PDF/A-1 forbids).
+    /// </summary>
+    /// <param name="content">The content of the first page.</param>
+    /// <param name="stopOpacity">Whether the gradient with stop opacity is drawn.</param>
+    private static void DrawGradients(PdfContentBuilder content, bool stopOpacity)
+    {
+        var red = PdfColor.FromRgb(0.85, 0.1, 0.1);
+        var blue = PdfColor.FromRgb(0.1, 0.2, 0.8);
+
+        // An axial gradient of two stops, clipped to a rectangle (the gradient fills the clipping path)
+        var axial = PdfShading.Axial((72, 0), (272, 0), [new PdfGradientStop(0, red), new PdfGradientStop(1, blue)]);
+        content.SaveState().Rectangle(72, 240, 200, 80).Clip().EndPath().PaintShading(axial).RestoreState();
+
+        // A radial gradient of three stops with a focal point left of the center, clipped to a circle
+        var radial = PdfShading.Radial(
+            (385, 280),
+            0,
+            (400, 280),
+            40,
+            [
+                new PdfGradientStop(0, PdfColor.FromRgb(1, 0.95, 0.5)),
+                new PdfGradientStop(0.6, PdfColor.FromRgb(0.95, 0.5, 0.1)),
+                new PdfGradientStop(1, PdfColor.FromRgb(0.4, 0.05, 0.05)),
+            ]);
+        content.SaveState().Circle(400, 280, 40).Clip().EndPath().PaintShading(radial).RestoreState();
+
+        // A gray gradient along the vertical axis that does not extend, so only the part between the ends is painted
+        var gray = PdfShading.Axial(
+            (0, 130),
+            (0, 220),
+            [new PdfGradientStop(0, PdfColor.FromGray(0.1)), new PdfGradientStop(1, PdfColor.FromGray(0.95))],
+            new PdfShadingOptions { ExtendStart = false, ExtendEnd = false });
+        content.SaveState().Rectangle(72, 130, 80, 90).Clip().EndPath().PaintShading(gray).RestoreState();
+
+        // A shading as the fill color (placed over the rectangle by its matrix) and as the stroke color
+        var unit = PdfShading.Axial((0, 0), (1, 0), [new PdfGradientStop(0, PdfColor.FromRgb(0.1, 0.6, 0.3)), new PdfGradientStop(1, PdfColor.FromRgb(0.9, 0.9, 0.2))]);
+        content.SaveState()
+            .SetFillShading(unit, new PdfMatrix(100, 0, 0, 90, 180, 130))
+            .SetStrokeShading(axial)
+            .SetLineWidth(6)
+            .Rectangle(183, 133, 94, 84)
+            .FillAndStroke()
+            .RestoreState();
+
+        // A gradient that fades out: a stop opacity is painted through a soft mask that PdfKit derives from it
+        if (stopOpacity)
+        {
+            var fade = PdfShading.Axial((330, 0), (500, 0), [new PdfGradientStop(0, red), new PdfGradientStop(1, red, 0)]);
+            content.SaveState()
+                .SetFillColor(PdfColor.FromRgb(0.1, 0.1, 0.1))
+                .Rectangle(330, 130, 170, 90)
+                .Fill()
+                .Rectangle(330, 130, 170, 90)
+                .Clip()
+                .EndPath()
+                .PaintShading(fade)
+                .RestoreState();
+        }
     }
 }
