@@ -3986,12 +3986,13 @@ space.
 **Stricter than veraPDF.** The language of PDF/A-3a, an output intent that is always required (PDF/A asks for it only
 when device colors are used), the ban on the Crypt filter even with the Identity filter, the profile classes of the
 output intent, the budget of the attachments that one check examines and an incomplete list of embedded files (the
-checker does not pass what it did not see), the colors of the group of a soft mask (a DeviceCMYK mask group under an
-RGB output intent is reported, because ISO 19005 applies the rule to all content, although veraPDF does not look into
-soft-mask groups), and, for PDF/A-1, JPEG 2000 images and object
-streams are PdfKit rules or readings that veraPDF does not
-apply in the same way. A file that PdfKit reports can
-still pass veraPDF, and a file that PdfKit accepts can still fail it: PdfKit checks a subset.
+checker does not pass what it did not see; the same holds for the device color scan: when its budget of operations and
+parsed content, which the document and its attachments share, is spent, or forms are nested too deeply, a
+`DeviceColorSpace` issue says that the device colors could not be checked completely), the colors of the group of a soft
+mask (a DeviceCMYK mask group under an RGB output intent is reported, because ISO 19005 applies the rule to all content,
+although veraPDF does not look into soft-mask groups), and, for PDF/A-1, JPEG 2000 images and object streams are PdfKit
+rules or readings that veraPDF does not apply in the same way. A file that PdfKit reports can still pass veraPDF, and a
+file that PdfKit accepts can still fail it: PdfKit checks a subset.
 
 ## Reading Tagged Structure
 

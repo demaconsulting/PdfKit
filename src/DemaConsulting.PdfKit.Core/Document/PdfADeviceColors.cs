@@ -38,8 +38,13 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <b>Limits.</b> One issue per device space and document, naming the first places found. The scan shares one
-///         budget over the document; content beyond it is not scanned, and it never throws for damaged content. Single use,
-///         not thread-safe.
+///         <see cref="PdfInterpreterBudget"/> (by default 20 million operations and 32 million parsed value units over the
+///         document, and over its attachments when <see cref="PdfAChecker"/> passes the budget of the call); the limits of
+///         one run are set to the totals of the budget, so that the budget is the effective limit. It never throws for
+///         damaged content. Content that a limit keeps the scan from reaching (a spent budget, forms nested too deeply,
+///         more than 100,000 queued content streams) is never passed silently: the scan adds one more
+///         <see cref="PdfAIssueKind.DeviceColorSpace"/> issue that says the device colors could not be checked
+///         completely. Single use, not thread-safe.
 ///     </para>
 /// </remarks>
 internal sealed class PdfADeviceColors : PdfContentDevice
@@ -55,7 +60,7 @@ internal sealed class PdfADeviceColors : PdfContentDevice
     ///     The most content streams (pattern cells, soft-mask groups, glyph procedures, appearance streams) the scan runs
     ///     in addition to the pages.
     /// </summary>
-    private const int MaxQueuedItems = 100_000;
+    internal const int DefaultMaxQueuedItems = 100_000;
 
     /// <summary>
     ///     The most places a message lists; the others are counted.
@@ -101,6 +106,21 @@ internal sealed class PdfADeviceColors : PdfContentDevice
     ///     The limits shared by every run of the scan.
     /// </summary>
     private readonly PdfInterpreterBudget _budget;
+
+    /// <summary>
+    ///     The most content streams that wait to be run at once.
+    /// </summary>
+    private readonly int _maxQueuedItems;
+
+    /// <summary>
+    ///     What kept the scan from reaching all the content (the first limit that was hit), or null when nothing did.
+    /// </summary>
+    private string? _incompleteReason;
+
+    /// <summary>
+    ///     The number of the page that was scanned when the first limit was hit.
+    /// </summary>
+    private int _incompletePage;
 
     /// <summary>
     ///     The content streams still to run.
@@ -160,22 +180,37 @@ internal sealed class PdfADeviceColors : PdfContentDevice
     /// <param name="document">The document.</param>
     /// <param name="profile">The profile of the level that is checked.</param>
     /// <param name="issues">Receives the problems.</param>
-    /// <param name="budget">The limits shared by every run of the scan, or null for the default limits (20 million operations, 256 MiB of decoded content, and the like).</param>
-    internal PdfADeviceColors(PdfDocument document, PdfAProfile profile, List<PdfAIssue> issues, PdfInterpreterBudget? budget = null)
+    /// <param name="budget">The limits shared by every run of the scan (and by the scans of the attachments of a call of the checker), or null for a new budget with the default limits (see <see cref="CreateDefaultBudget"/>).</param>
+    /// <param name="maxQueuedItems">The most content streams that wait to be run at once; the default is 100,000. A test lowers it to reach the limit with a small document.</param>
+    internal PdfADeviceColors(
+        PdfDocument document,
+        PdfAProfile profile,
+        List<PdfAIssue> issues,
+        PdfInterpreterBudget? budget = null,
+        int maxQueuedItems = DefaultMaxQueuedItems)
     {
         _document = document;
         _profile = profile;
         _issues = issues;
-        _budget = budget ?? new PdfInterpreterBudget(
-            maxContentBytes: 256L * 1024 * 1024,
-            maxContentValues: 32L * 1024 * 1024,
-            maxFontBytes: 128L * 1024 * 1024,
-            maxOperations: 20_000_000,
-            maxGlyphs: 2_000_000,
-            maxImages: 500_000,
-            maxShadings: 500_000,
-            maxPathSegments: 20_000_000);
+        _budget = budget ?? CreateDefaultBudget();
+        _maxQueuedItems = maxQueuedItems;
     }
+
+    /// <summary>
+    ///     Creates a budget with the default limits of a scan: 20 million operations, 32 million parsed value units, 256
+    ///     MiB of decoded content, 128 MiB of font data, 2 million glyphs, 500,000 images and shadings, and 20 million path
+    ///     segments.
+    /// </summary>
+    /// <returns>A new budget with nothing used.</returns>
+    internal static PdfInterpreterBudget CreateDefaultBudget() => new(
+        maxContentBytes: 256L * 1024 * 1024,
+        maxContentValues: 32L * 1024 * 1024,
+        maxFontBytes: 128L * 1024 * 1024,
+        maxOperations: 20_000_000,
+        maxGlyphs: 2_000_000,
+        maxImages: 500_000,
+        maxShadings: 500_000,
+        maxPathSegments: 20_000_000);
 
     /// <summary>
     ///     Scans the pages of the document and adds the problems found to the issue list.
@@ -201,9 +236,25 @@ internal sealed class PdfADeviceColors : PdfContentDevice
             return;
         }
 
+        var limits = _budget.Limits;
         var interpreter = new PdfContentInterpreter(
             this,
-            new PdfInterpreterOptions { InterpretType3Glyphs = false, SharedBudget = _budget },
+            new PdfInterpreterOptions
+            {
+                InterpretType3Glyphs = false,
+                SharedBudget = _budget,
+
+                // The limits of one run are the totals of the budget, so that the budget is the effective limit and the
+                // smaller defaults of a single run do not cut a large page short
+                MaxContentBytes = limits.ContentBytes,
+                MaxContentValues = limits.ContentValues,
+                MaxFontBytes = limits.FontBytes,
+                MaxOperations = limits.Operations,
+                MaxGlyphs = limits.Glyphs,
+                MaxImages = limits.Images,
+                MaxShadings = limits.Shadings,
+                MaxPathSegments = limits.PathSegments,
+            },
             new PdfInterpreterCache());
         for (var index = 0; index < pages.Count; index++)
         {
@@ -211,13 +262,31 @@ internal sealed class PdfADeviceColors : PdfContentDevice
             {
                 ScanPage(interpreter, pages[index], index + 1);
             }
-            catch (PdfException)
+            catch (PdfException exception)
             {
-                // Content that cannot be read is skipped; what was found before it stays found
+                // Content that cannot be read is skipped; what was found before it stays found, but a limit is reported
+                if (exception.Code.StartsWith("limit.", StringComparison.Ordinal))
+                {
+                    NoteIncomplete(exception.Code);
+                }
             }
         }
 
         Report();
+        ReportIncomplete();
+    }
+
+    /// <inheritdoc/>
+    public override void ReportIssue(PdfContentIssue issue)
+    {
+        // A limit that stops a run or skips content means that content was not scanned; damage that is tolerated does not
+        var isLimit = issue.Kind is PdfContentIssueKind.OperationLimitReached or PdfContentIssueKind.RecursionDepthExceeded ||
+            (issue.Kind == PdfContentIssueKind.UnreadableContent &&
+                (issue.LimitName is not null || issue.Code.StartsWith("limit.", StringComparison.Ordinal)));
+        if (isLimit)
+        {
+            NoteIncomplete(issue.LimitName ?? issue.Code);
+        }
     }
 
     /// <inheritdoc/>
@@ -434,9 +503,13 @@ internal sealed class PdfADeviceColors : PdfContentDevice
             {
                 interpreter.RunForm(work.Stream, page.Resolver, null, work.Resources);
             }
-            catch (PdfException)
+            catch (PdfException exception)
             {
-                // A stream that cannot be read is skipped
+                // A stream that cannot be read is skipped, but a limit is reported
+                if (exception.Code.StartsWith("limit.", StringComparison.Ordinal))
+                {
+                    NoteIncomplete(exception.Code);
+                }
             }
         }
     }
@@ -494,9 +567,32 @@ internal sealed class PdfADeviceColors : PdfContentDevice
     /// <param name="resources">The resources a stream without its own takes, or null.</param>
     private void Enqueue(PdfStream stream, string context, PdfDictionary? resources)
     {
-        if (_queue.Count < MaxQueuedItems && _visited.Add(stream))
+        if (_visited.Contains(stream))
         {
-            _queue.Enqueue(new Work(stream, context, resources));
+            return;
+        }
+
+        if (_queue.Count >= _maxQueuedItems)
+        {
+            // The stream is not scanned, which must not pass silently
+            NoteIncomplete($"more than {_maxQueuedItems.ToString(CultureInfo.InvariantCulture)} content streams waiting to be scanned");
+            return;
+        }
+
+        _visited.Add(stream);
+        _queue.Enqueue(new Work(stream, context, resources));
+    }
+
+    /// <summary>
+    ///     Remembers that a limit kept the scan from reaching some content; the first one is reported.
+    /// </summary>
+    /// <param name="reason">What limit was reached, for the message.</param>
+    private void NoteIncomplete(string reason)
+    {
+        if (_incompleteReason is null)
+        {
+            _incompleteReason = reason;
+            _incompletePage = _pageNumber;
         }
     }
 
@@ -718,6 +814,22 @@ internal sealed class PdfADeviceColors : PdfContentDevice
                 PdfAIssueKind.DeviceColorSpace,
                 $"The document uses {name} ({places}), but its output intent has {intent} color space; {_profile.PartName} allows {name} only with {allowance} ({_profile.DeviceColorClause})."));
         }
+    }
+
+    /// <summary>
+    ///     Adds one issue when a limit kept the scan from reaching all the content, because content that was not scanned
+    ///     may use a device space the output intent does not allow.
+    /// </summary>
+    private void ReportIncomplete()
+    {
+        if (_incompleteReason is null)
+        {
+            return;
+        }
+
+        _issues.Add(new PdfAIssue(
+            PdfAIssueKind.DeviceColorSpace,
+            $"The device colors of the document could not be checked completely, because a limit was reached ({_incompleteReason}; page {_incompletePage.ToString(CultureInfo.InvariantCulture)}); content that was not scanned may use a device color space that the output intent does not allow, so the document is not reported as clean ({_profile.DeviceColorClause})."));
     }
 
     /// <summary>

@@ -250,6 +250,7 @@ internal sealed record PdfAProfile
     ///     kind.
     /// </summary>
     public bool DeviceColorsUsePageContext { get; init; }
+
     /// <summary>
     ///     Gets the profile of a level.
     /// </summary>

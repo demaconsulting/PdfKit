@@ -392,8 +392,11 @@ sections:
                   the one of the document and let an ICC-based or calibrated blending space of the page allow the device
                   space of its kind. It shall also report the color of a soft-mask group, which ISO 19005 requires and
                   veraPDF does not examine, shall add no device color issue for a document without a usable output
-                  intent (the output intent issue fails it already), and shall end on content that loops, is damaged, or
-                  exceeds the budget of the scan without throwing.
+                  intent (the output intent issue fails it already), and shall end on content that loops or is damaged
+                  without throwing. When a limit keeps it from scanning content (the budget of the scan, which the
+                  document and its attachments share, is spent, forms are nested too deeply, or too many content
+                  streams wait), it shall not pass the document silently but add one more DeviceColorSpace issue that
+                  says the device colors could not be checked completely.
                 justification: |
                   A file whose DeviceCMYK content has no CMYK output intent is not PDF/A, and a checker that reports
                   nothing for it would give a false pass (flat colors included, not only shadings). veraPDF 1.30.4 fails
@@ -415,6 +418,9 @@ sections:
                   - PdfACheckerDeviceColors_FreeTextAnnotationWithCmykTextColor_ReportedFromItsAppearance
                   - PdfACheckerDeviceColors_LoopingPatternAndForm_TerminatesAndReportsOnce
                   - PdfACheckerDeviceColors_DamagedAndHostileContent_NeverThrows
-                  - PdfACheckerDeviceColors_SpentBudget_EndsTheScanWithoutThrowing
+                  - PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan
+                  - PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass
+                  - PdfACheckerDeviceColors_FullQueue_ReportsAnIncompleteScan
+                  - PdfAChecker_Check_AttachmentsShareOneScanBudget_ReportedWhenSpent
                   - PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot
                   - PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules

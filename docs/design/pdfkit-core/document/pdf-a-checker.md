@@ -248,10 +248,21 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   group of a soft mask: it reports neither DeviceCMYK in the content of the group nor in its `/CS`. The scan reports
   both, as it does for the transparency group rule of PDF/A-1 that veraPDF does not apply separately; the constant
   `ReportSoftMaskGroups` of `PdfADeviceColors` switches it off, and nothing else depends on it.
-- *Failure behavior.* A page or stream that cannot be read is skipped (`PdfException` caught), a looping pattern, form,
-  or soft mask is run once, content that exceeds the shared budget ends the scan with what was found (the issues of the
-  interpreter are ignored), and the scan never throws, except `ObjectDisposedException` for a document that was
-  disposed.
+- *Failure behavior.* A page or stream that cannot be read is skipped (`PdfException` caught), and a looping pattern,
+  form, or soft mask is run once. The limits are never a silent pass. The limits of one interpreter run are set to the
+  totals of the shared `PdfInterpreterBudget` (20 million operations, 32 million parsed value units, 256 MiB of decoded
+  content, and the like), so that the budget is the effective limit and not the smaller defaults of one run. One budget
+  is held in the `AttachmentBudget` of a call of `Check` and passed to the scan of the document and of every attachment
+  that is examined, so that a call cannot use more than one budget however many attachments it examines. The scan
+  overrides `ReportIssue` and treats as incomplete an issue of kind `OperationLimitReached` (a spent budget or run
+  limit), `RecursionDepthExceeded` (forms nested deeper than the interpreter follows), and `UnreadableContent` with a
+  limit (content that exceeds the budget), a `PdfException` with a `limit.*` code, and a full queue (more than 100,000
+  content streams waiting): when any of them happens the scan ends on what it reached and adds one more
+  `DeviceColorSpace` issue ("The device colors of the document could not be checked completely, because a limit was
+  reached (...; page N); ... so the document is not reported as clean"), also when it found a device color, because
+  content that was not scanned may use more. Damage that the interpreter tolerates (an operand mismatch, a missing
+  resource) is not a limit and adds no issue. The scan never throws, except `ObjectDisposedException` for a document
+  that was disposed.
 
 **Relation to `PdfFontInventory`.** The checker does not use the font inventory and the inventory does not use the
 checker. The scopes differ: the scan reaches every object reachable from the catalog and also needs the ToUnicode state

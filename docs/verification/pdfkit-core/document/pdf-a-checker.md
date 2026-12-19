@@ -629,9 +629,26 @@ that cannot be decoded, a dangling `/Contents`, resources and annotations of the
 contains itself, a chain of forms deeper than the interpreter allows, and a fan-out of forms each end without an
 exception. This scenario is tested by `PdfACheckerDeviceColors_DamagedAndHostileContent_NeverThrows`.
 
-**PdfACheckerDeviceColors_SpentBudget_EndsTheScanWithoutThrowing**: with the default budget the scan of a fan-out of
-forms reaches a CMYK fill after it; with a budget of 10,000 operations (the internal constructor) the scan ends early
-with nothing found. This scenario is tested by `PdfACheckerDeviceColors_SpentBudget_EndsTheScanWithoutThrowing`.
+**PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan**: with the default budget the scan of a fan-out of forms
+reaches a CMYK fill after it; with a budget of 10,000 operations (the internal constructor) the scan ends early, does
+not throw, and adds one `DeviceColorSpace` issue that says the device colors could not be checked completely, instead of
+passing the document. This scenario is tested by `PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan`.
+
+**PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass**: a page with more shadings (100,001) than the
+default limit of one interpreter run (100,000), followed by a DeviceCMYK fill, is scanned to its end under the budget of
+the scan, and the fill is reported (it was cut off without a word before the limits of a run were set to the totals of
+the budget); with a budget of 1,000 parsed value units that the content exceeds, the scan reports the incomplete scan.
+This scenario is tested by `PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass`.
+
+**PdfACheckerDeviceColors_FullQueue_ReportsAnIncompleteScan**: with the queue limit lowered to one (the internal
+constructor), a page with three annotation appearances reports the incomplete scan. This scenario is tested by
+`PdfACheckerDeviceColors_FullQueue_ReportsAnIncompleteScan`.
+
+**PdfAChecker_Check_AttachmentsShareOneScanBudget_ReportedWhenSpent**: with a small scan budget passed to
+the check with explicit attachment limits, a document with three PDF/A attachments that each have content uses the
+budget once across the document and its attachments: the attachments after the one that spends it report the incomplete
+scan, and with the default budget the attachments are clean. This scenario is tested by
+`PdfAChecker_Check_AttachmentsShareOneScanBudget_ReportedWhenSpent`.
 
 **PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot** (system): a shading painted with
 `PaintShading` and used with `SetFillShading` in a PDF/A-3b document, saved and reopened, is reported for DeviceCMYK

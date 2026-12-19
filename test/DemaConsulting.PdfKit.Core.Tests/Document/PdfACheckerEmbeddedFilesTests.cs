@@ -398,6 +398,39 @@ public class PdfACheckerEmbeddedFilesTests
     }
 
     /// <summary>
+    ///     Proves that the attachments of one check share one budget for the device color scans: the budget that three
+    ///     attachments use in all is enough, and one operation less is not, so that the last attachment reports an
+    ///     incomplete scan, as the document that holds it is not clean (every attachment used to get a fresh budget).
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_AttachmentsShareOneScanBudget_ReportedWhenSpent()
+    {
+        // Arrange: three PDF/A attachments that draw something
+        var attachment = PdfATestDocuments.Bytes(2, "B", configure: built =>
+            built.Pages[0].BeginContent().SetFillColor(PdfColor.FromRgb(0, 0, 1)).Rectangle(72, 600, 100, 50).Fill().Finish());
+        using var document = PdfATestDocuments.Claiming(2, "B", configure: built =>
+        {
+            AttachPdf(built, attachment, "first.pdf");
+            AttachPdf(built, attachment, "second.pdf");
+            AttachPdf(built, attachment, "third.pdf");
+        });
+        var measured = new PdfInterpreterBudget();
+        Assert.Empty(PdfAChecker.CheckWithAttachmentBudget(document, null, long.MaxValue, 100, measured));
+        var used = measured.Consumed.Operations;
+
+        // Act
+        var enough = PdfAChecker.CheckWithAttachmentBudget(document, null, long.MaxValue, 100, new PdfInterpreterBudget(maxOperations: used));
+        var spent = PdfAChecker.CheckWithAttachmentBudget(document, null, long.MaxValue, 100, new PdfInterpreterBudget(maxOperations: used - 1));
+
+        // Assert: three attachments cost three times what one costs, which a budget of a single scan would not notice
+        Assert.True(used >= 3 * 3, $"The attachments used {used} operations.");
+        Assert.Empty(enough);
+        var issue = Assert.Single(spent);
+        Assert.Equal(PdfAIssueKind.EmbeddedFileNotPdfA, issue.Kind);
+        Assert.Contains("The embedded file 'third.pdf' claims PDF/A-2b but fails its check (1 issue; the first: The device colors of the document could not be checked completely", issue.Message);
+    }
+
+    /// <summary>
     ///     Proves that the documented limits apply to an ordinary call of the checker, which has no way to change them,
     ///     and that the call with explicit limits needs a document.
     /// </summary>

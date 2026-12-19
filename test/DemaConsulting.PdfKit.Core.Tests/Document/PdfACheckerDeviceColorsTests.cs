@@ -609,12 +609,13 @@ public class PdfACheckerDeviceColorsTests
     }
 
     /// <summary>
-    ///     Proves that the scan stops when its budget is spent: forms that draw each other many times are scanned within the
-    ///     default budget, and with a budget of 10,000 operations the scan ends early, finds nothing it has not reached,
-    ///     and does not throw.
+    ///     Proves that the scan does not pass what a spent budget kept it from reaching: forms that draw each other many
+    ///     times are scanned within the default budget up to a CMYK fill after them, and with a budget of 10,000
+    ///     operations the scan ends early, does not throw, and adds one issue that says the device colors could not be
+    ///     checked completely.
     /// </summary>
     [Fact]
-    public void PdfACheckerDeviceColors_SpentBudget_EndsTheScanWithoutThrowing()
+    public void PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan()
     {
         // Arrange: a fan-out of forms (100,000 executions of the innermost), then a CMYK fill that only a scan that survived it reaches
         using var document = PdfATestDocuments.Claiming(3, "B", configure: built =>
@@ -625,9 +626,77 @@ public class PdfACheckerDeviceColorsTests
         var complete = PdfAChecker.Check(document);
         new PdfADeviceColors(document, PdfAProfile.For(PdfAConformance.A3b), limited, new PdfInterpreterBudget(maxOperations: 10_000)).Run();
 
-        // Assert: the default budget reaches the fill, and the spent one does not
-        Assert.Equal(PdfAIssueKind.DeviceColorSpace, Assert.Single(complete).Kind);
-        Assert.Empty(limited);
+        // Assert: the default budget reaches the fill, and the spent one says that it did not
+        var found = Assert.Single(complete);
+        Assert.Equal(PdfAIssueKind.DeviceColorSpace, found.Kind);
+        Assert.Contains("uses DeviceCMYK", found.Message);
+        var incomplete = Assert.Single(limited);
+        Assert.Equal(PdfAIssueKind.DeviceColorSpace, incomplete.Kind);
+        Assert.Equal(PdfErrorCodes.PdfADeviceColorSpace, incomplete.Code);
+        Assert.Contains("could not be checked completely", incomplete.Message);
+        Assert.Contains("MaxOperations", incomplete.Message);
+        Assert.Contains("page 1", incomplete.Message);
+        Assert.Contains("not reported as clean", incomplete.Message);
+    }
+
+    /// <summary>
+    ///     Proves that the limits of one run are the totals of the budget and that an exceeded budget is reported, which
+    ///     a page larger than the default limits of one interpreter run needs: 100,001 shadings are more than the 100,000
+    ///     of the default limit of one run, yet the scan reaches the CMYK fill after them (it was cut off silently
+    ///     before), and a budget that the content of the page exceeds is reported as an incomplete scan.
+    /// </summary>
+    [Fact]
+    public void PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass()
+    {
+        // Arrange: more shadings than the default limit of one run allows, then a CMYK fill
+        var content = string.Concat(Enumerable.Repeat("/Sh0 sh ", (int)PdfInterpreterOptions.Default.MaxShadings + 1)) + CmykFill;
+        using var document = PdfATestDocuments.Claiming(3, "B", configure: built =>
+            SetContent(built, content, resources: res => Sub(built, res, "Shading")["Sh0"] = Shading("DeviceRGB", 3)));
+        var profile = PdfAProfile.For(PdfAConformance.A3b);
+        var found = new List<PdfAIssue>();
+        var tooSmall = new List<PdfAIssue>();
+
+        // Act
+        new PdfADeviceColors(document, profile, found).Run();
+        new PdfADeviceColors(document, profile, tooSmall, new PdfInterpreterBudget(maxContentValues: 1_000)).Run();
+
+        // Assert: the fill after the long run of shadings is found, and a budget that the content exceeds is reported
+        var issue = Assert.Single(found);
+        Assert.Contains("uses DeviceCMYK", issue.Message);
+        Assert.DoesNotContain("could not be checked completely", issue.Message);
+        var incomplete = Assert.Single(tooSmall);
+        Assert.Equal(PdfAIssueKind.DeviceColorSpace, incomplete.Kind);
+        Assert.Contains("could not be checked completely", incomplete.Message);
+        Assert.Contains("MaxContentValues", incomplete.Message);
+    }
+
+    /// <summary>
+    ///     Proves that a full queue of content streams is reported: with the queue limit lowered to one, a page with three
+    ///     appearance streams reports an incomplete scan, and with the default limit it is clean.
+    /// </summary>
+    [Fact]
+    public void PdfACheckerDeviceColors_FullQueue_ReportsAnIncompleteScan()
+    {
+        // Arrange: three annotations, each with its own appearance stream
+        using var document = PdfATestDocuments.Claiming(3, "B", configure: built =>
+            built.Pages[0].Dictionary["Annots"] = new PdfArray(Enumerable.Range(0, 3).Select(_ => (PdfObject)new PdfDictionary
+            {
+                ["AP"] = new PdfDictionary { ["N"] = Form(built, GrayFill) },
+            })));
+        var profile = PdfAProfile.For(PdfAConformance.A3b);
+        var roomy = new List<PdfAIssue>();
+        var full = new List<PdfAIssue>();
+
+        // Act
+        new PdfADeviceColors(document, profile, roomy).Run();
+        new PdfADeviceColors(document, profile, full, maxQueuedItems: 1).Run();
+
+        // Assert
+        Assert.Empty(roomy);
+        var incomplete = Assert.Single(full);
+        Assert.Equal(PdfAIssueKind.DeviceColorSpace, incomplete.Kind);
+        Assert.Contains("could not be checked completely", incomplete.Message);
+        Assert.Contains("more than 1 content streams waiting", incomplete.Message);
     }
 
     /// <summary>

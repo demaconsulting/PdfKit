@@ -191,7 +191,7 @@ public static partial class PdfAChecker
         CheckMetadata(document, info, profile, issues);
         CheckCatalog(document, profile, issues);
         new PdfAObjectScan(document, profile, issues).Run();
-        new PdfADeviceColors(document, profile, issues).Run();
+        new PdfADeviceColors(document, profile, issues, budget.ScanBudget).Run();
         CheckEmbeddedFiles(document, profile, depth, budget, issues);
     }
 
