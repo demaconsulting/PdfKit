@@ -89,8 +89,8 @@ sections:
                   - PdfContentParser_Parse_NestedOpenersThenManyNumbers_WorkDoesNotGrowWithNesting
                   - PdfContentParser_Parse_ClosedContainersBetweenOpeners_EachReadOnce
                   - PdfContentParser_TryReadScan_NestedOpenersThenManyNumbers_ReadOnce
-                  - PdfContentParser_TryReadScan_ClosedContainersBetweenOpeners_EachReadOnce                  -
-                    PdfContentParser_Parse_InlineImageMalformedParameters_DroppedOrSkipped
+                  - PdfContentParser_TryReadScan_ClosedContainersBetweenOpeners_EachReadOnce
+                  - PdfContentParser_Parse_InlineImageMalformedParameters_DroppedOrSkipped
 
               - id: PdfKitCore-PdfContentParser-Limits
                 title: >-
