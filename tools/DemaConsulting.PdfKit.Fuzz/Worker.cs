@@ -48,17 +48,17 @@ internal static class FindingsFolders
     /// <summary>Gets the folder of the saved findings.</summary>
     /// <param name="target">The target folder.</param>
     /// <returns>The folder.</returns>
-    public static string Findings(string target) => Directory.CreateDirectory(Path.Combine(target, "findings")).FullName;
+    public static string Findings(string target) => Directory.CreateDirectory(Path.Join(target, "findings")).FullName;
 
     /// <summary>Gets the corpus folder (inputs that reached new coverage).</summary>
     /// <param name="target">The target folder.</param>
     /// <returns>The folder.</returns>
-    public static string Corpus(string target) => Directory.CreateDirectory(Path.Combine(target, "corpus")).FullName;
+    public static string Corpus(string target) => Directory.CreateDirectory(Path.Join(target, "corpus")).FullName;
 
     /// <summary>Gets the folder of the transient files of the workers.</summary>
     /// <param name="target">The target folder.</param>
     /// <returns>The folder.</returns>
-    public static string Work(string target) => Directory.CreateDirectory(Path.Combine(target, "work")).FullName;
+    public static string Work(string target) => Directory.CreateDirectory(Path.Join(target, "work")).FullName;
 
     /// <summary>
     ///     Computes a short hash of a text or of bytes.
@@ -108,9 +108,9 @@ internal static class Worker
         var seeds = new List<byte[]>();
         var known = new HashSet<string>(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        var stats = new Stats(Path.Combine(work, $"stats-{Environment.ProcessId}.txt"));
+        var stats = new Stats(Path.Join(work, $"stats-{Environment.ProcessId}.txt"));
 
-        using var current = new CurrentInput(Path.Combine(work, $"current-{Environment.ProcessId}.bin"), target.MaxInputBytes + 1024);
+        using var current = new CurrentInput(Path.Join(work, $"current-{Environment.ProcessId}.bin"), target.MaxInputBytes + 1024);
 
         void Evaluate(byte[] input, bool keep, string label)
         {
@@ -165,7 +165,7 @@ internal static class Worker
                 var name = FindingsFolders.Hash(input);
                 if (known.Add(name))
                 {
-                    File.WriteAllBytes(Path.Combine(corpusFolder, name + ".bin"), input);
+                    File.WriteAllBytes(Path.Join(corpusFolder, name + ".bin"), input);
                 }
             }
         }
@@ -251,10 +251,10 @@ internal static class Worker
         var suffix = index == 0 ? string.Empty : "-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
         try
         {
-            File.WriteAllBytes(Path.Combine(folder, baseName + suffix + ".bin"), input);
+            File.WriteAllBytes(Path.Join(folder, baseName + suffix + ".bin"), input);
             if (index == 0)
             {
-                File.WriteAllText(Path.Combine(folder, baseName + ".txt"), description + Environment.NewLine);
+                File.WriteAllText(Path.Join(folder, baseName + ".txt"), description + Environment.NewLine);
             }
         }
         catch (IOException)

@@ -99,7 +99,7 @@ internal static class Program
             Directory.CreateDirectory(args[0]);
             foreach (var (fileName, create) in Samples)
             {
-                var path = Path.Combine(args[0], fileName);
+                var path = Path.Join(args[0], fileName);
                 File.WriteAllBytes(path, create());
                 Console.WriteLine($"Wrote {path}");
             }

@@ -1,3 +1,4 @@
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Filters;
 using DemaConsulting.PdfKit.Fonts;
@@ -172,11 +173,11 @@ public class PdfExceptionTests
     public void PdfErrorCodes_Constants_ListedInUserGuideCatalog()
     {
         // Arrange: the codes in the table of the "Error Codes" section of the user guide
-        var guide = File.ReadAllLines(Path.Combine(FindRepositoryRoot(), "docs", "user_guide", "introduction.md"));
+        var guide = File.ReadAllLines(FsPath.Join(FindRepositoryRoot(), "docs", "user_guide", "introduction.md"));
         var start = Array.FindIndex(guide, line => line.StartsWith("### Error Codes", StringComparison.Ordinal));
         Assert.True(start >= 0);
         var documented = new List<string>();
-        for (var index = start + 1; index < guide.Length && !guide[index].StartsWith("#", StringComparison.Ordinal); index++)
+        for (var index = start + 1; index < guide.Length && !guide[index].StartsWith('#'); index++)
         {
             if (guide[index].StartsWith("| `", StringComparison.Ordinal))
             {
@@ -197,11 +198,11 @@ public class PdfExceptionTests
     public void PdfErrorCodes_Constants_NamedInUserGuideConstantsTable()
     {
         // Arrange: the rows (constant and code) of the table under "Constants of PdfErrorCodes"
-        var guide = File.ReadAllLines(Path.Combine(FindRepositoryRoot(), "docs", "user_guide", "introduction.md"));
+        var guide = File.ReadAllLines(FsPath.Join(FindRepositoryRoot(), "docs", "user_guide", "introduction.md"));
         var start = Array.FindIndex(guide, line => line.StartsWith("#### Constants of PdfErrorCodes", StringComparison.Ordinal));
         Assert.True(start >= 0);
         var documented = new List<string>();
-        for (var index = start + 1; index < guide.Length && !guide[index].StartsWith("#", StringComparison.Ordinal); index++)
+        for (var index = start + 1; index < guide.Length && !guide[index].StartsWith('#'); index++)
         {
             if (guide[index].StartsWith("| `", StringComparison.Ordinal))
             {
@@ -297,7 +298,7 @@ public class PdfExceptionTests
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "docs", "user_guide", "introduction.md")))
+            if (File.Exists(FsPath.Join(directory.FullName, "docs", "user_guide", "introduction.md")))
             {
                 return directory.FullName;
             }

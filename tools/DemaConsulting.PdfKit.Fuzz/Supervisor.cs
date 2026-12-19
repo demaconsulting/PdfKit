@@ -77,13 +77,13 @@ internal static class Supervisor
         })).ToArray();
         Task.WaitAll(tasks);
 
-        var findings = Directory.Exists(Path.Combine(folder, "findings"))
-            ? Directory.GetFiles(Path.Combine(folder, "findings"), "*.txt").Length
+        var findings = Directory.Exists(Path.Join(folder, "findings"))
+            ? Directory.GetFiles(Path.Join(folder, "findings"), "*.txt").Length
             : 0;
         var elapsed = DateTime.UtcNow - startedAt;
         var summary = $"[{options.Target}] {executions} executions in {elapsed.TotalMinutes:F1} min ({executions / Math.Max(1, elapsed.TotalSeconds):F0}/s); coverage {(Coverage.Enabled ? "on" : "see worker")}, edges {edges}, corpus {corpus}; fatal {fatal}; finding files {findings}";
         Console.WriteLine(summary);
-        File.AppendAllText(Path.Combine(folder, "summary.txt"), summary + Environment.NewLine);
+        File.AppendAllText(Path.Join(folder, "summary.txt"), summary + Environment.NewLine);
         return findings > 0 ? 1 : 0;
     }
 
@@ -145,10 +145,10 @@ internal static class Supervisor
         var pid = process.Id;
         var code = process.ExitCode;
         var work = FindingsFolders.Work(options.TargetFolder);
-        var statsPath = Path.Combine(work, $"stats-{pid}.txt");
+        var statsPath = Path.Join(work, $"stats-{pid}.txt");
         var stats = ReadStats(statsPath);
         var fatal = false;
-        var currentPath = Path.Combine(work, $"current-{pid}.bin");
+        var currentPath = Path.Join(work, $"current-{pid}.bin");
         if (code is not (ExitCodes.Done or ExitCodes.Hang or ExitCodes.Heap))
         {
             fatal = true;
@@ -176,12 +176,12 @@ internal static class Supervisor
         var existing = Directory.GetFiles(findings, name + "*.bin").Length;
         if (existing < 3)
         {
-            File.WriteAllBytes(Path.Combine(findings, name + (existing == 0 ? string.Empty : "-" + existing.ToString(CultureInfo.InvariantCulture)) + ".bin"), input);
+            File.WriteAllBytes(Path.Join(findings, name + (existing == 0 ? string.Empty : "-" + existing.ToString(CultureInfo.InvariantCulture)) + ".bin"), input);
         }
 
         if (existing == 0)
         {
-            File.WriteAllText(Path.Combine(findings, name + ".txt"), $"crash: exit code 0x{code:X8}\r\n{signature}\r\n\r\n{stderr}");
+            File.WriteAllText(Path.Join(findings, name + ".txt"), $"crash: exit code 0x{code:X8}\r\n{signature}\r\n\r\n{stderr}");
         }
 
         Console.WriteLine($"[{options.Target}] worker crashed with exit code 0x{code:X8}; input saved as {name}");

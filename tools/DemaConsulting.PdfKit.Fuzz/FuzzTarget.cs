@@ -45,7 +45,7 @@ internal sealed class SeedContext
     /// <returns>The file contents.</returns>
     public IEnumerable<byte[]> Fixtures(string pattern)
     {
-        var test = Path.Combine(_repositoryRoot, "test");
+        var test = Path.Join(_repositoryRoot, "test");
         if (!Directory.Exists(test))
         {
             yield break;
@@ -73,7 +73,7 @@ internal sealed class SeedContext
     /// <returns>The file contents.</returns>
     public IEnumerable<byte[]> SampleAssets(string pattern)
     {
-        var folder = Path.Combine(_repositoryRoot, "tools", "DemaConsulting.PdfKit.Samples", "Assets");
+        var folder = Path.Join(_repositoryRoot, "tools", "DemaConsulting.PdfKit.Samples", "Assets");
         return Directory.Exists(folder)
             ? Directory.EnumerateFiles(folder, pattern).OrderBy(f => f, StringComparer.Ordinal).Select(File.ReadAllBytes)
             : [];
@@ -90,7 +90,7 @@ internal sealed class SeedContext
         var folder = Environment.GetEnvironmentVariable("PDFKIT_FUZZ_SAMPLES");
         if (string.IsNullOrEmpty(folder))
         {
-            folder = Path.Combine(Path.GetTempPath(), "pdfkit-fuzz-samples");
+            folder = Path.Join(Path.GetTempPath(), "pdfkit-fuzz-samples");
         }
 
         return Directory.Exists(folder)
@@ -103,7 +103,7 @@ internal sealed class SeedContext
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (folder != null)
         {
-            if (File.Exists(Path.Combine(folder.FullName, "AGENTS.md")))
+            if (File.Exists(Path.Join(folder.FullName, "AGENTS.md")))
             {
                 return folder.FullName;
             }
