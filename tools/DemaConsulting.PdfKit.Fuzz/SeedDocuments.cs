@@ -168,16 +168,14 @@ internal static class SeedDocuments
                 content.BeginText().SetFont(font, 11).MoveText(72, 690).ShowText("A tagged paragraph of text.", true).EndText();
             }
 
-            using (var list = root.BeginChild(PdfStandardStructureType.L))
+            using var list = root.BeginChild(PdfStandardStructureType.L);
+            for (var i = 0; i < 2; i++)
             {
-                for (var i = 0; i < 2; i++)
+                using var item = list.BeginChild(PdfStandardStructureType.LI);
+                using var body = item.BeginChild(PdfStandardStructureType.LBody);
+                using (content.Tag(body))
                 {
-                    using var item = list.BeginChild(PdfStandardStructureType.LI);
-                    using var body = item.BeginChild(PdfStandardStructureType.LBody);
-                    using (content.Tag(body))
-                    {
-                        content.BeginText().SetFont(font, 11).MoveText(90, 660 - (i * 16)).ShowText($"Item {i}", true).EndText();
-                    }
+                    content.BeginText().SetFont(font, 11).MoveText(90, 660 - (i * 16)).ShowText($"Item {i}", true).EndText();
                 }
             }
         }

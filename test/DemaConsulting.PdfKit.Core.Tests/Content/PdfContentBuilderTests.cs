@@ -806,7 +806,7 @@ public class PdfContentBuilderTests
     public void PdfContentBuilder_SetGraphicsState_SoftMaskDisposedDocument_ThrowsObjectDisposedException()
     {
         // Arrange: a page builder whose document is then disposed
-        var document = PdfDocument.Create();
+        using var document = PdfDocument.Create();
         var content = document.AddPage(PdfPageSize.Letter).BeginContent();
         var mask = PdfSoftMaskDefinition.Luminosity(PdfRectangle.FromSize(0, 0, 10, 10), group => group.Rectangle(0, 0, 5, 5).Fill());
         document.Dispose();

@@ -266,7 +266,7 @@ public class PdfNamedDestinationBuilderTests
     public void PdfNamedDestinationBuilder_Set_DisposedDocument_Throws()
     {
         // Arrange: a builder and a destination of a document that is then disposed
-        var document = AnnotationTestFile.CreateDocument(1);
+        using var document = AnnotationTestFile.CreateDocument(1);
         var builder = document.NamedDestinationBuilder;
         var target = PdfDestinationTarget.Fit(document.Pages[0]);
         document.Dispose();
