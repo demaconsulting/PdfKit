@@ -522,6 +522,25 @@ tests:
           - query: "//batchSummary[@failedToParse='0']"
             count: 1
 
+  - name: VeraPdf_PdfA4f_EmptyTree_Compliant
+    description: "veraPDF validated the PDF/A-4f sample whose /EmbeddedFiles name tree is empty against the PDF/A-4f
+      profile without a failed rule, so level F needs the entry (rule 6.9-5) and not a file in it"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4f-empty-tree.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4f validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='true']"
+            count: 1
+          - query: "//validationReport[@isCompliant='false']"
+            count: 0
+          - query: "//validationReport/details[@failedRules='0' and @failedChecks='0']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
   - name: VeraPdf_PdfA4_JavaScript_Compliant
     description: "veraPDF validated the PDF/A-4 sample whose open action runs JavaScript against the PDF/A-4 profile
       without a failed rule, so the JavaScript that PDF/A-4 allows is accepted"
@@ -670,6 +689,82 @@ tests:
           - query: "//validationReport[@isCompliant='true']"
             count: 0
           - query: "//rule[@clause='6.6.3' and @testNumber='1' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4f_AssociatedOnly_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-4f file whose only file is an associated file (/AF) and
+      has no /EmbeddedFiles name tree, for rule 6.9-5"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4f-associated-only.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4f validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.9' and @testNumber='5' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4f_NullFileName_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-4f file whose file specification has /UF with the value
+      null, for rule 6.9-2"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4f-uf-null.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4f validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.9' and @testNumber='2' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA4_UnknownAction_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-4 file whose open action has an action type that ISO
+      32000 does not define, for rule 6.6.1-1"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-4-action-unknown.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-4 validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.6.1' and @testNumber='1' and @status='failed']"
+            min: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
+  - name: VeraPdf_PdfA2b_UnknownAction_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-2b file whose open action has an action type that ISO
+      32000 does not define, for rule 6.5.1-1"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-2b-action-unknown.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-2b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.5.1' and @testNumber='1' and @status='failed']"
             min: 1
           - query: "//batchSummary[@failedToParse='0']"
             count: 1

@@ -57,7 +57,8 @@ internal static partial class SampleDocuments
 
     /// <summary>
     ///     Creates the PDF/A-4f sample: the document of <see cref="CreatePdfA4"/> with the Markdown source attached, which
-    ///     level F allows in any format and needs at least once.
+    ///     level F allows in any format; the attachment gives the document the <c>/EmbeddedFiles</c> name tree that level F
+    ///     needs (it needs the tree, not a certain number of files).
     /// </summary>
     /// <returns>The bytes of the document.</returns>
     public static byte[] CreatePdfA4f() => BuildPdfA4("F", "PdfKit PDF/A-4f sample", true, null, null, true);
@@ -137,11 +138,68 @@ internal static partial class SampleDocuments
 
     /// <summary>
     ///     Creates the negative control for the embedded file rule of PDF/A-4f: a document that claims level F and has no
-    ///     embedded file.
+    ///     <c>/EmbeddedFiles</c> name tree (and so no embedded file).
     /// </summary>
     /// <returns>The bytes of the document.</returns>
     public static byte[] CreatePdfA4fWithoutAttachment() =>
         BuildPdfA4("F", "PdfKit PDF/A-4f negative control: no embedded file", false, null, null, true);
+
+    /// <summary>
+    ///     Creates the PDF/A-4f sample whose <c>/EmbeddedFiles</c> name tree is empty: level F needs the entry in the name
+    ///     dictionary (rule 6.9-5) and no file in it, so veraPDF accepts the document.
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreatePdfA4fWithEmptyTree() =>
+        BuildPdfA4(
+            "F",
+            "PdfKit PDF/A-4f sample: empty name tree",
+            false,
+            null,
+            document => document.Catalog["Names"] = new PdfDictionary { ["EmbeddedFiles"] = new PdfDictionary { ["Names"] = new PdfArray() } },
+            true);
+
+    /// <summary>
+    ///     Creates the negative control for the name tree rule of PDF/A-4f: a document that claims level F whose only file
+    ///     is an associated file (<c>/AF</c>), because rule 6.9-5 asks for the <c>/EmbeddedFiles</c> entry of the name
+    ///     dictionary and an associated file does not give it.
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreatePdfA4fWithAssociatedFileOnly() =>
+        BuildPdfA4(
+            "F",
+            "PdfKit PDF/A-4f negative control: associated file without name tree",
+            true,
+            null,
+            RemoveNameTree,
+            true);
+
+    /// <summary>
+    ///     Creates the negative control for the file name rule of PDF/A-4: a document that claims level F whose file
+    ///     specification has <c>/UF</c> with the value null, which veraPDF treats as a missing key (rule 6.9-2).
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreatePdfA4fWithNullFileName() =>
+        BuildPdfA4(
+            "F",
+            "PdfKit PDF/A-4f negative control: /UF is null",
+            true,
+            null,
+            document => document.EmbeddedFiles[0].FileSpecification["UF"] = PdfNull.Instance,
+            true);
+
+    /// <summary>
+    ///     Creates the negative control for the action rule of PDF/A-4: an open action whose type is not one that ISO
+    ///     32000 defines, which veraPDF does not accept (rule 6.6.1-1 lists the allowed types).
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreatePdfA4WithUnknownAction() =>
+        BuildPdfA4(
+            null,
+            "PdfKit PDF/A-4 negative control: unknown action",
+            false,
+            null,
+            document => document.Catalog["OpenAction"] = new PdfDictionary { ["S"] = new PdfName("Bogus") },
+            true);
 
     /// <summary>
     ///     Creates the negative control for the additional actions rule of PDF/A-4: a page whose <c>/AA</c> has the key
@@ -187,6 +245,19 @@ internal static partial class SampleDocuments
             change,
             revision: PdfA4Revision,
             removeInformation: removeInformation);
+
+    /// <summary>
+    ///     Removes the <c>/EmbeddedFiles</c> entry of the name dictionary of the catalog, so that the files are still in the
+    ///     document (the catalog's associated files) but are not in a name tree.
+    /// </summary>
+    /// <param name="document">The opened document.</param>
+    private static void RemoveNameTree(PdfDocument document)
+    {
+        if (document.Resolve(document.Catalog.Get("Names")) is PdfDictionary names)
+        {
+            names.Remove("EmbeddedFiles");
+        }
+    }
 
     /// <summary>
     ///     Sets the header version of the document to PDF 2.0, which PDF/A-4 is based on.

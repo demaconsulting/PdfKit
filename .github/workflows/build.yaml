@@ -340,6 +340,11 @@ jobs:
           validate 4 pdfa-4-attachment.pdf verapdf-4-attachment.xml
           validate 4f pdfa-4f-attachment-missing.pdf verapdf-4f-attachment-missing.xml
           validate 4 pdfa-4-additional-actions.pdf verapdf-4-additional-actions.xml
+          validate 4f pdfa-4f-empty-tree.pdf verapdf-4f-empty-tree.xml
+          validate 4f pdfa-4f-associated-only.pdf verapdf-4f-associated-only.xml
+          validate 4f pdfa-4f-uf-null.pdf verapdf-4f-uf-null.xml
+          validate 4 pdfa-4-action-unknown.pdf verapdf-4-action-unknown.xml
+          validate 2b pdfa-2b-action-unknown.pdf verapdf-2b-action-unknown.xml
 
       - name: Assert veraPDF validation with FileAssert
         if: matrix.os == 'ubuntu-latest'

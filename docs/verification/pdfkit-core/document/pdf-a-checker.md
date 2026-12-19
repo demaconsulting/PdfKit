@@ -5,7 +5,10 @@
 The `PdfAChecker` unit is verified with unit tests in `Document/PdfACheckerTests.cs` (the rules that every level of
 PDF/A-1, PDF/A-2, PDF/A-3, and PDF/A-4 shares), `Document/PdfACheckerPartsTests.cs` (the level model, the identification
 resolution, and the rules that differ by part), `Document/PdfACheckerPart1Tests.cs` (the rules of PDF/A-1), and
-`Document/PdfACheckerPart4Tests.cs` (the rules of PDF/A-4, 4e, and 4f). A clean
+`Document/PdfACheckerPart4Tests.cs` (the rules of PDF/A-4, 4e, and 4f), `Document/PdfACheckerActionTests.cs` (the action
+types, an allow-list in every part), and `Document/PdfACheckerEmbeddedFilesTests.cs` (the `/EmbeddedFiles` name tree of
+PDF/A-4f, the types of `/F` and `/UF`, an incomplete list of embedded files, and the budget of the attachments that one
+check examines, through the internal `CheckWithAttachmentBudget` with small limits). A clean
 document is written with `EnablePdfA` and an embedded font, saved, and reopened;
 each defect is introduced on its own, through the public object model before saving (when the writer does not repair it)
 or on the reopened document, so each scenario shows the single entry that produces the expected issue. PdfKit writes
@@ -29,9 +32,11 @@ against "no issue", and, for a negative control, the rule that is broken. The ch
 language of PDF/A-3a, the output intent that is always required, the ban on the Crypt filter even with the Identity
 filter, and for PDF/A-1 the JPEG 2000 filter and object streams, which veraPDF 1.30 does not report) are PdfKit-verdict
 tests and are not asserted against veraPDF; the system test
-`PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot` covers the two rules of PDF/A-1. For
-PDF/A-4 the same holds for a level F file whose `/EmbeddedFiles` tree has no file (PdfKit asks for a file, veraPDF only
-for the tree).
+`PdfKitCore_PdfAChecker_Part1Basis_RejectsJpxAndObjectStreamsThatVeraPdfDoesNot` covers the two rules of PDF/A-1. The
+rules that PdfKit applies to attachments that veraPDF validates completely (an attachment is a PDF/A file that passes
+its check, within a bounded depth and a bounded budget of decoded bytes and attachments, and an incomplete list of
+embedded files is reported) are PdfKit-verdict tests as well. For PDF/A-4f, PdfKit and veraPDF agree exactly: both ask
+for the `/EmbeddedFiles` entry of the name dictionary and not for a file in it (6.9-5).
 
 | Sample | Level | veraPDF (profile and result) | Checker verdict |
 | --- | --- | --- | --- |
@@ -67,6 +72,11 @@ for the tree).
 | `pdfa-4-attachment.pdf` | 4 | `4`: rule 6.9-3 | `EmbeddedFileNotPdfA` |
 | `pdfa-4f-attachment-missing.pdf` | 4f | `4f`: rule 6.9-5 | `EmbeddedFileNotAssociated` |
 | `pdfa-4-additional-actions.pdf` | 4 | `4`: rule 6.6.3-1 | `ForbiddenFeature` |
+| `pdfa-4f-empty-tree.pdf` | 4f | `4f`: compliant (an empty `/EmbeddedFiles` tree) | no issue |
+| `pdfa-4f-associated-only.pdf` | 4f | `4f`: rule 6.9-5 (no name tree) | `EmbeddedFileNotAssociated` |
+| `pdfa-4f-uf-null.pdf` | 4f | `4f`: rule 6.9-2 (`/UF` is null) | `EmbeddedFileNotAssociated` |
+| `pdfa-4-action-unknown.pdf` | 4 | `4`: rule 6.6.1-1 (action type Bogus) | `ForbiddenAction` |
+| `pdfa-2b-action-unknown.pdf` | 2b | `2b`: rule 6.5.1-1 (action type Bogus) | `ForbiddenAction` |
 
 The system test is `PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`; its case has the name of the sample
 without `.pdf`. Where PdfKit differs from veraPDF it is
@@ -74,8 +84,7 @@ stricter, never more lenient on these samples: the checker enforces the language
 always present, the profile classes of the output intent, the JPEG 2000 filter and object streams of PDF/A-1, and the
 checker of this version does not check the content rules that veraPDF does (colors, glyph widths, annotation
 appearances, the `/CIDSet` of subset CID fonts that PDF/A-1 needs, the `.notdef` glyph and the optional content
-configuration names of PDF/A-4, and the syntax rules of the file); a PDF/A-4f file with an empty `/EmbeddedFiles` tree
-is reported by PdfKit and accepted by veraPDF.
+configuration names of PDF/A-4, and the syntax rules of the file).
 
 #### Test Environment
 
@@ -100,13 +109,19 @@ N/A - standard test environment.
   a level that requires the equivalence (PDF/A-1); PDF/A-2 and PDF/A-3 do not require it.
 - Fonts without a program are reported at every level and fonts without a usable Unicode mapping (a missing, dangling,
   non-stream, or garbage `/ToUnicode`) at levels A and U only.
-- Forbidden content, encryption, a header version outside 1.0 to 1.7, page additional actions (not for PDF/A-1), and
-  annotation types that the part does not allow are reported once per kind; allowed named actions, allowed annotation
-  types, and, for PDF/A-2 and PDF/A-3, transparency are not.
+- Forbidden content, encryption, a header version outside 1.0 to 1.7 (any header from `%PDF-1.0` to `%PDF-1.7` for
+  PDF/A-1, whose PDF 1.4 basis is not a header rule), page additional actions (not for PDF/A-1), and annotation types
+  that the part does not allow are reported once per kind; allowed named actions, allowed annotation types, and, for
+  PDF/A-2 and PDF/A-3, transparency are not.
 - For PDF/A-1, each kind of transparency, optional content, embedded files (once, however embedded), a cross-reference
   stream, object streams, the JPEG 2000 filter, the actions and annotation types that PDF 1.4 does not have, actions of
   form fields, and a second `dc:creator` are reported by name, and PDF/A-2 reports none of them.
-- An embedded file without `/F` and `/UF` is reported for PDF/A-2 and PDF/A-3; only PDF/A-3 needs the relationship, the
+- The action types of every part are an allow-list (as in veraPDF 6.6.1-1 and 6.5.1-1): a type that the part does not
+  allow, an unknown type, and an action dictionary without `/S` are reported wherever the action is (the open action,
+  an annotation, an additional action, a chained action, also long or looping chains), a structure element and a
+  transparency group are not taken for actions, and the allowed types of each part are the veraPDF ones.
+- An embedded file without the strings `/F` and `/UF` (null, missing, or of another type) is reported for PDF/A-2 and
+  PDF/A-3; only PDF/A-3 needs the relationship, the
   media type, and the association; a PDF/A-2 attachment that is not a PDF/A-1 or PDF/A-2 file that passes its check is
   reported with the reason, attachments nested deeper than 2 levels are reported, and a PDF/A-2 attachment that is a
   PDF/A-1 or PDF/A-2 file that passes is accepted.
@@ -115,8 +130,13 @@ N/A - standard test environment.
   `/PieceInfo` is reported); no extension schema is required; JavaScript is allowed; additional actions may have the
   keys E, X, D, U, Fo, and Bl only (the others are named once; a widget is not held to it); SetOCGState, GoTo3DView, 3D,
   and rich media are allowed in PDF/A-4e only and file attachment annotations in PDF/A-4f only; the base level allows
-  only PDF/A-1, PDF/A-2, and PDF/A-4 attachments, levels E and F any format, and level F needs an embedded file; the
-  attachment details need the names, a media type, and a relationship but no `/AF` listing.
+  only PDF/A-1, PDF/A-2, and PDF/A-4 attachments, levels E and F any format, and level F needs an `/EmbeddedFiles` entry
+  in the name dictionary (an empty tree passes; a file that is only associated or attached by an annotation does not);
+  the attachment details need the names, a media type, and a relationship but no `/AF` listing.
+- An embedded file list that is cut short or lacks a file that could not be listed is reported (never passed) with the
+  kind that fits the level, and one check examines at most 256 MiB of attachments and 1,000 attachments in all, nested
+  ones included: each attachment that the budget kept from being verified is reported, so a document is never passed
+  because its attachments were not examined.
 
 #### Test Scenarios
 
@@ -227,10 +247,90 @@ scenario is tested by `PdfAChecker_Check_Part4Attachments_BaseLevelAllowsOnlyPdf
 **PdfAChecker_Check_Part4Attachments_LevelsEAndFAllowAnyFormat**: a text attachment is reported for the base level and
 accepted for levels E and F. This scenario is tested by `PdfAChecker_Check_Part4Attachments_LevelsEAndFAllowAnyFormat`.
 
-**PdfAChecker_Check_Part4EmbeddedFiles_LevelFNeedsOneAndDetailsFollowThePart** (error path): level F without an embedded
-file reports the missing file (rule 6.9-5), level E does not; an attachment of level F not listed in `/AF` is accepted;
-one without `/AFRelationship` or without `/UF` is reported with what is missing. This scenario is tested by
-`PdfAChecker_Check_Part4EmbeddedFiles_LevelFNeedsOneAndDetailsFollowThePart`.
+**PdfAChecker_Check_Part4EmbeddedFiles_LevelFNeedsOneAndDetailsFollowThePart** (error path): level F without an
+`/EmbeddedFiles` name tree reports the missing tree (rule 6.9-5), level E does not; an attachment of level F not listed
+in `/AF` is accepted; one without `/AFRelationship` or without `/UF` is reported with what is missing. This scenario is
+tested by `PdfAChecker_Check_Part4EmbeddedFiles_LevelFNeedsOneAndDetailsFollowThePart`.
+
+**PdfAChecker_Check_Part4fEmbeddedFilesTree_OnlyTheNameTreeEntryCounts** (error path): level F with an empty name tree
+and no file reports nothing (as veraPDF), and a document whose only file is in `/AF`, whose only file is attached by a
+file attachment annotation, whose `/EmbeddedFiles` value is null, or that has no name dictionary each report the missing
+tree once with the text "The catalog has no /EmbeddedFiles name tree in its name dictionary; PDF/A-4f needs one.". This
+scenario is tested by `PdfAChecker_Check_Part4fEmbeddedFilesTree_OnlyTheNameTreeEntryCounts`.
+
+**PdfAChecker_Check_FileSpecificationNames_MustBeStrings** (error path): for PDF/A-3 and PDF/A-4f an attachment whose
+`/F` or `/UF` is null, missing, an integer, a name, or a reference to null is reported with "has no /F and /UF in its
+file specification", and one whose `/F` is an empty string or whose `/UF` is a reference to a string is accepted, as
+veraPDF rules 6.8-2 and 6.9-2 do. This scenario is tested by `PdfAChecker_Check_FileSpecificationNames_MustBeStrings`.
+
+**PdfAChecker_Check_TruncatedEmbeddedFileList_IsReported** (error path): a catalog whose associated files array has
+1,001 entries (the reader lists 1,000) is reported once for PDF/A-2 (`EmbeddedFileNotPdfA`), PDF/A-3, and PDF/A-4f
+(`EmbeddedFileNotAssociated`) with "could not be checked completely", "the list was cut short", and the limit. This
+scenario is tested by `PdfAChecker_Check_TruncatedEmbeddedFileList_IsReported`.
+
+**PdfAChecker_Check_SkippedFileSpecification_IsReported** (error path): an associated file entry that names an external
+file, is an integer, or is a dictionary whose `/EF` has no stream is reported once with the count of one for each
+kind of level, and an entry that is null (a missing file specification, which hides no file) is not. This scenario is
+tested by `PdfAChecker_Check_SkippedFileSpecification_IsReported`.
+
+**PdfAChecker_Check_CompleteEmbeddedFileList_IsNotReported**: a document of PDF/A-2, PDF/A-3, or PDF/A-4f with a
+complete list reports nothing. This scenario is tested by `PdfAChecker_Check_CompleteEmbeddedFileList_IsNotReported`.
+
+**PdfAChecker_Check_AttachmentCountBudget_ReportsTheAttachmentsNotVerified** (boundary): with three PDF/A attachments, a
+budget of three attachments reports nothing, a budget of one reports "2 embedded files were not verified" naming the
+second, and a budget of none reports three. This scenario is tested by
+`PdfAChecker_Check_AttachmentCountBudget_ReportsTheAttachmentsNotVerified`.
+
+**PdfAChecker_Check_AttachmentByteBudget_FailsClosed** (boundary): with a byte budget for one attachment and 100 bytes
+more, the second attachment is reported as larger than the 100 bytes that may still be decoded and the third as not
+verified; a budget of 10 bytes reports the first and the other two; a budget for all three reports nothing. This
+scenario is tested by `PdfAChecker_Check_AttachmentByteBudget_FailsClosed`.
+
+**PdfAChecker_Check_NestedAttachments_ShareTheBudget** (boundary): a document that holds a PDF/A-2b file that holds
+another one is clean with a budget of two attachments, and with a budget of one attachment, or of the bytes of the
+first, the attachment that holds the other fails its check with the reason from the inner level. This scenario is
+tested by `PdfAChecker_Check_NestedAttachments_ShareTheBudget`.
+
+**PdfAChecker_Check_DefaultBudget_IsLargeEnoughForOrdinaryAttachments**: a document with 20 PDF/A attachments is clean
+with the documented limits, and `CheckWithAttachmentBudget` refuses a null document. This scenario is tested by
+`PdfAChecker_Check_DefaultBudget_IsLargeEnoughForOrdinaryAttachments`.
+
+**PdfAChecker_Check_UnknownActionType_ReportedWhereverTheActionIs** (error path): an action with the type Bogus in the
+open action, in a link annotation, as a chained action, as an additional action, and as an indirect object is reported
+once, with the allowed types and the clause of the part, for 1b, 2b, 3b, 4, 4e, and 4f (veraPDF reports each of them
+for rule 6.6.1-1 or 6.5.1-1). This scenario is tested by
+`PdfAChecker_Check_UnknownActionType_ReportedWhereverTheActionIs`.
+
+**PdfAChecker_Check_UnknownActionType_MessageNamesTheTypeTheAllowedTypesAndTheClause**: the exact messages for PDF/A-2
+(seven allowed types, ISO 19005-2, 6.5.1) and PDF/A-4 (ten, ISO 19005-4, 6.6.1). This scenario is tested by
+`PdfAChecker_Check_UnknownActionType_MessageNamesTheTypeTheAllowedTypesAndTheClause`.
+
+**PdfAChecker_Check_ActionWithoutType_Reported** (error path): an action dictionary with only `/Type /Action`, one with
+unrelated keys in a link annotation, and both together (counted as 2) are reported for each of the six levels. This
+scenario is tested by `PdfAChecker_Check_ActionWithoutType_Reported`.
+
+**PdfAChecker_Check_AllowedActionTypes_AcceptedAndForbiddenOnesKeepTheirMessage**: a chain that holds every allowed type
+of the level reports nothing, the named action `Print` is reported as `Named Print`, and every known type that the level
+does not allow is reported by name with "which PDF/A forbids". This scenario is tested by
+`PdfAChecker_Check_AllowedActionTypes_AcceptedAndForbiddenOnesKeepTheirMessage`.
+
+**PdfAChecker_Check_DictionariesThatAreNotActions_AreNotReported**: a structure element with an `/S` and attributes in
+its `/A`, a dictionary with `/S /Document`, a transparency group, and a text annotation are not reported for any of the
+six levels. This scenario is tested by `PdfAChecker_Check_DictionariesThatAreNotActions_AreNotReported`.
+
+**PdfAChecker_Check_ActionChains_LoopsEndAndLongChainsAreFollowed** (boundary): an action that names itself as the next
+one is reported as nothing, and a chain of 20,000 indirect actions that ends in an unknown type is followed without a
+stack overflow and reports the type once. This scenario is tested by
+`PdfAChecker_Check_ActionChains_LoopsEndAndLongChainsAreFollowed`.
+
+**PdfAChecker_Check_TypesOfLaterParts_AreForbiddenNotUnknownInEarlierParts**: GoToE (PDF/A-1) and GoToDp (PDF/A-2) are
+reported by name as forbidden actions, not as unknown types, and PDF/A-4 allows GoToDp. This scenario is tested by
+`PdfAChecker_Check_TypesOfLaterParts_AreForbiddenNotUnknownInEarlierParts`.
+
+**PdfAChecker_Check_Part1Header_IsAnyPdf1xVersionNotOnlyPdf14** (boundary): a PDF/A-1b file with the header `%PDF-1.0`,
+`%PDF-1.3`, `%PDF-1.4`, `%PDF-1.5`, or `%PDF-1.7` reports nothing (veraPDF 1.30 accepts the same headers: its rule
+6.1.2-1 asks for `%PDF-n.m`), and one with `%PDF-2.0` reports the unsupported version with the range 1.0 to 1.7. This
+scenario is tested by `PdfAChecker_Check_Part1Header_IsAnyPdf1xVersionNotOnlyPdf14`.
 
 **PdfAChecker_Check_Part4SharedRules_KeptAndDropped**: a PDF/A-4 document that is untagged, has a font without program
 or Unicode mapping, a graphics state with alpha and a blend mode, and optional content reports only the font program.

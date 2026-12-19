@@ -234,6 +234,11 @@ vp --flavour 4   --format mrr /data/pdfa-4-header-17.pdf         > artifacts/ver
 vp --flavour 4   --format mrr /data/pdfa-4-attachment.pdf        > artifacts/verapdf/verapdf-4-attachment.xml
 vp --flavour 4f  --format mrr /data/pdfa-4f-attachment-missing.pdf > artifacts/verapdf/verapdf-4f-attachment-missing.xml
 vp --flavour 4   --format mrr /data/pdfa-4-additional-actions.pdf > artifacts/verapdf/verapdf-4-additional-actions.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f-empty-tree.pdf       > artifacts/verapdf/verapdf-4f-empty-tree.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f-associated-only.pdf  > artifacts/verapdf/verapdf-4f-associated-only.xml
+vp --flavour 4f  --format mrr /data/pdfa-4f-uf-null.pdf          > artifacts/verapdf/verapdf-4f-uf-null.xml
+vp --flavour 4   --format mrr /data/pdfa-4-action-unknown.pdf    > artifacts/verapdf/verapdf-4-action-unknown.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-action-unknown.pdf   > artifacts/verapdf/verapdf-2b-action-unknown.xml
 
 # Assert on the reports; the broken files must be reported as not compliant, for the rule each one breaks
 dotnet fileassert verapdf
@@ -282,6 +287,11 @@ verapdf --flavour 4   --format mrr "$s/pdfa-4-header-17.pdf"         > artifacts
 verapdf --flavour 4   --format mrr "$s/pdfa-4-attachment.pdf"        > artifacts/verapdf/verapdf-4-attachment.xml
 verapdf --flavour 4f  --format mrr "$s/pdfa-4f-attachment-missing.pdf" > artifacts/verapdf/verapdf-4f-attachment-missing.xml
 verapdf --flavour 4   --format mrr "$s/pdfa-4-additional-actions.pdf" > artifacts/verapdf/verapdf-4-additional-actions.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f-empty-tree.pdf"       > artifacts/verapdf/verapdf-4f-empty-tree.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f-associated-only.pdf"  > artifacts/verapdf/verapdf-4f-associated-only.xml
+verapdf --flavour 4f  --format mrr "$s/pdfa-4f-uf-null.pdf"          > artifacts/verapdf/verapdf-4f-uf-null.xml
+verapdf --flavour 4   --format mrr "$s/pdfa-4-action-unknown.pdf"    > artifacts/verapdf/verapdf-4-action-unknown.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-action-unknown.pdf"   > artifacts/verapdf/verapdf-2b-action-unknown.xml
 dotnet fileassert verapdf
 ```
 

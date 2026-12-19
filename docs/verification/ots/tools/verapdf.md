@@ -155,6 +155,16 @@ the attachment of any format that level F allows and needs is accepted.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
 
+#### VeraPdf_PdfA4f_EmptyTree_Compliant
+
+**Scenario**: veraPDF validates the PDF/A-4f sample whose `/EmbeddedFiles` name tree is empty (no file) with the
+PDF/A-4f profile.
+
+**Expected**: The report names `PDF/A-4f validation profile` and has the same compliant verdict and zero failures, so
+level F needs the entry (rule 6.9-5) and not a file in it.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-Validation`.
+
 #### VeraPdf_PdfA4_JavaScript_Compliant
 
 **Scenario**: veraPDF validates the PDF/A-4 sample whose open action runs JavaScript with the PDF/A-4 profile.
@@ -361,13 +371,53 @@ the keys E, X, D, U, Fo, and Bl are allowed), and has `failedToParse="0"`.
 
 **Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
 
+#### VeraPdf_PdfA4f_AssociatedOnly_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-4f file whose only file is an associated file (`/AF`) and
+that has no `/EmbeddedFiles` name tree, with the PDF/A-4f profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.9` with the test number `5`, and has
+`failedToParse="0"`, so an associated file does not give the entry that level F needs.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
+#### VeraPdf_PdfA4f_NullFileName_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-4f file whose file specification has `/UF` with the value
+null, with the PDF/A-4f profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.9` with the test number `2` (the file
+specification shall contain the `F` and `UF` keys), and has `failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
+#### VeraPdf_PdfA4_UnknownAction_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-4 file whose open action has the action type `Bogus`, with
+the PDF/A-4 profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.6.1` with the test number `1` (an
+action type is not on the list of allowed types), and has `failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
+#### VeraPdf_PdfA2b_UnknownAction_Detected
+
+**Scenario**: veraPDF validates the negative control, a PDF/A-2b file whose open action has the action type `Bogus`,
+with the PDF/A-2b profile.
+
+**Expected**: The report states `isCompliant="false"`, names the failed clause `6.5.1` with the test number `1`, and has
+`failedToParse="0"`.
+
+**Requirement coverage**: `PdfKit-OTS-VeraPdf-ViolationDetection`.
+
 ### Requirements Coverage
 
 - **`PdfKit-OTS-VeraPdf-Validation`**: VeraPdf_PdfA3a_Compliant, VeraPdf_PdfUa1_Compliant, VeraPdf_PdfA3b_Compliant,
   VeraPdf_PdfA3u_Compliant, VeraPdf_PdfA2b_Compliant, VeraPdf_PdfA2u_Compliant, VeraPdf_PdfA2a_Compliant,
   VeraPdf_PdfA2b_PdfAAttachment_Compliant, VeraPdf_PdfA2b_PdfA1Attachment_Compliant, VeraPdf_PdfA1b_Compliant,
   VeraPdf_PdfA1a_Compliant, VeraPdf_PdfA4_Compliant, VeraPdf_PdfA4e_Compliant, VeraPdf_PdfA4f_Compliant,
-  VeraPdf_PdfA4_JavaScript_Compliant, VeraPdf_PdfA4_PdfAAttachment_Compliant
+  VeraPdf_PdfA4_JavaScript_Compliant, VeraPdf_PdfA4_PdfAAttachment_Compliant, VeraPdf_PdfA4f_EmptyTree_Compliant
 - **`PdfKit-OTS-VeraPdf-ViolationDetection`**: VeraPdf_NonCompliant_Detected, VeraPdf_PdfA2b_Attachment_Detected,
   VeraPdf_PdfA2b_JavaScript_Detected, VeraPdf_PdfA2b_Pdf20Header_Detected, VeraPdf_PdfA1a_Untagged_Detected,
   VeraPdf_PdfA1b_SoftMask_Detected, VeraPdf_PdfA1b_BlendModeAlpha_Detected, VeraPdf_PdfA1b_TransparencyGroup_Detected,
@@ -375,4 +425,5 @@ the keys E, X, D, U, Fo, and Bl are allowed), and has `failedToParse="0"`.
   VeraPdf_PdfA1b_InformationMismatch_Detected, VeraPdf_PdfA1b_CrossReferenceStream_Detected,
   VeraPdf_PdfA1b_Lzw_Detected, VeraPdf_PdfA4_InformationDictionary_Detected, VeraPdf_PdfA4_RevisionMissing_Detected,
   VeraPdf_PdfA4_Header17_Detected, VeraPdf_PdfA4_Attachment_Detected, VeraPdf_PdfA4f_AttachmentMissing_Detected,
-  VeraPdf_PdfA4_AdditionalActions_Detected
+  VeraPdf_PdfA4_AdditionalActions_Detected, VeraPdf_PdfA4f_AssociatedOnly_Detected,
+  VeraPdf_PdfA4f_NullFileName_Detected, VeraPdf_PdfA4_UnknownAction_Detected, VeraPdf_PdfA2b_UnknownAction_Detected

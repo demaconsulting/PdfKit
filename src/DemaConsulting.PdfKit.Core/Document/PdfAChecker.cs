@@ -28,11 +28,12 @@ namespace DemaConsulting.PdfKit;
 ///             <item><description>an opened file has no <c>/ID</c>, a header version outside the range of the part (1.0 to 1.7 for PDF/A-2 and PDF/A-3, 2.0 to 2.9 for PDF/A-4), or encryption;</description></item>
 ///             <item><description>a font program is not embedded (such as a standard font), or, for levels A and U, a font has no <c>/ToUnicode</c> map and no standard encoding;</description></item>
 ///             <item><description>a stream uses the LZW or Crypt filter or refers to external content;</description></item>
-///             <item><description>launch, sound, movie, reset-form, import-data, hide, rendition, transition, and (except in PDF/A-4e) set-OCG-state and 3D actions, JavaScript (except in PDF/A-4), and named actions other than page navigation;</description></item>
+///             <item><description>an action type that the part does not allow (the types of each part are an allow-list, as in veraPDF, so an unknown type and an action without <c>/S</c> are reported as well as launch, sound, movie, reset-form, import-data, hide, rendition, transition, and (except in PDF/A-4e) set-OCG-state and 3D actions, and JavaScript (except in PDF/A-4)), and named actions other than page navigation;</description></item>
 ///             <item><description>additional actions of the catalog or (except in PDF/A-1) of a page (in PDF/A-4 only the keys E, X, D, U, Fo, and Bl are allowed), automatic optional content states (<c>/AS</c>), <c>/NeedAppearances true</c>, XFA forms, transfer functions, and annotation types that ISO 32000 does not define or that the part forbids (sound, movie, screen, and, except in PDF/A-4e, 3D and rich media; file attachments in PDF/A-1 and in PDF/A-4 except 4f);</description></item>
-///             <item><description>for PDF/A-2 to PDF/A-4, an embedded file without the names <c>/F</c> and <c>/UF</c> in its file specification.</description></item>
+///             <item><description>for PDF/A-2 to PDF/A-4, an embedded file without the strings <c>/F</c> and <c>/UF</c> in its file specification (a null or another type of value counts as missing).</description></item>
 ///         </list>
-///         PDF/A-1 (ISO 19005-1) is based on PDF 1.4 and additionally forbids what PDF 1.4 does not have or what needs
+///         PDF/A-1 (ISO 19005-1) is based on PDF 1.4, which states the features it allows and is not a rule about the header (any header
+///         from <c>%PDF-1.0</c> to <c>%PDF-1.7</c> is accepted), and it additionally forbids what PDF 1.4 does not have or what needs
 ///         the later parts: transparency (an image soft mask, a graphics state soft mask, a blend mode other than
 ///         Normal or Compatible, a constant alpha other than 1.0, and a transparency group on a page or a form), optional
 ///         content (<c>/OCProperties</c>), embedded files, cross-reference streams, object streams, and the
@@ -50,7 +51,8 @@ namespace DemaConsulting.PdfKit;
 ///         dictionary (allowed only with <c>/PieceInfo</c>, and then only <c>/ModDate</c>) and no extension schema
 ///         rules, and it allows JavaScript, transparency, and optional content. Its base level allows only PDF/A-1,
 ///         PDF/A-2, and PDF/A-4 files as attachments, PDF/A-4e and PDF/A-4f allow files of any format, and PDF/A-4f needs
-///         at least one embedded file; 3D and rich media content is allowed in PDF/A-4e only.
+///         an <c>/EmbeddedFiles</c> name tree in the name dictionary of the catalog (a file that is only associated or
+///         attached by an annotation does not satisfy it); 3D and rich media content is allowed in PDF/A-4e only.
 ///     </para>
 ///     <para>
 ///         <b>Never a silent pass.</b> An empty result means that no rule of the level that was resolved was found
@@ -131,7 +133,7 @@ public static partial class PdfAChecker
             throw new ArgumentOutOfRangeException(nameof(conformance), level, "The PDF/A conformance level is not defined.");
         }
 
-        return CheckNested(document, conformance, 0);
+        return CheckNested(document, conformance, 0, AttachmentBudget.Default());
     }
 
     /// <summary>
@@ -140,15 +142,16 @@ public static partial class PdfAChecker
     /// <param name="document">The document.</param>
     /// <param name="conformance">The level to check against, or null for the level the XMP metadata claims.</param>
     /// <param name="depth">How deeply the document is nested inside attachments; 0 for the document that was passed to <see cref="Check"/>.</param>
+    /// <param name="budget">What is left of the limits on the attachments that are examined, shared by the whole call.</param>
     /// <returns>The problems found.</returns>
-    private static List<PdfAIssue> CheckNested(PdfDocument document, PdfAConformance? conformance, int depth)
+    private static List<PdfAIssue> CheckNested(PdfDocument document, PdfAConformance? conformance, int depth, AttachmentBudget budget)
     {
         var issues = new List<PdfAIssue>();
         var info = document.GetXmpInfo();
         var profile = ResolveProfile(document, info, conformance, issues);
         if (profile is not null)
         {
-            Run(document, info, profile, depth, issues);
+            Run(document, info, profile, depth, budget, issues);
         }
 
         return issues;
@@ -165,7 +168,7 @@ public static partial class PdfAChecker
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(profile);
         var issues = new List<PdfAIssue>();
-        Run(document, document.GetXmpInfo(), profile, 0, issues);
+        Run(document, document.GetXmpInfo(), profile, 0, AttachmentBudget.Default(), issues);
         return issues;
     }
 
@@ -176,8 +179,9 @@ public static partial class PdfAChecker
     /// <param name="info">The typed XMP metadata, or null when there is none.</param>
     /// <param name="profile">The profile.</param>
     /// <param name="depth">How deeply the document is nested inside attachments.</param>
+    /// <param name="budget">What is left of the limits on the attachments that are examined, shared by the whole call.</param>
     /// <param name="issues">Receives the problems.</param>
-    private static void Run(PdfDocument document, PdfXmpInfo? info, PdfAProfile profile, int depth, List<PdfAIssue> issues)
+    private static void Run(PdfDocument document, PdfXmpInfo? info, PdfAProfile profile, int depth, AttachmentBudget budget, List<PdfAIssue> issues)
     {
         CheckLevelA(document, profile, issues);
         CheckFile(document, profile, issues);
@@ -185,7 +189,7 @@ public static partial class PdfAChecker
         CheckMetadata(document, info, profile, issues);
         CheckCatalog(document, profile, issues);
         new PdfAObjectScan(document, profile, issues).Run();
-        CheckEmbeddedFiles(document, profile, depth, issues);
+        CheckEmbeddedFiles(document, profile, depth, budget, issues);
     }
 
     /// <summary>

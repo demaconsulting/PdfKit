@@ -105,6 +105,35 @@ public sealed partial class PdfEmbeddedFiles : IReadOnlyList<PdfEmbeddedFile>
     public bool IsTruncated => _log.IsTruncated;
 
     /// <summary>
+    ///     Gets the number of file specifications and places that were skipped because they could not be listed: a file
+    ///     specification that names an external file, is of another type than a dictionary (a missing value is not
+    ///     counted, because it hides no file), or has no embedded stream, and pages that could not be read. Used by
+    ///     <see cref="PdfAChecker"/>, which must not pass a document whose attachments it did not see.
+    /// </summary>
+    internal int SkippedCount { get; private set; }
+
+    /// <summary>
+    ///     Gets the description of the first skipped file specification or place, or null when none was skipped.
+    /// </summary>
+    internal string? FirstSkipped { get; private set; }
+
+    /// <summary>
+    ///     Gets the description of the first limit that cut the reading short, or null when no limit was reached.
+    /// </summary>
+    internal string? FirstLimit => _log.Snapshot().FirstOrDefault(issue => issue.Kind == PdfIssueKind.LimitReached)?.Message;
+
+    /// <summary>
+    ///     Records a file specification or a place that could not be listed, as a defect, and counts it.
+    /// </summary>
+    /// <param name="message">The description of what was skipped.</param>
+    private void Skip(string message)
+    {
+        SkippedCount++;
+        FirstSkipped ??= message;
+        _log.AddDefect(message);
+    }
+
+    /// <summary>
     ///     Gets the defects found while reading, in the order found: those of kind
     ///     <see cref="PdfIssueKind.EmbeddedFileDefect"/>, and <see cref="PdfIssueKind.LimitReached"/>
     ///     for a limit with <see cref="PdfIssue.LimitName"/> <c>EmbeddedFileEntries</c>,
@@ -161,7 +190,7 @@ public sealed partial class PdfEmbeddedFiles : IReadOnlyList<PdfEmbeddedFile>
     internal static PdfEmbeddedFiles CreateUnreadable(string message)
     {
         var files = new PdfEmbeddedFiles();
-        files._log.AddDefect($"The embedded files could not be read: {message}");
+        files.Skip($"The embedded files could not be read: {message}");
         return files;
     }
 

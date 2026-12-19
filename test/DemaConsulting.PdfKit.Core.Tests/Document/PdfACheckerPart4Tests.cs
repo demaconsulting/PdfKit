@@ -476,9 +476,9 @@ public class PdfACheckerPart4Tests
     }
 
     /// <summary>
-    ///     Proves that PDF/A-4f needs an embedded file (veraPDF 6.9-5) and the other levels do not, that the message names
-    ///     the level, and that an embedded file in PDF/A-4 needs the file names, a relationship, and a media type but not
-    ///     an <c>/AF</c> listing (PDF/A-3 needs it).
+    ///     Proves that PDF/A-4f needs an <c>/EmbeddedFiles</c> name tree (veraPDF 6.9-5) and the other levels do not, that
+    ///     the message names the level, and that an embedded file in PDF/A-4 needs the file names, a relationship, and a
+    ///     media type but not an <c>/AF</c> listing (PDF/A-3 needs it).
     /// </summary>
     [Fact]
     public void PdfAChecker_Check_Part4EmbeddedFiles_LevelFNeedsOneAndDetailsFollowThePart()
@@ -510,7 +510,7 @@ public class PdfACheckerPart4Tests
         // Assert
         var missing = Assert.Single(noFile);
         Assert.Equal(PdfAIssueKind.EmbeddedFileNotAssociated, missing.Kind);
-        Assert.Equal("The document has no embedded file; PDF/A-4f needs at least one (an /EmbeddedFiles name tree).", missing.Message);
+        Assert.Equal("The catalog has no /EmbeddedFiles name tree in its name dictionary; PDF/A-4f needs one.", missing.Message);
         Assert.Empty(levelEWithoutFile);
         Assert.Empty(notListed);
         Assert.Contains("has no /AFRelationship", Assert.Single(noRelationship).Message);

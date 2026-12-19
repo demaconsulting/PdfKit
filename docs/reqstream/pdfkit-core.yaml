@@ -2252,6 +2252,7 @@ sections:
           - VeraPdf_PdfA4f_Compliant
           - VeraPdf_PdfA4_JavaScript_Compliant
           - VeraPdf_PdfA4_PdfAAttachment_Compliant
+          - VeraPdf_PdfA4f_EmptyTree_Compliant
 
       - id: PdfKitCore-InternalLayering
         title: >-

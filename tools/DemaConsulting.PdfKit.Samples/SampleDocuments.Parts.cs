@@ -104,6 +104,18 @@ internal static partial class SampleDocuments
     }
 
     /// <summary>
+    ///     Creates the negative control for the action rule of PDF/A-2: an open action whose type is not one that ISO 32000
+    ///     defines, which veraPDF does not accept (rule 6.5.1-1 lists the allowed types).
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreatePdfA2WithUnknownAction()
+    {
+        var bytes = BuildUntagged(PdfAConformance.A3b, false, false, "PdfKit PDF/A-2b negative control: unknown action", null);
+        return SamplePdfARetargeting.Apply(bytes, 2, "B", document =>
+            document.Catalog["OpenAction"] = new PdfDictionary { ["S"] = new PdfName("Bogus") });
+    }
+
+    /// <summary>
     ///     Creates the negative control for the header rule of PDF/A-2: a PDF/A-2b document whose header names PDF 2.0.
     /// </summary>
     /// <returns>The bytes of the document.</returns>

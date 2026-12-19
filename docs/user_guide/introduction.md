@@ -3654,6 +3654,10 @@ below, so you can test files from other producers.
 | PDF/A-3a, PDF/A-3b, PDF/A-3u (ISO 19005-3) | PDF 1.7 | Yes | Yes |
 | PDF/A-4, PDF/A-4e, PDF/A-4f (ISO 19005-4) | PDF 2.0 | Yes | No |
 
+"Based on" names the PDF version whose features a part allows (PDF/A-1 has no transparency, optional content, or
+JPEG 2000 because PDF 1.4 has none); it is not a rule about the file header. The header ranges are in the table of the
+rules per part below.
+
 Every member of `PdfAConformance` can be requested. A claim of a part that has no member (a part other than 1 to 4, such
 as PDF/A-5) gives one `PdfAIssue` of kind `UnsupportedConformance` and no other issue.
 
@@ -3708,8 +3712,9 @@ check, such as the `/CIDSet` of a subset CID font; run veraPDF for the verdict t
 `PdfAChecker.Check` with `PdfAConformance.A4`, `A4e`, or `A4f`, or leave the level out for a file whose XMP metadata
 claims PDF/A-4 (`pdfaid:part` 4, `pdfaid:rev` 2020, and for the engineering and file levels `pdfaid:conformance` `E` or
 `F`). A PDF/A-4 file has a `%PDF-2.n` header, no information dictionary (the metadata lives in the XMP packet), and for
-level F at least one embedded file; the checker reports each of these. Unlike the earlier parts, a file of one level of
-PDF/A-4 does not satisfy a request for another level of the part.
+level F an `/EmbeddedFiles` entry in the name dictionary of the catalog (veraPDF rule 6.9-5; the name tree may be empty,
+and a file that is only associated or attached by an annotation does not count); the checker reports each of these.
+Unlike the earlier parts, a file of one level of PDF/A-4 does not satisfy a request for another level of the part.
 
 **What differs per part.** The four parts share one rule set; a level only changes how it is applied:
 
@@ -3727,7 +3732,7 @@ PDF/A-4 does not satisfy a request for another level of the part.
 | XMP extension schemas | required | required | required |
 | Attachments | none | PDF/A-1 or PDF/A-2 files only | any format, associated |
 | Names of attachments | n/a | `/F` and `/UF` | `/F` and `/UF` |
-| Action types | GoTo, GoToR, Thread, URI, Named, SubmitForm | forbidden list below | the same |
+| Action types | GoTo, GoToR, Thread, URI, Named, SubmitForm | those and GoToE (allow-list) | the same |
 | Additional actions (`/AA`) | catalog, widgets, and fields | catalog and pages | the same |
 | Annotation types | those of PDF 1.4, no file attachment, sound, or movie | those of ISO 32000-1, no 3D | the same |
 
@@ -3742,20 +3747,25 @@ PDF/A-4, PDF/A-4e, and PDF/A-4f differ from these parts in the following rules:
 | XMP extension schemas | not required |
 | Transparency, `/OCProperties`, streams, JPEG 2000 | allowed (the `/AS` entry stays forbidden) |
 | Output intent profile | ICC 2 or 4, `mntr` or `prtr` |
-| Attachments | base: PDF/A-1, PDF/A-2, or PDF/A-4 files; 4e and 4f: any format; 4f: at least one |
+| Attachments | base: PDF/A-1, 2, or 4 files; 4e and 4f: any format; 4f: an `/EmbeddedFiles` tree (may be empty) |
 | Details of attachments | `/F`, `/UF`, a relationship, and a media type; no `/AF` listing |
 | JavaScript | allowed |
-| Action types | the list below less JavaScript, RichMediaExecute, GoToDp; 4e: and SetOCGState, GoTo3DView |
+| Action types | the PDF/A-2 types and JavaScript, RichMediaExecute, GoToDp; 4e: and SetOCGState, GoTo3DView |
 | Additional actions (`/AA`) | keys E, X, D, U, Fo, and Bl only |
 | Annotation types | those of ISO 32000-1 and projection; 4e adds 3D and rich media; 4f adds file attachment |
 
-Parts 1 to 3 forbid JavaScript, launch, sound, movie, reset-form, import-data, hide, set-state, no-op, set-OCG-state,
-rendition, transition, 3D-view, rich-media-execute, and go-to-DPart actions, and named actions other than page
-navigation (as veraPDF's allow-list does: only go-to, go-to-remote, go-to-embedded, thread, URI, named, and submit-form
-actions are allowed); PDF/A-1 also forbids go-to-embedded (GoToE), which later parts allow. PDF/A-4 forbids the same
-except JavaScript, rich-media-execute, and go-to-DPart, and, in the levels other than 4e, set-OCG-state and 3D-view
-actions. An associated file of PDF/A-3 has `/AFRelationship`, a media type, and an `/AF`
-entry.
+The action types are an **allow-list** in every part, as in veraPDF (rules 6.6.1-1 of PDF/A-1 and PDF/A-4, and 6.5.1-1
+of PDF/A-2 and PDF/A-3): PDF/A-1 allows only go-to, go-to-remote, thread, URI, named, and submit-form actions; PDF/A-2
+and PDF/A-3 also go-to-embedded (GoToE); PDF/A-4 and PDF/A-4f also JavaScript, rich-media-execute, and go-to-DPart
+(GoToDp), and PDF/A-4e also set-OCG-state and 3D-view. Everything else is reported as `ForbiddenAction`: an action type
+the part does not allow (launch, sound, movie, reset-form, import-data, hide, set-state, no-op, rendition, transition,
+and, by part, JavaScript and the others above) by its name, an action type that ISO 32000 does not define by its name
+and the list of allowed types, and an action dictionary without `/S`; so is a named action other than page navigation.
+The checker looks for actions where a viewer does (the open action, the action of an annotation, an outline item, or a
+form field, the entries of an additional-actions dictionary, and the `/Next` actions that follow an action) and in any
+dictionary with `/Type /Action` or a known action type; a dictionary that only has an `/S` entry, such as a structure
+element or a transparency group, is not an action. An associated file of PDF/A-3 has `/AFRelationship`, a media type,
+and an `/AF` entry.
 
 For PDF/A-1 (ISO 19005-1, based on PDF 1.4) the checker reports each kind of transparency by name (an image soft mask, a
 graphics state soft mask, a blend mode other than Normal or Compatible, a constant alpha other than 1.0 of a graphics
@@ -3764,10 +3774,12 @@ catalog entry `/OCProperties` (6.1.13-1), embedded files however they are embedd
 once), a cross-reference stream (6.1.4-3), object streams, and JPEG 2000 images. **Object streams and JPEG 2000 are
 rules of PdfKit only**: they follow from the PDF 1.4 basis of the part, but veraPDF 1.30 does not report them on their
 own (a file with object streams also has a cross-reference stream, which veraPDF does report), so a file that PdfKit
-rejects for them can still pass veraPDF. The header range is 1.0 to 1.7 as in the other parts, although veraPDF checks
-only that the header of a PDF/A-1 file is well formed. The `/CIDSet` that PDF/A-1 needs in the font descriptor of each
-subset CID font (6.3.5-3) is **not checked**, and PdfKit does not write it, so a PDF/A-1 file from a PdfKit-written
-PDF/A-3 file needs one added before veraPDF accepts it (the sample generator of the repository does so).
+rejects for them can still pass veraPDF. The header range is 1.0 to 1.7 as in the other parts: "based on PDF 1.4" says
+which features PDF/A-1 allows, and is not a rule that the header must be `%PDF-1.4` (ISO 19005-1, 6.1.2 asks for the
+form `%PDF-1.n`, and veraPDF accepts a PDF/A-1b file with `%PDF-1.3` or `%PDF-1.7`). The `/CIDSet` that PDF/A-1 needs in
+the font descriptor of each subset CID font (6.3.5-3) is **not checked**, and PdfKit does not write it, so a PDF/A-1
+file from a PdfKit-written PDF/A-3 file needs one added before veraPDF accepts it (the sample generator of the
+repository does so).
 
 Shared by the parts: an identification that matches, no encryption, a file identifier in an opened file, embedded fonts,
 no LZW or Crypt filter, no external content or transfer functions, no `/NeedAppearances true`, no XFA, no automatic
@@ -3782,7 +3794,8 @@ an information dictionary unless the catalog has `/PieceInfo` (6.1.3-4) and an i
 other than `/ModDate` (6.1.3-5; a dictionary that has only `/ModDate` is still reported without `/PieceInfo`), keys
 other than E, X, D, U, Fo, and Bl in the additional actions of the catalog, a page, or an annotation that is not a
 widget (6.6.3-1), annotation types and actions that the level does not allow (see the table above), attachments that are
-not PDF/A-1, PDF/A-2, or PDF/A-4 files in the base level (6.9-3), and a PDF/A-4f file without an embedded file (6.9-5).
+not PDF/A-1, PDF/A-2, or PDF/A-4 files in the base level (6.9-3), and a PDF/A-4f file whose name dictionary has no
+`/EmbeddedFiles` entry (6.9-5; an empty tree is enough, as it is for veraPDF).
 It does not require extension schema descriptions, tags, Unicode mappings, or a language, and it allows transparency,
 optional content, and JavaScript. A PDF/A-4 file keeps its metadata in the XMP packet only: a file that still has an
 information dictionary is reported for the dictionary, and the fix is to remove it from the trailer. PdfKit does not
@@ -3790,12 +3803,19 @@ write PDF/A-4, so a PDF/A-4 file has to come from another producer (or, as in th
 from a PDF/A-3 file whose identification, header, and trailer were changed).
 
 **A PDF/A-2 attachment must be PDF/A.** For every embedded file of a PDF/A-2 file, and of a PDF/A-4 file of the base
-level, the checker reads the data (up to 64 MiB), and the file must be a PDF that claims an allowed part (PDF/A-1 or
-PDF/A-2; for PDF/A-4 also PDF/A-4) and passes the check of the level it claims (the attachments of attachments are
-checked to a depth of 2). Otherwise the file gets an `EmbeddedFileNotPdfA` issue that
-says why: not a PDF file, claims PDF/A-3b, no claim, cannot be opened, fails its own check, or is nested too deeply.
-veraPDF validates an attachment completely; PdfKit checks only what it can see. PDF/A-3, PDF/A-4e, and PDF/A-4f allow
-attachments of any format.
+level, the checker reads the data (up to 64 MiB for one file), and the file must be a PDF that claims an allowed part
+(PDF/A-1 or PDF/A-2; for PDF/A-4 also PDF/A-4) and passes the check of the level it claims (the attachments of
+attachments are checked to a depth of 2). Otherwise the file gets an `EmbeddedFileNotPdfA` issue that says why: not a
+PDF file, claims PDF/A-3b, no claim, cannot be opened, fails its own check, or is nested too deeply. One call also has a
+budget for all attachments together, nested ones included: 256 MiB of decoded data and 1,000 attachments. An attachment
+that is larger than what is left, or that comes after the budget is used up, is not verified and is reported (naming how
+many were not), never passed; the limits are fixed, because they only guard against hostile files. The same holds for
+the list of embedded files: when `PdfDocument.EmbeddedFiles` is cut short by one of its limits or had to skip a file
+specification (an external file, a value that is not a dictionary, or no embedded stream), the checker reports that the
+embedded files could not be checked completely instead of passing the files it did not see. `/F` and `/UF` of a file
+specification must be strings; a null, a missing entry, and a value of another type are reported. veraPDF validates an
+attachment completely; PdfKit checks only what it can see. PDF/A-3, PDF/A-4e, and PDF/A-4f allow attachments of any
+format.
 
 **Not checked.** What none of the parts has a check for: color spaces and default color spaces, ICC profiles of
 `ICCBased` spaces, image details (alternates, OPI, interpolation, JPEG 2000 boxes), halftones and rendering intents,
@@ -3826,7 +3846,8 @@ parts this table is what is checked, and the rest is left to veraPDF:
 
 **Stricter than veraPDF.** The language of PDF/A-3a, an output intent that is always required (PDF/A asks for it only
 when device colors are used), the ban on the Crypt filter even with the Identity filter, the profile classes of the
-output intent, an `/EmbeddedFiles` tree of PDF/A-4f with no file in it, and, for PDF/A-1, JPEG 2000 images and object
+output intent, the budget of the attachments that one check examines and an incomplete list of embedded files (the
+checker does not pass what it did not see), and, for PDF/A-1, JPEG 2000 images and object
 streams are PdfKit rules or readings that veraPDF does not
 apply in the same way. A file that PdfKit reports can
 still pass veraPDF, and a file that PdfKit accepts can still fail it: PdfKit checks a subset.
@@ -9064,7 +9085,12 @@ what changed before.
   accepts only go-to, go-to-remote, go-to-embedded, thread, URI, named, and submit-form actions in these parts. The
   deprecated set-state and no-op actions and the rich-media-execute and go-to-DPart actions are reported as
   `ForbiddenAction` now; a PDF/A-3 or PDF/A-2 file that uses them used to get no issue and gets one per action type.
-  PDF/A-1 and PDF/A-4 are unchanged.
+  The list is an allow-list, so an action whose type ISO 32000 does not define (`/S /Bogus`) and an action dictionary
+  without `/S` are reported as well, wherever the action is (the open action, the action of an annotation, an outline
+  item, or a form field, an additional action, and a chained `/Next` action); a PDF/A-3 file that has one used to get no
+  issue for it and gets a `ForbiddenAction` issue that names the type (or counts the dictionaries without a type) and
+  the allowed types and the clause. A dictionary that only has an `/S` entry, such as a structure element or a
+  transparency group, is not an action and is not reported. PDF/A-1 and PDF/A-4 have the same allow-list rule.
 - **Annotation types are an allow-list.** PDF/A-2 and PDF/A-3 allow the annotation types of ISO 32000-1 other than
   sound, movie, screen, and 3D; PDF/A-1 allows those of PDF 1.4 without file attachments, sound, and movie; an
   annotation of another subtype (a type that the standard does not define) is reported
@@ -9072,9 +9098,18 @@ what changed before.
   (`/Type /Annot`, or listed in the `/Annots` of a page) are looked at.
 - **Page additional actions are forbidden** for PDF/A-2 and PDF/A-3. A page with `/AA` gets a `ForbiddenFeature` issue
   (the catalog's `/AA` was reported before); PDF/A-1 allows them.
-- **File specifications need `/F` and `/UF`.** An embedded file whose file specification lacks either is reported as
-  `EmbeddedFileNotAssociated`, for PDF/A-2 and PDF/A-3. For PDF/A-2 only PDF/A-1 and PDF/A-2 files are allowed as
+- **File specifications need `/F` and `/UF`.** An embedded file whose file specification lacks either, or has a
+  value that is null or not a string, is reported as `EmbeddedFileNotAssociated`, for PDF/A-2 and PDF/A-3 (a PDF/A-3
+  file with `/UF null` used to pass, as the entry was there). For PDF/A-2 only PDF/A-1 and PDF/A-2 files are allowed as
   attachments (`EmbeddedFileNotPdfA`), and only PDF/A-3 needs `/AFRelationship`, a media type, and an `/AF` entry.
+- **A list of embedded files that is incomplete is reported.** The list of `PdfDocument.EmbeddedFiles` is bounded and
+  skips what it cannot read; a document whose list was cut short (a limit of the reader) or lacks a file specification
+  that names an external file, is not a dictionary, or has no embedded stream used to pass for the files that were
+  listed, and now gets one issue that says that the embedded files could not be checked completely (kind
+  `EmbeddedFileNotAssociated`, or `EmbeddedFileNotPdfA` for a level that allows only PDF/A attachments). The check of
+  the attachments of a PDF/A-2 file and of the base level of PDF/A-4 also has a total budget (256 MiB of decoded data
+  and 1,000 attachments in one call, nested ones included); an attachment that the budget keeps from being verified is
+  reported as `EmbeddedFileNotPdfA`, naming how many were not verified. Ordinary documents are far below the limits.
 - **The output intent profile class is checked as veraPDF does.** An ICC profile of the class `scnr` or `spac` is
   reported as invalid now; only `mntr` and `prtr` are accepted. PdfKit's generated sRGB profile is a `mntr` profile.
 - **Messages changed.** The text of the issues for the header version, the identification, additional actions, and

@@ -47,7 +47,7 @@ public enum PdfAIssueKind
     /// <summary>A stream uses the <c>LZWDecode</c> or <c>Crypt</c> filter, which PDF/A forbids.</summary>
     ForbiddenFilter,
 
-    /// <summary>An action that PDF/A forbids, such as JavaScript, Launch, or a named action other than the page navigation ones.</summary>
+    /// <summary>An action that the checked part does not allow: the action types of a part are an allow-list, so this is JavaScript (in the parts that forbid it), Launch, an action type that ISO 32000 does not define, an action dictionary without <c>/S</c>, or a named action other than the page navigation ones.</summary>
     ForbiddenAction,
 
     /// <summary>A stream refers to external content (<c>/F</c>, <c>/FFilter</c>, or <c>/FDecodeParms</c> in its dictionary).</summary>
@@ -56,12 +56,12 @@ public enum PdfAIssueKind
     /// <summary>A feature that PDF/A forbids: additional actions of the catalog or of a page, automatic optional content states (<c>/AS</c>), <c>/NeedAppearances</c>, XFA forms, transfer functions, and annotation types the checked part does not allow.</summary>
     ForbiddenFeature,
 
-    /// <summary>An embedded file has no <c>/AFRelationship</c>, no media type, no <c>/F</c> and <c>/UF</c> names, or is not an associated file listed in an <c>/AF</c> array, as far as the checked level requires.</summary>
+    /// <summary>An embedded file has no <c>/AFRelationship</c>, no media type, no <c>/F</c> and <c>/UF</c> names, or is not an associated file listed in an <c>/AF</c> array, as far as the checked level requires; also the list of embedded files is incomplete (a file specification that could not be listed, or a limit of the reader) in a level that does not require PDF/A attachments, and PDF/A-4f lacks an <c>/EmbeddedFiles</c> name tree. <c>/F</c> and <c>/UF</c> must be strings.</summary>
     EmbeddedFileNotAssociated,
 
     /// <summary>The claimed level is not checked: the XMP metadata names a part other than 1 to 4. Nothing else is reported, so the result is not a verdict.</summary>
     UnsupportedConformance,
 
-    /// <summary>An embedded file that the checked level requires to be a PDF/A file is not: it is not a PDF, claims another part or level, fails the check of its own level, or cannot be verified.</summary>
+    /// <summary>An embedded file that the checked level requires to be a PDF/A file is not: it is not a PDF, claims another part or level, fails the check of its own level, or cannot be verified (its data cannot be read, it is nested too deeply, or the limits on the attachments that one check examines are used up); also the list of embedded files is incomplete in a level that requires PDF/A attachments.</summary>
     EmbeddedFileNotPdfA,
 }

@@ -39,6 +39,7 @@ sections:
               - VeraPdf_PdfA4f_Compliant
               - VeraPdf_PdfA4_JavaScript_Compliant
               - VeraPdf_PdfA4_PdfAAttachment_Compliant
+              - VeraPdf_PdfA4f_EmptyTree_Compliant
 
           - id: PdfKit-OTS-VeraPdf-ViolationDetection
             title: veraPDF shall report a file that violates its validation profile as not compliant, with the failed
@@ -54,8 +55,10 @@ sections:
               information title that differs from the XMP title (rule 6.7.3-2), a cross-reference stream (rule
               6.1.4-3), or the LZW filter (rule 6.1.10-1); and PDF/A-4 samples that keep the information dictionary
               (rules 6.1.3-4 and 6.1.3-5), have no pdfaid:rev (rule 6.7.3-5), have a PDF 1.7 header (rule 6.1.2-1), have
-              an attachment that is not PDF/A (rule 6.9-3), are level F without an embedded file (rule 6.9-5), or have a
-              page action with the key O (rule 6.6.3-1); FileAssert asserts that veraPDF reports each as not
+              an attachment that is not PDF/A (rule 6.9-3), are level F without an /EmbeddedFiles entry (rule 6.9-5;
+              also when the only file is an associated file), have a null /UF in a file specification (rule 6.9-2),
+              have a page action with the key O (rule 6.6.3-1), or have an open action of an unknown type (rule
+              6.6.1-1 for PDF/A-4; rule 6.5.1-1 for PDF/A-2b); FileAssert asserts that veraPDF reports each as not
               compliant, for that rule.
             tags: [ots]
             tests:
@@ -78,3 +81,7 @@ sections:
               - VeraPdf_PdfA4_Attachment_Detected
               - VeraPdf_PdfA4f_AttachmentMissing_Detected
               - VeraPdf_PdfA4_AdditionalActions_Detected
+              - VeraPdf_PdfA4f_AssociatedOnly_Detected
+              - VeraPdf_PdfA4f_NullFileName_Detected
+              - VeraPdf_PdfA4_UnknownAction_Detected
+              - VeraPdf_PdfA2b_UnknownAction_Detected

@@ -69,6 +69,11 @@ internal static class Program
         ("pdfa-4-attachment.pdf", SampleDocuments.CreatePdfA4WithMarkdownAttachment),
         ("pdfa-4f-attachment-missing.pdf", SampleDocuments.CreatePdfA4fWithoutAttachment),
         ("pdfa-4-additional-actions.pdf", SampleDocuments.CreatePdfA4WithPageOpenAction),
+        ("pdfa-4f-empty-tree.pdf", SampleDocuments.CreatePdfA4fWithEmptyTree),
+        ("pdfa-4f-associated-only.pdf", SampleDocuments.CreatePdfA4fWithAssociatedFileOnly),
+        ("pdfa-4f-uf-null.pdf", SampleDocuments.CreatePdfA4fWithNullFileName),
+        ("pdfa-4-action-unknown.pdf", SampleDocuments.CreatePdfA4WithUnknownAction),
+        ("pdfa-2b-action-unknown.pdf", SampleDocuments.CreatePdfA2WithUnknownAction),
     ];
 
     /// <summary>

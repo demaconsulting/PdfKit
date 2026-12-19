@@ -216,7 +216,7 @@ public class CheckPdfACommandTests
         Assert.Contains("ForbiddenFeature: The trailer has an information dictionary (/Info), which PDF/A-4 forbids", information, StringComparison.Ordinal);
         Assert.Equal(1, exitMissing);
         Assert.Contains("Checked as PDF/A-4f (claimed by the XMP metadata)", missing, StringComparison.Ordinal);
-        Assert.Contains("EmbeddedFileNotAssociated: The document has no embedded file; PDF/A-4f needs at least one", missing, StringComparison.Ordinal);
+        Assert.Contains("EmbeddedFileNotAssociated: The catalog has no /EmbeddedFiles name tree in its name dictionary; PDF/A-4f needs one.", missing, StringComparison.Ordinal);
     }
 
     /// <summary>

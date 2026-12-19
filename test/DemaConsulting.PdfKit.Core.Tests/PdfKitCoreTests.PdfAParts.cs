@@ -166,6 +166,11 @@ public partial class PdfKitCoreTests
     [InlineData("pdfa-4-attachment", PdfAIssueKind.EmbeddedFileNotPdfA, 1, "6.9-3")]
     [InlineData("pdfa-4f-attachment-missing", PdfAIssueKind.EmbeddedFileNotAssociated, 1, "6.9-5")]
     [InlineData("pdfa-4-additional-actions", PdfAIssueKind.ForbiddenFeature, 1, "6.6.3-1")]
+    [InlineData("pdfa-4f-empty-tree", null, 0, "")]
+    [InlineData("pdfa-4f-associated-only", PdfAIssueKind.EmbeddedFileNotAssociated, 1, "6.9-5")]
+    [InlineData("pdfa-4f-uf-null", PdfAIssueKind.EmbeddedFileNotAssociated, 1, "6.9-2")]
+    [InlineData("pdfa-4-action-unknown", PdfAIssueKind.ForbiddenAction, 1, "6.6.1-1")]
+    [InlineData("pdfa-2b-action-unknown", PdfAIssueKind.ForbiddenAction, 1, "6.5.1-1")]
     public void PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules(string sample, PdfAIssueKind? expected, int count, string veraPdfRule)
     {
         // Arrange: the document of the sample
@@ -259,6 +264,11 @@ public partial class PdfKitCoreTests
         {
             ["O"] = new PdfDictionary { ["S"] = new PdfName("Named"), ["N"] = new PdfName("NextPage") },
         }),
+        "pdfa-4f-empty-tree" => PdfATestDocuments.ClaimingPart4("F", AddReportContent, reopened: built => built.Catalog["Names"] = new PdfDictionary { ["EmbeddedFiles"] = new PdfDictionary { ["Names"] = new PdfArray() } }),
+        "pdfa-4f-associated-only" => PdfATestDocuments.ClaimingPart4("F", AddReportContentWithSource, reopened: built => Assert.IsType<PdfDictionary>(built.Resolve(built.Catalog.Get("Names"))).Remove("EmbeddedFiles")),
+        "pdfa-4f-uf-null" => PdfATestDocuments.ClaimingPart4("F", AddReportContentWithSource, reopened: built => built.EmbeddedFiles[0].FileSpecification["UF"] = PdfNull.Instance),
+        "pdfa-4-action-unknown" => PdfATestDocuments.ClaimingPart4(null, AddReportContent, reopened: built => built.Catalog["OpenAction"] = new PdfDictionary { ["S"] = new PdfName("Bogus") }),
+        "pdfa-2b-action-unknown" => PdfATestDocuments.Claiming(2, "B", configure: AddReportContent, reopened: built => built.Catalog["OpenAction"] = new PdfDictionary { ["S"] = new PdfName("Bogus") }),
         _ => throw new ArgumentOutOfRangeException(nameof(sample), sample, "Unknown sample."),
     };
 

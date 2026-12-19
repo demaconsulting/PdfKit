@@ -1149,9 +1149,12 @@ sections:
               - PdfKitCore-PdfAChecker-Fonts
               - PdfKitCore-PdfAChecker-FileStructure
               - PdfKitCore-PdfAChecker-ForbiddenContent
+              - PdfKitCore-PdfAChecker-ActionAllowList
               - PdfKitCore-PdfAChecker-ActionsAndAnnotations
               - PdfKitCore-PdfAChecker-EmbeddedFiles
+              - PdfKitCore-PdfAChecker-EmbeddedFilesComplete
               - PdfKitCore-PdfAChecker-EmbeddedPdfA
+              - PdfKitCore-PdfAChecker-AttachmentBudget
               - PdfKitCore-PdfAChecker-Part1Transparency
               - PdfKitCore-PdfAChecker-Part1Basis
               - PdfKitCore-PdfAChecker-Part1ActionsAndAnnotations
