@@ -16,7 +16,9 @@ namespace DemaConsulting.PdfKit.Content;
 ///         copied into each, and the same font drawn on a hundred pages is one font dictionary. A soft mask
 ///         (<see cref="PdfSoftMaskDefinition"/>) is cached by instance: its group form is drawn with the mask's
 ///         callback once per document, when a graphics state that uses it is first added. A shading
-///         (<see cref="PdfShading"/>) is cached by instance, and a shading pattern by instance and matrix.
+///         (<see cref="PdfShading"/>) is cached by instance, and a shading pattern by instance and matrix. A tiling
+///         pattern (<see cref="PdfTilingPattern"/>) has its cell drawn once per document, on first use, and one
+///         pattern stream per instance and matrix that shares the drawn cell.
 ///     </para>
 ///     <para>
 ///         A document opened from a file starts with an empty cache: fonts and images its pages already contain are
@@ -64,9 +66,26 @@ internal sealed class DocumentResourceCache
     private readonly Dictionary<(PdfShading Shading, PdfMatrix Matrix), PdfReference> _shadingPatterns = [];
 
     /// <summary>
+    ///     The drawn cells of tiling patterns (resources and content), by pattern instance, so that a cell is drawn
+    ///     once per document however many matrices the pattern is used with.
+    /// </summary>
+    private readonly Dictionary<PdfTilingPattern, (PdfDictionary Resources, byte[] Content)> _tilingCells =
+        new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The tiling pattern streams added so far, by pattern instance and matrix.
+    /// </summary>
+    private readonly Dictionary<(PdfTilingPattern Pattern, PdfMatrix Matrix), PdfReference> _tilingPatterns = [];
+
+    /// <summary>
     ///     The soft masks whose group is being drawn, to refuse a group that uses its own mask.
     /// </summary>
     private readonly HashSet<PdfSoftMaskDefinition> _inProgress = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The tiling patterns whose cell is being drawn, to refuse a cell that uses its own pattern.
+    /// </summary>
+    private readonly HashSet<PdfTilingPattern> _patternsInProgress = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="DocumentResourceCache"/> class.
@@ -249,6 +268,81 @@ internal sealed class DocumentResourceCache
         }
 
         return reference;
+    }
+
+    /// <summary>
+    ///     Gets the reference to the tiling pattern stream for a pattern and a matrix, drawing the cell and adding the
+    ///     stream on first use.
+    /// </summary>
+    /// <remarks>
+    ///     The cell's callback runs once per document, with a builder on a <see cref="StreamContentTarget"/> that has
+    ///     resources of its own; the builder is finished here when the callback did not do it. Each matrix adds one
+    ///     stream that shares the drawn content and resources, with <c>/Matrix</c> the pattern's own matrix followed by
+    ///     <paramref name="matrix"/> (left out for the identity).
+    /// </remarks>
+    /// <param name="pattern">The tiling pattern; must not be null.</param>
+    /// <param name="matrix">The matrix from the pattern's coordinates to the default coordinate system of the page or form.</param>
+    /// <returns>The reference, the same for every call with the same pattern instance and an equal matrix.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="pattern"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the callback (indirectly) uses the pattern it draws, or leaves the builder in a state that cannot
+    ///     be finished.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and the pattern is new to it.</exception>
+    public PdfReference GetTilingPattern(PdfTilingPattern pattern, PdfMatrix matrix)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        if (_tilingPatterns.TryGetValue((pattern, matrix), out var reference))
+        {
+            return reference;
+        }
+
+        // Draw the cell once, on its first use in the document
+        if (!_tilingCells.TryGetValue(pattern, out var cell))
+        {
+            cell = DrawTilingCell(pattern);
+            _tilingCells[pattern] = cell;
+        }
+
+        reference = AddObject(pattern.CreateStream(cell.Resources, cell.Content, matrix));
+        _tilingPatterns[(pattern, matrix)] = reference;
+        return reference;
+    }
+
+    /// <summary>
+    ///     Draws the cell of a tiling pattern with its callback.
+    /// </summary>
+    /// <param name="pattern">The tiling pattern.</param>
+    /// <returns>The resource dictionary and the content-stream bytes of the cell.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the callback (indirectly) uses the pattern it draws, or leaves the builder in a state that cannot
+    ///     be finished.
+    /// </exception>
+    private (PdfDictionary Resources, byte[] Content) DrawTilingCell(PdfTilingPattern pattern)
+    {
+        // A callback that uses the pattern it is drawing would recurse forever
+        if (!_patternsInProgress.Add(pattern))
+        {
+            throw new InvalidOperationException("A tiling pattern cannot use itself in its own cell.");
+        }
+
+        try
+        {
+            (PdfDictionary Resources, byte[] Content)? drawn = null;
+            var target = new StreamContentTarget(this, (resources, content) => drawn = (resources, content));
+            var builder = new PdfContentBuilder(target);
+            pattern.Draw(builder);
+            if (!builder.IsFinished)
+            {
+                builder.Finish();
+            }
+
+            return drawn ?? throw new InvalidOperationException("The tiling pattern cell was not stored.");
+        }
+        finally
+        {
+            _patternsInProgress.Remove(pattern);
+        }
     }
 
     /// <summary>

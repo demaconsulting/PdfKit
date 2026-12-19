@@ -396,6 +396,43 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a tiling pattern used by two targets of one document is drawn once for the document: the cell is
+    ///     one pattern stream (one per matrix) that both targets name in their own /Pattern resources, the cell's
+    ///     resources are its own, and the page content refers to the pattern by name for fill and stroke alike.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_TilingPatterns_UsedByFillAndStroke_SharedPatternAndResources()
+    {
+        // Arrange: two targets of one document and a pattern whose cell uses a font
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var calls = 0;
+        var pattern = PdfTilingPattern.Colored(
+            PdfRectangle.FromSize(0, 0, 10, 10),
+            cell =>
+            {
+                calls++;
+                cell.BeginText().SetFont(PdfStandardFont.Helvetica, 8).ShowText("a").EndText();
+            });
+
+        // Act
+        new PdfContentBuilder(first).SetFillPattern(pattern).SetStrokePattern(pattern).Rectangle(0, 0, 10, 10).FillAndStroke().Finish();
+        new PdfContentBuilder(second).SetFillPattern(pattern).SetStrokePattern(pattern, PdfMatrix.Translation(1, 2)).Finish();
+
+        // Assert: one call; the font and two pattern streams (identity, translation) exist
+        Assert.Equal(1, calls);
+        Assert.Equal("/Pattern cs\n/P1 scn\n/Pattern CS\n/P1 SCN\n0 0 10 10 re\nB\n", first.Text);
+        Assert.Equal("/Pattern cs\n/P1 scn\n/Pattern CS\n/P2 SCN\n", second.Text);
+        Assert.Equal(first.Category("Pattern")["P1"], second.Category("Pattern")["P1"]);
+        Assert.NotEqual(second.Category("Pattern")["P1"], second.Category("Pattern")["P2"]);
+        Assert.Equal(2, first.Objects.Objects.OfType<PdfStream>().Count());
+        var stream = first.Objects.GetStream(first.Category("Pattern")["P1"]);
+        var resources = Assert.IsType<PdfDictionary>(stream.Dictionary["Resources"]);
+        Assert.Single(Assert.IsType<PdfDictionary>(resources["Font"]));
+        Assert.False(first.Resources.ContainsKey("Font"));
+    }
+
+    /// <summary>
     ///     Proves that marked-content sequences are written around content, nested, with property lists and MCIDs.
     /// </summary>
     [Fact]

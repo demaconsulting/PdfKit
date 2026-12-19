@@ -17,7 +17,8 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfPage.BeginContent"/>) draws checked shapes, text, and images with
 ///                 <see cref="PdfColor"/>, <see cref="PdfMatrix"/>, <see cref="PdfStandardFont"/>,
 ///                 <see cref="PdfEmbeddedFont"/>, <see cref="PdfGlyphRun"/>, <see cref="PdfImage"/>, and
-///                 <see cref="PdfFormXObject"/>, gradients (<see cref="PdfShading"/>), and soft masks
+///                 <see cref="PdfFormXObject"/>, gradients (<see cref="PdfShading"/>), tiling patterns
+///                 (<see cref="PdfTilingPattern"/>), and soft masks
 ///                 (<see cref="PdfExtGState.SoftMask"/> with a <see cref="PdfSoftMaskDefinition"/>).
 ///             </description>
 ///         </item>
@@ -181,6 +182,15 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfContentBuilder.PaintShading(PdfShading)"/> or used as a color with
 ///                 <see cref="PdfContentBuilder.SetFillShading(PdfShading, PdfMatrix?)"/> and
 ///                 <see cref="PdfContentBuilder.SetStrokeShading(PdfShading, PdfMatrix?)"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Fill a shape with a repeating cell (an SVG pattern): <see cref="PdfTilingPattern.Colored(PdfRectangle, Action{PdfContentBuilder}, PdfTilingPatternOptions?)"/>
+///                 with a callback that draws one cell, used as a color with
+///                 <see cref="PdfContentBuilder.SetFillPattern(PdfTilingPattern, PdfMatrix?)"/> and
+///                 <see cref="PdfContentBuilder.SetStrokePattern(PdfTilingPattern, PdfMatrix?)"/>; the steps and the
+///                 pattern transform are <see cref="PdfTilingPatternOptions"/>.
 ///             </description>
 ///         </item>
 ///         <item>

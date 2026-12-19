@@ -1171,3 +1171,19 @@ DemaConsulting.PdfKit.PdfShadingOptions.ExtendStart.init -> void
 static DemaConsulting.PdfKit.PdfShading.Axial(DemaConsulting.PdfKit.PdfPoint start, DemaConsulting.PdfKit.PdfPoint end, System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfGradientStop!>! stops, DemaConsulting.PdfKit.PdfShadingOptions? options = null) -> DemaConsulting.PdfKit.PdfShading!
 static DemaConsulting.PdfKit.PdfShading.Radial(DemaConsulting.PdfKit.PdfPoint startCenter, double startRadius, DemaConsulting.PdfKit.PdfPoint endCenter, double endRadius, System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfGradientStop!>! stops, DemaConsulting.PdfKit.PdfShadingOptions? options = null) -> DemaConsulting.PdfKit.PdfShading!
 static DemaConsulting.PdfKit.PdfShadingOptions.Default.get -> DemaConsulting.PdfKit.PdfShadingOptions!
+DemaConsulting.PdfKit.PdfContentBuilder.SetFillPattern(DemaConsulting.PdfKit.PdfTilingPattern! pattern, DemaConsulting.PdfKit.PdfMatrix? matrix = null) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfContentBuilder.SetStrokePattern(DemaConsulting.PdfKit.PdfTilingPattern! pattern, DemaConsulting.PdfKit.PdfMatrix? matrix = null) -> DemaConsulting.PdfKit.PdfContentBuilder!
+DemaConsulting.PdfKit.PdfTilingPattern
+DemaConsulting.PdfKit.PdfTilingPattern.BoundingBox.get -> DemaConsulting.PdfKit.PdfRectangle
+DemaConsulting.PdfKit.PdfTilingPattern.Matrix.get -> DemaConsulting.PdfKit.PdfMatrix
+DemaConsulting.PdfKit.PdfTilingPattern.XStep.get -> double
+DemaConsulting.PdfKit.PdfTilingPattern.YStep.get -> double
+DemaConsulting.PdfKit.PdfTilingPatternOptions
+DemaConsulting.PdfKit.PdfTilingPatternOptions.Matrix.get -> DemaConsulting.PdfKit.PdfMatrix
+DemaConsulting.PdfKit.PdfTilingPatternOptions.Matrix.init -> void
+DemaConsulting.PdfKit.PdfTilingPatternOptions.XStep.get -> double?
+DemaConsulting.PdfKit.PdfTilingPatternOptions.XStep.init -> void
+DemaConsulting.PdfKit.PdfTilingPatternOptions.YStep.get -> double?
+DemaConsulting.PdfKit.PdfTilingPatternOptions.YStep.init -> void
+static DemaConsulting.PdfKit.PdfTilingPattern.Colored(DemaConsulting.PdfKit.PdfRectangle boundingBox, System.Action<DemaConsulting.PdfKit.PdfContentBuilder!>! draw, DemaConsulting.PdfKit.PdfTilingPatternOptions? options = null) -> DemaConsulting.PdfKit.PdfTilingPattern!
+static DemaConsulting.PdfKit.PdfTilingPatternOptions.Default.get -> DemaConsulting.PdfKit.PdfTilingPatternOptions!

@@ -4,8 +4,8 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     The shading members of <see cref="PdfContentBuilder"/>: gradients painted over the clipping path or used as a
-///     fill or stroke color.
+///     The shading and pattern members of <see cref="PdfContentBuilder"/>: gradients painted over the clipping path,
+///     and gradients and tiling patterns used as a fill or stroke color.
 /// </summary>
 public sealed partial class PdfContentBuilder
 {
@@ -157,6 +157,91 @@ public sealed partial class PdfContentBuilder
 
         RequirePageOrText(stroke ? "SCN" : "scn");
         var reference = _target.ResourceCache.GetShadingPattern(shading, matrix ?? PdfMatrix.Identity);
+        return WritePatternColor(reference, stroke);
+    }
+
+    /// <summary>
+    ///     Sets a tiling pattern as the color for filling shapes and text (<c>/Pattern cs /P1 scn</c>).
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The pattern is the fill color until the next color is set, and every shape or text filled meanwhile is
+    ///         covered with copies of the pattern's cell. The first use draws the cell with the pattern's callback
+    ///         (once per document; see <see cref="PdfTilingPattern"/> for the contract) and adds the pattern to the
+    ///         document. <strong>The coordinates of a pattern are in the default coordinate system of the page or
+    ///         form, not in the user space in effect</strong>, so <see cref="Transform(PdfMatrix)"/> does not move or
+    ///         scale the tiles; <paramref name="matrix"/> maps the pattern's coordinates into that default system,
+    ///         after the <see cref="PdfTilingPattern.Matrix"/> of the pattern itself (pass the accumulated
+    ///         transformation of an SVG element to place a <c>pattern</c> in <c>userSpaceOnUse</c> units).
+    ///     </para>
+    ///     <para>
+    ///         The pattern is added to the document once per pattern and matrix and named in the target's
+    ///         <c>/Pattern</c> resources (<c>/P1</c>, <c>/P2</c>, …). Allowed at page level and in a text object.
+    ///     </para>
+    /// </remarks>
+    /// <param name="pattern">The pattern; must not be null.</param>
+    /// <param name="matrix">
+    ///     The matrix from the pattern's coordinates to the default coordinate system of the page or form;
+    ///     <see langword="null"/> for the identity.
+    /// </param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="pattern"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown in a path, after a clip, or after <see cref="Finish"/>, when the pattern's cell cannot be drawn
+    ///     (its callback uses the pattern itself or leaves the builder unfinishable), or whatever the callback throws.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public PdfContentBuilder SetFillPattern(PdfTilingPattern pattern, PdfMatrix? matrix = null) =>
+        WriteTilingColor(pattern, matrix, false);
+
+    /// <summary>
+    ///     Sets a tiling pattern as the color for stroking lines and outlines (<c>/Pattern CS /P1 SCN</c>).
+    /// </summary>
+    /// <remarks>
+    ///     The same as <see cref="SetFillPattern(PdfTilingPattern, PdfMatrix?)"/> for the stroke color, including the
+    ///     coordinate system of the pattern (the default coordinate system of the page or form, mapped by
+    ///     <paramref name="matrix"/>).
+    /// </remarks>
+    /// <param name="pattern">The pattern; must not be null.</param>
+    /// <param name="matrix">
+    ///     The matrix from the pattern's coordinates to the default coordinate system of the page or form;
+    ///     <see langword="null"/> for the identity.
+    /// </param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="pattern"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown in a path, after a clip, or after <see cref="Finish"/>, when the pattern's cell cannot be drawn
+    ///     (its callback uses the pattern itself or leaves the builder unfinishable), or whatever the callback throws.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public PdfContentBuilder SetStrokePattern(PdfTilingPattern pattern, PdfMatrix? matrix = null) =>
+        WriteTilingColor(pattern, matrix, true);
+
+    /// <summary>
+    ///     Writes the pattern color space and color operators that select a tiling pattern.
+    /// </summary>
+    /// <param name="pattern">The pattern.</param>
+    /// <param name="matrix">The pattern matrix, or <see langword="null"/> for the identity.</param>
+    /// <param name="stroke">Whether the stroke color is set (uppercase operators).</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="pattern"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Thrown in a path, after a clip, or after <see cref="Finish"/>.</exception>
+    private PdfContentBuilder WriteTilingColor(PdfTilingPattern pattern, PdfMatrix? matrix, bool stroke)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        RequirePageOrText(stroke ? "SCN" : "scn");
+        var reference = _target.ResourceCache.GetTilingPattern(pattern, matrix ?? PdfMatrix.Identity);
+        return WritePatternColor(reference, stroke);
+    }
+
+    /// <summary>
+    ///     Writes the pattern color space and color operators for a pattern object of the document.
+    /// </summary>
+    /// <param name="reference">The pattern object.</param>
+    /// <param name="stroke">Whether the stroke color is set (uppercase operators).</param>
+    /// <returns>This builder.</returns>
+    private PdfContentBuilder WritePatternColor(PdfReference reference, bool stroke)
+    {
         var name = _target.GetResources().GetName(ResourceRegistry.PatternCategory, "P", reference);
         _writer.Name(PatternColorSpace);
         _writer.Operator(stroke ? "CS" : "cs");

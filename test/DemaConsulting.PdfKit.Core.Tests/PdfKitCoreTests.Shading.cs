@@ -4,7 +4,7 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit.Core.Tests;
 
 /// <summary>
-///     System-level tests of painting with soft masks and shadings (and later patterns) through
+///     System-level tests of painting with soft masks, shadings, and tiling patterns through
 ///     <see cref="PdfContentBuilder"/>: the documents are created, saved, reopened, and read back with
 ///     <see cref="PdfContentInterpreter"/> and <see cref="PdfAChecker"/>, using only the public API.
 /// </summary>
@@ -462,6 +462,225 @@ public partial class PdfKitCoreTests
         Assert.Equal(new PdfName("DeviceGray"), run.Paths[0].State.StrokeColor.ColorSpaceName);
         Assert.Null(reopened.Pages[0].Resources.Get("Shading"));
         Assert.Null(reopened.Pages[0].Resources.Get("Pattern"));
+    }
+
+    /// <summary>
+    ///     Proves that a tiling pattern used as a fill and a stroke color is what the interpreter reports for a saved and
+    ///     reopened document: the pattern color space, one pattern stream of type 1 (colored, constant spacing) with the
+    ///     bounding box, the steps, the matrix, and the resources, and the cell content, which the interpreter can run.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawPatterns_TilingFill_RoundTripReportsTilingPatternStream()
+    {
+        // Arrange: a 10 by 20 cell with a red rectangle, steps of 12 and 24, and a pattern transform
+        using var document = PdfDocument.Create();
+        var pattern = PdfTilingPattern.Colored(
+            PdfRectangle.FromSize(0, 0, 10, 20),
+            cell => cell.SetFillColor(PdfColor.FromRgb(1, 0, 0)).Rectangle(1, 2, 5, 6).Fill(),
+            new PdfTilingPatternOptions { XStep = 12, YStep = 24, Matrix = PdfMatrix.Scaling(2, 2) });
+
+        // Act: fill and stroke with the pattern placed by a translation, then fill with a plain color
+        document.AddPage(PdfPageSize.Letter).BeginContent()
+            .SetFillPattern(pattern, PdfMatrix.Translation(72, 600))
+            .SetStrokePattern(pattern, PdfMatrix.Translation(72, 600))
+            .SetLineWidth(8)
+            .Rectangle(72, 600, 200, 100).FillAndStroke()
+            .SetFillColor(PdfColor.FromRgb(0, 0, 0))
+            .Rectangle(0, 0, 10, 10).Fill()
+            .Finish();
+        using var reopened = PdfDocument.Open(document.ToArray());
+        var page = RunPage(reopened, 0);
+
+        // Assert: the pattern color space and the same pattern stream for fill and stroke
+        Assert.Equal(2, page.Paths.Count);
+        var state = page.Paths[0].State;
+        Assert.Equal(new PdfName("Pattern"), state.FillColor.ColorSpaceName);
+        Assert.Equal(new PdfName("Pattern"), state.StrokeColor.ColorSpaceName);
+        Assert.Equal("P1", state.FillColor.PatternName!.Value);
+        var stream = Assert.IsType<PdfStream>(state.FillColor.Pattern);
+        Assert.Same(stream, state.StrokeColor.Pattern);
+        Assert.Equal(new PdfName("DeviceRGB"), page.Paths[1].State.FillColor.ColorSpaceName);
+        Assert.Empty(page.Issues);
+
+        // Assert: the pattern attributes (pattern matrix first, then the translation)
+        var dictionary = stream.Dictionary;
+        Assert.Equal(1, ((PdfInteger)dictionary["PatternType"]).Value);
+        Assert.Equal(1, ((PdfInteger)dictionary["PaintType"]).Value);
+        Assert.Equal(1, ((PdfInteger)dictionary["TilingType"]).Value);
+        Assert.Equal([0.0, 0, 10, 20], ((PdfArray)dictionary["BBox"]).Select(item => ((PdfNumber)item).ToDouble()));
+        Assert.Equal(12, ((PdfNumber)dictionary["XStep"]).ToDouble());
+        Assert.Equal(24, ((PdfNumber)dictionary["YStep"]).ToDouble());
+        Assert.Equal([2.0, 0, 0, 2, 72, 600], ((PdfArray)dictionary["Matrix"]).Select(item => ((PdfNumber)item).ToDouble()));
+        Assert.IsType<PdfDictionary>(reopened.Resolve(dictionary["Resources"]));
+
+        // Assert: the cell content is readable and paints the red rectangle (the run applies the pattern matrix)
+        var cell = Assert.Single(RunForm(reopened, stream).Paths);
+        Assert.Equal(new PdfRectangle(74, 604, 84, 616), cell.Path.GetBounds());
+        Assert.Equal("/DeviceRGB 1 0 0", cell.State.FillColor.ToString());
+    }
+
+    /// <summary>
+    ///     Proves that a cell can use a gradient, a soft mask, and another pattern: the pattern stream has the resources
+    ///     of all three, which the reopened document resolves, and running the cell reports a shading event, a soft mask,
+    ///     and the nested pattern color.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawPatterns_CellWithGradientMaskAndNestedPattern_RoundTripResolvesResources()
+    {
+        // Arrange: a cell that clips a gradient, fills under an alpha mask, and fills with a small hatch
+        using var document = PdfDocument.Create();
+        var gradient = PdfShading.Axial((0, 0), (20, 0), [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1))]);
+        var mask = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 20, 20), group => group.Circle(10, 10, 8).Fill());
+        var hatch = PdfTilingPattern.Colored(
+            PdfRectangle.FromSize(0, 0, 4, 4),
+            cell => cell.MoveTo(0, 0).LineTo(4, 4).Stroke());
+        var pattern = PdfTilingPattern.Colored(
+            PdfRectangle.FromSize(0, 0, 20, 20),
+            cell => cell
+                .SaveState().Rectangle(0, 0, 20, 10).Clip().EndPath().PaintShading(gradient).RestoreState()
+                .SaveState().SetGraphicsState(new PdfExtGState { SoftMask = mask }).Rectangle(0, 10, 20, 10).Fill().RestoreState()
+                .SetFillPattern(hatch).Rectangle(0, 0, 4, 4).Fill());
+
+        // Act
+        document.AddPage(PdfPageSize.Letter).BeginContent().SetFillPattern(pattern).Rectangle(0, 0, 100, 100).Fill().Finish();
+        using var reopened = PdfDocument.Open(document.ToArray());
+        var stream = Assert.IsType<PdfStream>(Assert.Single(RunPage(reopened, 0).Paths).State.FillColor.Pattern);
+        var cellRun = RunForm(reopened, stream);
+
+        // Assert: the cell's own resources hold the shading, the graphics state, and the nested pattern
+        var resources = Assert.IsType<PdfDictionary>(reopened.Resolve(stream.Dictionary["Resources"]));
+        Assert.NotNull(resources.Get("Shading"));
+        Assert.NotNull(resources.Get("ExtGState"));
+        Assert.NotNull(resources.Get("Pattern"));
+        Assert.Null(reopened.Pages[0].Resources.Get("Shading"));
+        Assert.Single(cellRun.Shadings);
+        Assert.Equal(2, cellRun.Paths.Count);
+        Assert.Equal(PdfSoftMaskSubtype.Alpha, Assert.IsType<PdfSoftMask>(cellRun.Paths[0].State.SoftMask).Subtype);
+        Assert.Equal(1, ((PdfInteger)Assert.IsType<PdfStream>(cellRun.Paths[1].State.FillColor.Pattern).Dictionary["PatternType"]).Value);
+        Assert.Empty(cellRun.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that tiling patterns are accepted by the PDF/A check in every part, also with a gradient in the
+    ///     cell, because patterns are allowed in PDF/A-1 and later.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawPatterns_PdfA_AllowedInEveryPart()
+    {
+        // Arrange: a document of each part with the pattern paint
+        using var part1 = PdfATestDocuments.Claiming(1, "B", configure: DrawPatternPaint);
+        using var part2 = PdfATestDocuments.Claiming(2, "B", configure: DrawPatternPaint);
+        using var part3 = PdfATestDocuments.Claiming(3, "B", configure: DrawPatternPaint);
+
+        // Act / Assert
+        Assert.Empty(PdfAChecker.Check(part1));
+        Assert.Empty(PdfAChecker.Check(part2));
+        Assert.Empty(PdfAChecker.Check(part3));
+    }
+
+    /// <summary>
+    ///     Proves that a shape filled with a tiling pattern is reported inside the marked content that covers it (an
+    ///     artifact, or the marked-content identifier of a figure) in a document that refuses untagged drawing, that the
+    ///     cell needs no tag, and that the PDF/UA checker finds no untagged content.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawPatterns_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues()
+    {
+        // Arrange: a document that refuses untagged drawing, a figure element, and a pattern
+        using var document = PdfDocument.Create();
+        document.StructureBuilder.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var figure = document.StructureBuilder.BeginElement(PdfStandardStructureType.Figure);
+        var pattern = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 6, 6), cell => cell.Rectangle(0, 0, 3, 3).Fill());
+        var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+
+        // Act: choosing the pattern is not drawing; painting with it outside any tag is refused
+        content.SetFillPattern(pattern);
+        Assert.Throws<InvalidOperationException>(() => content.Rectangle(0, 0, 5, 5).Fill());
+        content.EndPath();
+        using (content.Artifact(PdfArtifactType.Layout))
+        {
+            content.Rectangle(72, 700, 100, 40).Fill();
+        }
+
+        using (content.Tag(figure))
+        {
+            content.Rectangle(72, 600, 100, 60).Fill();
+        }
+
+        content.Finish();
+        figure.End();
+        using var reopened = PdfDocument.Open(document.ToArray());
+        var page = RunPage(reopened, 0);
+
+        // Assert
+        Assert.Equal(2, page.Paths.Count);
+        Assert.Equal(new PdfName("Artifact"), page.Paths[0].MarkedContent!.Tag);
+        Assert.Equal(new PdfName("Figure"), page.Paths[1].MarkedContent!.Tag);
+        Assert.DoesNotContain(PdfUaChecker.Check(document), issue => issue.Kind == PdfUaIssueKind.UntaggedContent);
+    }
+
+    /// <summary>
+    ///     Proves that misuse of the pattern members is refused and leaves the page unchanged: a null pattern, setting a
+    ///     pattern in a path, and a cell that uses its own pattern each throw, and the content afterwards is that of the
+    ///     calls that worked.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawPatterns_MisuseRefused_PageUnchanged()
+    {
+        // Arrange: a pattern whose cell uses the pattern itself
+        using var document = PdfDocument.Create();
+        var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+        PdfTilingPattern? self = null;
+        self = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 5, 5), cell => cell.SetFillPattern(self!));
+        var fine = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 5, 5), cell => cell.Rectangle(0, 0, 1, 1).Fill());
+
+        // Act and assert: each refused call writes nothing
+        Assert.Throws<ArgumentNullException>(() => content.SetFillPattern(null!));
+        Assert.Throws<ArgumentNullException>(() => content.SetStrokePattern(null!));
+        Assert.Throws<InvalidOperationException>(() => content.SetFillPattern(self));
+        Assert.Throws<InvalidOperationException>(() => content.MoveTo(0, 0).SetStrokePattern(fine));
+        content.LineTo(5, 5).Stroke().Finish();
+        using var reopened = PdfDocument.Open(document.ToArray());
+        var run = RunPage(reopened, 0);
+
+        // Assert: one stroked line with the default color, and no pattern resources
+        Assert.Single(run.Paths);
+        Assert.Equal(new PdfName("DeviceGray"), run.Paths[0].State.StrokeColor.ColorSpaceName);
+        Assert.Null(reopened.Pages[0].Resources.Get("Pattern"));
+    }
+
+    /// <summary>
+    ///     Draws the paint of the generated paint samples on the first page of a created document: the soft masks, the
+    ///     gradients, and the tiling patterns (the soft masks and the stop opacity only when asked for).
+    /// </summary>
+    /// <param name="document">The created document.</param>
+    /// <param name="softMasks">Whether the document gets soft masks (PDF/A-1 forbids them).</param>
+    private static void DrawPaintSample(PdfDocument document, bool softMasks)
+    {
+        DrawSoftMaskPaint(document, softMasks);
+        DrawGradientPaint(document, softMasks);
+        DrawPatternPaint(document);
+    }
+
+    /// <summary>
+    ///     Draws the paint of the pattern samples on the first page of a created document: a hatch as fill and stroke
+    ///     color, and dots with a gradient in the cell.
+    /// </summary>
+    /// <param name="document">The created document.</param>
+    private static void DrawPatternPaint(PdfDocument document)
+    {
+        var content = document.Pages[0].BeginContent();
+        var hatch = PdfTilingPattern.Colored(
+            PdfRectangle.FromSize(0, 0, 8, 8),
+            cell => cell.SetStrokeColor(PdfColor.FromRgb(0.1, 0.3, 0.6)).MoveTo(0, 0).LineTo(8, 8).Stroke());
+        var sphere = PdfShading.Radial((4, 8), 0, (5, 7), 5, [new PdfGradientStop(0, PdfColor.White), new PdfGradientStop(1, PdfColor.Black)]);
+        var dots = PdfTilingPattern.Colored(
+            PdfRectangle.FromSize(0, 0, 12, 12),
+            cell => cell.SaveState().Circle(6, 6, 5).Clip().EndPath().PaintShading(sphere).RestoreState(),
+            new PdfTilingPatternOptions { XStep = 14, YStep = 14, Matrix = PdfMatrix.Rotation(15) });
+        content.SaveState().SetFillPattern(hatch).SetStrokePattern(hatch).SetLineWidth(6).Rectangle(72, 600, 100, 60).FillAndStroke().RestoreState();
+        content.SaveState().SetFillPattern(dots, PdfMatrix.Translation(40, 0)).Rectangle(220, 600, 150, 70).Fill().RestoreState();
+        content.Finish();
     }
 
     /// <summary>
