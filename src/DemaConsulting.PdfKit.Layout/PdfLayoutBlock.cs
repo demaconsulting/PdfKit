@@ -53,6 +53,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
 
         // Hidden letters: all letters are counted, the explicit spaces do not decide whether the block is visible
         HiddenLetterCount = Glyphs.Count(glyph => glyph.IsHidden);
+        IsVisibilityUndetermined = Glyphs.Any(glyph => glyph.IsVisibilityUndetermined);
         HiddenReasons = Glyphs.Aggregate(PdfHiddenReasons.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
         var measured = Glyphs.Where(glyph => !glyph.IsWhitespace).ToList();
         IsEntirelyHidden = HiddenLetterCount > 0 && (measured.Count == 0 || measured.All(glyph => glyph.IsHidden));
@@ -86,21 +87,32 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     public string Text { get; private set; }
 
     /// <summary>
-    ///     Gets the number of the block's letters that a reader cannot see (see <see cref="PdfLetter.IsHidden"/>),
-    ///     explicit spaces included.
+    ///     Gets the number of the block's letters that a reader cannot see for a definite reason (see
+    ///     <see cref="PdfLetter.IsHidden"/>), explicit spaces included. Letters whose visibility is only undetermined
+    ///     are not counted: they are treated as visible (for the visible font statistics and the body font size).
     /// </summary>
     public int HiddenLetterCount { get; }
 
     /// <summary>
-    ///     Gets the union of the reasons the block's letters are hidden (see <see cref="PdfLetter.HiddenReasons"/>);
-    ///     <see cref="PdfHiddenReasons.None"/> when every letter is visible.
+    ///     Gets the union of the reasons the block's letters are hidden or may be (see
+    ///     <see cref="PdfLetter.HiddenReasons"/>), definite and undetermined ones together;
+    ///     <see cref="PdfHiddenReasons.None"/> when no letter is flagged.
     /// </summary>
     public PdfHiddenReasons HiddenReasons { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether the block has at least one letter that a reader cannot see.
+    ///     Gets a value indicating whether the block has at least one letter that is hidden (a definite reason; see
+    ///     <see cref="PdfLetter.IsHidden"/>).
     /// </summary>
     public bool IsHidden => HiddenLetterCount > 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the block has at least one letter whose visibility is undetermined (see
+    ///     <see cref="PdfLetter.IsVisibilityUndetermined"/>): undetermined means PdfKit cannot decide from the content
+    ///     alone; render the page to check. Independent of <see cref="IsHidden"/>: a block can have both kinds of
+    ///     letter.
+    /// </summary>
+    public bool IsVisibilityUndetermined { get; }
 
     /// <summary>
     ///     Gets a value indicating whether the block has hidden letters and no visible letter (explicit spaces are

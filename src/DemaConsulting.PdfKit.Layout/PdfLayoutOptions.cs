@@ -60,7 +60,8 @@ public sealed record PdfLayoutOptions
     ///     lines, blocks, and page text, hold the replacement once, at the span's first letter, when it is true, and
     ///     the letters' own text when it is false. It also decides which letters are unmapped or private use (a letter
     ///     inside an applied span is neither), and <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> is the text
-    ///     of a glyph that maps to none. <see cref="PdfTextExtractionOptions.HiddenText"/> decides how hidden text is
+    ///     of a glyph that maps to none. <see cref="PdfTextExtractionOptions.HiddenText"/> decides how hidden text (text with a definite
+    ///     reason; undetermined text is always kept and flagged) is
     ///     handled (see <see cref="PdfHiddenTextHandling"/>), <see cref="PdfTextExtractionOptions.OptionalContent"/> which
     ///     layers are on, and <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> which annotations are read
     ///     apart from the body into <see cref="PdfLayoutPage.AnnotationTexts"/> (the page's own extraction is run with

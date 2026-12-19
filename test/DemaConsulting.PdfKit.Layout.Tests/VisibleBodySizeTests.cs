@@ -127,4 +127,64 @@ public class VisibleBodySizeTests
         Assert.True(block.VisibleFont.LetterCount < block.Font.LetterCount);
         Assert.Equal(12, page.BodyFontSize);
     }
+
+    /// <summary>
+    ///     Proves that letters whose visibility is only undetermined count as visible for the body font size and the
+    ///     heading inference: a page whose 12 point body text is all under an unknown blend mode, with a 24 point
+    ///     heading, still has the body size 12 and the heading.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible()
+    {
+        // Arrange: a heading, then four lines of body text under a blend mode that cannot be evaluated
+        using var document = RawPdfFile.Open(
+            "BT /F1 24 Tf 72 700 Td (Big Heading) Tj ET /Bog gs BT /F1 12 Tf 72 650 Td 14 TL " +
+            "(First body line of ordinary text here) Tj T* (Second body line of ordinary text here) Tj T* " +
+            "(Third body line of ordinary text here) Tj T* (Fourth body line of ordinary text here) Tj ET",
+            "/Font << /F1 5 0 R >> /ExtGState << /Bog << /BM /Bogus >> >>",
+            new Dictionary<int, string> { [5] = RawPdfFile.Helvetica });
+
+        // Act: analyze the page
+        var page = Assert.Single(PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken).Pages);
+
+        // Assert: the body is undetermined, not hidden, so it decides the body size and the heading is inferred
+        var body = Assert.Single(page.Blocks, block => block.Text.StartsWith("First", StringComparison.Ordinal));
+        Assert.True(body.IsVisibilityUndetermined);
+        Assert.False(body.IsHidden);
+        Assert.Equal(12, page.BodyFontSize);
+        Assert.NotNull(Assert.Single(page.Blocks, block => block.Text == "Big Heading").HeadingLevel);
+    }
+
+    /// <summary>
+    ///     Proves that a block with an undetermined letter is flagged by <c>IsVisibilityUndetermined</c> and not hidden,
+    ///     that its hidden letter count and visible font statistics treat the letter as visible, and that a block of
+    ///     hidden and undetermined letters is both hidden and undetermined.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutBlock_IsVisibilityUndetermined_UndeterminedLetter_FlaggedNotHidden()
+    {
+        // Arrange: undetermined text on one baseline, and below it a line of white text and undetermined text
+        using var document = RawPdfFile.Open(
+            "/Bog gs BT /F1 12 Tf 0 g 72 700 Td (Maybe visible) Tj ET /Nor gs " +
+            "BT /F1 12 Tf 1 g 72 600 Td (white) Tj /Bog gs 0 g ( maybe) Tj ET",
+            "/Font << /F1 5 0 R >> /ExtGState << /Bog << /BM /Bogus >> /Nor << /BM /Normal >> >>",
+            new Dictionary<int, string> { [5] = RawPdfFile.Helvetica });
+
+        // Act: analyze the page
+        var page = Assert.Single(PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken).Pages);
+        var undetermined = Assert.Single(page.Blocks, block => block.Text.StartsWith("Maybe", StringComparison.Ordinal));
+        var mixed = Assert.Single(page.Blocks, block => block.Text.StartsWith("white", StringComparison.Ordinal));
+
+        // Assert: the first block is undetermined and counts all its letters as visible
+        Assert.True(undetermined.IsVisibilityUndetermined);
+        Assert.False(undetermined.IsHidden);
+        Assert.Equal(0, undetermined.HiddenLetterCount);
+        Assert.Equal(undetermined.Font.LetterCount, undetermined.VisibleFont.LetterCount);
+        Assert.Equal(PdfHiddenReasons.BlendModeUnevaluated, undetermined.HiddenReasons);
+
+        // Assert: the second block has hidden letters, and its words are told apart by their own flags
+        Assert.True(mixed.IsHidden);
+        Assert.True(mixed.IsVisibilityUndetermined);
+        Assert.True(mixed.VisibleFont.LetterCount > 0);
+    }
 }

@@ -311,19 +311,28 @@ internal static class CommandTestSupport
     /// </summary>
     /// <param name="content">The content stream, or <see langword="null"/> for the visible and the invisible line; font <c>/F1</c> is Helvetica.</param>
     /// <param name="extGState">The graphics state parameter dictionaries (the body of the page's <c>/ExtGState</c>, such as <c>/BM1 &lt;&lt; /BM /Multiply &gt;&gt;</c>), or <see langword="null"/> for none.</param>
+    /// <param name="softMask">Whether the page also has the graphics state <c>/Mask</c>, which sets a soft mask (its group is object 6).</param>
     /// <returns>The bytes of the document.</returns>
-    public static byte[] CreateHiddenTextDocument(string? content = null, string? extGState = null)
+    public static byte[] CreateHiddenTextDocument(string? content = null, string? extGState = null, bool softMask = false)
     {
         content ??= "BT /F1 12 Tf 72 700 Td (Visible words) Tj 3 Tr 0 -80 Td (Secret instructions) Tj ET";
+        if (softMask)
+        {
+            extGState += " /Mask << /SMask << /Type /Mask /S /Alpha /G 6 0 R >> >>";
+        }
+
         var graphicsStates = extGState is null ? string.Empty : $" /ExtGState << {extGState} >>";
-        return BuildRawPdf(
+        const string MaskGroup = "1 g 0 0 612 792 re f";
+        string[] objects =
         [
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
             $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >>{graphicsStates} >> >>",
             $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-        ]);
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /Group << /S /Transparency >> /Length {MaskGroup.Length} >>\nstream\n{MaskGroup}\nendstream",
+        ];
+        return BuildRawPdf(softMask ? objects : objects[..5]);
     }
 
     /// <summary>

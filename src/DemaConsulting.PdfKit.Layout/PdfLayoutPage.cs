@@ -277,12 +277,16 @@ public sealed partial class PdfLayoutPage
     public IReadOnlyList<PdfIssue> Issues { get; internal init; } = [];
 
     /// <summary>
-    ///     Gets the counts of the page's glyphs without Unicode text, private use characters, and hidden glyphs, as the
-    ///     text extraction of the page counted them (see <see cref="PdfPageText.Statistics"/>). Never null.
+    ///     Gets the counts of the page's glyphs without Unicode text, private use characters, hidden glyphs, and glyphs
+    ///     with undetermined visibility, as the text extraction of the page counted them (see
+    ///     <see cref="PdfPageText.Statistics"/>). Never null.
     /// </summary>
     /// <remarks>
     ///     A letter without Unicode text that no replacement text supplies is a placeholder in the text, and a hidden
     ///     letter is one the page paints invisibly (see <see cref="PdfLetter.HiddenReasons"/>), whether or not it was kept.
+    ///     A letter whose visibility is undetermined (<see cref="PdfTextStatistics.UndeterminedGlyphCount"/>) is kept
+    ///     whatever the hidden-text handling: undetermined means PdfKit cannot decide from the content alone; render
+    ///     the page to check.
     ///     When the page had more letters than <see cref="PdfLayoutOptions.MaxLettersPerPage"/>, the counts (and the
     ///     issues about unmapped glyphs, private use characters, and hidden text) cover only the letters that were
     ///     analyzed, the first ones in content order; letters that the text extraction dropped as hidden

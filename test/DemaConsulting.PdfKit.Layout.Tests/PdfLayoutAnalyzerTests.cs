@@ -623,6 +623,72 @@ public class PdfLayoutAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that letters a caller extracted are counted by visibility: hidden letters (a definite reason) and
+    ///     undetermined letters (a blend mode that cannot be evaluated) are tallied apart, the undetermined ones are kept
+    ///     by every handling, flagged on their block, and not reported as an issue.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_UndeterminedCountedAndKept()
+    {
+        // Arrange: the letters of a page with plain text, white text on the white page, and black text under an unknown blend mode
+        using var document = OpenUndeterminedPage();
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+
+        // Act: analyze the letters with each handling
+        var included = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, null, TestContext.Current.CancellationToken);
+        var marked = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
+
+        // Assert: Include keeps everything, counts 4 hidden and 5 undetermined letters, and adds no issue
+        Assert.Equal(("Plain\n\nPale\n\nMaybe", 4, 5), (included.GetText(), included.Statistics.HiddenGlyphCount, included.Statistics.UndeterminedGlyphCount));
+        Assert.Equal(5, included.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.BlendModeUnevaluated]);
+        Assert.Empty(included.Issues);
+
+        // Assert: Mark flags the undetermined block without hiding it, and reports only the hidden letters
+        var maybe = Assert.Single(marked.Blocks, block => block.Text == "Maybe");
+        Assert.True(maybe.IsVisibilityUndetermined);
+        Assert.False(maybe.IsHidden);
+        Assert.Equal("page 1 contains 4 hidden characters (same color as the background: 4)", Assert.Single(marked.Issues).Message);
+
+        // Assert: Exclude drops the hidden letters only and still counts both kinds
+        Assert.Equal(("Plain\n\nMaybe", 4, 5), (excluded.GetText(), excluded.Statistics.HiddenGlyphCount, excluded.Statistics.UndeterminedGlyphCount));
+    }
+
+    /// <summary>
+    ///     Proves that the letter limit restricts the undetermined count to the letters that were kept, with every
+    ///     handling: the extraction's count covers the whole page, the layout's covers the analyzed letters.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnalyzeLetters_LetterLimit_UndeterminedRecountedOverKeptLetters()
+    {
+        // Arrange: plain text, the undetermined word, and white text, in that order and with the white text first; a limit of
+        // eight letters keeps "Plain" and "May" (and, with the white text first and excluded by the extraction, the same)
+        const string Resources = "/Font << /F1 5 0 R >> /ExtGState << /Bog << /BM /Bogus >> >>";
+        var objects = new Dictionary<int, string> { [5] = RawPdfFile.Helvetica };
+        using var document = RawPdfFile.Open(
+            "BT /F1 10 Tf 72 700 Td (Plain) Tj ET /Bog gs BT /F1 10 Tf 0 g 72 600 Td (Maybe) Tj ET BT /F1 10 Tf 1 g 72 500 Td (Pale) Tj ET",
+            Resources,
+            objects);
+        using var whiteFirst = RawPdfFile.Open(
+            "BT /F1 10 Tf 1 g 72 750 Td (Pale) Tj ET BT /F1 10 Tf 0 g 72 700 Td (Plain) Tj ET /Bog gs BT /F1 10 Tf 72 600 Td (Maybe) Tj ET",
+            Resources,
+            objects);
+
+        // Act: analyze with Mark, and with Exclude (where the extraction already dropped the hidden letters)
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { MaxLettersPerPage = 8, Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(whiteFirst, new PdfLayoutOptions { MaxLettersPerPage = 8, Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
+
+        // Assert: Mark counts only the kept letters: 3 undetermined, and no hidden letter was kept
+        Assert.Equal((0, 3), (marked.Statistics.HiddenGlyphCount, marked.Statistics.UndeterminedGlyphCount));
+        Assert.Equal(3, marked.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.BlendModeUnevaluated]);
+
+        // Assert: Exclude keeps the extraction's hidden count (those letters are not among the letters) and recounts the undetermined ones
+        Assert.Equal((4, 3), (excluded.Statistics.HiddenGlyphCount, excluded.Statistics.UndeterminedGlyphCount));
+        Assert.Equal(3, excluded.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.BlendModeUnevaluated]);
+    }
+
+    /// <summary>
     ///     Proves that the wording of the hidden-text issue names the reasons instead of an OCR layer when the
     ///     invisible render mode is not at least half of the letters seen, and uses the singular for one character.
     /// </summary>
@@ -1013,8 +1079,8 @@ public class PdfLayoutAnalyzerTests
         var third = new PdfIssue(PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "third") { PageIndex = 1 };
         var pages = new[]
         {
-            new PdfLayoutPage([]) { PageIndex = 0, Issues = [first], Statistics = new PdfTextStatistics { UnmappedGlyphCount = 2, HiddenGlyphCount = 1, HiddenGlyphReasonCounts = new Dictionary<PdfHiddenReasons, int> { [PdfHiddenReasons.Transparent] = 1 } } },
-            new PdfLayoutPage([]) { PageIndex = 1, Issues = [second, third], Statistics = new PdfTextStatistics { UnmappedGlyphCount = 5, PrivateUseCount = 3, HiddenGlyphCount = 4, HiddenGlyphReasonCounts = new Dictionary<PdfHiddenReasons, int> { [PdfHiddenReasons.Transparent] = 2, [PdfHiddenReasons.ZeroSize] = 4 } }, IsTruncated = true },
+            new PdfLayoutPage([]) { PageIndex = 0, Issues = [first], Statistics = new PdfTextStatistics { UnmappedGlyphCount = 2, HiddenGlyphCount = 1, HiddenGlyphReasonCounts = new Dictionary<PdfHiddenReasons, int> { [PdfHiddenReasons.Transparent] = 1 }, UndeterminedGlyphCount = 2, UndeterminedGlyphReasonCounts = new Dictionary<PdfHiddenReasons, int> { [PdfHiddenReasons.SoftMasked] = 2 } } },
+            new PdfLayoutPage([]) { PageIndex = 1, Issues = [second, third], Statistics = new PdfTextStatistics { UnmappedGlyphCount = 5, PrivateUseCount = 3, HiddenGlyphCount = 4, HiddenGlyphReasonCounts = new Dictionary<PdfHiddenReasons, int> { [PdfHiddenReasons.Transparent] = 2, [PdfHiddenReasons.ZeroSize] = 4 }, UndeterminedGlyphCount = 3, UndeterminedGlyphReasonCounts = new Dictionary<PdfHiddenReasons, int> { [PdfHiddenReasons.SoftMasked] = 1, [PdfHiddenReasons.BackdropUnknown] = 2 } }, IsTruncated = true },
         };
 
         // Act: build the document with and without document-level issues
@@ -1028,6 +1094,9 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal((3, 5), (document.Statistics.PrivateUseCount, document.Statistics.HiddenGlyphCount));
         Assert.Equal(3, document.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.Transparent]);
         Assert.Equal(4, document.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.ZeroSize]);
+        Assert.Equal((5, 5), (document.Statistics.UndeterminedGlyphCount, plain.Statistics.UndeterminedGlyphCount));
+        Assert.Equal(3, document.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.SoftMasked]);
+        Assert.Equal(2, document.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.BackdropUnknown]);
         Assert.Equal(PdfTextStatistics.Empty, new PdfLayoutPage([]).Statistics);
         Assert.Contains(document.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && document.IsTruncated);
     }
@@ -1420,6 +1489,17 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal(PdfLayoutSource.Geometry, geometry.Source);
         Assert.Empty(geometry.Regions);
     }
+
+    /// <summary>
+    ///     Builds a document with plain text, white text on the white page, and black text under a blend mode that
+    ///     cannot be evaluated (undetermined).
+    /// </summary>
+    /// <returns>The opened document; the caller disposes it.</returns>
+    private static PdfDocument OpenUndeterminedPage() =>
+        RawPdfFile.Open(
+            "BT /F1 10 Tf 72 700 Td (Plain) Tj ET BT /F1 10 Tf 1 g 72 650 Td (Pale) Tj ET /Bog gs BT /F1 10 Tf 0 g 72 600 Td (Maybe) Tj ET",
+            "/Font << /F1 5 0 R >> /ExtGState << /Bog << /BM /Bogus >> >>",
+            new Dictionary<int, string> { [5] = RawPdfFile.Helvetica });
 
     /// <summary>
     ///     Builds a document with a heading and one filled text field whose appearance shows the value.

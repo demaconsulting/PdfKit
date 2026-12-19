@@ -521,6 +521,39 @@ public class WordGrouperTests
     }
 
     /// <summary>
+    ///     Proves that the undetermined state never splits a word, while a definite change still does: with the
+    ///     hidden-split option, letters whose visibility is undetermined stay in the word of their visible neighbors and
+    ///     flag it, a hidden letter next to them is a word of its own, and a hidden letter that also has an
+    ///     undetermined reason is hidden and not undetermined.
+    /// </summary>
+    [Fact]
+    public void WordGrouper_Group_UndeterminedState_NoSplitAndWordFlag()
+    {
+        // Arrange: "ab" visible followed without a gap by "cd" soft masked (undetermined), then "e" hidden with a soft mask too, then " fg" visible
+        LayoutGlyph[] glyphs =
+        [
+            TestGlyphs.At("a", 0, 100, 0),
+            TestGlyphs.At("b", 5, 100, 1),
+            TestGlyphs.At("c", 10, 100, 2, hiddenReasons: PdfHiddenReasons.SoftMasked),
+            TestGlyphs.At("d", 15, 100, 3, hiddenReasons: PdfHiddenReasons.SoftMasked | PdfHiddenReasons.BackdropUnknown),
+            TestGlyphs.At("e", 20, 100, 4, hiddenReasons: PdfHiddenReasons.InvisibleRenderMode | PdfHiddenReasons.SoftMasked),
+            TestGlyphs.At(" ", 25, 100, 5),
+            TestGlyphs.At("f", 30, 100, 6),
+            TestGlyphs.At("g", 35, 100, 7),
+        ];
+
+        // Act: group with the split
+        var split = WordGrouper.Group(glyphs, PdfWordOptions.Default, splitHidden: true, TestContext.Current.CancellationToken);
+
+        // Assert: the undetermined letters stay with "ab" and flag the word; the hidden letter is a word of its own
+        Assert.Equal(["abcd", "e", "fg"], split.Select(word => word.Text));
+        Assert.Equal([false, true, false], split.Select(word => word.IsHidden));
+        Assert.Equal([true, false, false], split.Select(word => word.IsVisibilityUndetermined));
+        Assert.Equal(PdfHiddenReasons.SoftMasked | PdfHiddenReasons.BackdropUnknown, split[0].HiddenReasons);
+        Assert.Equal(PdfHiddenReasons.InvisibleRenderMode | PdfHiddenReasons.SoftMasked, split[1].HiddenReasons);
+    }
+
+    /// <summary>
     ///     Proves that with the hidden-split option a hidden duplicate of a visible glyph and a hidden combining mark
     ///     over a visible letter are not absorbed by the visible glyph, so hidden text never disappears into a visible
     ///     word, while the same glyphs without the option are absorbed as before.

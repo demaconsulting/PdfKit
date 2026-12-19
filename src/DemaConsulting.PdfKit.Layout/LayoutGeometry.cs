@@ -146,7 +146,8 @@ internal static class LayoutGeometry
     /// </summary>
     /// <remarks>
     ///     Hidden letters (see <see cref="PdfLetter.IsHidden"/>) do not count, so text a reader cannot see (white,
-    ///     tiny, clipped, or covered) cannot shift the body size or the heading inference built on it. Only when no
+    ///     tiny, clipped, or covered) cannot shift the body size or the heading inference built on it. Letters whose
+    ///     visibility is only undetermined (<see cref="PdfLetter.IsVisibilityUndetermined"/>) count as visible. Only when no
     ///     block has a visible letter, for example a page that holds nothing but hidden text, does the size fall back
     ///     to the letter-weighted mode over all letters, hidden ones included.
     /// </remarks>

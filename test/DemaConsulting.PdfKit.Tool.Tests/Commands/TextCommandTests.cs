@@ -32,6 +32,12 @@ namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
 public class TextCommandTests
 {
     /// <summary>
+    ///     The content of a page with a visible line and a soft-masked line (the page needs the graphics state
+    ///     <c>/Mask</c>, see <c>CreateHiddenTextDocument</c>).
+    /// </summary>
+    private const string SoftMaskedContent =
+        "BT /F1 12 Tf 72 700 Td (Visible words) Tj ET q /Mask gs BT /F1 12 Tf 0 g 72 620 Td (masked) Tj ET Q";
+    /// <summary>
     ///     Test that every page is printed after its separator line, in reading order.
     /// </summary>
     [Fact]
@@ -427,6 +433,105 @@ public class TextCommandTests
             Console.SetOut(originalOut);
             Console.SetError(originalError);
         }
+    }
+
+    /// <summary>
+    ///     Test that the mark option keeps text whose visibility is undetermined (under a soft mask) in the reading-order
+    ///     and raw text without wrapping it, and warns about the page with the reason, the count, and the advice to render.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_UndeterminedMark_KeepsTextAndWarnsOnStderr()
+    {
+        // Arrange: a page with a visible line and a soft-masked line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("masked.pdf", CreateHiddenTextDocument(SoftMaskedContent, softMask: true));
+
+        // Act: run the command with mark, in reading order and raw
+        var (reading, readingExit) = Run(folder, TextCommand.Run, path, "--hidden", "mark");
+        var (raw, rawExit) = Run(folder, TextCommand.Run, path, "--raw", "--hidden", "mark");
+
+        // Assert: the text is kept and not marked as hidden, and the page is warned about as undetermined, not hidden
+        Assert.Equal((0, 0), (readingExit, rawExit));
+        foreach (var output in new[] { reading, raw })
+        {
+            Assert.Contains("masked", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("[hidden:", output, StringComparison.Ordinal);
+            Assert.Contains("page 1: 6 glyphs with undetermined visibility (soft masked: 6); render the page to check", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("hidden glyph", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the exclude option keeps text whose visibility is undetermined, and still warns about the page.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_UndeterminedExclude_KeepsTextAndWarnsOnStderr()
+    {
+        // Arrange: a page with a visible line and a soft-masked line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("masked.pdf", CreateHiddenTextDocument(SoftMaskedContent, softMask: true));
+
+        // Act: run the command with exclude, in reading order and raw
+        var (reading, readingExit) = Run(folder, TextCommand.Run, path, "--hidden", "exclude");
+        var (raw, rawExit) = Run(folder, TextCommand.Run, path, "--raw", "--hidden", "exclude");
+
+        // Assert: the soft-masked text is printed and the page is warned about
+        Assert.Equal((0, 0), (readingExit, rawExit));
+        foreach (var output in new[] { reading, raw })
+        {
+            Assert.Contains("masked", output, StringComparison.Ordinal);
+            Assert.Contains("page 1: 6 glyphs with undetermined visibility (soft masked: 6); render the page to check", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that without the hidden option, and with include, text whose visibility is undetermined is printed and
+    ///     nothing is warned about, as for hidden text.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_UndeterminedDefault_WritesNothing()
+    {
+        // Arrange: a page with a visible line and a soft-masked line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("masked.pdf", CreateHiddenTextDocument(SoftMaskedContent, softMask: true));
+
+        // Act: run the command without the option, with include, and raw
+        var (plain, plainExit) = Run(folder, TextCommand.Run, path);
+        var (included, includedExit) = Run(folder, TextCommand.Run, path, "--hidden", "include");
+        var (raw, rawExit) = Run(folder, TextCommand.Run, path, "--raw");
+
+        // Assert: the text is printed and nothing is warned about
+        Assert.Equal((0, 0, 0), (plainExit, includedExit, rawExit));
+        Assert.Equal(plain, included);
+        foreach (var output in new[] { plain, raw })
+        {
+            Assert.Contains("masked", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("undetermined", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a page with both hidden text and text of undetermined visibility gets both warnings, wraps only the
+    ///     hidden text when marking, and that the exit code stays 0.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_UndeterminedAndHidden_WritesBothLines()
+    {
+        // Arrange: a page with a visible line, a soft-masked line, and white text on the white page
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write(
+            "both.pdf",
+            CreateHiddenTextDocument(SoftMaskedContent + " BT /F1 12 Tf 1 g 72 540 Td (white) Tj ET", softMask: true));
+
+        // Act: run the command with mark
+        var (output, exitCode) = Run(folder, TextCommand.Run, path, "--hidden", "mark");
+
+        // Assert: the hidden text is wrapped, the soft-masked text is not, and both lines are written
+        Assert.Equal(0, exitCode);
+        Assert.Contains("[hidden: white]", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("[hidden: masked", output, StringComparison.Ordinal);
+        Assert.Contains("page 1: 5 hidden glyphs (same color as the background: 5)", output, StringComparison.Ordinal);
+        Assert.Contains("page 1: 6 glyphs with undetermined visibility (soft masked: 6); render the page to check", output, StringComparison.Ordinal);
     }
 
     /// <summary>
