@@ -32,8 +32,8 @@ namespace DemaConsulting.PdfKit.Samples;
 ///     and need no transparency group on the page, because the document has the sRGB output intent; PDF/A-1 forbids a
 ///     soft mask other than <c>/None</c>, so its compliant sample has opaque gradients and clears the mask only, and the
 ///     negative control sets masks. The gradients are in DeviceRGB and DeviceGray, which the sRGB output intent allows;
-///     a DeviceCMYK gradient would need a CMYK output intent (rule 6.2.4.3). Tiling patterns are allowed in every
-///     part, so all samples have them.
+///     a DeviceCMYK gradient needs a CMYK output intent (rule 6.2.4.3), so the negative control for the device color
+///     rule draws one under the sRGB intent. Tiling patterns are allowed in every part, so all samples have them.
 /// </remarks>
 internal static partial class SampleDocuments
 {
@@ -70,6 +70,35 @@ internal static partial class SampleDocuments
     /// <returns>The bytes of the document.</returns>
     public static byte[] CreatePdfA1WithPaintSoftMask() =>
         BuildPdfA1("B", "PdfKit PDF/A-1b negative control: paint soft mask", document => DrawPaint(document, true), null, null);
+
+    /// <summary>
+    ///     Creates the negative control for the device color rule: an axial gradient in DeviceCMYK, painted with
+    ///     <c>sh</c> and used as a fill color, in a document whose output intent is the sRGB profile (veraPDF rule
+    ///     6.2.4.3 test 3; <see cref="PdfAChecker"/> reports <see cref="PdfAIssueKind.DeviceColorSpace"/>).
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreatePdfA3WithPaintCmykShading() =>
+        BuildUntagged(PdfAConformance.A3b, false, true, "PdfKit PDF/A-3b negative control: CMYK shading", DrawCmykShading);
+
+    /// <summary>
+    ///     Draws the CMYK gradients of the negative control on the first page: nothing else breaks a rule, so the
+    ///     device color rule is the only one that fails.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    private static void DrawCmykShading(PdfDocument document)
+    {
+        var content = document.Pages[0].BeginContent();
+        var cyan = PdfColor.FromCmyk(1, 0.1, 0, 0.05);
+        var magenta = PdfColor.FromCmyk(0.05, 0.9, 0.1, 0);
+        var axial = PdfShading.Axial((72, 0), (272, 0), [new PdfGradientStop(0, cyan), new PdfGradientStop(1, magenta)]);
+
+        // The gradient fills the clipping path (the sh operator)
+        content.SaveState().Rectangle(72, 440, 200, 80).Clip().EndPath().PaintShading(axial).RestoreState();
+
+        // The gradient as the fill color (a shading pattern)
+        content.SaveState().SetFillShading(axial).Rectangle(72, 340, 200, 80).Fill().RestoreState();
+        content.Finish();
+    }
 
     /// <summary>
     ///     Draws the paint of the samples on the first page, below the images.

@@ -349,6 +349,7 @@ jobs:
           validate 2b pdfa-2b-paint.pdf verapdf-2b-paint.xml
           validate 1b pdfa-1b-paint.pdf verapdf-1b-paint.xml
           validate 1b pdfa-1b-paint-soft-mask.pdf verapdf-1b-paint-soft-mask.xml
+          validate 3b pdfa-3b-paint-cmyk-shading.pdf verapdf-3b-paint-cmyk-shading.xml
 
       - name: Assert veraPDF validation with FileAssert
         if: matrix.os == 'ubuntu-latest'

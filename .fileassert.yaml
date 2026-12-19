@@ -846,6 +846,27 @@ tests:
           - query: "//batchSummary[@failedToParse='0']"
             count: 1
 
+  - name: VeraPdf_PdfA3b_CmykShading_Detected
+    description: "veraPDF rejected the negative control, a PDF/A-3b file whose DeviceCMYK shadings (painted with sh and
+      used as a fill color) lie under the sRGB output intent, for rule 6.2.4.3-3 only"
+    tags: [verapdf]
+    files:
+      - pattern: "artifacts/verapdf/verapdf-3b-paint-cmyk-shading.xml"
+        count: 1
+        text:
+          - matches: '(?i)profileName="PDF/A-3b validation profile"'
+        xml:
+          - query: "//validationReport[@isCompliant='false']"
+            count: 1
+          - query: "//validationReport[@isCompliant='true']"
+            count: 0
+          - query: "//rule[@clause='6.2.4.3' and @testNumber='3' and @status='failed']"
+            min: 1
+          - query: "//validationReport/details[@failedRules='1']"
+            count: 1
+          - query: "//batchSummary[@failedToParse='0']"
+            count: 1
+
   - name: VeraPdf_NonCompliant_Detected
     description: "veraPDF rejected the negative control, a PDF/A-3b file with a font that is not embedded, for that
       rule"

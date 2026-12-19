@@ -243,6 +243,7 @@ vp --flavour 3b  --format mrr /data/pdfa-3b-paint.pdf            > artifacts/ver
 vp --flavour 2b  --format mrr /data/pdfa-2b-paint.pdf            > artifacts/verapdf/verapdf-2b-paint.xml
 vp --flavour 1b  --format mrr /data/pdfa-1b-paint.pdf            > artifacts/verapdf/verapdf-1b-paint.xml
 vp --flavour 1b  --format mrr /data/pdfa-1b-paint-soft-mask.pdf  > artifacts/verapdf/verapdf-1b-paint-soft-mask.xml
+vp --flavour 3b  --format mrr /data/pdfa-3b-paint-cmyk-shading.pdf > artifacts/verapdf/verapdf-3b-paint-cmyk-shading.xml
 
 # Assert on the reports; the broken files must be reported as not compliant, for the rule each one breaks
 dotnet fileassert verapdf
@@ -300,6 +301,7 @@ verapdf --flavour 3b  --format mrr "$s/pdfa-3b-paint.pdf"            > artifacts
 verapdf --flavour 2b  --format mrr "$s/pdfa-2b-paint.pdf"            > artifacts/verapdf/verapdf-2b-paint.xml
 verapdf --flavour 1b  --format mrr "$s/pdfa-1b-paint.pdf"            > artifacts/verapdf/verapdf-1b-paint.xml
 verapdf --flavour 1b  --format mrr "$s/pdfa-1b-paint-soft-mask.pdf"  > artifacts/verapdf/verapdf-1b-paint-soft-mask.xml
+verapdf --flavour 3b  --format mrr "$s/pdfa-3b-paint-cmyk-shading.pdf" > artifacts/verapdf/verapdf-3b-paint-cmyk-shading.xml
 dotnet fileassert verapdf
 ```
 

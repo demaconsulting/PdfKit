@@ -78,6 +78,7 @@ internal static class Program
         ("pdfa-2b-paint.pdf", SampleDocuments.CreatePdfA2Paint),
         ("pdfa-1b-paint.pdf", SampleDocuments.CreatePdfA1Paint),
         ("pdfa-1b-paint-soft-mask.pdf", SampleDocuments.CreatePdfA1WithPaintSoftMask),
+        ("pdfa-3b-paint-cmyk-shading.pdf", SampleDocuments.CreatePdfA3WithPaintCmykShading),
     ];
 
     /// <summary>
