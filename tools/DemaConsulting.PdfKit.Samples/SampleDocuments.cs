@@ -385,7 +385,7 @@ internal static partial class SampleDocuments
 
     /// <summary>
     ///     Writes four figures, a JPEG image, a PNG image, an image from pixels with a soft mask, and a rectangle
-    ///     filled with a gradient, each with an alternate description.
+    ///     filled with a gradient, and a rectangle hatched with a tiling pattern, each with an alternate description.
     /// </summary>
     /// <param name="content">The content of the page.</param>
     /// <param name="root">The document element.</param>
@@ -440,8 +440,25 @@ internal static partial class SampleDocuments
             }
         }
 
+        using (var figure = root.BeginChild(PdfStandardStructureType.Figure))
+        {
+            figure.AlternateDescription = "A rectangle hatched with blue diagonal lines.";
+            using (content.Tag(figure))
+            {
+                // A tiling pattern as the fill color: the cell is a diagonal line; the pattern is not artifact content
+                var hatch = PdfTilingPattern.Colored(
+                    PdfRectangle.FromSize(0, 0, 6, 6),
+                    cell => cell.SetStrokeColor(PdfColor.FromRgb(0.1, 0.3, 0.7)).SetLineWidth(1).MoveTo(0, 0).LineTo(6, 6).Stroke());
+                content.SaveState()
+                    .SetFillPattern(hatch)
+                    .Rectangle(72, 300, 160, 60)
+                    .Fill()
+                    .RestoreState();
+            }
+        }
+
         using var caption = root.BeginChild(PdfStandardStructureType.Caption);
-        WriteTagged(content, caption, body, 10, 72, 450, "Figure 1: a JPEG image, a PNG image, an image from pixels, and a gradient.");
+        WriteTagged(content, caption, body, 10, 72, 450, "Figure 1: a JPEG image, a PNG image, an image from pixels, a gradient, and a hatch.");
     }
 
     /// <summary>

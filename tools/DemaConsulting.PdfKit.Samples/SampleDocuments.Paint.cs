@@ -22,8 +22,8 @@ namespace DemaConsulting.PdfKit.Samples;
 
 /// <summary>
 ///     The paint samples: documents of PDF/A-3b, PDF/A-2b, and PDF/A-1b that are drawn with what
-///     <see cref="PdfContentBuilder"/> paints beyond flat colors (soft masks and gradients), and the negative control
-///     that PDF/A-1 rejects.
+///     <see cref="PdfContentBuilder"/> paints beyond flat colors (soft masks, gradients, and tiling patterns), and the
+///     negative control that PDF/A-1 rejects.
 /// </summary>
 /// <remarks>
 ///     Like the other samples, they are the untagged PDF/A-3 document that <see cref="PdfDocument.EnablePdfA"/> writes
@@ -32,7 +32,8 @@ namespace DemaConsulting.PdfKit.Samples;
 ///     and need no transparency group on the page, because the document has the sRGB output intent; PDF/A-1 forbids a
 ///     soft mask other than <c>/None</c>, so its compliant sample has opaque gradients and clears the mask only, and the
 ///     negative control sets masks. The gradients are in DeviceRGB and DeviceGray, which the sRGB output intent allows;
-///     a DeviceCMYK gradient would need a CMYK output intent (rule 6.2.4.3).
+///     a DeviceCMYK gradient would need a CMYK output intent (rule 6.2.4.3). Tiling patterns are allowed in every
+///     part, so all samples have them.
 /// </remarks>
 internal static partial class SampleDocuments
 {
@@ -124,7 +125,45 @@ internal static partial class SampleDocuments
             .SetFillColor(dark).Rectangle(300, 340, 200, 80).Fill()
             .RestoreState();
         DrawGradients(content, softMasks);
+        DrawPatterns(content);
         content.Finish();
+    }
+
+    /// <summary>
+    ///     Draws the tiling patterns of the samples at the bottom of the page: a diagonal hatch as fill and stroke
+    ///     color, and dots that are filled with a radial gradient inside the cell, scaled by the pattern matrix.
+    /// </summary>
+    /// <param name="content">The content of the first page.</param>
+    private static void DrawPatterns(PdfContentBuilder content)
+    {
+        // A hatch: a diagonal line in an 8 by 8 cell, used for the fill and, as a thick line, for the outline
+        var hatch = PdfTilingPattern.Colored(
+            PdfRectangle.FromSize(0, 0, 8, 8),
+            cell => cell.SetStrokeColor(PdfColor.FromRgb(0.1, 0.3, 0.6)).SetLineWidth(1).MoveTo(0, 0).LineTo(8, 8).Stroke());
+        content.SaveState()
+            .SetFillPattern(hatch)
+            .SetStrokePattern(hatch)
+            .SetLineWidth(8)
+            .Rectangle(80, 48, 112, 54)
+            .FillAndStroke()
+            .RestoreState();
+
+        // Dots with a gradient inside the cell (a nested shading), spaced wider than the cell and turned by the matrix
+        var sphere = PdfShading.Radial(
+            (4, 8),
+            0,
+            (5, 7),
+            5,
+            [new PdfGradientStop(0, PdfColor.FromRgb(1, 1, 0.8)), new PdfGradientStop(1, PdfColor.FromRgb(0.7, 0.2, 0.1))]);
+        var dots = PdfTilingPattern.Colored(
+            PdfRectangle.FromSize(0, 0, 12, 12),
+            cell => cell.SaveState().Circle(6, 6, 5).Clip().EndPath().PaintShading(sphere).RestoreState(),
+            new PdfTilingPatternOptions { XStep = 14, YStep = 14, Matrix = PdfMatrix.Rotation(15) });
+        content.SaveState()
+            .SetFillPattern(dots, PdfMatrix.Translation(40, 0))
+            .Rectangle(230, 40, 150, 70)
+            .Fill()
+            .RestoreState();
     }
 
     /// <summary>
