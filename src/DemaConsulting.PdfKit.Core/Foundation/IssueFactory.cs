@@ -106,7 +106,7 @@ internal static class IssueFactory
     /// <param name="annotationIndex">The position of the entry in the array, or null for the array itself.</param>
     /// <param name="annotationSubtype">The subtype name without the slash, or null.</param>
     /// <returns>A read-only dictionary with the known entries.</returns>
-    private static IReadOnlyDictionary<string, string> CreateAnnotationContext(int? annotationIndex, string? annotationSubtype)
+    private static ReadOnlyDictionary<string, string> CreateAnnotationContext(int? annotationIndex, string? annotationSubtype)
     {
         var entries = new Dictionary<string, string>();
         if (annotationIndex is { } index)

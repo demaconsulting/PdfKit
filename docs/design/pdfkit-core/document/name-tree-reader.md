@@ -51,14 +51,13 @@ and by `PdfAnnotation`, `PdfAction`, `PdfDestination`, and `PdfDocument`'s desti
 of `NumberTreeReader.ReadAll` with the same walk: the `/Limits` are ignored, the root costs one unit, each `/Kids` entry
 and each `/Names` pair is charged one unit before it is resolved, the walk uses the lazy kids frames to at most
 `MaxDepth` levels, a node is read once (a reference-identity set), and a spent budget stops the read with
-`Cutoff.Entries` set. A node at `MaxDepth` with a non-empty `/Kids` array is not read from that position (neither its
+`Cutoffs.Entries` set. A node at `MaxDepth` with a non-empty `/Kids` array is not read from that position (neither its
 pairs nor its kids) and is not marked as read, so a shorter path to it later in `/Kids` still reads it in full, whatever
-the order of the kids; the node counts as `Cutoff.Depth` only when no path read it in the end (the read goes on with the
-rest of the tree). `Cutoff` is a set of flags (`None`, `Depth`, `Entries`), so a caller reports the entry limit and the
-depth limit with their own limit values; both can be set by one read. The result is a list in tree order of resolved
-keys (a string or a name; other keys
-and an odd last element are skipped) and unresolved values; a key that occurs twice is kept twice, because the caller
-decides what a repeat means.
+the order of the kids; the node counts as `Cutoffs.Depth` only when no path read it in the end (the read goes on with
+the rest of the tree). `Cutoffs` is a set of flags (`None`, `Depth`, `Entries`), so a caller reports the entry limit and
+the depth limit with their own limit values; both can be set by one read. The result is a list in tree order of resolved
+keys (a string or a name; other keys and an odd last element are skipped) and unresolved values; a key that occurs twice
+is kept twice, because the caller decides what a repeat means.
 
 #### Error Handling
 

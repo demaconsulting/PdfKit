@@ -53,7 +53,7 @@ internal sealed class FuzzOptions
     public int Workers { get; init; } = 1;
 
     /// <summary>Gets the folder that receives the findings and the corpus of every target.</summary>
-    public string FindingsRoot { get; init; } = Path.Combine(Path.GetTempPath(), "pdfkit-fuzz-findings");
+    public string FindingsRoot { get; init; } = Path.Join(Path.GetTempPath(), "pdfkit-fuzz-findings");
 
     /// <summary>Gets the root of the repository, to find the test fixtures; empty to search from the program folder.</summary>
     public string RepositoryRoot { get; init; } = string.Empty;
@@ -68,7 +68,7 @@ internal sealed class FuzzOptions
     public int StopAfterFatal { get; init; } = 3;
 
     /// <summary>Gets the folder of the findings of this target.</summary>
-    public string TargetFolder => Path.Combine(FindingsRoot, Target);
+    public string TargetFolder => Path.Join(FindingsRoot, Target);
 
     /// <summary>
     ///     Parses the options that follow the command and the target.
@@ -85,7 +85,7 @@ internal sealed class FuzzOptions
         var alloc = 3072;
         var seed = 0;
         var workers = 1;
-        var findings = Path.Combine(Path.GetTempPath(), "pdfkit-fuzz-findings");
+        var findings = Path.Join(Path.GetTempPath(), "pdfkit-fuzz-findings");
         var repo = string.Empty;
         long deadline = 0;
         var worker = false;
@@ -158,7 +158,7 @@ internal static class Program
         // listed in its dependency file, so it is loaded from the program folder on demand.
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
-            var path = Path.Combine(AppContext.BaseDirectory, name.Name + ".dll");
+            var path = Path.Join(AppContext.BaseDirectory, name.Name + ".dll");
             return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
         };
 

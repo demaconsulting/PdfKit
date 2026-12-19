@@ -61,14 +61,14 @@ internal static class NumberTreeReader
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    internal static IReadOnlyDictionary<long, PdfObject> ReadAll(PdfObject? root, IPdfObjectResolver resolver, out NameTreeReader.Cutoff cutoff) =>
+    internal static IReadOnlyDictionary<long, PdfObject> ReadAll(PdfObject? root, IPdfObjectResolver resolver, out NameTreeReader.Cutoffs cutoff) =>
         ReadAll(root, resolver, MaxNodes, out cutoff);
 
     /// <summary>
     ///     Reads every key and value pair of a number tree, reading at most a given number of tree entries.
     /// </summary>
     /// <remarks>
-    ///     The overload behind <see cref="ReadAll(PdfObject?, IPdfObjectResolver, out NameTreeReader.Cutoff)"/>, which passes
+    ///     The overload behind <see cref="ReadAll(PdfObject?, IPdfObjectResolver, out NameTreeReader.Cutoffs)"/>, which passes
     ///     <see cref="MaxNodes"/>; callers with their own limit, and tests proving the bound without building huge
     ///     trees, pass a smaller budget. A node whose kids lie beyond the depth limit is not read from that position
     ///     and stays unread, so a shorter path to it later in <c>/Kids</c> still reads it in full, whatever the order
@@ -86,11 +86,11 @@ internal static class NumberTreeReader
         PdfObject? root,
         IPdfObjectResolver resolver,
         int maxNodes,
-        out NameTreeReader.Cutoff cutoff)
+        out NameTreeReader.Cutoffs cutoff)
     {
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
-        cutoff = NameTreeReader.Cutoff.None;
+        cutoff = NameTreeReader.Cutoffs.None;
         var entries = new Dictionary<long, PdfObject>();
 
         // The root itself must be a dictionary; a damaged root means there is no tree
@@ -105,7 +105,7 @@ internal static class NumberTreeReader
         var cutNodes = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         if (!ReadLeaf(rootNode, resolver, entries, ref budget))
         {
-            cutoff = NameTreeReader.Cutoff.Entries;
+            cutoff = NameTreeReader.Cutoffs.Entries;
             return entries;
         }
 
@@ -130,7 +130,7 @@ internal static class NumberTreeReader
             // dictionaries count against the budget too
             if (budget-- <= 0)
             {
-                cutoff |= NameTreeReader.Cutoff.Entries;
+                cutoff |= NameTreeReader.Cutoffs.Entries;
                 break;
             }
 
@@ -154,7 +154,7 @@ internal static class NumberTreeReader
             // A leaf contributes its pairs (the budget may end it part way); an intermediate node's kids come next
             if (!ReadLeaf(kid, resolver, entries, ref budget))
             {
-                cutoff |= NameTreeReader.Cutoff.Entries;
+                cutoff |= NameTreeReader.Cutoffs.Entries;
                 break;
             }
 
@@ -168,7 +168,7 @@ internal static class NumberTreeReader
         // the result, does not depend on the order of the kids
         if (cutNodes.Any(node => !visited.Contains(node)))
         {
-            cutoff |= NameTreeReader.Cutoff.Depth;
+            cutoff |= NameTreeReader.Cutoffs.Depth;
         }
 
         return entries;

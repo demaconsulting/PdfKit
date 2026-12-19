@@ -320,8 +320,8 @@ public class ContentSubsystemTests
 
         // Assert: two group forms for the document (the alpha mask's, then the luminosity mask's) and the states
         Assert.Equal(2, first.Objects.Objects.OfType<PdfStream>().Count());
-        var luminosityForm = first.Objects.Objects.OfType<PdfStream>().Single(form => form.Dictionary.ContainsKey("Group") &&
-            Assert.IsType<PdfDictionary>(form.Dictionary["Group"]).ContainsKey("CS"));
+        var luminosityForm = first.Objects.Objects.OfType<PdfStream>().Single(form => form.Dictionary.TryGetValue("Group", out var group) &&
+            Assert.IsType<PdfDictionary>(group).ContainsKey("CS"));
         var groupResources = Assert.IsType<PdfDictionary>(luminosityForm.Dictionary["Resources"]);
         Assert.Single(Assert.IsType<PdfDictionary>(groupResources["ExtGState"]));
         Assert.Equal(first.Category("ExtGState")["GS1"], second.Category("ExtGState")["GS1"]);

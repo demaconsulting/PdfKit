@@ -94,7 +94,7 @@ public sealed partial class PdfEmbeddedFiles
         }
 
         var pairs = NameTreeReader.ReadAll(root, Resolver, out var cutoff);
-        if (cutoff.HasFlag(NameTreeReader.Cutoff.Entries))
+        if (cutoff.HasFlag(NameTreeReader.Cutoffs.Entries))
         {
             _log.AddLimit(
                 $"The embedded files name tree has more than {NameTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries; later files are not listed.",
@@ -102,7 +102,7 @@ public sealed partial class PdfEmbeddedFiles
                 NameTreeReader.MaxNodes);
         }
 
-        if (cutoff.HasFlag(NameTreeReader.Cutoff.Depth))
+        if (cutoff.HasFlag(NameTreeReader.Cutoffs.Depth))
         {
             _log.AddLimit(
                 $"The embedded files name tree is nested deeper than {NameTreeReader.MaxDepth.ToString(CultureInfo.InvariantCulture)} levels; the files below that depth are not listed.",

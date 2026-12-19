@@ -91,7 +91,7 @@ internal static class PaintSeeds
         yield return Encoding.ASCII.GetBytes("/Fm1 Do q /GzDifference gs /Fm1 Do Q BT /FZ 12 Tf 210 410 Td (over a form) Tj ET");
     }
 
-    private static IEnumerable<string> NamesOf(PdfDocument document, PdfDictionary resources, string category) =>
+    private static List<string> NamesOf(PdfDocument document, PdfDictionary resources, string category) =>
         document.Resolve(resources.Get(category)) is PdfDictionary dictionary
             ? dictionary.Keys.Select(k => k.Value).ToList()
             : [];

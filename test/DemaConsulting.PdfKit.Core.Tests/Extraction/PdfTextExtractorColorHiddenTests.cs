@@ -365,7 +365,7 @@ public class PdfTextExtractorColorHiddenTests
 
         // Assert: flagged by default, not when the check is off
         Assert.Equal("ab", text.Text);
-        Assert.All(text.Letters, letter => Assert.True((letter.HiddenReasons & PdfHiddenReasons.BelowMinimumSize) != 0));
+        Assert.All(text.Letters, letter => Assert.NotEqual(PdfHiddenReasons.None, letter.HiddenReasons & PdfHiddenReasons.BelowMinimumSize));
         Assert.All(off.Letters, letter => Assert.Equal(0, (int)(letter.HiddenReasons & PdfHiddenReasons.BelowMinimumSize)));
     }
 

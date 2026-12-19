@@ -28,8 +28,14 @@ namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
 /// <summary>
 ///     Unit tests for the <see cref="CheckPdfACommand"/> class.
 /// </summary>
-public class CheckPdfACommandTests
+public partial class CheckPdfACommandTests
 {
+    /// <summary>
+    ///     An issue line of the output: <c>Kind: message (code)</c>.
+    /// </summary>
+    [GeneratedRegex(@"^[A-Za-z]+: .+ \([^)]+\)$")]
+    private static partial Regex IssueLine();
+
     /// <summary>
     ///     Test that a document that is not PDF/A has issues, which are printed with their codes and give exit code 1.
     /// </summary>
@@ -289,10 +295,10 @@ public class CheckPdfACommandTests
         // (issue lines have the form "Kind: message (code)")
         var issueLines = output.Split('\n')
             .Select(line => line.Trim())
-            .Where(line => Regex.IsMatch(line, @"^[A-Za-z]+: .+ \([^)]+\)$"))
+            .Where(line => IssueLine().IsMatch(line))
             .ToList();
-        Assert.Single(issueLines);
-        Assert.StartsWith("FontNotEmbedded:", issueLines[0], StringComparison.Ordinal);
+        var issueLine = Assert.Single(issueLines);
+        Assert.StartsWith("FontNotEmbedded:", issueLine, StringComparison.Ordinal);
     }
 
     /// <summary>

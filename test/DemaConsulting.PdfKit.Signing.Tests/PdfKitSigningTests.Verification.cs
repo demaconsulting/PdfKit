@@ -389,7 +389,7 @@ public partial class PdfKitSigningTests
     /// <param name="file">The signed file.</param>
     /// <param name="range">The byte range values as written.</param>
     /// <param name="replacement">The replacement text (shorter than the array).</param>
-    private static void ReplaceByteRange(byte[] file, IReadOnlyList<long> range, string replacement)
+    private static void ReplaceByteRange(byte[] file, long[] range, string replacement)
     {
         var written = Encoding.ASCII.GetBytes($"[0 {range[1]} {range[2]} {range[3]}");
         var offset = file.AsSpan().IndexOf(written);
@@ -403,7 +403,7 @@ public partial class PdfKitSigningTests
     /// <param name="file">The signed file.</param>
     /// <param name="range">The byte range values.</param>
     /// <param name="contents">The new contents.</param>
-    private static void WriteGap(byte[] file, IReadOnlyList<long> range, byte[] contents)
+    private static void WriteGap(byte[] file, long[] range, byte[] contents)
     {
         var hex = Convert.ToHexString(contents).PadRight((int)(range[2] - range[1] - 2), '0');
         Encoding.ASCII.GetBytes(hex).CopyTo(file, range[1] + 1);

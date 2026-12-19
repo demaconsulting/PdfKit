@@ -104,7 +104,8 @@ internal sealed class SigningTarget : FuzzTarget
             Touch.All(result, "verification", allowPdf: true, budget: 800);
         }
 
-        Guard.Strict("Verify(stream)", () => PdfSignatureVerifier.Verify(new MemoryStream(pdf)));
+        using var stream = new MemoryStream(pdf);
+        Guard.Strict("Verify(stream)", () => PdfSignatureVerifier.Verify(stream));
     }
 
     private static System.Security.Cryptography.X509Certificates.X509ChainPolicy Policy(X509Certificate2 root)
@@ -279,7 +280,7 @@ internal sealed class FunctionsTarget : FuzzTarget
         }
     }
 
-    private static PdfObject Sampled(byte[] input, int inputs, int outputs, PdfArray domain, PdfArray range, ReadOnlyMemory<byte> payload)
+    private static PdfStream Sampled(byte[] input, int inputs, int outputs, PdfArray domain, PdfArray range, ReadOnlyMemory<byte> payload)
     {
         var size = new PdfArray(Enumerable.Range(0, inputs).Select(i => (PdfObject)new PdfInteger(SampleCounts[input[4 + (i % 4)] % SampleCounts.Length])));
         var dictionary = new PdfDictionary
@@ -308,7 +309,7 @@ internal sealed class FunctionsTarget : FuzzTarget
         return new PdfStream(dictionary, payload);
     }
 
-    private static PdfObject Exponential(byte[] input, PdfArray domain, int outputs, PdfArray range)
+    private static PdfDictionary Exponential(byte[] input, PdfArray domain, int outputs, PdfArray range)
     {
         var dictionary = new PdfDictionary
         {
@@ -330,7 +331,7 @@ internal sealed class FunctionsTarget : FuzzTarget
         return dictionary;
     }
 
-    private static PdfObject Stitching(byte[] input, PdfArray range, int outputs)
+    private static PdfDictionary Stitching(byte[] input, PdfArray range, int outputs)
     {
         var count = 1 + (input[4] % 4);
         PdfObject Child(int i) => new PdfDictionary

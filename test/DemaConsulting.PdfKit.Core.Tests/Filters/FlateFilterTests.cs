@@ -382,8 +382,8 @@ public class FlateFilterTests
         // Act
         var raw = FlateFilter.Inspect(TestEncoders.DeflateCompress(TestEncoders.CreateSampleData(100)), 1000, new CollectingSink());
         var presetDictionary = FlateFilter.Inspect([0x78, 0xBB, 0, 0, 0, 1, 3, 0], 1000, new CollectingSink());
-        var truncated = FlateFilter.Inspect(compressed[..(compressed.Length / 2)], Array.MaxLength, new CollectingSink());
-        var noChecksum = FlateFilter.Inspect(compressed[..^2], Array.MaxLength, new CollectingSink());
+        var truncated = FlateFilter.Inspect(compressed.AsSpan(..(compressed.Length / 2)), Array.MaxLength, new CollectingSink());
+        var noChecksum = FlateFilter.Inspect(compressed.AsSpan(..^2), Array.MaxLength, new CollectingSink());
         var trailing = FlateFilter.Inspect([.. compressed, 1, 2], Array.MaxLength, new CollectingSink());
         var empty = FlateFilter.Inspect([], Array.MaxLength, new CollectingSink());
 

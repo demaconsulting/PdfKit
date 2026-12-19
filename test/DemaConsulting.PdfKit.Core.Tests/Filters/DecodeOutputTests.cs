@@ -199,7 +199,7 @@ public class DecodeOutputTests
     public void DecodeOutput_Dispose_CalledTwice_DoesNotThrow()
     {
         // Arrange: an output holding more than one chunk
-        var output = new DecodeOutput("TestDecode", int.MaxValue, 0);
+        using var output = new DecodeOutput("TestDecode", int.MaxValue, 0);
         output.GetSpan(60_000).Clear();
         output.Advance(60_000);
 

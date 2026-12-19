@@ -23,12 +23,13 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 ///         randomly generated content, seeded so that a failure repeats.
 ///     </para>
 /// </remarks>
-public class PdfACheckerDeviceColorsParityTests
+public partial class PdfACheckerDeviceColorsParityTests
 {
     /// <summary>
     ///     The pattern at the end of a place: the page where it was found.
     /// </summary>
-    private static readonly Regex PageSuffix = new(@" \(page \d+\)$", RegexOptions.CultureInvariant);
+    [GeneratedRegex(@" \(page \d+\)$", RegexOptions.CultureInvariant)]
+    private static partial Regex PageSuffix();
 
     /// <summary>
     ///     The probes about the operand rules, the text state, forms, inline images, and damaged content, by name: the
@@ -520,7 +521,7 @@ public class PdfACheckerDeviceColorsParityTests
     /// <param name="places">The places, as <c>what in context (page n)</c>.</param>
     /// <returns>The distinct places without the page, in order.</returns>
     private static List<string> WithoutPages(IEnumerable<string> places) =>
-        [.. places.Select(place => PageSuffix.Replace(place, string.Empty)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        [.. places.Select(place => PageSuffix().Replace(place, string.Empty)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     /// <summary>
     ///     Repeats a text.
@@ -628,7 +629,7 @@ public class PdfACheckerDeviceColorsParityTests
     /// </summary>
     /// <param name="document">The document.</param>
     /// <returns>The reference to the form.</returns>
-    private static PdfObject SelfDrawingForm(PdfDocument document)
+    private static PdfReference SelfDrawingForm(PdfDocument document)
     {
         var dictionary = new PdfDictionary
         {

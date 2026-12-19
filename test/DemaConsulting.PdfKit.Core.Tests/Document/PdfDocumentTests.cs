@@ -2595,7 +2595,7 @@ public class PdfDocumentTests
             PdfDocument document;
             try
             {
-                document = PdfDocument.Open(file[..length]);
+                document = PdfDocument.Open(file.AsMemory(..length));
             }
             catch (PdfException)
             {
@@ -2981,7 +2981,7 @@ public class PdfDocumentTests
     public void PdfDocument_Language_Set_WritesAndRemovesCatalogEntry()
     {
         // Arrange: a new document without a language
-        var document = PdfDocument.Create();
+        using var document = PdfDocument.Create();
         Assert.Null(document.Language);
 
         // Act: set the language, then remove it

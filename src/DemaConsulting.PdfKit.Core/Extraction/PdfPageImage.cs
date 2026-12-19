@@ -40,7 +40,7 @@ public sealed partial class PdfPageImage
     /// <summary>
     ///     Guards the creation of the typed color space, so concurrent first reads share one instance.
     /// </summary>
-    private readonly object _colorSpaceLock = new();
+    private readonly Lock _colorSpaceLock = new();
 
     /// <summary>
     ///     The typed color space, read on first use; written only while holding <see cref="_colorSpaceLock"/>.
@@ -51,7 +51,7 @@ public sealed partial class PdfPageImage
     ///     Guards the first reads of <see cref="SMaskInData"/> and <see cref="JBIG2Globals"/> and the decoding of the
     ///     globals, which read the document.
     /// </summary>
-    private readonly object _decoderInputLock = new();
+    private readonly Lock _decoderInputLock = new();
 
     /// <summary>
     ///     The soft mask in data setting, or -1 before it is read; written only while holding

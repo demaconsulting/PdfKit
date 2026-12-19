@@ -34,7 +34,7 @@ public class PdfCertificateSignerTests
     public void PdfCertificateSigner_Constructor_UnusableKeyOrAlgorithm_Throws()
     {
         // Arrange: a certificate without its private key
-        var publicOnly = X509CertificateLoader.LoadCertificate(TestCertificates.Rsa2048.RawData);
+        using var publicOnly = X509CertificateLoader.LoadCertificate(TestCertificates.Rsa2048.RawData);
 
         // Act / Assert: no key, a weak key, mismatched algorithms, a foreign key, and null arguments are refused
         Assert.Throws<ArgumentException>(() => new PdfCertificateSigner(publicOnly));
@@ -163,7 +163,7 @@ public class PdfCertificateSignerTests
     public async Task PdfCertificateSigner_SignHashAsync_SeparateKeyHandle_Verifies()
     {
         // Arrange: the public certificate and the key held apart
-        var publicOnly = X509CertificateLoader.LoadCertificate(TestCertificates.EcP256.RawData);
+        using var publicOnly = X509CertificateLoader.LoadCertificate(TestCertificates.EcP256.RawData);
         using var key = TestCertificates.EcP256.GetECDsaPrivateKey()!;
         var signer = new PdfCertificateSigner(publicOnly, key, TestCertificates.Chain);
         var hash = SHA256.HashData("content"u8);

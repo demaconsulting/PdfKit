@@ -167,8 +167,8 @@ public partial class DocumentWriterTests
         // Assert: the packet is in the clear exactly when it is not encrypted, the stream carries the identity
         // crypt filter then, and the document reads the packet either way
         Assert.Equal(!encryptMetadata, text.Contains("MetaTitleText", StringComparison.Ordinal));
-        Assert.Equal(!encryptMetadata, Regex.IsMatch(text, @"/Filter /Crypt\b"));
-        Assert.Equal(!encryptMetadata, Regex.IsMatch(text, @"/Name /Identity"));
+        Assert.Equal(!encryptMetadata, CryptFilter().IsMatch(text));
+        Assert.Equal(!encryptMetadata, IdentityName().IsMatch(text));
         Assert.Equal(encryptMetadata, open.Encryption!.EncryptMetadata);
         Assert.Contains("MetaTitleText", open.GetXmpMetadata(), StringComparison.Ordinal);
         Assert.Equal(Secret, open.Resolve<PdfString>(open.Catalog["Note"])!.ToText());
@@ -457,6 +457,18 @@ public partial class DocumentWriterTests
         page.SetContent("0 0 m 50 50 l S"u8);
         return document;
     }
+
+    /// <summary>
+    ///     The crypt filter entry of a stream dictionary, written for a stream that is not encrypted.
+    /// </summary>
+    [GeneratedRegex(@"/Filter /Crypt\b")]
+    private static partial Regex CryptFilter();
+
+    /// <summary>
+    ///     The identity crypt filter name, written for a stream that is not encrypted.
+    /// </summary>
+    [GeneratedRegex(@"/Name /Identity")]
+    private static partial Regex IdentityName();
 
     /// <summary>
     ///     Standard values that the tests compute independently of the production code.

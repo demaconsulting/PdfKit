@@ -1462,10 +1462,10 @@ public class DocumentSubsystemTests
         var bounded = NumberTreeReader.ReadAll(root, document, 2, out var boundedCutoff);
 
         // Assert: every key with its value as written (references kept), and the bounded read cut and reported
-        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, cutoff);
         Assert.Equal([0L, 3L, 9L], labels.Keys.Order());
         Assert.Equal("D", document.Resolve<PdfDictionary>(labels[3])!.Get<PdfName>("S")!.Value);
-        Assert.Equal(NameTreeReader.Cutoff.Entries, boundedCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.Entries, boundedCutoff);
         Assert.True(bounded.Count < labels.Count);
     }
 

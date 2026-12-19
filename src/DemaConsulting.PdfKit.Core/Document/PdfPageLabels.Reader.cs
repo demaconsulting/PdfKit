@@ -42,7 +42,7 @@ public sealed partial class PdfPageLabels
     private void ReadRanges(PdfDictionary root)
     {
         var pairs = NumberTreeReader.ReadAll(root, _document, out var cutoff);
-        if (cutoff.HasFlag(NameTreeReader.Cutoff.Entries))
+        if (cutoff.HasFlag(NameTreeReader.Cutoffs.Entries))
         {
             _log.AddLimit(
                 $"The page label number tree has more than {NumberTreeReader.MaxNodes.ToString(CultureInfo.InvariantCulture)} entries; later ranges are not read.",
@@ -50,7 +50,7 @@ public sealed partial class PdfPageLabels
                 NumberTreeReader.MaxNodes);
         }
 
-        if (cutoff.HasFlag(NameTreeReader.Cutoff.Depth))
+        if (cutoff.HasFlag(NameTreeReader.Cutoffs.Depth))
         {
             _log.AddLimit(
                 $"The page label number tree is nested deeper than {NumberTreeReader.MaxDepth.ToString(CultureInfo.InvariantCulture)} levels; the ranges below that depth are not read.",

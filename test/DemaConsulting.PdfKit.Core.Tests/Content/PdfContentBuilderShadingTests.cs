@@ -228,7 +228,7 @@ public class PdfContentBuilderShadingTests
     public void PdfContentBuilder_PaintShading_DisposedDocument_ThrowsObjectDisposedException()
     {
         // Arrange
-        var document = PdfDocument.Create();
+        using var document = PdfDocument.Create();
         var content = document.AddPage(PdfPageSize.A4).BeginContent();
         var shading = PdfShading.Axial((0, 0), (10, 0), RedToBlue);
         document.Dispose();

@@ -161,8 +161,8 @@ internal static class InspectionSeeds
     {
         // The layout: 0 first-page section, 1 main section, 2 first entry of the main table, 3 end of the first page,
         // 4 hint offset, 5 hint length, 6 catalog, 7 page
-        string Number(long value) => value.ToString("D10", CultureInfo.InvariantCulture);
-        string Entry(long offset) => $"{Number(offset)} 00000 n \n";
+        static string Number(long value) => value.ToString("D10", CultureInfo.InvariantCulture);
+        static string Entry(long offset) => $"{Number(offset)} 00000 n \n";
         var text = new StringBuilder("%PDF-1.7\n%\u00e2\u00e3\u00cf\u00d3\n");
         var linearization = text.Length;
         text.Append($"2 0 obj\n<< /Linearized 1 /L {Number(recordedLength)} /H [{Number(previous[4])} {Number(previous[5])}] /O 4 /E {Number(previous[3])} /N 1 /T {Number(previous[2])} >>\nendobj\n");

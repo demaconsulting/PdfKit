@@ -1,3 +1,4 @@
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 
 namespace DemaConsulting.PdfKit.Core.Tests;
@@ -16,7 +17,7 @@ public partial class PdfKitCoreTests
     ///     The layer of every source folder of the library: a folder depends on its own layer and the layers below it. The
     ///     foundation is the lowest layer; the readers that sit on top of the document model are the highest.
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, int> FolderLayers = new Dictionary<string, int>(StringComparer.Ordinal)
+    private static readonly Dictionary<string, int> FolderLayers = new(StringComparer.Ordinal)
     {
         // Layer 0, the foundation: exceptions and codes, geometry, colors, and the issue model; the COS objects and the
         // filters that decode their streams
@@ -115,7 +116,7 @@ public partial class PdfKitCoreTests
     {
         // Arrange: Low (layer 0) names a type of High (layer 1), and High names a type of Low: a back edge; Left and
         // Right (both layer 1) name each other: a cycle. Words in comments and strings are not references.
-        var directory = Path.Combine(Path.GetTempPath(), "pdfkit_architecture_" + Guid.NewGuid().ToString("N"));
+        var directory = FsPath.Join(Path.GetTempPath(), "pdfkit_architecture_" + Guid.NewGuid().ToString("N"));
         try
         {
             WriteSource(directory, "Low/LowType.cs", "namespace X;\npublic class LowType { HighType value; }\n");
@@ -216,7 +217,7 @@ public partial class PdfKitCoreTests
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            var candidate = Path.Combine(directory.FullName, "src", project);
+            var candidate = FsPath.Join(directory.FullName, "src", project);
             if (Directory.Exists(candidate))
             {
                 return candidate;
@@ -246,7 +247,7 @@ public partial class PdfKitCoreTests
     /// <param name="text">The text.</param>
     private static void WriteSource(string directory, string relativePath, string text)
     {
-        var path = Path.Combine(directory, relativePath);
+        var path = FsPath.Join(directory, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
     }

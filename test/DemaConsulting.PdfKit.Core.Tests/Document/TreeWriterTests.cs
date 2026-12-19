@@ -64,7 +64,7 @@ public class TreeWriterTests
         var entries = NumberTreeReader.ReadAll(root, resolver, out var cutoff);
 
         // Assert: every pair, nodes no larger than the node size, the expected depth, limits on all but the root
-        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, cutoff);
         Assert.Equal(count, entries.Count);
         Assert.Equal(count - 1, Assert.IsType<PdfInteger>(entries[(count - 1) * 2L]).Value);
         var rootNode = Assert.IsType<PdfDictionary>(resolver.Resolve(root));

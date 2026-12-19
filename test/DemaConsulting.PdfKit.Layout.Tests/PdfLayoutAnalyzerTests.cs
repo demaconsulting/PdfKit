@@ -1260,7 +1260,7 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal("Registration form", layout.GetText());
         var item = Assert.Single(layout.AnnotationTexts);
         Assert.Equal(("name", PdfAnnotationTextSource.Appearance, "Ada Lovelace"), (item.FieldName, item.Source, item.Text));
-        Assert.Equal(extracted.Letters.Count(letter => letter.SourceAnnotation is null), layout.Blocks.Sum((PdfLayoutBlock block) => block.Lines.Sum((PdfLayoutLine line) => line.Words.Sum((PdfLayoutWord word) => word.Letters.Count))));
+        Assert.Equal(extracted.Letters.Count(letter => letter.SourceAnnotation is null), layout.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Sum(word => word.Letters.Count));
         Assert.Empty(layout.Issues);
 
         // Act / Assert: letters without annotations give no item

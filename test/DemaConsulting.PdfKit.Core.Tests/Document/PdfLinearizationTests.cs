@@ -380,7 +380,7 @@ public class PdfLinearizationTests
     public void PdfLinearization_Property_CachedAndDisposed_SameInstanceThenThrows()
     {
         // Arrange
-        var document = new LinearizedTestFile().Open();
+        using var document = new LinearizedTestFile().Open();
 
         // Act and assert: the same instance twice
         var first = document.Linearization;

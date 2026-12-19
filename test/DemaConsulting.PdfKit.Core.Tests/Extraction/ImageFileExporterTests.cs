@@ -689,7 +689,7 @@ public class ImageFileExporterTests
 
         // Assert: the validation was stopped right after the chunk that canceled, and the same data validates with a
         // token that stays live
-        Assert.IsAssignableFrom<OperationCanceledException>(exception);
+        Assert.IsType<OperationCanceledException>(exception, exactMatch: false);
         Assert.Equal(cancelAfterChunk, chunks);
         Assert.Equal(PngDataVerdict.Valid, PngDataValidator.Validate(data, height, width, CancellationToken.None));
     }

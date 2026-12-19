@@ -40,8 +40,7 @@ internal static class Repro
         var target = Targets.Find(targetName);
         target.Prepare(new SeedContext(RepoOf(args)));
         var timeout = 5000;
-        bool hold;
-        hold = args.Contains("--hold");
+        var hold = args.Contains("--hold");
         var at = args.ToList().IndexOf("--timeout-ms");
         if (at >= 0 && at + 1 < args.Count)
         {
@@ -171,7 +170,7 @@ internal static class Repro
         var index = 0;
         foreach (var seed in target.Seeds(new SeedContext(repo)))
         {
-            File.WriteAllBytes(Path.Combine(folder, $"seed-{index++:D3}.bin"), seed);
+            File.WriteAllBytes(Path.Join(folder, $"seed-{index++:D3}.bin"), seed);
         }
 
         Console.WriteLine($"{index} seeds written to {folder}");

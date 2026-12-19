@@ -465,7 +465,7 @@ public class PdfShadingTests
     /// <param name="array">The array.</param>
     /// <returns>The values.</returns>
     private static double[] Numbers(PdfObject array) =>
-        [.. Assert.IsType<PdfArray>(array).Select(item => Assert.IsAssignableFrom<PdfNumber>(item).ToDouble())];
+        [.. Assert.IsType<PdfArray>(array).Select(item => Assert.IsType<PdfNumber>(item, exactMatch: false).ToDouble())];
 
     /// <summary>
     ///     Reads the booleans of an array object.

@@ -118,7 +118,7 @@ each page's `/AF` in page order. This gives the documented order: tree files, an
 
 **ReadNameTree**: resolves `/Names` then takes the raw `/EmbeddedFiles` root and reads every pair with
 `NameTreeReader.ReadAll` (keys are strings or names, values unresolved). The read reports why it ended early as a
-`Cutoff` (the entry budget, the depth limit, or both): the entry budget is a `LimitReached` issue named
+`Cutoffs` (the entry budget, the depth limit, or both): the entry budget is a `LimitReached` issue named
 `EmbeddedFileEntries` (limit value 1,048,576), a branch below the depth limit one named `EmbeddedFileTreeDepth` (limit
 value 32). For each pair, the key is decoded (a string through `PdfString.ToText`, a name by its
 value) and cut at 4,096 characters, a repeated key is counted (one `EmbeddedFileDefect` for the document, each file

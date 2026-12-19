@@ -61,7 +61,7 @@ internal static class PngDataValidator
         CancellationToken cancellationToken,
         Action<int>? onChunk = null)
     {
-        var sink = new ValidatingSink(rowBytes + 1, cancellationToken, onChunk);
+        var sink = new ValidatingSink(rowBytes + 1, onChunk, cancellationToken);
         FlateInspection inspection;
         try
         {
@@ -156,9 +156,9 @@ internal static class PngDataValidator
         ///     Initializes a new instance of the <see cref="ValidatingSink"/> class.
         /// </summary>
         /// <param name="rowLength">The length of a row with its filter-type byte; at least 1.</param>
-        /// <param name="cancellationToken">The token that stops the inflation.</param>
         /// <param name="onChunk">The test seam called after the cancellation check of each chunk, or <see langword="null"/>.</param>
-        public ValidatingSink(long rowLength, CancellationToken cancellationToken, Action<int>? onChunk)
+        /// <param name="cancellationToken">The token that stops the inflation.</param>
+        public ValidatingSink(long rowLength, Action<int>? onChunk, CancellationToken cancellationToken)
         {
             _rowLength = rowLength;
             _cancellationToken = cancellationToken;

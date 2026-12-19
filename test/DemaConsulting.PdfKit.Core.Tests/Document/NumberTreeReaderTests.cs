@@ -31,7 +31,7 @@ public class NumberTreeReaderTests
         var entries = NumberTreeReader.ReadAll(root, resolver, out var cutoff);
 
         // Assert: the two integer-keyed pairs, the indirect value kept as written
-        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, cutoff);
         Assert.Equal([0L, 7L], entries.Keys.Order());
         Assert.Equal(10L, Assert.IsType<PdfInteger>(entries[0]).Value);
         Assert.Equal(indirectValue, entries[7]);
@@ -53,7 +53,7 @@ public class NumberTreeReaderTests
         var entries = NumberTreeReader.ReadAll(root, resolver, out var cutoff);
 
         // Assert: every key, the first value of the duplicate
-        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, cutoff);
         Assert.Equal([0L, 1L, 5L], entries.Keys.Order());
         Assert.Equal("b", Assert.IsType<PdfString>(entries[1]).ToText());
     }
@@ -95,7 +95,7 @@ public class NumberTreeReaderTests
         var entries = NumberTreeReader.ReadAll(rootReference, resolver, out var cutoff);
 
         // Assert: the one leaf, and the read returned without a cutoff
-        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, cutoff);
         Assert.Equal([4L], entries.Keys);
     }
 
@@ -122,7 +122,7 @@ public class NumberTreeReaderTests
 
         // Assert: read only within the depth limit, and the cut-off reported as the depth limit
         Assert.Equal(found, entries.ContainsKey(42));
-        Assert.Equal(found ? NameTreeReader.Cutoff.None : NameTreeReader.Cutoff.Depth, cutoff);
+        Assert.Equal(found ? NameTreeReader.Cutoffs.None : NameTreeReader.Cutoffs.Depth, cutoff);
     }
 
     /// <summary>
@@ -153,7 +153,7 @@ public class NumberTreeReaderTests
 
         // Assert: the pair read, and no cutoff in either order
         Assert.Equal([42L], entries.Keys);
-        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, cutoff);
     }
 
     /// <summary>
@@ -179,7 +179,7 @@ public class NumberTreeReaderTests
         var limited = NumberTreeReader.ReadAll(root, resolver, 35, out var cutoff);
 
         // Assert: both reasons are reported, and the pair read before the budget ended is kept
-        Assert.Equal(NameTreeReader.Cutoff.Depth | NameTreeReader.Cutoff.Entries, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.Depth | NameTreeReader.Cutoffs.Entries, cutoff);
         Assert.Equal([2L], limited.Keys);
     }
 
@@ -199,9 +199,9 @@ public class NumberTreeReaderTests
         var exactRead = NumberTreeReader.ReadAll(root, resolver, 7, out var exactCutoff);
 
         // Assert: the short read misses the last pair and says so; the exact read is complete; the limits
-        Assert.Equal(NameTreeReader.Cutoff.Entries, shortCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.Entries, shortCutoff);
         Assert.Equal(3, shortRead.Count);
-        Assert.Equal(NameTreeReader.Cutoff.None, exactCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, exactCutoff);
         Assert.Equal(4, exactRead.Count);
         Assert.Equal(1_048_576, NumberTreeReader.MaxNodes);
         Assert.Throws<ArgumentOutOfRangeException>(() => NumberTreeReader.ReadAll(root, resolver, 0, out _));
@@ -238,9 +238,9 @@ public class NumberTreeReaderTests
         var complete = NumberTreeReader.ReadAll(root, resolver, out var completeCutoff);
 
         // Assert: the small budget ends the read before the last leaf and says so; the default reads every key
-        Assert.Equal(NameTreeReader.Cutoff.Entries, limitedCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.Entries, limitedCutoff);
         Assert.Equal([1L], limited.Keys);
-        Assert.Equal(NameTreeReader.Cutoff.None, completeCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, completeCutoff);
         Assert.Equal([1L, 2L], complete.Keys.Order());
     }
 

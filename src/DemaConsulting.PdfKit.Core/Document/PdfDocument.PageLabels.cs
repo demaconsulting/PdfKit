@@ -90,9 +90,8 @@ public sealed partial class PdfDocument
     {
         ThrowIfDisposed();
         var catalog = Catalog;
-        if (catalog.ContainsKey(PageLabelsKey))
+        if (catalog.Remove(PageLabelsKey))
         {
-            catalog.Remove(PageLabelsKey);
             InvalidatePageLabels();
         }
     }

@@ -241,6 +241,7 @@ internal static class Guard
         }
         catch (Exception ex)
         {
+            // Intentional catch-all: an exception type that is not documented is a violation the fuzzer records
             Add(new Violation("exception", site, ex));
             return false;
         }
