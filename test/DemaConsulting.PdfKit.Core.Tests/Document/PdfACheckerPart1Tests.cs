@@ -486,4 +486,42 @@ public class PdfACheckerPart1Tests
         Assert.Empty(PdfAChecker.Check(part1, PdfAConformance.A1b));
         Assert.Empty(PdfAChecker.Check(part1, PdfAConformance.A1a));
     }
+
+    /// <summary>
+    ///     Proves that the PDF 1.4 basis of PDF/A-1 is not a rule about the header: ISO 19005-1, 6.1.2 and veraPDF rule
+    ///     6.1.2-1 ask for the form <c>%PDF-1.n</c>, so a file with any header from <c>%PDF-1.0</c> to <c>%PDF-1.7</c>
+    ///     is accepted (veraPDF 1.30 accepts a PDF/A-1b file with <c>%PDF-1.0</c>, <c>%PDF-1.3</c>, <c>%PDF-1.5</c>, and
+    ///     <c>%PDF-1.7</c>), and one outside that range is reported with the range.
+    /// </summary>
+    /// <param name="major">The major version of the header.</param>
+    /// <param name="minor">The minor version of the header.</param>
+    /// <param name="accepted">Whether the checker accepts the header.</param>
+    [Theory]
+    [InlineData(1, 0, true)]
+    [InlineData(1, 3, true)]
+    [InlineData(1, 4, true)]
+    [InlineData(1, 5, true)]
+    [InlineData(1, 7, true)]
+    [InlineData(2, 0, false)]
+    public void PdfAChecker_Check_Part1Header_IsAnyPdf1xVersionNotOnlyPdf14(int major, int minor, bool accepted)
+    {
+        // Arrange
+        using var document = PdfATestDocuments.Claiming(1, "B", configure: built => built.Version = new Version(major, minor));
+
+        // Act
+        var issues = PdfAChecker.Check(document);
+
+        // Assert
+        Assert.Equal(new Version(major, minor), document.HeaderVersion);
+        if (accepted)
+        {
+            Assert.Empty(issues);
+        }
+        else
+        {
+            var issue = Assert.Single(issues);
+            Assert.Equal(PdfAIssueKind.VersionNotSupported, issue.Kind);
+            Assert.Contains("PDF 1.0 to 1.7", issue.Message);
+        }
+    }
 }
