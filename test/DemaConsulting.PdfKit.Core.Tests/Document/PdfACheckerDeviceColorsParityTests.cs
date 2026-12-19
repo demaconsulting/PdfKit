@@ -283,6 +283,44 @@ public class PdfACheckerDeviceColorsParityTests
     }
 
     /// <summary>
+    ///     Proves that the scan finds the places the oracle finds in PDF/A-4 documents whose catalog has no output intent and
+    ///     whose first page has one: the page is scanned with the intent of the page, and a second page without an intent is
+    ///     not scanned.
+    /// </summary>
+    /// <param name="intent">The color space signature of the output intent of the first page.</param>
+    /// <param name="content">The content of every page.</param>
+    /// <param name="pages">The number of pages.</param>
+    [Theory]
+    [InlineData(CmykProfile, RgbFill, 1)]
+    [InlineData(CmykProfile, CmykFill, 1)]
+    [InlineData(RgbProfile, CmykFill, 1)]
+    [InlineData(RgbProfile, RgbFill, 1)]
+    [InlineData(CmykProfile, RgbFill, 2)]
+    [InlineData(CmykProfile, CmykFill, 2)]
+    public void PdfACheckerDeviceColorsParity_Part4PageOnlyIntents_SamePlacesAsTheOracle(string intent, string content, int pages)
+    {
+        // Arrange and act
+        using var part4 = PdfATestDocuments.ClaimingPart4(
+            null,
+            built =>
+            {
+                SetContent(built, content);
+                for (var index = 1; index < pages; index++)
+                {
+                    built.AddPage(PdfPageSize.A4).Dictionary["Contents"] = built.AddObject(new PdfStream(new PdfDictionary(), Encoding.ASCII.GetBytes(content)));
+                }
+            },
+            reopened: built =>
+            {
+                built.Catalog.Remove("OutputIntents");
+                PdfATestDocuments.SetOutputIntent(built, intent, built.Pages[0].Dictionary);
+            });
+
+        // Assert
+        AssertParity(part4, usePageContext: true);
+    }
+
+    /// <summary>
     ///     Proves that the scan finds the places the oracle finds in the probes about the operand rules, the text state,
     ///     forms, inline images, and damaged content.
     /// </summary>

@@ -513,6 +513,131 @@ public class PdfACheckerDeviceColorsTests
     }
 
     /// <summary>
+    ///     Proves that a PDF/A-4 document without any output intent gets only the output intent issue, also when the content
+    ///     uses device colors. veraPDF also fails the device colors of such a document (rule 6.2.4.3, tests 2 and 3), which
+    ///     the checker leaves to the output intent issue, as it does for the other parts.
+    /// </summary>
+    [Fact]
+    public void PdfACheckerDeviceColors_Part4NoOutputIntentAnywhere_OnlyTheOutputIntentIssue()
+    {
+        // Arrange: CMYK content, no output intent in the catalog and none on the page
+        using var document = PdfATestDocuments.ClaimingPart4(null, Reported["flat-fill"], reopened: built => built.Catalog.Remove("OutputIntents"));
+
+        // Act and assert
+        Assert.Equal([PdfAIssueKind.MissingOutputIntent], Kinds(PdfAChecker.Check(document)));
+    }
+
+    /// <summary>
+    ///     Proves that a PDF/A-4 document whose catalog has no output intent is still scanned for the pages that have one
+    ///     of their own, with the intent of the page, as veraPDF does (rule 6.2.4.3, tests 2 and 3, verified with veraPDF
+    ///     1.30.4, <c>--flavour 4</c>): device colors that the intent of the page does not allow are reported, the ones it
+    ///     allows are not, a page without an intent of its own (and without one in the catalog) is not scanned, and the
+    ///     output intent issue of the catalog stays. PDF/A-3 ignores the intents of pages.
+    /// </summary>
+    /// <param name="intent">The color space signature of the output intent of the first page.</param>
+    /// <param name="draws">What every page draws: <c>rgb</c>, <c>cmyk</c>, or <c>gray</c>.</param>
+    /// <param name="pages">The number of pages; only the first one has an output intent.</param>
+    /// <param name="reported">Whether the checker reports a device color issue, which names page 1 only.</param>
+    [Theory]
+    [InlineData(CmykProfile, "rgb", 1, true)]
+    [InlineData(CmykProfile, "cmyk", 1, false)]
+    [InlineData(RgbProfile, "cmyk", 1, true)]
+    [InlineData(RgbProfile, "rgb", 1, false)]
+    [InlineData(CmykProfile, "gray", 1, false)]
+    [InlineData(CmykProfile, "rgb", 2, true)]
+    [InlineData(CmykProfile, "cmyk", 2, false)]
+    public void PdfACheckerDeviceColors_Part4PageOnlyIntents_ScansEachPageWithItsOwnIntent(string intent, string draws, int pages, bool reported)
+    {
+        // Arrange: the content is drawn on the created document, and the catalog intent is replaced by an intent of the
+        // first page on the reopened one
+        var content = draws switch { "rgb" => RgbFill, "cmyk" => CmykFill, _ => GrayFill };
+        void Draw(PdfDocument built)
+        {
+            SetContent(built, content);
+            for (var index = 1; index < pages; index++)
+            {
+                built.AddPage(PdfPageSize.A4).Dictionary["Contents"] = built.AddObject(new PdfStream(new PdfDictionary(), Encoding.ASCII.GetBytes(content)));
+            }
+        }
+
+        void PageOnly(PdfDocument reopened)
+        {
+            reopened.Catalog.Remove("OutputIntents");
+            PdfATestDocuments.SetOutputIntent(reopened, intent, reopened.Pages[0].Dictionary);
+        }
+
+        using var part4 = PdfATestDocuments.ClaimingPart4(null, Draw, PageOnly);
+        using var part3 = PdfATestDocuments.Claiming(3, "B", configure: Draw, reopened: PageOnly);
+
+        // Act
+        var issues = PdfAChecker.Check(part4);
+        var part3Issues = PdfAChecker.Check(part3);
+
+        // Assert: the catalog still has no output intent; the device colors are reported as the page intent decides
+        Assert.Contains(PdfAIssueKind.MissingOutputIntent, Kinds(issues));
+        var colors = issues.Where(issue => issue.Kind == PdfAIssueKind.DeviceColorSpace).ToList();
+        if (!reported)
+        {
+            Assert.Empty(colors);
+        }
+        else
+        {
+            var found = Assert.Single(colors);
+            Assert.Contains("page 1", found.Message);
+            Assert.DoesNotContain("page 2", found.Message);
+            Assert.Contains(intent == CmykProfile ? "its output intent has a CMYK color space" : "its output intent has an RGB color space", found.Message);
+        }
+
+        // PDF/A-3 has no page rules: no output intent of the catalog means no device color issue
+        Assert.DoesNotContain(PdfAIssueKind.DeviceColorSpace, Kinds(part3Issues));
+    }
+
+    /// <summary>
+    ///     Proves that the message of PDF/A-4 names the output intent that applied to the reported places, not the one of the
+    ///     catalog: the intent of the page when it has one (an RGB intent of the page over a CMYK intent of the document,
+    ///     content that draws CMYK), the intent of the document for a page that has none (a CMYK intent of the first page
+    ///     over an RGB intent of the document, and the second page draws CMYK), and all of them when the pages differ (an
+    ///     RGB intent and a gray intent over a CMYK intent of the document). veraPDF fails the first two documents with
+    ///     rule 6.2.4.3, test 3, as the message says.
+    /// </summary>
+    [Fact]
+    public void PdfACheckerDeviceColors_Part4MessageNamesTheIntentThatApplied()
+    {
+        // Arrange: the three documents; each page draws CMYK
+        static void AddCmykPage(PdfDocument document) =>
+            document.AddPage(PdfPageSize.A4).Dictionary["Contents"] = document.AddObject(new PdfStream(new PdfDictionary(), Encoding.ASCII.GetBytes(CmykFill)));
+        static void PageIntentOverDocument(PdfDocument document) => ApplyPart4Scenario(document, "page-intent-rgb-over-cmyk-document-draws-cmyk");
+        static void SecondPageWithoutIntent(PdfDocument document)
+        {
+            SetContent(document, CmykFill);
+            PdfATestDocuments.SetOutputIntent(document, CmykProfile, document.Pages[0].Dictionary);
+            AddCmykPage(document);
+        }
+
+        static void DifferentPageIntents(PdfDocument document)
+        {
+            SetContent(document, CmykFill);
+            PdfATestDocuments.SetOutputIntent(document, CmykProfile);
+            PdfATestDocuments.SetOutputIntent(document, RgbProfile, document.Pages[0].Dictionary);
+            AddCmykPage(document);
+            PdfATestDocuments.SetOutputIntent(document, "GRAY", document.Pages[1].Dictionary);
+        }
+
+        // Act
+        var pageIntent = Assert.Single(Issues(PageIntentOverDocument, 4)).Message;
+        var documentIntent = Assert.Single(Issues(SecondPageWithoutIntent, 4)).Message;
+        var severalIntents = Assert.Single(Issues(DifferentPageIntents, 4)).Message;
+
+        // Assert
+        Assert.Contains("but its output intent has an RGB color space;", pageIntent);
+        Assert.DoesNotContain("a CMYK color space", pageIntent);
+        Assert.Contains("page 2", documentIntent);
+        Assert.DoesNotContain("page 1", documentIntent);
+        Assert.Contains("but its output intent has an RGB color space;", documentIntent);
+        Assert.Contains("but the output intents that apply (of the document and of its pages) have RGB and gray color spaces;", severalIntents);
+    }
+
+    /// <summary>
     ///     Proves that a document gets one issue per device space however often it is used, that the message names the page
     ///     and the place of the first uses, and that the others are counted.
     /// </summary>

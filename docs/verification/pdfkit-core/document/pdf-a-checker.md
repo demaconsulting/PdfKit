@@ -195,9 +195,11 @@ N/A - standard test environment.
   reported once per space with the stable code, the clause of the part (6.2.3.3 for PDF/A-1, 6.2.4.3 otherwise), and the
   first places, when the output intent has another color space and no device-independent default color space is in the
   resources of the content; what nothing uses, an ICC alternate, and `DeviceGray` are not; a CMYK or gray output intent
-  changes which space is reported; PDF/A-4 lets a page-level output intent and an ICC-based or calibrated blending space
-  of the page decide; a document without a usable output intent gets only the output intent issue; and looping, damaged,
-  and oversized content ends the scan without an exception and reports one incomplete-scan issue.
+  changes which space is reported; PDF/A-4 lets a page-level output intent (also when the catalog has none) and an
+  ICC-based or calibrated blending space of the page decide, and its message names the intent that applied; a document
+  without a usable output intent gets only the output intent issue (in PDF/A-4, a page without an output intent of its
+  own or of the document is not scanned); and looping, damaged, and oversized content ends the scan without an exception
+  and reports one incomplete-scan issue.
 
 #### Test Scenarios
 
@@ -645,6 +647,22 @@ and PDF/A-3 ignores all of it. This scenario is tested by
 profile, and an intent with a truncated profile the document gets `MissingOutputIntent` or `InvalidOutputIntent` and no
 device color issue. This scenario is tested by `PdfACheckerDeviceColors_NoUsableOutputIntent_OnlyTheOutputIntentIssue`.
 
+**PdfACheckerDeviceColors_Part4NoOutputIntentAnywhere_OnlyTheOutputIntentIssue**: a PDF/A-4 document with CMYK content
+and no output intent in the catalog or on the page gets `MissingOutputIntent` only (veraPDF also fails its device
+colors). This scenario is tested by `PdfACheckerDeviceColors_Part4NoOutputIntentAnywhere_OnlyTheOutputIntentIssue`.
+
+**PdfACheckerDeviceColors_Part4PageOnlyIntents_ScansEachPageWithItsOwnIntent**: for PDF/A-4 documents whose catalog has
+no output intent and whose first page has one (seven documents, probes validated with veraPDF 1.30.4, flavour 4: a CMYK
+intent with RGB drawn, with CMYK drawn, with gray drawn, an RGB intent with CMYK and with RGB drawn, and the same
+with a second page that has no intent) the first page is scanned with its own intent, `MissingOutputIntent` stays, the
+second page is not scanned, and the message names the intent of the page; the same documents as PDF/A-3 get no device
+color issue. This scenario is tested by `PdfACheckerDeviceColors_Part4PageOnlyIntents_ScansEachPageWithItsOwnIntent`.
+
+**PdfACheckerDeviceColors_Part4MessageNamesTheIntentThatApplied**: for PDF/A-4, an RGB intent of the page over a CMYK
+intent of the document names the RGB intent; a page without an intent of its own names the one of the document and not
+the page that has one; pages with an RGB and a gray intent over a CMYK intent of the document name both. This scenario
+is tested by `PdfACheckerDeviceColors_Part4MessageNamesTheIntentThatApplied`.
+
 **PdfACheckerDeviceColors_ManyUses_OneIssuePerSpaceWithPlacesAndCount**: CMYK on six pages gives one issue that lists
 the first four places and counts the other two. This scenario is tested by
 `PdfACheckerDeviceColors_ManyUses_OneIssuePerSpaceWithPlacesAndCount`.
@@ -718,6 +736,10 @@ scenario is tested by `PdfACheckerDeviceColorsParity_DefaultColorSpaces_SamePlac
 **PdfACheckerDeviceColorsParity_Part4PageRules_SamePlacesAsTheOracle**: for each of the eleven page rule scenarios, as
 PDF/A-4 and as PDF/A-3, the scan and the oracle find the same places. This scenario is tested by
 `PdfACheckerDeviceColorsParity_Part4PageRules_SamePlacesAsTheOracle`.
+
+**PdfACheckerDeviceColorsParity_Part4PageOnlyIntents_SamePlacesAsTheOracle**: for six PDF/A-4 documents whose catalog
+has no output intent and whose first page has one (one or two pages) the scan and the oracle find the same places. This
+scenario is tested by `PdfACheckerDeviceColorsParity_Part4PageOnlyIntents_SamePlacesAsTheOracle`.
 
 **PdfACheckerDeviceColorsParity_Probes_SamePlacesAsTheOracle**: for each probe (operands that break the signatures of
 `rg`, `k`, `cs`, `scn`, and `sc`, `scn` with a name when the color space is not a pattern space, flat colors inside a

@@ -18,7 +18,9 @@ namespace DemaConsulting.PdfKit;
 ///         <c>DefaultCMYK</c> color space is in the resources of the content that uses it. <c>DeviceGray</c> is not
 ///         examined, as in veraPDF: it only needs that some output intent exists, and a missing one is reported by the
 ///         output intent check. A document without a usable output intent gets no issue from this scan, because the
-///         output intent check already fails it.
+///         output intent check already fails it; in PDF/A-4 this holds for each page: a page without an output intent of
+///         its own or of the document is not scanned, and a page with one is scanned even when the catalog has none (veraPDF
+///         uses the intent of the page as it is).
 ///     </para>
 ///     <para>
 ///         <b>Use, not presence.</b> The scan reads the content with the lean scan mode of <see cref="PdfContentParser"/>
@@ -236,9 +238,11 @@ internal sealed class PdfADeviceColors
     internal void Run()
     {
         _documentSpace = ReadOutputSpace(_document, _document.Catalog);
-        if (_documentSpace is null)
+        if (_documentSpace is null && !_profile.DeviceColorsUsePageContext)
         {
-            // No usable output intent: the output intent check fails the document already
+            // No usable output intent: the output intent check fails the document already. A profile with page rules
+            // (PDF/A-4) goes on, because a page can have an output intent of its own, which veraPDF uses for that page
+            // without any intent in the catalog; each page without an effective intent is skipped in ScanPage
             return;
         }
 
@@ -393,6 +397,13 @@ internal sealed class PdfADeviceColors
         _resolver = page.Resolver;
         _pageSpace = _profile.DeviceColorsUsePageContext ? ReadOutputSpace(_document, page.Dictionary) : null;
         _transparencySpace = _profile.DeviceColorsUsePageContext ? ReadTransparencySpace(page) : null;
+        if (GetIntent() is null)
+        {
+            // Only a PDF/A-4 page can get here (Run returns early for the other profiles): neither the page nor the
+            // catalog has a usable output intent, which the output intent check reports for the document
+            return;
+        }
+
         _contextId = GetContextId();
 
         // The color space of the transparency group of the page is a use of the space, whatever the page draws
@@ -405,6 +416,14 @@ internal sealed class PdfADeviceColors
             ScanContent(work);
         }
     }
+
+    /// <summary>
+    ///     Gets the color space signature of the output intent that applies to the current page: the one of the page, else
+    ///     the one of the document in PDF/A-4 (which has page rules), and the one of the document alone for the other
+    ///     levels. The one definition of "the intent that applies", shared by the allowance check and by the message.
+    /// </summary>
+    /// <returns><c>RGB </c>, <c>CMYK</c>, or <c>GRAY</c>; null when no usable output intent applies.</returns>
+    private string? GetIntent() => _profile.DeviceColorsUsePageContext ? _pageSpace ?? _documentSpace : _documentSpace;
 
     /// <summary>
     ///     Gets the number of the page rules (the output intent and blending space of the page) that apply to the
@@ -1003,6 +1022,10 @@ internal sealed class PdfADeviceColors
             _ => "the color space of a transparency group",
         };
         var finding = _findings[(int)space];
+
+        // Remember which output intent applied to the place, for the message: the pages of a PDF/A-4 document can have
+        // different ones, and the document's is not the one of a page that has its own
+        finding.Intents |= GetIntent() switch { RgbSignature => OutputIntents.Rgb, CmykSignature => OutputIntents.Cmyk, _ => OutputIntents.Gray };
         var place = $"{what} in {work.Context} (page {_pageNumber.ToString(CultureInfo.InvariantCulture)})";
         if (finding.Seen.Count >= MaxRememberedPlaces || !finding.Seen.Add(place))
         {
@@ -1028,7 +1051,7 @@ internal sealed class PdfADeviceColors
     private bool IsAllowed(DeviceSpace space, Work work)
     {
         var signature = space == DeviceSpace.Rgb ? RgbSignature : CmykSignature;
-        var intent = _profile.DeviceColorsUsePageContext ? _pageSpace ?? _documentSpace : _documentSpace;
+        var intent = GetIntent();
         if (intent == signature || (_profile.DeviceColorsUsePageContext && _transparencySpace == signature))
         {
             return true;
@@ -1063,14 +1086,53 @@ internal sealed class PdfADeviceColors
                 places += $", and {finding.Unlisted.ToString(CultureInfo.InvariantCulture)} more";
             }
 
-            var intent = _documentSpace switch { RgbSignature => "an RGB", CmykSignature => "a CMYK", _ => "a gray" };
+            var intent = DescribeIntents(finding.Intents);
             var allowance = _profile.DeviceColorsUsePageContext
                 ? $"a {kind} output intent (of the page, or of the document when the page has none), a {kind} transparency blending space of the page, or a Default{kind} color space in the resources of the content"
                 : $"a {kind} output intent or a Default{kind} color space in the resources of the content";
             _issues.Add(new PdfAIssue(
                 PdfAIssueKind.DeviceColorSpace,
-                $"The document uses {name} ({places}), but its output intent has {intent} color space; {_profile.PartName} allows {name} only with {allowance} ({_profile.DeviceColorClause})."));
+                $"The document uses {name} ({places}), but {intent}; {_profile.PartName} allows {name} only with {allowance} ({_profile.DeviceColorClause})."));
         }
+    }
+
+    /// <summary>
+    ///     Describes the output intents that applied to the places of a finding, for the message.
+    /// </summary>
+    /// <remarks>
+    ///     One intent reads as before (<c>its output intent has a CMYK color space</c>). When the pages of a PDF/A-4
+    ///     document have different intents, the phrase lists them, so that the message never names a color space that no
+    ///     reported place used.
+    /// </remarks>
+    /// <param name="intents">The intents that applied to the reported places; at least one.</param>
+    /// <returns>The phrase that follows <c>but</c> in the message.</returns>
+    private static string DescribeIntents(OutputIntents intents)
+    {
+        var names = new List<string>(3);
+        if ((intents & OutputIntents.Rgb) != 0)
+        {
+            names.Add("RGB");
+        }
+
+        if ((intents & OutputIntents.Cmyk) != 0)
+        {
+            names.Add("CMYK");
+        }
+
+        if ((intents & OutputIntents.Gray) != 0)
+        {
+            names.Add("gray");
+        }
+
+        if (names.Count == 1)
+        {
+            // "an RGB", "a CMYK", "a gray": the article follows the sound of the first letter
+            var article = names[0] == "RGB" ? "an" : "a";
+            return $"its output intent has {article} {names[0]} color space";
+        }
+
+        var list = names.Count == 2 ? $"{names[0]} and {names[1]}" : $"{names[0]}, {names[1]}, and {names[2]}";
+        return $"the output intents that apply (of the document and of its pages) have {list} color spaces";
     }
 
     /// <summary>
@@ -1099,6 +1161,25 @@ internal sealed class PdfADeviceColors
 
         /// <summary><c>DeviceCMYK</c>.</summary>
         Cmyk = 1,
+    }
+
+    /// <summary>
+    ///     The kinds of output intent (by the color space of the profile) that applied to the reported places.
+    /// </summary>
+    [Flags]
+    private enum OutputIntents
+    {
+        /// <summary>No intent.</summary>
+        None = 0,
+
+        /// <summary>An RGB intent.</summary>
+        Rgb = 1,
+
+        /// <summary>A CMYK intent.</summary>
+        Cmyk = 2,
+
+        /// <summary>A gray intent.</summary>
+        Gray = 4,
     }
 
     /// <summary>
@@ -1305,5 +1386,10 @@ internal sealed class PdfADeviceColors
         ///     Gets or sets the number of places found beyond those listed.
         /// </summary>
         public int Unlisted { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the output intents that applied to the places that were found (not only those listed).
+        /// </summary>
+        public OutputIntents Intents { get; set; }
     }
 }

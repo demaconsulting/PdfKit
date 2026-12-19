@@ -210,8 +210,12 @@ decides *use* and not presence: veraPDF fails a file that uses a space and passe
 resource (a color space, shading, image, pattern, or form that nothing uses), and so does the scan.
 
 - *No usable intent.* When the catalog has no readable `GTS_PDFA1` profile (the signature must be `RGB `, `CMYK`, or
-  `GRAY`), the scan adds nothing: `MissingOutputIntent` or `InvalidOutputIntent` fails the document already, and a
-  device color issue for every space would be noise. `DeviceGray` is not examined, because veraPDF only asks that some
+  `GRAY`), the scan adds nothing for PDF/A-1 to PDF/A-3: `MissingOutputIntent` or `InvalidOutputIntent` fails the
+  document already, and a device color issue for every space would be noise. PDF/A-4 decides per page, because a page
+  can have an output intent of its own (see *PDF/A-4* below): `Run` goes on when the catalog has none, and `ScanPage`
+  skips a page that has neither an intent of its own nor the document's, which the catalog check already failed. veraPDF
+  is stricter for such a page (it fails 6.2.4.3 tests 2 and 3 for any device color, verified with probes); the checker
+  leaves that to the output intent issue, which stays. `DeviceGray` is not examined, because veraPDF only asks that some
   intent exists (rule 6.2.4.3-4).
 - *Driven by the lean scan reader.* The scan does not interpret content. It decodes each content stream within the
   shared budget and reads its operators with `PdfContentParser.TryReadScan`, the internal scan mode of the parser, which
@@ -252,14 +256,21 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   it does not take those of the page, which is how veraPDF reads them (verified with probes). `DeviceN`, `Separation`,
   and a device space as a default do not count.
 - *PDF/A-4 (`PdfAProfile.DeviceColorsUsePageContext`).* The output intent of the page (`/OutputIntents` of the page
-  dictionary) replaces the one of the document, and the blending space of the page (the `/CS` of its `/Group`, an
-  `ICCBased` space with 3 or 4 components or a `CalRGB` space) allows the device space of its kind. The blending space
-  of a form and a device space as blending space do not count (veraPDF 6.2.4.3 tests 2 and 3 for PDF/A-4, verified with
-  probes). PDF/A-1 to PDF/A-3 look at the output intent of the document only.
+  dictionary) replaces the one of the document (and applies when the catalog has none: `Run` does not return early for
+  this profile, and a page without an effective intent is skipped), and the blending space of the page (the `/CS` of its
+  `/Group`, an `ICCBased` space with 3 or 4 components or a `CalRGB` space) allows the device space of its kind. The
+  blending space of a form and a device space as blending space do not count (veraPDF 6.2.4.3 tests 2 and 3 for PDF/A-4,
+  verified with probes). The one definition of the intent that applies is `GetIntent()` (the page's, else the
+  document's), shared by the allowance check and by the message. PDF/A-1 to PDF/A-3 look at the output intent of the
+  document only.
 - *Result.* One `DeviceColorSpace` issue per device space and document (RGB first): "The document uses DeviceCMYK (a
   shading in the page content (page 1), ...), but its output intent has an RGB color space; PDF/A-3 allows DeviceCMYK
   only with a CMYK output intent or a DefaultCMYK color space in the resources of the content (ISO 19005-3, 6.2.4.3)."
-  The first four places are listed (what is used, in which content, on which page) and the others counted.
+  The first four places are listed (what is used, in which content, on which page) and the others counted. The color
+  space the message names is the one of the output intent that applied to the reported places (`Finding.Intents`, set
+  when a place is not allowed): for PDF/A-4 the intent of the page, else the document's, and when the pages differ the
+  message lists them ("the output intents that apply (of the document and of its pages) have RGB and gray color
+  spaces"), so that it never names a color space that no reported place used.
 - *Soft-mask groups.* ISO 19005 applies the rule to all content, but veraPDF 1.30 does not look into the group of a
   soft mask: it reports neither DeviceCMYK in the content of the group nor in its `/CS`. The scan does not look into
   it either, because the checker must agree with veraPDF by default (FileAssert relies on that agreement), and there is

@@ -3985,10 +3985,15 @@ it (a form that a page draws many times is scanned once), so it adds only the de
 to the check: a fraction of a millisecond per page for pages of text or vector graphics. `PdfContentBuilder` has no
 PDF/A color policy and writes CMYK without a complaint, so check the saved file. To use CMYK in a PDF/A document, give
 the document a CMYK output intent (PdfKit writes only the sRGB profile; replace the intent in the catalog with your own)
-or use a `DefaultCMYK` color space.
+or use a `DefaultCMYK` color space. For PDF/A-4 the output intent of a page (`/OutputIntents` of the page dictionary)
+replaces the one of the document for that page, also when the catalog has none, and the message names the intent that
+applied (several, when the pages differ).
 
 **Stricter than veraPDF.** The language of PDF/A-3a, an output intent that is always required (PDF/A asks for it only
-when device colors are used), the ban on the Crypt filter even with the Identity filter, the profile classes of the
+when device colors are used; the catalog needs one even when every page of a PDF/A-4 document has an output intent of
+its own, which veraPDF accepts, and the device colors of a page that has no intent of its own nor the document's are
+left to that output intent issue, where veraPDF reports them too), the ban on the Crypt filter even with the Identity
+filter, the profile classes of the
 output intent, the budget of the attachments that one check examines and an incomplete list of embedded files (the
 checker does not pass what it did not see; the same holds for the device color scan: when its budget of operations and
 parsed content, which the document and its attachments share, is spent, or more than 100,000 content streams wait, a

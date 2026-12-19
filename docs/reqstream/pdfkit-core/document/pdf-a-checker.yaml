@@ -392,10 +392,12 @@ sections:
                   font that shows text (with any text showing operator, whatever its operands, and the font taken from
                   the first operand of Tf, as veraPDF reads them), but not a resource that nothing uses, an ICC-based
                   alternate, or the base of an uncolored pattern, and not DeviceGray. For PDF/A-4 it shall let the
-                  output intent of a page replace the one of the document and let an ICC-based or calibrated blending
-                  space of the page allow the device space of its kind. It shall not examine the group of a soft mask,
-                  as veraPDF 1.30 does not, shall add no device color issue for a document without a usable output
-                  intent (the output intent issue fails it already), and shall end on content that loops or is damaged
+                  output intent of a page replace the one of the document (also when the catalog has none) and let an
+                  ICC-based or calibrated blending space of the page allow the device space of its kind. It shall not
+                  examine the group of a soft mask, as veraPDF 1.30 does not, shall add no device color issue for the
+                  content of a page without a usable output intent of its own or of the document (the output intent
+                  issue fails the document already), shall name in the message the output intent that applied to the
+                  reported places, and shall end on content that loops or is damaged
                   without throwing. When a limit keeps it from scanning content (the budget of the scan, which the
                   document and its attachments share, is spent, or too many content streams wait), it shall not pass the
                   document silently but add one more DeviceColorSpace issue that says the device colors could not be
@@ -421,6 +423,9 @@ sections:
                   - PdfACheckerDeviceColors_EveryPart_MessageNamesTheClause
                   - PdfACheckerDeviceColors_Part4PageRules_PageIntentAndBlendingSpace
                   - PdfACheckerDeviceColors_NoUsableOutputIntent_OnlyTheOutputIntentIssue
+                  - PdfACheckerDeviceColors_Part4NoOutputIntentAnywhere_OnlyTheOutputIntentIssue
+                  - PdfACheckerDeviceColors_Part4PageOnlyIntents_ScansEachPageWithItsOwnIntent
+                  - PdfACheckerDeviceColors_Part4MessageNamesTheIntentThatApplied
                   - PdfACheckerDeviceColors_ManyUses_OneIssuePerSpaceWithPlacesAndCount
                   - PdfACheckerDeviceColors_UseOnLaterPage_NamesThatPage
                   - PdfACheckerDeviceColors_FreeTextAnnotationWithCmykTextColor_ReportedFromItsAppearance
@@ -436,6 +441,7 @@ sections:
                   - PdfACheckerDeviceColorsParity_AllowedScenarios_SamePlacesAsTheOracle
                   - PdfACheckerDeviceColorsParity_DefaultColorSpaces_SamePlacesAsTheOracle
                   - PdfACheckerDeviceColorsParity_Part4PageRules_SamePlacesAsTheOracle
+                  - PdfACheckerDeviceColorsParity_Part4PageOnlyIntents_SamePlacesAsTheOracle
                   - PdfACheckerDeviceColorsParity_Probes_SamePlacesAsTheOracle
                   - PdfACheckerDeviceColorsParity_Samples_SamePlacesAsTheOracle
                   - PdfACheckerDeviceColorsParity_RandomContent_SamePlacesAsTheOracle

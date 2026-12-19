@@ -129,7 +129,7 @@ internal sealed class DeviceColorsOracle : PdfContentDevice
     public void Run()
     {
         _documentSpace = PdfADeviceColors.ReadOutputSpace(_document, _document.Catalog);
-        if (_documentSpace is null)
+        if (_documentSpace is null && !_usePageContext)
         {
             return;
         }
@@ -296,6 +296,12 @@ internal sealed class DeviceColorsOracle : PdfContentDevice
         _resolver = page.Resolver;
         _pageSpace = _usePageContext ? PdfADeviceColors.ReadOutputSpace(_document, page.Dictionary) : null;
         _transparencySpace = _usePageContext ? PdfADeviceColors.ReadTransparencySpace(page) : null;
+        if ((_pageSpace ?? _documentSpace) is null)
+        {
+            // No output intent applies to the page (PDF/A-4; the other levels returned in Run)
+            return;
+        }
+
         _context = "the page content";
         _inheritedResources = null;
         interpreter.Run(page);
