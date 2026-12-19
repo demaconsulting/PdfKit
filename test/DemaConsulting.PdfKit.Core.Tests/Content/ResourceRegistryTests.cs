@@ -571,6 +571,7 @@ public class ResourceRegistryTests
         // Act and assert: refused, and nothing is live
         Assert.Throws<InvalidOperationException>(() => cache.GetTilingPattern(self, PdfMatrix.Identity));
         Assert.Single(objects.Objects);
+        Assert.Equal(0, objects.LiveCount);
     }
 
     /// <summary>
