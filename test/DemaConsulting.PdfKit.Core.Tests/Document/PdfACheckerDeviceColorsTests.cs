@@ -25,47 +25,71 @@ public class PdfACheckerDeviceColorsTests
     /// <summary>
     ///     The rectangle that the raw content scenarios paint.
     /// </summary>
-    private const string Rectangle = "72 600 100 50 re f";
+    internal const string Rectangle = "72 600 100 50 re f";
 
     /// <summary>
     ///     A flat DeviceCMYK fill followed by the rectangle.
     /// </summary>
-    private const string CmykFill = "0 0 0 1 k " + Rectangle;
+    internal const string CmykFill = "0 0 0 1 k " + Rectangle;
 
     /// <summary>
     ///     A flat DeviceRGB fill followed by the rectangle.
     /// </summary>
-    private const string RgbFill = "1 0 0 rg " + Rectangle;
+    internal const string RgbFill = "1 0 0 rg " + Rectangle;
 
     /// <summary>
     ///     A flat DeviceGray fill followed by the rectangle.
     /// </summary>
-    private const string GrayFill = "0.5 g " + Rectangle;
+    internal const string GrayFill = "0.5 g " + Rectangle;
 
     /// <summary>
     ///     The ICC profile signature of an RGB profile.
     /// </summary>
-    private const string RgbProfile = "RGB ";
+    internal const string RgbProfile = "RGB ";
 
     /// <summary>
     ///     The ICC profile signature of a CMYK profile.
     /// </summary>
-    private const string CmykProfile = "CMYK";
+    internal const string CmykProfile = "CMYK";
 
     /// <summary>
     ///     A CMYK color.
     /// </summary>
-    private static readonly PdfColor Cmyk = PdfColor.FromCmyk(0.1, 0.8, 0.2, 0.1);
+    internal static readonly PdfColor Cmyk = PdfColor.FromCmyk(0.1, 0.8, 0.2, 0.1);
 
     /// <summary>
     ///     Another CMYK color.
     /// </summary>
-    private static readonly PdfColor OtherCmyk = PdfColor.FromCmyk(0.9, 0.1, 0.1, 0);
+    internal static readonly PdfColor OtherCmyk = PdfColor.FromCmyk(0.9, 0.1, 0.1, 0);
+
+    /// <summary>
+    ///     The names of the scenarios about default color spaces (see <see cref="ApplyDefault"/>), which the parity tests
+    ///     run as well.
+    /// </summary>
+    internal static readonly string[] DefaultScenarios =
+    [
+        "page-default", "page-default-calibrated", "page-default-shading", "page-default-image", "page-default-group-color-space",
+        "form-own-default", "cell-own-default", "annotation-own-default", "form-only-default-used-on-page",
+        "page-default-form-with-own-resources", "page-default-form-without-resources", "page-default-cell", "default-is-device-space",
+        "default-is-device-n", "default-is-separation", "default-rgb-under-cmyk-intent", "default-rgb-does-not-serve-cmyk",
+    ];
+
+    /// <summary>
+    ///     The names of the scenarios about the page rules of PDF/A-4 (see <see cref="ApplyPart4Scenario"/>), which the parity
+    ///     tests run as well.
+    /// </summary>
+    internal static readonly string[] Part4Scenarios =
+    [
+        "page-intent-cmyk-draws-cmyk", "page-intent-cmyk-draws-rgb", "page-intent-rgb-over-cmyk-document-draws-cmyk",
+        "page-intent-rgb-over-cmyk-document-draws-rgb", "blending-icc-cmyk-draws-cmyk", "blending-icc-rgb-over-cmyk-intent-draws-rgb",
+        "blending-cal-rgb-over-cmyk-intent-draws-rgb", "blending-device-cmyk-draws-cmyk", "blending-device-rgb-over-cmyk-intent-draws-rgb",
+        "form-blending-icc-cmyk-draws-cmyk", "page-blending-icc-cmyk-form-draws-cmyk",
+    ];
 
     /// <summary>
     ///     The scenarios that use DeviceCMYK under the sRGB output intent, by name.
     /// </summary>
-    private static readonly Dictionary<string, Action<PdfDocument>> Reported = new()
+    internal static readonly Dictionary<string, Action<PdfDocument>> Reported = new()
     {
         ["flat-fill"] = document => document.Pages[0].BeginContent().SetFillColor(Cmyk).Rectangle(72, 600, 100, 50).Fill().Finish(),
         ["flat-stroke"] = document => document.Pages[0].BeginContent().SetStrokeColor(Cmyk).Rectangle(72, 600, 100, 50).Stroke().Finish(),
@@ -121,12 +145,22 @@ public class PdfACheckerDeviceColorsTests
         })),
         ["type3-glyph-that-is-not-shown"] = document => SetContent(document, "BT /F1 12 Tf 72 700 Td (b) Tj ET", resources: res =>
             Sub(document, res, "Font")["F1"] = Type3Font(document, "1000 0 d0 0 0 0 1 k 0 0 500 500 re f", "1000 0 d0 0 0 500 500 re f")),
+        ["type3-font-restored-by-q"] = document => SetContent(document, "BT /F1 12 Tf ET q BT /F2 12 Tf ET Q BT 72 700 Td (a) Tj ET", resources: res =>
+        {
+            Sub(document, res, "Font")["F1"] = Type3Font(document, "1000 0 d0 0 0 0 1 k 0 0 500 500 re f", "1000 0 d0 0 0 500 500 re f");
+            Sub(document, res, "Font")["F2"] = Type3Font(document, "1000 0 d0 0 0 500 500 re f", "1000 0 d0 0 0 500 500 re f");
+        }),
+        ["type3-font-inherited-by-form"] = document => SetContent(document, "BT /F1 12 Tf ET /Fm0 Do", resources: res =>
+        {
+            Sub(document, res, "Font")["F1"] = Type3Font(document, "1000 0 d0 0 0 0 1 k 0 0 500 500 re f", "1000 0 d0 0 0 500 500 re f");
+            Sub(document, res, "XObject")["Fm0"] = Form(document, "BT 72 700 Td (a) Tj ET");
+        }),
     };
 
     /// <summary>
     ///     The scenarios that the sRGB output intent allows or that use no device space, by name.
     /// </summary>
-    private static readonly Dictionary<string, Action<PdfDocument>> Allowed = new()
+    internal static readonly Dictionary<string, Action<PdfDocument>> Allowed = new()
     {
         ["flat-rgb"] = document => SetContent(document, RgbFill),
         ["flat-gray"] = document => SetContent(document, GrayFill),
@@ -154,6 +188,8 @@ public class PdfACheckerDeviceColorsTests
             ["C"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(1)]),
         })),
         ["type3-font-selected-without-text"] = document => SetContent(document, "BT /F1 12 Tf ET " + GrayFill, resources: res =>
+            Sub(document, res, "Font")["F1"] = Type3Font(document, "1000 0 d0 0 0 0 1 k 0 0 500 500 re f", "1000 0 d0 0 0 500 500 re f")),
+        ["type3-font-restored-away-by-q"] = document => SetContent(document, "q BT /F1 12 Tf ET Q BT 72 700 Td (a) Tj ET", resources: res =>
             Sub(document, res, "Font")["F1"] = Type3Font(document, "1000 0 d0 0 0 0 1 k 0 0 500 500 re f", "1000 0 d0 0 0 500 500 re f")),
         ["type3-uncolored-glyph"] = document => SetContent(document, "BT /F1 12 Tf 72 700 Td (b) Tj ET", resources: res =>
             Sub(document, res, "Font")["F1"] = Type3Font(document, "1000 0 d0 0 0 500 500 re f", "1000 0 0 0 500 500 d1 0 0 500 500 re f")),
@@ -188,7 +224,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="scenario">Changes the created document.</param>
     /// <param name="part">The part: 1, 2, 3 (the default), or 4.</param>
     /// <returns>The issues.</returns>
-    private static IReadOnlyList<PdfAIssue> Issues(Action<PdfDocument> scenario, int part = 3)
+    internal static IReadOnlyList<PdfAIssue> Issues(Action<PdfDocument> scenario, int part = 3)
     {
         using var document = part == 4 ? PdfATestDocuments.ClaimingPart4(null, scenario) : PdfATestDocuments.Claiming(part, "B", configure: scenario);
         return PdfAChecker.Check(document);
@@ -199,7 +235,7 @@ public class PdfACheckerDeviceColorsTests
     /// </summary>
     /// <param name="issues">The issues.</param>
     /// <returns>The kinds in report order.</returns>
-    private static List<PdfAIssueKind> Kinds(IReadOnlyList<PdfAIssue> issues) => [.. issues.Select(issue => issue.Kind)];
+    internal static List<PdfAIssueKind> Kinds(IReadOnlyList<PdfAIssue> issues) => [.. issues.Select(issue => issue.Kind)];
 
     /// <summary>
     ///     Proves that DeviceCMYK that content uses under the sRGB output intent is reported once, as the only issue, with
@@ -208,7 +244,8 @@ public class PdfACheckerDeviceColorsTests
     ///     transparency group of a form and a page, images (used and inline), the base and alternate of an indexed,
     ///     separation, and DeviceN space, every appearance stream of an annotation (also a state that is not selected, the
     ///     down appearance, and a hidden annotation), a Type 3 glyph procedure of a font that shows text (also a glyph that
-    ///     is not shown).
+    ///     is not shown, a font that <c>Q</c> restores before the text is shown, and a font that a form that is drawn
+    ///     inherits).
     /// </summary>
     /// <param name="scenario">The name of the scenario.</param>
     [Theory]
@@ -238,6 +275,8 @@ public class PdfACheckerDeviceColorsTests
     [InlineData("annotation-appearance-hidden")]
     [InlineData("annotation-appearance-group")]
     [InlineData("type3-glyph-that-is-not-shown")]
+    [InlineData("type3-font-restored-by-q")]
+    [InlineData("type3-font-inherited-by-form")]
     public void PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce(string scenario)
     {
         // Arrange and act
@@ -259,7 +298,7 @@ public class PdfACheckerDeviceColorsTests
     ///     CMYK space that no operator reaches (a color space, shading, image, pattern, or form that resources hold and
     ///     nothing uses), an ICC-based space with a DeviceCMYK alternate, an ICC-based image, an indexed space over an
     ///     ICC-based space, the base of an uncolored pattern, a CMYK color array of an annotation, a Type 3 font that is
-    ///     selected and shows no text, an uncolored Type 3 glyph, the soft mask of an image, and soft-mask groups in any color space
+    ///     selected and shows no text, one that <c>Q</c> restores away before text is shown, an uncolored Type 3 glyph, the soft mask of an image, and soft-mask groups in any color space
     ///     (veraPDF does not examine them).
     /// </summary>
     /// <param name="scenario">The name of the scenario.</param>
@@ -280,6 +319,7 @@ public class PdfACheckerDeviceColorsTests
     [InlineData("uncolored-pattern-cmyk-base")]
     [InlineData("annotation-color-array")]
     [InlineData("type3-font-selected-without-text")]
+    [InlineData("type3-font-restored-away-by-q")]
     [InlineData("type3-uncolored-glyph")]
     [InlineData("image-soft-mask")]
     [InlineData("soft-mask-group-rgb")]
@@ -573,8 +613,7 @@ public class PdfACheckerDeviceColorsTests
     /// <summary>
     ///     Proves that damaged and hostile content never makes the scan throw: content that does not parse, a stream
     ///     with a filter that cannot be decoded, resources and annotations of the wrong type, a reference that does not
-    ///     exist, a chain of forms deeper than the interpreter allows, and a fan-out of forms that no budget would
-    ///     finish.
+    ///     exist, a chain of forms, and a fan-out of forms that no scan of every draw would finish.
     /// </summary>
     [Fact]
     public void PdfACheckerDeviceColors_DamagedAndHostileContent_NeverThrows()
@@ -610,17 +649,18 @@ public class PdfACheckerDeviceColorsTests
     }
 
     /// <summary>
-    ///     Proves that the scan does not pass what a spent budget kept it from reaching: forms that draw each other many
-    ///     times are scanned within the default budget up to a CMYK fill after them, and with a budget of 10,000
+    ///     Proves that the scan does not pass what a spent budget kept it from reaching: a page of 10,001 shadings and a
+    ///     CMYK fill after them is scanned to the fill within the default budget, and with a budget of 10,000
     ///     operations the scan ends early, does not throw, and adds one issue that says the device colors could not be
     ///     checked completely.
     /// </summary>
     [Fact]
     public void PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan()
     {
-        // Arrange: a fan-out of forms (100,000 executions of the innermost), then a CMYK fill that only a scan that survived it reaches
+        // Arrange: more operators than the small budget allows, then a CMYK fill that only a scan that survived them reaches
+        var content = string.Concat(Enumerable.Repeat("/Sh0 sh ", 10_001)) + CmykFill;
         using var document = PdfATestDocuments.Claiming(3, "B", configure: built =>
-            SetContent(built, "/Fm0 Do " + CmykFill, resources: res => Sub(built, res, "XObject")["Fm0"] = FanOut(built, 6, 10)));
+            SetContent(built, content, resources: res => Sub(built, res, "Shading")["Sh0"] = Shading("DeviceRGB", 3)));
         var limited = new List<PdfAIssue>();
 
         // Act
@@ -641,16 +681,61 @@ public class PdfACheckerDeviceColorsTests
     }
 
     /// <summary>
-    ///     Proves that the limits of one run are the totals of the budget and that an exceeded budget is reported, which
-    ///     a page larger than the default limits of one interpreter run needs: 100,001 shadings are more than the 100,000
-    ///     of the default limit of one run, yet the scan reaches the CMYK fill after them (it was cut off silently
-    ///     before), and a budget that the content of the page exceeds is reported as an incomplete scan.
+    ///     Proves that a form that is drawn many times is scanned once: forms that draw each other ten times, six levels
+    ///     deep (a million draws of the innermost), are scanned to the CMYK fill after them with a budget of 1,000
+    ///     operations, which a scan that ran every draw would exceed a thousand times over.
+    /// </summary>
+    [Fact]
+    public void PdfACheckerDeviceColors_FanOutOfForms_ScansEachFormOnce()
+    {
+        // Arrange: a fan-out of forms, then a CMYK fill
+        using var document = PdfATestDocuments.Claiming(3, "B", configure: built =>
+            SetContent(built, "/Fm0 Do " + CmykFill, resources: res => Sub(built, res, "XObject")["Fm0"] = FanOut(built, 6, 10)));
+        var issues = new List<PdfAIssue>();
+        var budget = new PdfInterpreterBudget(maxOperations: 1_000);
+
+        // Act
+        new PdfADeviceColors(document, PdfAProfile.For(PdfAConformance.A3b), issues, budget).Run();
+
+        // Assert: the fill is found, the scan is complete, and the operations used are about the number of distinct operators
+        var found = Assert.Single(issues);
+        Assert.Contains("uses DeviceCMYK", found.Message);
+        Assert.DoesNotContain("could not be checked completely", found.Message);
+        Assert.InRange(budget.Consumed.Operations, 1, 200);
+    }
+
+    /// <summary>
+    ///     Proves that a chain of forms of any depth is scanned to its end, as the scan nests nothing: 2,000 forms that
+    ///     draw one another, with CMYK in the innermost, are found without an incomplete scan.
+    /// </summary>
+    [Fact]
+    public void PdfACheckerDeviceColors_ChainOfForms_ScansToTheEnd()
+    {
+        // Arrange: a chain much deeper than any interpreter run allows
+        using var document = PdfATestDocuments.Claiming(3, "B", configure: built =>
+            SetContent(built, "/Fm0 Do", resources: res => Sub(built, res, "XObject")["Fm0"] = FormChain(built, 2_000)));
+
+        // Act
+        var issues = PdfAChecker.Check(document);
+
+        // Assert
+        var found = Assert.Single(issues);
+        Assert.Contains("uses DeviceCMYK", found.Message);
+        Assert.Contains("a form XObject", found.Message);
+        Assert.DoesNotContain("could not be checked completely", found.Message);
+    }
+
+    /// <summary>
+    ///     Proves that the limits of the scan are the totals of the budget and that an exceeded budget is reported: 100,001
+    ///     shadings (more than the default limit of one interpreter run, which the scan does not have) are followed by a
+    ///     CMYK fill that the scan reaches, and a budget that the content of the page exceeds is reported as an
+    ///     incomplete scan.
     /// </summary>
     [Fact]
     public void PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass()
     {
-        // Arrange: more shadings than the default limit of one run allows, then a CMYK fill
-        var content = string.Concat(Enumerable.Repeat("/Sh0 sh ", (int)PdfInterpreterOptions.Default.MaxShadings + 1)) + CmykFill;
+        // Arrange: 100,001 shadings, then a CMYK fill
+        var content = string.Concat(Enumerable.Repeat("/Sh0 sh ", 100_001)) + CmykFill;
         using var document = PdfATestDocuments.Claiming(3, "B", configure: built =>
             SetContent(built, content, resources: res => Sub(built, res, "Shading")["Sh0"] = Shading("DeviceRGB", 3)));
         var profile = PdfAProfile.For(PdfAConformance.A3b);
@@ -731,7 +816,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="start">The x of the start of the axis.</param>
     /// <param name="end">The x of the end of the axis.</param>
     /// <returns>The shading.</returns>
-    private static PdfShading CmykAxial(double start, double end) =>
+    internal static PdfShading CmykAxial(double start, double end) =>
         PdfShading.Axial((start, 0), (end, 0), [new PdfGradientStop(0, Cmyk), new PdfGradientStop(1, OtherCmyk)]);
 
     /// <summary>
@@ -739,7 +824,7 @@ public class PdfACheckerDeviceColorsTests
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="pattern">The pattern.</param>
-    private static void FillWithTile(PdfDocument document, PdfTilingPattern pattern) =>
+    internal static void FillWithTile(PdfDocument document, PdfTilingPattern pattern) =>
         document.Pages[0].BeginContent().SetFillPattern(pattern).Rectangle(72, 600, 100, 50).Fill().Finish();
 
     /// <summary>
@@ -748,7 +833,7 @@ public class PdfACheckerDeviceColorsTests
     /// </summary>
     /// <param name="depth">How many patterns lie between the pattern and the cell with the CMYK fill.</param>
     /// <returns>The outermost pattern.</returns>
-    private static PdfTilingPattern NestedTile(int depth)
+    internal static PdfTilingPattern NestedTile(int depth)
     {
         var pattern = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 4, 4), cell => cell.SetFillColor(Cmyk).Rectangle(0, 0, 2, 2).Fill());
         for (var level = 0; level < depth; level++)
@@ -766,7 +851,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="document">The document.</param>
     /// <param name="content">The content stream text.</param>
     /// <param name="resources">Adds to the resources of the page, or null.</param>
-    private static void SetContent(PdfDocument document, string content, Action<PdfDictionary>? resources = null)
+    internal static void SetContent(PdfDocument document, string content, Action<PdfDictionary>? resources = null)
     {
         var page = document.Pages[0];
         page.Dictionary["Contents"] = document.AddObject(new PdfStream(new PdfDictionary(), Encoding.ASCII.GetBytes(content)));
@@ -780,7 +865,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="resources">The resource dictionary.</param>
     /// <param name="key">The key of the category.</param>
     /// <returns>The sub-dictionary.</returns>
-    private static PdfDictionary Sub(PdfDocument document, PdfDictionary resources, string key)
+    internal static PdfDictionary Sub(PdfDocument document, PdfDictionary resources, string key)
     {
         var sub = document.Resolve(resources.Get(key)) as PdfDictionary ?? new PdfDictionary();
         resources[key] = sub;
@@ -795,7 +880,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="components">The number of components (<c>/N</c>).</param>
     /// <param name="alternate">The <c>/Alternate</c> color space, or null.</param>
     /// <returns>The reference to the stream.</returns>
-    private static PdfObject Profile(PdfDocument document, string signature, int components, PdfObject? alternate = null)
+    internal static PdfObject Profile(PdfDocument document, string signature, int components, PdfObject? alternate = null)
     {
         var bytes = PdfIccProfiles.SRgb.ToArray();
         Encoding.ASCII.GetBytes(signature).CopyTo(bytes, 16);
@@ -816,7 +901,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="components">The number of components of the color space.</param>
     /// <param name="softMask">The image that is the soft mask, or null.</param>
     /// <returns>The reference to the image.</returns>
-    private static PdfObject Image(PdfDocument document, PdfObject colorSpace, int components, PdfObject? softMask = null)
+    internal static PdfObject Image(PdfDocument document, PdfObject colorSpace, int components, PdfObject? softMask = null)
     {
         var dictionary = new PdfDictionary
         {
@@ -840,7 +925,7 @@ public class PdfACheckerDeviceColorsTests
     /// </summary>
     /// <param name="outputs">The number of outputs.</param>
     /// <returns>The function dictionary.</returns>
-    private static PdfDictionary Function(int outputs) => new()
+    internal static PdfDictionary Function(int outputs) => new()
     {
         ["FunctionType"] = new PdfInteger(2),
         ["Domain"] = new PdfArray([new PdfInteger(0), new PdfInteger(1)]),
@@ -855,7 +940,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="colorSpace">The name of the color space.</param>
     /// <param name="components">The number of components.</param>
     /// <returns>The dictionary.</returns>
-    private static PdfDictionary Shading(string colorSpace, int components) => new()
+    internal static PdfDictionary Shading(string colorSpace, int components) => new()
     {
         ["ShadingType"] = new PdfInteger(2),
         ["ColorSpace"] = new PdfName(colorSpace),
@@ -870,7 +955,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="colorSpace">The name of the color space of the shading.</param>
     /// <param name="components">The number of components.</param>
     /// <returns>The pattern dictionary.</returns>
-    private static PdfObject ShadingPattern(PdfDocument document, string colorSpace, int components) =>
+    internal static PdfObject ShadingPattern(PdfDocument document, string colorSpace, int components) =>
         document.AddObject(new PdfDictionary { ["PatternType"] = new PdfInteger(2), ["Shading"] = Shading(colorSpace, components) });
 
     /// <summary>
@@ -881,7 +966,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="resources">The resources of the form, or null for none.</param>
     /// <param name="group">The transparency group dictionary, or null.</param>
     /// <returns>The reference to the form.</returns>
-    private static PdfObject Form(PdfDocument document, string content, PdfDictionary? resources = null, PdfDictionary? group = null)
+    internal static PdfObject Form(PdfDocument document, string content, PdfDictionary? resources = null, PdfDictionary? group = null)
     {
         var dictionary = new PdfDictionary
         {
@@ -908,7 +993,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="document">The document.</param>
     /// <param name="levels">The number of forms.</param>
     /// <returns>The reference to the outermost form.</returns>
-    private static PdfObject FormChain(PdfDocument document, int levels)
+    internal static PdfObject FormChain(PdfDocument document, int levels)
     {
         var inner = Form(document, CmykFill);
         for (var level = 1; level < levels; level++)
@@ -927,7 +1012,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="levels">The number of forms.</param>
     /// <param name="fan">How many times each form draws the next.</param>
     /// <returns>The reference to the outermost form.</returns>
-    private static PdfObject FanOut(PdfDocument document, int levels, int fan)
+    internal static PdfObject FanOut(PdfDocument document, int levels, int fan)
     {
         var inner = Form(document, GrayFill);
         for (var level = 1; level < levels; level++)
@@ -946,7 +1031,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="paintType">The paint type: 1 colored, 2 uncolored.</param>
     /// <param name="resources">The resources of the cell, or null for an empty dictionary.</param>
     /// <returns>The reference to the pattern.</returns>
-    private static PdfObject Tile(PdfDocument document, string content, int paintType = 1, PdfDictionary? resources = null) =>
+    internal static PdfObject Tile(PdfDocument document, string content, int paintType = 1, PdfDictionary? resources = null) =>
         document.AddObject(new PdfStream(
             new PdfDictionary
             {
@@ -968,7 +1053,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="procedureA">The content of the glyph <c>a</c>.</param>
     /// <param name="procedureB">The content of the glyph <c>b</c>.</param>
     /// <returns>The reference to the font.</returns>
-    private static PdfObject Type3Font(PdfDocument document, string procedureA, string procedureB) =>
+    internal static PdfObject Type3Font(PdfDocument document, string procedureA, string procedureB) =>
         document.AddObject(new PdfDictionary
         {
             ["Type"] = new PdfName("Font"),
@@ -994,7 +1079,7 @@ public class PdfACheckerDeviceColorsTests
     /// <param name="appearance">The <c>/AP</c> dictionary.</param>
     /// <param name="extra">More entries of the annotation, or null.</param>
     /// <returns>The reference to the annotation.</returns>
-    private static PdfObject Annotation(PdfDocument document, PdfDictionary appearance, PdfDictionary? extra = null)
+    internal static PdfObject Annotation(PdfDocument document, PdfDictionary appearance, PdfDictionary? extra = null)
     {
         var annotation = new PdfDictionary
         {
@@ -1017,7 +1102,7 @@ public class PdfACheckerDeviceColorsTests
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="annotations">The annotations.</param>
-    private static void SetAnnotations(PdfDocument document, params PdfObject[] annotations)
+    internal static void SetAnnotations(PdfDocument document, params PdfObject[] annotations)
     {
         SetContent(document, GrayFill);
         document.Pages[0].Dictionary["Annots"] = new PdfArray(annotations);
@@ -1028,7 +1113,7 @@ public class PdfACheckerDeviceColorsTests
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="scenario">The name of the scenario.</param>
-    private static void ApplyDefault(PdfDocument document, string scenario)
+    internal static void ApplyDefault(PdfDocument document, string scenario)
     {
         PdfObject DefaultCmyk() => new PdfArray([new PdfName("ICCBased"), Profile(document, CmykProfile, 4)]);
         PdfDictionary WithDefault(string key, PdfObject value) => new() { ["ColorSpace"] = new PdfDictionary { [key] = value } };
@@ -1119,7 +1204,7 @@ public class PdfACheckerDeviceColorsTests
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="scenario">The name of the scenario.</param>
-    private static void ApplyPart4Scenario(PdfDocument document, string scenario)
+    internal static void ApplyPart4Scenario(PdfDocument document, string scenario)
     {
         var page = document.Pages[0];
         PdfDictionary Group(PdfObject space) => new() { ["S"] = new PdfName("Transparency"), ["CS"] = space };

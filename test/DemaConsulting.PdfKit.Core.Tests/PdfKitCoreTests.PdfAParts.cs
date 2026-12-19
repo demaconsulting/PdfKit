@@ -230,7 +230,7 @@ public partial class PdfKitCoreTests
     /// </summary>
     /// <param name="sample">The name of the sample.</param>
     /// <returns>The reopened document.</returns>
-    private static PdfDocument SampleDocument(string sample) => sample switch
+    internal static PdfDocument SampleDocument(string sample) => sample switch
     {
         "pdfa-1b" => PdfATestDocuments.Claiming(1, "B", configure: AddOpaqueReportContent),
         "pdfa-1a" => PdfATestDocuments.Claiming(1, "A", tagged: true, configure: AddOpaqueReportContent),
