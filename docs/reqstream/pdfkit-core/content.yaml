@@ -315,18 +315,23 @@ sections:
             title: >-
               The Content subsystem shall parse content-stream data, lazily one operation at a time or into an editable
               list, into operations whose operands are numbers, strings, names, arrays, dictionaries, booleans, and null
-              and whose operator is any other keyword, including operators ISO 32000-2 does not define.
+              and whose operator is any other keyword, including operators ISO 32000-2 does not define, and shall read
+              the operators in a lean scan mode, without building them, for callers inside the library that need only a
+              few operators and the names they use.
             justification: |
               Content is a sequence of operands followed by operators (ISO 32000-2 §7.8.2); callers that interpret
               content need the operations one at a time, callers that edit it need a list, and producer extensions must
-              not be lost.
+              not be lost. Interpreting content for a handful of operators costs more than the rest of the work on a
+              long document, so the library also reads the same content without building anything.
             children:
               - PdfKitCore-PdfContentParser-Operands
               - PdfKitCore-PdfContentParser-Operators
               - PdfKitCore-PdfContentParser-Lazy
+              - PdfKitCore-PdfContentParser-Scan
               - PdfKitCore-PdfContentOperation-Create
             tests:
               - ContentSubsystem_ParseOperations_BuilderOutput_SameOperatorsAndOperands
+              - ContentSubsystem_ScanOperations_BuilderOutput_ToldApartAsTheOperationsRead
 
           - id: PdfKitCore-Content-InlineImages
             title: >-

@@ -179,6 +179,12 @@ shapes, marked content, kerned text, and an image parses into the 29 expected op
 the reals 3000000000.0 and 0.25 and `BDC` holding its MCID property list; writing the operations gives the builder's
 bytes exactly. This scenario is tested by `ContentSubsystem_ParseOperations_BuilderOutput_SameOperatorsAndOperands`.
 
+**ContentSubsystem_ScanOperations_BuilderOutput_ToldApartAsTheOperationsRead**: the content of the parse scenario above
+read in the scan mode gives 29 operations, as many as the parse, with `RG` and `k` told apart as flat colors, `Tf`,
+`TJ`, `Do`, `q`, and `Q` told apart with the font and image names the parse has, every other operator as a plain
+operation, and no issue. This scenario is tested by
+`ContentSubsystem_ScanOperations_BuilderOutput_ToldApartAsTheOperationsRead`.
+
 **ContentSubsystem_SerializeOperations_ParseSerializeParse_Equal**: content with a comment, CR LF and tab separators,
 operators directly followed by names and arrays, a real with twelve decimals, nested dictionaries, operand keywords, an
 unknown operator, an unfiltered inline image holding `EI`, and an ASCIIHex inline image ending with `>EI` parses into 11
