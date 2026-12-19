@@ -32,6 +32,10 @@ temporary folder and deletes it afterward.
   that mixes hidden and visible words) in the reading-order text, `exclude` leaves them out, `mark` and `exclude` warn
   on standard error once per page with hidden glyphs whether or not `--show-issues` is given, and any other value
   causes `ArgumentException` that lists the valid values.
+- Text of undetermined visibility (soft masked, blend mode not evaluated, or white or black text over a backdrop PdfKit
+  cannot see) is never wrapped or left out; `mark` and `exclude` write one more warning on standard error for each page
+  that has some (`page N: K glyphs with undetermined visibility (reasons); render the page to check`), after the hidden
+  warning of the page when it has both, and the default `include` writes nothing about it.
 - With `--annotations` (a comma-separated list of kinds), the text of the selected annotations follows the text of each
   page as labeled lines (`[field NAME] text`), with control characters of the file shown as spaces and the value of a
   password field never printed; with `--raw` it follows as plain lines; without the option nothing is added; an invalid
@@ -94,6 +98,25 @@ writes nothing more. This scenario is tested by `TextCommand_Run_HiddenWarning_S
 **TextCommand_Run_HiddenInvalidValue_ThrowsArgumentException**: `--hidden drop` throws `ArgumentException` naming the
 value and listing `include, mark, or exclude`. This scenario is tested by
 `TextCommand_Run_HiddenInvalidValue_ThrowsArgumentException`.
+
+**TextCommand_Run_UndeterminedMark_KeepsTextAndWarnsOnStderr**: a page with soft-masked text is read with
+`--hidden mark`
+while the console is captured; the text is printed without `[hidden:`, and standard error has one line
+`page 1: K glyphs with undetermined visibility (soft masked: K); render the page to check` and no hidden warning. This
+scenario is tested by `TextCommand_Run_UndeterminedMark_KeepsTextAndWarnsOnStderr`.
+
+**TextCommand_Run_UndeterminedExclude_KeepsTextAndWarnsOnStderr**: the same page is read with `--hidden exclude`; the
+text is still printed and the same line is written. This scenario is tested by
+`TextCommand_Run_UndeterminedExclude_KeepsTextAndWarnsOnStderr`.
+
+**TextCommand_Run_UndeterminedDefault_WritesNothing**: the same page is read with the default handling and with
+`--hidden include`; the text is printed and nothing is written about undetermined visibility. This scenario is tested by
+`TextCommand_Run_UndeterminedDefault_WritesNothing`.
+
+**TextCommand_Run_UndeterminedAndHidden_WritesBothLines**: a page with white text on the white page and soft-masked text
+is read with `--hidden mark`; standard error has the hidden line and then the undetermined line, the white text is
+wrapped as hidden, and the soft-masked text is not. This scenario is tested by
+`TextCommand_Run_UndeterminedAndHidden_WritesBothLines`.
 
 **TextCommand_Run_ShowIssues_WritesIssuesToStderrNotStdout**: A document with readable text, an unknown operator, and
 three glyphs of a CID font without ToUnicode is read with `--show-issues` while the console is captured; standard output

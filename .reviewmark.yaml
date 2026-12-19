@@ -2094,6 +2094,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorPaintedHiddenTests.cs"  # unit tests (painted)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorColorHiddenTests.cs"  # unit tests (colors)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorBlendHiddenTests.cs"  # unit tests (blend)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorUndeterminedTests.cs"  # unit tests (unclear)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/BlendModesTests.cs"  # unit tests (blend mode arithmetic)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorGlyphHiddenTests.cs"  # unit tests (glyphs)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)

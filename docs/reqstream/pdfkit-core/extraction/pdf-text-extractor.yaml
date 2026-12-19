@@ -219,18 +219,19 @@ sections:
 
               - id: PdfKitCore-PdfTextExtractor-Statistics
                 title: >-
-                  The PdfTextExtractor unit shall give the unmapped, private use, and hidden glyph counts of a page and
-                  the hidden count for each reason as one immutable statistics value of the page text (never null,
-                  empty for a page that has none), and refuse a negative count or a null reason breakdown when a value
-                  is created.
+                  The PdfTextExtractor unit shall give the unmapped, private use, hidden, and undetermined-visibility
+                  glyph counts of a page, the hidden count for each reason, and the undetermined count for each
+                  undetermined reason as one immutable statistics value of the page text (never null, empty for a page
+                  that has none), and refuse a negative count or a null reason breakdown when a value is created.
                 justification: |
                   Four counters on every result type repeated one concept; one value says what a page does not carry as
                   readable text and can be reused by the logical, layout, and document results, which sum it over
-                  pages.
+                  pages; the undetermined count is the page-level signal that a page should be rendered to check.
                 tests:
                   - PdfTextStatistics_Empty_CountsNothing
                   - PdfTextStatistics_Init_NegativeCountOrNullReasons_Throws
                   - PdfTextStatistics_PageText_PageWithoutHiddenOrUnmappedGlyphs_IsEmpty
+                  - PdfTextStatistics_UndeterminedCounts_DefaultsAndValidation
 
               - id: PdfKitCore-PdfTextExtractor-UnmappedIssues
                 title: >-
@@ -341,12 +342,13 @@ sections:
                   stroke is compared with what lies behind it; and never flag a letter whose background or color is
                   unknown (paint of an image, a shading, a pattern, a curve, a rotated or translucent shape over more
                   than a tenth of the box, no majority paint, a color that cannot be converted), nor one on a page
-                  whose paint exceeded the tracking limit.
+                  whose paint exceeded the tracking limit (a letter whose background is unknown may instead get the
+                  undetermined reason BackdropUnknown, see PdfKitCore-PdfTextExtractor-UndeterminedVisibility).
                 justification: |
                   White text on a white page is the commonest way to hide an instruction from a reader but not from a
                   text extractor, also inside a ruled table cell, under a hairline, and in colors that are not RGB; a
                   tolerance and an unknown outcome keep ordinary pages, whose text sits on backgrounds that are not
-                  understood, from being reported.
+                  understood, from being reported as definitely hidden.
                 tests:
                   - PdfTextExtractor_Extract_WhiteOnWhitePage_FlaggedSameColor
                   - PdfTextExtractor_Extract_OverFills_SameColorOnlyOverACoveringOpaqueRectangle
@@ -376,13 +378,15 @@ sections:
                   ColorDodge, ColorBurn, HardLight, SoftLight, Difference, Exclusion, and the non-separable Hue,
                   Saturation, Color, and Luminosity), then apply the SameColorAsBackground and LowContrast checks to the
                   composite; take the first recognized name of an array of modes and Compatible as Normal; and give the
-                  reason BlendModeUnevaluated, which counts as hidden like SoftMasked, for a glyph that paints under a
+                  reason BlendModeUnevaluated, which is undetermined (the letter is not hidden, is kept by the exclusion
+                  of hidden text, and is flagged as of undetermined visibility), for a glyph that paints under a
                   mode whose name is not recognized, or under a mode other than Normal over a background that is not
-                  known, but never for a glyph that is hidden for a certain reason.
+                  known, but never for a glyph that has a definite hidden reason.
                 justification: |
                   A blend mode can make text invisible exactly as white on white does (white text under Multiply, black
                   text under Screen), so the checks must be made on what the mode leaves; when it cannot be
-                  evaluated the text is reported as possibly hidden so that a caller can treat it as suspect.
+                  evaluated PdfKit cannot decide from the content alone, so the text is reported as undetermined, not
+                  as hidden, and a caller can render the page to check.
                 tests:
                   - PdfTextExtractor_Extract_BlendModeOnWhitePage_CompositeComparedWithPage
                   - PdfTextExtractor_Extract_BlendModeOnBlackFill_CompositeComparedWithFill
@@ -391,8 +395,9 @@ sections:
                   - PdfTextExtractor_Extract_ConstantAlphaByRenderMode_FillStrokeOrBoth
                   - PdfTextExtractor_Extract_BlendModeLightComposite_LowContrast
                   - PdfTextExtractor_Extract_BlendModeArray_FirstRecognizedNameWins
-                  - PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsHidden
+                  - PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsUndetermined
                   - PdfTextExtractor_Extract_BlendModeOverUnknownBackdrop_BlendModeUnevaluated
+                  - PdfTextExtractor_Extract_MultiplyOverImage_UndeterminedAndKeptByExclude
                   - PdfTextExtractor_Extract_PatternColorUnderBlendMode_NoReason
                   - BlendModes_BlendChannel_SeparableModes_FollowTheStandard
                   - BlendModes_NonSeparableHelpers_FollowTheStandard
@@ -480,9 +485,11 @@ sections:
 
               - id: PdfKitCore-PdfTextExtractor-HiddenSoftMaskAndSize
                 title: >-
-                  The PdfTextExtractor unit shall give a letter the reason SoftMasked when a soft mask is in the
-                  graphics state, or in that of the form drawn with one that contains it, without evaluating the mask,
-                  and the reason BelowMinimumSize when the smaller of the two em sizes of the glyph as rendered,
+                  The PdfTextExtractor unit shall give a letter the undetermined reason SoftMasked (the letter is not
+                  hidden, is kept by the exclusion of hidden text, and is flagged as of undetermined visibility) when a
+                  soft mask is in the graphics state, or in that of the form drawn with one that contains it, without
+                  evaluating the mask, and the definite reason BelowMinimumSize when the smaller of the two em sizes
+                  of the glyph as rendered,
                   measured from its text rendering matrix (the vertical size is the font size and the horizontal size
                   the font size times the horizontal scaling, each scaled by the text matrix and the graphics
                   transformation, in any rotation, but with no use of the glyph's advance width and no character or
@@ -491,11 +498,13 @@ sections:
                   ordinary size is not, leaving a size of zero to the reason ZeroSize, and refuse a minimum that is
                   negative, infinite, or not a number.
                 justification: |
-                  A soft mask can hide text, and text a fraction of a point high or squeezed by a small horizontal
-                  scaling cannot be read; both are documented heuristics, so the threshold is an option, there is one
-                  documented measure for both axes, and a mask is reported as possibly hiding.
+                  A soft mask can hide text, but PdfKit does not evaluate it and most soft masks (shadows, fades,
+                  vignettes) leave text readable, so a mask is reported as undetermined, not hidden; text a fraction of
+                  a point high or squeezed by a small horizontal scaling cannot be read; both are documented
+                  heuristics, so the threshold is an option and there is one documented measure for both axes.
                 tests:
-                  - PdfTextExtractor_Extract_SoftMask_FlagsPossiblyHidden
+                  - PdfTextExtractor_Extract_SoftMask_FlagsUndetermined
+                  - PdfTextExtractor_Extract_SoftMask_UndeterminedNotHidden
                   - PdfTextExtractor_Extract_FormDrawnWithSoftMask_TextInsideIsSoftMasked
                   - PdfTextExtractor_Extract_SmallText_BelowMinimumSizeByThreshold
                   - PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException
@@ -504,6 +513,50 @@ sections:
                   - PdfTextExtractor_Extract_TzSqueezedText_BelowMinimumSizeWithThreePointMinimum
                   - PdfTextExtractor_Extract_FullMatrix_CondensedAndSheared_NotFlaggedUnlessSmall
                   - PdfTextExtractor_Extract_ZeroTz_FlaggedBelowMinimumSize
+
+              - id: PdfKitCore-PdfTextExtractor-UndeterminedVisibility
+                title: >-
+                  The PdfTextExtractor unit shall tell hidden text that is definite from text of undetermined
+                  visibility. Definite reasons are InvisibleRenderMode, Transparent, ClippedOut, OutsideCropBox,
+                  OptionalContentHidden, ZeroSize, SameColorAsBackground, LowContrast, BelowMinimumSize, Occluded, and
+                  GlyphDrawsNothing; undetermined reasons are SoftMasked, BlendModeUnevaluated, and the new
+                  BackdropUnknown, which a letter gets when it has no definite reason, is painted under the Normal blend
+                  mode over a background that is not known (for any cause, including a page whose paint exceeded the
+                  tracking limit, with the unchanged guard of a tenth of the box), and every channel it paints has an
+                  extreme sRGB color (all three channels at least 0.9, or all at most 0.1; fill and stroke both; a
+                  pattern or an unconvertible color never; the None colorant does), so that colored and mid-tone text
+                  is never flagged. The unit shall give the letter IsHidden for a definite reason only and
+                  IsVisibilityUndetermined (false when IsHidden is true) for an undetermined reason without a definite
+                  one, offer the masks Definite and Undetermined of the reason flags (every single reason in exactly one
+                  of them), keep all flags of a letter with a definite and an undetermined reason in HiddenReasons
+                  (counted once, as hidden, and without BackdropUnknown or BlendModeUnevaluated, which it never
+                  adds to a letter that has a definite reason), keep letters of undetermined visibility when hidden text
+                  is excluded, move a letter that a later cover makes occluded from the undetermined to the hidden
+                  count, and give the statistics of each page the count of glyphs of undetermined visibility and the
+                  count for each undetermined reason, so that a page with an undetermined count above zero can be
+                  rendered to check. Undetermined means PdfKit cannot decide from the content alone; render the page to
+                  check.
+                justification: |
+                  A consumer that renders each page and inspects it visually needs to know when PdfKit cannot tell
+                  whether text is visible; saying hidden would drop text a reader sees (a shadow soft mask, a caption on
+                  a photo) and saying nothing would miss white or black text over a picture. A separate, definite
+                  verdict lets exclusion stay safe, and the page-level count routes only the pages that matter to
+                  rendering. Text of a color that cannot match what is behind it is not flagged, which keeps the cost
+                  (one rendered page) to the pages that can hide text without PdfKit seeing it.
+                tests:
+                  - PdfTextExtractor_Extract_MultiplyOverImage_UndeterminedAndKeptByExclude
+                  - PdfTextExtractor_Extract_SoftMask_UndeterminedNotHidden
+                  - PdfTextExtractor_Extract_WhiteOnWhite_StillDefinitelyHidden
+                  - PdfTextExtractor_Extract_DefiniteAndUndetermined_HiddenWithBothFlagsCountedOnce
+                  - PdfTextExtractor_Extract_BackdropUnknownCauses_ReportedForWhiteAndBlackText
+                  - PdfTextExtractor_Extract_BackdropUnknownColorRule_OnlyExtremeColorsReported
+                  - PdfTextExtractor_Extract_OverflowedTracker_ExtremeTextBackdropUnknown
+                  - PdfTextExtractor_Extract_LateOcclusion_UndeterminedBecomesHidden
+                  - PdfTextExtractor_Extract_TwoPages_UndeterminedSignalPerPage
+                  - PdfHiddenReasons_Masks_PartitionEverySingleReason
+                  - PdfLetter_IsVisibilityUndetermined_TruthTable
+                  - PdfTextStatistics_UndeterminedCounts_DefaultsAndValidation
+                  - PdfTextExtractor_Extract_OrdinaryPage_NoHeuristicReasons
 
               - id: PdfKitCore-PdfTextExtractor-VisibleFraction
                 title: >-
@@ -529,16 +582,19 @@ sections:
 
               - id: PdfKitCore-PdfTextExtractor-HiddenCounts
                 title: >-
-                  The PdfTextExtractor unit shall count the hidden glyphs of a page it saw (each once) and the number
-                  for each single reason (a glyph once for each of its reasons), excluded letters included, and not
+                  The PdfTextExtractor unit shall count the hidden glyphs of a page it saw (each once, a glyph with a
+                  definite reason, whatever else it has) and the number for each single reason of those glyphs (a glyph
+                  once for each of its reasons), excluded letters included, and not
                   count glyphs that the option to leave out invisible text dropped, and give an empty breakdown for a
-                  page without hidden text.
+                  page without hidden text; glyphs of undetermined visibility are counted separately and never in the
+                  hidden count.
                 justification: |
                   A count says at a glance whether a page holds text a reader cannot see and why.
                 tests:
                   - PdfTextExtractor_Extract_InvisibleRenderModes_FlaggedAndCounted
                   - PdfTextExtractor_Extract_SeveralReasons_CountedOncePerReason
                   - PdfTextExtractor_Extract_IncludeInvisibleTextFalse_DroppedBeforeCounting
+                  - PdfTextExtractor_Extract_DefiniteAndUndetermined_HiddenWithBothFlagsCountedOnce
 
               - id: PdfKitCore-PdfTextExtractor-HiddenTextMarked
                 title: >-
@@ -546,29 +602,36 @@ sections:
                   kind HiddenText with severity Warning per page that has hidden glyphs, giving the page index, the
                   number of hidden glyphs, the count for each reason and the handling in its context, and a message that
                   says the page likely has an OCR text layer when invisible-mode glyphs are at least half of the glyphs
-                  seen and otherwise lists the reasons; with the handling Include (the default) it shall add no issue.
+                  seen and otherwise lists the reasons; with the handling Include (the default) it shall add no issue;
+                  it shall add no issue for a page whose only flagged glyphs are of undetermined visibility.
                 justification: |
                   The issue lets a caller find pages with hidden text without reading the letters, and the default keeps
-                  the issues of 0.1.0-beta.1.
+                  the issues of 0.1.0-beta.1; undetermined text is not a defect of the file, so the signal for it is
+                  the statistics.
                 tests:
                   - PdfTextExtractor_Extract_MarkWithTextLayer_IssueNamesOcrLayer
                   - PdfTextExtractor_Extract_MarkWithOtherReasons_IssueListsReasons
                   - PdfTextExtractor_Extract_VisibleText_NoReasonsOrIssues
+                  - PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsUndetermined
 
               - id: PdfKitCore-PdfTextExtractor-HiddenTextExcluded
                 title: >-
-                  The PdfTextExtractor unit shall, with the handling Exclude, leave hidden letters out of the letters
+                  The PdfTextExtractor unit shall, with the handling Exclude, leave hidden letters (those with a
+                  definite reason; letters of undetermined visibility are kept) out of the letters
                   and the text, not charge them to the text length limit, not write the replacement text of a
                   marked-content sequence whose letters were excluded or that is in hidden optional content, still
                   count the hidden glyphs, and add the issue of Mark noting that they were excluded.
                 justification: |
                   Excluded text must not come back through replacement text or exhaust the text limit, or excluding
-                  would not protect a caller that passes the text to a language model.
+                  would not protect a caller that passes the text to a language model; text that may well be visible
+                  must not be lost, so only text that is definitely hidden is dropped.
                 tests:
                   - PdfTextExtractor_Extract_Exclude_HiddenLettersDroppedButCounted
                   - PdfTextExtractor_Extract_ExcludedText_NotChargedToTextLimit
                   - PdfTextExtractor_Extract_ExcludeWithActualText_ReplacementOfHiddenSpanNotWritten
                   - PdfTextExtractor_Extract_ExcludeWithHiddenActualText_NotChargedToTextLimit
+                  - PdfTextExtractor_Extract_MultiplyOverImage_UndeterminedAndKeptByExclude
+                  - PdfTextExtractor_Extract_SoftMask_UndeterminedNotHidden
 
               - id: PdfKitCore-PdfTextExtractor-HiddenTextArguments
                 title: >-

@@ -366,9 +366,11 @@ The system exposes the following public API to external consumers:
   `MinimumContrast`,
   `OptionalContent`, `AnnotationAppearances`), `PdfPageText` (`Letters`, `Text`, `IsTruncated`, `Issues`, `Statistics`,
   `AnnotationTexts`), `PdfTextStatistics` (`UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`,
-  `HiddenGlyphReasonCounts`, and `Empty`), `PdfLetter` (text, `HasUnicode`, `CharacterCode`, font, sizes, page-space and
+  `HiddenGlyphReasonCounts`, `UndeterminedGlyphCount`, `UndeterminedGlyphReasonCounts`, and `Empty`), `PdfLetter` (text,
+  `HasUnicode`, `CharacterCode`, font, sizes, page-space and
   display-space geometry, rendering mode, colors, marked content, replacement text, location, `HiddenReasons` with
-  `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden`, `VisibleFraction`, and
+  `IsHidden` (a definite reason), `IsVisibilityUndetermined` (undetermined reasons only), `IsClippedOut`,
+  `IsOutsideCropBox`, and `IsOptionalContentHidden`, `VisibleFraction`, and
   `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`), `PdfAnnotationText` (annotation, index, field
   name and field, text, source, rectangles) with `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
   `PdfIssue` (`Kind`, `Severity`, `Message`, and optional page, location, font, object, limit, count, and `Context`)
@@ -421,7 +423,8 @@ The system exposes the following public API to external consumers:
   `PdfOptionalContentConfiguration` (base state, on, off, and locked lists, order, radio button groups, automatic
   states), `PdfOptionalContentContext` (`Default`, `ForPrint`, configuration, intent, event, automatic states), the
   records `PdfOptionalContentOrderItem` and `PdfOptionalContentAutoState`, and the enumerations
-  `PdfOptionalContentEvent` and `PdfOptionalContentBaseState`; `PdfHiddenReasons` and `PdfHiddenTextHandling` of
+  `PdfOptionalContentEvent` and `PdfOptionalContentBaseState`; `PdfHiddenReasons` (every reason is definite or
+  undetermined, the masks `Definite` and `Undetermined`) and `PdfHiddenTextHandling` of
   extraction
 - **Forms**: `PdfDocument.Form` (never null; `IsPresent` is false without `/AcroForm`, and then there are no fields and
   no issues), `PdfForm` (`IsPresent`, `Fields`, `RootFields`, `TerminalFields`,

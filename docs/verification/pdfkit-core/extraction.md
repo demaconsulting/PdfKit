@@ -123,16 +123,19 @@ crop box, and zero size. This scenario is tested by `ExtractionSubsystem_HiddenI
 **ExtractionSubsystem_HiddenHeuristics_FlaggedCountedMarkedAndExcluded**: a page with visible text, white text on the
 white page, text under a later white rectangle, text of half a point, text under a soft mask, a letter half outside the
 crop box, white text on a black band, and an image under a later opaque rectangle has the reasons none,
-`SameColorAsBackground`, `Occluded`, `BelowMinimumSize`, `SoftMasked`, none (visible fraction 0.4), and none, with four
-hidden glyphs and no issue by default; marking keeps the text and names the four reasons in the issue; excluding keeps
-"ApB"; the image has the reason `Occluded`. This scenario is tested by
+`SameColorAsBackground`, `Occluded`, `BelowMinimumSize`, `SoftMasked`, none (visible fraction 0.4), and none, with three
+hidden glyphs and one glyph of undetermined visibility (the soft-masked one, `UndeterminedGlyphCount` 1) and no issue by
+default; marking keeps the text and names the three reasons in the issue ("page 1 contains 3 hidden characters (same
+color as the background: 1, covered by later content: 1, below the minimum size: 1)"), without the soft mask; excluding
+keeps "AspB", the soft-masked letter included; the image has the reason `Occluded`. This scenario is tested by
 `ExtractionSubsystem_HiddenHeuristics_FlaggedCountedMarkedAndExcluded`.
 
 **ExtractionSubsystem_BlendModesAndSqueezedText_ReasonsReported**: a page with visible text, white text under Multiply,
 black text under Screen, white text crossed by a 0.5-point rule, black text under an unknown blend mode, and 12-point
 text at 10 Tz is extracted with a minimum visible size of 3 points: the letters have the reasons none,
-`SameColorAsBackground` (three times), `BlendModeUnevaluated`, and `BelowMinimumSize` for each squeezed letter, eleven
-hidden glyphs are counted with one unevaluated blend mode, and excluding keeps "A". This scenario is tested by
+`SameColorAsBackground` (three times), `BlendModeUnevaluated` (not hidden, `IsVisibilityUndetermined`), and
+`BelowMinimumSize` for each squeezed letter, ten hidden glyphs are counted and one glyph of undetermined visibility
+with one unevaluated blend mode, and excluding keeps "Au". This scenario is tested by
 `ExtractionSubsystem_BlendModesAndSqueezedText_ReasonsReported`.
 
 **ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters**: a page with the text "Form", a text field whose

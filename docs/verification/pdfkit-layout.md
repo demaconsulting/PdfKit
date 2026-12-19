@@ -330,11 +330,24 @@ hidden characters (below the minimum size: 8, low contrast with the background: 
 tested by `PdfKitLayout_HiddenText_LowContrastSliverAndEmptyGlyphs_CountedMarkedAndExcluded`.
 
 A page with a heading, white text under the Multiply blend mode on the white page (15 glyphs), and black text under a
-blend mode name that is not one of the sixteen (12 glyphs) is analyzed the same way. By default all text is read and the
-page counts 27 hidden glyphs without an issue; with `Mark` the two blocks are flagged with the reasons
-`SameColorAsBackground` and `BlendModeUnevaluated`, and one issue says "page 1 contains 27 hidden characters (same color
-as the background: 15, blend mode not evaluated: 12)"; with `Exclude` the page text is the heading. This scenario is
+blend mode name that is not one of the sixteen (12 glyphs, the block "Maybe hidden") is analyzed the same way. By
+default all text is read and the page counts 15 hidden glyphs and 12 glyphs of undetermined visibility without an
+issue; with
+`Mark` the block of white text is flagged hidden with the reason `SameColorAsBackground`, the block "Maybe hidden" is
+flagged `IsVisibilityUndetermined` (reason `BlendModeUnevaluated`) and is not hidden, and one issue says "page 1
+contains 15 hidden characters (same color as the background: 15)"; with `Exclude` the page text is the heading and
+"Maybe hidden", which is kept because its visibility is undetermined. This scenario is
 tested by `PdfKitLayout_HiddenText_BlendModes_CountedMarkedAndExcluded`.
+
+### Hidden Text: Soft-Masked Text Is Undetermined, Not Hidden
+
+A page with a heading, white text on the white page, and soft-masked text is analyzed with each hidden text handling.
+The soft-masked words and block are flagged `IsVisibilityUndetermined` and are not `IsHidden`, with `Mark` they are not
+wrapped as hidden and the hidden text issue does not name them, `Exclude` and the option that leaves hidden text out of
+the block text keep them and drop the white text, and the page and document statistics count the undetermined glyphs
+(the document the sum over its pages). This scenario is tested by
+`PdfKitLayout_HiddenText_SoftMasked_UndeterminedKeptAndFlagged` and
+`PdfKitLayout_HiddenText_UndeterminedCounts_PageAndDocumentSum`.
 
 ### Hidden Text: Filler Does Not Change the Visible Structure
 

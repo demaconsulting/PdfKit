@@ -350,6 +350,27 @@ scenario is tested by `PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDe
 hidden text, `Mark` keeps it, and an undefined handling throws `ArgumentOutOfRangeException` from the text options. This
 scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextOptions_FollowTextOptionsAndValidate`.
 
+**PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible**: a page whose 12 point body is all of undetermined
+visibility (soft masked) and a 24 point heading has the body size 12 and the heading inferred, because letters of
+undetermined visibility count as visible. This scenario is tested by
+`PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible`.
+
+**PdfLayoutBlock_IsVisibilityUndetermined_UndeterminedLetter_FlaggedNotHidden**: a block with one letter of undetermined
+visibility is `IsVisibilityUndetermined` and not `IsHidden`, has no hidden letter, and a block of visible letters is
+neither. This scenario is tested by `PdfLayoutBlock_IsVisibilityUndetermined_UndeterminedLetter_FlaggedNotHidden`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_UndeterminedCountedAndKept**: caller letters with undetermined
+reasons are counted in the page's `UndeterminedGlyphCount` and reason counts, kept under every handling (also
+`Exclude`),
+and not named by the hidden text issue. This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_UndeterminedCountedAndKept`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_LetterLimit_UndeterminedRecountedOverKeptLetters** (boundary): with a letter limit
+that
+cuts some letters of undetermined visibility, the undetermined counts are those of the kept letters only, also with
+`Exclude`. This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_LetterLimit_UndeterminedRecountedOverKeptLetters`.
+
 **PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded**: the extracted letters of a page with an
 invisible line give, by handling, the full text with the count and no issue (`Include`), the full text with a flagged
 block and the issue with the context entry `Mark` (`Mark`), and the visible text with the issue ending "; they were

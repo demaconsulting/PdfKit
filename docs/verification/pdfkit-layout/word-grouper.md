@@ -124,3 +124,8 @@ join the visible letters without it ("a" and "é"). This scenario is tested by
 
 **WordGrouper_Group_SplitHidden_SpacesDoNotDecideWordState**: a hidden space between two visible words leaves both
 words visible. This scenario is tested by `WordGrouper_Group_SplitHidden_SpacesDoNotDecideWordState`.
+
+**WordGrouper_Group_UndeterminedState_NoSplitAndWordFlag**: letters of undetermined visibility next to plain letters
+are grouped into one word with the split at hidden state as without it, the word reports `IsVisibilityUndetermined`
+and not `IsHidden`, and a definitely hidden neighbor still splits. This scenario is tested by
+`WordGrouper_Group_UndeterminedState_NoSplitAndWordFlag`.

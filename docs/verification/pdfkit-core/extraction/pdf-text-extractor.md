@@ -58,6 +58,13 @@ N/A - standard test environment; all inputs are created in memory.
 - The glyph counts of a page are one immutable `PdfTextStatistics` value (`PdfPageText.Statistics`), never null, that
   counts nothing for a page with plain visible text, and refuses a negative count or a null reason breakdown when a
   value is created.
+- Hidden reasons are definite (the glyph is not visible whatever a renderer does) or undetermined (`SoftMasked`,
+  `BlendModeUnevaluated`, and `BackdropUnknown`: PdfKit cannot decide from the content alone; render the page to
+  check). `IsHidden` is true for definite reasons only, `IsVisibilityUndetermined` for undetermined reasons without a
+  definite one; undetermined letters are kept by `Exclude`, add no issue, and are counted in
+  `Statistics.UndeterminedGlyphCount` and `UndeterminedGlyphReasonCounts`, a glyph with both kinds is hidden and
+  counted once, and `BackdropUnknown` is given only to white or black text over an unknown backdrop. These are verified
+  in `Extraction/PdfTextExtractorUndeterminedTests.cs`.
 - By default the text is exactly as the fonts map it. `ExpandLigatures` turns the ligature characters into letters and
   `UnicodeNormalization` applies form C or KC to the plain text only (the letters keep their text, the ligatures are
   expanded first, text that is not valid Unicode is kept, an undefined form is refused); `PdfTextNormalizer` expands
@@ -347,25 +354,30 @@ it later is still flagged and not occluded, because a stroke is never a cover. T
 
 **PdfTextExtractor_Extract_StraightStroke_BackgroundUnknownOnlyAboveHalfTheBox** (a theory, boundary): a black line
 through the middle of the 12-point glyph box with a width of 0.5, 1, or 5 points (up to 42 percent of the box) leaves
-white text the color of the page; a width of 7 (58 percent), 12, or 30 makes the background unknown and gives no reason.
+white text the color of the page; a width of 7 (58 percent), 12, or 30 makes the background unknown, so the white text
+gets no definite reason, only the undetermined `BackdropUnknown`.
 This scenario is tested by `PdfTextExtractor_Extract_StraightStroke_BackgroundUnknownOnlyAboveHalfTheBox`.
 
 **PdfTextExtractor_Extract_SeveralHairlines_SummedAgainstHalfTheBox** (a theory, boundary): four and six hairlines of
-1 point across the glyph box (a third, and exactly half) are ignored; seven (58 percent) make the background unknown.
+1 point across the glyph box (a third, and exactly half) are ignored; seven (58 percent) make the background unknown
+(white text is `BackdropUnknown`, not `SameColorAsBackground`).
 This scenario is tested by `PdfTextExtractor_Extract_SeveralHairlines_SummedAgainstHalfTheBox`.
 
 **PdfTextExtractor_Extract_DiagonalAndCurvedStroke_EstimatedAgainstHalfTheBox** (a theory): a thin diagonal line and a
 thin curve through the glyph box are ignored; a diagonal line and a curve 14 points wide through its middle make the
-background unknown (the estimate is the line width times the length of the path inside the box). This scenario is
+background unknown (the estimate is the line width times the length of the path inside the box; white text there is
+`BackdropUnknown`). This scenario is
 tested by `PdfTextExtractor_Extract_DiagonalAndCurvedStroke_EstimatedAgainstHalfTheBox`.
 
 **PdfTextExtractor_Extract_PartialFill_BackgroundIsTheLargestShare** (a theory, boundary): a black rectangle over a
 third of the glyph box leaves the page as the background (white text is flagged, black text is not); over three
-quarters it is the background (black text is flagged, white text is not); over exactly half the background is unknown.
+quarters it is the background (black text is flagged, white text is not); over exactly half the background is unknown
+(black or white text is `BackdropUnknown`, never `SameColorAsBackground`).
 This scenario is tested by `PdfTextExtractor_Extract_PartialFill_BackgroundIsTheLargestShare`.
 
 **PdfTextExtractor_Extract_CurvedFillOverGlyph_UnknownOnlyAboveATenth**: a curved fill (unknown color) over 80 percent
-of a glyph box makes the background unknown; one over under 2 percent is ignored and the white text is the color of the
+of a glyph box makes the background unknown (white text is `BackdropUnknown`); one over under 2 percent is ignored and
+the white text is the color of the
 page. This scenario is tested by `PdfTextExtractor_Extract_CurvedFillOverGlyph_UnknownOnlyAboveATenth`.
 
 **PdfTextExtractor_Extract_ThickStrokeUnderOpaqueFill_DoesNotCount**: white text on a white rectangle that covers a
@@ -410,13 +422,16 @@ scenario is tested by `PdfTextExtractor_Extract_BlendModeLightComposite_LowContr
 on white is the page's color); `[/Foo /Bar]` is not recognized and gives `BlendModeUnevaluated`. This scenario is tested
 by `PdfTextExtractor_Extract_BlendModeArray_FirstRecognizedNameWins`.
 
-**PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsHidden** (error path): text under `/Bogus` has
-`BlendModeUnevaluated`, is hidden, is counted in the statistics, is named by marking as "blend mode not evaluated", and
-is left out by excluding; normal text is not hidden. This scenario is tested by
-`PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsHidden`.
+**PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsUndetermined** (error path): text under `/Bogus`
+has `BlendModeUnevaluated`, is not hidden (`IsHidden` false, `IsVisibilityUndetermined` true), is counted in the
+undetermined
+statistics and not in `HiddenGlyphCount`, adds no issue when marking, and is kept by excluding; normal text is not
+flagged. This scenario is tested by
+`PdfTextExtractor_Extract_UnknownBlendModeName_BlendModeUnevaluatedIsUndetermined`.
 
 **PdfTextExtractor_Extract_BlendModeOverUnknownBackdrop_BlendModeUnevaluated**: black text under Multiply over a curved
-fill is `BlendModeUnevaluated`; under Normal it is not hidden; invisible text under Multiply has only
+fill is `BlendModeUnevaluated`; under Normal it is `BackdropUnknown` (black is an extreme color over a backdrop that is
+not known), and both are undetermined, not hidden; invisible text under Multiply has only
 `InvisibleRenderMode`. This scenario is tested by
 `PdfTextExtractor_Extract_BlendModeOverUnknownBackdrop_BlendModeUnevaluated`.
 
@@ -521,13 +536,77 @@ excluded". This scenario is tested by `PdfTextExtractor_Extract_ExcludeWithOcclu
 empty; after the run the covered glyph is occluded and counted, and reading again gives the same result. This scenario
 is tested by `PdfTextExtractor_GetResult_BeforeAndAfterCoveringContent_SnapshotsDiffer`.
 
-**PdfTextExtractor_Extract_SoftMask_FlagsPossiblyHidden**: glyphs painted with a soft mask in the graphics state are
-`SoftMasked`, and those before it and after the restore are not. This scenario is tested by
-`PdfTextExtractor_Extract_SoftMask_FlagsPossiblyHidden`.
+**PdfTextExtractor_Extract_SoftMask_FlagsUndetermined**: glyphs painted with a soft mask in the graphics state are
+`SoftMasked`, are not hidden (`IsHidden` false, `IsVisibilityUndetermined` true), and are counted as undetermined
+(`UndeterminedGlyphCount` 2, `HiddenGlyphCount` 0); those before it and after the restore are not flagged. This scenario
+is tested by `PdfTextExtractor_Extract_SoftMask_FlagsUndetermined`.
 
 **PdfTextExtractor_Extract_FormDrawnWithSoftMask_TextInsideIsSoftMasked**: text inside a transparency group form drawn
-with a soft mask is `SoftMasked` although the group starts without one; drawn after the mask is cleared it is not. This
+with a soft mask is `SoftMasked` (and not hidden) although the group starts without one; drawn after the mask is cleared
+it is not. This
 scenario is tested by `PdfTextExtractor_Extract_FormDrawnWithSoftMask_TextInsideIsSoftMasked`.
+
+**PdfTextExtractor_Extract_SoftMask_UndeterminedNotHidden**: soft-masked text has only the reason `SoftMasked`, is
+kept by `HiddenText = Exclude`, adds no `HiddenText` issue under `Mark`, and is counted in `UndeterminedGlyphCount` and
+`UndeterminedGlyphReasonCounts` (never in the hidden counts). This scenario is tested by
+`PdfTextExtractor_Extract_SoftMask_UndeterminedNotHidden`.
+
+**PdfTextExtractor_Extract_MultiplyOverImage_UndeterminedAndKeptByExclude**: black and white text under `/Multiply`
+over an
+opaque image has the reason `BlendModeUnevaluated`, is not hidden, is flagged `IsVisibilityUndetermined`, is kept by
+`Exclude`, adds no issue under `Mark`, and is counted only in the undetermined statistics. This scenario is tested by
+`PdfTextExtractor_Extract_MultiplyOverImage_UndeterminedAndKeptByExclude`.
+
+**PdfTextExtractor_Extract_WhiteOnWhite_StillDefinitelyHidden**: white text on the white page keeps the definite reason
+`SameColorAsBackground`, is `IsHidden` and not undetermined, is excluded, and is counted as hidden. This scenario is
+tested by `PdfTextExtractor_Extract_WhiteOnWhite_StillDefinitelyHidden`.
+
+**PdfTextExtractor_Extract_DefiniteAndUndetermined_HiddenWithBothFlagsCountedOnce**: white text on white under a soft
+mask
+has both flags in `HiddenReasons`, `IsHidden` true, `IsVisibilityUndetermined` false, `HiddenGlyphCount` 1,
+`UndeterminedGlyphCount` 0, and both flags in `HiddenGlyphReasonCounts`; tiny text over an image has only
+`BelowMinimumSize` (no `BackdropUnknown`). This scenario is tested by
+`PdfTextExtractor_Extract_DefiniteAndUndetermined_HiddenWithBothFlagsCountedOnce`.
+
+**PdfTextExtractor_Extract_BackdropUnknownCauses_ReportedForWhiteAndBlackText** (a theory): white and black text over
+an image, a curved fill, a shading, a half transparent fill, a stroke over more than half of the box, and a split
+(tie) fill
+have the reason `BackdropUnknown` and `IsVisibilityUndetermined`. This scenario is tested by
+`PdfTextExtractor_Extract_BackdropUnknownCauses_ReportedForWhiteAndBlackText`.
+
+**PdfTextExtractor_Extract_BackdropUnknownColorRule_OnlyExtremeColorsReported** (a theory, boundary): near white (0.9)
+and
+near black (0.1) text over an unknown backdrop is flagged; 0.89 and 0.11, red, blue, and mid gray are not; fill and
+stroke text needs both channels extreme (white fill with a red stroke is not flagged); a pattern color and an
+unconvertible space are not; a sliver of an image under a tenth of the box leaves the known backdrop, so white text is
+still `SameColorAsBackground`. This scenario is tested by
+`PdfTextExtractor_Extract_BackdropUnknownColorRule_OnlyExtremeColorsReported`.
+
+**PdfTextExtractor_Extract_OverflowedTracker_ExtremeTextBackdropUnknown** (boundary): after more than 4,096 paints,
+white text has `BackdropUnknown` (the overflow no longer lets white on white pass as "no reason") and colored text has
+none. This scenario is tested by `PdfTextExtractor_Extract_OverflowedTracker_ExtremeTextBackdropUnknown`.
+
+**PdfTextExtractor_Extract_LateOcclusion_UndeterminedBecomesHidden**: soft-masked text that a later opaque rectangle
+covers is read as undetermined before the cover and, after it, as occluded and hidden: `HiddenGlyphCount` 1,
+`UndeterminedGlyphCount` 0, the flags of both reasons in `HiddenGlyphReasonCounts`, and the letter dropped by `Exclude`.
+This scenario is tested by `PdfTextExtractor_Extract_LateOcclusion_UndeterminedBecomesHidden`.
+
+**PdfTextExtractor_Extract_TwoPages_UndeterminedSignalPerPage**: of two pages, the first (clean)
+has `Statistics.UndeterminedGlyphCount` 0 and the second (soft masked) a count above 0, so a consumer routes only the
+second page to rendering. This scenario is tested by `PdfTextExtractor_Extract_TwoPages_UndeterminedSignalPerPage`.
+
+**PdfHiddenReasons_Masks_PartitionEverySingleReason**: every single-bit member of `PdfHiddenReasons` (found by
+reflection) is in exactly one of the masks `Definite` and `Undetermined`, `None` is in neither, and the masks are
+disjoint. This scenario is tested by `PdfHiddenReasons_Masks_PartitionEverySingleReason`.
+
+**PdfLetter_IsVisibilityUndetermined_TruthTable**: over every single reason and pairs of a definite with an undetermined
+reason, `IsHidden` is true exactly for a definite reason, `IsVisibilityUndetermined` exactly for undetermined reasons
+without a definite one, and never both. This scenario is tested by
+`PdfLetter_IsVisibilityUndetermined_TruthTable`.
+
+**PdfTextStatistics_UndeterminedCounts_DefaultsAndValidation**: the undetermined count is 0 and its breakdown empty and
+never null by default and in `Empty`; a negative count or a null breakdown is refused when a value is created. This
+scenario is tested by `PdfTextStatistics_UndeterminedCounts_DefaultsAndValidation`.
 
 **PdfTextExtractor_Extract_Type3GlyphsThatPaintNothing_GlyphDrawsNothing**: in a Type 3 font, glyphs whose procedure has
 no paint operator, fills a rectangle with no area and a line, fills with alpha 0, or fills inside an empty clip are
@@ -615,7 +694,9 @@ glyphs wholly outside are hidden. This scenario is tested by
 `PdfTextExtractor_Extract_PartlyClippedText_ReportsVisibleFraction`.
 
 **PdfTextExtractor_Extract_OrdinaryPage_NoHeuristicReasons**: a page with a shaded box and dark text on it, a table
-rule, white text on a black band, and body text has no hidden reason and no issue in each handling. This scenario is
+rule, white text on a black band, and body text has no hidden reason, no undetermined reason (the false-positive guard
+of
+the `BackdropUnknown` rule), and no issue in each handling. This scenario is
 tested by `PdfTextExtractor_Extract_OrdinaryPage_NoHeuristicReasons`.
 
 **PdfTextExtractor_Extract_ManyFillsAndGlyphs_WorkStaysBounded** (boundary): a page with 3,000 fills and 6,000 glyphs
@@ -630,7 +711,8 @@ examined no more than its constant number of records per glyph and lookup. This 
 
 **PdfTextExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed** (boundary): a glyph under a rectangle painted
 within the first 4,096 paints is occluded; a second glyph followed by 4,100 small fills and then a covering rectangle
-is not, because the cover is past the cap and is missed rather than guessed. This scenario is tested by
+is not, because the cover is past the cap and is missed rather than guessed (its white or black text gets only the
+undetermined `BackdropUnknown`, because the tracker overflowed). This scenario is tested by
 `PdfTextExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed`.
 
 **PdfTextExtractor_Extract_ExcludeWithTextLimit_OccludedTextChargedAndLaterCoverNotSeen** (boundary): with

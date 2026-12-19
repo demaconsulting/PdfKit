@@ -63,11 +63,14 @@ sections:
                   text wrapped in "[hidden: ...]" (mark), or leave it out (exclude), in reading order and with --raw
                   (where mark only adds the warning), write for mark and exclude one warning per page with hidden
                   glyphs ("page N: K hidden glyphs (reasons)") to stderr whether or not --show-issues is given,
-                  and report any other value as an argument error that lists the valid values.
+                  and report any other value as an argument error that lists the valid values. Text of undetermined
+                  visibility (soft masked, drawn under a blend mode PdfKit cannot evaluate, or white or black over a
+                  background it cannot see) is not hidden: it is printed as it is by every value and never wrapped.
                 justification: |
                   Text that is invisible, clipped away, or in a layer that is off is read by every extractor and is an
                   injection vector when the output goes to a language model; users must be able to drop it or see
-                  exactly which words are hidden, while the default output stays what scripts already get.
+                  exactly which words are hidden, while the default output stays what scripts already get. Text that
+                  may well be visible must not be dropped or marked as hidden.
                 tests:
                   - TextCommand_Run_HiddenDefault_PrintsHiddenTextWithoutWarning
                   - TextCommand_Run_HiddenMark_WrapsHiddenTextAndWarns
@@ -76,6 +79,26 @@ sections:
                   - TextCommand_Run_HiddenMark_Raw_KeepsPlainTextAndWarns
                   - TextCommand_Run_HiddenWarning_StderrWithoutShowIssuesAndCanBeSilenced
                   - TextCommand_Run_HiddenInvalidValue_ThrowsArgumentException
+                  - TextCommand_Run_UndeterminedMark_KeepsTextAndWarnsOnStderr
+                  - TextCommand_Run_UndeterminedExclude_KeepsTextAndWarnsOnStderr
+
+              - id: PdfKitTool-TextCommand-Undetermined
+                title: >-
+                  The TextCommand class shall, with --hidden mark or exclude, write one more warning to stderr for each
+                  page that has glyphs of undetermined visibility ("page N: K glyphs with undetermined visibility
+                  (reasons); render the page to check", the reasons being the undetermined ones with their counts,
+                  such as "soft masked: 3"), after the warning for hidden glyphs of the page when it has both, whether
+                  or not --show-issues is given, keep the text of such glyphs in the output, and write nothing about
+                  them with the default include.
+                justification: |
+                  A user or agent that can render the page needs to know that PdfKit could not decide whether some text
+                  is visible; undetermined means PdfKit cannot decide from the content alone; render the page to check.
+                  The default output stays what scripts already get.
+                tests:
+                  - TextCommand_Run_UndeterminedMark_KeepsTextAndWarnsOnStderr
+                  - TextCommand_Run_UndeterminedExclude_KeepsTextAndWarnsOnStderr
+                  - TextCommand_Run_UndeterminedDefault_WritesNothing
+                  - TextCommand_Run_UndeterminedAndHidden_WritesBothLines
 
               - id: PdfKitTool-TextCommand-Annotations
                 title: >-

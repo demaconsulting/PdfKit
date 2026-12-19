@@ -286,15 +286,18 @@ sections:
       - id: PdfKitTool-TextHidden
         title: >-
           The tool shall keep, mark, or leave out the text a reader cannot see when run with the `text` command and the
-          `--hidden` option, and warn about each page that has such text when it is marked or left out.
+          `--hidden` option, and warn about each page that has such text when it is marked or left out, and about each
+          page with text of undetermined visibility (never dropped or marked as hidden).
         tags: [system]
         justification: |
           Text extracted from a PDF can contain text no person sees (an OCR text layer, a hidden layer, injected
-          instructions); users and AI agents that read the output need to exclude it or to see it marked.
+          instructions); users and AI agents that read the output need to exclude it or to see it marked, and to render
+          the pages where PdfKit cannot tell.
         children:
           - PdfKitTool-Commands-TextHidden
         tests:
           - PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText
+          - PdfKitTool_TextCommand_Hidden_SoftMaskedTextIsUndeterminedNotHidden
 
       - id: PdfKitTool-InfoOptionalContent
         title: >-

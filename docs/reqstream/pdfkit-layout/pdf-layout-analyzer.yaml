@@ -144,15 +144,18 @@ sections:
               size or turn short visible lines of body size into headings, with every hidden text handling; fall back
               to the statistics of all letters only when no letter of the page (for the document and the inference, of
               any analyzed page) is visible; and leave the font statistics of a block (`PdfLayoutBlock.Font`)
-              describing all its letters.
+              describing all its letters. Letters of undetermined visibility count as visible, because they are
+              not definitely hidden.
             justification: |
               Heading inference compares sizes with the body size; hidden filler (for example 40 lines of white 4 point
               text) would otherwise pull the body size down and make every visible body-sized short line look like a
               heading, so a hidden-text technique would change the visible structure of a document, and each consumer
               would have to recompute the body size itself. A page of hidden text only keeps the former size so that
-              its results do not change.
+              its results do not change. Text that may well be visible, such as soft-masked text, must still decide
+              the body size, or a page whose body is under a soft mask would lose its structure.
             tests:
               - PdfLayoutPage_BodyFontSize_HiddenFiller_VisibleLettersOnly
+              - PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible
               - PdfLayoutDocument_BodyFontSize_HiddenFillerOnOnePage_VisibleLettersOnly
               - PdfLayoutPage_BodyFontSize_OnlyHiddenLetters_FallsBackToAllLetters
               - FigureDetector_BodySize_HiddenFiller_VisibleLettersOnly
@@ -301,7 +304,9 @@ sections:
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenText
             title: >-
-              The PdfLayoutAnalyzer unit shall handle the text a reader cannot see as the hidden text option says,
+              The PdfLayoutAnalyzer unit shall handle the text a reader cannot see (the definitely hidden text; text of
+              undetermined visibility is kept and flagged, never marked as hidden or left out) as the hidden text
+              option says,
               on the structure path and the geometry path alike: include it exactly as before (the default, with no
               new issue), keep it with its words and blocks marked and split from visible words, or leave it out of
               the layout; let a non-default layout handling override the text options' handling, also in
@@ -319,13 +324,15 @@ sections:
               - PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext
               - PdfLayoutAnalyzer_Analyze_HiddenTextOptions_FollowTextOptionsAndValidate
               - PdfLayoutAnalyzer_Options_Defaults_Documented
+              - PdfKitLayout_HiddenText_SoftMasked_UndeterminedKeptAndFlagged
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenCounts
             title: >-
               The PdfLayoutAnalyzer unit shall report, for each page, the number of hidden glyphs and the number per
               single hidden reason (kept or excluded), for the document their sum, for each block the number of its
               hidden letters, their reasons, and whether it is hidden or entirely hidden, and for each word whether it
-              is hidden and why.
+              is hidden and why; the glyphs of undetermined visibility are not hidden and are reported by the
+              undetermined counts.
             justification: |
               A page whose text is mostly hidden (the text layer of a scan) or that holds a few hidden words is told
               apart by counts, and a consumer must be able to find the hidden blocks and words without re-reading
@@ -334,6 +341,28 @@ sections:
               - PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue
               - PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue
               - PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-UndeterminedCounts
+            title: >-
+              The PdfLayoutAnalyzer unit shall report, for each page, the number of glyphs of undetermined visibility
+              (no definite hidden reason, at least one undetermined reason: a soft mask, a blend mode that is not
+              evaluated, or white or black text over a background that is not known) and the number per single
+              undetermined reason in the statistics of the page, for the document their sum, on both paths and
+              for caller-extracted letters (recounted over the letters kept when a letter limit applies), keep those
+              letters, words, and blocks whatever the hidden text handling (never marked as hidden, never left out),
+              and tell for each block and word whether it holds a letter of undetermined visibility
+              (IsVisibilityUndetermined), without a word or block of undetermined text being hidden because of it.
+              Undetermined means PdfKit cannot decide from the content alone; render the page to check.
+            justification: |
+              A consumer that renders each page and inspects it visually must find the pages, blocks, and words that
+              PdfKit could not judge, without re-reading the letters, and without losing text that is probably visible.
+            tests:
+              - PdfKitLayout_HiddenText_SoftMasked_UndeterminedKeptAndFlagged
+              - PdfKitLayout_HiddenText_UndeterminedCounts_PageAndDocumentSum
+              - PdfKitLayout_HiddenText_BlendModes_CountedMarkedAndExcluded
+              - PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_UndeterminedCountedAndKept
+              - PdfLayoutAnalyzer_AnalyzeLetters_LetterLimit_UndeterminedRecountedOverKeptLetters
+              - PdfLayoutBlock_IsVisibilityUndetermined_UndeterminedLetter_FlaggedNotHidden
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenTextIssue
             title: >-

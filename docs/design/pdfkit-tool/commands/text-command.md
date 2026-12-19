@@ -6,7 +6,8 @@
 reading order by default (without page decorations unless `--include-decorations` is given) or in content order with
 `--raw`, for all pages or for the pages named by `--pages`. With `--show-issues` it also reports, as warnings on
 stderr, what the extraction found wrong or tolerated on each printed page. With `--hidden` it keeps, marks, or leaves
-out the text a reader cannot see, and warns about each page that has some when it is marked or left out. With
+out the text a reader cannot see, and warns about each page that has some when it is marked or left out, and about each
+page whose text has undetermined visibility (which it always keeps). With
 `--annotations` it also prints the text of annotations (form field values, free text, stamps) after each page's text.
 
 #### Data Model
@@ -56,12 +57,19 @@ is the plain concatenation and `mark` only adds the warning. `WriteHiddenWarning
 each page with hidden glyphs, `page N: K hidden glyphs (reason: count, ...)` through `Context.WriteWarning` (stderr, the
 log; suppressed by `--silent`), whether or not `--show-issues` is given, because the caller asked for the hidden text to
 be handled; with `--show-issues` the extraction's own `HiddenText` issue is listed as well. The reasons include the
-conservative heuristics `SameColorAsBackground`, `LowContrast`, `Occluded`, `SoftMasked`, `BelowMinimumSize`,
-`GlyphDrawsNothing`, and `BlendModeUnevaluated`, which `DescribeReason` words as "same color as the background", "low
-contrast with the background", "covered by later content", "soft masked", "below the minimum size", "glyph draws
-nothing", and "blend mode not evaluated". Hidden text the
-heuristics cannot decide (over a non-solid background, covered by shapes other than
-opaque rectangles and images, a contrast above the minimum, beyond the paint cap) is not
+conservative heuristics `SameColorAsBackground`, `LowContrast`, `Occluded`, `BelowMinimumSize`, and
+`GlyphDrawsNothing` (definite), which `DescribeReason` words as "same color as the background", "low
+contrast with the background", "covered by later content", "below the minimum size", and "glyph draws
+nothing". The undetermined reasons `SoftMasked`, `BlendModeUnevaluated`, and `BackdropUnknown` ("soft masked", "blend
+mode not evaluated", and "backdrop not known") do not make text hidden: such text is printed as it is by every value of
+`--hidden` and is never wrapped in `[hidden: ...]`. `WriteUndeterminedWarning`, called next to `WriteHiddenWarning` on
+both paths (the hidden line first when a page has both), writes for `mark` and `exclude` and each page with
+`Statistics.UndeterminedGlyphCount` above zero `page N: K glyphs with undetermined visibility (soft masked: 3, ...);
+render the page to check` through `Context.WriteWarning`, whether or not `--show-issues` is given and not at all for the
+default `include` (as for hidden text). Undetermined means PdfKit cannot decide from the content alone; render the page
+to check. Hidden text the
+heuristics cannot decide otherwise (colored text over a non-solid background, covered by shapes other than
+opaque rectangles and images, a contrast above the minimum) is not
 reported, so no warning is not proof that all text is visible, as the help card says.
 
 **Annotation text.** `ParseAnnotations` reads `--annotations` as a comma-separated list of case-insensitive `widgets`,
