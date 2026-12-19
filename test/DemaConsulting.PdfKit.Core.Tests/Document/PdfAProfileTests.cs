@@ -68,12 +68,12 @@ public class PdfAProfileTests
         Assert.True(profile.ForbidsCatalogAdditionalActions);
         Assert.True(profile.ForbidsPageAdditionalActions);
         Assert.True(profile.RequiresFileSpecificationNames);
-        Assert.Contains("JavaScript", profile.ForbiddenActions);
-        Assert.Contains("SetState", profile.ForbiddenActions);
-        Assert.Contains("NoOp", profile.ForbiddenActions);
-        Assert.Contains("RichMediaExecute", profile.ForbiddenActions);
-        Assert.Contains("GoToDp", profile.ForbiddenActions);
-        Assert.DoesNotContain("GoToE", profile.ForbiddenActions);
+        Assert.DoesNotContain("JavaScript", profile.AllowedActions);
+        Assert.DoesNotContain("SetState", profile.AllowedActions);
+        Assert.DoesNotContain("NoOp", profile.AllowedActions);
+        Assert.DoesNotContain("RichMediaExecute", profile.AllowedActions);
+        Assert.DoesNotContain("GoToDp", profile.AllowedActions);
+        Assert.Contains("GoToE", profile.AllowedActions);
         Assert.Contains("Polygon", profile.AllowedAnnotations);
         Assert.DoesNotContain("Movie", profile.AllowedAnnotations);
     }
@@ -111,9 +111,9 @@ public class PdfAProfileTests
         Assert.False(profile.ForbidsPageAdditionalActions);
         Assert.False(profile.RequiresFileSpecificationNames);
         Assert.Null(profile.AttachmentParts);
-        Assert.Contains("GoToE", profile.ForbiddenActions);
-        Assert.Contains("JavaScript", profile.ForbiddenActions);
-        Assert.DoesNotContain("GoTo", profile.ForbiddenActions);
+        Assert.DoesNotContain("GoToE", profile.AllowedActions);
+        Assert.DoesNotContain("JavaScript", profile.AllowedActions);
+        Assert.Contains("GoTo", profile.AllowedActions);
         Assert.Contains("Text", profile.AllowedAnnotations);
         Assert.DoesNotContain("FileAttachment", profile.AllowedAnnotations);
         Assert.DoesNotContain("Polygon", profile.AllowedAnnotations);
@@ -141,7 +141,7 @@ public class PdfAProfileTests
         Assert.False(profile.ForbidsEmbeddedFiles);
         Assert.False(profile.ForbidsFormFieldActions);
         Assert.False(profile.RequiresInfoXmpEquivalence);
-        Assert.DoesNotContain("GoToE", profile.ForbiddenActions);
+        Assert.Contains("GoToE", profile.AllowedActions);
     }
 
     /// <summary>
@@ -205,9 +205,9 @@ public class PdfAProfileTests
         Assert.True(profile.RequiresMediaType);
         Assert.True(profile.RequiresRelationship);
         Assert.False(profile.RequiresAssociation);
-        Assert.DoesNotContain("JavaScript", profile.ForbiddenActions);
-        Assert.DoesNotContain("RichMediaExecute", profile.ForbiddenActions);
-        Assert.Contains("Launch", profile.ForbiddenActions);
+        Assert.Contains("JavaScript", profile.AllowedActions);
+        Assert.Contains("RichMediaExecute", profile.AllowedActions);
+        Assert.DoesNotContain("Launch", profile.AllowedActions);
         Assert.Contains("Projection", profile.AllowedAnnotations);
         Assert.DoesNotContain("Sound", profile.AllowedAnnotations);
 
@@ -224,8 +224,8 @@ public class PdfAProfileTests
         Assert.Equal(letter == "F", profile.AllowedAnnotations.Contains("FileAttachment"));
         Assert.Equal(letter == "E", profile.AllowedAnnotations.Contains("3D"));
         Assert.Equal(letter == "E", profile.AllowedAnnotations.Contains("RichMedia"));
-        Assert.Equal(letter != "E", profile.ForbiddenActions.Contains("SetOCGState"));
-        Assert.Equal(letter != "E", profile.ForbiddenActions.Contains("GoTo3DView"));
+        Assert.Equal(letter == "E", profile.AllowedActions.Contains("SetOCGState"));
+        Assert.Equal(letter == "E", profile.AllowedActions.Contains("GoTo3DView"));
     }
 
     /// <summary>
@@ -348,5 +348,41 @@ public class PdfAProfileTests
         // Act and assert
         Assert.Equal(expected, profile.IsSatisfiedBy(claim));
         Assert.Throws<ArgumentNullException>(() => profile.IsSatisfiedBy(null!));
+    }
+
+    /// <summary>
+    ///     Proves that the action types of each level are the allow-list of veraPDF (1.30: rule 6.6.1-1 of PDF/A-1 and
+    ///     PDF/A-4, 6.5.1-1 of PDF/A-2 and PDF/A-3, and the same of PDF/A-4e), not a list of forbidden types, and that
+    ///     every type outside it is either a known type that the level forbids or one that ISO 32000 does not define.
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="allowed">The allowed action types, in a comma-separated list.</param>
+    /// <param name="clause">The clause that limits them.</param>
+    [Theory]
+    [InlineData(PdfAConformance.A1a, "GoTo,GoToR,Named,SubmitForm,Thread,URI", "ISO 19005-1, 6.6.1")]
+    [InlineData(PdfAConformance.A1b, "GoTo,GoToR,Named,SubmitForm,Thread,URI", "ISO 19005-1, 6.6.1")]
+    [InlineData(PdfAConformance.A2b, "GoTo,GoToE,GoToR,Named,SubmitForm,Thread,URI", "ISO 19005-2, 6.5.1")]
+    [InlineData(PdfAConformance.A2u, "GoTo,GoToE,GoToR,Named,SubmitForm,Thread,URI", "ISO 19005-2, 6.5.1")]
+    [InlineData(PdfAConformance.A2a, "GoTo,GoToE,GoToR,Named,SubmitForm,Thread,URI", "ISO 19005-2, 6.5.1")]
+    [InlineData(PdfAConformance.A3b, "GoTo,GoToE,GoToR,Named,SubmitForm,Thread,URI", "ISO 19005-3, 6.5.1")]
+    [InlineData(PdfAConformance.A3a, "GoTo,GoToE,GoToR,Named,SubmitForm,Thread,URI", "ISO 19005-3, 6.5.1")]
+    [InlineData(PdfAConformance.A4, "GoTo,GoToDp,GoToE,GoToR,JavaScript,Named,RichMediaExecute,SubmitForm,Thread,URI", "ISO 19005-4, 6.6.1")]
+    [InlineData(PdfAConformance.A4f, "GoTo,GoToDp,GoToE,GoToR,JavaScript,Named,RichMediaExecute,SubmitForm,Thread,URI", "ISO 19005-4, 6.6.1")]
+    [InlineData(PdfAConformance.A4e, "GoTo,GoTo3DView,GoToDp,GoToE,GoToR,JavaScript,Named,RichMediaExecute,SetOCGState,SubmitForm,Thread,URI", "ISO 19005-4, 6.6.1")]
+    public void PdfAProfile_For_AllowedActions_AreTheAllowListOfVeraPdf(PdfAConformance level, string allowed, string clause)
+    {
+        // Arrange and act
+        var profile = PdfAProfile.For(level);
+
+        // Assert: exactly the allow-list, whose members are all known types
+        Assert.Equal(allowed.Split(','), profile.AllowedActions.Order(StringComparer.Ordinal));
+        Assert.Equal(clause, profile.ActionClause);
+        Assert.All(profile.AllowedActions, type => Assert.Contains(type, PdfAProfile.KnownActions));
+        Assert.DoesNotContain("Bogus", PdfAProfile.KnownActions);
+        foreach (var forbidden in new[] { "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetState", "NoOp", "Rendition", "Trans" })
+        {
+            Assert.Contains(forbidden, PdfAProfile.KnownActions);
+            Assert.DoesNotContain(forbidden, profile.AllowedActions);
+        }
     }
 }

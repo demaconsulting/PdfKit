@@ -31,6 +31,7 @@ sections:
                   - PdfAProfile_For_EmbeddedFileRules_DifferByPart
                   - PdfAProfile_For_Part4_RulesOfPdf20
                   - PdfAProfile_For_EarlierParts_HaveNoPart4Rules
+                  - PdfAProfile_For_AllowedActions_AreTheAllowListOfVeraPdf
 
               - id: PdfKitCore-PdfAProfile-ClaimMapping
                 title: >-

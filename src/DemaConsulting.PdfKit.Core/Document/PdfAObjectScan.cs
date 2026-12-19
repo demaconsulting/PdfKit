@@ -65,9 +65,31 @@ internal sealed class PdfAObjectScan
     private readonly Stack<PdfObject> _pending = new();
 
     /// <summary>
-    ///     The names of the forbidden actions found.
+    ///     The names of the actions found that PDF/A names as forbidden for the level, or a named action other than page navigation.
     /// </summary>
     private readonly SortedSet<string> _actions = new(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     The action types found that ISO 32000 does not define (the level allows only the types of its allow-list).
+    /// </summary>
+    private readonly SortedSet<string> _unknownActions = new(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     The objects whose action has been checked, so that a chain of actions that loops ends.
+    /// </summary>
+    private readonly HashSet<PdfObjectId> _actionIds = [];
+
+    /// <summary>
+    ///     The action dictionaries that have been checked (compared by reference), so that an action that is found by its
+    ///     place and by its type is counted once.
+    /// </summary>
+
+    private readonly HashSet<PdfDictionary> _checkedActions = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The number of action dictionaries that have no action type (<c>/S</c>).
+    /// </summary>
+    private int _actionsWithoutType;
 
     /// <summary>
     ///     The types of the forbidden annotations found.
@@ -208,7 +230,7 @@ internal sealed class PdfAObjectScan
             CheckFont(dictionary);
         }
 
-        CheckAction(dictionary);
+        CheckActions(dictionary, type);
         if (type is null or "ExtGState")
         {
             CheckTransfer(dictionary);
@@ -436,31 +458,131 @@ internal sealed class PdfAObjectScan
     }
 
     /// <summary>
-    ///     Checks whether a dictionary is an action that PDF/A forbids, or holds JavaScript.
+    ///     Checks the actions a dictionary is, and the actions it holds: its <c>/JS</c> entry, the dictionary itself when it
+    ///     is an action, and the actions in its <c>/A</c>, <c>/AA</c>, and <c>/OpenAction</c> entries.
     /// </summary>
+    /// <remarks>
+    ///     The action types of a level are an allow-list (as in veraPDF), so an action must be found where veraPDF finds
+    ///     it: a dictionary with <c>/Type /Action</c> or with a known action type in <c>/S</c> anywhere, and the value
+    ///     of <c>/A</c> of an annotation, an outline item, or a form field (not of a structure element, whose
+    ///     <c>/A</c> holds attributes), of each entry of an additional-actions dictionary (<c>/AA</c>), of
+    ///     <c>/OpenAction</c>, and of <c>/Next</c> of an action. Any other dictionary that has an <c>/S</c> entry (a
+    ///     structure element, a transparency group) is not an action.
+    /// </remarks>
     /// <param name="dictionary">The dictionary.</param>
-    private void CheckAction(PdfDictionary dictionary)
+    /// <param name="type">The <c>/Type</c> name of the dictionary, or null.</param>
+    private void CheckActions(PdfDictionary dictionary, string? type)
     {
-        if (dictionary.ContainsKey("JS") && _profile.ForbiddenActions.Contains("JavaScript"))
+        if (dictionary.ContainsKey("JS") && !_profile.AllowedActions.Contains("JavaScript"))
         {
             _actions.Add("JavaScript");
         }
 
-        var actionType = NameOf(dictionary, "S");
-        if (actionType is null)
+        if (type == "Action" || (ActionTypeOf(dictionary) is { } actionType && PdfAProfile.KnownActions.Contains(actionType)))
+        {
+            CheckActionValue(dictionary, true);
+        }
+
+        // The /A entry of a structure element holds attributes, and that of a movie annotation an activation dictionary
+        var isActionOwner = !dictionary.ContainsKey("S") && NameOf(dictionary, "Subtype") != "Movie"
+            && (dictionary.ContainsKey("Subtype") || dictionary.ContainsKey("Title") || dictionary.ContainsKey("FT") || dictionary.ContainsKey("T"));
+        if (isActionOwner)
+        {
+            CheckActionValue(dictionary.Get("A"), false);
+        }
+
+        if (TryResolve(dictionary.Get("AA")) is PdfDictionary triggers)
+        {
+            foreach (var (_, trigger) in triggers)
+            {
+                CheckActionValue(trigger, false);
+            }
+        }
+
+        CheckActionValue(dictionary.Get("OpenAction"), false);
+    }
+
+    /// <summary>
+    ///     Checks the action a value is, and the actions that follow it (<c>/Next</c>, a dictionary or an array of them).
+    /// </summary>
+    /// <param name="value">The object or reference of the action, or null.</param>
+    /// <param name="allowArray"><see langword="true"/> when an array is a list of actions (the value of <c>/Next</c>); an array in <c>/OpenAction</c> is a destination.</param>
+    private void CheckActionValue(PdfObject? value, bool allowArray)
+    {
+        if (value is null)
         {
             return;
         }
 
-        if (_profile.ForbiddenActions.Contains(actionType))
+        // A stack, not recursion: a chain of actions can be as long as the file
+        var pending = new Stack<(PdfObject Value, bool Arrays)>();
+        pending.Push((value, allowArray));
+        while (pending.Count > 0)
         {
-            _actions.Add(actionType);
+            var (current, arrays) = pending.Pop();
+            if (current is PdfReference reference && !_actionIds.Add(reference.Id))
+            {
+                continue;
+            }
+
+            switch (TryResolve(current))
+            {
+                case PdfDictionary action:
+                    CheckAction(action);
+                    if (action.Get("Next") is { } next)
+                    {
+                        pending.Push((next, true));
+                    }
+
+                    break;
+                case PdfArray list when arrays:
+                    foreach (var item in list)
+                    {
+                        pending.Push((item, false));
+                    }
+
+                    break;
+                default:
+                    break;
+            }
         }
-        else if (actionType == "Named" && NameOf(dictionary, "N") is { } named && !AllowedNamedActions.Contains(named))
+    }
+
+    /// <summary>
+    ///     Checks one action dictionary against the action types the level allows.
+    /// </summary>
+    /// <param name="action">The action dictionary.</param>
+    private void CheckAction(PdfDictionary action)
+    {
+        // An action is found by its place and by its type, and counts once
+        if (!_checkedActions.Add(action))
+        {
+            return;
+        }
+
+        var actionType = ActionTypeOf(action);
+        if (actionType is null)
+        {
+            _actionsWithoutType++;
+            return;
+        }
+
+        if (!_profile.AllowedActions.Contains(actionType))
+        {
+            (PdfAProfile.KnownActions.Contains(actionType) ? _actions : _unknownActions).Add(actionType);
+        }
+        else if (actionType == "Named" && NameOf(action, "N") is { } named && !AllowedNamedActions.Contains(named))
         {
             _actions.Add($"Named {named}");
         }
     }
+
+    /// <summary>
+    ///     Gets the action type (<c>/S</c>) of a dictionary.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <returns>The name of the action type, or null when <c>/S</c> is missing or not a name.</returns>
+    private string? ActionTypeOf(PdfDictionary dictionary) => TryResolve(dictionary.Get("S")) is PdfName name ? name.Value : null;
 
     /// <summary>
     ///     Counts a graphics state dictionary with a transfer function other than the default.
@@ -571,6 +693,21 @@ internal sealed class PdfAObjectScan
         foreach (var action in _actions)
         {
             _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenAction, $"The document uses the {action} action, which PDF/A forbids."));
+        }
+
+        var allowedActions = string.Join(", ", _profile.AllowedActions.Order(StringComparer.Ordinal));
+        foreach (var action in _unknownActions)
+        {
+            _issues.Add(new PdfAIssue(
+                PdfAIssueKind.ForbiddenAction,
+                $"The document uses an action of the unknown type {PdfEmbeddedFiles.Shorten(action)}; {_profile.PartName} allows only the action types {allowedActions} ({_profile.ActionClause})."));
+        }
+
+        if (_actionsWithoutType > 0)
+        {
+            _issues.Add(new PdfAIssue(
+                PdfAIssueKind.ForbiddenAction,
+                $"{_actionsWithoutType} action dictionary(ies) have no action type (/S); {_profile.PartName} allows only the action types {allowedActions} ({_profile.ActionClause})."));
         }
 
         foreach (var annotation in _annotations)

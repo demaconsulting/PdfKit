@@ -80,11 +80,21 @@ internal sealed record PdfAProfile
     /// <summary>
     ///     Gets the lowest PDF version the file header may name.
     /// </summary>
+    /// <remarks>
+    ///     This is a rule about the form of the header, not about the feature set of a part. PDF/A-1 is based on PDF 1.4
+    ///     (a statement of which features it may use, enforced by the rules for transparency, optional content, and so
+    ///     on), but ISO 19005-1, 6.1.2 only requires the form <c>%PDF-1.n</c> with <c>n</c> from 0 to 7, and veraPDF
+    ///     1.30 checks only that the header matches <c>%PDF-n.m</c> (rule 6.1.2-1), so a PDF/A-1 file may have
+    ///     any header from <c>%PDF-1.0</c> to <c>%PDF-1.7</c>.
+    /// </remarks>
     public Version MinHeaderVersion { get; init; } = new(1, 0);
 
     /// <summary>
     ///     Gets the highest PDF version the file header may name.
     /// </summary>
+    /// <remarks>
+    ///     See <see cref="MinHeaderVersion"/>: the PDF 1.4 basis of PDF/A-1 does not limit the header to <c>%PDF-1.4</c>.
+    /// </remarks>
     public Version MaxHeaderVersion { get; init; } = new(1, 7);
 
     /// <summary>
@@ -169,14 +179,33 @@ internal sealed record PdfAProfile
     public bool RestrictsInformationDictionary { get; init; }
 
     /// <summary>
-    ///     Gets a value indicating whether the file must have at least one embedded file (PDF/A-4f).
+    ///     Gets a value indicating whether the catalog's name dictionary must have an <c>/EmbeddedFiles</c> entry (PDF/A-4f;
+    ///     veraPDF rule 6.9-5). The name tree may be empty: a file that is only associated (<c>/AF</c>) or attached by an
+    ///     annotation does not satisfy the rule.
     /// </summary>
     public bool RequiresEmbeddedFile { get; init; }
 
     /// <summary>
-    ///     Gets the action types that the level forbids.
+    ///     Gets the action types that the level allows. The list is an allow-list, as in veraPDF (the rule 6.6.1-1 of
+    ///     PDF/A-1 and PDF/A-4, and 6.5.1-1 of PDF/A-2 and PDF/A-3): every other action type, one that PDF/A names as
+    ///     forbidden, one that is unknown, and an action dictionary without <c>/S</c>, is not allowed.
     /// </summary>
-    public IReadOnlySet<string> ForbiddenActions { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlySet<string> AllowedActions { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     Gets the clause that limits the action types, for messages, such as <c>ISO 19005-2, 6.5.1</c>.
+    /// </summary>
+    public string ActionClause { get; init; } = string.Empty;
+
+    /// <summary>
+    ///     Gets the action types that ISO 32000 defines, so that an action type that a level does not allow is told from
+    ///     an unknown one.
+    /// </summary>
+    public static IReadOnlySet<string> KnownActions { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "GoTo", "GoToR", "GoToE", "GoToDp", "Launch", "Thread", "URI", "Sound", "Movie", "Hide", "Named", "SubmitForm", "ResetForm",
+        "ImportData", "SetOCGState", "Rendition", "Trans", "GoTo3DView", "JavaScript", "RichMediaExecute", "SetState", "NoOp",
+    };
 
     /// <summary>
     ///     Gets the annotation types that the level allows.
@@ -319,7 +348,8 @@ internal sealed record PdfAProfile
     ///     The rules are those of veraPDF 1.30 (<c>PDFA-4</c>, <c>PDFA-4E</c>, and <c>PDFA-4F</c>). PDF/A-4 has no
     ///     extension schemas, no conformance letter for the base level, no information dictionary (unless the catalog has
     ///     <c>/PieceInfo</c>), and allows JavaScript, transparency, and optional content. Embedded files must be PDF/A-1,
-    ///     PDF/A-2, or PDF/A-4 files in the base level, may be of any format in levels E and F, and level F needs one.
+    ///     PDF/A-2, or PDF/A-4 files in the base level, and may be of any format in levels E and F; level F needs an
+    ///     <c>/EmbeddedFiles</c> name tree.
     ///     Level E also allows 3D and rich media annotations and the SetOCGState and GoTo3DView actions; level F also
     ///     allows file attachment annotations.
     /// </remarks>
@@ -328,9 +358,9 @@ internal sealed record PdfAProfile
     /// <returns>The profile.</returns>
     private static PdfAProfile Part4(PdfAConformance level, string? letter)
     {
-        var forbidden = new HashSet<string>(StringComparer.Ordinal)
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
         {
-            "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetState", "NoOp", "Rendition", "Trans", "SetOCGState", "GoTo3DView",
+            "GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm", "JavaScript", "RichMediaExecute", "GoToDp",
         };
         var annotations = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -339,8 +369,8 @@ internal sealed record PdfAProfile
         };
         if (letter == "E")
         {
-            forbidden.Remove("SetOCGState");
-            forbidden.Remove("GoTo3DView");
+            allowed.Add("SetOCGState");
+            allowed.Add("GoTo3DView");
             annotations.Add("3D");
             annotations.Add("RichMedia");
         }
@@ -360,7 +390,8 @@ internal sealed record PdfAProfile
             ForbidsCatalogAdditionalActions = false,
             ForbidsPageAdditionalActions = false,
             AllowedAdditionalActionKeys = ["E", "X", "D", "U", "Fo", "Bl"],
-            ForbiddenActions = forbidden,
+            AllowedActions = allowed,
+            ActionClause = "ISO 19005-4, 6.6.1",
             AllowedAnnotations = annotations,
             RequiresAssociation = false,
             RequiresEmbeddedFile = letter == "F",
@@ -371,6 +402,12 @@ internal sealed record PdfAProfile
     /// <summary>
     ///     Creates the profile of a PDF/A-1 level (ISO 19005-1, based on PDF 1.4).
     /// </summary>
+    /// <remarks>
+    ///     "Based on PDF 1.4" states which features the part allows: it has the rules for what PDF 1.4 does not have
+    ///     (transparency, optional content, JPEG 2000, cross-reference and object streams, embedded files). It is not a
+    ///     rule about the header: ISO 19005-1, 6.1.2 asks for the form <c>%PDF-1.n</c> only, and veraPDF accepts any
+    ///     <c>%PDF-n.m</c>, so the profile keeps the header range <c>1.0</c> to <c>1.7</c> that PDF/A-2 and PDF/A-3 have.
+    /// </remarks>
     /// <param name="level">The level.</param>
     /// <param name="letter">The conformance letter: <c>A</c> or <c>B</c>.</param>
     /// <returns>The profile.</returns>
@@ -394,11 +431,8 @@ internal sealed record PdfAProfile
             RequiresRelationship = false,
             RequiresAssociation = false,
             AttachmentParts = null,
-            ForbiddenActions = new HashSet<string>(StringComparer.Ordinal)
-            {
-                "JavaScript", "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetState", "NoOp", "SetOCGState", "Rendition", "Trans",
-                "GoToE", "GoTo3DView", "RichMediaExecute", "GoToDp",
-            },
+            AllowedActions = new HashSet<string>(StringComparer.Ordinal) { "GoTo", "GoToR", "Thread", "URI", "Named", "SubmitForm" },
+            ActionClause = "ISO 19005-1, 6.6.1",
             AllowedAnnotations = new HashSet<string>(StringComparer.Ordinal)
             {
                 "Text", "Link", "FreeText", "Line", "Square", "Circle", "Highlight", "Underline", "Squiggly", "StrikeOut",
@@ -448,11 +482,8 @@ internal sealed record PdfAProfile
         RequiresExtensionSchemas = true,
         ForbidsCatalogAdditionalActions = true,
         ForbidsPageAdditionalActions = true,
-        ForbiddenActions = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "JavaScript", "Launch", "Sound", "Movie", "ResetForm", "ImportData", "Hide", "SetState", "NoOp", "SetOCGState", "Rendition", "Trans",
-            "GoTo3DView", "RichMediaExecute", "GoToDp",
-        },
+        AllowedActions = new HashSet<string>(StringComparer.Ordinal) { "GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm" },
+        ActionClause = $"ISO 19005-{part.ToString(CultureInfo.InvariantCulture)}, 6.5.1",
         AllowedAnnotations = new HashSet<string>(StringComparer.Ordinal)
         {
             "Text", "Link", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight", "Underline", "Squiggly", "StrikeOut",
