@@ -239,6 +239,10 @@ vp --flavour 4f  --format mrr /data/pdfa-4f-associated-only.pdf  > artifacts/ver
 vp --flavour 4f  --format mrr /data/pdfa-4f-uf-null.pdf          > artifacts/verapdf/verapdf-4f-uf-null.xml
 vp --flavour 4   --format mrr /data/pdfa-4-action-unknown.pdf    > artifacts/verapdf/verapdf-4-action-unknown.xml
 vp --flavour 2b  --format mrr /data/pdfa-2b-action-unknown.pdf   > artifacts/verapdf/verapdf-2b-action-unknown.xml
+vp --flavour 3b  --format mrr /data/pdfa-3b-paint.pdf            > artifacts/verapdf/verapdf-3b-paint.xml
+vp --flavour 2b  --format mrr /data/pdfa-2b-paint.pdf            > artifacts/verapdf/verapdf-2b-paint.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-paint.pdf            > artifacts/verapdf/verapdf-1b-paint.xml
+vp --flavour 1b  --format mrr /data/pdfa-1b-paint-soft-mask.pdf  > artifacts/verapdf/verapdf-1b-paint-soft-mask.xml
 
 # Assert on the reports; the broken files must be reported as not compliant, for the rule each one breaks
 dotnet fileassert verapdf
@@ -292,6 +296,10 @@ verapdf --flavour 4f  --format mrr "$s/pdfa-4f-associated-only.pdf"  > artifacts
 verapdf --flavour 4f  --format mrr "$s/pdfa-4f-uf-null.pdf"          > artifacts/verapdf/verapdf-4f-uf-null.xml
 verapdf --flavour 4   --format mrr "$s/pdfa-4-action-unknown.pdf"    > artifacts/verapdf/verapdf-4-action-unknown.xml
 verapdf --flavour 2b  --format mrr "$s/pdfa-2b-action-unknown.pdf"   > artifacts/verapdf/verapdf-2b-action-unknown.xml
+verapdf --flavour 3b  --format mrr "$s/pdfa-3b-paint.pdf"            > artifacts/verapdf/verapdf-3b-paint.xml
+verapdf --flavour 2b  --format mrr "$s/pdfa-2b-paint.pdf"            > artifacts/verapdf/verapdf-2b-paint.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-paint.pdf"            > artifacts/verapdf/verapdf-1b-paint.xml
+verapdf --flavour 1b  --format mrr "$s/pdfa-1b-paint-soft-mask.pdf"  > artifacts/verapdf/verapdf-1b-paint-soft-mask.xml
 dotnet fileassert verapdf
 ```
 

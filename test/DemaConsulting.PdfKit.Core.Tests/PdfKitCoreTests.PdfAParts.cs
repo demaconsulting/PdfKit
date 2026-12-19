@@ -154,6 +154,10 @@ public partial class PdfKitCoreTests
     [InlineData("pdfa-2b-javascript", PdfAIssueKind.ForbiddenAction, 1, "6.5.1-1")]
     [InlineData("pdfa-2b-pdf20", PdfAIssueKind.VersionNotSupported, 1, "6.1.2-1")]
     [InlineData("pdfa-3b", null, 0, "")]
+    [InlineData("pdfa-3b-paint", null, 0, "")]
+    [InlineData("pdfa-2b-paint", null, 0, "")]
+    [InlineData("pdfa-1b-paint", null, 0, "")]
+    [InlineData("pdfa-1b-paint-soft-mask", PdfAIssueKind.ForbiddenFeature, 2, "6.4-1")]
     [InlineData("pdfa-3b-broken", PdfAIssueKind.FontNotEmbedded, 1, "6.2.11.4.1-1")]
     [InlineData("pdfa-4", null, 0, "")]
     [InlineData("pdfa-4e", null, 0, "")]
@@ -245,6 +249,10 @@ public partial class PdfKitCoreTests
         "pdfa-2b-javascript" => PdfATestDocuments.Claiming(2, "B", configure: AddReportContent, reopened: built => built.Catalog["OpenAction"] = new PdfDictionary { ["S"] = new PdfName("JavaScript"), ["JS"] = PdfString.FromText("app.alert('PdfKit');") }),
         "pdfa-2b-pdf20" => PdfATestDocuments.Claiming(2, "B", configure: built => built.Version = new Version(2, 0)),
         "pdfa-3b" => PdfATestDocuments.Claiming(3, "B", configure: AddReportContent),
+        "pdfa-3b-paint" => PdfATestDocuments.Claiming(3, "B", configure: built => DrawSoftMaskPaint(built, true)),
+        "pdfa-2b-paint" => PdfATestDocuments.Claiming(2, "B", configure: built => DrawSoftMaskPaint(built, true)),
+        "pdfa-1b-paint" => PdfATestDocuments.Claiming(1, "B", configure: built => DrawSoftMaskPaint(built, false)),
+        "pdfa-1b-paint-soft-mask" => PdfATestDocuments.Claiming(1, "B", configure: built => DrawSoftMaskPaint(built, true)),
         "pdfa-3b-broken" => PdfATestDocuments.Claiming(3, "B", configure: built => built.Pages[0].BeginContent().BeginText().SetFont(PdfStandardFont.Helvetica, 11).MoveText(72, 580).ShowText("Helvetica is not embedded.").EndText().Finish()),
         "pdfa-4" => PdfATestDocuments.ClaimingPart4(null, AddReportContent),
         "pdfa-4e" => PdfATestDocuments.ClaimingPart4("E", AddReportContent),
