@@ -529,7 +529,7 @@ public partial class PdfKitCoreTests
     {
         // Arrange: a cell that clips a gradient, fills under an alpha mask, and fills with a small hatch
         using var document = PdfDocument.Create();
-        var gradient = PdfShading.Axial((0, 0), (20, 0), [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1))]);
+        var gradient = PdfShading.Axial((0, 0), (20, 0), [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1), 0.5)]);
         var mask = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 20, 20), group => group.Circle(10, 10, 8).Fill());
         var hatch = PdfTilingPattern.Colored(
             PdfRectangle.FromSize(0, 0, 4, 4),
