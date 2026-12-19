@@ -782,8 +782,9 @@ the Multiply blend mode, then saves. Asserts the content and the saved `/ExtGSta
 **Tests**: `PdfKitCore_DrawSoftMasks_AlphaLuminosityAndNone_RoundTripReportsSoftMasks`,
 `PdfKitCore_DrawSoftMasks_MaskOnTwoPages_OneGroupFormPerDocument`,
 `PdfKitCore_DrawSoftMasks_PdfA_SoftMaskAllowedInPart2And3AndFlaggedInPart1`,
-`PdfKitCore_DrawSoftMasks_UntaggedDrawingRefused_MaskGroupNotGuarded`, and
-`PdfKitCore_DrawSoftMasks_MisuseRefused_PageUnchanged` (in `PdfKitCoreTests.Shading.cs`)
+`PdfKitCore_DrawSoftMasks_UntaggedDrawingRefused_MaskGroupNotGuarded`,
+`PdfKitCore_DrawSoftMasks_MisuseRefused_PageUnchanged`, and
+`PdfKitCore_DrawSoftMasks_FailedGroupCallback_LeavesNothingInIncrementalSave` (in `PdfKitCoreTests.Shading.cs`)
 
 The first test fills a square under an alpha mask whose group paints a circle, under a luminosity mask in DeviceRGB with
 a white backdrop on a translated coordinate system, after the clearing mask, and after the `Q` that ends a mask; saves
@@ -796,7 +797,10 @@ PDF/A-2, and PDF/A-3 documents with masks and asserts that `PdfAChecker` reports
 1, one `ForbiddenFeature` issue for the graphics state soft mask and one for the transparency group, and nothing for a
 PDF/A-1 document that only clears the mask. The fourth refuses untagged page drawing in a document with the throwing
 handling while a mask group fills a shape without being refused, and the fifth asserts that a null state, a failing
-callback, and a state in a path are refused and leave the page with only the calls that worked.
+callback, and a state in a path are refused and leave the page with only the calls that worked. The sixth opens a saved
+document from bytes, applies a mask whose group draws an image and a shading and then throws, and asserts that an
+incremental save writes neither the image nor the shading (it is as long as the save of a control document that never
+saw the call), that a retry with a mask that works succeeds, and that the full save opens with its `/ExtGState`.
 
 ### Draw Gradients: Axial, Radial, Fill and Stroke Colors, Stop Opacity Read Back, Checked for PDF/A and PDF/UA
 
@@ -829,8 +833,9 @@ stop opacity as a color, and a shading in a path are refused and leave the page 
 **Tests**: `PdfKitCore_DrawPatterns_TilingFill_RoundTripReportsTilingPatternStream`,
 `PdfKitCore_DrawPatterns_CellWithGradientMaskAndNestedPattern_RoundTripResolvesResources`,
 `PdfKitCore_DrawPatterns_PdfA_AllowedInEveryPart`,
-`PdfKitCore_DrawPatterns_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues`, and
-`PdfKitCore_DrawPatterns_MisuseRefused_PageUnchanged` (in `PdfKitCoreTests.Shading.cs`)
+`PdfKitCore_DrawPatterns_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues`,
+`PdfKitCore_DrawPatterns_MisuseRefused_PageUnchanged`, and
+`PdfKitCore_DrawPatterns_FailedCellCallback_LeavesNothingInIncrementalOrFullSave` (in `PdfKitCoreTests.Shading.cs`)
 
 The first test fills and strokes a rectangle with a pattern that has steps and a matrix, placed by a translation, saves,
 reopens, and runs the page through `PdfContentInterpreter`. It asserts the pattern color space of both colors, the one
@@ -844,7 +849,11 @@ that `PdfAChecker` reports nothing for any part. The fourth paints with a patter
 of a document that refuses untagged drawing, asserts that painting outside both is refused after choosing the pattern is
 not, that the paths are inside the artifact and the marked content with an MCID, and that the PDF/UA checker reports no
 untagged content. The fifth asserts that a null pattern, a pattern in a path, and a cell that uses its own pattern are
-refused and leave the page with only the calls that worked and no pattern resources.
+refused and leave the page with only the calls that worked and no pattern resources. The sixth opens a saved document
+from bytes, fills with a pattern whose cell draws an image and a shading and then throws, and asserts that an
+incremental save writes neither (it is as long as the save of a control document that never saw the call), that a retry
+with a cell that works is written, and that the full save, which has a gap in the object numbers, opens with the pattern
+in the resources of its page.
 
 ### Marked Content: Tags, Properties, and MCIDs
 

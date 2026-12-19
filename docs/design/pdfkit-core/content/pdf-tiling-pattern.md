@@ -44,7 +44,9 @@ inherit resource names.
 `ArgumentNullException` for a null callback; `ArgumentException` for a cell with no area;
 `ArgumentOutOfRangeException` (from the options) for a step that is not a finite number greater than zero. A cell that
 uses its own pattern, directly or through another pattern, and a cell that tags its content are refused by the cache and
-the builder with `InvalidOperationException`; whatever the callback throws propagates. Immutable and thread-safe as long
+the builder with `InvalidOperationException`; whatever the callback throws propagates, and the objects and cache entries
+the callback added before it failed are discarded (see **ResourceRegistry**: the object numbers they used stay unused).
+Immutable and thread-safe as long
 as the callback is.
 
 #### Dependencies

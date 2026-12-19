@@ -47,7 +47,8 @@ a backdrop. The default backdrop (black) is left out.
 The factories throw `ArgumentNullException` for a null callback, `ArgumentException` for a bounding box without area or
 for a backdrop in another color space than the group, and the `init` accessor of `ColorSpace` throws
 `ArgumentOutOfRangeException` for an undefined color space. Exceptions of the callback propagate through the resource
-cache (see **ResourceRegistry**). Immutable and thread-safe as far as the callback is.
+cache (see **ResourceRegistry**), which discards the objects and cache entries the callback added before it failed (the
+object numbers they used stay unused). Immutable and thread-safe as far as the callback is.
 
 #### Dependencies
 

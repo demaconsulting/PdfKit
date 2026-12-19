@@ -300,6 +300,34 @@ public class PdfTilingPatternTests
     }
 
     /// <summary>
+    ///     Proves that a callback that draws an image and a shading and then throws leaves no object in the document: the
+    ///     exception propagates unchanged, the objects it added are discarded, no pattern resource is registered, and the
+    ///     builder still draws.
+    /// </summary>
+    [Fact]
+    public void PdfTilingPattern_DrawCallback_DrawsThenThrows_DiscardsWhatItAdded()
+    {
+        // Arrange: a cell that draws an image and a shading and then fails
+        var failing = PdfTilingPattern.Colored(Cell, cell =>
+        {
+            cell.DrawImage(PdfImage.FromPixels([1], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+            cell.SetFillShading(PdfShading.Axial((0, 0), (4, 0), [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1))]));
+            throw new FormatException("from the callback");
+        });
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target);
+
+        // Act / Assert: the same exception, objects were added and all discarded, and the builder still draws
+        var exception = Assert.Throws<FormatException>(() => builder.SetFillPattern(failing));
+        Assert.Equal("from the callback", exception.Message);
+        Assert.NotEmpty(target.Objects.Objects);
+        Assert.Equal(0, target.Objects.LiveCount);
+        Assert.False(target.Resources.ContainsKey("Pattern"));
+        builder.Rectangle(0, 0, 1, 1).Fill().Finish();
+        Assert.Equal("0 0 1 1 re\nf\n", target.Text);
+    }
+
+    /// <summary>
     ///     Proves that the content of a cell cannot be tagged, because the cell is neither a page nor a form of the
     ///     caller.
     /// </summary>

@@ -8611,7 +8611,10 @@ callback is. It is set with `PdfExtGState.SoftMask` and applied with `PdfContent
 
 - `static PdfSoftMaskDefinition None`: clears the mask in effect (`/SMask /None`).
 - `static PdfSoftMaskDefinition Alpha(PdfRectangle boundingBox, Action<PdfContentBuilder> draw)`: the mask is the
-  opacity that the group paints.
+  opacity that the group paints. The callback follows the rules of the callback of a tiling pattern (at most once per
+  document unless it throws, with a builder that PdfKit finishes; when it throws, the exception propagates from
+  `SetGraphicsState` and what it added through its builder is discarded, except for the object numbers it used and
+  glyphs shown with a font that was already in the document).
 - `static PdfSoftMaskDefinition Luminosity(PdfRectangle boundingBox, Action<PdfContentBuilder> draw,
   PdfSoftMaskOptions? options = null)`: the mask is the luminosity of the group over its backdrop.
 - `bool IsNone`, `PdfSoftMaskSubtype? Subtype` (`null` for `None`), `PdfRectangle BoundingBox`, and
@@ -8654,8 +8657,13 @@ It is used as a color with `PdfContentBuilder.SetFillPattern` and `SetStrokePatt
 
 - `static PdfTilingPattern Colored(PdfRectangle boundingBox, Action<PdfContentBuilder> draw, PdfTilingPatternOptions?
   options = null)`: a pattern whose cell, the rectangle `boundingBox` in pattern space, is drawn by `draw`. The callback
-  is called at most once per document, when the pattern is first used, with a builder that PdfKit finishes; the cell
-  has resources of its own and cannot be tagged. It throws `ArgumentNullException` for a null callback and
+  is called at most once per document (again at the next use when it throws), when the pattern is first used, with a
+  builder that PdfKit finishes; the cell
+  has resources of its own and cannot be tagged. When the callback throws, the exception propagates from the method
+  that used the pattern, and the objects and cache entries the callback added through its builder (nested patterns and
+  masks that succeeded included) are discarded, so an incremental save does not write them; the object numbers they
+  used stay unused, and glyphs shown with a font that was already in the document stay in its subset. It throws
+  `ArgumentNullException` for a null callback and
   `ArgumentException` for a cell with no area.
 - `PdfRectangle BoundingBox`, `double XStep`, `double YStep` (the cell's width and height unless the options say
   otherwise), and `PdfMatrix Matrix`.
@@ -9751,7 +9759,8 @@ chapter lists what changes after 0.1.0-beta.11; the chapters after it list what 
 - `PdfAIssueKind.DeviceColorSpace` (`pdfa.device-color-space`), with the constant `PdfErrorCodes.PdfADeviceColorSpace`:
   `PdfAChecker` now compares the device colors that content uses (`DeviceRGB`, `DeviceCMYK`) with the output intent. A
   document that passed before (CMYK content, a CMYK JPEG, or a free text annotation with a CMYK text color under the
-  sRGB output intent that `EnablePdfA` writes) is now reported, as veraPDF reports it (rule 6.2.4.3).
+  sRGB output intent that `EnablePdfA` writes) is now reported, as veraPDF reports it (rule 6.2.4.3; for PDF/A-4 the
+  output intent of a page replaces the one of the document for that page, also when the catalog has none).
 - `PdfAIdentification.TryGetConformance`, which maps a claim to a `PdfAConformance`.
 - `pdfkit check-pdfa --level <level>` and the line `Checked as PDF/A-2b (claimed by the XMP metadata)` of its output.
 

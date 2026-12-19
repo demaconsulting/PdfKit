@@ -84,15 +84,39 @@ sections:
                 title: >-
                   The ResourceRegistry unit shall draw the transparency group of a soft mask once per document and per
                   mask instance, on a content target with resources of its own, add the group before the graphics state
-                  that refers to it, share the group between graphics states, and leave nothing behind when the mask's
-                  callback fails.
+                  that refers to it, and share the group between graphics states. A failed callback of the mask is
+                  covered by PdfKitCore-ResourceRegistry-FailedCallbackRollback.
                 justification: |
                   A mask is document-independent and drawn only when a document uses it; one group form per document
-                  keeps files small, and a failed callback must not leave half a mask that a retry would reuse.
+                  keeps files small.
                 tests:
                   - DocumentResourceCache_GetSoftMaskGroup_RepeatedMask_DrawnOnce
                   - DocumentResourceCache_GetGraphicsState_SoftMask_GroupAddedFirstAndStateShared
                   - ResourceRegistry_StreamContentTarget_FinishedContent_HandedToStoreWithOwnResources
+
+              - id: PdfKitCore-ResourceRegistry-FailedCallbackRollback
+                title: >-
+                  The ResourceRegistry unit shall draw the group of a soft mask and the cell of a tiling pattern as a
+                  transaction: when the callback fails (also a nested callback, or the refusal of a cycle), it shall
+                  discard every object that the callback added through its builder and remove every cache entry that it
+                  made, nested callbacks that succeeded included, keep what was added before the call, let an outer
+                  callback that catches the failure of an inner one keep its own objects, call the callback again at
+                  the next use, and propagate the original exception, also when the document is disposed in the
+                  middle; without a discard callback it shall remove the cache entries only.
+                justification: |
+                  A callback that draws an image or a shading before it fails must not leave orphan objects that an
+                  incremental save writes, or cache entries that make a retry reuse half of what the failed attempt
+                  made. The object numbers that were used and the glyphs shown with a font that was already in the
+                  document cannot be undone; the documents say so.
+                tests:
+                  - DocumentResourceCache_GetTilingPattern_CallbackDrawsThenThrows_RollsBackObjectsAndEntries
+                  - DocumentResourceCache_GetSoftMaskGroup_CallbackDrawsThenThrows_RollsBackObjectsAndEntries
+                  - DocumentResourceCache_GetTilingPattern_InnerFailureCaughtByOuterCallback_OnlyInnerRolledBack
+                  - DocumentResourceCache_GetTilingPattern_OuterFailureAfterInnerSuccess_RollsBackInner
+                  - DocumentResourceCache_GetTilingPattern_ObjectsAddedBeforeTheCall_AreKept
+                  - DocumentResourceCache_GetTilingPattern_CycleRefusal_LeavesNothing
+                  - DocumentResourceCache_GetTilingPattern_DiscardMissing_RollsBackEntriesOnly
+                  - DocumentResourceCache_GetTilingPattern_DocumentDisposedInCallback_OriginalExceptionPropagates
 
               - id: PdfKitCore-ResourceRegistry-ShadingCaches
                 title: >-

@@ -121,6 +121,27 @@ internal sealed class ChangeTracker
     }
 
     /// <summary>
+    ///     Removes an object that was added and never became part of the document, so that a save no longer writes it.
+    /// </summary>
+    /// <remarks>
+    ///     This is the undo of <see cref="Add"/> for the objects of a drawing callback that failed (see
+    ///     <c>DocumentResourceCache</c>): the overlay entry with exactly this identity is removed. <see cref="NextNumber"/>
+    ///     is not rewound, because a reference that escaped would then collide with the next object; the gap is
+    ///     harmless, since a full save writes only reachable objects and an incremental save only the overlay. An
+    ///     unknown identity, and an entry that <see cref="Set"/> has replaced with another generation, are left alone.
+    ///     Unlike <see cref="Add"/> it never throws, not even after <see cref="Close"/>, because a rollback may run
+    ///     while the document is disposed.
+    /// </remarks>
+    /// <param name="id">The identity of the object to remove.</param>
+    public void Discard(PdfObjectId id)
+    {
+        if (_overlay.TryGetValue(id.Number, out var entry) && entry.Id == id)
+        {
+            _overlay.Remove(id.Number);
+        }
+    }
+
+    /// <summary>
     ///     Looks up an added or replaced object.
     /// </summary>
     /// <param name="id">The identity requested.</param>

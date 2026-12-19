@@ -650,6 +650,104 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a pattern cell whose callback draws an image and a shading and then fails leaves nothing behind in
+    ///     the document: an incremental save of the document opened from bytes writes neither the image nor the shading
+    ///     (it writes the same objects as a control document that never saw the failed call), a retry with a callback that
+    ///     works succeeds and is written, and a full save of the result opens again with the pattern resolved, although
+    ///     the failed attempt used object numbers that nothing refers to.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawPatterns_FailedCellCallback_LeavesNothingInIncrementalOrFullSave()
+    {
+        // Arrange: a saved one-page document opened twice, a pattern whose cell fails after it drew, and one that works
+        using var source = PdfDocument.Create();
+        source.AddPage(PdfPageSize.Letter);
+        var bytes = source.ToArray();
+        using var document = PdfDocument.Open(bytes);
+        using var control = PdfDocument.Open(bytes);
+        var image = PdfImage.FromPixels([255, 0, 0], 1, 1, PdfPixelFormat.Rgb24);
+        var shading = PdfShading.Axial((0, 0), (10, 0), [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1))]);
+        var failing = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 8, 8), cell =>
+        {
+            cell.DrawImage(image, 0, 0, 4, 4);
+            cell.SetFillShading(shading);
+            cell.Rectangle(0, 0, 4, 4).Fill();
+            throw new FormatException("callback");
+        });
+        var working = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 8, 8), cell => cell.DrawImage(image, 0, 0, 4, 4));
+        var incremental = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+
+        // Act: the failed call, and an incremental save of the document and of the control
+        var content = document.Pages[0].BeginContent();
+        Assert.Throws<FormatException>(() => content.SetFillPattern(failing));
+        var afterFailure = document.ToArray(incremental);
+        var controlSave = control.ToArray(incremental);
+
+        // Assert: the incremental save holds no image and no shading, and is as long as the control's
+        var text = System.Text.Encoding.Latin1.GetString(afterFailure);
+        Assert.DoesNotContain("/Image", text);
+        Assert.DoesNotContain("/ShadingType", text);
+        Assert.Equal(controlSave.Length, afterFailure.Length);
+
+        // Act: the retry with a cell that works, then a full save that is read again
+        content.SetFillPattern(working).Rectangle(0, 0, 100, 100).Fill().Finish();
+        var retried = System.Text.Encoding.Latin1.GetString(document.ToArray(incremental));
+        using var reopened = PdfDocument.Open(document.ToArray());
+
+        // Assert: the working cell is written, and the full save has the page and the pattern in its resources
+        Assert.Contains("/Image", retried);
+        Assert.DoesNotContain("/ShadingType", retried);
+        Assert.Single(reopened.Pages);
+        var patterns = Assert.IsType<PdfDictionary>(reopened.Resolve(reopened.Pages[0].Resources.Get("Pattern")));
+        Assert.Single(patterns);
+    }
+
+    /// <summary>
+    ///     Proves the same for a soft mask whose group callback draws an image and a shading and then fails: an incremental
+    ///     save writes neither, and a retry with a mask that works succeeds.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawSoftMasks_FailedGroupCallback_LeavesNothingInIncrementalSave()
+    {
+        // Arrange: a saved one-page document, a mask whose group fails after it drew, and one that works
+        using var source = PdfDocument.Create();
+        source.AddPage(PdfPageSize.Letter);
+        var bytes = source.ToArray();
+        using var document = PdfDocument.Open(bytes);
+        using var control = PdfDocument.Open(bytes);
+        var image = PdfImage.FromPixels([255, 0, 0], 1, 1, PdfPixelFormat.Rgb24);
+        var shading = PdfShading.Axial((0, 0), (10, 0), [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1))]);
+        var failing = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 8, 8), group =>
+        {
+            group.DrawImage(image, 0, 0, 4, 4);
+            group.SetFillShading(shading);
+            throw new FormatException("callback");
+        });
+        var working = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 8, 8), group => group.DrawImage(image, 0, 0, 4, 4));
+        var incremental = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+
+        // Act: the failed call, and an incremental save of the document and of the control
+        var content = document.Pages[0].BeginContent();
+        Assert.Throws<FormatException>(() => content.SetGraphicsState(new PdfExtGState { SoftMask = failing }));
+        var afterFailure = document.ToArray(incremental);
+        var controlSave = control.ToArray(incremental);
+
+        // Assert
+        var text = System.Text.Encoding.Latin1.GetString(afterFailure);
+        Assert.DoesNotContain("/Image", text);
+        Assert.DoesNotContain("/ShadingType", text);
+        Assert.Equal(controlSave.Length, afterFailure.Length);
+
+        // Act: the retry, saved in full and read again
+        content.SetGraphicsState(new PdfExtGState { SoftMask = working }).Rectangle(0, 0, 100, 100).Fill().Finish();
+        using var reopened = PdfDocument.Open(document.ToArray());
+
+        // Assert
+        Assert.Single(reopened.Pages);
+        Assert.IsType<PdfDictionary>(reopened.Resolve(reopened.Pages[0].Resources.Get("ExtGState")));
+    }
+
+    /// <summary>
     ///     Draws the paint of the generated paint samples on the first page of a created document: the soft masks, the
     ///     gradients, and the tiling patterns (the soft masks and the stop opacity only when asked for).
     /// </summary>

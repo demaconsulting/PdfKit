@@ -328,6 +328,32 @@ public class PdfSoftMaskDefinitionTests
     }
 
     /// <summary>
+    ///     Proves that a callback that draws an image and a shading and then throws leaves no object in the document: the
+    ///     exception propagates unchanged, the objects it added are discarded, and the builder still draws.
+    /// </summary>
+    [Fact]
+    public void PdfSoftMaskDefinition_DrawCallback_DrawsThenThrows_DiscardsWhatItAdded()
+    {
+        // Arrange: a callback that draws an image and a shading and then fails
+        var mask = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 5, 5), group =>
+        {
+            group.DrawImage(PdfImage.FromPixels([1], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+            group.SetFillShading(PdfShading.Axial((0, 0), (4, 0), [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1))]));
+            throw new FormatException("from the callback");
+        });
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target);
+
+        // Act / Assert: the same exception, objects were added and all discarded, and the builder still draws
+        var exception = Assert.Throws<FormatException>(() => builder.SetGraphicsState(new PdfExtGState { SoftMask = mask }));
+        Assert.Equal("from the callback", exception.Message);
+        Assert.NotEmpty(target.Objects.Objects);
+        Assert.Equal(0, target.Objects.LiveCount);
+        builder.Rectangle(0, 0, 1, 1).Fill().Finish();
+        Assert.Equal("0 0 1 1 re\nf\n", target.Text);
+    }
+
+    /// <summary>
     ///     Proves that the content of a mask group cannot be tagged, because the group is neither a page nor a form of
     ///     the caller.
     /// </summary>

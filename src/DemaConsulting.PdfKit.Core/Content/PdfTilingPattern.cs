@@ -18,7 +18,8 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <strong>The callback.</strong> The cell is drawn with a <see cref="PdfContentBuilder"/> that PdfKit passes
-///         to the callback. PdfKit guarantees that the callback is called at most once per document, on the calling
+///         to the callback. PdfKit guarantees that the callback is called at most once per document unless it throws
+///         (the next use calls it again), on the calling
 ///         thread, when the pattern is first used by <see cref="PdfContentBuilder.SetFillPattern(PdfTilingPattern, PdfMatrix?)"/>
 ///         or <see cref="PdfContentBuilder.SetStrokePattern(PdfTilingPattern, PdfMatrix?)"/> and before anything is
 ///         written to the content; that the cell is a separate content stream with its own resources (it can use
@@ -28,7 +29,12 @@ namespace DemaConsulting.PdfKit;
 ///         owns what the callback does: it must not use objects of another document, must not tag content
 ///         (<see cref="PdfContentBuilder.Tag"/> throws), and must not use the pattern it draws
 ///         (<see cref="InvalidOperationException"/>); an exception of the callback, or a builder it leaves
-///         unfinished, propagates from the method that first used the pattern and nothing is written.
+///         unfinished, propagates from the method that first used the pattern, nothing is written to the content, and
+///         every object and cache entry that the callback added through its builder (nested patterns and masks that
+///         succeeded included) is discarded, so the document is as before the call. Not undone: the object numbers
+///         that the failed attempt used (they are not reused, which is harmless), glyphs that the callback showed with
+///         a font that was already in the document (they stay in the subset of that font), and objects that the
+///         callback added to the document itself.
 ///     </para>
 ///     <para>
 ///         <strong>PDF/A and PDF/UA.</strong> Tiling patterns are allowed in every PDF/A part. The colors the cell

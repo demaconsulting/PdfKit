@@ -31,6 +31,23 @@ internal sealed class TestImageCollector
     }
 
     /// <summary>
+    ///     Gets the object numbers that were discarded, the way a document drops the objects of a failed drawing callback.
+    /// </summary>
+    public HashSet<int> Discarded { get; } = [];
+
+    /// <summary>
+    ///     Gets the number of added objects that were not discarded.
+    /// </summary>
+    public int LiveCount => Objects.Count - Discarded.Count;
+
+    /// <summary>
+    ///     Discards an added object, as the change tracker of a document does: the object keeps its number (numbers are
+    ///     never reused) but is no longer live.
+    /// </summary>
+    /// <param name="reference">A reference returned by <see cref="Add"/>.</param>
+    public void Discard(PdfReference reference) => Discarded.Add(reference.Id.Number);
+
+    /// <summary>
     ///     Gets the stream an added reference refers to.
     /// </summary>
     /// <param name="value">A reference returned by <see cref="Add"/>.</param>

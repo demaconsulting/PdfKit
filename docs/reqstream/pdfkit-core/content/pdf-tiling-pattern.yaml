@@ -39,7 +39,8 @@ sections:
                   before anything is written to the content, finish the builder of the cell when the callback did not,
                   draw it again for another document, write one stream per matrix that shares the drawn cell, refuse a
                   cell that uses its own pattern (directly or through another pattern) and a cell that tries to tag its
-                  content, and let a failing callback propagate with nothing written.
+                  content, and let a failing callback propagate with nothing written and with the objects and cache
+                  entries it added discarded.
                 justification: |
                   The pattern is created before any document exists and is deferred like fonts and images, so the cell
                   is drawn into each document that uses it; a cell that refers to itself would recurse without end; a
@@ -50,6 +51,7 @@ sections:
                   - PdfTilingPattern_DrawCallback_UsesOwnPattern_ThrowsInvalidOperationException
                   - PdfTilingPattern_DrawCallback_FinishesBuilder_IsAccepted
                   - PdfTilingPattern_DrawCallback_LeavesStateOpenOrThrows_PropagatesAndWritesNothing
+                  - PdfTilingPattern_DrawCallback_DrawsThenThrows_DiscardsWhatItAdded
                   - PdfTilingPattern_DrawCallback_TagInsideCallback_ThrowsInvalidOperationException
 
               - id: PdfKitCore-PdfTilingPattern-Validation

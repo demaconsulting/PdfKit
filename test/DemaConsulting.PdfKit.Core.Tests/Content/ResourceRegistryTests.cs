@@ -317,6 +317,321 @@ public class ResourceRegistryTests
     }
 
     /// <summary>
+    ///     Creates a cache over a collector that also discards objects.
+    /// </summary>
+    /// <param name="objects">The collector.</param>
+    /// <returns>The cache.</returns>
+    private static DocumentResourceCache CreateRollbackCache(TestImageCollector objects) =>
+        new(objects.Add, new TestObjectResolver(), objects.Discard);
+
+    /// <summary>
+    ///     Draws a font, an image, a shading, a shading pattern, a nested tiling pattern, and a nested soft mask on a
+    ///     builder, the resources of a callback that has used the document before it fails.
+    /// </summary>
+    /// <param name="builder">The builder of the callback.</param>
+    /// <param name="font">The font to select.</param>
+    private static void DrawEverything(PdfContentBuilder builder, PdfFont font)
+    {
+        var box = PdfRectangle.FromSize(0, 0, 4, 4);
+        var shading = PdfShading.Axial((0, 0), (4, 0), [new PdfGradientStop(0, PdfColor.FromRgb(1, 0, 0)), new PdfGradientStop(1, PdfColor.FromRgb(0, 0, 1))]);
+        builder.BeginText().SetFont(font, 9).EndText();
+        builder.DrawImage(PdfImage.FromPixels([1], 1, 1, PdfPixelFormat.Gray8), 0, 0, 2, 2);
+        builder.SetFillShading(shading).Rectangle(0, 0, 2, 2).Fill();
+        builder.SetFillPattern(PdfTilingPattern.Colored(box, inner => inner.Rectangle(0, 0, 1, 1).Fill())).Rectangle(0, 0, 2, 2).Fill();
+        builder.SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.Alpha(box, group => group.Rectangle(0, 0, 1, 1).Fill()) });
+    }
+
+    /// <summary>
+    ///     Proves that a tiling pattern whose cell draws a font, an image, a shading, a shading pattern, a nested tiling
+    ///     pattern, and a nested soft mask and then fails leaves nothing behind: every object it added is discarded, no
+    ///     cache entry is left (a retry draws and adds everything again, and the completion of fonts does not see the
+    ///     font), and the original exception propagates.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetTilingPattern_CallbackDrawsThenThrows_RollsBackObjectsAndEntries()
+    {
+        // Arrange: a cell that fails once after it drew everything
+        var objects = new TestImageCollector();
+        var cache = CreateRollbackCache(objects);
+        var log = new List<string>();
+        var font = new CompletingFont("Cell", log);
+        var fail = true;
+        var pattern = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 8, 8), cell =>
+        {
+            DrawEverything(cell, font);
+            if (fail)
+            {
+                throw new FormatException("callback");
+            }
+        });
+
+        // Act: the failed call, and what the document keeps of it
+        Assert.Throws<FormatException>(() => cache.GetTilingPattern(pattern, PdfMatrix.Identity));
+        var addedByFailure = objects.Objects.Count;
+        var liveAfterFailure = objects.LiveCount;
+        cache.CompleteFonts((_, _) => { });
+
+        // Assert: objects were added, all of them discarded, and the font is not completed
+        Assert.True(addedByFailure >= 6);
+        Assert.Equal(0, liveAfterFailure);
+        Assert.Empty(log);
+
+        // Act: the retry with a callback that works
+        fail = false;
+        var reference = cache.GetTilingPattern(pattern, PdfMatrix.Identity);
+        cache.CompleteFonts((_, _) => { });
+
+        // Assert: everything was added again, with new numbers, and is live; the font is completed once
+        Assert.True(objects.Objects.Count > addedByFailure);
+        Assert.Equal(objects.Objects.Count - addedByFailure, objects.LiveCount);
+        Assert.True(reference.Id.Number > addedByFailure);
+        Assert.Equal(["Cell"], log);
+    }
+
+    /// <summary>
+    ///     Proves that a soft mask whose group callback draws a font, an image, a shading, a shading pattern, a nested
+    ///     tiling pattern, and a nested soft mask and then fails leaves nothing behind, and that a retry draws the group
+    ///     again.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetSoftMaskGroup_CallbackDrawsThenThrows_RollsBackObjectsAndEntries()
+    {
+        // Arrange: a group that fails once after it drew everything
+        var objects = new TestImageCollector();
+        var cache = CreateRollbackCache(objects);
+        var log = new List<string>();
+        var font = new CompletingFont("Group", log);
+        var fail = true;
+        var calls = 0;
+        var mask = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 8, 8), group =>
+        {
+            calls++;
+            DrawEverything(group, font);
+            if (fail)
+            {
+                throw new FormatException("callback");
+            }
+        });
+
+        // Act: the failed call
+        Assert.Throws<FormatException>(() => cache.GetSoftMaskGroup(mask));
+        var addedByFailure = objects.Objects.Count;
+        var liveAfterFailure = objects.LiveCount;
+        cache.CompleteFonts((_, _) => { });
+
+        // Assert: objects were added, all of them discarded, and the font is not completed
+        Assert.True(addedByFailure >= 6);
+        Assert.Equal(0, liveAfterFailure);
+        Assert.Empty(log);
+
+        // Act: the retry calls the callback again
+        fail = false;
+        var reference = cache.GetSoftMaskGroup(mask);
+        cache.CompleteFonts((_, _) => { });
+
+        // Assert
+        Assert.Equal(2, calls);
+        Assert.True(reference.Id.Number > addedByFailure);
+        Assert.Equal(objects.Objects.Count - addedByFailure, objects.LiveCount);
+        Assert.Equal(["Group"], log);
+    }
+
+    /// <summary>
+    ///     Proves that when the callback of an inner pattern fails and the outer callback catches the failure, only the
+    ///     inner part is rolled back: what the outer callback added before and after stays.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetTilingPattern_InnerFailureCaughtByOuterCallback_OnlyInnerRolledBack()
+    {
+        // Arrange: an outer cell that draws an image, uses an inner pattern that fails after drawing an image, catches
+        // the failure, and draws another image
+        var objects = new TestImageCollector();
+        var cache = CreateRollbackCache(objects);
+        var box = PdfRectangle.FromSize(0, 0, 8, 8);
+        var inner = PdfTilingPattern.Colored(box, cell =>
+        {
+            cell.DrawImage(PdfImage.FromPixels([2], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+            throw new FormatException("inner");
+        });
+        var outer = PdfTilingPattern.Colored(box, cell =>
+        {
+            cell.DrawImage(PdfImage.FromPixels([1], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+            try
+            {
+                cell.SetFillPattern(inner);
+            }
+            catch (FormatException)
+            {
+                // The outer callback goes on without the inner pattern
+            }
+
+            cell.DrawImage(PdfImage.FromPixels([3], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+        });
+
+        // Act
+        var reference = cache.GetTilingPattern(outer, PdfMatrix.Identity);
+
+        // Assert: objects 1 (image), 2 (inner image, discarded), 3 (image), and 4 (the pattern stream)
+        Assert.Equal(4, objects.Objects.Count);
+        Assert.Equal([2], objects.Discarded.Order());
+        Assert.Equal(new PdfReference(4, 0), reference);
+    }
+
+    /// <summary>
+    ///     Proves that when the outer callback fails after an inner pattern succeeded, everything is rolled back, the
+    ///     inner success included, and the inner pattern is drawn again by a later use.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetTilingPattern_OuterFailureAfterInnerSuccess_RollsBackInner()
+    {
+        // Arrange: an inner pattern that works, and an outer cell that uses it and then fails once
+        var objects = new TestImageCollector();
+        var cache = CreateRollbackCache(objects);
+        var box = PdfRectangle.FromSize(0, 0, 8, 8);
+        var innerCalls = 0;
+        var inner = PdfTilingPattern.Colored(box, cell =>
+        {
+            innerCalls++;
+            cell.DrawImage(PdfImage.FromPixels([2], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+        });
+        var fail = true;
+        var outer = PdfTilingPattern.Colored(box, cell =>
+        {
+            cell.SetFillPattern(inner);
+            if (fail)
+            {
+                throw new FormatException("outer");
+            }
+        });
+
+        // Act: the failed outer call, then the inner pattern on its own and the outer one again
+        Assert.Throws<FormatException>(() => cache.GetTilingPattern(outer, PdfMatrix.Identity));
+        var liveAfterFailure = objects.LiveCount;
+        cache.GetTilingPattern(inner, PdfMatrix.Identity);
+
+        // Assert: nothing was live after the failure, and the inner pattern was drawn again (two draws in all)
+        Assert.Equal(0, liveAfterFailure);
+        Assert.Equal(2, innerCalls);
+        Assert.Equal(2, objects.LiveCount);
+        fail = false;
+        cache.GetTilingPattern(outer, PdfMatrix.Identity);
+        Assert.Equal(2, innerCalls);
+        Assert.Equal(3, objects.LiveCount);
+    }
+
+    /// <summary>
+    ///     Proves that a failed callback keeps what was added before the call: an image and a font that were already in the
+    ///     document are neither discarded nor forgotten.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetTilingPattern_ObjectsAddedBeforeTheCall_AreKept()
+    {
+        // Arrange: an image and a font cached first, then a cell that uses both and a new image and fails
+        var objects = new TestImageCollector();
+        var cache = CreateRollbackCache(objects);
+        var image = PdfImage.FromPixels([1], 1, 1, PdfPixelFormat.Gray8);
+        var imageReference = cache.GetImage(image);
+        var font = cache.GetFont(PdfStandardFont.Courier);
+        var pattern = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 8, 8), cell =>
+        {
+            cell.DrawImage(image, 0, 0, 1, 1);
+            cell.BeginText().SetFont(PdfStandardFont.Courier, 9).EndText();
+            cell.DrawImage(PdfImage.FromPixels([2], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+            throw new FormatException("callback");
+        });
+
+        // Act
+        Assert.Throws<FormatException>(() => cache.GetTilingPattern(pattern, PdfMatrix.Identity));
+
+        // Assert: the earlier image and font are live and cached; only the new image was discarded
+        Assert.Equal(2, objects.LiveCount);
+        Assert.Equal([3], objects.Discarded.Order());
+        Assert.Equal(imageReference, cache.GetImage(image));
+        Assert.Same(font, cache.GetFont(PdfStandardFont.Courier));
+        Assert.Equal(3, objects.Objects.Count);
+    }
+
+    /// <summary>
+    ///     Proves that a cell that uses its own pattern after it drew leaves nothing behind: the refusal is a failure of
+    ///     the callback like any other.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetTilingPattern_CycleRefusal_LeavesNothing()
+    {
+        // Arrange: a cell that draws an image and then uses its own pattern
+        var objects = new TestImageCollector();
+        var cache = CreateRollbackCache(objects);
+        PdfTilingPattern? self = null;
+        self = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 8, 8), cell =>
+        {
+            cell.DrawImage(PdfImage.FromPixels([1], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+            cell.SetFillPattern(self!);
+        });
+
+        // Act and assert: refused, and nothing is live
+        Assert.Throws<InvalidOperationException>(() => cache.GetTilingPattern(self, PdfMatrix.Identity));
+        Assert.Single(objects.Objects);
+    }
+
+    /// <summary>
+    ///     Proves that without a discard callback (the default) a failed callback rolls back the cache entries only: the
+    ///     objects stay in the document, and a retry adds new ones.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetTilingPattern_DiscardMissing_RollsBackEntriesOnly()
+    {
+        // Arrange: a cache without a discard callback and a cell that draws an image and fails once
+        var objects = new TestImageCollector();
+        var cache = new DocumentResourceCache(objects.Add, new TestObjectResolver());
+        var image = PdfImage.FromPixels([1], 1, 1, PdfPixelFormat.Gray8);
+        var fail = true;
+        var pattern = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 8, 8), cell =>
+        {
+            cell.DrawImage(image, 0, 0, 1, 1);
+            if (fail)
+            {
+                throw new FormatException("callback");
+            }
+        });
+
+        // Act
+        Assert.Throws<FormatException>(() => cache.GetTilingPattern(pattern, PdfMatrix.Identity));
+        fail = false;
+        cache.GetTilingPattern(pattern, PdfMatrix.Identity);
+
+        // Assert: the image of the failed attempt stayed, and the retry added the image (its entry was rolled back) and the stream
+        Assert.Equal(3, objects.Objects.Count);
+        Assert.Empty(objects.Discarded);
+    }
+
+    /// <summary>
+    ///     Proves that when the document is disposed in the middle of a callback, the original
+    ///     <see cref="ObjectDisposedException"/> propagates, the objects that were added are discarded, and no secondary
+    ///     exception hides it.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetTilingPattern_DocumentDisposedInCallback_OriginalExceptionPropagates()
+    {
+        // Arrange: an add callback that works twice and then reports a disposed document, and a discard that is a no-op
+        var objects = new TestImageCollector();
+        var cache = new DocumentResourceCache(
+            value => objects.Objects.Count >= 2 ? throw new ObjectDisposedException("document") : objects.Add(value),
+            new TestObjectResolver(),
+            objects.Discard);
+        var pattern = PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, 8, 8), cell =>
+        {
+            cell.DrawImage(PdfImage.FromPixels([1], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+            cell.DrawImage(PdfImage.FromPixels([2], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+            cell.DrawImage(PdfImage.FromPixels([3], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1);
+        });
+
+        // Act and assert: the original exception, and the two images that were added are discarded
+        Assert.Throws<ObjectDisposedException>(() => cache.GetTilingPattern(pattern, PdfMatrix.Identity));
+        Assert.Equal(2, objects.Objects.Count);
+        Assert.Equal(0, objects.LiveCount);
+    }
+
+    /// <summary>
     ///     Proves that the stream content target hands the finished content and its own resource dictionary (empty when
     ///     nothing was registered) to its delegate once, never touches the resources of the document's other targets,
     ///     and refuses null arguments.

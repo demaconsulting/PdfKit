@@ -104,7 +104,8 @@ the enumerations: immutable public values with value equality, checked when they
 - *Type*: Public sealed class with a private constructor; the static `None` and the factories `Alpha(boundingBox,
   draw)` and `Luminosity(boundingBox, draw, options)`.
 - *Role*: Provider, consumed by applications through `PdfExtGState.SoftMask` and `PdfContentBuilder.SetGraphicsState`.
-- *Contract*: `IsNone`, `Subtype`, `BoundingBox`, and `Options`; the callback runs at most once per document, on the
+- *Contract*: `IsNone`, `Subtype`, `BoundingBox`, and `Options`; the callback runs at most once per document (again
+  after a failure, which is rolled back), on the
   calling thread, when a graphics state with the mask is first applied and before anything is written, on a builder
   that PdfKit finishes when the callback does not; its group is a separate content stream with its own resources.
 - *Constraints*: Immutable and thread-safe as far as the callback is; the callback must not tag content, use the mask it
@@ -127,7 +128,8 @@ the enumerations: immutable public values with value equality, checked when they
 - *Type*: Public sealed class with a private constructor; the static factory `Colored(boundingBox, draw, options)`.
 - *Role*: Provider, consumed by applications through `PdfContentBuilder.SetFillPattern` and `SetStrokePattern`.
 - *Contract*: `BoundingBox`, `XStep`, `YStep`, and `Matrix`, with `PdfTilingPatternOptions` (`XStep`, `YStep`,
-  `Matrix`); the callback draws the cell at most once per document, on the calling thread, when the pattern is first
+  `Matrix`); the callback draws the cell at most once per document (again after a failure, which is rolled back), on the
+  calling thread, when the pattern is first
   used and before anything is written, on a builder that PdfKit finishes when the callback does not; the cell is a
   separate content stream with its own resources, so it can use paths, text, images, forms, gradients, soft masks, and
   other patterns. Internally the pattern stream (`/PatternType 1`, `/PaintType 1`, `/TilingType 1`).

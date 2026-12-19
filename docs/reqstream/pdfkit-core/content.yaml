@@ -194,6 +194,7 @@ sections:
               - PdfKitCore-PdfSoftMaskDefinition-DrawCallback
               - PdfKitCore-PdfExtGState-SoftMask
               - PdfKitCore-ResourceRegistry-SoftMaskGroups
+              - PdfKitCore-ResourceRegistry-FailedCallbackRollback
             tests:
               - ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState
 
@@ -236,6 +237,7 @@ sections:
               - PdfKitCore-PdfTilingPattern-Validation
               - PdfKitCore-PdfContentBuilder-PatternColors
               - PdfKitCore-ResourceRegistry-TilingPatternCache
+              - PdfKitCore-ResourceRegistry-FailedCallbackRollback
             tests:
               - ContentSubsystem_TilingPatterns_UsedByFillAndStroke_SharedPatternAndResources
 

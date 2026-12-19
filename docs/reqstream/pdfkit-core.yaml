@@ -1143,6 +1143,7 @@ sections:
           - PdfKitCore_DrawSoftMasks_PdfA_SoftMaskAllowedInPart2And3AndFlaggedInPart1
           - PdfKitCore_DrawSoftMasks_UntaggedDrawingRefused_MaskGroupNotGuarded
           - PdfKitCore_DrawSoftMasks_MisuseRefused_PageUnchanged
+          - PdfKitCore_DrawSoftMasks_FailedGroupCallback_LeavesNothingInIncrementalSave
 
       - id: PdfKitCore-DrawGradients
         title: >-
@@ -1187,6 +1188,7 @@ sections:
           - PdfKitCore_DrawPatterns_PdfA_AllowedInEveryPart
           - PdfKitCore_DrawPatterns_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues
           - PdfKitCore_DrawPatterns_MisuseRefused_PageUnchanged
+          - PdfKitCore_DrawPatterns_FailedCellCallback_LeavesNothingInIncrementalOrFullSave
 
       - id: PdfKitCore-ContentValidation
         title: >-

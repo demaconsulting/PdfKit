@@ -25,7 +25,9 @@ N/A - standard test environment.
 - The cell is drawn once per document however many matrices and targets use the pattern, again for another document,
   with one stream per matrix; a cell that finishes its own builder is accepted.
 - A cell that uses its own pattern (also through another pattern), that leaves a state that cannot be finished, that
-  throws, or that tags its content is refused with the documented exception and nothing is written.
+  throws, or that tags its content is refused with the documented exception and nothing is written; what such a cell
+  added before it failed (objects and cache entries, nested ones included) is discarded, so the document is as before
+  the call except for the unused object numbers.
 - Invalid arguments are refused with the documented exception types.
 
 #### Test Scenarios
@@ -71,7 +73,8 @@ caches) is drawn into each. This scenario is tested by
 `PdfTilingPattern_DrawCallback_SamePatternInTwoDocuments_DrawnPerDocument`.
 
 **PdfTilingPattern_DrawCallback_UsesOwnPattern_ThrowsInvalidOperationException** (error path): a cell that fills with
-its own pattern, and two patterns that fill with each other, are refused every time and nothing is written or cached.
+its own pattern, and two patterns that fill with each other, are refused every time and nothing is written or cached (a
+cell that drew something first leaves nothing live either).
 This scenario is tested by `PdfTilingPattern_DrawCallback_UsesOwnPattern_ThrowsInvalidOperationException`.
 
 **PdfTilingPattern_DrawCallback_FinishesBuilder_IsAccepted**: a callback that calls `Finish` itself yields the pattern
@@ -81,6 +84,11 @@ with the content it drew. This scenario is tested by `PdfTilingPattern_DrawCallb
 leaves a saved state open is refused, and a callback that throws propagates its exception; the builder stays usable and
 no object or resource is added. This scenario is tested by
 `PdfTilingPattern_DrawCallback_LeavesStateOpenOrThrows_PropagatesAndWritesNothing`.
+
+**PdfTilingPattern_DrawCallback_DrawsThenThrows_DiscardsWhatItAdded** (error path): a cell that draws an image and a
+shading and then throws propagates its exception, and every object it added is discarded (the numbers stay used), no
+pattern resource is registered, and the builder still draws. This scenario is tested by
+`PdfTilingPattern_DrawCallback_DrawsThenThrows_DiscardsWhatItAdded`.
 
 **PdfTilingPattern_DrawCallback_TagInsideCallback_ThrowsInvalidOperationException** (error path): a cell that calls
 `Tag` on a document with a structure builder is refused. This scenario is tested by

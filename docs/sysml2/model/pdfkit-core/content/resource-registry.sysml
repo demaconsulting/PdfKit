@@ -11,7 +11,7 @@ package PdfKitCore_ResourceRegistry {
     private import PdfKitCore_PdfDictionary::*;
 
     part def ResourceRegistry {
-        doc /* Names resource references uniquely per category (fonts, XObjects, graphics states, patterns, shadings) in the resource dictionary of a page or form, reusing existing names and never overwriting them, keeps the per-document cache that adds each font, image, graphics state, shading, and shading pattern to a document once, draws the transparency group of each soft mask and the cell of each tiling pattern once per document, and completes the document's fonts, in first-use order, when the document asks for its final objects, and provides the content target for streams that are neither pages nor forms of the caller. */
+        doc /* Names resource references uniquely per category (fonts, XObjects, graphics states, patterns, shadings) in the resource dictionary of a page or form, reusing existing names and never overwriting them, keeps the per-document cache that adds each font, image, graphics state, shading, and shading pattern to a document once, draws the transparency group of each soft mask and the cell of each tiling pattern once per document as a transaction (when the callback fails, the objects it added, through a discard callback that the document supplies, and the cache entries it made, nested ones included, are rolled back), and completes the document's fonts, in first-use order, when the document asks for its final objects, and provides the content target for streams that are neither pages nor forms of the caller. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

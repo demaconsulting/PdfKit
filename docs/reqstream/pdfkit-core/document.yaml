@@ -330,6 +330,7 @@ sections:
               - PdfKitCore-ChangeTracker-NewObjects
               - PdfKitCore-ChangeTracker-ReplacedObjects
               - PdfKitCore-ChangeTracker-NumberAllocation
+              - PdfKitCore-ChangeTracker-DiscardObject
               - PdfKitCore-ChangeTracker-Disposal
             tests:
               - DocumentSubsystem_EditObjects_AddedAndReplacedObjects_Saved

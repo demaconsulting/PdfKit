@@ -27,6 +27,16 @@ namespace DemaConsulting.PdfKit.Content;
 ///         identifies the document for them instead (<see cref="PdfFormXObject"/> keeps the cache of the document
 ///         that created it). Not thread-safe, like the document it belongs to.
 ///     </para>
+///     <para>
+///         A drawing callback that fails (the cell of a tiling pattern, the group of a soft mask) is rolled back: the
+///         objects it added through <see cref="AddObject"/> and the cache entries it made, nested callbacks that
+///         succeeded included, are discarded, so the document is as it was before the call and the next use calls the
+///         callback again. The rollback is a journal that exists only while such a callback runs (a transaction, which
+///         can nest). What it cannot undo: the object numbers that the failed attempt used (a gap, which a full save
+///         does not write and an incremental save does not need), glyphs that the callback showed with a font that was
+///         already in the document (they stay in the subset of that font, which is harmless), and objects that the
+///         callback added to the document directly instead of through the builder (they belong to the caller).
+///     </para>
 /// </remarks>
 internal sealed class DocumentResourceCache
 {
@@ -88,6 +98,27 @@ internal sealed class DocumentResourceCache
     private readonly HashSet<PdfTilingPattern> _patternsInProgress = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    ///     Adds an indirect object to the document, which <see cref="AddObject"/> wraps to journal what a transaction adds.
+    /// </summary>
+    private readonly Func<PdfObject, PdfReference> _addObject;
+
+    /// <summary>
+    ///     Removes an object that was added and never became part of the document, or null when objects cannot be
+    ///     discarded (then a rollback removes the cache entries only).
+    /// </summary>
+    private readonly Action<PdfReference>? _discardObject;
+
+    /// <summary>
+    ///     The undo actions of the open transactions, in the order of the changes they undo; empty when none is open.
+    /// </summary>
+    private readonly List<Action> _journal = [];
+
+    /// <summary>
+    ///     The number of open transactions (the drawing callbacks that run, which nest); 0 when nothing is recorded.
+    /// </summary>
+    private int _transactionDepth;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="DocumentResourceCache"/> class.
     /// </summary>
     /// <param name="addObject">
@@ -95,17 +126,26 @@ internal sealed class DocumentResourceCache
     ///     (for example <see cref="ObjectDisposedException"/> for a disposed document) propagates to the caller.
     /// </param>
     /// <param name="resolver">The document, used to follow indirect resource dictionaries; must not be null.</param>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    public DocumentResourceCache(Func<PdfObject, PdfReference> addObject, IPdfObjectResolver resolver)
+    /// <param name="discardObject">
+    ///     Removes an object that <paramref name="addObject"/> added, so that a failed drawing callback leaves no
+    ///     objects behind; must not throw. Null (the default) means objects cannot be discarded and a rollback removes
+    ///     the cache entries only.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="addObject"/> or <paramref name="resolver"/> is null.</exception>
+    public DocumentResourceCache(Func<PdfObject, PdfReference> addObject, IPdfObjectResolver resolver, Action<PdfReference>? discardObject = null)
     {
         ArgumentNullException.ThrowIfNull(addObject);
         ArgumentNullException.ThrowIfNull(resolver);
-        AddObject = addObject;
+        _addObject = addObject;
+        _discardObject = discardObject;
+        AddObject = Add;
         Resolver = resolver;
     }
 
     /// <summary>
-    ///     Gets the callback that adds an indirect object to the document.
+    ///     Gets the callback that adds an indirect object to the document, which the cache and the builders it serves
+    ///     use for every object they add; while a drawing callback runs, it also records the object so that a failure
+    ///     can discard it.
     /// </summary>
     public Func<PdfObject, PdfReference> AddObject { get; }
 
@@ -134,8 +174,12 @@ internal sealed class DocumentResourceCache
         if (!_fonts.TryGetValue(font, out var resource))
         {
             resource = font.CreateResource(AddObject);
-            _fonts[font] = resource;
+            Remember(_fonts, font, resource);
             _fontOrder.Add(resource);
+            if (_transactionDepth > 0)
+            {
+                _journal.Add(() => _fontOrder.Remove(resource));
+            }
         }
 
         return resource;
@@ -175,7 +219,7 @@ internal sealed class DocumentResourceCache
         if (!_images.TryGetValue(image, out var reference))
         {
             reference = image.AddTo(AddObject);
-            _images[image] = reference;
+            Remember(_images, image, reference);
         }
 
         return reference;
@@ -206,7 +250,7 @@ internal sealed class DocumentResourceCache
             }
 
             reference = AddObject(state.ToDictionary(softMask));
-            _states[state] = reference;
+            Remember(_states, state, reference);
         }
 
         return reference;
@@ -225,7 +269,7 @@ internal sealed class DocumentResourceCache
         if (!_shadings.TryGetValue(shading, out var reference))
         {
             reference = AddObject(shading.ToDictionary());
-            _shadings[shading] = reference;
+            Remember(_shadings, shading, reference);
         }
 
         return reference;
@@ -264,7 +308,7 @@ internal sealed class DocumentResourceCache
             }
 
             reference = AddObject(dictionary);
-            _shadingPatterns[(shading, matrix)] = reference;
+            Remember(_shadingPatterns, (shading, matrix), reference);
         }
 
         return reference;
@@ -301,11 +345,11 @@ internal sealed class DocumentResourceCache
         if (!_tilingCells.TryGetValue(pattern, out var cell))
         {
             cell = DrawTilingCell(pattern);
-            _tilingCells[pattern] = cell;
+            Remember(_tilingCells, pattern, cell);
         }
 
         reference = AddObject(pattern.CreateStream(cell.Resources, cell.Content, matrix));
-        _tilingPatterns[(pattern, matrix)] = reference;
+        Remember(_tilingPatterns, (pattern, matrix), reference);
         return reference;
     }
 
@@ -328,16 +372,20 @@ internal sealed class DocumentResourceCache
 
         try
         {
-            (PdfDictionary Resources, byte[] Content)? drawn = null;
-            var target = new StreamContentTarget(this, (resources, content) => drawn = (resources, content));
-            var builder = new PdfContentBuilder(target);
-            pattern.Draw(builder);
-            if (!builder.IsFinished)
+            // The cell is a transaction: when the callback fails after it drew, what it added is discarded
+            return RunTransaction(() =>
             {
-                builder.Finish();
-            }
+                (PdfDictionary Resources, byte[] Content)? drawn = null;
+                var target = new StreamContentTarget(this, (resources, content) => drawn = (resources, content));
+                var builder = new PdfContentBuilder(target);
+                pattern.Draw(builder);
+                if (!builder.IsFinished)
+                {
+                    builder.Finish();
+                }
 
-            return drawn ?? throw new InvalidOperationException("The tiling pattern cell was not stored.");
+                return drawn ?? throw new InvalidOperationException("The tiling pattern cell was not stored.");
+            });
         }
         finally
         {
@@ -383,23 +431,104 @@ internal sealed class DocumentResourceCache
 
         try
         {
-            // Draw the group on a stream target that adds the form when the builder finishes
-            PdfReference? added = null;
-            var target = new StreamContentTarget(this, (resources, content) => added = AddObject(mask.CreateGroupForm(resources, content)));
-            var builder = new PdfContentBuilder(target);
-            mask.Draw(builder);
-            if (!builder.IsFinished)
+            // The group is a transaction: when the callback fails after it drew, what it added is discarded
+            return RunTransaction(() =>
             {
-                builder.Finish();
-            }
+                // Draw the group on a stream target that adds the form when the builder finishes
+                PdfReference? added = null;
+                var target = new StreamContentTarget(this, (resources, content) => added = AddObject(mask.CreateGroupForm(resources, content)));
+                var builder = new PdfContentBuilder(target);
+                mask.Draw(builder);
+                if (!builder.IsFinished)
+                {
+                    builder.Finish();
+                }
 
-            reference = added ?? throw new InvalidOperationException("The soft mask group was not stored.");
-            _softMaskGroups[mask] = reference;
-            return reference;
+                var groupReference = added ?? throw new InvalidOperationException("The soft mask group was not stored.");
+                Remember(_softMaskGroups, mask, groupReference);
+                return groupReference;
+            });
         }
         finally
         {
             _inProgress.Remove(mask);
+        }
+    }
+
+    /// <summary>
+    ///     Adds an object to the document, and records it in the journal when a drawing callback runs, so that a failure
+    ///     of the callback can discard it.
+    /// </summary>
+    /// <param name="value">The object to add.</param>
+    /// <returns>The reference to the new object.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private PdfReference Add(PdfObject value)
+    {
+        var reference = _addObject(value);
+        if (_transactionDepth > 0 && _discardObject is { } discard)
+        {
+            _journal.Add(() => discard(reference));
+        }
+
+        return reference;
+    }
+
+    /// <summary>
+    ///     Stores a cache entry, and records its removal in the journal when a drawing callback runs.
+    /// </summary>
+    /// <typeparam name="TKey">The key type of the map.</typeparam>
+    /// <typeparam name="TValue">The value type of the map.</typeparam>
+    /// <param name="map">The cache map.</param>
+    /// <param name="key">The key, which the map does not hold yet.</param>
+    /// <param name="value">The value.</param>
+    private void Remember<TKey, TValue>(Dictionary<TKey, TValue> map, TKey key, TValue value)
+        where TKey : notnull
+    {
+        map[key] = value;
+        if (_transactionDepth > 0)
+        {
+            _journal.Add(() => map.Remove(key));
+        }
+    }
+
+    /// <summary>
+    ///     Runs the drawing of a callback as a transaction: when it succeeds its changes stay (for the enclosing
+    ///     transaction, if there is one, which may still undo them); when it throws, every object it added and every
+    ///     cache entry it made is undone, newest first, and the original exception propagates.
+    /// </summary>
+    /// <remarks>
+    ///     An inner failure that the outer callback catches undoes the inner part only; an outer failure undoes
+    ///     everything the outer callback added, inner successes included. A refusal of a cycle is just another failure.
+    ///     The journal is cleared when the outermost transaction ends.
+    /// </remarks>
+    /// <typeparam name="T">The type of the result.</typeparam>
+    /// <param name="body">Draws the callback and stores its result; whatever it throws is rethrown after the rollback.</param>
+    /// <returns>The result of <paramref name="body"/>.</returns>
+    private T RunTransaction<T>(Func<T> body)
+    {
+        var mark = _journal.Count;
+        _transactionDepth++;
+        try
+        {
+            return body();
+        }
+        catch
+        {
+            // Undo newest first, so that an entry is removed before what it refers to
+            for (var index = _journal.Count - 1; index >= mark; index--)
+            {
+                _journal[index]();
+            }
+
+            _journal.RemoveRange(mark, _journal.Count - mark);
+            throw;
+        }
+        finally
+        {
+            if (--_transactionDepth == 0)
+            {
+                _journal.Clear();
+            }
         }
     }
 }

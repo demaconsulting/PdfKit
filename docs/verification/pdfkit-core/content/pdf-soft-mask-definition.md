@@ -26,7 +26,9 @@ N/A - standard test environment.
 - The callback runs once per document however many states use the mask, once for each document that uses it, may finish
   its builder itself, and its builder is finished by PdfKit otherwise.
 - A mask that (indirectly) uses itself, a builder left with an open `q`, a callback that throws, and tagging inside the
-  callback are refused without leaving an object or content behind, and a failed callback does not stop the next use.
+  callback are refused without leaving an object or content behind (objects and cache entries that the callback added
+  before it failed are discarded, nested ones included, except for the unused object numbers), and a failed callback
+  does not stop the next use.
 
 #### Test Scenarios
 
@@ -88,6 +90,11 @@ is written. This scenario is tested by
 **PdfSoftMaskDefinition_DrawCallback_Throws_PropagatesAndWritesNothing** (error path): a callback that throws a
 `FormatException` has that exception propagate unchanged from `SetGraphicsState`; nothing is written and the builder
 still draws. This scenario is tested by `PdfSoftMaskDefinition_DrawCallback_Throws_PropagatesAndWritesNothing`.
+
+**PdfSoftMaskDefinition_DrawCallback_DrawsThenThrows_DiscardsWhatItAdded** (error path): a callback that draws an image
+and a shading and then throws propagates its exception, and every object it added is discarded (the numbers stay
+used); the builder still draws. This scenario is tested by
+`PdfSoftMaskDefinition_DrawCallback_DrawsThenThrows_DiscardsWhatItAdded`.
 
 **PdfSoftMaskDefinition_DrawCallback_TagInsideCallback_ThrowsInvalidOperationException** (error path): a group that tags
 its content with an open structure element is refused, because the group is neither a page nor a form. This scenario is

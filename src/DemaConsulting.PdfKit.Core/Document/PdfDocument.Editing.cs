@@ -31,9 +31,10 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <remarks>
     ///     Created on first access. It adds objects through <see cref="AddObject"/>, so registering a new resource
-    ///     after disposal throws <see cref="ObjectDisposedException"/>.
+    ///     after disposal throws <see cref="ObjectDisposedException"/>. It discards the objects of a failed drawing
+    ///     callback through the change tracker (the numbers they used are not reused).
     /// </remarks>
-    internal DocumentResourceCache ResourceCache => _resourceCache ??= new DocumentResourceCache(AddObject, this);
+    internal DocumentResourceCache ResourceCache => _resourceCache ??= new DocumentResourceCache(AddObject, this, reference => _tracker.Discard(reference.Id));
 
     /// <summary>
     ///     Adds a new indirect object to the document.

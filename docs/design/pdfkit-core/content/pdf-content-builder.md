@@ -169,7 +169,8 @@ drawing registers nothing; they write `Do`, wrapped in `q`, the placing `cm`, an
 **SetGraphicsState(state)**: checks the graphics object (page level or text), then registers the state (cache by value,
 prefix `GS`) and writes `gs`. Registering a state with a soft mask draws the mask's group once per document
 (`DocumentResourceCache.GetSoftMaskGroup`) before the name is written, so a callback that throws, a mask that uses
-itself, or a disposed document leaves the content unchanged (the cache is asked before the target's resources, so a
+itself, or a disposed document leaves the content unchanged and the document without the objects and cache entries the
+callback added (see **ResourceRegistry**; the cache is asked before the target's resources, so a
 failed callback does not even make a page create a resource dictionary of its own).
 
 **PaintShading(shading)**: at page level only, checks the shading, notes the drawing for the guard, then gets the
