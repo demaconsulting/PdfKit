@@ -1,0 +1,64 @@
+---
+# PdfTilingPattern Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfTilingPattern unit (with PdfTilingPatternOptions) of the Content subsystem: colored
+#   tiling patterns whose cell is drawn by a content callback once per document, the pattern stream with its bounding
+#   box, steps, matrix, and resources, and the validation of the cell and steps
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: PdfTilingPattern Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfTilingPattern-Cell
+                title: >-
+                  The PdfTilingPattern unit shall write a colored tiling pattern as a pattern stream of type 1 with
+                  paint type 1 and tiling type 1, the bounding box of the cell, the horizontal and vertical steps
+                  (the size of the cell unless the options give them), the pattern matrix followed by the matrix of
+                  the use (left out for the identity), the content of the cell, and a resource dictionary of its own
+                  that is written even when empty and that holds what the cell uses (fonts, images, shadings, soft
+                  masks, and other patterns).
+                justification: |
+                  A colored tiling pattern is the PDF form of the SVG pattern element (ISO 32000-2 §8.7.3); the cell
+                  paints with its own colors, a content stream must not inherit resource names (a PDF/A-4 rule), and
+                  the pattern matrix is the SVG patternTransform.
+                tests:
+                  - PdfTilingPattern_Colored_WritesType1StreamWithCellContentBboxStepsAndResources
+                  - PdfTilingPattern_Colored_Steps_DefaultToCellSizeAndTakeOptions
+                  - PdfTilingPattern_Colored_Matrix_WrittenWhenNotIdentityAndConcatenated
+                  - PdfTilingPattern_Colored_CellUsesResources_RegisteredInPatternResources
+                  - PdfTilingPattern_Colored_CellUsesNoResources_WritesEmptyResources
+                  - PdfTilingPatternOptions_Equality_ValueBased
+
+              - id: PdfKitCore-PdfTilingPattern-DrawCallback
+                title: >-
+                  The PdfTilingPattern unit shall draw the cell with its callback once per document on first use,
+                  before anything is written to the content, finish the builder of the cell when the callback did not,
+                  draw it again for another document, write one stream per matrix that shares the drawn cell, refuse a
+                  cell that uses its own pattern (directly or through another pattern) and a cell that tries to tag its
+                  content, and let a failing callback propagate with nothing written.
+                justification: |
+                  The pattern is created before any document exists and is deferred like fonts and images, so the cell
+                  is drawn into each document that uses it; a cell that refers to itself would recurse without end; a
+                  cell is not part of the structure tree.
+                tests:
+                  - PdfTilingPattern_DrawCallback_SameMatrixTwiceAndOtherMatrix_OneCallAndOneStreamPerMatrix
+                  - PdfTilingPattern_DrawCallback_SamePatternInTwoDocuments_DrawnPerDocument
+                  - PdfTilingPattern_DrawCallback_UsesOwnPattern_ThrowsInvalidOperationException
+                  - PdfTilingPattern_DrawCallback_FinishesBuilder_IsAccepted
+                  - PdfTilingPattern_DrawCallback_LeavesStateOpenOrThrows_PropagatesAndWritesNothing
+                  - PdfTilingPattern_DrawCallback_TagInsideCallback_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfTilingPattern-Validation
+                title: >-
+                  The PdfTilingPattern unit shall refuse a null callback, a cell with no area, and a horizontal or
+                  vertical step that is not a finite number greater than zero, with the documented exception types.
+                justification: |
+                  A cell with no area or a step of zero cannot be painted or tiled, and must be refused by the call
+                  that made it, not discovered by a reader that shows nothing.
+                tests:
+                  - PdfTilingPattern_Colored_InvalidArguments_Throw
+                  - PdfTilingPatternOptions_Steps_InvalidValues_ThrowArgumentOutOfRangeException

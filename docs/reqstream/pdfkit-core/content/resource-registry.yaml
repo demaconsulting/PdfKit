@@ -104,3 +104,14 @@ sections:
                   pattern matrix is part of what makes two patterns equal.
                 tests:
                   - DocumentResourceCache_GetShadingAndPattern_RepeatedUse_ReferencesShared
+
+              - id: PdfKitCore-ResourceRegistry-TilingPatternCache
+                title: >-
+                  The ResourceRegistry unit shall draw the cell of a tiling pattern once per document and add the
+                  pattern stream once per pattern instance and matrix, with the streams of different matrices sharing
+                  the drawn cell and its resources, and refuse a null pattern.
+                justification: |
+                  Many shapes and pages use one pattern; drawing the cell once and adding one stream per matrix keeps
+                  files small, and the matrix is part of what makes two pattern streams equal.
+                tests:
+                  - DocumentResourceCache_GetTilingPattern_RepeatedUse_ReferencesShared

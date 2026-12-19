@@ -77,9 +77,9 @@ for the `/EmbeddedFiles` entry of the name dictionary and not for a file in it (
 | `pdfa-4f-uf-null.pdf` | 4f | `4f`: rule 6.9-2 (`/UF` is null) | `EmbeddedFileNotAssociated` |
 | `pdfa-4-action-unknown.pdf` | 4 | `4`: rule 6.6.1-1 (action type Bogus) | `ForbiddenAction` |
 | `pdfa-2b-action-unknown.pdf` | 2b | `2b`: rule 6.5.1-1 (action type Bogus) | `ForbiddenAction` |
-| `pdfa-3b-paint.pdf` | 3b | `3b`: compliant (soft masks and gradients, no page `/Group`) | no issue |
-| `pdfa-2b-paint.pdf` | 2b | `2b`: compliant (soft masks and gradients, no page `/Group`) | no issue |
-| `pdfa-1b-paint.pdf` | 1b | `1b`: compliant (opaque gradients, `/SMask /None` only) | no issue |
+| `pdfa-3b-paint.pdf` | 3b | `3b`: compliant (soft masks, gradients, and tiling patterns, no page `/Group`) | no issue |
+| `pdfa-2b-paint.pdf` | 2b | `2b`: compliant (soft masks, gradients, and tiling patterns, no page `/Group`) | no issue |
+| `pdfa-1b-paint.pdf` | 1b | `1b`: compliant (opaque gradients, tiling patterns, `/SMask /None` only) | no issue |
 | `pdfa-1b-paint-soft-mask.pdf` | 1b | `1b`: rule 6.4-1 (4 checks) | 2 x `ForbiddenFeature` (soft mask and group) |
 
 The system test is `PdfKitCore_PdfAChecker_SampleVerdicts_MatchVeraPdfRules`; its case has the name of the sample

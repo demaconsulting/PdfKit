@@ -36,7 +36,7 @@ The diagram below shows how an application calls the libraries and how a user or
   as it was signed)
 - 🔀 **Merging**: Import pages with their bookmarks, form fields, and tag structure
 - 🎨 **Page Drawing**: Shapes, text in standard and subset embedded fonts, glyph runs, axial and radial gradients
-  (also with stop opacity), and alpha and luminosity soft masks
+  (also with stop opacity), tiling patterns, and alpha and luminosity soft masks
 - 🖼️ **Images**: Draw JPEG and PNG images and raw pixel buffers, with transparency
 - ⚙️ **Content**: Parse, edit, and interpret content (active resources, pattern colors, typed soft masks, transparency
   groups, state events, and shared font caches for devices); extract text and images (diagnostics, cancellation)

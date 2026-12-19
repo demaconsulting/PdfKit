@@ -5,8 +5,9 @@
 The `ResourceRegistry` unit is verified with unit tests in `Content/ResourceRegistryTests.cs`. `ResourceRegistry` works
 on in-memory dictionaries with the `TestObjectResolver` double for indirect category dictionaries;
 `DocumentResourceCache` adds its objects through a `TestImageCollector` (or a failing callback) standing in for a
-document. The standard fonts, images, `PdfExtGState`, `PdfSoftMaskDefinition`, `PdfShading`, and `PdfContentBuilder`
-(which draws a mask group) are documented dependencies used as they are; font completion is observed through a test
+document. The standard fonts, images, `PdfExtGState`, `PdfSoftMaskDefinition`, `PdfShading`, `PdfTilingPattern`, and
+`PdfContentBuilder` (which draws a mask group and a pattern cell) are documented dependencies used as they are; font
+completion is observed through a test
 double font whose resource logs each completion and replaces its object.
 
 #### Test Environment
@@ -26,6 +27,8 @@ N/A - standard test environment.
 - Pattern and shading names use the prefixes `P` and `Sh` in their own categories.
 - The cache adds a shading once per instance and a shading pattern once per shading instance and matrix, patterns of
   different matrices sharing the shading object.
+- The cache draws the cell of a tiling pattern once per document and pattern instance, adds one stream per instance and
+  matrix that shares the drawn cell, and refuses a cell that uses its own pattern.
 - Completing the fonts completes each cached font resource once, in first-use order, through the given callback.
 - Invalid arguments are refused.
 
@@ -90,3 +93,8 @@ reference and an equal shading created separately gets another; a pattern of the
 equal matrix) is one object, a pattern of another matrix and one of the other shading are others, and five objects are
 added in all (two shadings and three patterns); null shadings are refused. This scenario is tested by
 `DocumentResourceCache_GetShadingAndPattern_RepeatedUse_ReferencesShared`.
+
+**DocumentResourceCache_GetTilingPattern_RepeatedUse_ReferencesShared**: asking for one pattern with the identity matrix
+(also written as an equal matrix) returns one reference, another matrix and an equal pattern created separately return
+others, the cell of each pattern instance is drawn once (two calls in all), three streams are added, and a null pattern
+is refused. This scenario is tested by `DocumentResourceCache_GetTilingPattern_RepeatedUse_ReferencesShared`.

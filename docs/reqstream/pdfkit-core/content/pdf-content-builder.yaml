@@ -234,6 +234,24 @@ sections:
                   - PdfContentBuilder_SetFillShading_StopOpacity_ThrowsArgumentException
                   - PdfContentBuilder_SetFillShading_InPath_ThrowsInvalidOperationException
 
+              - id: PdfKitCore-PdfContentBuilder-PatternColors
+                title: >-
+                  The PdfContentBuilder unit shall set a tiling pattern as the fill or stroke color with the pattern
+                  color space and the scn or SCN operator, naming the pattern stream (which maps the pattern to the
+                  default coordinate system of the page or form by its own matrix followed by the matrix of the use) in
+                  the /Pattern resources once per pattern and matrix, allow it at page level and in a text object,
+                  count filling with it as drawing for the untagged-content guard (choosing it is not drawing), and
+                  refuse a null pattern, a path or clip, a finished builder, and a cell that cannot be drawn before
+                  anything is registered.
+                justification: |
+                  A tiling pattern makes a repeated cell the color of shapes, text, and strokes (ISO 32000-2 §8.7.3);
+                  like the paint of a path it must be tagged or an artifact in a tagged document, and a refused call
+                  must change nothing.
+                tests:
+                  - PdfContentBuilder_SetStrokePattern_WritesPatternColorSpaceAndSCN
+                  - PdfContentBuilder_SetFillPattern_InvalidStateOrNull_ThrowsAndRegistersNothing
+                  - PdfContentBuilderTagging_Guard_FillWithPattern_ThrowsOutsideTagsAndCellCannotTag
+
               - id: PdfKitCore-PdfContentBuilder-MarkedContent
                 title: >-
                   The PdfContentBuilder unit shall write BMC, BDC with an inline property list or an MCID, and EMC,

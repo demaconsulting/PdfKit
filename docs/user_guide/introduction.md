@@ -79,7 +79,7 @@ This user guide covers:
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Signing documents, adding timestamps, and verifying signatures with the signing library
 - Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
-  images, form XObjects, transparency, gradients, soft masks, and marked content
+  images, form XObjects, transparency, gradients, tiling patterns, soft masks, and marked content
 - The API reference of the library
 - The `pdfkit` command, its PDF commands, its built-in `pdfkit help` command, and its options
 - Practical examples for various scenarios
@@ -6042,10 +6042,10 @@ Transparency needs PDF 1.4; like images, the document version is not raised auto
 
 ## Gradients, Patterns, and Soft Masks
 
-These are the vector forms of what SVG draws with `linearGradient`, `radialGradient`, and `mask`: a color that blends
-along a line or between two circles (a gradient), and a mask that fades what is painted after it (a soft mask). They are
-resources like fonts and images: each is created without a document, can be shared, and is added to every document
-that uses it, once.
+These are the vector forms of what SVG draws with `linearGradient`, `radialGradient`, `pattern`, and `mask`: a color
+that blends along a line or between two circles (a gradient), a small drawing that repeats to fill a shape (a tiling
+pattern), and a mask that fades what is painted after it (a soft mask). They are resources like fonts and images: each
+is created without a document, can be shared, and is added to every document that uses it, once.
 
 ### Gradients
 
@@ -6143,8 +6143,9 @@ color that fades, so use the same color as the first stop for a fade-out of one 
 **How do I use a gradient in PDF/A?** Use `DeviceRgb` or `DeviceGray` stops with the PDF/A output of `EnablePdfA`;
 leave out stop opacity for PDF/A-1.
 
-**How do I map an SVG gradient?** The table lists the attributes of SVG and what to call. Convert the colors of the
-`stop` elements to `PdfColor` and clamp the offsets to be non-decreasing, as SVG does.
+**How do I map an SVG gradient, pattern, or mask?** The table lists the attributes of SVG and what to call; the
+sections on patterns and soft masks explain the rows for `pattern` and `mask`. Convert the colors of the `stop` elements
+to `PdfColor` and clamp the offsets to be non-decreasing, as SVG does.
 
 | SVG | PdfKit |
 | --- | --- |
@@ -6161,6 +6162,12 @@ leave out stop opacity for PDF/A-1.
 | `stop-opacity` | the `opacity` of the stop |
 | `fill-opacity`, `opacity` | `PdfExtGState.FillAlpha` |
 | gradient as `stroke` | `SetStrokeShading` |
+| `pattern width height` | `BoundingBox` of `PdfTilingPattern.Colored` |
+| `pattern x y` | translation in the pattern `Matrix` |
+| `patternTransform` | the pattern `Matrix`, after the translation |
+| `patternUnits`, `patternContentUnits` | scale in the `Matrix` or the cell |
+| `pattern` as `fill` or `stroke` | `SetFillPattern`, `SetStrokePattern` |
+| `mask`, `mask-type="alpha"` | `PdfSoftMaskDefinition.Luminosity`, `.Alpha` |
 
 *Units and transforms.* For `userSpaceOnUse` pass the coordinates unchanged. To place a gradient on a shape, either
 paint it with `PaintShading` after `Transform(ctm)` inside a clip, or use `SetFillShading(shading, matrix)` where
@@ -6179,6 +6186,109 @@ whose circles share a center by scaling the end radius by `n`. Choose `n` so tha
 
 **What is not available.** Mesh shadings, a shading background or bounding box, function-based shadings, and transfer
 functions (which PDF/A forbids) are not offered, and the number of periods of a repeating gradient is yours to choose.
+
+### Patterns
+
+A tiling pattern repeats a small drawing, the cell, to fill a shape or an outline: hatching, dots, and textures, the
+`pattern` element of SVG. `PdfTilingPattern.Colored` takes the cell's rectangle and a callback that draws one cell with
+a `PdfContentBuilder`, so everything the builder draws (paths, text, images, forms, gradients, soft masks, even another
+pattern) can be in the cell. The pattern is the fill or stroke color from `SetFillPattern` or `SetStrokePattern` on, and
+every shape filled or stroked meanwhile shows the part of the tiled plane that lies under it:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+
+// A hatch: a diagonal line in an 8 by 8 cell, used for the fill and, as a thick line, for the outline
+var hatch = PdfTilingPattern.Colored(
+    PdfRectangle.FromSize(0, 0, 8, 8),
+    cell => cell.SetStrokeColor(PdfColor.FromRgb(0.1, 0.3, 0.6)).SetLineWidth(1).MoveTo(0, 0).LineTo(8, 8).Stroke());
+content.SaveState()
+    .SetFillPattern(hatch)
+    .SetStrokePattern(hatch)
+    .SetLineWidth(8)
+    .Rectangle(80, 600, 160, 80)
+    .FillAndStroke()
+    .RestoreState();
+
+// Dots with a gradient inside the cell: 14 units apart although the cell is 12 wide, turned by 15 degrees, and moved
+// by a matrix that shifts the whole pattern
+var sphere = PdfShading.Radial(
+    (4, 8),
+    0,
+    (5, 7),
+    5,
+    [new PdfGradientStop(0, PdfColor.FromRgb(1, 1, 0.8)), new PdfGradientStop(1, PdfColor.FromRgb(0.7, 0.2, 0.1))]);
+var dots = PdfTilingPattern.Colored(
+    PdfRectangle.FromSize(0, 0, 12, 12),
+    cell => cell.SaveState().Circle(6, 6, 5).Clip().EndPath().PaintShading(sphere).RestoreState(),
+    new PdfTilingPatternOptions { XStep = 14, YStep = 14, Matrix = PdfMatrix.Rotation(15) });
+content.SaveState()
+    .SetFillPattern(dots, PdfMatrix.Translation(40, 0))
+    .Rectangle(280, 600, 200, 80)
+    .Fill()
+    .RestoreState();
+content.Finish();
+
+document.Save("patterns.pdf");
+```
+
+**The cell and the steps.** The cell is the rectangle `boundingBox` in pattern space (what the callback paints outside
+it is clipped), and the cells are repeated every `XStep` to the right and every `YStep` upward. Without options the
+steps are the width and height of the cell, so the cells touch. Larger steps leave gaps, smaller steps overlap the
+cells, and a step must be a finite number greater than zero.
+
+**The coordinate system.** As for gradients as colors, **the coordinates of a pattern are in the default coordinate
+system of the page or form, not in the user space in effect**: `Transform` does not move, scale, or rotate the tiles.
+Two matrices place the pattern. `PdfTilingPatternOptions.Matrix` belongs to the pattern (the SVG `patternTransform`),
+and the `matrix` argument of `SetFillPattern` and `SetStrokePattern` maps the result to the default system of the page
+or form (pass the accumulated transformation of an SVG element); the first is applied first. The pattern with a matrix
+is part of its identity: the same pattern with the same matrix is one object in the document, and with another matrix it
+is another pattern object that shares the drawn cell.
+
+**The callback.** PdfKit calls the callback at most once for each document, on your thread, when the pattern is first
+used and before anything is written to the content; a pattern used on every page of a document is drawn once, and a
+pattern used in two documents is drawn into each. The cell is a separate content stream with resources of its own, and
+PdfKit finishes its builder when the callback does not. What you own: the callback must not tag content (the cell is
+not part of the page's structure; `Tag` throws), must not use the pattern it is drawing, directly or through another
+pattern (that throws `InvalidOperationException` instead of recursing), and must not use forms, images, or other objects
+of another document. An exception of the callback, or a builder it leaves open, propagates from `SetFillPattern`, and
+the page is unchanged. Create a pattern once and reuse the instance, because patterns are shared by instance.
+
+**PDF/A and PDF/UA.** Tiling patterns are allowed in every part of PDF/A, also in PDF/A-1, and `PdfAChecker` accepts
+them; the colors of the cell are subject to the output intent like every color (see the notes on gradients). For
+PDF/UA, filling or stroking with a pattern counts as drawing like any path: in a tagged document do it inside
+`Artifact()` or `Tag(element)`. Setting the pattern is not drawing by itself, and the cell needs neither a tag nor an
+artifact.
+
+**How do I tile a pattern over a shape?** `SetFillPattern(pattern)`, then fill the shape, as in the example. Use
+`SaveState` and `RestoreState` around it so that the pattern color ends with the shape.
+
+**How do I hatch or outline with a pattern?** Use `SetStrokePattern` for lines and outlines, `SetFillPattern` for areas,
+and both with `FillAndStroke`. The cell paints with its own colors: a pattern has no color of its own to change at the
+point of use, so make one pattern for each color.
+
+**How do I put a gradient in a pattern?** Clip to a shape in the cell and call `PaintShading`, as the dots in the
+example do. A gradient with stop opacity works as well, because the cell has its own resources.
+
+**How do I keep a pattern from moving when I transform?** It does not move with `Transform`; that is how PDF defines
+it. To scale a pattern together with a shape, put the scaling in `PdfTilingPatternOptions.Matrix` or in the `matrix`
+argument.
+
+**How do I map the SVG `pattern`?** Draw the cell with its origin at the tile's origin and use the tile's `width` and
+`height` as the cell, `PdfTilingPattern.Colored(PdfRectangle.FromSize(0, 0, width, height), draw, options)` (the steps
+are the cell's size, as in SVG). Put the tile's `x` and `y` and the `patternTransform` in the pattern matrix:
+`Matrix = PdfMatrix.Translation(x, y).Multiply(patternTransform)`. For `patternUnits="objectBoundingBox"` multiply `x`,
+`y`, `width`, and `height` by the shape's bounding box first (`x = box.X + fractionX * box.Width`, and so on), because
+PDF knows no units; for `patternContentUnits="objectBoundingBox"` call `Scale(box.Width, box.Height)` first in the
+callback. Then `SetFillPattern(pattern, matrix)` (or `SetStrokePattern`) with the accumulated transformation of the
+element as `matrix`. The table in the section on gradients lists the attributes.
+
+**What is not available.** Uncolored tiling patterns (`/PaintType 2`, whose cell takes its color from the painting
+operator) and tiling patterns with another spacing type (`/TilingType 2` and `3`, which let the reader adjust the
+spacing) are not offered; the cell is always clipped to its bounding box.
 
 ### Soft Masks
 
@@ -8056,8 +8166,8 @@ and arrays of the object model are not synchronized.
 
 The fonts (`PdfStandardFont`), images (`PdfImage`), and the values `PdfColor`, `PdfMatrix`, `PdfTextItem`,
 `PdfExtGState`, `PdfTransparencyGroup`, `PdfSoftMaskDefinition`, `PdfSoftMaskOptions`, `PdfShading`,
-`PdfGradientStop`, and `PdfShadingOptions` are immutable and
-thread-safe (a soft mask as far as its callback is), and can be shared between documents and
+`PdfGradientStop`, `PdfShadingOptions`, `PdfTilingPattern`, and `PdfTilingPatternOptions` are immutable and
+thread-safe (a soft mask and a tiling pattern as far as their callbacks are), and can be shared between documents and
 threads. A `PdfContentBuilder` and a `PdfFormXObject` belong to their document like its pages: use them from one
 thread.
 
@@ -8305,6 +8415,9 @@ from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`. Every drawing meth
   PdfMatrix? matrix = null)` and `SetStrokeShading(PdfShading, PdfMatrix? matrix = null)` (a shading as the fill or
   stroke color; `matrix` maps the shading to the default coordinate system of the page or form; refused for a shading
   with stop opacity).
+- Patterns: `SetFillPattern(PdfTilingPattern, PdfMatrix? matrix = null)` and `SetStrokePattern(PdfTilingPattern,
+  PdfMatrix? matrix = null)` (a tiling pattern as the fill or stroke color; `matrix` maps the pattern to the default
+  coordinate system of the page or form, after the pattern's own matrix).
 - Paths: `MoveTo(x, y)`, `LineTo(x, y)`, `CurveTo(x1, y1, x2, y2, x3, y3)`, `CurveToFromCurrent(x2, y2, x3, y3)`,
   `CurveToEnd(x1, y1, x3, y3)`, `ClosePath()`, `Rectangle(x, y, width, height)`,
   `RoundedRectangle(x, y, width, height, radius)`, `Ellipse(centerX, centerY, radiusX, radiusY)`, and
@@ -8491,6 +8604,23 @@ callback is. It is set with `PdfExtGState.SoftMask` and applied with `PdfContent
 (both `true` by default, the SVG spread method `pad`).
 
 `public enum PdfShadingKind`: `Axial` and `Radial`.
+
+### PdfTilingPattern and PdfTilingPatternOptions
+
+`public sealed class PdfTilingPattern`: a colored tiling pattern, immutable and thread-safe as far as its callback is.
+It is used as a color with `PdfContentBuilder.SetFillPattern` and `SetStrokePattern`.
+
+- `static PdfTilingPattern Colored(PdfRectangle boundingBox, Action<PdfContentBuilder> draw, PdfTilingPatternOptions?
+  options = null)`: a pattern whose cell, the rectangle `boundingBox` in pattern space, is drawn by `draw`. The callback
+  is called at most once per document, when the pattern is first used, with a builder that PdfKit finishes; the cell
+  has resources of its own and cannot be tagged. It throws `ArgumentNullException` for a null callback and
+  `ArgumentException` for a cell with no area.
+- `PdfRectangle BoundingBox`, `double XStep`, `double YStep` (the cell's width and height unless the options say
+  otherwise), and `PdfMatrix Matrix`.
+
+`public sealed record PdfTilingPatternOptions`: `static PdfTilingPatternOptions Default`, `double? XStep` and
+`double? YStep` (a finite number greater than zero, or `null` for the size of the cell; `ArgumentOutOfRangeException`
+otherwise), and `PdfMatrix Matrix` (the SVG `patternTransform`; the identity by default).
 
 ### PdfContentOperation, PdfContentParser, and PdfContentIssue
 

@@ -220,6 +220,25 @@ sections:
               - ContentSubsystem_Shadings_AxialAndRadialOnTwoTargets_SharedShadingObject
               - ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState
 
+          - id: PdfKitCore-Content-TilingPatterns
+            title: >-
+              The Content subsystem shall fill and stroke with colored tiling patterns whose cell is drawn by a content
+              callback (with paths, text, images, gradients, soft masks, and other patterns) once per document however
+              many shapes, pages, and forms use it, with the steps and the matrix of the pattern, and refuse invalid
+              patterns and the misuse of the color operators.
+            justification: |
+              The SVG pattern element must stay vector content (ISO 32000-2 §8.7.3); without tiling patterns an
+              application paints the whole picture as pixels or injects raw streams that bypass the resource naming,
+              the structure, and the PDF/A checks.
+            children:
+              - PdfKitCore-PdfTilingPattern-Cell
+              - PdfKitCore-PdfTilingPattern-DrawCallback
+              - PdfKitCore-PdfTilingPattern-Validation
+              - PdfKitCore-PdfContentBuilder-PatternColors
+              - PdfKitCore-ResourceRegistry-TilingPatternCache
+            tests:
+              - ContentSubsystem_TilingPatterns_UsedByFillAndStroke_SharedPatternAndResources
+
           - id: PdfKitCore-Content-MarkedContent
             title: >-
               The Content subsystem shall write marked-content sequences with a tag, an inline property list, or a

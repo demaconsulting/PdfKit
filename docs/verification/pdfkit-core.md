@@ -824,6 +824,28 @@ marked content with an MCID, and that the PDF/UA checker reports no untagged con
 and asserts equal sizes and the same shading events after reopening, and the seventh asserts that a null shading,
 stop opacity as a color, and a shading in a path are refused and leave the page with only the calls that worked.
 
+### Draw Patterns: Tiling Patterns Read Back, Nested Resources, Checked for PDF/A and PDF/UA
+
+**Tests**: `PdfKitCore_DrawPatterns_TilingFill_RoundTripReportsTilingPatternStream`,
+`PdfKitCore_DrawPatterns_CellWithGradientMaskAndNestedPattern_RoundTripResolvesResources`,
+`PdfKitCore_DrawPatterns_PdfA_AllowedInEveryPart`,
+`PdfKitCore_DrawPatterns_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues`, and
+`PdfKitCore_DrawPatterns_MisuseRefused_PageUnchanged` (in `PdfKitCoreTests.Shading.cs`)
+
+The first test fills and strokes a rectangle with a pattern that has steps and a matrix, placed by a translation, saves,
+reopens, and runs the page through `PdfContentInterpreter`. It asserts the pattern color space of both colors, the one
+pattern stream they share (type 1, paint type 1, tiling type 1, bounding box, steps, the matrix of the pattern followed
+by the translation, and the resources), the plain color of a later fill, and, running the cell as a form, the rectangle
+the callback drew. The second uses a cell that clips a gradient with stop opacity, fills under a soft mask, and fills
+with another pattern, and asserts that the cell's own resources (not the page's) hold the shading, the graphics state,
+and the nested pattern and that running the cell reports the shading event, the mask, and the nested pattern color. The
+third builds PDF/A-1, PDF/A-2, and PDF/A-3 documents with a hatch and dots that have a gradient in the cell and asserts
+that `PdfAChecker` reports nothing for any part. The fourth paints with a pattern in an artifact and in a tagged figure
+of a document that refuses untagged drawing, asserts that painting outside both is refused after choosing the pattern is
+not, that the paths are inside the artifact and the marked content with an MCID, and that the PDF/UA checker reports no
+untagged content. The fifth asserts that a null pattern, a pattern in a path, and a cell that uses its own pattern are
+refused and leave the page with only the calls that worked and no pattern resources.
+
 ### Marked Content: Tags, Properties, and MCIDs
 
 **Test**: `PdfKitCore_MarkedContent_TagsPropertiesAndMcid_Saved`
@@ -1305,10 +1327,12 @@ document attached. The paint samples (a 3b, a 2b, and a 1b) are the untagged sam
 `PdfContentBuilder` paints beyond flat colors: luminosity and alpha soft masks (a DeviceGray group, a DeviceRGB group
 over a white backdrop, and a group that paints a circle), a cleared mask (`/SMask /None`), and axial and radial
 gradients (DeviceRGB and DeviceGray, painted with `sh` under a clip, as fill and stroke colors with a matrix, and, in
-the 3b and 2b samples, with stop opacity, which is a soft mask); the 1b paint sample has the opaque gradients and the
-cleared mask only, because PDF/A-1 forbids the others. The tagged sample also has a gradient banner in an artifact and a
-figure filled with a gradient, so the PDF/A-3a with PDF/UA-1 and the PDF/A-1a validations cover the shading operators in
-artifact and tagged scopes. On the Ubuntu leg of the Build job veraPDF 1.30.4 validates the PDF/A-3a document with the
+the 3b and 2b samples, with stop opacity, which is a soft mask), and tiling patterns (a hatch used as fill and stroke
+color and dots that have a gradient in the cell, in every paint sample, because patterns are allowed in PDF/A-1); the
+1b paint sample has the opaque gradients, the patterns, and the cleared mask only, because PDF/A-1 forbids the other
+masks. The tagged sample also has a gradient banner in an artifact, a figure filled with a gradient, and a hatched
+figure, so the PDF/A-3a with PDF/UA-1 and the PDF/A-1a validations cover the shading and pattern operators in artifact
+and tagged scopes. On the Ubuntu leg of the Build job veraPDF 1.30.4 validates the PDF/A-3a document with the
 profiles PDF/A-3a and PDF/UA-1, the others with the profile of their level, and writes XML reports. FileAssert asserts
 that each report names its profile, states `isCompliant="true"`, and has no failed rule, no failed check, and no file
 that failed to parse. The negative controls (see the veraPDF OTS verification) show that veraPDF rejects a PDF/A-3b file

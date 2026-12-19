@@ -74,21 +74,23 @@ null, rule 6.9-2), `pdfa-4-action-unknown.pdf` (an open action of the type `Bogu
 content with what only `PdfContentBuilder` paints beyond flat colors, so that veraPDF validates the structure the
 builder writes: `pdfa-3b-paint.pdf` and `pdfa-2b-paint.pdf` (luminosity and alpha soft masks, one with a DeviceRGB group
 over a white backdrop, and a cleared mask, and axial and radial gradients in DeviceRGB and DeviceGray as painted
-shadings, as fill and stroke colors, and with stop opacity, which is a soft mask; they need no `/Group` on the page,
-because the document has the sRGB output intent), `pdfa-1b-paint.pdf` (the opaque gradients and the cleared mask, the
-one soft mask entry that PDF/A-1 allows), and the negative control `pdfa-1b-paint-soft-mask.pdf` (the same masks in a
-PDF/A-1b document, rule 6.4-1: a graphics state with a soft mask other than `/None`). The tagged sample
-`pdfa-3a-ua1.pdf` (and its PDF/A-1a variant) has a gradient banner in an artifact and a figure that is filled with a
-gradient. A gradient in DeviceCMYK is not in a sample: it fails rule 6.2.4.3 in a document whose output intent is RGB,
-like any CMYK color. veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with `3b`,
-`pdfa-3u.pdf` with `3u`, `pdfa-3b-broken.pdf` with `3b`, `pdfa-3b-paint.pdf` with `3b`, the PDF/A-2 samples that must be
-compliant with `2b`, `2u`, `2a`, `2b`, and `2b` and `pdfa-2b-paint.pdf` with `2b`, the PDF/A-2b negative controls with
-`2b`, `pdfa-1b.pdf`, `pdfa-1b-paint.pdf`, and `pdfa-1a.pdf` with `1b`, `1b`, and `1a`, the PDF/A-1 negative controls
-with `1a` (the untagged one) and `1b`, the PDF/A-4 samples with `4`, `4e`, and `4f` (the `pdfa-4f-*` samples with `4f`,
-the others with `4`), and writes the XML reports `artifacts/verapdf/*.xml`. The checker verdicts on the same samples are
-tested in the unit and system tests of PdfKitCore (see the verification), so the checker and veraPDF are compared on
-each sample. The exit code of veraPDF for a file that is not compliant is not an error of the step; the step fails only
-when veraPDF produces no validation report.
+shadings, as fill and stroke colors, and with stop opacity, which is a soft mask, and tiling patterns (a hatch as fill
+and stroke color and dots with a gradient in the cell, in every paint sample: PDF/A-1 allows them); they need no
+`/Group` on the page, because the document has the sRGB output intent), `pdfa-1b-paint.pdf` (the opaque gradients, the
+patterns, and the cleared mask, the one soft mask entry that PDF/A-1 allows), and the negative control
+`pdfa-1b-paint-soft-mask.pdf` (the same masks in a PDF/A-1b document, rule 6.4-1: a graphics state with a soft mask
+other than `/None`). The tagged sample `pdfa-3a-ua1.pdf` (and its PDF/A-1a variant) has a gradient banner in an
+artifact, a figure that is filled with a gradient, and a figure that is hatched with a tiling pattern. A gradient in
+DeviceCMYK is not in a sample: it fails rule 6.2.4.3 in a document whose output intent is RGB, like any CMYK color.
+veraPDF validates `pdfa-3a-ua1.pdf` with the profiles `3a` and `ua1`, `pdfa-3b.pdf` with `3b`, `pdfa-3u.pdf` with `3u`,
+`pdfa-3b-broken.pdf` with `3b`, `pdfa-3b-paint.pdf` with `3b`, the PDF/A-2 samples that must be compliant with `2b`,
+`2u`, `2a`, `2b`, and `2b` and `pdfa-2b-paint.pdf` with `2b`, the PDF/A-2b negative controls with `2b`, `pdfa-1b.pdf`,
+`pdfa-1b-paint.pdf`, and `pdfa-1a.pdf` with `1b`, `1b`, and `1a`, the PDF/A-1 negative controls with `1a` (the untagged
+one) and `1b`, the PDF/A-4 samples with `4`, `4e`, and `4f` (the `pdfa-4f-*` samples with `4f`, the others with `4`),
+and writes the XML reports `artifacts/verapdf/*.xml`. The checker verdicts on the same samples are tested in the unit
+and system tests of PdfKitCore (see the verification), so the checker and veraPDF are compared on each sample. The exit
+code of veraPDF for a file that is not compliant is not an error of the step; the step fails only when veraPDF produces
+no validation report.
 
 veraPDF has no self-validation. The build then runs
 `dotnet fileassert --results artifacts/fileassert-verapdf-{os}.trx verapdf`, which applies the tests tagged `verapdf`

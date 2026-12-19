@@ -5,7 +5,7 @@
 The `Content` subsystem is verified with integration tests in `Content/ContentSubsystemTests.cs`. Each test drives the
 subsystem through its interface, content builders over content targets and form XObjects, with the real units
 (PdfContentBuilder, PdfMatrix, ContentWriter, ResourceRegistry with DocumentResourceCache and StreamContentTarget,
-PdfExtGState, PdfSoftMaskDefinition, PdfShading, PdfFormXObject,
+PdfExtGState, PdfSoftMaskDefinition, PdfShading, PdfTilingPattern, PdfFormXObject,
 PdfGlyphRun, PdfContentOperation, and PdfContentParser); nothing is mocked. The `RecordingContentTarget` test double
 stands in for the pages of one document: it records the finished content, keeps its resources in memory, and gives the
 resource cache a `TestImageCollector` as the "add object" callback, so several targets can share one cache like the
@@ -43,6 +43,8 @@ N/A - standard test environment; all inputs are created in memory.
 - Axial and radial shadings are painted with `sh` or used as pattern colors, each shading and each shading pattern is
   one object for the document however many targets use it, and a shading with stop opacity is painted through one
   luminosity mask group that paints a gray shading of the opacities.
+- Colored tiling patterns are used as fill and stroke colors; the cell is drawn once for the document however many
+  targets and matrices use the pattern, has resources of its own, and is one pattern stream per matrix.
 - Marked-content sequences nest at page level and inside a text object.
 - Tagged content of a page and of a form is numbered per page and form and registered as the kids of the elements; the
   StructureWriting subsystem test additionally reads the tagged content back from a saved document.
@@ -113,6 +115,13 @@ the axial shading, and the content is the exact `sh`, `cs`, and `scn` text. This
 two targets, is written as `q /GS1 gs /Sh1 sh Q`; the document holds the gray shading, one mask group form with the
 bounding box `[-32767 -32767 32767 32767]` that paints it, the graphics state, and the shading, shared by both targets.
 This scenario is tested by `ContentSubsystem_Shadings_StopOpacity_MaskGroupGrayShadingAndExtGState`.
+
+**ContentSubsystem_TilingPatterns_UsedByFillAndStroke_SharedPatternAndResources**: a pattern whose cell shows text,
+used for fill and stroke on one target and with a translation on a second target of the document, is drawn once and is
+two pattern streams (identity and translation) for the document; each target names what it uses (`/P1`, `/P2`), the
+content is the exact `cs`, `scn`, `CS`, and `SCN` text, and the font is registered in the pattern's resources and not in
+the targets'. This scenario is tested by
+`ContentSubsystem_TilingPatterns_UsedByFillAndStroke_SharedPatternAndResources`.
 
 **ContentSubsystem_MarkedContent_NestedSequences_Written**: an artifact around a line and a paragraph with MCID 0
 inside a text object are written as the exact `BMC`, `BDC`, and `EMC` sequences. This scenario is tested by

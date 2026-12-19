@@ -188,7 +188,8 @@ public sealed partial class PdfContentBuilder
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="pattern"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
     ///     Thrown in a path, after a clip, or after <see cref="Finish"/>, when the pattern's cell cannot be drawn
-    ///     (its callback uses the pattern itself or leaves the builder unfinishable), or whatever the callback throws.
+    ///     (its callback uses the pattern itself or leaves a builder that cannot be finished), or whatever the callback
+    ///     throws.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public PdfContentBuilder SetFillPattern(PdfTilingPattern pattern, PdfMatrix? matrix = null) =>
@@ -211,7 +212,8 @@ public sealed partial class PdfContentBuilder
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="pattern"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
     ///     Thrown in a path, after a clip, or after <see cref="Finish"/>, when the pattern's cell cannot be drawn
-    ///     (its callback uses the pattern itself or leaves the builder unfinishable), or whatever the callback throws.
+    ///     (its callback uses the pattern itself or leaves a builder that cannot be finished), or whatever the callback
+    ///     throws.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public PdfContentBuilder SetStrokePattern(PdfTilingPattern pattern, PdfMatrix? matrix = null) =>

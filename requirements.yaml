@@ -112,6 +112,7 @@ includes:
   - docs/reqstream/pdfkit-core/content/pdf-ext-gstate.yaml
   - docs/reqstream/pdfkit-core/content/pdf-soft-mask-definition.yaml
   - docs/reqstream/pdfkit-core/content/pdf-shading.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-tiling-pattern.yaml
   - docs/reqstream/pdfkit-core/content/pdf-form-xobject.yaml
   - docs/reqstream/pdfkit-core/content/pdf-glyph-run.yaml
   - docs/reqstream/pdfkit-core/content/pdf-content-operation.yaml

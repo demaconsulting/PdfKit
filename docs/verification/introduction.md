@@ -165,6 +165,7 @@ not software items, and have no verification design here.
     - **PdfSoftMaskDefinition (Unit)** — public alpha and luminosity soft masks drawn by a content callback, and the
       mask that clears them
     - **PdfShading (Unit)** — public axial and radial gradients with color stops and stop opacity
+    - **PdfTilingPattern (Unit)** — public colored tiling patterns whose cell is drawn by a content callback
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
     - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
     - **PdfContentOperation (Unit)** — public content operation (operator and operands, or inline image) and the

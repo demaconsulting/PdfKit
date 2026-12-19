@@ -14,12 +14,12 @@ structure builder's handling of content drawn outside both.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs` (state, graphics state, colors, marked
 content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs`, `PdfContentBuilder.Glyphs.cs`,
-`PdfContentBuilder.XObjects.cs`, `PdfContentBuilder.Shading.cs` (`PaintShading`, `SetFillShading`, and
-`SetStrokeShading`), `PdfContentBuilder.Tagging.cs` (`Tag`, `Artifact`, and the guard), `PdfMarkedContentScope.cs`,
-`PdfArtifactEnums.cs` (`PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`), `IContentTarget.cs`,
-`PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`), `PdfTextItem.cs`, and
-`PdfContentPlacement.cs`, and `Foundation/PdfColor.cs` (`PdfColor` with `PdfDeviceColorSpace`, which belongs to this
-unit and is in the `Foundation` folder because every layer uses it).
+`PdfContentBuilder.XObjects.cs`, `PdfContentBuilder.Shading.cs` (`PaintShading`, `SetFillShading`, `SetStrokeShading`,
+`SetFillPattern`, and `SetStrokePattern`), `PdfContentBuilder.Tagging.cs` (`Tag`, `Artifact`, and the guard),
+`PdfMarkedContentScope.cs`, `PdfArtifactEnums.cs` (`PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`),
+`IContentTarget.cs`, `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`),
+`PdfTextItem.cs`, and `PdfContentPlacement.cs`, and `Foundation/PdfColor.cs` (`PdfColor` with `PdfDeviceColorSpace`,
+which belongs to this unit and is in the `Foundation` folder because every layer uses it).
 
 #### Data Model
 
@@ -184,6 +184,13 @@ for the shading and the matrix (the identity when null) from the cache, name it 
 `/Pattern cs /P1 scn` or `/Pattern CS /P1 SCN`. The matrix maps the shading's coordinates to the default coordinate
 system of the page or form; the builder does not track the current transformation matrix.
 
+**SetFillPattern(pattern, matrix)** and **SetStrokePattern(pattern, matrix)**: check the state (page level or text
+object, like the other color operators) and get the pattern stream for the pattern and the matrix (the identity when
+null) from the cache, which draws the cell on first use (a callback that throws, or a cell that uses its own pattern,
+propagates before anything is registered or written); then name it in `/Pattern` (`P`) and write `/Pattern cs /P1 scn`
+or `/Pattern CS /P1 SCN`. The matrix is applied after the pattern's own matrix and maps to the default coordinate system
+of the page or form. Choosing the pattern is not drawing; the fill or stroke that uses it is.
+
 **BeginMarkedContent(tag)**, **(tag, properties)**, **(tag, mcid)** and **EndMarkedContent()**: write `BMC`, or `BDC`
 with the property list serialized before anything is written (refused when it holds a reference or stream) or
 `<</MCID n>>`, and push the sequence; `EMC` pops it, refusing an empty stack or a sequence begun on the other side of a
@@ -252,6 +259,8 @@ thread-safe.
 - **PdfFormXObject** — forms to draw (their reference and document).
 - **PdfShading** — the shadings to paint and to use as colors; the cache adds their shading and pattern dictionaries,
   and the stop-opacity mask is a `PdfSoftMaskDefinition` whose group callback calls `PaintShading` again.
+- **PdfTilingPattern** — the patterns to use as colors; the cache draws their cell with a second builder over a
+  `StreamContentTarget` and adds the pattern streams.
 - **PdfStructureBuilder** (StructureWriting subsystem) — `AllocateMarkedContent`, `NoteFormPainted`,
   `NoteUntaggedDrawing`, and `UntaggedContent`, reached through `DocumentResourceCache.Structure`; the document's
   `PdfStructureBuilder` and this builder depend on each other, as the structure builder tells forms from pages by their
@@ -274,7 +283,7 @@ thread-safe.
 - **PdfPage** (Document subsystem) — `BeginContent` creates a builder over a `PageContentTarget`.
 - **PdfFormXObject** — `BeginContent` creates a builder over the form's target.
 - **DocumentResourceCache** (ResourceRegistry unit) — creates a builder over a `StreamContentTarget` to draw the group
-  of a soft mask.
+  of a soft mask and the cell of a tiling pattern.
 - **PdfStructureBuilder** (StructureWriting subsystem) — reads `IContentTarget.Owner` through the hooks above to tell
   pages from forms.
 - **PdfGraphicsState** and **PdfContentInterpreter** (Interpretation subsystem) — use the enumerations `PdfLineCap`,

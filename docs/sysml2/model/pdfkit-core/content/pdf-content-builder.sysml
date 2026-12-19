@@ -5,6 +5,7 @@ package PdfKitCore_PdfContentBuilder {
     private import PdfKitCore_ResourceRegistry::*;
     private import PdfKitCore_PdfExtGState::*;
     private import PdfKitCore_PdfShading::*;
+    private import PdfKitCore_PdfTilingPattern::*;
     private import PdfKitCore_PdfFormXObject::*;
     private import PdfKitCore_PdfFont::*;
     private import PdfKitCore_PdfEmbeddedFont::*;
@@ -66,6 +67,9 @@ package PdfKitCore_PdfContentBuilder {
 
     // Paints shadings and uses them as fill and stroke colors
     dependency PdfContentBuilder to PdfShading;
+
+    // Uses tiling patterns as fill and stroke colors
+    dependency PdfContentBuilder to PdfTilingPattern;
 
     // Encodes and kerns text with the font in effect and draws images
     dependency PdfContentBuilder to PdfFont;

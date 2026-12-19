@@ -12,8 +12,11 @@ which the resource cache draws with a second builder) and `PdfShading` (with its
 stop opacities) are documented dependencies used as they are. The shading members (`PaintShading`, `SetFillShading`, and
 `SetStrokeShading`) are verified in `Content/PdfContentBuilderShadingTests.cs`, whose tests use the prefix
 `PdfContentBuilder_`, an accepted part of the unit's tests like the tagging file; the guard test for `PaintShading` is
-in `PdfContentBuilderTaggingTests.cs`. The expected Bézier coordinates and kerning values are computed by hand from κ =
-0.5522847498 and the Adobe AFM files.
+in `PdfContentBuilderTaggingTests.cs`. The pattern members (`SetFillPattern` and `SetStrokePattern`) are verified with
+the `PdfTilingPattern` unit in `Content/PdfTilingPatternTests.cs` (the `PdfContentBuilder_` tests there) and the guard
+test for filling with a pattern in `PdfContentBuilderTaggingTests.cs`; `PdfTilingPattern` (whose cell the resource cache
+draws with a second builder) is a documented dependency used as it is. The expected Bézier coordinates and kerning
+values are computed by hand from κ = 0.5522847498 and the Adobe AFM files.
 
 The tagging members (`Tag`, `Artifact`, `PdfMarkedContentScope`, and the untagged-content guard) are verified in
 `Content/PdfContentBuilderTaggingTests.cs`, whose tests use the prefix `PdfContentBuilderTagging_`; it is an accepted
@@ -55,6 +58,10 @@ N/A - standard test environment.
   fill or stroke color through the pattern color space and `scn` or `SCN` with a pattern per shading and matrix, at page
   level or in a text object, and a shading with stop opacity as a color, a null shading, a path, and a finished builder
   are refused without registering anything.
+- A tiling pattern is a fill or stroke color through the pattern color space and `scn` or `SCN` with a pattern stream
+  per pattern and matrix, at page level or in a text object; choosing it is not drawing but filling with it is, for the
+  untagged-content guard; a null pattern, a path, a clip, and a finished builder are refused without registering
+  anything, and a cell that cannot be drawn is refused before anything is written.
 - Operators out of place, invalid operands, and incomplete content are refused without writing; the content is stored
   once.
 - A tag writes the element's type with the next marked-content identifier of the page or form, numbered per page across
@@ -285,6 +292,16 @@ registered. This scenario is tested by `PdfContentBuilder_SetFillShading_StopOpa
 while a clip is pending, and after `Finish` is refused before anything is registered. This scenario is tested by
 `PdfContentBuilder_SetFillShading_InPath_ThrowsInvalidOperationException`.
 
+**PdfContentBuilder_SetStrokePattern_WritesPatternColorSpaceAndSCN**: a pattern as stroke color with a scaling matrix is
+written as `/Pattern CS` and `/P1 SCN`; the pattern stream has the matrix, the same pattern in a form with the identity
+is a second stream without a matrix, and the form names it in its own resources. This scenario is tested by
+`PdfContentBuilder_SetStrokePattern_WritesPatternColorSpaceAndSCN`.
+
+**PdfContentBuilder_SetFillPattern_InvalidStateOrNull_ThrowsAndRegistersNothing** (error path): a null pattern, a
+pattern in a path, while a clip is pending, and after `Finish` are refused before anything is registered; inside a text
+object the color is written. This scenario is tested by
+`PdfContentBuilder_SetFillPattern_InvalidStateOrNull_ThrowsAndRegistersNothing`.
+
 **PdfContentBuilder_MarkedContent_AllForms_WritesBmcBdcEmc**: a property list, a tag, and an MCID inside a text object
 are written as `BDC`, `BMC`, `BDC`, and `EMC`. This scenario is tested by
 `PdfContentBuilder_MarkedContent_AllForms_WritesBmcBdcEmc`.
@@ -372,3 +389,9 @@ handling, painting a shading, also one with stop opacity, outside any tag throws
 page's resources hold no `/Shading` and no `/ExtGState`; setting a shading color is not drawing and is allowed; the same
 builder paints shadings inside an artifact and inside a tag, after which two shadings are named. This scenario is
 tested by `PdfContentBuilderTagging_Guard_PaintShading_ThrowsOutsideTagsAndWithoutSideEffects`.
+
+**PdfContentBuilderTagging_Guard_FillWithPattern_ThrowsOutsideTagsAndCellCannotTag** (error path): under the throwing
+handling, setting a tiling pattern is allowed but filling with it outside any tag throws `InvalidOperationException`;
+inside an artifact and inside a tag the fill is written and one pattern is named; and a pattern whose cell calls `Tag`
+is refused. This scenario is tested by
+`PdfContentBuilderTagging_Guard_FillWithPattern_ThrowsOutsideTagsAndCellCannotTag`.

@@ -1167,6 +1167,27 @@ sections:
           - PdfKitCore_DrawGradients_SavedTwice_ReopenedDocumentParsesPaintContent
           - PdfKitCore_DrawGradients_MisuseRefused_PageUnchanged
 
+      - id: PdfKitCore-DrawPatterns
+        title: >-
+          The library shall fill and stroke with colored tiling patterns whose cell is drawn by a callback, with a
+          cell that can use gradients, soft masks, and other patterns, keep each pattern written once per document,
+          report them as pattern colors with the pattern stream, its attributes, and its cell content when the
+          document is read back, keep painting with them inside the artifact and tag scopes of a tagged document,
+          refuse misuse without changing the page, and pass the PDF/A checks of every part.
+        tags: [system]
+        justification: |
+          The SVG pattern element and the hatches and textures of diagrams must stay vector content; without tiling
+          patterns an application paints the whole picture as pixels or injects raw streams that bypass the resource
+          naming, the structure, and the PDF/A checks.
+        children:
+          - PdfKitCore-Content-TilingPatterns
+        tests:
+          - PdfKitCore_DrawPatterns_TilingFill_RoundTripReportsTilingPatternStream
+          - PdfKitCore_DrawPatterns_CellWithGradientMaskAndNestedPattern_RoundTripResolvesResources
+          - PdfKitCore_DrawPatterns_PdfA_AllowedInEveryPart
+          - PdfKitCore_DrawPatterns_PdfUa_ArtifactAndTaggedScopes_NoUntaggedIssues
+          - PdfKitCore_DrawPatterns_MisuseRefused_PageUnchanged
+
       - id: PdfKitCore-ContentValidation
         title: >-
           The library shall refuse misuse of the content builder (operators out of place, text without a font,
@@ -2260,8 +2281,9 @@ sections:
           the PDF/A-1a, PDF/A-1b, PDF/A-2a, PDF/A-2b, PDF/A-2u, PDF/A-4, PDF/A-4e, and PDF/A-4f samples (also a PDF/A-2b
           sample with a PDF/A-2b and one with a PDF/A-1b attachment, a PDF/A-4 sample with a PDF/A-4 attachment, a
           PDF/A-4 sample that runs JavaScript, and the paint samples of PDF/A-3b, PDF/A-2b, and PDF/A-1b, which
-          paint with gradients and with soft masks where the part allows them, and the tagged sample that has a
-          gradient banner as an artifact and a gradient figure), shall pass veraPDF validation, and veraPDF shall reject
+          paint with gradients, tiling patterns, and soft masks where the part allows them, and the tagged sample that
+          has a gradient banner as an artifact, a gradient figure, and a hatched figure), shall pass veraPDF validation,
+          and veraPDF shall reject
           the negative controls of PDF/A-3, PDF/A-2, PDF/A-1, and PDF/A-4 (a font that is not embedded; an attachment
           that is not PDF/A, JavaScript, and a PDF 2.0 header; an untagged level A file, an image soft mask, a graphics
           state soft mask, a blend mode and alpha, a transparency group, optional content, an embedded file, an

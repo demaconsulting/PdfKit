@@ -17,7 +17,7 @@ as content of structure elements, marks artifacts, and guards against content th
 written by the StructureWriting subsystem.
 
 The subsystem lives in the `Content/` source folder. Its consumer-facing types are in the root namespace
-`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains eleven units:
+`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains twelve units:
 
 - **PdfContentBuilder** — the public builder (`PdfContentBuilder` in seven partial files, one for tagging and one for
   shadings), with the
@@ -36,6 +36,8 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
   callback, with `PdfSoftMaskOptions`.
 - **PdfShading** — the public axial or radial gradient, with `PdfGradientStop`, `PdfShadingKind`, and
   `PdfShadingOptions`.
+- **PdfTilingPattern** — the public colored tiling pattern, drawn by a content callback, with
+  `PdfTilingPatternOptions`.
 - **PdfFormXObject** — the public form XObject, with `PdfTransparencyGroup`.
 - **PdfGlyphRun** — the public shaped glyph run, with its offsets as `PdfPoint` values and the internal layout segments.
 - **PdfContentOperation** — the public content operation (operator and operands, or an inline image) and the
@@ -62,7 +64,8 @@ later one (transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6; 
 - *Contract*: Fluent methods returning the builder for `q`/`Q` (`SaveState`, `RestoreState`), `cm` (`Transform`,
   `Translate`, `Scale`, `Rotate`), `w`, `J`, `j`, `M`, `d`, `gs`, `g`/`rg`/`k` and `G`/`RG`/`K` (`SetFillColor`,
   `SetStrokeColor`), `sh` (`PaintShading`), `cs`/`scn` and `CS`/`SCN` with the pattern color space (`SetFillShading`,
-  `SetStrokeShading`), `m`, `l`, `c`, `v`, `y`, `h`, `re`, the shape helpers `RoundedRectangle`, `Ellipse`, and
+  `SetStrokeShading`), `cs`/`scn` and `CS`/`SCN` with a tiling pattern (`SetFillPattern`, `SetStrokePattern`), `m`, `l`,
+  `c`, `v`, `y`, `h`, `re`, the shape helpers `RoundedRectangle`, `Ellipse`, and
   `Circle`, `S`, `s`, `f`, `f*`, `B`, `B*`, `b`, `b*`, `n`, `W`, `W*`, `BT`, `ET`, `Tf`, `Tc`, `Tw`, `Tz`, `TL`, `Tr`,
   `Ts`, `Td`, `TD`, `Tm`, `T*`, `Tj`/`TJ` (`ShowText` with optional kerning, or explicit `PdfTextItem` arrays, and
   `ShowGlyphs` for glyph runs), `'`, `"`, `Do` (`DrawImage`, `DrawForm`, in place or placed), `BMC`, `BDC` (property
@@ -119,6 +122,19 @@ the enumerations: immutable public values with value equality, checked when they
 - *Constraints*: Validated completely when created (argument exceptions); immutable and thread-safe; a shading with
   stop opacity cannot be a fill or stroke color.
 
+**PdfTilingPattern**: the public tiling pattern.
+
+- *Type*: Public sealed class with a private constructor; the static factory `Colored(boundingBox, draw, options)`.
+- *Role*: Provider, consumed by applications through `PdfContentBuilder.SetFillPattern` and `SetStrokePattern`.
+- *Contract*: `BoundingBox`, `XStep`, `YStep`, and `Matrix`, with `PdfTilingPatternOptions` (`XStep`, `YStep`,
+  `Matrix`); the callback draws the cell at most once per document, on the calling thread, when the pattern is first
+  used and before anything is written, on a builder that PdfKit finishes when the callback does not; the cell is a
+  separate content stream with its own resources, so it can use paths, text, images, forms, gradients, soft masks, and
+  other patterns. Internally the pattern stream (`/PatternType 1`, `/PaintType 1`, `/TilingType 1`).
+- *Constraints*: Immutable and thread-safe as far as the callback is; the callback must not tag content, use the
+  pattern it draws, or use objects of another document (`InvalidOperationException`); uncolored patterns are not
+  supported.
+
 **PdfContentParser**: the public parser of existing content.
 
 - *Type*: Public sealed class with a public constructor taking the decoded content (`ReadOnlyMemory<byte>`).
@@ -154,8 +170,8 @@ describe defects found when content is interpreted.
   tagging numbers marked content by and tells apart), `GetResources()` (the target's `ResourceRegistry`, created on
   first use), and `WriteContent(byte[])`.
 - *Role*: Consumed by `PdfContentBuilder`; implemented by `PageContentTarget` (Document subsystem), by the form's
-  nested target, and by `StreamContentTarget` (the group of a soft mask, with an owner that is neither a page nor a
-  form).
+  nested target, and by `StreamContentTarget` (the group of a soft mask and the cell of a tiling pattern, with an owner
+  that is neither a page nor a form).
 
 **DocumentResourceCache**: the internal per-document cache, created lazily by `PdfDocument` with its `AddObject`
 callback and handed to its pages and forms. Its `Structure` property (`PdfStructureBuilder?`) is set when the document
@@ -279,6 +295,18 @@ current transformation matrix, which the builder does not track, so the matrix p
 with stop opacity is refused as a color, because the mask would apply to every later object and is in the coordinate
 system of the `gs` operator, not of the pattern. Setting a color is not drawing for the guard; the painting that uses
 it is.
+
+**Tiling patterns.** A `PdfTilingPattern` is a drawing independent of any document, so the cache draws its cell when a
+document first uses it: `GetTilingPattern` runs the callback with a `PdfContentBuilder` over a `StreamContentTarget`
+(finishing the builder when the callback did not), keeps the drawn resources and content once per pattern instance, and
+adds one pattern stream per instance and matrix (`/PatternType 1 /PaintType 1 /TilingType 1 /BBox /XStep /YStep
+/Resources`, and `/Matrix` as the pattern's own matrix followed by the matrix of the use, left out for the identity),
+which share the drawn cell and its resource dictionary. The cell always has a resource dictionary of its own, so what it
+uses (also gradients, soft masks, and nested patterns) is registered there and not in the page's. An in-progress set
+refuses a cell that uses its own pattern, directly or through another one; like a mask group the cell can neither tag
+nor trigger the untagged-content guard. `SetFillPattern` and `SetStrokePattern` write `/Pattern cs /P1 scn` (uppercase
+for the stroke) with the same pattern-space rule as shading patterns: the matrix maps pattern space to the default
+coordinate system of the page or form. Filling or stroking with the pattern is the drawing the guard sees.
 
 **Forms.** A `PdfFormXObject` owns its resource dictionary and its target. `Finish` adds the stream
 `<</Type /XObject /Subtype /Form /BBox … /Matrix … /Resources … /Group …>>` through the document's cache callback; the

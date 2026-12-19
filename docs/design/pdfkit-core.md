@@ -57,8 +57,9 @@ writes the logical structure of tagged documents. The system consists of fourtee
   embeds images and decodes no pixels: pictures that need decoding are decoded by an imaging library such as CanvasNet
   and passed as raw pixels
 - **Content Subsystem**: Builds the content streams of pages and form XObjects with checked graphics state, color, path,
-  text, image, form, transparency, shading, and marked-content operators, names their resources uniquely per page or
-  form, and adds each font, image, graphics state, and shading to a document once, completing the document's fonts on
+  text, image, form, transparency, shading, pattern, and marked-content operators, names their resources uniquely per
+  page or form, and adds each font, image, graphics state, shading, and tiling pattern to a document once, completing
+  the document's fonts on
   request; parses existing content tolerantly into content operations (inline images included) and serializes edited
   operations
 - **Interpretation Subsystem**: Executes the content operations of a page, a form XObject, or an operation list with a
@@ -199,45 +200,45 @@ Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`,
 `PdfPixelFormat`, and `PdfImageColorSpace`, the content types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`,
 `PdfDeviceColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`,
 `PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfSoftMaskDefinition`, `PdfSoftMaskOptions`, `PdfShading`,
-`PdfGradientStop`, `PdfShadingKind`, `PdfShadingOptions`, `PdfFormXObject`,
-`PdfTransparencyGroup`, `PdfGlyphRun`,
-`PdfPoint`, `PdfContentOperation`, `PdfContentParser`, `PdfContentIssue`, and `PdfContentIssueKind`, the interpretation
-types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfContentDevice`, the events `PdfContentScopeEvent`,
-`PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`, `PdfShadingEvent`, `PdfMarkedContentEvent`, and
-`PdfOperationEvent`, `PdfClipKind`, `PdfContentScope`, `PdfContentScopeKind`, `PdfContentLocation`, `PdfMarkedContent`,
-`PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`, and `PdfPathSegmentKind`,
-`PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types `PdfTextExtractor`, `PdfLetter`, `PdfPageText`,
-`PdfTextStatistics`, `PdfTextExtractionOptions`, `PdfIssue`, `PdfIssueKind`, `PdfIssueSeverity`, `PdfImageExtractor`,
-`PdfPageImage`, `PdfPageImageSource`, and `PdfImageExtractionOptions`, the structure types `PdfStructureTree`,
-`PdfMarkInfo`, `PdfStructureReadOptions`, `PdfStructureNode`, `PdfStructureElement`, `PdfMarkedContentReference`,
-`PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`, `PdfStructureContent`,
-`PdfStructureContentOptions`, `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure`, `PdfLogicalElement`,
-`PdfLogicalContent`, `PdfLogicalContentKind`, `PdfLogicalPage`, and `PdfLogicalReadingOptions`, the structure writing
-types `PdfStructureBuilder`, `PdfStructureElementBuilder`, `PdfStandardStructureType`, `PdfStructurePlacement`,
-`PdfStructureTableScope`, `PdfStructureListNumbering`, `PdfUntaggedContentHandling`, `PdfMarkedContentScope`,
-`PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`, `PdfUaChecker`, `PdfUaIssue`, and `PdfUaIssueKind`, the
-annotation types `PdfAnnotation`, `PdfLinkAnnotation`, `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`,
-`PdfTextAnnotation`, `PdfFreeTextAnnotation`, `PdfTextJustification`, `PdfAnnotationReviewState`, `PdfAnnotationFlags`,
-the appearance types `PdfAppearance` and `PdfAppearanceKind`, the annotation text types `PdfAnnotationAppearanceKinds`,
-`PdfAnnotationText`, and `PdfAnnotationTextSource`, the optional content types `PdfOptionalContent`,
-`PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`, `PdfOptionalContentContext`,
-`PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`, `PdfOptionalContentEvent`, and
-`PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReasons` and `PdfHiddenTextHandling`, the form types
-`PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlags`, the
-embedded file types `PdfEmbeddedFiles`, `PdfEmbeddedFile`, `PdfEmbeddedFileSources`, `PdfPortfolio`, and
-`PdfPortfolioField`, `PdfEmbeddedFileBuilder`, `PdfEmbeddedFileOptions`, `PdfAssociatedFileRelationship`, the metadata
-types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`, `PdfOutlineItem`, `PdfOutlineItemStyles`,
-`PdfXmpInfo`, and `PdfAIdentification`, the PDF/A types `PdfAConformance`, `PdfIccProfiles`, `PdfAChecker`, `PdfAIssue`,
-and `PdfAIssueKind`, `PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`,
-`PdfNamedAction`, `PdfDestination`, and `PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`,
-`PdfOutlineItemBuilder`, `PdfFontInventory`, `PdfFontInventoryItem`, `PdfFontInventoryOptions`,
-`PdfJavaScriptInventory`, `PdfJavaScript`, `PdfJavaScriptLocation`, `PdfJavaScriptInventoryOptions`,
-`PdfLinearization`, `PdfViewerPreferences`, `PdfPageLayout`, `PdfPageMode`, `PdfNonFullScreenPageMode`,
-`PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`, `PdfDuplexMode`, `PdfPageRange`, and the exceptions)
-are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
-Filters, Security, Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting internals are in
-`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
-`.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without breaking consumers.
+`PdfGradientStop`, `PdfShadingKind`, `PdfShadingOptions`, `PdfTilingPattern`, `PdfTilingPatternOptions`,
+`PdfFormXObject`, `PdfTransparencyGroup`, `PdfGlyphRun`, `PdfPoint`, `PdfContentOperation`, `PdfContentParser`,
+`PdfContentIssue`, and `PdfContentIssueKind`, the interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`,
+`PdfContentDevice`, the events `PdfContentScopeEvent`, `PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`,
+`PdfShadingEvent`, `PdfMarkedContentEvent`, and `PdfOperationEvent`, `PdfClipKind`, `PdfContentScope`,
+`PdfContentScopeKind`, `PdfContentLocation`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`,
+`PdfPath`, `PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types
+`PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextStatistics`, `PdfTextExtractionOptions`, `PdfIssue`,
+`PdfIssueKind`, `PdfIssueSeverity`, `PdfImageExtractor`, `PdfPageImage`, `PdfPageImageSource`, and
+`PdfImageExtractionOptions`, the structure types `PdfStructureTree`, `PdfMarkInfo`, `PdfStructureReadOptions`,
+`PdfStructureNode`, `PdfStructureElement`, `PdfMarkedContentReference`, `PdfObjectReference`, `PdfStructureAttribute`,
+`PdfStructureNamespace`, `PdfStructureContent`, `PdfStructureContentOptions`, `PdfArtifact`, `PdfStructureCoverage`,
+`PdfLogicalStructure`, `PdfLogicalElement`, `PdfLogicalContent`, `PdfLogicalContentKind`, `PdfLogicalPage`, and
+`PdfLogicalReadingOptions`, the structure writing types `PdfStructureBuilder`, `PdfStructureElementBuilder`,
+`PdfStandardStructureType`, `PdfStructurePlacement`, `PdfStructureTableScope`, `PdfStructureListNumbering`,
+`PdfUntaggedContentHandling`, `PdfMarkedContentScope`, `PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`,
+`PdfUaChecker`, `PdfUaIssue`, and `PdfUaIssueKind`, the annotation types `PdfAnnotation`, `PdfLinkAnnotation`,
+`PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`, `PdfTextJustification`,
+`PdfAnnotationReviewState`, `PdfAnnotationFlags`, the appearance types `PdfAppearance` and `PdfAppearanceKind`, the
+annotation text types `PdfAnnotationAppearanceKinds`, `PdfAnnotationText`, and `PdfAnnotationTextSource`, the optional
+content types `PdfOptionalContent`, `PdfOptionalContentGroup`, `PdfOptionalContentUsage`,
+`PdfOptionalContentConfiguration`, `PdfOptionalContentContext`, `PdfOptionalContentOrderItem`,
+`PdfOptionalContentAutoState`, `PdfOptionalContentEvent`, and `PdfOptionalContentBaseState`, the hidden content types
+`PdfHiddenReasons` and `PdfHiddenTextHandling`, the form types `PdfForm`, `PdfFormField`, `PdfFormWidget`,
+`PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlags`, the embedded file types `PdfEmbeddedFiles`,
+`PdfEmbeddedFile`, `PdfEmbeddedFileSources`, `PdfPortfolio`, and `PdfPortfolioField`, `PdfEmbeddedFileBuilder`,
+`PdfEmbeddedFileOptions`, `PdfAssociatedFileRelationship`, the metadata types `PdfPageLabels`, `PdfPageLabelRange`,
+`PdfPageLabelStyle`, `PdfOutline`, `PdfOutlineItem`, `PdfOutlineItemStyles`, `PdfXmpInfo`, and `PdfAIdentification`, the
+PDF/A types `PdfAConformance`, `PdfIccProfiles`, `PdfAChecker`, `PdfAIssue`, and `PdfAIssueKind`, `PdfAction`,
+`PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
+`PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`, `PdfOutlineItemBuilder`, `PdfFontInventory`,
+`PdfFontInventoryItem`, `PdfFontInventoryOptions`, `PdfJavaScriptInventory`, `PdfJavaScript`, `PdfJavaScriptLocation`,
+`PdfJavaScriptInventoryOptions`, `PdfLinearization`, `PdfViewerPreferences`, `PdfPageLayout`, `PdfPageMode`,
+`PdfNonFullScreenPageMode`, `PdfReadingDirection`, `PdfPageBox`, `PdfPrintScaling`, `PdfDuplexMode`, `PdfPageRange`, and
+the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
+`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, Fonts, Images, Content, Interpretation,
+Structure, and StructureWriting internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`,
+`.Fonts`, `.Images`, `.Content`, `.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without
+breaking consumers.
 
 ### Internal Layering
 
@@ -341,13 +342,14 @@ The system exposes the following public API to external consumers:
   and `PdfImageColorSpace`
 - **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text (`ShowText` takes its items as a
   `ReadOnlySpan<PdfTextItem>` `params` array), glyph run, image, form, graphics state, shading (`PaintShading`,
-  `SetFillShading`, `SetStrokeShading`),
+  `SetFillShading`, `SetStrokeShading`, `SetFillPattern`, `SetStrokePattern`),
   and marked content methods, `Finish`, `IsFinished`, `StateDepth`, `InTextObject`, `UnmappableCharacters`),
   `PdfMatrix`, `PdfColor`, `PdfTextItem`, `PdfExtGState` (with `SoftMask`), `PdfSoftMaskDefinition` (`None`, `Alpha`,
   `Luminosity`, `IsNone`, `Subtype`, `BoundingBox`, `Options`), `PdfSoftMaskOptions` (`ColorSpace`, `Backdrop`),
   `PdfShading` (`Axial`, `Radial`, `Kind`, `Start`, `End`, `StartRadius`, `EndRadius`, `Stops`, `ColorSpace`,
   `Options`, `HasTransparency`), `PdfGradientStop` (`Offset`, `Color`, `Opacity`), `PdfShadingOptions` (`ExtendStart`,
-  `ExtendEnd`), `PdfShadingKind`,
+  `ExtendEnd`), `PdfShadingKind`, `PdfTilingPattern` (`Colored`, `BoundingBox`, `XStep`, `YStep`, `Matrix`),
+  `PdfTilingPatternOptions` (`XStep`, `YStep`, `Matrix`),
   `PdfFormXObject` (`BoundingBox`, `Matrix`, `Group`,
   `IsFinished`, `Reference`, `BeginContent`), `PdfTransparencyGroup`, `PdfGlyphRun` (shaped glyph
   runs in glyph space units, with its offsets as `PdfPoint` values), and the enumerations `PdfDeviceColorSpace`,

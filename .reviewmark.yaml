@@ -92,7 +92,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.CatalogWriting.cs"  # catalog writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.PdfAParts.cs"  # PDF/A level checking system tests
-      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Shading.cs"    # paint (soft mask, gradient) system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Shading.cs"  # paint system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.ReviewAnnotations.cs"  # review annotation system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Architecture.cs"  # layering and namespace system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.RawObjectGraph.cs"  # raw object graph system tests
@@ -1884,6 +1884,22 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfShadingKind.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfShadingOptions.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfShadingTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfTilingPattern Review (one per unit)
+  - id: PdfKitCore-Content-PdfTilingPattern
+    title: Review that PdfKitCore Content PdfTilingPattern Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-tiling-pattern.yaml"   # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-tiling-pattern.md"        # unit design
+      - "docs/verification/pdfkit-core/content/pdf-tiling-pattern.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfTilingPattern.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfTilingPatternOptions.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfTilingPatternTests.cs"  # unit tests
 
   # PdfKitCore-Content-PdfFormXObject Review (one per unit)
   - id: PdfKitCore-Content-PdfFormXObject
