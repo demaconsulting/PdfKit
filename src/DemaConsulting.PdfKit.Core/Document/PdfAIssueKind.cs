@@ -64,4 +64,7 @@ public enum PdfAIssueKind
 
     /// <summary>An embedded file that the checked level requires to be a PDF/A file is not: it is not a PDF, claims another part or level, fails the check of its own level, or cannot be verified (its data cannot be read, it is nested too deeply, or the limits on the attachments that one check examines are used up); also the list of embedded files is incomplete in a level that requires PDF/A attachments.</summary>
     EmbeddedFileNotPdfA,
+
+    /// <summary>Content uses <c>DeviceRGB</c> or <c>DeviceCMYK</c> (flat colors, shadings, patterns, images, or the color space of a transparency group) although the output intent has no color space of that kind and no <c>DefaultRGB</c> or <c>DefaultCMYK</c> color space is in effect (ISO 19005-1, 6.2.3.3; ISO 19005-2 to 19005-4, 6.2.4.3).</summary>
+    DeviceColorSpace,
 }

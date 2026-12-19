@@ -43,6 +43,7 @@ public sealed record PdfAIssue(PdfAIssueKind Kind, string Message) : IPdfIssue
         PdfAIssueKind.EmbeddedFileNotAssociated => PdfErrorCodes.PdfAEmbeddedFileNotAssociated,
         PdfAIssueKind.UnsupportedConformance => PdfErrorCodes.PdfAUnsupportedConformance,
         PdfAIssueKind.EmbeddedFileNotPdfA => PdfErrorCodes.PdfAEmbeddedFileNotPdfA,
+        PdfAIssueKind.DeviceColorSpace => PdfErrorCodes.PdfADeviceColorSpace,
         _ => PdfErrorCodes.IssueOther,
     };
 

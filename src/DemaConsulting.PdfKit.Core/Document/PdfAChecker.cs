@@ -30,7 +30,8 @@ namespace DemaConsulting.PdfKit;
 ///             <item><description>a stream uses the LZW or Crypt filter or refers to external content;</description></item>
 ///             <item><description>an action type that the part does not allow (the types of each part are an allow-list, as in veraPDF, so an unknown type and an action without <c>/S</c> are reported as well as launch, sound, movie, reset-form, import-data, hide, rendition, transition, and (except in PDF/A-4e) set-OCG-state and 3D actions, and JavaScript (except in PDF/A-4)), and named actions other than page navigation;</description></item>
 ///             <item><description>additional actions of the catalog or (except in PDF/A-1) of a page (in PDF/A-4 only the keys E, X, D, U, Fo, and Bl are allowed), automatic optional content states (<c>/AS</c>), <c>/NeedAppearances true</c>, XFA forms, transfer functions, and annotation types that ISO 32000 does not define or that the part forbids (sound, movie, screen, and, except in PDF/A-4e, 3D and rich media; file attachments in PDF/A-1 and in PDF/A-4 except 4f);</description></item>
-///             <item><description>for PDF/A-2 to PDF/A-4, an embedded file without the strings <c>/F</c> and <c>/UF</c> in its file specification (a null or another type of value counts as missing).</description></item>
+///             <item><description>for PDF/A-2 to PDF/A-4, an embedded file without the strings <c>/F</c> and <c>/UF</c> in its file specification (a null or another type of value counts as missing);</description></item>
+///             <item><description>content uses <c>DeviceRGB</c> or <c>DeviceCMYK</c> (flat colors, shadings, tiling patterns, images, the color space of a transparency group, annotation appearances, Type 3 glyphs) although the output intent has no color space of that kind and no device-independent <c>DefaultRGB</c> or <c>DefaultCMYK</c> color space is in the resources of the content (ISO 19005-1, 6.2.3.3; ISO 19005-2 to 19005-4, 6.2.4.3; in PDF/A-4 also an output intent of the page and a blending space of the page count). The scan follows what the content uses, as veraPDF does; the group of a soft mask is scanned too, which veraPDF does not do.</description></item>
 ///         </list>
 ///         PDF/A-1 (ISO 19005-1) is based on PDF 1.4, which states the features it allows and is not a rule about the header (any header
 ///         from <c>%PDF-1.0</c> to <c>%PDF-1.7</c> is accepted), and it additionally forbids what PDF 1.4 does not have or what needs
@@ -56,7 +57,8 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <b>Never a silent pass.</b> An empty result means that no rule of the level that was resolved was found
-///         broken, not that the document conforms: color spaces, glyph widths, annotation appearances, the structure
+///         broken, not that the document conforms: other color rules (<c>DeviceGray</c>, overprint, rendering intents,
+///         the validity of the ICC profiles of color spaces), glyph widths, annotation appearances, the structure
 ///         of the XMP packet, and most other PDF/A requirements are not checked. Use a PDF/A validator such as veraPDF
 ///         for conformance. A document for which no level could be resolved is never reported as clean: a missing claim
 ///         gives <see cref="PdfAIssueKind.MissingIdentification"/> (and the document is also checked as PDF/A-3b, the
@@ -189,6 +191,7 @@ public static partial class PdfAChecker
         CheckMetadata(document, info, profile, issues);
         CheckCatalog(document, profile, issues);
         new PdfAObjectScan(document, profile, issues).Run();
+        new PdfADeviceColors(document, profile, issues).Run();
         CheckEmbeddedFiles(document, profile, depth, budget, issues);
     }
 

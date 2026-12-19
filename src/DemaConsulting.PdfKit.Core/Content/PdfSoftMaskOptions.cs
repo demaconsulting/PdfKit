@@ -54,6 +54,9 @@ public sealed record PdfSoftMaskOptions
     ///     In a PDF/A document the color space is subject to the same output intent rules as every device color:
     ///     DeviceGray is accepted with any output intent, DeviceRGB needs the RGB intent that
     ///     <see cref="PdfDocument.EnablePdfA(PdfAConformance)"/> adds, and DeviceCMYK needs a CMYK intent.
+    ///     <see cref="PdfAChecker"/> reports a mask group that uses DeviceCMYK under an RGB intent (and the other way
+    ///     round) as <see cref="PdfAIssueKind.DeviceColorSpace"/>; this is stricter than veraPDF 1.30, which does not
+    ///     look into soft-mask groups, and follows the text of ISO 19005, which applies the rule to all content.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on init when the value is not a defined color space.</exception>
     public PdfDeviceColorSpace ColorSpace
