@@ -79,6 +79,25 @@ internal sealed class SeedContext
             : [];
     }
 
+    /// <summary>
+    ///     Reads the PDF/A and PDF/UA sample files that the Samples tool of the repository writes to a folder (see the
+    ///     README of the harness); the folder is <c>%TEMP%\pdfkit-fuzz-samples</c>, or the folder that the environment
+    ///     variable <c>PDFKIT_FUZZ_SAMPLES</c> names. Without the folder there are no sample seeds.
+    /// </summary>
+    /// <returns>The file contents.</returns>
+    public static IEnumerable<byte[]> SamplePdfs()
+    {
+        var folder = Environment.GetEnvironmentVariable("PDFKIT_FUZZ_SAMPLES");
+        if (string.IsNullOrEmpty(folder))
+        {
+            folder = Path.Combine(Path.GetTempPath(), "pdfkit-fuzz-samples");
+        }
+
+        return Directory.Exists(folder)
+            ? Directory.EnumerateFiles(folder, "*.pdf").OrderBy(f => f, StringComparer.Ordinal).Select(File.ReadAllBytes)
+            : [];
+    }
+
     private static string FindRoot()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
@@ -173,6 +192,9 @@ internal static class Targets
         new FontsTarget(),
         new ImagesTarget(),
         new InterpretTarget(),
+        new ScanTarget(),
+        new PdfATarget(),
+        new InspectTarget(),
         new SigningTarget(),
         new FunctionsTarget(),
     ];
