@@ -1139,7 +1139,7 @@ public sealed partial class PdfStructureBuilder
         }
 
         existingPairs = NumberTreeReader.ReadAll(existing.Get(ParentTreeKey), _document, out var cutoff);
-        if (cutoff != NameTreeReader.Cutoff.None)
+        if (cutoff != NameTreeReader.Cutoffs.None)
         {
             throw new InvalidOperationException("The document's parent tree is too large to read completely; it cannot be appended to.");
         }

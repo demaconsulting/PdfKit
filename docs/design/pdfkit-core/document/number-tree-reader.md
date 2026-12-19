@@ -25,7 +25,7 @@ value as written (references unresolved, so a value is loaded only when it is lo
 
 **ReadAll(root, resolver, out cutoff)** and **ReadAll(root, resolver, maxNodes, out cutoff)**: the first
 passes `MaxNodes`; the second lets callers impose their own budget (the structure tree passes its node limit) and lets
-tests prove the bound with small budgets. `cutoff` is the `NameTreeReader.Cutoff` set of flags that says why a read
+tests prove the bound with small budgets. `cutoff` is the `NameTreeReader.Cutoffs` set of flags that says why a read
 ended early (`Entries`: the budget; `Depth`: a branch below `MaxDepth`).
 
 1. Resolve the root tolerantly (with `NameTreeReader.TryResolve`); anything but a dictionary means there is no tree
@@ -38,9 +38,9 @@ ended early (`Entries`: the budget; `Depth`: a branch below `MaxDepth`).
    odd last element are skipped. When the node is above `MaxDepth` a frame for its `/Kids` is pushed, so its kids are
    read next. A node at `MaxDepth` with a non-empty `/Kids` array is not read from that position and is not marked as
    read, so a shorter path to it later in `/Kids` still reads it in full, whatever the order of the kids; it counts as
-   `Cutoff.Depth` only when no path read it in the end (the read goes on with the rest of the tree). `/Limits` is not
+   `Cutoffs.Depth` only when no path read it in the end (the read goes on with the rest of the tree). `/Limits` is not
    used, so wrong limits cannot hide a key.
-3. When the budget is spent the read stops and `Cutoff.Entries` is set; the map holds what was read.
+3. When the budget is spent the read stops and `Cutoffs.Entries` is set; the map holds what was read.
 
 #### Error Handling
 

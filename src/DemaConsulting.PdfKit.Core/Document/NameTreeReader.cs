@@ -42,7 +42,7 @@ internal static class NameTreeReader
     ///     budget), instead of naming one limit for both.
     /// </remarks>
     [Flags]
-    internal enum Cutoff
+    internal enum Cutoffs
     {
         /// <summary>
         ///     The whole tree was read.
@@ -165,14 +165,14 @@ internal static class NameTreeReader
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    internal static IReadOnlyList<(PdfObject Key, PdfObject Value)> ReadAll(PdfObject? root, IPdfObjectResolver resolver, out Cutoff cutoff) =>
+    internal static IReadOnlyList<(PdfObject Key, PdfObject Value)> ReadAll(PdfObject? root, IPdfObjectResolver resolver, out Cutoffs cutoff) =>
         ReadAll(root, resolver, MaxNodes, out cutoff);
 
     /// <summary>
     ///     Reads every key and value pair of a name tree, reading at most a given number of tree entries.
     /// </summary>
     /// <remarks>
-    ///     The overload behind <see cref="ReadAll(PdfObject?, IPdfObjectResolver, out Cutoff)"/>, which passes
+    ///     The overload behind <see cref="ReadAll(PdfObject?, IPdfObjectResolver, out Cutoffs)"/>, which passes
     ///     <see cref="MaxNodes"/>; tests pass small budgets to prove the bound without building huge trees.
     /// </remarks>
     /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
@@ -192,13 +192,13 @@ internal static class NameTreeReader
         PdfObject? root,
         IPdfObjectResolver resolver,
         int maxNodes,
-        out Cutoff cutoff,
+        out Cutoffs cutoff,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
-        cutoff = Cutoff.None;
+        cutoff = Cutoffs.None;
         var entries = new List<(PdfObject Key, PdfObject Value)>();
 
         // The root itself must be a dictionary; a damaged root means there is no tree
@@ -213,7 +213,7 @@ internal static class NameTreeReader
         var cutNodes = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         if (!ReadLeaf(rootNode, resolver, entries, ref budget, cancellationToken))
         {
-            cutoff = Cutoff.Entries;
+            cutoff = Cutoffs.Entries;
             return entries;
         }
 
@@ -239,7 +239,7 @@ internal static class NameTreeReader
             cancellationToken.ThrowIfCancellationRequested();
             if (budget-- <= 0)
             {
-                cutoff |= Cutoff.Entries;
+                cutoff |= Cutoffs.Entries;
                 break;
             }
 
@@ -263,7 +263,7 @@ internal static class NameTreeReader
             // A leaf contributes its pairs (the budget may end it part way); an intermediate node's kids come next
             if (!ReadLeaf(kid, resolver, entries, ref budget, cancellationToken))
             {
-                cutoff |= Cutoff.Entries;
+                cutoff |= Cutoffs.Entries;
                 break;
             }
 
@@ -277,7 +277,7 @@ internal static class NameTreeReader
         // the result, does not depend on the order of the kids
         if (cutNodes.Any(node => !visited.Contains(node)))
         {
-            cutoff |= Cutoff.Depth;
+            cutoff |= Cutoffs.Depth;
         }
 
         return entries;

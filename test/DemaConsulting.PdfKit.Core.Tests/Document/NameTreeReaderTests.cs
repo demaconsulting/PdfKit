@@ -181,7 +181,7 @@ public class NameTreeReaderTests
 
         // Assert: the pair read once, and no cutoff in either order
         Assert.Single(pairs);
-        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, cutoff);
     }
 
     /// <summary>
@@ -337,7 +337,7 @@ public class NameTreeReaderTests
         // Assert: tree order (the root's pair first), repeated key kept, the value as written, and the odd key ignored
         Assert.Equal(["root", "a", "b", "c", "a"], pairs.Select(pair => pair.Key is PdfString text ? Encoding.ASCII.GetString(text.Bytes.Span) : ((PdfName)pair.Key).Value).ToArray());
         Assert.Same(indirect, pairs[3].Value);
-        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, cutoff);
     }
 
     /// <summary>
@@ -361,9 +361,9 @@ public class NameTreeReaderTests
 
         // Assert: the one string-keyed pair; nothing for the absent tree and the damaged root
         Assert.Equal("k", Encoding.ASCII.GetString(((PdfString)Assert.Single(pairs).Key).Bytes.Span));
-        Assert.Equal(NameTreeReader.Cutoff.None, cutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, cutoff);
         Assert.Empty(none);
-        Assert.Equal(NameTreeReader.Cutoff.None, noneCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, noneCutoff);
         Assert.Empty(notDictionary);
         Assert.Throws<ArgumentNullException>(() => NameTreeReader.ReadAll(rootReference, null!, out _));
     }
@@ -451,11 +451,11 @@ public class NameTreeReaderTests
 
         // Assert: the short budget keeps the pairs read and reports the entry limit; the full one is complete; the deep leaf is ignored and reported as the depth limit
         Assert.Equal(3, limited.Count);
-        Assert.Equal(NameTreeReader.Cutoff.Entries, limitedCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.Entries, limitedCutoff);
         Assert.Equal(4, enough.Count);
-        Assert.Equal(NameTreeReader.Cutoff.None, enoughCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, enoughCutoff);
         Assert.Empty(tooDeep);
-        Assert.Equal(NameTreeReader.Cutoff.Depth, tooDeepCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.Depth, tooDeepCutoff);
         Assert.Throws<ArgumentOutOfRangeException>(() => NameTreeReader.ReadAll(root, resolver, 0, out _, TestContext.Current.CancellationToken));
     }
 
@@ -483,9 +483,9 @@ public class NameTreeReaderTests
 
         // Assert: the leaf once either way; only the small budget is cut off
         Assert.Single(limited);
-        Assert.Equal(NameTreeReader.Cutoff.Entries, limitedCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.Entries, limitedCutoff);
         Assert.Single(complete);
-        Assert.Equal(NameTreeReader.Cutoff.None, completeCutoff);
+        Assert.Equal(NameTreeReader.Cutoffs.None, completeCutoff);
     }
 
     /// <summary>

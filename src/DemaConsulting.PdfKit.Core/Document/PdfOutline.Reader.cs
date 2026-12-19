@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using DemaConsulting.PdfKit.Objects;
 
@@ -195,7 +196,7 @@ public sealed partial class PdfOutline
         /// <param name="dictionary">The item dictionary.</param>
         /// <returns>The three components, read-only, or <see langword="null"/> when the entry is absent or not three numbers.</returns>
         /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-        private IReadOnlyList<double>? ReadColor(PdfDictionary dictionary)
+        private ReadOnlyCollection<double>? ReadColor(PdfDictionary dictionary)
         {
             if (NameTreeReader.TryResolve(dictionary.Get(ColorKey), document) is not PdfArray { Count: ColorComponents } array)
             {

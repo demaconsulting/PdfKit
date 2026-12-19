@@ -48,7 +48,7 @@ is at least 1.
 
 **Read(catalog, document)** (internal): returns the absent snapshot of **CreateAbsent(document)** (`IsPresent` false, no
 ranges) when the catalog has no `/PageLabels` dictionary; otherwise reads every pair of the tree with
-`NumberTreeReader.ReadAll` (the read reports why it ended early as a `Cutoff`: the entry budget is a `LimitReached`
+`NumberTreeReader.ReadAll` (the read reports why it ended early as a `Cutoffs`: the entry budget is a `LimitReached`
 issue named `PageLabelEntries` with limit value 1,048,576, a branch below the depth limit one named `PageLabelTreeDepth`
 with limit value 32), orders the pairs by key, and reads one range for each. A negative key or one beyond `int.MaxValue`
 and a value that is not a dictionary are skipped with a `MetadataDefect`. When 100,000 ranges are kept, the next one is

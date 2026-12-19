@@ -584,12 +584,12 @@ internal static class CffSubsetter
             }
 
             var privateValues = CffFontReader.ReadDict(data, offset, size);
-            if (!privateValues.ContainsKey(SubrsOperator))
+            if (!privateValues.TryGetValue(SubrsOperator, out var subrsOperands))
             {
                 return ((offset, size), []);
             }
 
-            if (privateValues[SubrsOperator].Length != 1)
+            if (subrsOperands.Length != 1)
             {
                 throw Malformed("The CFF Subrs operator does not have exactly one offset.");
             }

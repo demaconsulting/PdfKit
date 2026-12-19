@@ -179,7 +179,7 @@ public sealed partial class PdfJavaScriptInventory
             // budget allows (and never more than the shared name-tree limit), and it polls the token as it goes
             var treeBudget = (int)Math.Min(NameTreeReader.MaxNodes, Math.Max(1, options.MaxNodes - _spent));
             var pairs = NameTreeReader.ReadAll(root, document, treeBudget, out var cutoff, cancellationToken);
-            if (cutoff.HasFlag(NameTreeReader.Cutoff.Entries))
+            if (cutoff.HasFlag(NameTreeReader.Cutoffs.Entries))
             {
                 if (treeBudget < NameTreeReader.MaxNodes)
                 {
@@ -199,7 +199,7 @@ public sealed partial class PdfJavaScriptInventory
                 }
             }
 
-            if (cutoff.HasFlag(NameTreeReader.Cutoff.Depth))
+            if (cutoff.HasFlag(NameTreeReader.Cutoffs.Depth))
             {
                 _log.AddLimit(
                     $"The JavaScript name tree is nested deeper than {NameTreeReader.MaxDepth.ToString(CultureInfo.InvariantCulture)} levels; the scripts below that depth are not listed.",

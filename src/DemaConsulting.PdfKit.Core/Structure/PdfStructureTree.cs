@@ -273,7 +273,7 @@ public sealed class PdfStructureTree
             // The parent tree is read now, bounded like the tree, so that its defects are part of the snapshot's issues
             cancellationToken.ThrowIfCancellationRequested();
             parentTree = NumberTreeReader.ReadAll(root.Get(ParentTreeKey), document, options.MaxNodes, out var cutoff);
-            if (cutoff.HasFlag(NameTreeReader.Cutoff.Entries))
+            if (cutoff.HasFlag(NameTreeReader.Cutoffs.Entries))
             {
                 reader.Report(
                     StructureIssueKind.NodeLimitReached,
@@ -281,7 +281,7 @@ public sealed class PdfStructureTree
                     $"The parent tree has more than {options.MaxNodes} entries (kid entries and pairs); the rest is not read, so reverse lookups beyond it find nothing.");
             }
 
-            if (cutoff.HasFlag(NameTreeReader.Cutoff.Depth))
+            if (cutoff.HasFlag(NameTreeReader.Cutoffs.Depth))
             {
                 reader.Report(
                     StructureIssueKind.ParentTreeDepthExceeded,
