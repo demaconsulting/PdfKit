@@ -51,11 +51,29 @@ instrumented assemblies the harness still runs, blind, mutating the seeds only.
   and Type 1 programs, ToUnicode and encoding CMaps.
 - `images`: `PdfImage.FromJpeg`, `FromJpeg2000`, `FromTiff`, `FromPng`; image XObjects through `PdfImageExtractor` and
   `TryExportFile`.
-- `interpret`: the content parser and interpreter (default and small budgets), text and image extraction, Layout
-  analysis, the PDF/A and PDF/UA checkers; the input is a whole file or a content stream.
+- `interpret`: the content parser and interpreter (default and small budgets), text and image extraction with the
+  three hidden-text handlings (the paint tracker and backdrop, blend modes, `Tz`, soft masks, the definite and
+  undetermined classification), Layout analysis (heading inference, hidden text), the PDF/A and PDF/UA checkers; the
+  input is a whole file or a content stream that replaces the content of a page of a host document drawn with soft
+  masks, gradients, tiling patterns, blend-mode states (also `/BM` arrays), and hidden text.
 - `signing`: `PdfSignatureVerifier` over fuzzed signed files and fuzzed CMS signatures.
+- `scan`: the lean scan mode of `PdfContentParser` (reached by reflection, because it is internal) on fuzzed
+  content bytes with several value budgets, and the device color scan of `PdfAChecker` over a PDF/A document whose
+  page content is the same bytes, or over a whole fuzzed file (fuzzed resources).
+- `pdfa`: `PdfAChecker.Check` for the claimed level and every `PdfAConformance` level, with the embedded-file
+  paths (attachments opened as nested PDF files, the aggregate decode budget, fail-closed truncation) and the device
+  color scan, and `PdfUaChecker.Check`.
+- `inspect`: `PdfFontInventory.Read` and `PdfJavaScriptInventory.Read` (name trees, `/Next` chains, annotation
+  and field actions) with the default and small budgets, `Linearization`, `ViewerPreferences` (every property and
+  `GetPrintPageRanges`), `PageLayout`, `PageMode`, and the other reads of `pdfkit info`.
 - `functions`: `PdfFunction.Load`, `TryLoad`, and `TryEvaluate` for sampled, exponential, stitching, and PostScript
   functions.
+
+The seeds of `scan`, `pdfa`, and `inspect` include the PDF/A and PDF/UA samples of the Samples tool, which is
+read from `%TEMP%\pdfkit-fuzz-samples` (or the folder of the environment variable `PDFKIT_FUZZ_SAMPLES`); write them
+with `dotnet run --project tools/DemaConsulting.PdfKit.Samples -- "$env:TEMP\pdfkit-fuzz-samples"` before the run.
+Without the folder only the other seeds are used.
+
 Inputs of the binary targets start with a few bytes that choose the variant and its parameters (see the
 remarks of the target classes), so that the mutations of those bytes reach the other variants.
 
@@ -103,7 +121,7 @@ machine busy can be a slow input: reproduce it with `repro` on an idle machine b
 & "$instr\DemaConsulting.PdfKit.Fuzz.exe" repro open "$env:TEMP\pdfkit-fuzz-findings\open\findings\exception-1a2b3c4d.bin"
 & "$instr\DemaConsulting.PdfKit.Fuzz.exe" minimize open "$env:TEMP\pdfkit-fuzz-findings\open\findings\exception-1a2b3c4d.bin"
 & "$instr\DemaConsulting.PdfKit.Fuzz.exe" minimize interpret slow.bin --slow-ms 1500
-& "$instr\DemaConsulting.PdfKit.Fuzz.exe" seeds fonts "$env:TEMP\seeds"
+& "$instr\DemaConsulting.PdfKit.Fuzz.exe" seeds fonts "$env:TEMP\seeds"   # use the uninstrumented build for `seeds`
 ```
 
 `repro` runs one input and prints the outcome, the time, the allocation, the calls that took more than 100 ms

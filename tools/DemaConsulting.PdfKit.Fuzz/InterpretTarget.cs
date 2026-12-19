@@ -115,7 +115,9 @@ internal sealed class ProbeDevice : PdfContentDevice
 /// </remarks>
 internal sealed class InterpretTarget : FuzzTarget
 {
-    private static readonly Lazy<byte[]> Host = new(() => SeedDocuments.Save(SeedDocuments.Rich(null, null), new PdfSaveOptions { CompressStreams = false }));
+    // The host has soft masks, gradients, patterns, blend-mode states, and hidden text, so that content streams reach the
+    // paint tracker, the backdrop, and the definite and undetermined classification of hidden text
+    private static readonly Lazy<byte[]> Host = new(PaintSeeds.Bytes);
 
     /// <inheritdoc />
     public override string Name => "interpret";
@@ -136,14 +138,16 @@ internal sealed class InterpretTarget : FuzzTarget
     /// <inheritdoc />
     public override IReadOnlyList<byte[]> Tokens => ContentTokens;
 
-    private static IReadOnlyList<byte[]> ContentTokens { get; } = new[]
+    internal static IReadOnlyList<byte[]> ContentTokens { get; } = new[]
     {
         "q", "Q", "cm", "BT", "ET", "Tf", "Td", "TD", "Tm", "T*", "Tj", "TJ", "'", "\"", "Tc", "Tw", "Tz", "TL", "Tr", "Ts",
         "m", "l", "c", "v", "y", "h", "re", "f", "F", "f*", "B", "B*", "b", "b*", "S", "s", "n", "W", "W*", "sh", "Do",
         "gs", "BI", "ID", "EI", "/W 2 /H 2 /BPC 8 /CS /G", "BDC", "BMC", "EMC", "MP", "DP", "d0", "d1", "cs", "CS", "sc",
         "SC", "scn", "SCN", "g", "G", "rg", "RG", "k", "K", "ri", "i", "j", "J", "M", "w", "d", "BX", "EX", "/F1", "/Im1",
         "/Fm1", "/GS1", "/OC", "/Artifact", "/Span", "<< /MCID 0 >>", "(text)", "<0041>", "[(A) -100 (B)]", "1e30", "-1e30",
-        "0 0 0 0 0 0 cm", "1000000 0 0 1000000 0 0 cm", "0 0 0 0 0 0 Tm",
+        "0 0 0 0 0 0 cm", "1000000 0 0 1000000 0 0 cm", "0 0 0 0 0 0 Tm", "/FZ", "/GzBmArray", "/GzMultiply", "/GzDifference",
+        "/GzAlphaZero", "/GzSoftBad", "/GzSoftNone", "/GzBadBm", "/Pattern cs", "/Pattern CS", "/Sh1", "/P1", "0.001 Tz",
+        "-100 Tz", "0 Tz", "1e-9 w", "0 w", "1 1 1 rg", "0 0 0 rg", "0.5 g", "3 Tr", "7 Tr", "0 0 612 792 re f",
     }.Select(Encoding.Latin1.GetBytes).ToArray();
 
     /// <inheritdoc />
@@ -168,6 +172,13 @@ internal sealed class InterpretTarget : FuzzTarget
 
         yield return Encoding.ASCII.GetBytes("q 1 0 0 1 10 10 cm BT /F1 12 Tf 72 700 Td (Hello) Tj [(A) -120 (B)] TJ ET Q 10 10 m 50 50 l 90 10 80 80 h f* /Im1 Do /Fm1 Do BI /W 2 /H 2 /BPC 8 /CS /G ID abcd EI");
         yield return Encoding.ASCII.GetBytes("/OC /MC0 BDC q 0 0 100 100 re W n /GS1 gs 0.5 g 0 0 50 50 re f Q EMC /Artifact BMC 1 0 0 RG 5 w 10 10 m 20 20 l S EMC BT /F1 1 Tf 0 Tr (x) Tj 3 Tr (y) Tj ET");
+
+        // Content that uses the soft masks, gradients, patterns, blend modes, and hidden text of the host by name
+        using var host = PdfDocument.Open(Host.Value);
+        foreach (var content in PaintSeeds.Contents(host))
+        {
+            yield return content;
+        }
     }
 
     /// <inheritdoc />
@@ -194,22 +205,24 @@ internal sealed class InterpretTarget : FuzzTarget
                 Guard.Strict("SetContent", () => pages[0].SetContent(input));
             }
 
-            var variant = input.Length > 0 ? input[^1] % 3 : 0;
-            foreach (var page in pages)
+            var variant = input.Length > 0 ? input[^1] % 5 : 0;
+
+            // A content stream only changes the first page, so the others of the host are not run again
+            foreach (var page in isPdf ? pages : pages.Take(1))
             {
                 RunPage(page, variant);
             }
 
-            // Layout analysis and the checkers cost far more than everything above, so a quarter of the inputs run them
-            if (pages.Count > 0 && input.Length > 1 && input[^2] % 4 == 0)
+            // Layout analysis and the checkers cost far more than everything above, so one input in eight runs them
+            if (pages.Count > 0 && input.Length > 1 && input[^2] % 8 == 0)
             {
-                Layout(document);
+                Layout(document, variant);
                 Checkers(document);
             }
         }
     }
 
-    private static IEnumerable<byte[]> PageContents(byte[] pdf)
+    internal static IEnumerable<byte[]> PageContents(byte[] pdf)
     {
         var contents = new List<byte[]>();
         try
@@ -247,7 +260,16 @@ internal sealed class InterpretTarget : FuzzTarget
         };
         var device = new ProbeDevice();
         Guard.Tolerant("Interpreter.Run", () => new PdfContentInterpreter(device, options).Run(page));
-        Touch.All(Guard.Tolerant("PdfTextExtractor.Extract", () => PdfTextExtractor.Extract(page)), "page-text", allowPdf: false, budget: 600);
+        var textOptions = variant switch
+        {
+            1 => new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark, MinimumContrast = 2, MinimumVisibleFontSize = 6, MaxTextLength = 5000 },
+            3 => new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude, MinimumContrast = 1.01, MinimumVisibleFontSize = 0 },
+            4 => new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark, MinimumContrast = 1, IncludeInvisibleText = false },
+            _ => null,
+        };
+        var pageText = Guard.Tolerant("PdfTextExtractor.Extract", () => PdfTextExtractor.Extract(page, textOptions));
+        Touch.All(pageText, "page-text", allowPdf: false, budget: 600);
+        CheckHidden(pageText, textOptions);
         Touch.All(Guard.Tolerant("ExtractAnnotationAppearances", () => PdfTextExtractor.ExtractAnnotationAppearances(page)), "annotation-text", allowPdf: false, budget: 300);
         var images = Guard.Tolerant("PdfImageExtractor.Extract", () => PdfImageExtractor.Extract(page));
         foreach (var image in (images ?? []).Take(5))
@@ -260,10 +282,36 @@ internal sealed class InterpretTarget : FuzzTarget
         Touch.All(Guard.Tolerant("PdfLogicalStructure.ReadPage", () => PdfLogicalStructure.ReadPage(page)), "logical-page", allowPdf: false, budget: 600);
     }
 
-    private static void Layout(PdfDocument document)
+    private static void CheckHidden(PdfPageText? text, PdfTextExtractionOptions? options)
     {
-        Touch.All(Guard.Tolerant("PdfLayoutAnalyzer.Analyze", () => PdfLayoutAnalyzer.Analyze(document)), "layout", allowPdf: false, budget: 3000);
-        var text = Guard.Tolerant("PdfLayoutAnalyzer.AnalyzePage", () => PdfLayoutAnalyzer.AnalyzePage(document, 0));
+        if (text == null)
+        {
+            return;
+        }
+
+        foreach (var letter in text.Letters.Take(2000))
+        {
+            Guard.Check(!double.IsNaN(letter.VisibleFraction) && letter.VisibleFraction is >= 0 and <= 1, "VisibleFraction", "The visible fraction of a letter is a number from 0 to 1.");
+            Guard.Check(!(letter.IsHidden && letter.IsVisibilityUndetermined), "IsVisibilityUndetermined", "A letter is not both hidden and undetermined.");
+            if (options?.HiddenText == PdfHiddenTextHandling.Exclude)
+            {
+                Guard.Check(!letter.IsHidden, "Exclude", "Hidden text is not extracted when it is excluded.");
+            }
+        }
+    }
+
+    private static void Layout(PdfDocument document, int variant)
+    {
+        // One analysis of the document with the options of the variant (hidden text handling, heading inference), and the first page alone
+        var options = variant switch
+        {
+            1 or 4 => new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } },
+            3 => new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } },
+            2 => new PdfLayoutOptions { InferHeadings = false },
+            _ => PdfLayoutOptions.Default,
+        };
+        Touch.All(Guard.Tolerant("PdfLayoutAnalyzer.Analyze", () => PdfLayoutAnalyzer.Analyze(document, options)), "layout", allowPdf: false, budget: 3000);
+        var text = Guard.Tolerant("PdfLayoutAnalyzer.AnalyzePage", () => PdfLayoutAnalyzer.AnalyzePage(document, 0, options));
         if (text != null)
         {
             Guard.Tolerant("LayoutPage.GetText", () => text.GetText());
