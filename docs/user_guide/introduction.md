@@ -3978,7 +3978,10 @@ page content (page 1), ...), but its output intent has an RGB color space". It f
 (`k`, `K`, `cs`), shadings (`sh` and as a pattern), tiling pattern cells, forms, the color space of a transparency
 group, drawn and inline images (a CMYK JPEG from `PdfImage.FromJpeg` is the likely hit), annotation appearances (a free
 text annotation with a CMYK `TextColor`), Type 3 glyphs, and the base or alternate of indexed, separation, and DeviceN
-spaces; a resource that nothing uses is not reported. `PdfContentBuilder` has no PDF/A color policy and writes CMYK
+spaces; a resource that nothing uses is not reported. The scan reads the content of every page, form, pattern cell,
+glyph procedure, and appearance stream once, with a lean reader that does not interpret it (a form that a page draws
+many times is scanned once), so it adds only the decoding and a quick read of the content to the check: a fraction of a
+millisecond per page for pages of text or vector graphics. `PdfContentBuilder` has no PDF/A color policy and writes CMYK
 without a complaint, so check the saved file. To use CMYK in a PDF/A document, give the document a CMYK output intent
 (PdfKit writes only the sRGB profile; replace the intent in the catalog with your own) or use a `DefaultCMYK` color
 space.
@@ -3987,7 +3990,7 @@ space.
 when device colors are used), the ban on the Crypt filter even with the Identity filter, the profile classes of the
 output intent, the budget of the attachments that one check examines and an incomplete list of embedded files (the
 checker does not pass what it did not see; the same holds for the device color scan: when its budget of operations and
-parsed content, which the document and its attachments share, is spent, or forms are nested too deeply, a
+parsed content, which the document and its attachments share, is spent, or more than 100,000 content streams wait, a
 `DeviceColorSpace` issue says that the device colors could not be checked completely), and, for PDF/A-1, JPEG 2000
 images and object streams are PdfKit rules or readings that veraPDF does not apply in the same way. A file that PdfKit
 reports can still pass veraPDF, and a file that PdfKit accepts can still fail it: PdfKit checks a subset. As veraPDF,

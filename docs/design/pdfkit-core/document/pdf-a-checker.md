@@ -29,8 +29,9 @@ resolution, and the order of the rules), `PdfAChecker.Parts.cs` (the level A, fi
 rules), `PdfAChecker.EmbeddedFiles.cs` (the embedded file and attachment rules), `PdfAObjectScan.cs` (the internal scan
 of the reachable objects), `PdfADeviceColors.cs` (the internal scan of the device colors that the content uses),
 `PdfAIssue.cs`, and `PdfAIssueKind.cs`. The checker also uses `PdfAMetadata` and
-`PdfIccProfiles` of the `PdfAOutput` unit and `PdfAProfile`, and `PdfADeviceColors` is a device of the
-`PdfContentInterpreter` unit (`PdfContentDevice`).
+`PdfIccProfiles` of the `PdfAOutput` unit and `PdfAProfile`, and `PdfADeviceColors` reads content with the scan
+mode of the `PdfContentParser` unit and takes the limits of its scan from `PdfInterpreterBudget` of the
+`PdfContentInterpreter` unit.
 
 #### Data Model
 
@@ -44,9 +45,10 @@ of the reachable objects), `PdfADeviceColors.cs` (the internal scan of the devic
 20). Messages state the problem in terms of the checked part (for example "PDF/A-2 needs PDF
 1.0 to 1.7"); callers match `Kind` and `Code`, not the message. `PdfAObjectScan` is an internal single-use class that
 holds the profile, the visited objects (a set of object identifiers and a stack), the counts, and the names found.
-`PdfADeviceColors` is an internal single-use `PdfContentDevice` that holds the profile, the signatures of the output
-intents, a queue of content streams still to run, the set of streams and fonts it queued (by reference), and for each
-device space the first places found and a count of the others.
+`PdfADeviceColors` is an internal single-use class (not a `PdfContentDevice`) that holds the profile, the signatures
+of the output intents, a queue of work items (content streams still to scan, each with the resources it takes names from
+and the resources of its own), the set of scans it queued (a stream or Type 3 font with its resources, font, and page
+rules, compared by reference), and for each device space the places found, of which the first four are listed.
 
 #### Key Methods
 
@@ -211,25 +213,36 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   `GRAY`), the scan adds nothing: `MissingOutputIntent` or `InvalidOutputIntent` fails the document already, and a
   device color issue for every space would be noise. `DeviceGray` is not examined, because veraPDF only asks that some
   intent exists (rule 6.2.4.3-4).
-- *Driven by the interpreter.* The scan is a `PdfContentDevice`. A `PdfContentInterpreter` runs every page (options:
-  Type 3 glyphs are not interpreted by the interpreter, and one `PdfInterpreterBudget` of 20 million operations, 256 MiB
-  of decoded content, and the like is shared by the document and its attachments), so form recursion, resource scoping,
-  and the limits come from the interpreter. The device overrides `AfterOperation` (the color operators `rg RG k K cs CS`
-  give the device spaces and color spaces that were set; `sc scn SC SCN` give the pattern a color selected),
-  `PaintShading` (the shading's `/ColorSpace`), `PaintImage` (the image's `/ColorSpace`; image masks have none; the
-  interpreter reports inline images with the parameter names expanded), `BeginContent` (the `/CS` of the transparency
-  group of a page or form that starts), and `ShowGlyph` (a Type 3 font that shows text). A color space object is
-  followed through the base of an `Indexed` space and the alternate of a `Separation` or `DeviceN` space and through
-  names that the resources define, to a depth of 8, with a set of the arrays being read; the alternate of an `ICCBased`
-  space and the base of an uncolored pattern's `[/Pattern base]` space are not examined, as veraPDF does not.
-- *The queue.* A device cannot start another run of its interpreter, so what needs content run is queued (each stream
-  once, by reference, at most 100,000 streams) and run after the page with `RunForm` until the queue is empty: the cell
-  of a tiling pattern that `scn` selects (set, not painted: veraPDF reports it at the selection; a cell that selects
-  another pattern queues that one), every glyph procedure of a Type 3 font that showed text (not only the shown glyphs,
-  as in veraPDF; the `/Resources` of the font serve a procedure that has none), and the appearance streams of the
-  annotations of the page (`/N`, `/R`, and `/D`, also each state of a dictionary; the annotation flags and `/AS` are not
-  looked at, as in veraPDF). A shading pattern (`/PatternType 2`) counts its shading's color space where the color is
-  selected.
+- *Driven by the lean scan reader.* The scan does not interpret content. It decodes each content stream within the
+  shared budget and reads its operators with `PdfContentParser.TryReadScan`, the internal scan mode of the parser, which
+  builds no operands, operations, glyphs, or graphics state, and returns for each operator only what the scan needs: the
+  operators `rg RG` and `k K` (when their last three or four operands are numbers, as the interpreter requires), `cs CS`
+  (a name operand), `scn SCN` (numbers and a final name: the pattern; `sc` and `SC` never select a pattern), `sh`, `Do`,
+  inline images (with the parameter names expanded), `Tf`, `q`, `Q`, and the text showing operators, with the name
+  operand where one is used. A color space object is followed through the base of an `Indexed` space and the alternate
+  of a `Separation` or `DeviceN` space and through names that the resources define, to a depth of 8, with a set of the
+  arrays being read; the alternate of an `ICCBased` space and the base of an uncolored pattern's `[/Pattern base]` space
+  are not examined, as veraPDF does not. The `/CS` of the transparency group of a page or of a stream that starts counts
+  as a use (a `/Group` of subtype `/Transparency`). The only graphics state followed is the current font, and only when
+  it is a Type 3 font: `Tf` selects it (by the `/Font` resource of the content, and its `/Subtype`), `q` saves and `Q`
+  restores it (a stack of 256 levels as in the interpreter; deeper saves are counted and matched by restores), and a
+  form that is drawn inherits it. Text shown with a Type 3 font queues every glyph procedure of the font once (a string,
+  or the strings of a `TJ` array, that is not empty). The scan keeps nothing of the content, so its cost is that of
+  decoding and tokenizing it (the parity tests compare it with the interpreter-based scan it replaced).
+- *The queue.* What needs content scanned is queued and scanned after the content that reached it, until the queue is
+  empty (iteratively: nothing is nested, so no depth limit applies and a chain of any length is followed, with at most
+  100,000 streams waiting): a form that `Do` draws (with its own `/Resources`, else the resources of the content that
+  draws it for names, and the Type 3 font that is current), the cell of a tiling pattern that `scn` selects (set, not
+  painted: veraPDF reports it at the selection; a cell that selects another pattern queues that one; the color operators
+  of the cell of an uncolored pattern, `/PaintType 2`, are ignored, except the flat colors), every glyph procedure of a
+  Type 3 font that showed text (not only the shown glyphs, as in veraPDF; the `/Resources` of the font serve a procedure
+  that has none), and the appearance streams of the annotations of the page (`/N`, `/R`, and `/D`, also each state of a
+  dictionary; the annotation flags and `/AS` are not looked at, as in veraPDF). A shading pattern (`/PatternType 2`)
+  counts its shading's color space where the color is selected. A stream is scanned once for a key of the stream, the
+  resources it takes names from, the Type 3 font it inherits, whether content draws it, and (PDF/A-4) the output intent
+  and blending space of the page, so a form that a page draws a hundred thousand times, or that many pages share, is
+  scanned once. The result does not depend on what the key leaves out, because the content decides the uses and the key
+  holds everything else that decides them (the output intent and the default color spaces).
 - *Default color spaces.* `DefaultRGB` and `DefaultCMYK` count only when they are an `ICCBased`, `CalRGB`, `CalGray`, or
   `Lab` color space, and only in the `/Resources` of the content that uses the color: the resources of the page for the
   page, and the stream's own `/Resources` for a form, cell, or appearance stream. A form without `/Resources` has none:
@@ -250,20 +263,22 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   no switch. A strict reading of ISO 19005 would flag a device color in a soft-mask group, so this is a documented
   limit of the check.
 - *Failure behavior.* A page or stream that cannot be read is skipped (`PdfException` caught), and a looping pattern or
-  form is run once. The limits are never a silent pass. The limits of one interpreter run are set to the
-  totals of the shared `PdfInterpreterBudget` (20 million operations, 32 million parsed value units, 256 MiB of decoded
-  content, and the like), so that the budget is the effective limit and not the smaller defaults of one run. One budget
-  is held in the `AttachmentBudget` of a call of `Check` and passed to the scan of the document and of every attachment
-  that is examined, so that a call cannot use more than one budget however many attachments it examines. The scan
-  overrides `ReportIssue` and treats as incomplete an issue of kind `OperationLimitReached` (a spent budget or run
-  limit), `RecursionDepthExceeded` (forms nested deeper than the interpreter follows), and `UnreadableContent` with a
-  limit (content that exceeds the budget), a `PdfException` with a `limit.*` code, and a full queue (more than 100,000
-  content streams waiting): when any of them happens the scan ends on what it reached and adds one more
-  `DeviceColorSpace` issue ("The device colors of the document could not be checked completely, because a limit was
-  reached (...; page N); ... so the document is not reported as clean"), also when it found a device color, because
-  content that was not scanned may use more. Damage that the interpreter tolerates (an operand mismatch, a missing
-  resource) is not a limit and adds no issue. The scan never throws, except `ObjectDisposedException` for a document
-  that was disposed.
+  form is scanned once. The limits are never a silent pass. The scan charges the shared `PdfInterpreterBudget` (20
+  million operations, 32 million parsed value units, 256 MiB of decoded content by default; the other counters are not
+  used): the decoded bytes of each stream (a `DecodeBudget` over the budget), the value units the parser reads, and one
+  operation for each operator. There are no limits of a single run, and no limit of nesting. One budget is held in the
+  `AttachmentBudget` of a call of `Check` and passed to the scan of the document and of every attachment that is
+  examined, so that a call cannot use more than one budget however many attachments it examines. The scan treats as
+  incomplete a spent operation budget (`MaxOperations`), spent content bytes (`MaxContentBytes`) or parsed values
+  (`MaxContentValues`), a `PdfException` with another `limit.*` code or a refusal of the stack, and a full queue (more
+  than 100,000 content streams waiting): when any of them happens the scan stops what it cannot continue (a spent
+  operation budget ends all scanning) and adds one more `DeviceColorSpace` issue ("The device colors of the document
+  could not be checked completely, because a limit was reached (...; page N); ... so the document is not reported as
+  clean"), also when it found a device color, because content that was not scanned may use more. Damage that the parser
+  tolerates (an operand that does not match, a missing resource, a stray delimiter) is not a limit and adds no issue.
+  The scan never throws, except `ObjectDisposedException` for a document that was disposed. One difference to the scan
+  it replaced is documented in the tests: a form that draws itself while a Type 3 font is current that it did not start
+  with is scanned once more with that font, where the interpreter stopped at the recursion.
 
 **Relation to `PdfFontInventory`.** The checker does not use the font inventory and the inventory does not use the
 checker. The scopes differ: the scan reaches every object reachable from the catalog and also needs the ToUnicode state
@@ -360,9 +375,10 @@ report on their own (a file with object streams has a cross-reference stream, wh
   language, revisions, resolving, open from bytes), `PdfXmpInfo`, `PdfAIdentification`, `PdfDocumentInfo`,
   `PdfEmbeddedFiles`, the `PdfAOutput` unit's `PdfAMetadata` and `PdfIccProfiles`, and the `PdfAProfile` unit.
 - **Structure subsystem** — `PdfStructureTree` (is the document tagged).
-- **Fonts subsystem** — `PdfDocumentFont` (the embedded font program of a font dictionary; the kind of the font that a
-  glyph event carries, for the Type 3 rule of the device color scan).
-- **Interpretation subsystem** — `PdfContentInterpreter`, `PdfContentDevice`, `PdfInterpreterBudget`,
-  `PdfInterpreterCache`, and the event types, which the device color scan uses (the same layer, an accepted dependency
-  cycle of the internal layering).
+- **Fonts subsystem** — `PdfDocumentFont` (the embedded font program of a font dictionary).
+- **Content subsystem** — `PdfContentParser` (the internal scan mode, `TryReadScan`, which reads the operators of a
+  content stream without building them) and `PdfContentOperation` (the expansion of the parameters of an inline image).
+- **Interpretation subsystem** — `PdfInterpreterBudget` only, the limits shared by the scan of a document and of its
+  attachments (the same layer, an accepted dependency cycle of the internal layering). The interpreter itself is not
+  used.
 - **Objects subsystem** — the object model walked by the scan.

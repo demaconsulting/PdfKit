@@ -196,7 +196,8 @@ here.
     - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
     - **PdfContentOperation (Unit)** — public content operation (operator and operands, or inline image) and the
       serializer of operation lists
-    - **PdfContentParser (Unit)** — public tolerant parser of content into operations, with the issues it records
+    - **PdfContentParser (Unit)** — public tolerant parser of content into operations, with the issues it records, and
+      an internal lean scan mode that reads only the operators of interest and their names (the device color scan)
   - **Interpretation (Subsystem)** — execution of content operations with a device-independent graphics state, and
     the events it reports to devices
     - **PdfContentInterpreter (Unit)** — public interpreter of pages, form XObjects, and operation lists, with its
@@ -472,7 +473,7 @@ src/
 │   │                               PdfTilingPattern.cs, PdfTilingPatternOptions.cs,
 │   │                               PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs,
 │   │                               GlyphRunSegment.cs, PdfContentOperation.cs, PdfContentParser.cs and its
-│   │                               .InlineImages part, PdfContentIssue.cs, PdfContentIssueKind.cs)
+│   │                               .InlineImages and .Scan parts, PdfContentIssue.cs, PdfContentIssueKind.cs)
 │   ├── Interpretation/           — Interpretation subsystem (PdfContentInterpreter.cs and its .GraphicsState, .Paths,
 │   │                               .Text, .XObjects, .MarkedContent, and .OptionalContent parts, PdfInterpreterOptions.cs,
 │   │                               PdfInterpreterCache.cs, PdfInterpreterBudget.cs, PdfRunStatistics.cs,

@@ -3,11 +3,14 @@
 #### Verification Approach
 
 The `PdfContentParser` unit (with `PdfContentIssue` and `PdfContentIssueKind`) is verified with unit tests in
-`Content/PdfContentParserTests.cs`. The lexer, the object parser, the content operation, `PdfStream` decoding, and the
-object model are documented dependencies used as they are; nothing is mocked. Content is written as ISO 8859-1 text,
-one character per byte, so binary bytes, CR LF, and NUL are placed exactly; operations are compared with the
-`ContentOperationText` test helper, which describes each operand with its type. The value budget is reached with small
-content through the internal constructor that takes a budget limit.
+`Content/PdfContentParserTests.cs` and, for its internal scan mode, `Content/PdfContentParserScanTests.cs`. The lexer,
+the object parser, the content operation, `PdfStream` decoding, and the object model are documented dependencies used as
+they are; nothing is mocked. Content is written as ISO 8859-1 text, one character per byte, so binary bytes, CR LF, and
+NUL are placed exactly; operations are compared with the `ContentOperationText` test helper, which describes each
+operand with its type. The value budget is reached with small content through the internal constructor that takes a
+budget limit. The scan mode is verified against the mode that builds operations: both read one corpus of valid and
+damaged content, and the operators and the kinds of the issues must be the same; the operators the scan tells apart, the
+operand rules, and the names are checked with their own scenarios.
 
 #### Test Environment
 
@@ -28,6 +31,9 @@ N/A - standard test environment; all inputs are created in memory.
   1,000.
 - The interpretation context of an issue (the font, its resource name, the limit name, and the limit value) is empty on
   the issues the parser reports and can be set on a copy that keeps the rest of the issue.
+- The scan mode reads one operation per operator with the issues of the other mode, tells apart the operators of
+  interest when their operands match the signature (`Other` otherwise), builds names only for the operators that use
+  them, returns the expanded parameters of an inline image, charges the value budget, and excludes the other mode.
 
 #### Test Scenarios
 
@@ -148,6 +154,57 @@ operation after them is read. This scenario is tested by `PdfContentParser_Parse
 **PdfContentParser_ReadAll_BudgetExceeded_ThrowsPdfFormatException** (boundary, error path): with a budget of 50 units,
 a list of 30 operations and an array of 60 numbers throw `PdfFormatException`, while a lazy read of the 30 operations
 succeeds. This scenario is tested by `PdfContentParser_ReadAll_BudgetExceeded_ThrowsPdfFormatException`.
+
+**PdfContentParser_TryReadScan_Corpus_SameOperationsAndIssuesAsReadOperations**: for each of 37 contents (valid
+operators, text, color spaces, inline images, comments, containers, and damage: stray delimiters, unterminated strings
+and containers, operands without an operator, inline images without data, references, and dictionaries whose keys are
+not names) the scan mode reads as many operations as `ReadOperations` and records issues of the same kinds in the same
+order. This scenario is tested by `PdfContentParser_TryReadScan_Corpus_SameOperationsAndIssuesAsReadOperations`.
+
+**PdfContentParser_TryReadScan_Operation_ToldApartByOperatorAndOperands**: for 57 operations the scan mode reports the
+operator it is told apart as and the name it uses: `rg RG k K` with three or four numbers (more leading operands are
+ignored, fewer or a name among them make the operation `Other`), `cs CS sh Do` with a name, `scn SCN` with numbers and a
+final name (`sc` never), `Tf` with a name and a number, `q`, `Q`, and `Tj TJ ' "` with a string (or an array with a
+string) that is not empty, which includes a string that only has a line continuation, an escaped parenthesis, and a
+hexadecimal string, and names with `#` escapes. This scenario is tested by
+`PdfContentParser_TryReadScan_Operation_ToldApartByOperatorAndOperands`.
+
+**PdfContentParser_TryReadScan_LongName_OperationIsSkipped** (boundary): a name of 256 characters makes its operation
+`Other`, and one of 255 is used. This scenario is tested by `PdfContentParser_TryReadScan_LongName_OperationIsSkipped`.
+
+**PdfContentParser_TryReadScan_InlineImage_OneOperationWithExpandedParameters**: an inline image whose data holds
+bytes that look like content is one operation with the parameters expanded (`/CS /CMYK` is `/DeviceCMYK`), the operator
+after it is read, and there is no issue. This scenario is tested by
+`PdfContentParser_TryReadScan_InlineImage_OneOperationWithExpandedParameters`.
+
+**PdfContentParser_TryReadScan_OperandsWithoutOperator_DroppedWithIssue** (error path): operands before an inline
+image, before an operator of 70 bytes, and at the end are dropped with their issues in order, and the inline image and
+`q` are read. This scenario is tested by `PdfContentParser_TryReadScan_OperandsWithoutOperator_DroppedWithIssue`.
+
+**PdfContentParser_TryReadScan_InvalidContainer_ContentsReadAsPlainTokens** (error path): a dictionary whose key is not
+a name is skipped up to its opening delimiter and its contents are read as plain tokens, so the color space operator in
+it is an operation, with the syntax issues of the other mode. This scenario is tested by
+`PdfContentParser_TryReadScan_InvalidContainer_ContentsReadAsPlainTokens`.
+
+**PdfContentParser_TryReadScan_DeepNesting_SameAsReadOperations** (boundary): arrays nested 64 levels are read without
+an issue, and arrays nested 65 levels are handled as `ReadOperations` handles them, without a stack overflow. This
+scenario is tested by `PdfContentParser_TryReadScan_DeepNesting_SameAsReadOperations`.
+
+**PdfContentParser_TryReadScan_ManyOperands_ReadWithoutKeepingThem** (boundary): 10,000 numbers before `0 0 0 1 k` are
+read and the flat color is told apart. This scenario is tested by
+`PdfContentParser_TryReadScan_ManyOperands_ReadWithoutKeepingThem`.
+
+**PdfContentParser_TryReadScan_ValueBudget_ExceededThrowsAndIsReported** (boundary, error path): with a budget of 50
+units, 30 operations of three numbers throw `PdfFormatException`, `IsValueLimitExceeded` is set, and no more than 50
+units are used. This scenario is tested by `PdfContentParser_TryReadScan_ValueBudget_ExceededThrowsAndIsReported`.
+
+**PdfContentParser_TryReadScan_AfterReadOperations_ThrowsInvalidOperationException** (error path): the scan mode after
+`ReadOperations`, and `ReadOperations` after the scan mode, throw `InvalidOperationException`. This scenario is tested
+by `PdfContentParser_TryReadScan_AfterReadOperations_ThrowsInvalidOperationException`.
+
+**PdfContentParser_TryReadScan_EndOfContent_KeepsReturningFalse** (boundary): after the last operator, and after an
+unterminated string that ends parsing, the scan mode returns false every time. This scenario is tested by
+`PdfContentParser_TryReadScan_EndOfContent_KeepsReturningFalse`.
 
 **PdfContentIssue_ContextProperties_NullFromParserAndSettableOnCopies**: the issue of a stray parenthesis read by the
 parser has no font, font resource name, limit name, or limit value; a copy that sets the limit name `MaxOperations`, the

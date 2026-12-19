@@ -382,21 +382,22 @@ sections:
                   the content that uses it (ISO 19005-1, 6.2.3.3; ISO 19005-2 to 19005-4, 6.2.4.3), as one
                   DeviceColorSpace issue per space and document with the stable code pdfa.device-color-space, the
                   clause, and the first places (the page and what uses the space), counting the others. The unit shall
-                  find the uses that veraPDF 1.30 finds, and only those: color operators (also a color space name and
-                  the base or alternate of an indexed, separation, or DeviceN space), shadings painted by sh and as a
-                  pattern, the cell of a tiling pattern that a color selects (also when it is never painted, and
-                  nested), images that are drawn (inline images included), the color space of the transparency group of
-                  a page or a form, every appearance stream of an annotation, and the glyph procedures of a Type 3 font
-                  that shows text, but not a resource that nothing uses, an ICC-based alternate, or the base of an
+                  find the uses that veraPDF 1.30 finds, and only those, by scanning the content without interpreting it
+                  and without a cost that grows with the number of glyphs or the number of times a form is drawn (a form
+                  is scanned once, and a chain of forms of any depth is followed): color operators (also a color space
+                  name and the base or alternate of an indexed, separation, or DeviceN space), shadings painted by sh
+                  and as a pattern, the cell of a tiling pattern that a color selects (also when it is never painted,
+                  and nested), images that are drawn (inline images included), the color space of the transparency group
+                  of a page or a form, every appearance stream of an annotation, and the glyph procedures of a Type 3
+                  font that shows text, but not a resource that nothing uses, an ICC-based alternate, or the base of an
                   uncolored pattern, and not DeviceGray. For PDF/A-4 it shall let the output intent of a page replace
                   the one of the document and let an ICC-based or calibrated blending space of the page allow the device
                   space of its kind. It shall not examine the group of a soft mask, as veraPDF 1.30 does not, shall add
                   no device color issue for a document without a usable output intent (the output intent issue fails it
                   already), and shall end on content that loops or is damaged without throwing. When a limit keeps it
                   from scanning content (the budget of the scan, which the document and its attachments share, is spent,
-                  forms are nested too deeply, or too many content streams wait), it shall not pass the document
-                  silently but add one more DeviceColorSpace issue that says the device colors could not be checked
-                  completely.
+                  or too many content streams wait), it shall not pass the document silently but add one more
+                  DeviceColorSpace issue that says the device colors could not be checked completely.
                 justification: |
                   A file whose DeviceCMYK content has no CMYK output intent is not PDF/A, and a checker that reports
                   nothing for it would give a false pass (flat colors included, not only shadings). veraPDF 1.30.4 fails
@@ -406,7 +407,10 @@ sections:
                   validates. The scan follows use because veraPDF does, and it is bounded because content is hostile
                   input. The group of a soft mask is not examined because veraPDF does not examine it and the checker
                   must agree with it by default (a strict reading of ISO 19005 would flag it; this is a documented
-                  limit).
+                  limit). The scan reads content with the lean scan mode of the content parser instead of interpreting
+                  it, because the interpreter cost 1.2 to 4 ms per page (98 % of the check of a long document) for
+                  information the scan does not use; the parity tests prove that the places found equal those of the
+                  interpreter-based scan that was validated with veraPDF.
                 tests:
                   - PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce
                   - PdfACheckerDeviceColors_UnusedOrAllowed_NotReported
@@ -421,7 +425,20 @@ sections:
                   - PdfACheckerDeviceColors_LoopingPatternAndForm_TerminatesAndReportsOnce
                   - PdfACheckerDeviceColors_DamagedAndHostileContent_NeverThrows
                   - PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan
+                  - PdfACheckerDeviceColors_FanOutOfForms_ScansEachFormOnce
+                  - PdfACheckerDeviceColors_ChainOfForms_ScansToTheEnd
                   - PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass
+                  - PdfACheckerDeviceColorsParity_ReportedScenarios_SamePlacesAsTheOracle
+                  - PdfACheckerDeviceColorsParity_AllowedScenarios_SamePlacesAsTheOracle
+                  - PdfACheckerDeviceColorsParity_DefaultColorSpaces_SamePlacesAsTheOracle
+                  - PdfACheckerDeviceColorsParity_Part4PageRules_SamePlacesAsTheOracle
+                  - PdfACheckerDeviceColorsParity_Probes_SamePlacesAsTheOracle
+                  - PdfACheckerDeviceColorsParity_Samples_SamePlacesAsTheOracle
+                  - PdfACheckerDeviceColorsParity_RandomContent_SamePlacesAsTheOracle
+                  - PdfACheckerDeviceColorsParity_Type3FontRestoredByQ_ExaminedOnlyWhenCurrentAtShowing
+                  - PdfACheckerDeviceColorsParity_FormWithoutFontOfItsOwn_InheritsTheCurrentType3Font
+                  - PdfACheckerDeviceColorsParity_FormDrawnManyTimes_ScannedOnce
+                  - PdfACheckerDeviceColorsParity_SelfDrawingFormWithAnotherFont_ScannedAgainWithThatFont
                   - PdfACheckerDeviceColors_FullQueue_ReportsAnIncompleteScan
                   - PdfAChecker_Check_AttachmentsShareOneScanBudget_ReportedWhenSpent
                   - PdfKitCore_PdfAChecker_DeviceColors_BuilderShadingInCmyk_ReportedAndRgbIsNot

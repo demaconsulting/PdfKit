@@ -8,7 +8,9 @@ resolution, and the rules that differ by part), `Document/PdfACheckerPart1Tests.
 `Document/PdfACheckerPart4Tests.cs` (the rules of PDF/A-4, 4e, and 4f), `Document/PdfACheckerActionTests.cs` (the action
 types, an allow-list in every part), `Document/PdfACheckerDeviceColorsTests.cs` (the rule about device colors: a probe
 matrix that was validated with veraPDF 1.30.4, default color spaces, CMYK and gray output intents, the page rules of
-PDF/A-4, and damaged, looping, and oversized content), and `Document/PdfACheckerEmbeddedFilesTests.cs` (the
+PDF/A-4, and damaged, looping, and oversized content), `Document/PdfACheckerDeviceColorsParityTests.cs` (the parity of
+the scan with the interpreter-based scan it replaced, which `TestSupport/DeviceColorsOracle.cs` keeps as an oracle), and
+`Document/PdfACheckerEmbeddedFilesTests.cs` (the
 `/EmbeddedFiles` name tree of PDF/A-4f, the types of `/F` and `/UF`, an incomplete list of embedded files, and the
 budget of the attachments that one check examines, through the internal `CheckWithAttachmentBudget` with small limits).
 A clean document is written with `EnablePdfA` and an embedded font, saved, and reopened; each defect is introduced on
@@ -46,6 +48,31 @@ spaces), and veraPDF 1.30.4 and the checker were run on each for the profiles 1b
 all of them (rule 6.2.3.3 for PDF/A-1 and 6.2.4.3 for the others), the two soft-mask group documents included (neither
 veraPDF nor the checker reports them). The scenarios of
 `Document/PdfACheckerDeviceColorsTests.cs` are those probes, with the verdict of veraPDF noted in the test.
+
+The scan reads content with the lean scan mode of the content parser and no longer runs the interpreter, so its
+equivalence to the interpreter-based scan that those probes validated is proven in a third way
+(`Document/PdfACheckerDeviceColorsParityTests.cs`): the oracle, a device of the public `PdfContentInterpreter` that is a
+copy of the old scan without its message text, and the scan run on the same document, and the places where they found
+DeviceRGB and DeviceCMYK (what is used, in which kind of content) must be equal, not only the verdicts. The documents
+are every probe of the device color tests, the default color space and page rule scenarios (as PDF/A-3 and as PDF/A-4),
+the documents that mirror the 44 samples, about 100 probes of the operand rules, the text state (including a Type 3 font
+that `Q` restores, which was validated with veraPDF 1.30.4: veraPDF examines the glyph procedures of a font that `Q`
+restores before text is shown and not those of one that `Q` restores away), inline image abbreviations, and damaged
+content, and 400 randomly generated documents (statements that use colors, patterns, shadings, images, forms, and Type 3
+fonts mixed with statements that break the operand rules and the syntax; the seeds repeat; a run of 30,000 seeds found
+no difference but the one pinned by a test). The 44 generated samples were also run through veraPDF 1.30.4 and the
+checker again after the change: the verdicts agreed on all 44 and the rules matched the table below.
+
+The cost of the scan was measured with a throwaway benchmark (not a test, and not committed): `PdfAChecker.Check` on
+generated 200-page PDF/A-3b documents of text only, vector graphics only, and both (warm, after warm-up, median of 20 to
+25 iterations), in fresh processes (cold, including JIT), and on the 44 samples, built against the library of `main`
+(which reads no page content), of the branch before this change, and of the branch after it. The interpreter-based scan
+took 1.2 to 1.4 ms per page warm (up to 4 ms when the machine was busy; 98 % in the interpreter, about half of that
+garbage collection) and 0.55 to 0.75 s cold for 200 pages; the lean scan takes 0.02 ms per page for text, 0.075 ms for
+vector graphics and for both, and 0.1 to 0.17 s cold, against 0.012 to 0.017 ms per page and 0.05 to 0.08 s for `main`.
+On the 44 samples of two pages each the check takes about 0.2 to 0.3 ms more per document than on `main` (the scan
+decodes the profile of the output intent once more for its color space, besides the content). The figures depend on the
+machine; they are a reference for the order of magnitude and are not asserted by a test.
 
 | Sample | Level | veraPDF (profile and result) | Checker verdict |
 | --- | --- | --- | --- |
@@ -571,17 +598,18 @@ filter nor the object streams on their own. This scenario is tested by
 space name, `sh`, a shading pattern also when never painted, tiling cells flat, with a shading, nested, two deep, and
 selected but never painted, a form, the group color space of a form and of the page, a drawn, inline, and nested image,
 indexed, separation, and DeviceN spaces, annotation appearances (normal, a state that is not selected, down, hidden,
-and with a group), and a Type 3 glyph that is not shown) uses
+and with a group), and a Type 3 glyph that is not shown, a Type 3 font that `Q` restores before the text is shown, and
+one that a form that is drawn inherits) uses
 DeviceCMYK under the sRGB output intent and gives exactly one `DeviceColorSpace` issue, with the code, the space, the
 clause of PDF/A-3, and the page. This scenario is tested by
 `PdfACheckerDeviceColors_CmykUnderRgbIntent_ReportedOnce`.
 
 **PdfACheckerDeviceColors_UnusedOrAllowed_NotReported**: RGB and gray content, CMYK that nothing uses (a color space,
-shading, image, pattern, or form in the resources), an ICC-based space with a DeviceCMYK alternate, an ICC-based
-image, an indexed space over an ICC-based space, the base of an uncolored pattern, an annotation color array, a Type 3
-font that shows no text, an uncolored glyph, an image soft mask, and soft-mask groups (RGB, and DeviceCMYK content or
-`/CS` under the RGB intent, which veraPDF does not examine) give no issue. This
-scenario is tested by `PdfACheckerDeviceColors_UnusedOrAllowed_NotReported`.
+shading, image, pattern, or form in the resources), an ICC-based space with a DeviceCMYK alternate, an ICC-based image,
+an indexed space over an ICC-based space, the base of an uncolored pattern, an annotation color array, a Type 3 font
+that shows no text, one that `Q` restores away before text is shown, an uncolored glyph, an image soft mask, and
+soft-mask groups (RGB, and DeviceCMYK content or `/CS` under the RGB intent, which veraPDF does not examine) give no
+issue. This scenario is tested by `PdfACheckerDeviceColors_UnusedOrAllowed_NotReported`.
 
 **PdfACheckerDeviceColors_OutputIntentOfAnotherColorSpace_AllowsItsOwnSpaceOnly**: with a CMYK output intent CMYK
 content and a CMYK shading are clean and RGB is reported; with a gray output intent both are reported, RGB first. This
@@ -625,23 +653,86 @@ that draws itself end the scan, and the CMYK in them is reported once. This scen
 
 **PdfACheckerDeviceColors_DamagedAndHostileContent_NeverThrows**: content that does not parse, a stream with a filter
 that cannot be decoded, a dangling `/Contents`, resources and annotations of the wrong type, a color space that
-contains itself, a chain of forms deeper than the interpreter allows, and a fan-out of forms each end without an
+contains itself, a chain of forms, and a fan-out of forms each end without an
 exception. This scenario is tested by `PdfACheckerDeviceColors_DamagedAndHostileContent_NeverThrows`.
 
-**PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan**: with the default budget the scan of a fan-out of forms
-reaches a CMYK fill after it; with a budget of 10,000 operations (the internal constructor) the scan ends early, does
-not throw, and adds one `DeviceColorSpace` issue that says the device colors could not be checked completely, instead of
-passing the document. This scenario is tested by `PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan`.
+**PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan**: with the default budget the scan of a page of 10,001
+shadings reaches a CMYK fill after them; with a budget of 10,000 operations (the internal constructor) the scan ends
+early, does not throw, and adds one `DeviceColorSpace` issue that says the device colors could not be checked completely
+(naming `MaxOperations` and the page), instead of passing the document. This scenario is tested by
+`PdfACheckerDeviceColors_SpentBudget_ReportsAnIncompleteScan`.
 
-**PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass**: a page with more shadings (100,001) than the
-default limit of one interpreter run (100,000), followed by a DeviceCMYK fill, is scanned to its end under the budget of
-the scan, and the fill is reported (it was cut off without a word before the limits of a run were set to the totals of
-the budget); with a budget of 1,000 parsed value units that the content exceeds, the scan reports the incomplete scan.
-This scenario is tested by `PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass`.
+**PdfACheckerDeviceColors_FanOutOfForms_ScansEachFormOnce**: forms that draw each other ten times, six levels deep (a
+million draws of the innermost), are scanned to a CMYK fill after them under a budget of 1,000 operations, with no
+incomplete-scan issue and at most 200 operations used, because a form is scanned once however often it is drawn. This
+scenario is tested by `PdfACheckerDeviceColors_FanOutOfForms_ScansEachFormOnce`.
+
+**PdfACheckerDeviceColors_ChainOfForms_ScansToTheEnd**: 2,000 forms that draw one another, with CMYK in the innermost,
+are scanned to the end (the queue is iterative, so no depth limit applies): the CMYK is reported in a form, and no
+incomplete-scan issue is added. This scenario is tested by `PdfACheckerDeviceColors_ChainOfForms_ScansToTheEnd`.
+
+**PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass**: a page with 100,001 shadings (more than the
+limits of a single interpreter run, which the scan no longer has), followed by a DeviceCMYK fill, is scanned to its end
+under the budget of the scan, and the fill is reported; with a budget of 1,000 parsed value units that the content
+exceeds, the scan reports the incomplete scan. This scenario is tested by
+`PdfACheckerDeviceColors_ContentBeyondTheRunLimits_ReportsNoSilentPass`.
 
 **PdfACheckerDeviceColors_FullQueue_ReportsAnIncompleteScan**: with the queue limit lowered to one (the internal
 constructor), a page with three annotation appearances reports the incomplete scan. This scenario is tested by
 `PdfACheckerDeviceColors_FullQueue_ReportsAnIncompleteScan`.
+
+**PdfACheckerDeviceColorsParity_ReportedScenarios_SamePlacesAsTheOracle**: for each scenario of the list that uses
+DeviceCMYK under the sRGB output intent, the scan and the oracle find the same places (and find some). This scenario is
+tested by `PdfACheckerDeviceColorsParity_ReportedScenarios_SamePlacesAsTheOracle`.
+
+**PdfACheckerDeviceColorsParity_AllowedScenarios_SamePlacesAsTheOracle**: for each scenario that the output intent
+allows or that uses nothing, the scan and the oracle find the same places, which are none. This scenario is tested by
+`PdfACheckerDeviceColorsParity_AllowedScenarios_SamePlacesAsTheOracle`.
+
+**PdfACheckerDeviceColorsParity_DefaultColorSpaces_SamePlacesAsTheOracle**: for each of the 17 scenarios about default
+color spaces (the resources of the page, form, cell, and annotation) the scan and the oracle find the same places. This
+scenario is tested by `PdfACheckerDeviceColorsParity_DefaultColorSpaces_SamePlacesAsTheOracle`.
+
+**PdfACheckerDeviceColorsParity_Part4PageRules_SamePlacesAsTheOracle**: for each of the eleven page rule scenarios, as
+PDF/A-4 and as PDF/A-3, the scan and the oracle find the same places. This scenario is tested by
+`PdfACheckerDeviceColorsParity_Part4PageRules_SamePlacesAsTheOracle`.
+
+**PdfACheckerDeviceColorsParity_Probes_SamePlacesAsTheOracle**: for each probe (operands that break the signatures of
+`rg`, `k`, `cs`, `scn`, `sc`, `Tf`, and the text showing operators, `scn` with a name when the color space is not a
+pattern space, flat colors inside a text object, Type 3 fonts that `q` and `Q` save and restore (also deeper than 256
+levels and a `Q` without a `q`), empty and non-empty strings and arrays, a form that inherits a font or takes names from
+the page, inline image abbreviations and masks, an image drawn twice, a form that draws itself, the cell of an uncolored
+pattern, comments, escaped names, and damaged syntax: unterminated, stray, mismatched, and deeply nested delimiters,
+operators of more than 64 bytes, numbers of 400 digits, and 5,000 operands) the scan and the oracle find the same
+places. This scenario is tested by `PdfACheckerDeviceColorsParity_Probes_SamePlacesAsTheOracle`.
+
+**PdfACheckerDeviceColorsParity_Samples_SamePlacesAsTheOracle**: for each of the 44 documents that mirror the samples of
+the build the scan and the oracle find the same places, with the page rules for the PDF/A-4 samples. This scenario is
+tested by `PdfACheckerDeviceColorsParity_Samples_SamePlacesAsTheOracle`.
+
+**PdfACheckerDeviceColorsParity_RandomContent_SamePlacesAsTheOracle**: for 400 documents of random statements (see the
+verification approach), with defaults, groups, own resources of the form, and the page rules of PDF/A-4 added at random,
+the scan and the oracle find the same places; a failure names the seed, the options, and the content. This scenario is
+tested by `PdfACheckerDeviceColorsParity_RandomContent_SamePlacesAsTheOracle`.
+
+**PdfACheckerDeviceColorsParity_Type3FontRestoredByQ_ExaminedOnlyWhenCurrentAtShowing**: a Type 3 font that `Q` restores
+before text is shown is examined (the glyph procedure with the CMYK flat color is reported), and one that `Q` restores
+away is not, as veraPDF 1.30.4 does. This scenario is tested by
+`PdfACheckerDeviceColorsParity_Type3FontRestoredByQ_ExaminedOnlyWhenCurrentAtShowing`.
+
+**PdfACheckerDeviceColorsParity_FormWithoutFontOfItsOwn_InheritsTheCurrentType3Font**: a form that shows text without
+selecting a font uses the Type 3 font that is current when it is drawn, also when it is drawn first without and then
+with the font. This scenario is tested by
+`PdfACheckerDeviceColorsParity_FormWithoutFontOfItsOwn_InheritsTheCurrentType3Font`.
+
+**PdfACheckerDeviceColorsParity_FormDrawnManyTimes_ScannedOnce**: a page that draws one form 100,000 times uses 100,003
+operations of the budget: the operators of the page and the three of the form once. This scenario is tested by
+`PdfACheckerDeviceColorsParity_FormDrawnManyTimes_ScannedOnce`.
+
+**PdfACheckerDeviceColorsParity_SelfDrawingFormWithAnotherFont_ScannedAgainWithThatFont**: the one known difference to
+the oracle, pinned: a form that shows text, selects a Type 3 font, and draws itself is scanned once more with that font,
+so the glyph procedure is found, where the interpreter stopped at the recursion. This scenario is tested by
+`PdfACheckerDeviceColorsParity_SelfDrawingFormWithAnotherFont_ScannedAgainWithThatFont`.
 
 **PdfAChecker_Check_AttachmentsShareOneScanBudget_ReportedWhenSpent**: with a small scan budget passed to
 the check with explicit attachment limits, a document with three PDF/A attachments that each have content uses the

@@ -127,3 +127,31 @@ sections:
                   optional so that parser issues stay what they are.
                 tests:
                   - PdfContentIssue_ContextProperties_NullFromParserAndSettableOnCopies
+
+              - id: PdfKitCore-PdfContentParser-Scan
+                title: >-
+                  The PdfContentParser unit shall offer, to the library, an internal scan mode that reads the operators
+                  of content without building operands or operation objects and without keeping anything: one
+                  operation per operator with the issues of the other mode, the operators of interest (flat colors,
+                  color spaces, patterns, shadings, XObjects, inline images with their expanded parameters, fonts, saved
+                  states, and shown text) told apart when their operands match the signature, the name they use, the
+                  same recovery from damaged content, and the same charge to the value budget; the two modes shall
+                  exclude each other for one parser.
+                justification: |
+                  The device color scan of the PDF/A checker needs a few operators and the names they use from every
+                  content stream of a document. Building operations and running the interpreter cost 1.2 to 4 ms per
+                  page, almost all of it garbage collection and work the scan does not use; a reader that keeps nothing
+                  costs the decoding of the content plus tokenizing. Sharing the syntax, the recovery, and the budget
+                  with the mode that builds operations keeps one definition of what content means.
+                tests:
+                  - PdfContentParser_TryReadScan_Corpus_SameOperationsAndIssuesAsReadOperations
+                  - PdfContentParser_TryReadScan_Operation_ToldApartByOperatorAndOperands
+                  - PdfContentParser_TryReadScan_LongName_OperationIsSkipped
+                  - PdfContentParser_TryReadScan_InlineImage_OneOperationWithExpandedParameters
+                  - PdfContentParser_TryReadScan_OperandsWithoutOperator_DroppedWithIssue
+                  - PdfContentParser_TryReadScan_InvalidContainer_ContentsReadAsPlainTokens
+                  - PdfContentParser_TryReadScan_DeepNesting_SameAsReadOperations
+                  - PdfContentParser_TryReadScan_ManyOperands_ReadWithoutKeepingThem
+                  - PdfContentParser_TryReadScan_ValueBudget_ExceededThrowsAndIsReported
+                  - PdfContentParser_TryReadScan_AfterReadOperations_ThrowsInvalidOperationException
+                  - PdfContentParser_TryReadScan_EndOfContent_KeepsReturningFalse

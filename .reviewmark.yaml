@@ -980,6 +980,8 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerPart1Tests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerPart4Tests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerDeviceColorsTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfACheckerDeviceColorsParityTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/DeviceColorsOracle.cs"  # unit test support
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/PdfATestDocuments.cs"  # unit test support
 
   # PdfKitCore-Document-PdfAProfile Review (one per unit)
@@ -1964,9 +1966,11 @@ reviews:
       - "docs/verification/pdfkit-core/content/pdf-content-parser.md"       # unit verification
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.InlineImages.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.Scan.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentIssue.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentIssueKind.cs"     # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentParserTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentParserScanTests.cs"  # unit tests
 
   # PdfKitCore-Interpretation Review (one per subsystem)
   - id: PdfKitCore-Interpretation

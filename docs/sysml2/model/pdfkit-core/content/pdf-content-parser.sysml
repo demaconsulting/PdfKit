@@ -12,16 +12,20 @@ package PdfKitCore_PdfContentParser {
     private import PdfKitCore_PdfException::*;
 
     part def PdfContentParser {
-        doc /* The public tolerant parser of content-stream data into content operations, lazily once or into an editable list: operands of every object type, every other keyword an operator, inline images delimited by declared or computed length or a scan for EI followed by content, lexical defects skipped and recorded as issues, and nesting, operator length, operand count, recorded issues, and parsed values bounded; with the issue record (which carries the location content interpretation gives it and the font, font resource name, limit name, and limit value it sets for font and limit issues) and its kinds. */
+        doc /* The public tolerant parser of content-stream data into content operations, lazily once or into an editable list: operands of every object type, every other keyword an operator, inline images delimited by declared or computed length or a scan for EI followed by content, lexical defects skipped and recorded as issues, and nesting, operator length, operand count, recorded issues, and parsed values bounded; with an internal scan mode that reads only the operators of interest and the names they use without building operands or operations (the device color scan of the PDF/A checker), and the issue record (which carries the location content interpretation gives it and the font, font resource name, limit name, and limit value it sets for font and limit issues) and its kinds. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.InlineImages.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.Scan.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentIssue.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentIssueKind.cs"
             );
-            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentParserTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentParserTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentParserScanTests.cs"
+            );
             designFiles = ("docs/design/pdfkit-core/content/pdf-content-parser.md");
             verificationFiles = ("docs/verification/pdfkit-core/content/pdf-content-parser.md");
             requirementFiles = ("docs/reqstream/pdfkit-core/content/pdf-content-parser.yaml");

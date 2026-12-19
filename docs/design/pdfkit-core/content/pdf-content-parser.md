@@ -10,8 +10,13 @@ signatures, so unknown operators pass through, and it recovers from malformed co
 throwing, while bounding the memory and time it spends. The unit also contains `PdfContentIssue` and
 `PdfContentIssueKind`, the record of a defect and its kinds.
 
+The unit also has an internal scan mode (`TryReadScan`, see *Scan mode* below): a lean streaming reader for callers that
+need only a few operators and the names they use, which builds no operands or operation objects. The public contract of
+`ReadOperations`, `Parse`, and the other methods does not depend on it.
+
 Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs`,
-`Content/PdfContentParser.InlineImages.cs`, `Content/PdfContentIssue.cs`, and `Content/PdfContentIssueKind.cs`.
+`Content/PdfContentParser.InlineImages.cs`, `Content/PdfContentParser.Scan.cs`, `Content/PdfContentIssue.cs`, and
+`Content/PdfContentIssueKind.cs`.
 
 #### Data Model
 
@@ -26,6 +31,10 @@ Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs`,
 - `_operands` (`Queue<PendingOperand>`): the operands since the last operator, each with its value, offset, and budget
   cost (a private readonly record struct).
 - `_issues` (`List<PdfContentIssue>`), exposed read-only as `Issues`, at most `MaxIssues` (1,000).
+- The scan state (`PdfContentParser.Scan.cs`): the position of the scan, the number of operands since the last operator
+  (at most 4,096), the number of numbers at the end of them and before the latest name, the kinds of the last eight
+  operands (four bits each), the offset (and the built `PdfName`, once an operator uses it) of the latest name operand,
+  the number of operands after it, the offset of the first operand, and the budget units of the pending operands.
 - `_requested` and `_enumerated` flags (the operations are read once), `_operationCount` (the index of the next
   operation), and `_operandsDropped` (whether `TooManyOperands` was reported for the pending operation).
 
@@ -94,11 +103,12 @@ whole run of regular bytes (so a number of a million digits is not re-read for e
 **AddOperand(operand)**: at 4,096 pending operands the oldest is dequeued and its budget refunded; the first drop of an
 operation records `TooManyOperands` with the index of the operation that receives the operands.
 
-**ReadInlineImage(offset)**: reads the parameters (`ReadInlineImageParameters`): name keys and values up to `ID`; a
-value where a key belongs is `UnexpectedToken` and skipped whole; a stray `]` or `>>` as a value is `UnexpectedToken`;
-the end of the content, or a keyword other than `ID`, `true`, `false`, or `null`, drops the image with `SyntaxError`
-(and resumes at that keyword, which is then read as an operator); the budget charged by a dropped image's parameters is
-refunded. After `ID` one white-space byte is skipped and `FindInlineImageEnd` locates the data:
+**ReadInlineImage(offset)** (through `TryReadInlineImage`, which the scan mode shares): reads the parameters
+(`ReadInlineImageParameters`): name keys and values up to `ID`; a value where a key belongs is `UnexpectedToken` and
+skipped whole; a stray `]` or `>>` as a value is `UnexpectedToken`; the end of the content, or a keyword other than
+`ID`, `true`, `false`, or `null`, drops the image with `SyntaxError` (and resumes at that keyword, which is then read as
+an operator); the budget charged by a dropped image's parameters is refunded. After `ID` one white-space byte is skipped
+and `FindInlineImageEnd` locates the data:
 
 1. `/L` or `/Length` (after expansion) when `TryEndAtLength` finds optional white space, `EI`, and a token boundary
    after that many bytes.
@@ -119,6 +129,43 @@ The data is copied into the operation and charged like a string; reading resumes
 at most two passes of one inline image, plus 64 bytes of look-ahead per candidate, so the work stays linear.
 
 **Report(kind, message, offset, index)**: records an issue while fewer than 1,000 are recorded.
+
+##### Scan mode
+
+**TryReadScan(out operation)** (internal; the device color scan of `PdfAChecker` is its caller) reads the same syntax
+as `ReadOperations` into a `ScanOperation` per operator (a record struct of the `ScanOperator`, the name operand the
+operator uses, and the expanded parameters of an inline image) without building operands or operations and without
+keeping anything. The two modes exclude each other for one parser (the second request throws
+`InvalidOperationException`). The scan reports the operators `rg RG` (`FlatRgb`), `k K` (`FlatCmyk`), `cs CS`
+(`ColorSpace`), `scn SCN` (`PatternColor`), `sh` (`Shading`), `Do` (`XObject`), `BI` (`InlineImage`), `Tf`
+(`SelectFont`), `q` (`Save`), `Q` (`Restore`), and `Tj TJ ' "` with a non-empty string (`ShowText`); every other
+operator, and each of these whose operands do not match, is `Other`. The operand rules are those of the interpreter
+(`OperatorTable.Check`): the last three or four operands of `rg` and `k` are numbers, `cs`, `sh`, and `Do` end with a
+name, `Tf` ends with a name and a number, `scn` ends with a name preceded by numbers (up to 32; extra leading operands
+are ignored), and a name of more than 255 characters makes the operation `Other`. The reader keeps, for the pending
+operands, only their kinds and the position of the latest name, and builds the `PdfName` (through the lexer, which
+decodes `#` escapes) when an operator uses it.
+
+The common tokens are recognized in place, with byte classes built from the lexer's definitions: names, numbers (a
+run of signs, digits, and one decimal point, as the lexer reads them), literal strings (with a vectorized search for the
+next parenthesis or backslash, tracking only whether any byte decodes), hexadecimal strings, and keywords (an operand
+keyword, or an operator classified from its bytes without building a string). Anything rare goes through the shared
+lexer and the recovery of the other mode (`ScanWithLexer`): a stray `]`, `>>`, `)`, `>`, `{`, or `}`, an unterminated or
+malformed string, an operator longer than 64 bytes, and a number of more than 300 digits, so those defects are
+recorded and skipped identically. An array or dictionary is skipped token by token when it is simple (numbers, names,
+strings, `true`, `false`, `null`, and simple containers, with names as the keys of a dictionary, nested at most 64
+levels), keeping only whether an array holds a non-empty string; every other container (a reference, an operator, a
+stray delimiter, a key that is not a name, nesting beyond 64 levels) is read by the object parser through
+`TryReadValue`, exactly as the other mode reads it, including its recovery and `MaxMalformedContainers`. An inline
+image is read by the same code as in the other mode (`TryReadInlineImage`, which both modes call), without copying its
+data; its parameters are returned expanded.
+
+The value budget is charged as the other mode charges it (an estimate of the units of the values read), but nothing is
+refunded for operands that are dropped or replaced, because nothing is retained, and the units of the operands are
+charged with their operator (operands that are dropped are not charged). Exceeding the budget throws
+`PdfFormatException` with `IsValueLimitExceeded`, as the other mode does. Nothing is recursive, so the stack is not a
+limit (only the object parser that reads an inline image's parameters or a container that is not simple nests, to 64
+levels).
 
 #### Error Handling
 
@@ -145,3 +192,5 @@ unchanging content.
 - Applications — parse page content, form XObjects, and other content streams.
 - **PdfContentInterpreter** (Interpretation subsystem) — parses form XObjects and Type 3 glyph procedures, and reports
   the issues of every parsed content with their `Location`.
+- **PdfADeviceColors** (Document subsystem) — reads the content of every page, form, pattern cell, glyph procedure, and
+  appearance stream with the scan mode (`TryReadScan`) to find the device colors the content uses.
