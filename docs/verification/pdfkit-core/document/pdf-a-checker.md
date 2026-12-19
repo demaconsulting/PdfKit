@@ -163,7 +163,7 @@ N/A - standard test environment.
   resources of the content; what nothing uses, an ICC alternate, and `DeviceGray` are not; a CMYK or gray output intent
   changes which space is reported; PDF/A-4 lets a page-level output intent and an ICC-based or calibrated blending space
   of the page decide; a document without a usable output intent gets only the output intent issue; and looping, damaged,
-  and oversized content ends the scan without an exception.
+  and oversized content ends the scan without an exception and reports one incomplete-scan issue.
 
 #### Test Scenarios
 

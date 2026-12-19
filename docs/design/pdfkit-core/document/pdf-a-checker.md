@@ -213,7 +213,7 @@ resource (a color space, shading, image, pattern, or form that nothing uses), an
   intent exists (rule 6.2.4.3-4).
 - *Driven by the interpreter.* The scan is a `PdfContentDevice`. A `PdfContentInterpreter` runs every page (options:
   Type 3 glyphs are not interpreted by the interpreter, and one `PdfInterpreterBudget` of 20 million operations, 256 MiB
-  of decoded content, and the like is shared by the whole document), so form recursion, resource scoping, and the limits
+  of decoded content, and the like is shared by the document and its attachments), so form recursion, resource scoping, and the limits
   come from the interpreter. The device overrides `AfterOperation` (the color operators `rg RG k K cs CS` give the
   device spaces and color spaces that were set; `sc scn SC SCN` give the pattern a color selected; `gs` the soft mask
   that was set), `PaintShading` (the shading's `/ColorSpace`), `PaintImage` (the image's `/ColorSpace`; image masks have
