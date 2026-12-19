@@ -471,29 +471,38 @@ sections:
 
       - id: PdfKitLayout-HiddenText
         title: >-
-          The library shall let a consumer keep, mark, or leave out the text a reader cannot see (invisible render
-          mode, zero opacity, clipped away, outside the crop box, in a layer that is off, of zero size, or, by the
-          documented heuristics of PdfKitCore, of the color of its background or too close to it, covered by a later
-          opaque rectangle or image, soft masked, below a minimum size as rendered, or drawn by a glyph that draws
-          nothing) on both
-          analysis paths and for caller-extracted letters, report the hidden glyphs of each page and document by
-          reason and the hidden words and blocks, and report a page with hidden glyphs by an issue when the text is
-          marked or left out, keeping the results and issues unchanged by default.
+          The library shall let a consumer keep, mark, or leave out the text a reader cannot see (invisible render mode,
+          zero opacity, clipped away, outside the crop box, in a layer that is off, of zero size, or, by the documented
+          heuristics of PdfKitCore, of the color of its background or too close to it (after the blend mode is applied),
+          covered by a later opaque rectangle or image, below a minimum size as rendered, or drawn by a glyph that
+          draws nothing) on both analysis paths and for
+          caller-extracted letters, report the hidden glyphs of each page and document by reason and the hidden words
+          and blocks, and report a page with hidden glyphs by an issue when the text is marked or left out, keeping the
+          results and issues unchanged by default, never let that text change the body font size or the inferred
+          headings of the visible text, and keep text of undetermined visibility (soft masked, drawn under a blend
+          mode that is not evaluated, or white or black over a background that is not known) as visible, flag it on
+          its words and blocks, and count it for each page and document apart from the hidden glyphs.
         tags: [system]
         justification: |
           Consumers feeding extracted text to language models need to defend against text a person never sees (an
           OCR text layer, or injected instructions) and to know when a page has some, without losing the results
-          existing consumers rely on.
+          existing consumers rely on; where the content alone cannot decide, the library says undetermined, so that a
+          consumer that renders the page can check it.
         children:
           - PdfKitLayout-WordGrouper-HiddenSplit
+          - PdfKitLayout-WordGrouper-UndeterminedState
           - PdfKitLayout-PdfLayoutAnalyzer-HiddenText
           - PdfKitLayout-PdfLayoutAnalyzer-HiddenCounts
+          - PdfKitLayout-PdfLayoutAnalyzer-UndeterminedCounts
           - PdfKitLayout-PdfLayoutAnalyzer-HiddenTextIssue
           - PdfKitLayout-PdfLayoutAnalyzer-HiddenCallerLetters
+          - PdfKitLayout-PdfLayoutAnalyzer-BodySizeVisibleOnly
         tests:
+          - PdfKitLayout_HiddenText_FillerAndShortVisibleLines_NoHeadingsAndVisibleBodySize
           - PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded
           - PdfKitLayout_HiddenText_SameColorAndOccludedText_CountedMarkedAndExcluded
           - PdfKitLayout_HiddenText_LowContrastSliverAndEmptyGlyphs_CountedMarkedAndExcluded
+          - PdfKitLayout_HiddenText_BlendModes_CountedMarkedAndExcluded
 
       - id: PdfKitLayout-AnnotationText
         title: >-

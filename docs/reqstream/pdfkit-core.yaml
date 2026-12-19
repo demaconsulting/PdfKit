@@ -1392,18 +1392,22 @@ sections:
           The library shall also tell, by documented heuristics from the painted content and the structure of fonts
           alone, which glyphs a reader does not see although they are drawn — the color of their background (white on
           white, also in a stroked box or in any color space), colors too close to it, covered by a later opaque
-          rectangle or image, under a soft mask, below a minimum size as rendered, or drawing nothing (an empty
+          rectangle or image, below a minimum size as rendered, or drawing nothing (an empty
           outline, a Type 3 procedure that paints nothing) — and which images a later opaque shape covers, and how
           much, report the visible fraction of each letter, handle these reasons with the other hidden reasons
-          (counted, marked with an issue, or excluded, keeping all text by default), and bound the work and memory of
-          the detection.
+          (counted, marked with an issue, or excluded, keeping all text by default), tell text of undetermined
+          visibility (under a soft mask or a blend mode it cannot evaluate, or white or black over a background it
+          cannot see) from hidden text so that it is kept, flagged, and counted separately, and bound the work and
+          memory of the detection.
         tags: [system]
         justification: |
           Injected text is usually disguised by painting, not by the rendering mode; the heuristics are conservative,
           so that ordinary pages are not reported, and documented, so that a consumer knows what a clean result does
-          not prove.
+          not prove. Where the content alone cannot decide, the library says undetermined, not hidden, so that a
+          consumer that can render the page checks it instead of losing visible text.
         children:
           - PdfKitCore-Extraction-HiddenHeuristics
+          - PdfKitCore-Extraction-UndeterminedVisibility
         tests:
           - PdfKitCore_HiddenContent_PaintedDisguises_FlaggedCountedAndExcluded
 

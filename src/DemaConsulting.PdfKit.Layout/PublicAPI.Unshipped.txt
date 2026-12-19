@@ -37,6 +37,7 @@
 *REMOVED*static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzePage(DemaConsulting.PdfKit.PdfDocument! document, int pageIndex, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!
 *REMOVED*static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzePage(DemaConsulting.PdfKit.PdfDocument! document, int pageIndex, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options, System.Threading.CancellationToken cancellationToken) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!
 DemaConsulting.PdfKit.Layout.PdfLayoutBlock.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.IsVisibilityUndetermined.get -> bool
 DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.CompoundPrefixes.get -> System.Collections.Generic.IReadOnlyList<string!>!
 DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.CompoundPrefixes.init -> void
 DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.ExcludeHiddenText.get -> bool
@@ -61,6 +62,7 @@ DemaConsulting.PdfKit.Layout.PdfLayoutPage.Issues.get -> System.Collections.Gene
 DemaConsulting.PdfKit.Layout.PdfLayoutPage.Statistics.get -> DemaConsulting.PdfKit.PdfTextStatistics!
 DemaConsulting.PdfKit.Layout.PdfLayoutRegion.Source.get -> DemaConsulting.PdfKit.Layout.PdfLayoutSource
 DemaConsulting.PdfKit.Layout.PdfLayoutWord.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReasons
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.IsVisibilityUndetermined.get -> bool
 static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.Analyze(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.Layout.PdfLayoutDocument!
 static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzeLetters(DemaConsulting.PdfKit.PdfPage! page, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>! letters, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPageImage!>? images = null, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!
 static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzePage(DemaConsulting.PdfKit.PdfDocument! document, int pageIndex, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!

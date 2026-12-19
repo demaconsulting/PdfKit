@@ -180,7 +180,8 @@ sections:
 
           - id: PdfKitLayout-BlockSegmenter-ExcludeHiddenText
             title: >-
-              The BlockSegmenter unit shall, on request, leave the text of hidden letters out of the text of a block
+              The BlockSegmenter unit shall, on request, leave the text of hidden letters (those that are definitely
+              hidden; letters of undetermined visibility stay) out of the text of a block
               and of a word, whatever hidden text handling the layout used (a word of hidden letters and a line of such
               words give nothing, and a hidden letter inside a word is dropped), and keep it by default.
             justification: |

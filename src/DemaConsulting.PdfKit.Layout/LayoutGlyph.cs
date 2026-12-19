@@ -244,14 +244,21 @@ internal sealed class LayoutGlyph
     public bool IsArtifact => ArtifactSequence is not null;
 
     /// <summary>
-    ///     Gets the reasons the letter is hidden from a reader (<see cref="PdfHiddenReasons.None"/> for a visible one).
+    ///     Gets the reasons the letter is hidden from a reader or may be (<see cref="PdfHiddenReasons.None"/> for a
+    ///     letter with none).
     /// </summary>
     public PdfHiddenReasons HiddenReasons { get; private init; }
 
     /// <summary>
-    ///     Gets a value indicating whether the letter is hidden from a reader for any reason.
+    ///     Gets a value indicating whether the letter is hidden from a reader: some definite reason applies.
     /// </summary>
-    public bool IsHidden => HiddenReasons != PdfHiddenReasons.None;
+    public bool IsHidden => (HiddenReasons & PdfHiddenReasons.Definite) != 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the letter's visibility is undetermined: it is not hidden and has an
+    ///     undetermined reason.
+    /// </summary>
+    internal bool IsVisibilityUndetermined => !IsHidden && (HiddenReasons & PdfHiddenReasons.Undetermined) != 0;
 
     /// <summary>
     ///     Gets the extent of the glyph box along the baseline.

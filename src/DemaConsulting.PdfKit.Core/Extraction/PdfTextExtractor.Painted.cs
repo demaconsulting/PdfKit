@@ -537,24 +537,56 @@ public sealed partial class PdfTextExtractor
             return null;
         }
 
-        // Tally the late reasons like ShowGlyph tallies the others: a letter once in total, once per reason
+        // Tally the late reasons like ShowGlyph tallies the others: a letter once in total, once per reason. A letter
+        // that was only undetermined becomes hidden: it moves from the undetermined tallies to the hidden ones, with
+        // all its flags; a letter that was hidden gets only the new flags counted
         var letters = _letters.ToArray();
         var counts = new Dictionary<PdfHiddenReasons, int>(_hiddenReasonCounts);
         var hidden = _hiddenCount;
+        var undetermined = _undeterminedCount;
+        var undeterminedCounts = new Dictionary<PdfHiddenReasons, int>(_undeterminedReasonCounts);
         foreach (var (index, reasons) in late)
         {
             var letter = letters[index];
-            hidden += letter.HiddenReasons == PdfHiddenReasons.None ? 1 : 0;
-            letters[index] = letter with { HiddenReasons = letter.HiddenReasons | reasons };
-            foreach (var reason in SingleReasons.Where(reason => (reasons & reason) != 0 && (letter.HiddenReasons & reason) == 0))
+            var before = letter.HiddenReasons;
+            // A late reason is definite: like the early path, the flags that must not accompany a definite reason go
+            // (SoftMasked stays, as it does when the definite reason is found at once)
+            var after = (before | reasons) & ~NotWithDefinite;
+            letters[index] = letter with { HiddenReasons = after };
+            if ((before & PdfHiddenReasons.Definite) != 0)
+            {
+                foreach (var reason in SingleReasons.Where(reason => (reasons & reason) != 0 && (before & reason) == 0))
+                {
+                    counts[reason] = counts.GetValueOrDefault(reason) + 1;
+                }
+
+                continue;
+            }
+
+            hidden++;
+            if (before != PdfHiddenReasons.None)
+            {
+                undetermined--;
+                foreach (var reason in SingleReasons.Where(reason => (before & reason) != 0))
+                {
+                    undeterminedCounts[reason]--;
+                }
+            }
+
+            foreach (var reason in SingleReasons.Where(reason => (after & reason) != 0))
             {
                 counts[reason] = counts.GetValueOrDefault(reason) + 1;
             }
         }
 
+        foreach (var reason in undeterminedCounts.Where(pair => pair.Value <= 0).Select(pair => pair.Key).ToList())
+        {
+            undeterminedCounts.Remove(reason);
+        }
+
         if (_options.HiddenText != PdfHiddenTextHandling.Exclude)
         {
-            return new LateResult(letters, _text.ToString(), hidden, counts, [.. _annotationTexts]);
+            return new LateResult(letters, _text.ToString(), hidden, counts, undetermined, undeterminedCounts, [.. _annotationTexts]);
         }
 
         var drop = new bool[letters.Length];
@@ -564,7 +596,7 @@ public sealed partial class PdfTextExtractor
         }
 
         var (text, annotationTexts) = RebuildText(drop);
-        return new LateResult([.. letters.Where((_, index) => !drop[index])], text, hidden, counts, annotationTexts);
+        return new LateResult([.. letters.Where((_, index) => !drop[index])], text, hidden, counts, undetermined, undeterminedCounts, annotationTexts);
     }
 
     /// <summary>
@@ -657,11 +689,15 @@ public sealed partial class PdfTextExtractor
     /// <param name="Text">The plain text, before normalization.</param>
     /// <param name="HiddenCount">The number of hidden glyphs.</param>
     /// <param name="ReasonCounts">The number of hidden glyphs per single reason.</param>
+    /// <param name="UndeterminedCount">The number of glyphs with undetermined visibility.</param>
+    /// <param name="UndeterminedReasonCounts">The number of those glyphs per single reason.</param>
     /// <param name="AnnotationTexts">The texts of the annotations.</param>
     private sealed record LateResult(
         PdfLetter[] Letters,
         string Text,
         int HiddenCount,
         Dictionary<PdfHiddenReasons, int> ReasonCounts,
+        int UndeterminedCount,
+        Dictionary<PdfHiddenReasons, int> UndeterminedReasonCounts,
         PdfAnnotationText[] AnnotationTexts);
 }

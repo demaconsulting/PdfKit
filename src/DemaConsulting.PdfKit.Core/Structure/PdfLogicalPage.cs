@@ -69,7 +69,8 @@ public sealed class PdfLogicalPage
     public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
-    ///     Gets the counts of glyphs without Unicode text, private use characters, and hidden glyphs that the page's text
+    ///     Gets the counts of glyphs without Unicode text, private use characters, hidden glyphs, and glyphs with
+    ///     undetermined visibility that the page's text
     ///     extraction saw (see <see cref="PdfPageText.Statistics"/>).
     /// </summary>
     public PdfTextStatistics Statistics { get; }

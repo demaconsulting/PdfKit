@@ -501,7 +501,7 @@ public sealed partial class PdfPageImage
     /// <summary>
     ///     Gets a value indicating whether the image is hidden for any reason.
     /// </summary>
-    public bool IsHidden => HiddenReasons != PdfHiddenReasons.None;
+    public bool IsHidden => (HiddenReasons & PdfHiddenReasons.Definite) != 0;
 
     /// <summary>
     ///     Gets a value indicating whether the image lies entirely outside the clipping region.

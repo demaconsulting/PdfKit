@@ -66,13 +66,19 @@ namespace DemaConsulting.PdfKit;
 ///         (<see cref="PdfLetter.HiddenReasons"/>: invisible render mode, zero alpha, clipped out, outside the crop
 ///         box, in optional content that is off, zero size, and the documented heuristics: the color of the background
 ///         (in sRGB, also inside stroked shapes) or almost that color (low contrast), covered by a later opaque
-///         rectangle or image, soft masked, below the minimum size as rendered, and glyphs that draw nothing), and the
+///         rectangle or image, below the minimum size as rendered, and glyphs that draw nothing), and the
 ///         page counts its hidden glyphs
-///         (<see cref="PdfTextStatistics.HiddenGlyphCount"/>). <see cref="PdfTextExtractionOptions.HiddenText"/> chooses
-///         whether hidden letters are kept, marked with an issue, or excluded; the default keeps them. Detection is
+///         (<see cref="PdfTextStatistics.HiddenGlyphCount"/>). Reasons the content cannot decide (a soft mask, a blend
+///         mode that cannot be evaluated, white or black text over a backdrop that is not known) are not hidden but
+///         undetermined: the letter keeps its text, is flagged (<see cref="PdfLetter.IsVisibilityUndetermined"/>), and
+///         the page counts such glyphs in <see cref="PdfTextStatistics.UndeterminedGlyphCount"/>; undetermined means
+///         PdfKit cannot decide from the content alone; render the page to check.
+///         <see cref="PdfTextExtractionOptions.HiddenText"/> chooses
+///         whether hidden (definite) letters are kept, marked with an issue, or excluded; the default keeps them.
+///         Undetermined letters are always kept. Detection is
 ///         conservative and from the content alone, without rendering: text over images, shadings, patterns, or curved
-///         or translucent shapes, and text of a contrast above <see cref="PdfTextExtractionOptions.MinimumContrast"/>,
-///         are not detected. Whether a glyph is covered by later
+///         or translucent shapes is not judged by color (white or black text there is undetermined), and text of a
+///         contrast above <see cref="PdfTextExtractionOptions.MinimumContrast"/>, is not detected. Whether a glyph is covered by later
 ///         content (or, for a Type 3 glyph, whether its procedure paints anything) is known only when the page is done,
 ///         so it is added when <see cref="GetResult"/> reads the letters
 ///         (and with <see cref="PdfHiddenTextHandling.Exclude"/> those letters leave the result then).
@@ -238,7 +244,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     private int _glyphsSeen;
 
     /// <summary>
-    ///     The number of hidden glyphs found so far.
+    ///     The number of hidden glyphs (with a definite reason) found so far.
     /// </summary>
     private int _hiddenCount;
 
@@ -246,6 +252,17 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     ///     The number of hidden glyphs found so far for each single reason.
     /// </summary>
     private readonly Dictionary<PdfHiddenReasons, int> _hiddenReasonCounts = [];
+
+    /// <summary>
+    ///     The number of glyphs found so far whose visibility is undetermined (no definite reason, at least one
+    ///     undetermined one).
+    /// </summary>
+    private int _undeterminedCount;
+
+    /// <summary>
+    ///     The number of glyphs with undetermined visibility found so far for each single reason.
+    /// </summary>
+    private readonly Dictionary<PdfHiddenReasons, int> _undeterminedReasonCounts = [];
 
     /// <summary>
     ///     The single flags of <see cref="PdfHiddenReasons"/>, in order, that the tallies iterate.
@@ -264,7 +281,15 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         PdfHiddenReasons.BelowMinimumSize,
         PdfHiddenReasons.LowContrast,
         PdfHiddenReasons.GlyphDrawsNothing,
+        PdfHiddenReasons.BlendModeUnevaluated,
+        PdfHiddenReasons.BackdropUnknown,
     ];
+
+    /// <summary>
+    ///     The undetermined flags that are never given next to a definite reason (<see cref="PdfHiddenReasons.SoftMasked"/>
+    ///     is the exception: it is kept).
+    /// </summary>
+    private const PdfHiddenReasons NotWithDefinite = PdfHiddenReasons.BlendModeUnevaluated | PdfHiddenReasons.BackdropUnknown;
 
     /// <summary>
     ///     The number of issues of <see cref="_issues"/> that count against the issue budget (limit issues do not).
@@ -344,6 +369,8 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         var late = FindLate();
         var hiddenCount = late?.HiddenCount ?? _hiddenCount;
         var reasonCounts = late?.ReasonCounts ?? _hiddenReasonCounts;
+        var undeterminedCount = late?.UndeterminedCount ?? _undeterminedCount;
+        var undeterminedCounts = late?.UndeterminedReasonCounts ?? _undeterminedReasonCounts;
 
         // The unmapped-glyph summaries are built here, one per font, so that every snapshot is consistent with the
         // letters it holds; they count against the issue budget like the other issues
@@ -394,7 +421,9 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
                 _unmappedCount,
                 hiddenCount,
                 new ReadOnlyDictionary<PdfHiddenReasons, int>(new Dictionary<PdfHiddenReasons, int>(reasonCounts)),
-                _privateUseCount),
+                _privateUseCount,
+                undeterminedCount,
+                new ReadOnlyDictionary<PdfHiddenReasons, int>(new Dictionary<PdfHiddenReasons, int>(undeterminedCounts))),
             late?.AnnotationTexts ?? [.. _annotationTexts],
             _page.DisplayTransform);
     }
@@ -751,14 +780,21 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         _truncated || IsInsideType3Glyph(e.Location.Scope) || (e.IsInvisible && !_options.IncludeInvisibleText);
 
     /// <summary>
-    ///     Tallies a glyph when it is hidden and decides whether hidden text is excluded.
+    ///     Tallies a glyph that is hidden (it has a definite reason) and decides whether hidden text is excluded;
+    ///     tallies a glyph whose visibility is only undetermined, which is never excluded.
     /// </summary>
-    /// <param name="hidden">The reasons the glyph is hidden; <see cref="PdfHiddenReasons.None"/> when it is not.</param>
+    /// <param name="hidden">The reasons found for the glyph; <see cref="PdfHiddenReasons.None"/> when there are none.</param>
     /// <returns><see langword="true"/> when the glyph is hidden and hidden text is excluded.</returns>
     private bool IsExcludedAsHidden(PdfHiddenReasons hidden)
     {
-        if (hidden == PdfHiddenReasons.None)
+        // A glyph with only undetermined reasons is kept and flagged: it is tallied apart from the hidden ones
+        if ((hidden & PdfHiddenReasons.Definite) == 0)
         {
+            if (hidden != PdfHiddenReasons.None)
+            {
+                TallyUndetermined(hidden);
+            }
+
             return false;
         }
 
@@ -794,13 +830,26 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <summary>
     ///     Counts a hidden glyph, in total and once for each reason that applies.
     /// </summary>
-    /// <param name="reasons">The reasons the glyph is hidden; not <see cref="PdfHiddenReasons.None"/>.</param>
+    /// <param name="reasons">The reasons the glyph is hidden; includes a definite reason.</param>
     private void TallyHidden(PdfHiddenReasons reasons)
     {
         _hiddenCount++;
         foreach (var reason in SingleReasons.Where(reason => (reasons & reason) != 0))
         {
             _hiddenReasonCounts[reason] = _hiddenReasonCounts.GetValueOrDefault(reason) + 1;
+        }
+    }
+
+    /// <summary>
+    ///     Counts a glyph whose visibility is undetermined, in total and once for each reason that applies.
+    /// </summary>
+    /// <param name="reasons">The reasons of the glyph; only undetermined reasons.</param>
+    private void TallyUndetermined(PdfHiddenReasons reasons)
+    {
+        _undeterminedCount++;
+        foreach (var reason in SingleReasons.Where(reason => (reasons & reason) != 0))
+        {
+            _undeterminedReasonCounts[reason] = _undeterminedReasonCounts.GetValueOrDefault(reason) + 1;
         }
     }
 

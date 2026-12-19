@@ -62,13 +62,18 @@ sections:
 
           - id: PdfKitTool-Commands-TextHidden
             title: >-
-              The Commands subsystem shall let the text command keep, mark, or leave out the text a reader cannot see.
+              The Commands subsystem shall let the text command keep, mark, or leave out the text a reader cannot see,
+              and warn, for mark and exclude, about the text whose visibility PdfKit cannot decide, which it always
+              keeps.
             justification: |
-              Hidden text reaches language models through text extraction; the choice belongs to the command line.
+              Hidden text reaches language models through text extraction; the choice belongs to the command line, and
+              a user who can render the page needs to be told which pages to check.
             children:
               - PdfKitTool-TextCommand-Hidden
+              - PdfKitTool-TextCommand-Undetermined
             tests:
               - CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText
+              - PdfKitTool_TextCommand_Hidden_SoftMaskedTextIsUndeterminedNotHidden
 
           - id: PdfKitTool-Commands-InfoOptionalContent
             title: >-

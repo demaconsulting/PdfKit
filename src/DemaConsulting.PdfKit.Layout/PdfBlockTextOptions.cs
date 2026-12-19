@@ -140,11 +140,13 @@ public sealed record PdfBlockTextOptions
     }
 
     /// <summary>
-    ///     Gets a value indicating whether the text of the letters a reader cannot see (see
+    ///     Gets a value indicating whether the text of the letters a reader cannot see for a definite reason (see
     ///     <see cref="PdfLetter.IsHidden"/>, for example white text on a white page) is left out, whatever
     ///     <see cref="PdfTextExtractionOptions.HiddenText"/> the analysis used. Default false.
     /// </summary>
     /// <remarks>
+    ///     Letters whose visibility is only undetermined (<see cref="PdfLetter.IsVisibilityUndetermined"/>) are kept:
+    ///     undetermined means PdfKit cannot decide from the content alone; render the page to check.
     ///     A word whose letters are all hidden gives no text; a hidden letter inside a word that also has visible
     ///     letters is dropped and the visible letters are kept. A line that has no visible text is skipped. With
     ///     <see cref="PdfHiddenTextHandling.Exclude"/> the hidden letters are not in the layout at all, so this value

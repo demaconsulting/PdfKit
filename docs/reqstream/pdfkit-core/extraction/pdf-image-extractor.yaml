@@ -232,7 +232,8 @@ sections:
               - id: PdfKitCore-PdfImageExtractor-HiddenOccluded
                 title: >-
                   The PdfImageExtractor unit shall give a drawn image the reason Occluded, when its result is read, if
-                  one later opaque rectangle fill or opaque image (constant alpha 1, Normal blend mode, no soft mask in
+                  one later opaque rectangle fill or opaque image (constant alpha 1, Normal blend mode (a /BM array
+                  counts as Normal when its first recognized name is), no soft mask in
                   the graphics state, no /SMask, /Mask, or /SMaskInData entry for an image, an axis-aligned outline,
                   rectangular clips only) contains its bounds, and not otherwise, repeatably across reads, and miss
                   rather than guess when more than 4,096 paints were made.
@@ -241,6 +242,7 @@ sections:
                   never from pixels.
                 tests:
                   - PdfImageExtractor_Extract_LaterOpaquePaint_OccludesImage
+                  - PdfImageExtractor_Extract_BlendModeArrayCover_OccludesOnlyWhenNormal
                   - PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed
 
               - id: PdfKitCore-PdfImageExtractor-PartialOcclusion

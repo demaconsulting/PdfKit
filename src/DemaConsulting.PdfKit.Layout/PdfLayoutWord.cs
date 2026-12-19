@@ -61,10 +61,13 @@ public sealed class PdfLayoutWord
         Baseline = LayoutGeometry.Median(measured.Select(glyph => glyph.Baseline));
         DisplayBounds = LayoutGeometry.Union(measured.Select(glyph => glyph.DisplayBounds));
 
-        // The word is hidden when any measured letter is; with PdfLayoutOptions.HiddenText Mark the letters of a word
-        // are all hidden or all visible
+        // The word is hidden when any measured letter is (has a definite reason); its visibility is undetermined when
+        // any measured letter's is, whether or not another letter is hidden (a union of the reasons could not tell a
+        // hidden letter and an undetermined one from one letter with both). With PdfLayoutOptions.HiddenText Mark the
+        // letters of a word are all hidden or all visible
         HiddenReasons = measured.Aggregate(PdfHiddenReasons.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
-        IsHidden = HiddenReasons != PdfHiddenReasons.None;
+        IsHidden = measured.Any(glyph => glyph.IsHidden);
+        IsVisibilityUndetermined = measured.Any(glyph => glyph.IsVisibilityUndetermined);
 
         // The font of the word is the dominant font of its visible glyphs
         Font = PdfFontStatistics.From(glyphs);
@@ -141,8 +144,9 @@ public sealed class PdfLayoutWord
     public int ContentIndex { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether the word has a letter that a reader cannot see (explicit spaces do not
-    ///     count; see <see cref="HiddenReasons"/>).
+    ///     Gets a value indicating whether the word has a letter that is hidden: one a reader cannot see for a definite
+    ///     reason (explicit spaces do not count; see <see cref="HiddenReasons"/> and
+    ///     <see cref="PdfLetter.IsHidden"/>).
     /// </summary>
     /// <remarks>
     ///     With <see cref="PdfTextExtractionOptions.HiddenText"/> set to <see cref="PdfHiddenTextHandling.Mark"/>, a word never
@@ -153,8 +157,21 @@ public sealed class PdfLayoutWord
     public bool IsHidden { get; }
 
     /// <summary>
-    ///     Gets the union of the reasons the word's letters are hidden (see <see cref="PdfLetter.HiddenReasons"/>);
-    ///     <see cref="PdfHiddenReasons.None"/> when every letter is visible.
+    ///     Gets a value indicating whether the word has a letter whose visibility is undetermined (see
+    ///     <see cref="PdfLetter.IsVisibilityUndetermined"/>): undetermined means PdfKit cannot decide from the content
+    ///     alone; render the page to check.
+    /// </summary>
+    /// <remarks>
+    ///     Independent of <see cref="IsHidden"/>: a word can hold undetermined letters next to hidden or visible ones,
+    ///     because the word grouper splits words only at changes of the definite state. A letter that is hidden is
+    ///     not undetermined, even if it also has an undetermined flag.
+    /// </remarks>
+    public bool IsVisibilityUndetermined { get; }
+
+    /// <summary>
+    ///     Gets the union of the reasons the word's letters are hidden or may be (see
+    ///     <see cref="PdfLetter.HiddenReasons"/>), definite and undetermined ones together;
+    ///     <see cref="PdfHiddenReasons.None"/> when no letter is flagged.
     /// </summary>
     public PdfHiddenReasons HiddenReasons { get; }
 

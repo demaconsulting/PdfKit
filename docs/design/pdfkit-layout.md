@@ -79,18 +79,21 @@ The system exposes the following public API to external consumers (namespace `De
   `Statistics`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`, `DisplayWidth`, `DisplayHeight`, `Items`, `Blocks`,
   `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`, `BodyFontSize`, `IsTruncated`,
   `IsReadingOrderApproximate`, `Issues`, `Statistics`, `ContentKind`, `IsLikelyScanned`, `GetText`), `PdfTextStatistics`
-  of PdfKitCore (`UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`; the document's
+  of PdfKitCore (`UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`,
+  `UndeterminedGlyphCount`, `UndeterminedGlyphReasonCounts`; the document's
   are the sums over its pages), `PdfLayoutAnnotationText` (`Annotation`, `AnnotationIndex`, `FieldName`, `Source`,
   `Text`, `Words`, `Rectangle`, `DisplayRectangle`), with the `PdfIssue` type of PdfKitCore for the issues,
   `PdfLayoutSource` (`Structure`, `Geometry`), `PdfLayoutContentKind` (`Empty`, `Text`, `ImageOnly`, `OcrLayer`),
   `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`, `PageIndex`, `StructureType`,
   `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`,
   `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`,
-  `IsEntirelyHidden`, `PreviousPart`, `NextPart`, `ContinuesFromPrevious`, `ContinuesOnNext`), `PdfLayoutFigure`
+  `IsEntirelyHidden`, `IsVisibilityUndetermined`, `PreviousPart`, `NextPart`, `ContinuesFromPrevious`,
+  `ContinuesOnNext`), `PdfLayoutFigure`
   (`Image`, `AlternateDescription`, `Text`, `Letters`, `CaptionBlocks`, `CaptionText`, `CaptionSource`), `PdfLayoutLine`
   (`Words`, `Letters`, `Text`, `DisplayBounds`, `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`,
   `DisplayBounds`, `Rotation`, `FontName`, `FontSize`, `IsBold`, `IsItalic`, `IsMonospace`, `BaselineShift`, `IsHidden`,
-  `HiddenReasons`), `PdfBaselineShift` (`None`, `Superscript`, `Subscript`), `PdfFontStatistics` (with `MonospaceRatio`,
+  `IsVisibilityUndetermined`, `HiddenReasons`), `PdfBaselineShift` (`None`, `Superscript`, `Subscript`),
+  `PdfFontStatistics` (with `MonospaceRatio`,
   `IsMonospace`), `PdfLayoutColumn` (`Index`, `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`,
   `Score`, `Text`), and `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`), and the
   regions `PdfLayoutRegion` (`Kind`, `Source`, `Confidence`, `StructureElement`, `StructurePath`, `ContentItems`,
@@ -148,9 +151,11 @@ throw. These are design measures within the library, not segregated items.
    on, the blocks of each region are made consecutive and numbered again, and the regions are built (GeometricRegions);
    the figures get their caption blocks (FigureDetector), never taking a block of a region
 8. **Output**: a `PdfLayoutPage` with source `Geometry`, its issues (PdfKitCore's extraction issues with the image
-   pass's limit issues not already reported, then the layout's own limits), and its unmapped and hidden glyph counts.
-   With `HiddenText` `Exclude` the extraction leaves hidden letters out before step 1's letters reach the layout; with
-   `Mark` the word grouping splits at hidden/visible boundaries
+   pass's limit issues not already reported, then the layout's own limits), and its unmapped, hidden, and
+   undetermined-visibility glyph counts.
+   With `HiddenText` `Exclude` the extraction leaves definitely hidden letters out before step 1's letters reach the
+   layout (letters of undetermined visibility stay); with
+   `Mark` the word grouping splits at definite hidden/visible boundaries
 9. **Annotation text (opt-in)**: with `AnnotationAppearances` set, the page's annotations are extracted by a separate
    PdfKitCore pass (`PdfTextExtractor.ExtractAnnotationAppearances`), grouped per annotation into words and lines by the
    same units, and reported as `PdfLayoutPage.AnnotationTexts`, apart from the body (see *Annotation text* below)
@@ -287,15 +292,15 @@ and no bullet or dash start, and has no other short block (at most 2 lines) besi
 table whose ruling was not detected); and when its style says heading by one of two rules: its dominant size is at least
 1.15 times the body size (any weight), or it is one bold line (90 percent bold letters, at most 12 words) of 0.95 times
 the body size or more on a regular body (under half of the body-sized letters bold) followed by a regular text block.
-The body size is the size most letters have among the blocks of all analyzed pages (tagged pages count, they are never
-changed), so one style has one level on every page; a page analyzed alone ranks its own sizes. The distinct heading
-sizes are grouped (a size within 3 percent of the largest of its group joins it), and the styles (a group, bold or
-regular) are ranked from the largest group down, bold before regular: rank 1 is level 1, and levels beyond 6 are 6. The
-ranking is relative on purpose, so any scale of document gets levels 1 to 3 from a title, section headings, and bold
-run-in headings, but a one-off cover title pushes the real headings one level down. The structure always wins: only
-items without a structure level are ever given one (`PdfLayoutItem.InferHeading`), and `HeadingSource` says which.
-`PdfLayoutOptions.InferHeadings` (default on) switches the pass off; it only adds a value that was null, so existing
-results are unchanged except for the new level.
+The body size is the size most visible letters have among the blocks of all analyzed pages (hidden letters do not count,
+unless no page has a visible letter; tagged pages count, they are never changed), so one style has one level on every
+page; a page analyzed alone ranks its own sizes. The distinct heading sizes are grouped (a size within 3 percent of the
+largest of its group joins it), and the styles (a group, bold or regular) are ranked from the largest group down, bold
+before regular: rank 1 is level 1, and levels beyond 6 are 6. The ranking is relative on purpose, so any scale of
+document gets levels 1 to 3 from a title, section headings, and bold run-in headings, but a one-off cover title pushes
+the real headings one level down. The structure always wins: only items without a structure level are ever given one
+(`PdfLayoutItem.InferHeading`), and `HeadingSource` says which. `PdfLayoutOptions.InferHeadings` (default on) switches
+the pass off; it only adds a value that was null, so existing results are unchanged except for the new level.
 
 **Annotation text: separate items, not reading order (decision).** With `PdfLayoutOptions.Text.AnnotationAppearances`
 the text of annotations (form field values, free text, stamps) is reported as `PdfLayoutPage.AnnotationTexts`, one item

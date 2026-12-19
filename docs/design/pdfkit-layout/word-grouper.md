@@ -26,8 +26,10 @@ its combining marks and duplicates, row-leading spaces first and trailing spaces
 `PdfFontStatistics`; monospace when more than half of its visible letters are in monospace fonts, see
 LayoutGeometry), `BaselineShift` (a `PdfBaselineShift`; `None` until `LineGrouper` places the word in a line and
 classifies it, see LineGrouper; an internal setter, so callers see it as read-only), and
-`ContentIndex` (the smallest letter index), `IsHidden` (some non-space letter is hidden; a blank word looks at its
-spaces), and `HiddenReasons` (the union of those letters' `PdfHiddenReasons`). Internal members carry the glyphs, the
+`ContentIndex` (the smallest letter index), `IsHidden` (some non-space letter is definitely hidden; a blank word looks
+at its spaces), `IsVisibilityUndetermined` (some letter has undetermined visibility; independent of `IsHidden`), and
+`HiddenReasons` (the union of those letters' `PdfHiddenReasons`, undetermined ones included). Internal members carry
+the glyphs, the
 frame, the frame box `U0`, `U1`, `V0`, `V1`, the median `Baseline`, the `Size` used for thresholds (the dominant font
 size, at least 0.1), the font statistics, and `IsBlank` (only spaces). The box, baseline, and display bounds come from
 the visible (non-space) glyphs, or from the spaces of a blank word.
@@ -39,7 +41,10 @@ replacement span, and `SplitHidden`.
 When true, `SplitAtGaps` ends the current word when a visible glyph's `IsHidden` differs from the word's first glyph's
 (spaces, which attach to the current word, never decide the state), `FindOriginal` does not take a candidate of the
 other hidden state as the original of a duplicate, and `FindBase` skips a base of the other hidden state, so a hidden
-duplicate or mark stays a hidden glyph of its own instead of vanishing into a visible word.
+duplicate or mark stays a hidden glyph of its own instead of vanishing into a visible word. Only the definite state
+decides:
+a letter of undetermined visibility is not hidden, so no word ends where only the undetermined state changes, and the
+word's `IsVisibilityUndetermined` comes from the letters of the word.
 
 ### Key Methods
 

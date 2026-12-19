@@ -243,11 +243,17 @@ without a byte order mark; the tool sets the console encoding itself, so non-ASC
 Windows console.
 
 `--hidden` chooses what happens to text a reader cannot see (the invisible text layer of a scan, text of zero opacity
-or size, clipped away or outside the crop box, or in a layer that is off): `include` (the default) prints it as earlier
+or size, clipped away or outside the crop box, in a layer that is off, or of the color of its background): `include`
+(the default) prints it as earlier
 versions did, with nothing extra; `mark` prints it with the hidden parts of the reading-order text wrapped as
 `[hidden: ...]` (with `--raw` only the warning is added); `exclude` leaves it out. For `mark` and `exclude` every page
 with hidden glyphs also gets a warning on stderr, `page N: K hidden glyphs (invisible render mode: K)`, whether or not
-`--show-issues` is given; `--silent` suppresses it. If the output goes to a language model, use `exclude` (see the
+`--show-issues` is given; `--silent` suppresses it. Text whose visibility PdfKit cannot decide from the content alone
+(soft masked text, text under a blend mode it cannot evaluate, and white or black text over a picture or shape it cannot
+see through) is not hidden: every value keeps it, `mark` does not wrap it, and for `mark` and `exclude` every page that
+has some gets a second warning, `page N: K glyphs with undetermined visibility (soft masked: K); render the page to
+check`. Undetermined means PdfKit cannot decide from the content alone; render the page to check. If the output goes to
+a language model, use `exclude` (see the
 security note under *Hidden Text and Optional Content*); no warning is not proof that all text is visible.
 
 `--annotations` adds the text of annotations, which is not part of the page content: the answers of a filled-in form,
@@ -1889,7 +1895,8 @@ does not remove hyphens or reorder; use the layout analysis (*Text Under a Regio
 Analysis*) for text grouped into words and lines. `PdfTextMarkupAnnotation.GetMarkedLetters`/`GetMarkedText` and
 `PdfLinkAnnotation.GetLinkLetters`/`GetLinkText` choose the annotation's quadrilaterals, or its rectangle when it has no
 `QuadPoints`, and leave out the letters that annotation appearances drew (`SourceAnnotation` set), so the quote is the
-page's own text. Hidden letters are not filtered (check `PdfLetter.IsHidden`).
+page's own text. Hidden letters are not filtered (check `PdfLetter.IsHidden`; `IsVisibilityUndetermined` marks letters
+whose visibility PdfKit cannot decide).
 
 **The overlap rule.** A letter is a quadrilateral (its glyph box, which follows the letter's own rotation), and so is a
 region, so rotated text and rotated highlights are handled exactly; the rule decides when a letter is "in" the region.
@@ -1956,42 +1963,73 @@ reports, for every letter and image, why a reader cannot see it, counts those gl
 > returns: invisible render mode (the text layer of a scanned page, which can also hold any words an attacker chooses),
 > text clipped away or placed outside the crop box, text in an optional content layer that is off by default, text with
 > zero opacity or zero size, text of the same color as its background (white on white, also inside a hairline box or a
-> ruled table cell, and in any color space), text of almost the same color, text covered by a later opaque rectangle or
-> image, text under a soft mask, text smaller than a point or squeezed to a sliver, and glyphs that draw nothing (an
-> empty outline, a Type 3 glyph that paints nothing). If the extracted text is passed to a language model, such text is
-> an injection vector. PdfKit's defaults keep all text included. Consumers that feed models should use
+> ruled table cell, and in any color space), text of almost the same color, text that a blend mode makes invisible
+> (white under Multiply, black under Screen), text covered by a later opaque rectangle or image,
+> text smaller than a point or squeezed by a small horizontal scaling, and glyphs that draw nothing (an empty outline, a
+> Type 3 glyph that paints nothing). If the extracted text is passed to a language model, such text is an injection
+> vector. PdfKit's defaults keep all text included. Consumers that feed models should use
 > `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check `Statistics.HiddenGlyphCount`,
 > and treat any page with hidden glyphs as untrusted. The first six reasons are exact (`GlyphDrawsNothing` is exact too,
 > but rests on the structure of the font); the others are documented heuristics (see *Heuristic Reasons* below) that
 > prefer a miss to a false alarm. Do not treat an empty hidden-glyph count as proof that all text is visible: text over
 > a picture or a gradient, text that is faint but above the minimum contrast, and text hidden by shapes that are not
 > axis-aligned opaque rectangles are not detected.
+>
+> **Definite and undetermined.** PdfKit tells two cases apart. *Definite* hidden text is text PdfKit evaluated and found
+> not visible whatever a renderer does (invisible render mode, white on a known white, clipped away, covered, too small,
+> and so on): `IsHidden`, `Statistics.HiddenGlyphCount`, `Exclude`, and `Mark` act on it. *Undetermined* text is text
+> whose visibility PdfKit cannot decide: it is under a soft mask, under a blend mode PdfKit cannot evaluate, or white or
+> black over a picture or shape PdfKit cannot see through. **Undetermined means PdfKit cannot decide from the content
+> alone; render the page to check.** Undetermined text is not hidden: it is kept (also by `Exclude`), flagged with
+> `PdfLetter.IsVisibilityUndetermined`, and counted in `Statistics.UndeterminedGlyphCount`. Consumers that feed models
+> should also check `Statistics.UndeterminedGlyphCount` and render the pages where it is above zero. The reason for the
+> split is that a consumer such as DocDown renders each PDF page and inspects it visually: when PdfKit cannot tell
+> whether text is visible it says "undetermined", not "hidden", so the consumer can send the page to rendering instead
+> of losing visible text (a shadow soft mask) or trusting text that a picture hides.
 
 ### Visibility Flags and Hidden Text Handling
 
-Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReasons` set of flags, and `IsHidden` (any
-reason). `PdfLetter` also has `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden` as shortcuts:
+Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReasons` set of flags. The reasons are of two
+kinds, **definite** and **undetermined** (the last column of the table below), and two masks of the enum name them:
+`PdfHiddenReasons.Definite` and `PdfHiddenReasons.Undetermined` (every single reason is in exactly one of them; `None`
+is in neither). `IsHidden` is true when a letter or image has a **definite** reason. A letter also has
+`IsVisibilityUndetermined`: true when it has an undetermined reason and no definite one, so `IsHidden` and
+`IsVisibilityUndetermined` are never both true. A letter with a definite and an undetermined reason is hidden: all its
+flags stay in `HiddenReasons`, it is counted once in the hidden counts (every flag in `HiddenGlyphReasonCounts`), and
+never in the undetermined counts, because an unevaluated mask or backdrop cannot make glyphs that are clipped, tiny, or
+covered visible (`BackdropUnknown` and `BlendModeUnevaluated` are not even reported next to a definite reason, also when
+the definite reason, `Occluded`, is found after the page ran; `SoftMasked` is kept next to one).
+`PdfLetter` also has `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden` as shortcuts; `PdfPageImage` has
+only definite reasons.
 
-| `PdfHiddenReasons` | The glyph or image is hidden because |
-| --- | --- |
-| `InvisibleRenderMode` | Text rendering mode 3 (invisible) or 7 (clip only), as the text layer of a scan |
-| `Transparent` | Every painted channel has zero alpha |
-| `ClippedOut` | Its bounds lie entirely outside the clip of the content |
-| `OutsideCropBox` | Its bounds lie entirely outside the page's crop box |
-| `OptionalContentHidden` | It is in optional content (a layer) that is off |
-| `ZeroSize` | The font size is 0, or an image's quad has no area |
-| `SameColorAsBackground` | (Text, heuristic) Within 0.03 per sRGB channel of its background, or of the white page |
-| `Occluded` | (Heuristic) A later opaque rectangle or image covers its whole box |
-| `SoftMasked` | (Text, heuristic) A soft mask is in effect; the mask is not evaluated |
-| `BelowMinimumSize` | (Text, heuristic) Rendered height or width below `MinimumVisibleFontSize` (see below) |
-| `LowContrast` | (Text, heuristic) Contrast with its known background below `MinimumContrast` (1.1) |
-| `GlyphDrawsNothing` | (Text) The glyph draws nothing: empty outline, or a Type 3 procedure that paints nothing |
+| `PdfHiddenReasons` | The glyph or image is flagged because | Kind |
+| --- | --- | --- |
+| `InvisibleRenderMode` | Text rendering mode 3 (invisible) or 7 (clip only), as the text layer of a scan | Definite |
+| `Transparent` | Every painted channel has zero alpha | Definite |
+| `ClippedOut` | Its bounds lie entirely outside the clip of the content | Definite |
+| `OutsideCropBox` | Its bounds lie entirely outside the page's crop box | Definite |
+| `OptionalContentHidden` | It is in optional content (a layer) that is off | Definite |
+| `ZeroSize` | The font size is 0, or an image's quad has no area | Definite |
+| `SameColorAsBackground` | (Text, heuristic) Shows its background color, blend mode and alpha applied | Definite |
+| `Occluded` | (Heuristic) A later opaque rectangle or image covers its whole box | Definite |
+| `SoftMasked` | (Text, heuristic) A soft mask is in effect; the mask is not evaluated | Undetermined |
+| `BelowMinimumSize` | (Text, heuristic) Its smaller rendered em size is below `MinimumVisibleFontSize` | Definite |
+| `LowContrast` | (Text, heuristic) Contrast with its known background below `MinimumContrast` (1.1) | Definite |
+| `GlyphDrawsNothing` | (Text) The glyph draws nothing: an empty outline, or an empty Type 3 procedure | Definite |
+| `BlendModeUnevaluated` | (Text, heuristic) A blend mode that cannot be evaluated | Undetermined |
+| `BackdropUnknown` | (Text, heuristic) White or black text over a background PdfKit cannot see | Undetermined |
+
+The masks are composite members of the enum: `(letter.HiddenReasons & PdfHiddenReasons.Undetermined) != 0` tests for an
+undetermined reason. `ToString()` of a value that has all three undetermined reasons prints `Undetermined`, the name of
+the mask.
 
 The flags are always computed. `PdfTextExtractionOptions.HiddenText` decides what the extraction does with hidden
-letters: `Include` (the default) records them as before, with their flags; `Mark` records them and adds one `HiddenText`
+letters, that is, letters with a definite reason: `Include` (the default) records them as before, with their flags;
+`Mark` records them and adds one `HiddenText`
 issue to the page; `Exclude` leaves them out of `Letters` and `Text` (they are not charged to `MaxTextLength`, except
 text found `Occluded` or `GlyphDrawsNothing` through a Type 3 procedure, which are known only after the later content
-ran or the procedure ran and so are charged while the page is read) and adds the issue. The page counts them whatever
+ran or the procedure ran and so are charged while the page is read) and adds the issue. Letters of undetermined
+visibility are never dropped and never add the issue: they are kept by every handling. The page counts them whatever
 the handling is:
 
 ```csharp
@@ -2006,11 +2044,27 @@ if (text.Statistics.HiddenGlyphCount > 0)
         Console.WriteLine($"  {reason}: {count}");
     }
 }
+
+if (text.Statistics.UndeterminedGlyphCount > 0)
+{
+    // PdfKit cannot decide from the content alone; render the page to check.
+    Console.WriteLine($"{text.Statistics.UndeterminedGlyphCount} glyphs of undetermined visibility; render the page");
+    foreach (var (reason, count) in text.Statistics.UndeterminedGlyphReasonCounts)
+    {
+        Console.WriteLine($"  {reason}: {count}");
+    }
+}
 ```
 
-`Statistics.HiddenGlyphReasonCounts` counts each single reason (a glyph with two reasons counts once for each). Letters
+`Statistics.HiddenGlyphCount` counts the hidden (definite) glyphs, and `HiddenGlyphReasonCounts` counts each single
+reason of those glyphs (a glyph with two reasons counts once for each, undetermined flags that sit next to a definite
+one included). `Statistics.UndeterminedGlyphCount` counts the glyphs with no definite reason and at least one
+undetermined reason, and `UndeterminedGlyphReasonCounts` counts each single undetermined reason of those glyphs. A glyph
+is in exactly one of the two counts or in neither, so the counts never overlap. Letters
 dropped by `IncludeInvisibleText = false` are removed before counting, so they are not counted. With the default
-`Include` no `HiddenText` issue is added. The message says "(likely an OCR text layer)" when the invisible render mode
+`Include` no `HiddenText` issue is added, and no issue kind exists for undetermined text: it is not a defect of the
+file, so the page-level signal is `Statistics.UndeterminedGlyphCount` (above zero: render the page). The message says
+"(likely an OCR text layer)" when the invisible render mode
 accounts for at least half of the glyphs of the page; this is a heuristic, not a proof. `PdfLogicalPage.Statistics` has
 the same counts for the structure reading.
 
@@ -2023,20 +2077,30 @@ interpreter's font-metric estimates, and a box that only touches the clip or the
 
 The reasons from `SameColorAsBackground` on are heuristics from the content and the structure of fonts alone: PdfKit
 does not render the page, decode images, evaluate soft masks, or draw glyph outlines, so each rule is conservative and
-documented here with its thresholds. They are computed for every letter and add to the hidden counts and to what `Mark`
-and `Exclude` do, in the text extraction and in the layout (`PdfLayoutOptions.Text.HiddenText`); the default `Include`
-keeps every letter. They also change `Statistics.HiddenGlyphCount` and `IsHidden` for text that has them, even with the
+documented here with its thresholds. They are computed for every letter. The definite ones add to the hidden counts and
+to what `Mark` and `Exclude` do, in the text extraction and in the layout (`PdfLayoutOptions.Text.HiddenText`); the
+undetermined ones (`SoftMasked`, `BlendModeUnevaluated`, and `BackdropUnknown`) only flag the letter and add to the
+undetermined counts. The default `Include` keeps every letter. They also change `Statistics.HiddenGlyphCount`,
+`Statistics.UndeterminedGlyphCount`, `IsHidden`, and `IsVisibilityUndetermined` for text that has them, even with the
 default.
 
-- **`SameColorAsBackground`** (text). The glyph's box is looked up in the paint recorded before it. If nothing was
-  painted over the box, the background is the white page; if the newest paint over any part of the box is an opaque
-  solid rectangle fill of a known color that covers the whole box, that color is the background; anything else (an
-  image, a shading, a pattern, a curve or a rotated or half transparent shape, a fill that covers the box only in part,
-  a stroke the box touches) leaves the background unknown and the text is not flagged. **A stroke is never a
-  background and never a cover**: white text inside a hairline box (`1 1 1 RG 0 w 50 50 200 50 re S`) or inside a ruled
-  table cell is compared with what lies behind the box, so it is the white of the page. (A stroked rectangle is tracked
-  as its outline band with the inside left unpainted, a stroked line as a thin strip; a path of curves, diagonal lines,
-  or more than 32 parts is tracked over its whole bounds.) Both colors are converted to **sRGB** before they are
+- **`SameColorAsBackground`** (text). The **background** of a glyph is the paint that covers the **largest share of its
+  box**, looked up in the paint recorded before it: an opaque solid rectangle fill of a known color (a `re`, or four
+  axis-aligned lines), or the white page where nothing was painted. Each fill counts only for the part of the box that
+  later fills do not cover, and the background must cover **more than half** of the box (a tie is unknown). So text
+  that is mostly on a dark rectangle is compared with the rectangle, and text with a third of its box on it is compared
+  with the page. Paint of an unknown color (an image, a shading, a pattern, a curve or a rotated or half transparent
+  shape) that covers **more than a tenth** of the box leaves the background unknown and the text is not flagged as
+  `SameColorAsBackground` (white or black text may get `BackdropUnknown` instead, see below); a
+  smaller sliver is ignored. **Strokes** have no recorded color, so they are never the background and never a cover:
+  the area they paint in the box is added up, a stroke or strokes covering **more than half** of the box also make the
+  background unknown (a thick rule under the text), and a thinner one is ignored, so white text that a black hairline
+  crosses (`0 0 0 RG 0.5 w 50 75 m 300 75 l S`, then white 12-point text over it) is still the white of the page, and so
+  is white text inside a hairline box (`1 1 1 RG 0 w 50 50 200 50 re S`) or a ruled table cell. The area of a stroke of
+  axis-aligned lines and rectangles is exact; for curves and diagonal lines it is estimated from the line width and the
+  length of the path inside the box, and for a path of more than 32 parts or 16 pieces from its density (a line wider
+  than 2 points is taken to cover its bounds), so treat it as an estimate. A stroke under an opaque fill that covers the
+  whole box does not count. Both colors are converted to **sRGB** before they are
   compared, and the text matches when every sRGB channel differs by at most 0.03 (about 8 of 255 levels). The
   conversions are:
 
@@ -2051,10 +2115,20 @@ default.
     separation of it, or DeviceN of only `None`) paints nothing, so it matches any known background.
   - A pattern, an undefined or damaged space, and any color that cannot be converted are unknown: they never match.
 
-  Text with a constant alpha below 1 is composited over the background first. Text that only strokes uses the stroke
-  color; text that fills and strokes needs both to match. A blend mode other than Normal never matches. Glyphs that
-  already have a certain reason are not checked.
-- **`LowContrast`** (text). When the background is known (the same rules as `SameColorAsBackground`) and the text is not
+  The color compared is what the glyph **shows**: its color composited over the background under the **blend mode** in
+  effect with its constant alpha (`ca` for fill, `CA` for stroke, by text rendering mode). All sixteen modes of ISO
+  32000-2 §11.3.5 are evaluated with the formulas of the standard, on the sRGB channels: Multiply, Screen, Overlay,
+  Darken, Lighten, ColorDodge, ColorBurn, HardLight, SoftLight, Difference, Exclusion, and the non-separable Hue,
+  Saturation, Color, and Luminosity (through `Lum`, `Sat`, `SetLum`, `SetSat`, and `ClipColor`); the result is
+  `(1 − α) × background + α × blended`. So white text under Multiply on white, and black text under Screen, Lighten,
+  Difference, Exclusion, ColorDodge, and (on white) Overlay, ColorBurn, and SoftLight, show white and are
+  `SameColorAsBackground`, while colored text under Multiply, or black text under Multiply, Darken, HardLight, or
+  Luminosity, shows its color and is not. An array in `/BM` uses its first recognized name, and `Compatible` is Normal.
+  Text that only strokes uses the stroke color; text that fills and strokes needs both to match. Glyphs that already
+  have a definite reason are not checked. Soft masks and transparency groups drawn with a blend mode are not evaluated
+  (a soft mask still gives `SoftMasked`).
+- **`LowContrast`** (text). When the background is known (the same rules as `SameColorAsBackground`) and the text, as
+  shown after the blend mode and alpha, is not
   within the 0.03 tolerance, the WCAG 2.x contrast ratio `(L1 + 0.05) / (L2 + 0.05)` of the relative luminances of the
   two sRGB colors (the lighter over the darker; 1 is equal, 21 is black on white) is compared with
   `PdfTextExtractionOptions.MinimumContrast`, **1.1 by default**: below it, the text is `LowContrast`. The option must
@@ -2066,26 +2140,72 @@ default.
   0.85 gray on white, and the WCAG minimum of 3 would flag most gray body text on white.
 - **`Occluded`** (text and images). One later paint whose region contains the whole glyph box (or image bounds) hides
   it: a filled rectangle (a `re`, or four axis-aligned lines) or an image, painted after it, with constant alpha 1,
-  Normal blend mode, no soft mask, outside a transparency group that was drawn translucent, soft masked, or blended, and
-  inside only rectangular clips (a curved clip makes the region unknown); an image must also have no `/SMask`, `/Mask`,
-  or `/SMaskInData`, must not be a stencil mask, and must have an axis-aligned outline (the image's bounds are used;
-  pixels are never read). A rotated shape, a curve, several rectangles in one path, a half covering rectangle, a stroke,
-  and a translucent one do not occlude. At most the first 4,096 paints of a page are tracked, and a glyph is checked
-  against at most 64 records per lookup, so a page with more paint than that can miss occlusion late in its content
-  (never the other way round). Paint of annotation appearances is not tracked, and their letters are never occluded.
-  Occlusion is known only after the later content ran, so the reason is added when the result is read; with `Exclude`
-  the occluded letters are then taken out of `Letters` and `Text`.
-- **`SoftMasked`** (text). A soft mask (`/SMask` of a graphics state) is in effect when the glyph is painted, directly
-  or through the form that was drawn with one. The mask is not evaluated, so the text may still be visible: the reason
-  means "possibly hidden". `Exclude` drops such text, so use it knowing that.
+  Normal blend mode (a `/BM` array counts as Normal when its first recognized name is), no soft mask, outside a
+  transparency group that was drawn translucent, soft masked, or blended, and inside only rectangular clips (a curved
+  clip makes the region unknown); an image must also have no `/SMask`, `/Mask`, or `/SMaskInData`, must not be a stencil
+  mask, and must have an axis-aligned outline (the image's bounds are used; pixels are never read). A rotated shape, a
+  curve, several rectangles in one path, a half covering rectangle, a stroke, and a translucent one do not occlude. At
+  most the first 4,096 paints of a page are tracked, and a glyph is checked against at most 64 records per lookup, so a
+  page with more paint than that can miss occlusion late in its content (never the other way round). Paint of annotation
+  appearances is not tracked, and their letters are never occluded. Occlusion is known only after the later content ran,
+  so the reason is added when the result is read; with `Exclude` the occluded letters are then taken out of `Letters`
+  and `Text`. A letter that was `BackdropUnknown` or `BlendModeUnevaluated` and is found occluded keeps only `Occluded`
+  (and `SoftMasked`, if it has it), and moves from the undetermined counts to the hidden counts.
+- **`SoftMasked`** (text, **undetermined**). A soft mask (`/SMask` of a graphics state) is in effect when the glyph is
+  painted, directly or through the form that was drawn with one. The mask is not evaluated, and most soft masks
+  (shadows, fades, vignettes) leave text readable, so the text is **not hidden**: it is kept by `Exclude`, never marked
+  as hidden, and counted in `Statistics.UndeterminedGlyphCount`. Render the page to check. (Version 0.1.0-beta.11
+  reported soft-masked text as hidden; see *Migrating from 0.1.0-beta.11*.)
 - **`BelowMinimumSize`** (text). The measure is the glyph as rendered, from its full text rendering matrix (font size ×
-  horizontal scaling `Tz` × text matrix × the current transformation matrix, in any rotation). Its **height** is
-  `PdfLetter.PointSize`; its **width** is the glyph's own advance width (its font width times the horizontal scale). The
-  reason applies when the height is above zero and below `PdfTextExtractionOptions.MinimumVisibleFontSize`, 1 point by
-  default, **or** when the width is above zero and below a quarter of that value (0.25 point by default). So 12-point
-  text at `1 Tz` (a glyph 0.06 point wide) is flagged, while at `100 Tz` it is not; character spacing `Tc` and word
-  spacing `Tw` do not change the size and do not count. Set the option to 0 to turn the check off or to a larger value
-  to be stricter (`PdfLayoutOptions.Text` carries the option for the layout). A size of exactly zero is `ZeroSize`.
+  horizontal scaling `Tz` × text matrix × the current transformation matrix, in any rotation), and there is **one
+  measure for both axes**: the smaller of the **vertical em size** (`PdfLetter.PointSize`, the font size times the
+  vertical scale) and the **horizontal em size** (the font size times `Tz` ÷ 100 times the horizontal scale). The
+  reason applies when the vertical size is above zero and the smaller of the two is below
+  `PdfTextExtractionOptions.MinimumVisibleFontSize`, 1 point by default. The glyph's own advance width is **not** used,
+  so a condensed font at an ordinary size is not flagged, and neither are `Tz` values from 80 to 100 at normal sizes.
+  Character spacing `Tc` and word spacing `Tw` do not change the size and do not count. Worked examples for 12-point
+  text with a minimum of 3 points (the horizontal size is 12 × `Tz` ÷ 100):
+
+  | `Tz` | Horizontal size | `BelowMinimumSize` |
+  | --- | --- | --- |
+  | 10 | 1.2 points | yes |
+  | 20 | 2.4 points | yes |
+  | 25 | 3 points | no (not below) |
+  | 30 | 3.6 points | no |
+  | 80, 100 | 9.6, 12 points | no |
+
+  With the default minimum of 1 point, 12-point text is flagged at `Tz` 8 or less (0.96 point) and not at 9 (1.08
+  points). Text with a vertical scale of 0.2 in its text matrix is measured as 2.4 points high. Set the option to 0 to
+  turn the check off or to a larger value to be stricter (`PdfLayoutOptions.Text` carries the option for the layout). A
+  size of exactly zero is `ZeroSize`.
+- **`BlendModeUnevaluated`** (text, **undetermined**). A blend mode other than Normal is in effect that PdfKit cannot
+  evaluate: the name in `/BM` is not one of the sixteen modes (an array uses its first recognized name; one without any
+  is unrecognized), or the mode is not Normal and the background is unknown (an image, a shading, a curve, or a paint of
+  an unknown color lies behind the glyph), so the color it shows cannot be computed. The glyph may still be visible, so
+  it is **not hidden**: it is kept by `Exclude`, is not marked as hidden, adds no `HiddenText` issue, and is counted in
+  the undetermined counts. It is not given to a glyph that already has a definite reason, and a glyph that does not
+  paint is not examined. Text drawn in a Type 3 procedure and under soft masks or blended groups is a documented limit.
+- **`BackdropUnknown`** (text, **undetermined**, new). The glyph is painted with the Normal blend mode over a background
+  that PdfKit cannot see, and its color could match what is behind it. A background is unknown when an image, a shading,
+  a curve, a rotated shape, or a translucent fill covers more than a tenth of the glyph box (the guard of
+  `SameColorAsBackground`, unchanged), when strokes cover more than half of it, when no paint covers more than half of
+  it, when more than 16 fills overlap it, and when the page has more than 4,096 paints (the paint tracker is then full,
+  and every later background is unknown, even where an earlier fill lies, because a dropped paint may cover it; without
+  this a page could be flooded with paint so that white on white passed unreported). The reason is given only when all
+  of these hold: the glyph has no definite reason, it paints (fill and/or stroke), the blend mode is Normal and
+  recognized (other modes give `BlendModeUnevaluated`), the background is unknown for any cause above, and **every
+  channel the glyph paints has an extreme color**: a known sRGB color whose three channels are all at least 0.9 (near
+  white) or all at most 0.1 (near black). Text that fills and strokes needs both channels extreme; a pattern or a color
+  that cannot be converted is not extreme; the `None` colorant is. The color of the paint is judged, not its composite
+  with the alpha. So white or black text over a photo is `BackdropUnknown`, while **colored and mid-tone text is not
+  flagged**: hiding text over a picture or shape that PdfKit cannot see through needs the white (or black) of a white
+  (or dark) region, and colored or gray text matches a random backdrop only by luck. `BackdropUnknown` is not given next
+  to a definite reason. It is an advisory: PdfKit does not know that the text is hidden, only that it cannot rule it out
+  from the content. Known limits: mid-tone text on a mid-tone backdrop is not flagged, nor is text over a backdrop paint
+  that covers less than a tenth of its box, and the band edges (0.9 and 0.1) are sharp: 0.89 gray is not near white.
+  Expect false alarms on ordinary documents: black or white body text on a photo, on a rounded box or an ellipse
+  (curve), on a translucent highlight, under a thick rule, and on any page with more than 4,096 paints. The cost of a
+  false alarm is one rendered page.
 - **`GlyphDrawsNothing`** (text). The glyph's text is not white space, a control character, a format character, or a
   combining mark, but the glyph draws nothing. For an **embedded TrueType or OpenType font with TrueType outlines**, its
   `glyf` entry has length 0 or states 0 contours (a composite glyph is never reported); for an **embedded CFF font**,
@@ -2105,9 +2225,11 @@ default.
 `PdfLetter.VisibleFraction` is a number from 0 to 1 for text that is partly clipped or partly outside the crop box:
 the area of the glyph's box inside the crop box and the clip bounds divided by the box's area. It does not make a
 letter hidden (only text with nothing inside is `ClippedOut` or `OutsideCropBox`) and the clip is judged by its bounds,
-so it is the most of the glyph that can be seen. `pdfkit text --hidden mark` names the reasons in its warning, for
-example `page 2: 31 hidden glyphs (same color as the background: 28, below the minimum size: 3)`; the new reasons read
-"low contrast with the background" and "glyph draws nothing".
+so it is the most of the glyph that can be seen. `pdfkit text --hidden mark` names the reasons in its warnings, for
+example `page 2: 31 hidden glyphs (same color as the background: 28, below the minimum size: 3)` and, for text of
+undetermined visibility, `page 2: 12 glyphs with undetermined visibility (soft masked: 9, backdrop not known: 3); render
+the page to check`; the newer reasons read
+"low contrast with the background", "glyph draws nothing", "blend mode not evaluated", and "backdrop not known".
 
 `PdfPageImage.VisibleFraction` is the same number for an image, less the part that later opaque paint covers: the area
 of the image's axis-aligned page-space bounds inside the crop box and the clip bounds, minus the exact area covered by
@@ -4183,9 +4305,14 @@ blocks get an inferred level.
 On a page laid out by geometry the level is read from the font size and weight against the body text,
 conservatively (a missed heading is better than a false one):
 
-- *Body.* The body size is the size most letters of the blocks of all analyzed pages have
-  (`PdfLayoutDocument.BodyFontSize`), so one style has one level on every page of an analysis. `AnalyzePage` and
-  `AnalyzeLetters` know their one page only.
+- *Body.* The body size is the size most *visible* letters of the blocks of all analyzed pages have
+  (`PdfLayoutDocument.BodyFontSize`), so one style has one level on every page of an analysis. Hidden letters
+  (`PdfLetter.IsHidden`: white, tiny, clipped, or covered text) do not count, so many lines of hidden filler cannot pull
+  the body size down and turn short visible body-sized lines into headings, and the same lines without the filler stay
+  paragraphs; this holds for every `HiddenText` handling. Letters of undetermined visibility (soft masked text, for
+  example) are not hidden and count as visible. Only when no analyzed page has a visible letter, for example a
+  document that is nothing but an OCR text layer, is the body size computed from all letters, hidden ones included.
+  `AnalyzePage` and `AnalyzeLetters` know their one page only.
 - *Which blocks.* A block can be a heading when it is visible, horizontal, not monospace, and not part of a continued
   paragraph, a table or list (`PdfLayoutPage.GetRegionOf`), or a caption; is not in the outer 7 percent of the page
   height at the top or the bottom, where page numbers and running text are; has at most 2 lines and 20 words and at
@@ -4343,7 +4470,8 @@ var layoutPage = PdfLayoutAnalyzer.AnalyzeLetters(page, text.Letters, images);
 By default the layout reads every letter, hidden or not, as 0.1.0-beta.1 did, so a page that holds invisible text (see
 *Hidden Text and Optional Content* for the security note) lays it out like the visible text. `HiddenText` of the text
 options of the layout (`PdfLayoutOptions.Text`, a `PdfTextExtractionOptions`; `PdfHiddenTextHandling`) changes that on
-both analysis paths and for `AnalyzeLetters`:
+both analysis paths and for `AnalyzeLetters`, for definitely hidden text only (text of undetermined visibility is kept
+and flagged, see below):
 
 - `Include` (the default): nothing changes, and no issue is added. The flags and counts below are filled.
 - `Mark`: the hidden letters stay, but a word never mixes hidden and visible letters, and the page gets a `HiddenText`
@@ -4365,21 +4493,45 @@ foreach (var page in layout.Pages.Where(page => page.Statistics.HiddenGlyphCount
         Console.WriteLine($"  hidden block: {block.Text}");
     }
 }
+
+foreach (var page in layout.Pages.Where(page => page.Statistics.UndeterminedGlyphCount > 0))
+{
+    // PdfKit cannot decide from the content alone; render the page to check.
+    Console.WriteLine($"Page {page.PageIndex + 1}: {page.Statistics.UndeterminedGlyphCount} glyphs of undetermined visibility");
+    foreach (var block in page.Blocks.Where(block => block.IsVisibilityUndetermined))
+    {
+        Console.WriteLine($"  check: {block.Text}");
+    }
+}
 ```
 
 `PdfLayoutPage.Statistics.HiddenGlyphCount` and `Statistics.HiddenGlyphReasonCounts` count the hidden glyphs of the page
 (kept or excluded; for `AnalyzeLetters` from the letters you give), and `PdfLayoutDocument.Statistics.HiddenGlyphCount`
-is the sum. A `PdfLayoutBlock` has `HiddenLetterCount`, `HiddenReasons`, `IsHidden` (some letter is hidden), and
-`IsEntirelyHidden` (hidden letters and no visible letter, explicit spaces ignored); a `PdfLayoutWord` has `IsHidden` and
-`HiddenReasons`. Hidden and visible words on one baseline can still share a line and a block, so check `IsHidden` of the
+is the sum. `Statistics.UndeterminedGlyphCount` and `Statistics.UndeterminedGlyphReasonCounts` count the glyphs of
+undetermined visibility the same way (for the page and, summed, for the document; for `AnalyzeLetters` over the letters
+that are kept, after a `MaxLettersPerPage` limit), and are the signal to render the page. A `PdfLayoutBlock` has
+`HiddenLetterCount`, `HiddenReasons`, `IsHidden` (some letter is hidden), `IsEntirelyHidden` (hidden letters and no
+visible letter, explicit spaces ignored), and `IsVisibilityUndetermined` (some letter has undetermined visibility); a
+`PdfLayoutWord` has `IsHidden`, `IsVisibilityUndetermined`, and `HiddenReasons`. `HiddenReasons` of a word or block is
+the union of all reasons of its letters, undetermined ones included. A word or block of undetermined text is not hidden
+because of it: it is kept by `Exclude` and `ExcludeHiddenText`, is not wrapped by `pdfkit text --hidden mark`, and
+counts as visible text for the body size. Words are not split where only the undetermined state changes. Hidden and
+visible words on one baseline can still share a line and a block, so check `IsHidden` of the
 words, not only of the block, when you need exact text, or read the text with `PdfBlockTextOptions { ExcludeHiddenText =
-true }`, which leaves out hidden words and hidden letters in `GetText` of a block, page, or document and of a word (see
+true }`, which leaves out hidden words and hidden letters (definite ones) in `GetText` of a block, page, or document
+and of a word (see
 *Block Text and Hyphenation*). `PdfLayoutOptions.Text` is the only source of the handling and
 of the optional content context (`PdfTextExtractionOptions.OptionalContent`, a `PdfOptionalContentContext`), which is
 applied to the text and image extraction; the content options of `PdfLayoutOptions.Reading` use `Text` when they set
 none of their own. Images are not removed by `HiddenText`: they carry `PdfPageImage.IsHidden`, so filter them yourself.
 The detection has the limits stated under *Hidden Text and Optional Content*; an empty count is not proof that all text
 is visible.
+
+Hidden text does not change the visible structure the layout infers: `PdfLayoutPage.BodyFontSize`,
+`PdfLayoutDocument.BodyFontSize`, and the body size behind the inferred headings (see *Headings*) count visible letters
+only, with every handling, `Include` too. 40 lines of white 4 point text do not make 12 point lines headings. A page
+with hidden letters only keeps the body size of all its letters. `PdfLayoutBlock.Font` still describes every letter of
+the block, hidden ones included.
 
 ### Scanned Pages
 
@@ -8238,7 +8390,8 @@ normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivat
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
 `PdfHiddenReasons` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
 `OptionalContentHidden`, `ZeroSize`, `SameColorAsBackground`, `Occluded`, `SoftMasked`, `BelowMinimumSize`,
-`LowContrast`, and `GlyphDrawsNothing`.
+`LowContrast`, `GlyphDrawsNothing`, `BlendModeUnevaluated`, and `BackdropUnknown` (8192), with the two masks `Definite`
+(every reason except `SoftMasked`, `BlendModeUnevaluated`, and `BackdropUnknown`) and `Undetermined` (those three).
 `PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
 `Stamps`, `Others`, and `All`.
 
@@ -8247,8 +8400,13 @@ normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivat
 `IReadOnlyList<PdfIssue> Issues`, `PdfTextStatistics Statistics`, and
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
-`PdfHiddenReasons HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden`;
+`PdfHiddenReasons HiddenReasons`, `bool IsHidden` (a definite reason), `IsClippedOut`, `IsOutsideCropBox`, and
+`IsOptionalContentHidden`; `PdfLetter` also has `bool IsVisibilityUndetermined` (an undetermined reason and no definite
+one);
 `PdfLetter` and `PdfPageImage` also have `double VisibleFraction`.
+`PdfTextStatistics` has `UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount` (definitely hidden glyphs),
+`HiddenGlyphReasonCounts`, `UndeterminedGlyphCount` (glyphs of undetermined visibility), and
+`UndeterminedGlyphReasonCounts` (read-only dictionaries, never null).
 `PdfIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
 `AnnotationAppearance`.
 
@@ -8818,7 +8976,8 @@ level, or on a page laid out by geometry the inferred one), `PdfLayoutHeadingSou
 `public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line feeds,
 cleaned as the layout options say), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`,
 `double? LineSpacing`, `double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReasons HiddenReasons`,
-`bool IsHidden`, `bool IsEntirelyHidden`, `PdfLayoutBlock? PreviousPart`, `PdfLayoutBlock? NextPart`,
+`bool IsHidden`, `bool IsEntirelyHidden`, `bool IsVisibilityUndetermined`, `PdfLayoutBlock? PreviousPart`,
+`PdfLayoutBlock? NextPart`,
 `bool ContinuesFromPrevious`, and `bool ContinuesOnNext`.
 
 `public sealed class PdfLayoutFigure : PdfLayoutItem`: `PdfPageImage? Image`, `string? AlternateDescription`,
@@ -8839,7 +8998,7 @@ the glyph).
 `public sealed class PdfLayoutWord`: `Letters`, `Text`, `string GetText(PdfBlockTextOptions? options = null)` (the text
 cleaned as the options and the layout say), `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
 `IsBold`, `IsItalic`, `bool IsMonospace`, `PdfBaselineShift BaselineShift` (read-only for callers), `ContentIndex`,
-`bool IsHidden`, and `PdfHiddenReasons HiddenReasons`.
+`bool IsHidden`, `bool IsVisibilityUndetermined`, and `PdfHiddenReasons HiddenReasons`.
 
 `public enum PdfBaselineShift`: `None`, `Superscript`, and `Subscript`.
 
@@ -9049,10 +9208,12 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
 
 # Migrating from 0.1.0-beta.11
 
-The next release changes how `PdfAChecker` picks the PDF/A level it checks and extends the PDF/A conformance levels. The
-library is before 1.0, so the changes can break source compatibility, and no binary compatibility is kept for a beta:
-rebuild what you compile against it. This chapter lists what changes after 0.1.0-beta.11; the chapters after it list
-what changed before.
+The next release changes how `PdfAChecker` picks the PDF/A level it checks and extends the PDF/A conformance levels. It
+also makes the hidden-text detection follow what a reader sees more closely (squeezed text, strokes that cross text,
+blend modes), tells text that is definitely hidden from text whose visibility PdfKit cannot decide (**definite and
+undetermined**), and makes the layout's body size ignore hidden letters. The library is before 1.0, so the changes can
+break source compatibility, and no binary compatibility is kept for a beta: rebuild what you compile against it. This
+chapter lists what changes after 0.1.0-beta.11; the chapters after it list what changed before.
 
 ## Changed Check Signature
 
@@ -9129,6 +9290,92 @@ what changed before.
   `PdfErrorCodes.PdfAEmbeddedFileNotPdfA`.
 - `PdfAIdentification.TryGetConformance`, which maps a claim to a `PdfAConformance`.
 - `pdfkit check-pdfa --level <level>` and the line `Checked as PDF/A-2b (claimed by the XMP metadata)` of its output.
+
+## Changed Hidden-Text and Layout Behavior
+
+- **Visible behavior change: `SoftMasked` text, which 0.1.0-beta.11 reported as hidden, and the new
+  `BlendModeUnevaluated` are now *undetermined*, not hidden.** A glyph under a soft mask (a shadow, a fade, a vignette)
+  is usually visible and PdfKit does not evaluate the mask, so it cannot say that the text is hidden. The consequences
+  for the same file and the same code, compared with 0.1.0-beta.11:
+  - `PdfLetter.IsHidden` is `false` for soft-masked text (`IsVisibilityUndetermined` is `true`); `HiddenReasons` still
+    has `SoftMasked`.
+  - `HiddenText = Exclude` and `PdfBlockTextOptions.ExcludeHiddenText` **no longer leave soft-masked text out**, and
+    `Mark` and `pdfkit text --hidden mark` no longer wrap it in `[hidden: ...]`; `pdfkit text --hidden exclude` prints
+    it.
+  - Soft-masked text no longer adds to the `HiddenText` issue and no longer counts in
+    `Statistics.HiddenGlyphCount` and `HiddenGlyphReasonCounts`; it counts in the new
+    `Statistics.UndeterminedGlyphCount` and `UndeterminedGlyphReasonCounts`. So hidden counts, hidden words and blocks
+    of the layout, and the visible-only text can only **shrink** for soft-masked text, and a page whose only
+    suspicious text was soft masked no longer has a `HiddenText` issue.
+  - Code that relied on `Exclude` or `IsHidden` to drop soft-masked text must now check
+    `Statistics.UndeterminedGlyphCount` (and `PdfLetter.IsVisibilityUndetermined`) and render the page, or treat the
+    text as untrusted itself. **Undetermined means PdfKit cannot decide from the content alone; render the page to
+    check.** `pdfkit text --hidden mark` and `exclude` write a new stderr line for such pages
+    (`page N: K glyphs with undetermined visibility (soft masked: K); render the page to check`).
+  - The layout's body size and heading inference count undetermined letters as visible.
+- **More (and some fewer) hidden glyphs are reported.** The hidden-text heuristics changed, so counts in
+  `PdfPageText.Statistics`, `PdfLetter.HiddenReasons`, `IsHidden`, and, with `Mark` or `Exclude`, the `HiddenText`
+  issue, the layout's hidden words and blocks, and the text that `Exclude` and `PdfBlockTextOptions.ExcludeHiddenText`
+  leave out can differ (the default `Include` keeps all text):
+  - **`BelowMinimumSize` measures the smaller of the two em sizes.** The rule that flagged a glyph whose advance width
+    was below a quarter of `MinimumVisibleFontSize` is gone; the measure is now the smaller of the vertical em size
+    (`PointSize`) and the horizontal em size (font size × `Tz` ÷ 100 × the horizontal scale of the text matrix and the
+    current transformation matrix), compared with `MinimumVisibleFontSize`. With the default of 1 point, 12-point text
+    is now flagged at `Tz` 8 or less (it was `Tz` 2 or less), and with a minimum of 3 points `10 Tz` and `20 Tz` are
+    flagged while `25 Tz` (exactly 3), `30 Tz`, `80 Tz`, and `100 Tz` are not. A condensed font at an ordinary size is
+    not flagged. There is no new option.
+  - **A stroke that crosses text no longer changes the background.** White text that a thin stroke (a black hairline)
+    crosses is now `SameColorAsBackground` (the background was unknown). The background is now the paint that covers
+    the largest share (more than half) of the glyph box; a stroke or strokes covering more than half of the box, and
+    paint of an unknown color (an image, a shading, a curve) over more than a tenth of it, still make the background
+    unknown. Text that is mostly on a fill is therefore compared with the fill (before, a fill that covered only part
+    of the box made the background unknown), so text straddling the edge of a dark rectangle can now be reported.
+  - **Blend modes are evaluated.** `/BM` was ignored (a mode other than Normal never matched); the glyph color is now
+    composited over the background under the mode and the constant alpha, with the formulas of ISO 32000-2 §11.3.5 for
+    all sixteen modes, before `SameColorAsBackground` and `LowContrast` are decided. White text under Multiply and
+    black text under Screen, Lighten, Difference, Exclusion, or ColorDodge on white are now `SameColorAsBackground`.
+  - **`BlendModeUnevaluated` (new, value 4096)** is reported for text that paints under a blend mode that is not one of
+    the sixteen names, or under a mode other than Normal over a background that is not known (an image, a shading, a
+    curve). It is **undetermined**, not hidden (see the first bullet): `IsHidden` is `false`, `Exclude` keeps the text,
+    `Mark` adds no issue, and the text counts in the undetermined statistics. Soft masks and transparency groups drawn
+    with a blend mode are still not evaluated.
+  - **`BackdropUnknown` (new, value 8192)** is reported, as undetermined, for text with no definite reason, painted
+    under the Normal blend mode over a background PdfKit cannot see (an image, a shading, a curve, a rotated or
+    translucent shape over more than a tenth of the glyph box, a stroke over more than half of it, or a page with more
+    than 4,096 paints), when every painted channel has an extreme color: all sRGB channels at least 0.9 (near white) or
+    all at most 0.1 (near black). Before, such text had no reason. Colored and mid-tone text is not flagged. Expect
+    new undetermined counts on pages with black or white text on photos, rounded boxes, translucent highlights, or
+    thick rules; the cost of each is one rendered page (see *Heuristic Reasons* for the rule and its limits).
+  - A glyph with a definite and an undetermined reason is hidden (`IsHidden` `true`, all flags stay in
+    `HiddenReasons`, counted once in the hidden counts and never in the undetermined ones); `BackdropUnknown` and
+    `BlendModeUnevaluated` are not given next to a definite reason.
+  - Code that `switch`es over `PdfHiddenReasons` or lists the reasons must handle the new members
+    (`BlendModeUnevaluated` = 4096 and `BackdropUnknown` = 8192, and the masks `Definite` and `Undetermined`, which are
+    composite values, not reasons); the existing values are unchanged. `ToString()` of a value with all three
+    undetermined reasons prints `Undetermined`. `pdfkit text --hidden mark` and the layout issue word the new reasons
+    "blend mode not evaluated" and "backdrop not known".
+- **The layout's body size, and the heading inference that uses it, ignore hidden letters.**
+  `PdfLayoutPage.BodyFontSize`, `PdfLayoutDocument.BodyFontSize`, and the body size of the heading inference are now
+  computed from visible letters only (letters that are not `IsHidden`; undetermined letters count as visible), so many
+  lines of hidden filler (white 4-point text) no longer pull the body size down and turn visible 12-point lines into
+  headings (`HeadingSource = FontStatistics`). A page with only hidden letters keeps the size computed from all its
+  letters. `PdfLayoutBlock.Font` still describes every letter of the block.
+
+## Added Hidden-Text and Layout Members
+
+- `PdfHiddenReasons.BlendModeUnevaluated` (4096): a blend mode that cannot be evaluated (see *Heuristic Reasons* under
+  *Hidden Text and Optional Content*).
+- `PdfHiddenReasons.BackdropUnknown` (8192): white or black text over a background PdfKit cannot see.
+- `PdfHiddenReasons.Definite` and `PdfHiddenReasons.Undetermined`: masks of the reasons that make text hidden and of
+  the reasons that leave its visibility undetermined (every single reason is in exactly one).
+- `PdfLetter.IsVisibilityUndetermined`: an undetermined reason and no definite one; `PdfLetter.IsHidden` is now true
+  for a definite reason only.
+- `PdfTextStatistics.UndeterminedGlyphCount` and `UndeterminedGlyphReasonCounts`: the glyphs of undetermined
+  visibility and the count of each undetermined reason, on `PdfPageText`, `PdfLogicalPage`, `PdfLayoutPage`, and
+  (summed) `PdfLayoutDocument`. Render the pages where the count is above zero.
+- `PdfLayoutBlock.IsVisibilityUndetermined` and `PdfLayoutWord.IsVisibilityUndetermined`: some letter has undetermined
+  visibility. `IsHidden` of both, `IsEntirelyHidden`, `HiddenLetterCount`, and `PdfBlockTextOptions.ExcludeHiddenText`
+  concern definitely hidden letters only.
 
 # Migrating from 0.1.0-beta.10
 

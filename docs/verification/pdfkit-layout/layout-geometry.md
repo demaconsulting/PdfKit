@@ -107,6 +107,14 @@ are 2, 2.5, 2, and 0. This scenario is tested by `LayoutGeometry_Median_OddEvenA
 weights give the smaller value; zero and non-finite weights and values are ignored; no sample gives 0. This scenario is
 tested by `LayoutGeometry_WeightedMode_RoundedValues_HeaviestOrSmallest`.
 
+**LayoutGeometry_BodySize_HiddenFiller_VisibleLettersDecide**: the blocks of a page with 12 point visible lines and 4
+point hidden filler give the body size 12 in any order and for a lazy sequence, and for the visible blocks alone. This
+scenario is tested by `LayoutGeometry_BodySize_HiddenFiller_VisibleLettersDecide`.
+
+**LayoutGeometry_BodySize_NothingVisible_AllLettersOrZero**: the blocks of a hidden-only page give 4 (all letters), no
+block gives 0, and a null sequence throws `ArgumentNullException`. This scenario is tested by
+`LayoutGeometry_BodySize_NothingVisible_AllLettersOrZero`.
+
 **LayoutGeometry_TwoMeans_TwoClusters_ClusterMeans**: {0.1, 0.62, 0.12, 0.08, 0.6} splits into means 0.1 and 0.61; one
 value gives it twice; none gives zeros. This scenario is tested by `LayoutGeometry_TwoMeans_TwoClusters_ClusterMeans`.
 

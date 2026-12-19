@@ -60,7 +60,8 @@ public sealed record PdfLayoutOptions
     ///     lines, blocks, and page text, hold the replacement once, at the span's first letter, when it is true, and
     ///     the letters' own text when it is false. It also decides which letters are unmapped or private use (a letter
     ///     inside an applied span is neither), and <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> is the text
-    ///     of a glyph that maps to none. <see cref="PdfTextExtractionOptions.HiddenText"/> decides how hidden text is
+    ///     of a glyph that maps to none. <see cref="PdfTextExtractionOptions.HiddenText"/> decides how hidden text (text with a definite
+    ///     reason; undetermined text is always kept and flagged) is
     ///     handled (see <see cref="PdfHiddenTextHandling"/>), <see cref="PdfTextExtractionOptions.OptionalContent"/> which
     ///     layers are on, and <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> which annotations are read
     ///     apart from the body into <see cref="PdfLayoutPage.AnnotationTexts"/> (the page's own extraction is run with
@@ -181,8 +182,10 @@ public sealed record PdfLayoutOptions
     ///         a missed heading is better than a false one. A pass over all analyzed pages (just the page for
     ///         <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/> and
     ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>)
-    ///         takes the body text size of the analyzed pages (the size most letters of their blocks have, the same
-    ///         as <see cref="PdfLayoutDocument.BodyFontSize"/>), picks the blocks that are headings, and ranks them, so
+    ///         takes the body text size of the analyzed pages (the size most visible letters of their blocks have, the
+    ///         same as <see cref="PdfLayoutDocument.BodyFontSize"/>; hidden letters, such as tiny or white filler text,
+    ///         do not count, unless no analyzed page has a visible letter), picks the blocks that are headings, and
+    ///         ranks them, so
     ///         the levels are the same on every page of one analysis. Pages laid out from the tagged structure are
     ///         never changed (the structure wins) but count for the body size.
     ///     </para>

@@ -353,6 +353,27 @@ public class PdfImageExtractorHiddenTests
     }
 
     /// <summary>
+    ///     Proves that a later opaque rectangle painted under a <c>/BM</c> array that resolves to Normal occludes an
+    ///     image like one under the name Normal does, and one under an array that resolves to another mode does not.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_BlendModeArrayCover_OccludesOnlyWhenNormal()
+    {
+        // Arrange: three images, each under a rectangle painted with an array that resolves to Normal, Normal, or Multiply
+        using var document = Open(
+            "q 50 0 0 50 10 10 cm /Im0 Do Q q /BmNormal gs 0.5 g 0 0 100 100 re f Q " +
+            "q 50 0 0 50 210 10 cm /Im0 Do Q q /BmUnknownNormal gs 0.5 g 200 0 100 100 re f Q " +
+            "q 50 0 0 50 410 10 cm /Im0 Do Q q /BmUnknownMultiply gs 0.5 g 400 0 100 100 re f Q",
+            "/ExtGState << /BmNormal << /BM [/Normal] >> /BmUnknownNormal << /BM [/Foo /Normal] >> /BmUnknownMultiply << /BM [/Foo /Multiply] >> >>");
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the covers that resolve to Normal occlude; the Multiply one does not
+        Assert.Equal([PdfHiddenReasons.Occluded, PdfHiddenReasons.Occluded, PdfHiddenReasons.None], images.Select(image => image.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
     ///     Opens a one-page document with the standard layers, the visible image <c>/Im0</c>, the image of the
     ///     off layer <c>/ImOff</c>, and an image with a soft mask <c>/ImM</c>.
     /// </summary>

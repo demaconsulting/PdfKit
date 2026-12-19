@@ -196,7 +196,7 @@ public static class PdfLayoutAnalyzer
                     text.IsTruncated,
                     LayoutIssues.CombineImageIssues(text.Issues, imageIssues),
                     text.Statistics.UnmappedGlyphCount,
-                    (text.Statistics.HiddenGlyphCount, text.Statistics.HiddenGlyphReasonCounts),
+                    LayoutIssues.HiddenTally.From(text.Statistics),
                     text.Statistics.PrivateUseCount,
                     ReadRulings(page, options, settings, cancellationToken)),
                 images,
@@ -279,9 +279,13 @@ public static class PdfLayoutAnalyzer
     ///     unmapped (<see cref="PdfTextStatistics.UnmappedGlyphCount"/>) when it has no Unicode text
     ///     (<see cref="PdfLetter.HasUnicode"/>) and no replacement text that
     ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> of <see cref="PdfLayoutOptions.Text"/> (the default
-    ///     applies it) supplies. Hidden letters (see <see cref="PdfTextExtractionOptions.HiddenText"/>) are counted from the
-    ///     letters given in <see cref="PdfTextStatistics.HiddenGlyphCount"/>; with
-    ///     <see cref="PdfHiddenTextHandling.Exclude"/> they are left out of the layout, and with
+    ///     applies it) supplies. Hidden letters (see <see cref="PdfTextExtractionOptions.HiddenText"/>: those with a
+    ///     definite reason, <see cref="PdfLetter.IsHidden"/>) are counted from the
+    ///     letters given in <see cref="PdfTextStatistics.HiddenGlyphCount"/>; letters whose visibility is undetermined
+    ///     (<see cref="PdfLetter.IsVisibilityUndetermined"/>) are counted in
+    ///     <see cref="PdfTextStatistics.UndeterminedGlyphCount"/>, kept whatever the handling, and not reported as an
+    ///     issue; with
+    ///     <see cref="PdfHiddenTextHandling.Exclude"/> the hidden letters are left out of the layout, and with
     ///     <see cref="PdfHiddenTextHandling.Mark"/> or <see cref="PdfHiddenTextHandling.Exclude"/> the page gets a
     ///     <see cref="PdfIssueKind.HiddenText"/> issue when it has any. Letters that have a
     ///     <see cref="PdfLetter.SourceAnnotation"/> (extracted with
@@ -580,17 +584,15 @@ public static class PdfLayoutAnalyzer
             var retained = LayoutIssues.Retain(
                 retainedLetters,
                 logical.Issues,
-                (statistics.HiddenGlyphCount, statistics.HiddenGlyphReasonCounts),
+                LayoutIssues.HiddenTally.From(statistics),
                 settings,
                 page.Index);
             extractionIssues = retained.Issues;
-            statistics = statistics with
+            statistics = retained.Hidden.ApplyTo(statistics with
             {
                 UnmappedGlyphCount = retained.Unmapped,
                 PrivateUseCount = retained.PrivateUse,
-                HiddenGlyphCount = retained.Hidden.Count,
-                HiddenGlyphReasonCounts = retained.Hidden.Reasons,
-            };
+            });
         }
 
         // The extraction's issues, the tree's issues for the page, then the layout's own limits
@@ -693,7 +695,7 @@ public static class PdfLayoutAnalyzer
         if (!settings.DetectsGeometricRegions)
         {
             var blocks = BlockSegmenter.Segment(LineGrouper.Group(words, settings.Lines, cancellationToken), settings.Blocks, cancellationToken);
-            return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons, annotations.Texts, privateUseCount);
+            return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden, annotations.Texts, privateUseCount);
         }
 
         // The words are also searched for tables and lists, which group their own blocks
@@ -703,7 +705,7 @@ public static class PdfLayoutAnalyzer
             pageIssues = [.. pageIssues, LayoutIssues.RegionLimit(limitName, LimitValue(limitName, settings), page.Index)];
         }
 
-        return new GeometryPage(page, glyphs, found.Blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons, annotations.Texts, privateUseCount, found.Plans);
+        return new GeometryPage(page, glyphs, found.Blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden, annotations.Texts, privateUseCount, found.Plans);
     }
 
     /// <summary>
@@ -772,20 +774,18 @@ public static class PdfLayoutAnalyzer
             DisplayWidth = page.DisplayWidth,
             DisplayHeight = page.DisplayHeight,
             Decorations = decorations,
-            ContentKind = PageContentClassifier.Classify(items, decorations, prepared.HiddenGlyphCount, prepared.HiddenGlyphReasonCounts, imageCoverage),
+            ContentKind = PageContentClassifier.Classify(items, decorations, prepared.Hidden.Count, prepared.Hidden.Reasons, imageCoverage),
             Columns = columns,
             Coverage = prepared.Coverage,
             BodyFontSize = BodySize(body),
             IsTruncated = prepared.IsTruncated,
             IsReadingOrderApproximate = isApproximate,
             Issues = isApproximate ? [.. prepared.Issues, LayoutIssues.GraphLimit(settings.ReadingOrder.MaxGraphItems, page.Index)] : prepared.Issues,
-            Statistics = new PdfTextStatistics
+            Statistics = prepared.Hidden.ApplyTo(new PdfTextStatistics
             {
                 UnmappedGlyphCount = prepared.UnmappedGlyphCount,
                 PrivateUseCount = prepared.PrivateUseCount,
-                HiddenGlyphCount = prepared.HiddenGlyphCount,
-                HiddenGlyphReasonCounts = prepared.HiddenGlyphReasonCounts,
-            },
+            }),
             AnnotationTexts = prepared.AnnotationTexts,
             Regions = regions,
             DisplayTransform = page.DisplayTransform,
@@ -793,12 +793,13 @@ public static class PdfLayoutAnalyzer
     }
 
     /// <summary>
-    ///     Returns the body font size of a page: the size most letters of its blocks have, or 0 without text.
+    ///     Returns the body font size of a page: the size most letters of its blocks have, visible letters only (all
+    ///     letters when none is visible), or 0 without text.
     /// </summary>
     /// <param name="blocks">The blocks of the page.</param>
     /// <returns>The body font size.</returns>
     private static double BodySize(IReadOnlyList<PdfLayoutBlock> blocks) =>
-        LayoutGeometry.WeightedMode(blocks.Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
+        LayoutGeometry.BodySize(blocks);
 
     /// <summary>
     ///     The letters of a page and what the extraction found about them.
@@ -807,7 +808,7 @@ public static class PdfLayoutAnalyzer
     /// <param name="IsTruncated">Whether the text extraction was cut short.</param>
     /// <param name="Issues">The issues of the page's extraction, or what the letters show when nothing was extracted.</param>
     /// <param name="UnmappedGlyphCount">The number of letters without Unicode text.</param>
-    /// <param name="Hidden">The number of hidden letters of the page and the count per single reason.</param>
+    /// <param name="Hidden">The number of hidden letters of the page, the count per single reason, and the same for the letters whose visibility is undetermined.</param>
     /// <param name="PrivateUseCount">The number of letters whose text is a private use character that no replacement text covers.</param>
     /// <param name="Rulings">Reads the rulings of the page for a body font size when ruled tables are to be detected, otherwise null.</param>
     private sealed record PageExtraction(
@@ -815,7 +816,7 @@ public static class PdfLayoutAnalyzer
         bool IsTruncated,
         IReadOnlyList<PdfIssue> Issues,
         int UnmappedGlyphCount,
-        (int Count, IReadOnlyDictionary<PdfHiddenReasons, int> Reasons) Hidden,
+        LayoutIssues.HiddenTally Hidden,
         int PrivateUseCount = 0,
         Func<double, PageRulings>? Rulings = null);
 
@@ -831,8 +832,7 @@ public static class PdfLayoutAnalyzer
     /// <param name="Coverage">The structure coverage of the page, or null.</param>
     /// <param name="Issues">The issues of the page so far: the extraction's, and the letter limit.</param>
     /// <param name="UnmappedGlyphCount">The number of the page's letters without Unicode text.</param>
-    /// <param name="HiddenGlyphCount">The number of the page's hidden letters.</param>
-    /// <param name="HiddenGlyphReasonCounts">The number of hidden letters per single reason.</param>
+    /// <param name="Hidden">The hidden and undetermined letter tallies of the page.</param>
     /// <param name="AnnotationTexts">The annotation texts of the page.</param>
     /// <param name="PrivateUseCount">The number of the page's letters whose text is a private use character.</param>
     /// <param name="Regions">The tables and lists found by geometry, or null when region detection is off.</param>
@@ -846,8 +846,7 @@ public static class PdfLayoutAnalyzer
         PdfStructureCoverage? Coverage,
         IReadOnlyList<PdfIssue> Issues,
         int UnmappedGlyphCount,
-        int HiddenGlyphCount,
-        IReadOnlyDictionary<PdfHiddenReasons, int> HiddenGlyphReasonCounts,
+        LayoutIssues.HiddenTally Hidden,
         IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts,
         int PrivateUseCount = 0,
         IReadOnlyList<RegionPlan>? Regions = null);

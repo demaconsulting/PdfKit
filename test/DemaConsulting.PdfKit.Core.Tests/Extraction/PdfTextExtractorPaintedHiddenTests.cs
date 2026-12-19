@@ -59,8 +59,8 @@ public class PdfTextExtractorPaintedHiddenTests
     public void PdfTextExtractor_Extract_OverFills_SameColorOnlyOverACoveringOpaqueRectangle()
     {
         // Arrange: black glyphs on a black rectangle (covers the glyph), a white one after a white rectangle painted over
-        // the black one, and black glyphs on a rectangle that covers half of the glyph, on an oval, on a half transparent
-        // fill, on an image, and under a stroked line
+        // the black one, and black glyphs on a rectangle that covers the left 40 percent of the glyph (the page's white is
+        // the larger share), on an oval, on a half transparent fill, on an image, and under a stroked line (ignored)
         using var document = Open(
             "0 g 50 650 100 100 re f BT /F1 10 Tf 72 700 Td (a) Tj ET " +
             "1 g 60 690 40 40 re f BT 1 g 72 700 Td /F1 10 Tf (b) Tj ET " +
@@ -314,11 +314,11 @@ public class PdfTextExtractorPaintedHiddenTests
     }
 
     /// <summary>
-    ///     Proves that text painted with a soft mask in effect is flagged as possibly hidden, and text drawn after the
-    ///     mask is cleared is not.
+    ///     Proves that text painted with a soft mask in effect is flagged as undetermined (not hidden), and text drawn
+    ///     after the mask is cleared is not.
     /// </summary>
     [Fact]
-    public void PdfTextExtractor_Extract_SoftMask_FlagsPossiblyHidden()
+    public void PdfTextExtractor_Extract_SoftMask_FlagsUndetermined()
     {
         // Arrange: glyphs without a mask, with a mask, in a saved state with a mask, and after it is restored
         using var document = Open(
@@ -327,11 +327,14 @@ public class PdfTextExtractorPaintedHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: b and c are soft masked, a and d are not
+        // Assert: b and c are soft masked, a and d are not; the masked ones are undetermined, not hidden
         Assert.Equal(
             [false, true, true, false],
             text.Letters.Select(letter => (letter.HiddenReasons & PdfHiddenReasons.SoftMasked) != 0).ToArray());
-        Assert.Equal(2, text.Statistics.HiddenGlyphCount);
+        Assert.Equal(0, text.Statistics.HiddenGlyphCount);
+        Assert.Equal(2, text.Statistics.UndeterminedGlyphCount);
+        Assert.False(text.Letters[1].IsHidden);
+        Assert.False(text.Letters[2].IsHidden);
     }
 
     /// <summary>
@@ -347,10 +350,11 @@ public class PdfTextExtractorPaintedHiddenTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: the first drawing is soft masked, the second is not
+        // Assert: the first drawing is soft masked (undetermined, not hidden), the second is not
         Assert.Equal(
             [true, false],
             text.Letters.Select(letter => (letter.HiddenReasons & PdfHiddenReasons.SoftMasked) != 0).ToArray());
+        Assert.False(text.Letters[0].IsHidden);
     }
 
     /// <summary>

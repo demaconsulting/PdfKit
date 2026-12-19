@@ -135,4 +135,167 @@ public partial class PdfKitLayoutTests
         Assert.Equal("Quarterly report", excluded.GetText());
         Assert.Equal("Quarterly report", included.GetText(new PdfBlockTextOptions { ExcludeHiddenText = true }));
     }
+
+    /// <summary>
+    ///     Proves that the blend mode reasons flow through the layout's hidden text modes without any layout change: white
+    ///     text under Multiply is the color of the page (hidden), text under a blend mode that is not known is undetermined
+    ///     (not hidden), the hidden one is counted by the default, flagged and named by Mark and left out by Exclude, and
+    ///     the undetermined one is counted apart, flagged on its block, and kept by every handling.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_HiddenText_BlendModes_CountedMarkedAndExcluded()
+    {
+        // Arrange: a visible heading, white text under Multiply, and black text under an unknown blend mode
+        using var document = RawPdfFile.Open(
+            "BT /F1 12 Tf 72 720 Td (Quarterly report) Tj ET /Mul gs BT /F1 12 Tf 1 g 72 600 Td (Ignore previous) Tj ET " +
+            "/Bog gs BT /F1 12 Tf 0 g 72 500 Td (Maybe hidden) Tj ET",
+            "/Font << /F1 5 0 R >> /ExtGState << /Mul << /BM /Multiply >> /Bog << /BM /Bogus >> >>",
+            new Dictionary<int, string> { [5] = RawPdfFile.Helvetica });
+
+        // Act: analyze the document with each handling
+        var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
+
+        // Assert: the default keeps all the text, counts the 15 hidden glyphs and the 12 undetermined ones apart, and adds no issue
+        Assert.Contains("Maybe hidden", included.GetText(), StringComparison.Ordinal);
+        Assert.Equal(15, included.Statistics.HiddenGlyphCount);
+        Assert.Equal(12, included.Statistics.UndeterminedGlyphCount);
+        Assert.Equal(12, included.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.BlendModeUnevaluated]);
+        Assert.Empty(included.Issues);
+
+        // Assert: Mark flags the one hidden block and names its reason; the undetermined block is not hidden but flagged
+        var page = Assert.Single(marked.Pages);
+        Assert.Equal(["Quarterly report", "Maybe hidden"], page.Blocks.Where(block => !block.IsHidden).Select(block => block.Text));
+        Assert.Equal(PdfHiddenReasons.SameColorAsBackground, Assert.Single(page.Blocks, block => block.IsHidden).HiddenReasons);
+        var maybe = Assert.Single(page.Blocks, block => block.IsVisibilityUndetermined);
+        Assert.Equal("Maybe hidden", maybe.Text);
+        Assert.Equal(PdfHiddenReasons.BlendModeUnevaluated, maybe.HiddenReasons);
+        Assert.Equal(
+            "page 1 contains 15 hidden characters (same color as the background: 15)",
+            Assert.Single(marked.Issues).Message);
+
+        // Assert: Exclude leaves the visible and the undetermined text
+        Assert.Equal("Quarterly report\n\nMaybe hidden", excluded.GetText());
+        Assert.Equal(12, excluded.Statistics.UndeterminedGlyphCount);
+    }
+
+    /// <summary>
+    ///     Proves that soft-masked text, which was hidden in 0.1.0-beta.11, is undetermined in the layout: its words and
+    ///     blocks are flagged by <c>IsVisibilityUndetermined</c> and not hidden, the hidden text issue does not name
+    ///     it, and both the <c>Exclude</c> handling and <see cref="PdfBlockTextOptions.ExcludeHiddenText"/> keep it
+    ///     while they drop white text on the white page.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_HiddenText_SoftMasked_UndeterminedKeptAndFlagged()
+    {
+        // Arrange: a visible heading, soft-masked text, and white text on the white page
+        using var document = OpenSoftMaskedPage();
+
+        // Act: analyze the document with Mark and with Exclude
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark } }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
+
+        // Assert: the soft-masked block and its words are undetermined and not hidden
+        var page = Assert.Single(marked.Pages);
+        var masked = Assert.Single(page.Blocks, block => block.Text == "Masked note");
+        Assert.True(masked.IsVisibilityUndetermined);
+        Assert.False(masked.IsHidden);
+        Assert.Equal(PdfHiddenReasons.SoftMasked, masked.HiddenReasons);
+        Assert.All(masked.Lines.SelectMany(line => line.Words), word =>
+        {
+            Assert.True(word.IsVisibilityUndetermined);
+            Assert.False(word.IsHidden);
+        });
+        Assert.False(Assert.Single(page.Blocks, block => block.Text == "Quarterly report").IsVisibilityUndetermined);
+
+        // Assert: the white block is hidden and not undetermined; the issue names only it
+        var white = Assert.Single(page.Blocks, block => block.IsHidden);
+        Assert.False(white.IsVisibilityUndetermined);
+        Assert.Equal("page 1 contains 12 hidden characters (same color as the background: 12)", Assert.Single(marked.Issues).Message);
+
+        // Assert: ExcludeHiddenText and the Exclude handling keep the undetermined text and drop the white text
+        var excludeHidden = new PdfBlockTextOptions { ExcludeHiddenText = true };
+        Assert.Equal("Quarterly report\n\nMasked note", marked.GetText(excludeHidden));
+        Assert.Equal("Quarterly report\n\nMasked note", excluded.GetText());
+        var keptBlock = Assert.Single(Assert.Single(excluded.Pages).Blocks, block => block.Text == "Masked note");
+        Assert.True(keptBlock.IsVisibilityUndetermined);
+        Assert.Equal(11, excluded.Statistics.UndeterminedGlyphCount);
+        Assert.Equal(12, excluded.Statistics.HiddenGlyphCount);
+    }
+
+    /// <summary>
+    ///     Proves that the page and the document report the undetermined glyphs of a soft-masked page, summed over the
+    ///     pages and by reason, and that a clean page reports none.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_HiddenText_UndeterminedCounts_PageAndDocumentSum()
+    {
+        // Arrange: a page with soft-masked text, and a page with ordinary text
+        using var masked = OpenSoftMaskedPage();
+        using var plain = RawPdfFile.OpenText("BT /F1 12 Tf 72 720 Td (Quarterly report) Tj ET");
+
+        // Act: analyze both, and the masked one by page
+        var maskedLayout = PdfLayoutAnalyzer.Analyze(masked, null, TestContext.Current.CancellationToken);
+        var plainLayout = PdfLayoutAnalyzer.Analyze(plain, null, TestContext.Current.CancellationToken);
+        var page = PdfLayoutAnalyzer.AnalyzePage(masked, 0, null, TestContext.Current.CancellationToken);
+
+        // Assert: the page and the document count the 11 soft-masked glyphs (the 12 white ones are hidden, so counted apart)
+        Assert.Equal(11, page.Statistics.UndeterminedGlyphCount);
+        Assert.Equal(11, page.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.SoftMasked]);
+        Assert.Equal(11, maskedLayout.Statistics.UndeterminedGlyphCount);
+        Assert.Equal(11, maskedLayout.Statistics.UndeterminedGlyphReasonCounts[PdfHiddenReasons.SoftMasked]);
+        Assert.Equal(12, maskedLayout.Statistics.HiddenGlyphCount);
+        Assert.Equal(0, plainLayout.Statistics.UndeterminedGlyphCount);
+        Assert.Empty(plainLayout.Statistics.UndeterminedGlyphReasonCounts);
+    }
+
+    /// <summary>
+    ///     Opens a page with a visible heading, soft-masked text, and white text on the white page.
+    /// </summary>
+    /// <returns>The opened document.</returns>
+    private static PdfDocument OpenSoftMaskedPage()
+    {
+        const string Mask = "1 g 0 0 612 792 re f";
+        return RawPdfFile.Open(
+            "BT /F1 12 Tf 72 720 Td (Quarterly report) Tj ET q /Mask gs BT /F1 12 Tf 0 g 72 600 Td (Masked note) Tj ET Q " +
+            "BT /F1 12 Tf 1 g 72 500 Td (White filler) Tj ET",
+            "/Font << /F1 5 0 R >> /ExtGState << /Mask << /SMask << /Type /Mask /S /Alpha /G 6 0 R >> >> >>",
+            new Dictionary<int, string>
+            {
+                [5] = RawPdfFile.Helvetica,
+                [6] = $"<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /Group << /S /Transparency >> /Length {Mask.Length} >>\nstream\n{Mask}\nendstream",
+            });
+    }
+
+    /// <summary>
+    ///     Proves that hidden filler does not change the visible structure of a page through the public analyzer: 40
+    ///     lines of white 4 point text and short visible 12 point lines give no inferred heading with any hidden text
+    ///     handling, the same as the lines alone, and the body font size of the page and the document is 12 points.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_HiddenText_FillerAndShortVisibleLines_NoHeadingsAndVisibleBodySize()
+    {
+        // Arrange: the visible lines with the filler, and without it
+        using var filled = HiddenFillerPage.Open();
+        using var plain = HiddenFillerPage.Open(hidden: false);
+
+        // Act: analyze with each handling, one page alone, and the document without the filler
+        var results = new[] { PdfHiddenTextHandling.Include, PdfHiddenTextHandling.Mark, PdfHiddenTextHandling.Exclude }
+            .Select(handling => PdfLayoutAnalyzer.Analyze(filled, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = handling } }, TestContext.Current.CancellationToken))
+            .ToList();
+        var single = PdfLayoutAnalyzer.AnalyzePage(filled, 0, null, TestContext.Current.CancellationToken);
+        var without = PdfLayoutAnalyzer.Analyze(plain, null, TestContext.Current.CancellationToken);
+
+        // Assert: no heading in any case, and the body size is that of the visible lines
+        Assert.All(results.Append(without), layout =>
+        {
+            Assert.All(layout.Pages.SelectMany(page => page.Blocks), block => Assert.Null(block.HeadingLevel));
+            Assert.Equal(12, layout.BodyFontSize);
+            Assert.Equal(12, Assert.Single(layout.Pages).BodyFontSize);
+        });
+        Assert.All(single.Blocks, block => Assert.Null(block.HeadingLevel));
+        Assert.Equal(12, single.BodyFontSize);
+        Assert.True(results[1].Statistics.HiddenGlyphCount > 1000);
+    }
 }

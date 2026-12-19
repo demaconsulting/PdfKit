@@ -63,8 +63,7 @@ is followed by its text and an empty line. The separators are always printed, al
 can split the output on them ([[#pages]]). `--pages` takes a page-range list (see [[page-ranges]]); without it, all
 pages are printed.
 
-The output is UTF-8 text without a byte order mark: the tool sets the console encoding itself, so non-ASCII text also
-shows correctly on a Windows console, and a redirected file is UTF-8.
+The output is UTF-8 text without a byte order mark, also on a Windows console.
 
 **Issues.** A file can be damaged or odd in ways the extraction tolerates: malformed content, a font with defects,
 glyphs that have no Unicode text (for example a CID font without a ToUnicode map, whose text then shows as replacement
@@ -72,14 +71,14 @@ characters), or a limit that cut the text short. With `--show-issues` each such 
 warning line `page N: [Severity] Kind: Message (code)` (the stable code of the issue, such as `font.defect`; problems of
 the whole document start with `document:`), and `page N: K glyphs had no Unicode mapping` summarizes the glyphs without
 text. The text on stdout and the exit code do not change, `--silent` suppresses the warnings, and `--log` records them.
-The format is for people, not for scripts.
 
 **Hidden text.** A PDF can hold text that a reader never sees but that a text extractor returns: the invisible text
 layer of a scanned page (also a hiding place for words an attacker chooses), text drawn with zero opacity or zero
 size, clipped away or placed outside the crop box, or in a layer (optional content) that is off by default.
 Conservative heuristics also catch text with the color of its background (white on white, also in a hairline box or a
-ruled cell) or almost that color, text covered by a later opaque rectangle or image, text under a soft mask (which may
-still be visible), text below the minimum visible size or squeezed to a sliver, and glyphs that draw nothing.
+ruled cell) or almost that color, text covered by a later opaque rectangle or image, text below the minimum visible
+size or squeezed to a sliver, and glyphs that draw nothing. Text PdfKit cannot judge from the content (under a soft
+mask, or white or black over an image) is **undetermined**: render the page to check.
 `--hidden` chooses what the command does with it ([[#hidden]]):
 
 - `include` (the default) prints everything, as earlier versions did, and writes nothing extra.
@@ -88,11 +87,12 @@ still be visible), text below the minimum visible size or squeezed to a sliver, 
 - `exclude` leaves the hidden text out of the output.
 
 For `mark` and `exclude`, every page with hidden glyphs also gets a warning on **stderr**,
-`page N: K hidden glyphs (invisible render mode: K)`, whatever `--show-issues` says; `--silent` suppresses it.
+`page N: K hidden glyphs (invisible render mode: K)`, and one with undetermined glyphs a line like `page N: K glyphs
+with undetermined visibility (soft masked: K); render the page to check`; `--silent` suppresses them. Undetermined
+text is never wrapped or left out.
 **Security:** if the text goes to a language model, hidden text is an injection vector, so use `exclude` (or `mark` and
-review the warnings). The heuristics are conservative: text over a background that is not an opaque solid rectangle,
-text covered by other shapes, and faint text above the minimum contrast are
-**not** detected, so no warning is not proof that all text is visible.
+review the warnings). The heuristics are conservative (for example, text over a non-solid background is not
+detected), so no warning is not proof that all text is visible.
 
 **Annotation text.** Filled-in form fields, free-text notes, and stamps draw their text from the annotation's
 appearance, not from the page content, so the text of a form is empty without it. `--annotations <kinds>` takes a

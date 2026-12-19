@@ -66,18 +66,18 @@ internal readonly record struct PaintBox(double Left, double Bottom, double Righ
 internal enum BackdropKind
 {
     /// <summary>
-    ///     Not known: something that is not a plain opaque solid fill lies behind the glyph, the glyph is only partly on
-    ///     a fill, or the tracker's bounds were reached.
+    ///     Not known: something that is not a plain opaque solid fill lies behind more than a tenth of the glyph, no
+    ///     single paint covers most of it, a stroke dominates it, or the tracker's bounds were reached.
     /// </summary>
     Unknown,
 
     /// <summary>
-    ///     Nothing was painted behind the glyph: the page's own white.
+    ///     Nothing, or only a thin stroke, was painted over most of the glyph: the page's own white.
     /// </summary>
     Page,
 
     /// <summary>
-    ///     An opaque solid fill of a known color covers the glyph.
+    ///     An opaque solid fill of a known color covers most of the glyph.
     /// </summary>
     Solid,
 }
@@ -96,9 +96,11 @@ internal enum BackdropKind
 ///         rectangle (so the region painted is the rectangle intersected with the clip bounds). An image is an opaque
 ///         cover under the same conditions when it is not a stencil mask, has no <c>/SMask</c>, <c>/Mask</c>, or
 ///         <c>/SMaskInData</c>, and its outline is an axis-aligned rectangle (image bounds only: pixels are never
-///         decoded). Every other paint — curved or rotated paths, translucent fills, strokes (their bounds widened by
-///         half the line width times the miter limit), shadings, pattern fills, and everything inside a Type 3 glyph
-///         procedure — is recorded as an <see cref="BackdropKind.Unknown"/> paint over its bounds. Paint that cannot
+///         decoded). Every other paint — curved or rotated paths, translucent fills, shadings, pattern fills, and
+///         everything inside a Type 3 glyph procedure — is recorded as an <see cref="BackdropKind.Unknown"/> paint over
+///         its bounds. A stroke is recorded as paint that is never a cover, with the area it paints (exact for
+///         axis-aligned lines and rectangles, else estimated from the line width and the length of the path), so that
+///         a hairline can be told from a stroke that dominates a glyph box (<c>FindBackdrop</c>). Paint that cannot
 ///         show (optional content that is off, an empty or disjoint clip) is not recorded.
 ///     </para>
 ///     <para>
@@ -116,7 +118,7 @@ internal enum BackdropKind
 ///         Not thread-safe: one tracker belongs to one extractor.
 ///     </para>
 /// </remarks>
-internal sealed class PaintTracker
+internal sealed partial class PaintTracker
 {
     /// <summary>
     ///     The largest number of paints recorded.
@@ -189,6 +191,12 @@ internal sealed class PaintTracker
         ///     An opaque image over the whole box.
         /// </summary>
         Image,
+
+        /// <summary>
+        ///     The stroke of a path: paint of an unrecorded color over part of the box (see the painted area of a
+        ///     record), never a cover.
+        /// </summary>
+        Stroke,
     }
 
     /// <summary>
@@ -198,8 +206,17 @@ internal sealed class PaintTracker
     /// <param name="Kind">The kind.</param>
     /// <param name="Color">The fill color of a solid record.</param>
     /// <param name="Hole">The part of <paramref name="Box"/> that is not painted, in the middle of a stroked rectangle; no area for none.</param>
-    private readonly record struct Record(PaintBox Box, RecordKind Kind, ResolvedColor Color, PaintBox Hole = default)
+    /// <param name="Estimate">
+    ///     For a stroke that was not split into strips and rings: the estimate of the area it paints inside a box; null
+    ///     when the region is exactly <paramref name="Box"/> less <paramref name="Hole"/>.
+    /// </param>
+    private readonly record struct Record(PaintBox Box, RecordKind Kind, ResolvedColor Color, PaintBox Hole = default, StrokeEstimate? Estimate = null)
     {
+        /// <summary>
+        ///     Gets a value indicating whether the record is a fill (an opaque solid or image, or an unknown paint)
+        ///     rather than a stroke, which paints only part of its box.
+        /// </summary>
+        internal bool IsFill => Kind != RecordKind.Stroke;
         /// <summary>
         ///     Determines whether the record paints over any part of a box: the box overlaps the region and does not lie
         ///     wholly in the hole.
@@ -424,9 +441,10 @@ internal sealed class PaintTracker
     /// <summary>
     ///     Records the stroke of a path as paint that is never a solid cover: for a path of axis-aligned lines and
     ///     rectangles, one record per stroked rectangle (a ring: its outline's band, with the inside left unpainted) and
-    ///     one thin strip per line, so that what lies inside a hairline box or a ruled table cell stays known; for any
-    ///     other path (curves, diagonal lines, more than <see cref="MaxStrokeRecords"/> parts) one record over its
-    ///     bounds widened by half the line width times the miter limit.
+    ///     one thin strip per line, so that what lies inside a hairline box or a ruled table cell stays known and the
+    ///     painted area is exact; for any other path (curves, diagonal lines, more than <see cref="MaxStrokeRecords"/>
+    ///     parts) one record over its bounds widened by half the line width times the miter limit, with an estimate of
+    ///     the area it paints inside a box (<see cref="StrokeEstimate"/>).
     /// </summary>
     /// <param name="e">The event.</param>
     /// <param name="bounds">The bounds of the path.</param>
@@ -439,8 +457,14 @@ internal sealed class PaintTracker
         {
             // A stroke reaches half the line width, more at a sharp miter, from the path
             var reach = Math.Max(0.5, 0.5 * state.LineWidth * scale * Math.Max(1, state.MiterLimit));
-            parts.Clear();
-            parts.Add((new PaintBox(bounds.Left - reach, bounds.Bottom - reach, bounds.Right + reach, bounds.Top + reach), default));
+            var outer = new PaintBox(bounds.Left - reach, bounds.Bottom - reach, bounds.Right + reach, bounds.Top + reach);
+            var clipped = ClipTo(state, outer);
+            if (clipped.HasArea)
+            {
+                Add(clipped, RecordKind.Stroke, default, default, StrokeEstimate.Create(e.Path, Math.Max(1, state.LineWidth * scale), bounds));
+            }
+
+            return;
         }
 
         foreach (var (outer, hole) in parts)
@@ -448,7 +472,7 @@ internal sealed class PaintTracker
             var stroked = ClipTo(state, outer);
             if (stroked.HasArea)
             {
-                Add(stroked, RecordKind.Unknown, default, hole);
+                Add(stroked, RecordKind.Stroke, default, hole);
             }
         }
     }
@@ -641,70 +665,6 @@ internal sealed class PaintTracker
     }
 
     /// <summary>
-    ///     Finds what lies behind a glyph: the paints before the call, as recorded.
-    /// </summary>
-    /// <param name="glyph">The glyph's box in page space; it must have an area.</param>
-    /// <param name="color">The color of the opaque solid fill that covers the glyph, when the result is <see cref="BackdropKind.Solid"/>.</param>
-    /// <returns>
-    ///     <see cref="BackdropKind.Page"/> when nothing was painted over the box, <see cref="BackdropKind.Solid"/> when
-    ///     the newest paint over any part of the box is an opaque solid fill of a known color that covers the whole box,
-    ///     and <see cref="BackdropKind.Unknown"/> otherwise (including when a bound was reached).
-    /// </returns>
-    internal BackdropKind FindBackdrop(PaintBox glyph, out ResolvedColor color)
-    {
-        color = default;
-        if (!glyph.HasArea || !TryGetCellRange(glyph, out var first, out var last) || CellCount(first, last) > MaxQueryCells)
-        {
-            return BackdropKind.Unknown;
-        }
-
-        // The newest record that overlaps the box, over the large records and the cells the box touches
-        var newest = -1;
-        if (!ScanNewestOverlap(_large, glyph, ref newest) || !ScanCells(first, last, glyph, ref newest))
-        {
-            return BackdropKind.Unknown;
-        }
-
-        if (newest < 0)
-        {
-            return Overflowed ? BackdropKind.Unknown : BackdropKind.Page;
-        }
-
-        var record = _records[newest];
-        if (record.Kind != RecordKind.Solid || !record.Color.HasRgb || !record.Box.Contains(glyph))
-        {
-            return BackdropKind.Unknown;
-        }
-
-        color = record.Color;
-        return BackdropKind.Solid;
-    }
-
-    /// <summary>
-    ///     Scans the lists of a range of grid cells for the newest record that overlaps a box.
-    /// </summary>
-    /// <param name="first">The first cell.</param>
-    /// <param name="last">The last cell.</param>
-    /// <param name="glyph">The box.</param>
-    /// <param name="newest">The newest overlapping record found so far; updated.</param>
-    /// <returns><see langword="false"/> when the probe bound was reached in a cell before it decided.</returns>
-    private bool ScanCells((int Column, int Row) first, (int Column, int Row) last, PaintBox glyph, ref int newest)
-    {
-        for (var row = first.Row; row <= last.Row; row++)
-        {
-            for (var column = first.Column; column <= last.Column; column++)
-            {
-                if (!ScanNewestOverlap(_cells[(row * GridSize) + column], glyph, ref newest))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
     ///     Determines whether an opaque fill or image painted after a given point covers a box entirely.
     /// </summary>
     /// <param name="box">The box in page space.</param>
@@ -721,48 +681,6 @@ internal sealed class PaintTracker
         var column = Math.Clamp((first.Column + last.Column) / 2, 0, GridSize - 1);
         var row = Math.Clamp((first.Row + last.Row) / 2, 0, GridSize - 1);
         return ScanCover(_large, box, after) || ScanCover(_cells[(row * GridSize) + column], box, after);
-    }
-
-    /// <summary>
-    ///     Scans a list newest first for the newest record that overlaps a box.
-    /// </summary>
-    /// <param name="list">The indexes of the records, in paint order; may be null.</param>
-    /// <param name="glyph">The box.</param>
-    /// <param name="newest">The newest overlapping record found so far; updated.</param>
-    /// <returns><see langword="false"/> when the probe bound was reached before the list decided its newest overlap.</returns>
-    private bool ScanNewestOverlap(List<int>? list, PaintBox glyph, ref int newest)
-    {
-        if (list is null)
-        {
-            return true;
-        }
-
-        var probes = 0;
-        for (var position = list.Count - 1; position >= 0; position--)
-        {
-            // Older records than the newest found cannot change the answer
-            var index = list[position];
-            if (index < newest)
-            {
-                return true;
-            }
-
-            if (++probes > MaxProbesPerList)
-            {
-                Probes += probes - 1;
-                return false;
-            }
-
-            if (_records[index].PaintsOver(glyph))
-            {
-                newest = index;
-                Probes += probes;
-                return true;
-            }
-        }
-
-        Probes += probes;
-        return true;
     }
 
     /// <summary>
@@ -790,7 +708,7 @@ internal sealed class PaintTracker
 
             probes++;
             var record = _records[index];
-            if (record.Kind != RecordKind.Unknown && record.Box.Contains(box))
+            if (record.IsFill && record.Kind != RecordKind.Unknown && record.Box.Contains(box))
             {
                 Probes += probes;
                 return true;
@@ -808,7 +726,8 @@ internal sealed class PaintTracker
     /// <param name="kind">The kind.</param>
     /// <param name="color">The color of a solid record.</param>
     /// <param name="hole">The part of the region that is not painted, or no area for none.</param>
-    private void Add(PaintBox box, RecordKind kind, ResolvedColor color, PaintBox hole = default)
+    /// <param name="estimate">The estimate of the area a stroke that is not split into exact parts paints in a box; null for none.</param>
+    private void Add(PaintBox box, RecordKind kind, ResolvedColor color, PaintBox hole = default, StrokeEstimate? estimate = null)
     {
         if (_records.Count >= MaxRecords || !TryGetCellRange(box, out var first, out var last))
         {
@@ -838,7 +757,7 @@ internal sealed class PaintTracker
             }
         }
 
-        _records.Add(new Record(box, kind, color, hole));
+        _records.Add(new Record(box, kind, color, hole, estimate));
     }
 
     /// <summary>
@@ -904,7 +823,7 @@ internal sealed class PaintTracker
             examined++;
             Probes++;
             var record = _records[index];
-            if (record.Kind == RecordKind.Unknown || !record.Box.Overlaps(region) || !seen.Add(index))
+            if (!record.IsFill || record.Kind == RecordKind.Unknown || !record.Box.Overlaps(region) || !seen.Add(index))
             {
                 continue;
             }
@@ -973,12 +892,13 @@ internal sealed class PaintTracker
         alpha >= 1 && IsNormalBlend(state) && !HasSoftMask(state) && !_translucent && !_softMasked && _type3Depth == 0;
 
     /// <summary>
-    ///     Determines whether the blend mode of a state is Normal (or Compatible).
+    ///     Determines whether the blend mode of a state is Normal (or Compatible), as <see cref="BlendModes"/> resolves
+    ///     it: a name, or the first recognized name of an array.
     /// </summary>
     /// <param name="state">The graphics state.</param>
-    /// <returns><see langword="true"/> for the Normal and Compatible names.</returns>
+    /// <returns><see langword="true"/> when the blend mode resolves to Normal; false for any other mode and for one that is not recognized.</returns>
     internal static bool IsNormalBlend(PdfGraphicsState state) =>
-        state.RawBlendMode is PdfName { Value: "Normal" or "Compatible" };
+        BlendModes.TryResolve(state.RawBlendMode, out var mode) && mode == PdfBlendMode.Normal;
 
     /// <summary>
     ///     Determines whether a state has a soft mask.

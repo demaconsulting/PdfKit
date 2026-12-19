@@ -244,6 +244,65 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the text command's hidden option evaluates blend modes: white text under Multiply is named as the
+    ///     color of the background (hidden), and text under an unknown blend mode is reported as undetermined, not hidden,
+    ///     and is not wrapped.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_Hidden_NamesBlendModeReasons()
+    {
+        // Arrange: a visible line, white text under Multiply, and black text under an unknown blend mode
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write(
+            "blend.pdf",
+            CreateHiddenTextDocument(
+                "BT /F1 12 Tf 72 700 Td (Visible words) Tj ET /Mul gs BT /F1 12 Tf 1 g 72 620 Td (white) Tj ET " +
+                "/Bog gs BT /F1 12 Tf 0 g 72 540 Td (maybe) Tj ET",
+                "/Mul << /BM /Multiply >> /Bog << /BM /Bogus >>"));
+
+        // Act: print the text marked
+        var markExit = RunTool(folder, out var marked, "text", "blend.pdf", "--hidden", "mark");
+
+        // Assert: the hidden reason is named, and the unevaluated blend mode is an undetermined line
+        Assert.Equal(0, markExit);
+        Assert.Contains("[hidden: white]", marked, StringComparison.Ordinal);
+        Assert.DoesNotContain("[hidden: maybe]", marked, StringComparison.Ordinal);
+        Assert.Contains("page 1: 5 hidden glyphs (same color as the background: 5)", marked, StringComparison.Ordinal);
+        Assert.Contains("page 1: 5 glyphs with undetermined visibility (blend mode not evaluated: 5); render the page to check", marked, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that through the built tool, soft-masked text (hidden in 0.1.0-beta.11) is undetermined: it is printed by
+    ///     every handling without a hidden mark, and the page gets the undetermined line when marked or excluded.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_Hidden_SoftMaskedTextIsUndeterminedNotHidden()
+    {
+        // Arrange: a visible line and a soft-masked line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("masked.pdf", CreateHiddenTextDocument("BT /F1 12 Tf 72 700 Td (Visible words) Tj ET q /Mask gs BT /F1 12 Tf 0 g 72 620 Td (masked) Tj ET Q", softMask: true));
+
+        // Act: print the text by default, marked, and excluded
+        var plainExit = RunTool(folder, out var plain, "text", "masked.pdf");
+        var markExit = RunTool(folder, out var marked, "text", "masked.pdf", "--hidden", "mark");
+        var excludeExit = RunTool(folder, out var excluded, "text", "masked.pdf", "--hidden", "exclude");
+
+        // Assert: every handling prints the soft-masked text; none wraps it or calls it hidden
+        Assert.Equal((0, 0, 0), (plainExit, markExit, excludeExit));
+        foreach (var output in new[] { plain, marked, excluded })
+        {
+            Assert.Contains("masked", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("[hidden:", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("hidden glyph", output, StringComparison.Ordinal);
+        }
+
+        // Assert: only mark and exclude add the undetermined line
+        Assert.DoesNotContain("undetermined", plain, StringComparison.Ordinal);
+        Assert.Contains("page 1: 6 glyphs with undetermined visibility (soft masked: 6); render the page to check", marked, StringComparison.Ordinal);
+        Assert.Contains("page 1: 6 glyphs with undetermined visibility (soft masked: 6); render the page to check", excluded, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the text command's hidden option names the reasons of the stricter heuristics: light gray text of low
     ///     contrast and text squeezed to a sliver by a horizontal scaling.
     /// </summary>

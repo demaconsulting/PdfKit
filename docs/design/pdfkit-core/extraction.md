@@ -55,15 +55,17 @@ structure tree is not applied (marked-content `/ActualText` is).
   `PdfTextExtractionOptions` has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true),
   `MaxTextLength` (16,000,000), `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default,
   `Mark`, `Exclude`), and `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has
-  `HiddenReasons` (a `PdfHiddenReasons` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`,
+  `HiddenReasons` (a `PdfHiddenReasons` flags value), `IsHidden` (a definite reason), `IsVisibilityUndetermined`
+  (only undetermined reasons), `IsClippedOut`, `IsOutsideCropBox`,
   `IsOptionalContentHidden`, and `VisibleFraction`, and `PdfTextExtractionOptions.MinimumVisibleFontSize` (1 point) sets
-  the size below which text is `BelowMinimumSize` (measured on the rendered glyph: height, and width against a quarter
-  of it) and `MinimumContrast` (a WCAG contrast ratio, 1.1; 1 turns it off) the contrast with its background below which
-  text is `LowContrast`; `PdfTextStatistics` has `HiddenGlyphCount` and
-  `HiddenGlyphReasonCounts`. `PdfTextExtractionOptions.AnnotationAppearances` (a `PdfAnnotationAppearanceKinds` flags
-  value, `None` by default) opts in to the text of annotations: `PdfLetter` has `SourceAnnotation`,
-  `SourceAnnotationIndex`, and `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a `PdfAnnotationText` per
-  annotation, and `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass alone. Text under a region:
+  the size below which text is `BelowMinimumSize` (measured on the rendered glyph: the smaller of its horizontal and
+  vertical em sizes) and `MinimumContrast` (a WCAG contrast ratio, 1.1; 1 turns it off) the contrast with its background
+  below which text is `LowContrast`; `PdfTextStatistics` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts` (definite
+  hidden text) and `UndeterminedGlyphCount` and `UndeterminedGlyphReasonCounts` (text of undetermined visibility).
+  `PdfTextExtractionOptions.AnnotationAppearances` (a `PdfAnnotationAppearanceKinds` flags value, `None` by default)
+  opts in to the text of annotations: `PdfLetter` has `SourceAnnotation`, `SourceAnnotationIndex`, and
+  `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a `PdfAnnotationText` per annotation, and
+  `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass alone. Text under a region:
   `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, or a display-space rectangle; a page-space
   `PdfRectangle` converts implicitly to a quadrilateral) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by
   default, `HalfArea`, `Any`, `Contained`).
@@ -170,39 +172,102 @@ extraction uses; touching counts as inside), `OptionalContentHidden` (the event'
 `ZeroSize` (a point size of zero, or an image placement with no area). The reasons are conservative and computed for
 every letter, whatever the handling.
 
-Six **heuristic** reasons were added after `0.1.0-beta.2` (new members appended to the flags, values 64 to 2048). They
+**Definite and undetermined.** The reasons fall into two categories, which the masks `PdfHiddenReasons.Definite` and
+`PdfHiddenReasons.Undetermined` name (every single reason is in exactly one; `None` is in neither). A **definite**
+reason means PdfKit evaluated the content and the glyph is not visible whatever a renderer does: `InvisibleRenderMode`,
+`Transparent`, `ClippedOut`, `OutsideCropBox`, `OptionalContentHidden`, `ZeroSize`, `SameColorAsBackground`,
+`LowContrast`, `BelowMinimumSize`, `Occluded`, and `GlyphDrawsNothing`. An **undetermined** reason means PdfKit cannot
+decide from the content alone: `SoftMasked`, `BlendModeUnevaluated`, and `BackdropUnknown`. Undetermined means PdfKit
+cannot decide from the content alone; render the page to check. The reason for the split is the consumer that renders
+each page and inspects it visually: when PdfKit cannot tell whether text is visible it says undetermined, not hidden,
+so that consumer can route the page to rendering and nothing visible is dropped. `PdfLetter.IsHidden` is true for a
+definite reason only; `PdfLetter.IsVisibilityUndetermined` is true when there is an undetermined reason and no
+definite one, so the two never hold together. A glyph with a definite and an undetermined reason is hidden, keeps all
+its flags in `HiddenReasons`, and is counted once, as hidden: the verdict stands whatever a renderer does, because an
+unevaluated mask or backdrop cannot make a clipped, tiny, transparent, or covered glyph visible. To keep the flags
+meaningful, `ClassifyHeuristic` adds neither `BackdropUnknown` nor `BlendModeUnevaluated` to a glyph that already has a
+definite reason (`SoftMasked` is an independent state flag and is always computed). No new `PdfIssueKind` exists:
+undetermined text is not a defect of the file, so the page-level signal is the statistics, not an issue.
+
+Eight **heuristic** reasons were added after `0.1.0-beta.2` (new members appended to the flags, values 64 to 8192). They
 are documented heuristics, never certain, and they favor misses over false positives.
 
-*Background colors.* `SameColorAsBackground` (text only) compares the color the glyph paints with its background: the
-glyph box is looked up in the paint recorded so far (`PaintTracker`), and the newest paint that paints over the box
-decides: nothing — the white page; an opaque solid fill of a known color that covers the whole box — that color;
-anything else (an image, a shading, a pattern, a curved or rotated or translucent fill, a stroke the box touches, a fill
-that covers only part of the box, a Type 3 glyph, or a full tracker) — unknown, which never matches. A stroke is never a
-background and never a cover: a stroked rectangle is recorded as a ring (its outline's band, the inside left unpainted),
-a stroked line as a thin strip, so glyphs inside a hairline box or a ruled table cell see what lies behind the shape
-(`SameColorAsBackground` for white text on the white page). Both colors are converted to **sRGB** before they are
-compared (`ExtractionColors`, `ColorConversions`): DeviceGray, DeviceRGB, DeviceCMYK as `(1 − c)(1 − k)`, CalGray,
-CalRGB, and Lab through CIE XYZ with the space's gamma, matrix, white point, and range (adapted to the D65 white of sRGB
-by scaling X, Y, and Z; the black point is ignored), ICC based through its `/Alternate` space when it has one with `/N`
-components, else by `/N` (a profile with a `/Range` other than 0 to 1 is unknown), indexed through its palette
-(`TryToAlternate`) and the base space, and separation and DeviceN through the tint transform to the alternate space
-(`TryToAlternate`); when the transform cannot be evaluated, tints that are all 0 (no ink) are the white of the paper,
-and a colorant named `None` (or DeviceN of only `None`) paints nothing, so it matches any known background, and a fill
-or stroke in it is not recorded as paint (the background behind it stays as it was). A pattern, a space the resources do
-not define, a damaged space, and any color that cannot be converted are unknown and never match; nesting is bounded (4
-levels). The match is every sRGB channel within 0.03 (`ExtractionVisibility.ColorTolerance`, about 8 of 255 levels, with
-a slack of 1e-9 for floating-point rounding, so 0.97 gray on white matches) after the color is composited over the
-background with its constant alpha; stroke-only modes use the stroke color, fill-and-stroke needs both, and a blend mode
-other than Normal never matches. The check is skipped for a glyph that already has a certain reason.
+*Background colors.* `SameColorAsBackground` (text only) compares the color the glyph shows with its background. The
+background is the paint that covers the largest share of the glyph box, from the paint recorded so far
+(`PaintTracker.FindBackdrop`, in `PaintTracker.Backdrop.cs`): the overlapping records are read newest first (down to a
+fill that contains the whole box, beneath which older paint cannot show), and each fill counts for the part of the box
+that newer fills do not cover (the exact area of a union of rectangles, `RectangleUnion`). Opaque solid fills of a known
+color are grouped by color, and where no fill covers the box the page's white shows. Paint of an unknown color (an
+image, a shading, a pattern, a curved or rotated or translucent fill, a Type 3 glyph's paint) that covers more than a
+tenth of the box (`UnknownShareLimit`) makes the background unknown, which never matches; a smaller sliver is ignored.
+Otherwise the page or color with the largest share is the background if that share is more than half of the box (a tie
+or a plurality at or below half is unknown), so a glyph mostly on a fill is compared with the fill, and with a full
+tracker a page background is unknown. A stroke has no recorded color, so it is never a background and never a cover: the
+area it paints inside the box is summed (exact for the thin strips and rings that a stroked line or rectangle is
+recorded as; for a curve, a diagonal, or more than 32 parts, an estimate: the line width times the length of the path
+inside the box widened by half the width, `StrokeEstimate`, and for a path of more than 16 pieces its density, or the
+whole bounds when the line is wider than 2 points), and when the total is more than half of the box (`StrokeShareLimit`)
+the background is unknown, while a thinner stroke (a hairline crossing the text, a hairline box, the rules of a ruled
+table cell) is ignored, so glyphs there see what lies behind the shape (`SameColorAsBackground` for white text on the
+white page). Strokes older than a fill that contains the whole box lie beneath it and do not count. The work is bounded
+by the probe bound of the tracker, at most 16 fills per query, and a constant number of strokes. Both colors are
+converted to **sRGB** before they are compared (`ExtractionColors`, `ColorConversions`): DeviceGray, DeviceRGB,
+DeviceCMYK as `(1 − c)(1 − k)`, CalGray, CalRGB, and Lab through CIE XYZ with the space's gamma, matrix, white point,
+and range (adapted to the D65 white of sRGB by scaling X, Y, and Z; the black point is ignored), ICC based through its
+`/Alternate` space when it has one with `/N` components, else by `/N` (a profile with a `/Range` other than 0 to 1 is
+unknown), indexed through its palette (`TryToAlternate`) and the base space, and separation and DeviceN through the tint
+transform to the alternate space (`TryToAlternate`); when the transform cannot be evaluated, tints that are all 0 (no
+ink) are the white of the paper, and a colorant named `None` (or DeviceN of only `None`) paints nothing, so it matches
+any known background, and a fill or stroke in it is not recorded as paint (the background behind it stays as it was). A
+pattern, a space the resources do not define, a damaged space, and any color that cannot be converted are unknown and
+never match; nesting is bounded (4 levels). The match is every sRGB channel within 0.03
+(`ExtractionVisibility.ColorTolerance`, about 8 of 255 levels, with a slack of 1e-9 for floating-point rounding, so 0.97
+gray on white matches) after the color is composited over the background under the blend mode with its constant alpha
+(`ca` for fill, `CA` for stroke); stroke-only modes use the stroke color and fill-and-stroke needs both. The check is
+skipped for a glyph that already has a certain reason.
+
+*Blend modes.* `BlendModes` (`BlendModes.cs`) evaluates the blend mode of the graphics state on the two known colors
+(`ResolvedColor.Over(background, alpha, mode)`): `TryResolve` reads the raw `/BM` value (a name, matched
+case-sensitively against the sixteen names of ISO 32000-2 §11.3.5, `Compatible` being Normal; an array uses its first
+recognized name), `Blend` applies the formula of the mode (the twelve separable modes per channel, with the edge cases
+of ColorDodge and ColorBurn and `D(x)` of SoftLight; Overlay as HardLight with the arguments swapped; Hue, Saturation,
+Color, and Luminosity through `Lum`, `Sat`, `ClipColor`, `SetLum`, and `SetSat`), and the result is
+`(1 − α) × Cb + α × B(Cb, Cs)` for an opaque backdrop. Normal gives the plain alpha composite as before. The composite
+replaces the glyph color in the checks, so white text under Multiply and black text under Screen, Lighten, Difference,
+Exclusion, or ColorDodge on white are the color of the page. A mode whose name is not recognized, or any mode other than
+Normal over a background that is not known, gives `BlendModeUnevaluated` (undetermined: the glyph may be visible, so it
+is not hidden, is kept by `Exclude`, and is counted as undetermined; it is not given to a glyph that has a definite
+reason). Soft masks (`SoftMasked`, also undetermined), transparency
+groups drawn with a blend mode (only a cover's opacity is affected), and text in a Type 3 procedure are not evaluated.
 
 `LowContrast` (text only) covers the band beyond that tolerance: when the background is known under the same rules and
-the colors are not within the tolerance, the WCAG 2.x contrast ratio `(L1 + 0.05) / (L2 + 0.05)` of the relative
+the colors (the composite of the glyph color over the background under the blend mode) are not within the tolerance,
+the WCAG 2.x contrast ratio `(L1 + 0.05) / (L2 + 0.05)` of the relative
 luminances of the two sRGB colors (`ColorConversions.RelativeLuminance`) below
 `PdfTextExtractionOptions.MinimumContrast` (default **1.1**; 1 turns it off; 1 to 21) gives the reason. The reasons are
 exclusive: a glyph that matches within the tolerance has `SameColorAsBackground` only, and with fill and stroke the
 weakest channel decides (both channels must be low contrast for `LowContrast`, both the same color for
 `SameColorAsBackground`). On white the default flags gray from 0.957 up to the tolerance edge (0.96 gray has ratio 1.09,
 and is flagged; 0.95 has 1.12, and is not); 0.85 gray (ratio 1.42), light watermark text, is not.
+
+*Unknown backdrop.* Where the background is unknown the two checks above cannot decide, and white or black text over
+a picture is a way to hide text that PdfKit cannot see through. `BackdropUnknown` (text only, undetermined) is given
+when (1) the glyph has no definite reason, (2) it paints, (3) the blend mode is Normal and recognized (other modes keep
+`BlendModeUnevaluated`), (4) `FindBackdrop` returned unknown for any cause (an image, shading, curve, rotated, or
+translucent paint over more than a tenth of the box, which is the unchanged guard `UnknownShareLimit`; strokes over
+more than half of the box; no paint above half of the box; more than 16 fills; the probe bound; and a tracker that
+overflowed its 4,096 paints, which closes the bypass of flooding the page so that white on white falls back to "no
+reason"), and (5) every channel the glyph paints has an **extreme** sRGB color: all three channels at least 0.9 (near
+white) or all at most 0.1 (near black), `ExtractionVisibility.ExtremeColorLimit`. Fill and stroke text needs both
+painted channels extreme (the weakest-channel rule); a pattern or an unconvertible color is not a candidate (it never
+matches), and the `None` colorant is (undetermined rather than a wrong definite). The paint color is judged, not its
+composite with the alpha. The reason for the color rule is that hiding text over a picture or shape that PdfKit cannot
+see requires the white (or black) of a white (or dark) region; colored and mid-tone text matches a random backdrop
+region only by luck, so ordinary captions and credits in color are not flagged. The test is two comparisons per channel
+on the unknown outcome of a query that is made anyway, so it adds no tracker work. Limits: mid-tone text over a mid-tone
+backdrop, a sliver under the 10 % guard, and the band edges at 0.9 and 0.1 are not flagged; black or white body text on
+a photo, on a curved, rotated, or translucent fill, under a thick rule, or on a page over the paint limit is flagged
+though it is visible, and the cost is one rendered page.
 
 *Covers.* `Occluded` (text and images) needs one later paint whose axis-aligned region contains the whole box of the
 glyph or the bounds of the image: an opaque solid fill (one axis-aligned rectangle, constant alpha 1, Normal blend mode,
@@ -211,17 +276,28 @@ rectangle within the clip bounds) or an opaque image (axis-aligned outline, no `
 a stencil, same conditions). Because it is known only after the later content ran, it is decided in `GetResult` over the
 letters' recorded paint position (`FindLate`, a snapshot: repeated reads agree and the extractor's state is not
 changed); with `Exclude` the late letters and their text pieces (and a replacement text whose letters are all gone) are
-then removed from the result. Annotation appearance paint is not recorded and annotation letters are never occluded. For
+then removed from the result. A late decision can turn a letter of undetermined visibility into a hidden one (a
+soft-masked letter that a later box covers): the snapshot recount then moves it from the undetermined tally to the
+hidden tally, subtracting its flags from `UndeterminedGlyphReasonCounts` and adding its flags to
+`HiddenGlyphReasonCounts`. A late definite reason takes `BackdropUnknown` and `BlendModeUnevaluated` off the letter, as
+the check at once never gives them next to a definite reason (`SoftMasked` stays, as it does there), so such a letter
+ends with `Occluded` only; letters of undetermined visibility are never in the list of letters `Exclude` drops.
+Annotation appearance paint is not recorded and annotation letters are never occluded. For
 images, `PdfPageImage.VisibleFraction` also takes off the area the later covers cover (`GetUncoveredFraction`, see the
 paint tracker below).
 
-*Other reasons.* `SoftMasked` (text only) is set when the state has a soft mask, or the transparency group the glyph is
-in was drawn with one (the mask is not evaluated). `BelowMinimumSize` (text only) measures the glyph as rendered, from
-its text rendering matrix `[Tfs × Th 0 0 Tfs 0 Trise] × Tm × CTM`: the height is the length of the matrix's vertical
-unit vector (`PointSize`, the font size scaled by everything), the width is the glyph's font width times the length of
-the horizontal unit vector (so `Tz`, rotation, and every scale count, while `Tc` and `Tw` do not). It is set when the
-height is above zero and below `PdfTextExtractionOptions.MinimumVisibleFontSize` (default 1 point; 0 turns it off), or
-when a non-zero glyph width is below a quarter (`ExtractionVisibility.MinimumWidthFraction`) of it (a `1 Tz` sliver).
+*Other reasons.* `SoftMasked` (text only, undetermined) is set when the state has a soft mask, or the transparency
+group the glyph is
+in was drawn with one (the mask is not evaluated; most soft masks are shadows and fades that leave text readable, so the
+glyph is not hidden, but PdfKit cannot say so). `BelowMinimumSize` (text only) measures the glyph as rendered, from
+its text rendering matrix `[Tfs × Th 0 0 Tfs 0 Trise] × Tm × CTM`: the vertical em size is the length of the matrix's
+vertical unit vector (`PointSize`, the font size scaled by everything), the horizontal em size is the length of the
+horizontal unit vector (the font size times `Tz` as a fraction of 100, times the horizontal scale of `Tm` and the CTM,
+in any rotation); `Tc` and `Tw` do not count, and neither does the glyph's advance width, so a condensed font at an
+ordinary size is not flagged. It is set when the vertical size is above zero (zero is `ZeroSize`) and the smaller of the
+two sizes is below `PdfTextExtractionOptions.MinimumVisibleFontSize` (default 1 point; 0 turns it off): 12-point text at
+`10 Tz` (1.2 points) is flagged with a minimum of 3, at `25 Tz` (exactly 3) and above it is not. There is one measure
+and one option; no separate width threshold exists.
 `GlyphDrawsNothing` (text only; exempt: text of white space, control, format, or combining mark characters only) is set
 for a glyph that draws nothing: an embedded font's glyph with an empty outline (`PdfDocumentFont.IsGlyphOutlineEmpty`: a
 TrueType glyph with no `glyf` data or no contours, a CFF charstring with no line, curve, subroutine call, or accent
@@ -238,37 +314,48 @@ shown, and the first one is added by `FindLate` when the result is read (a run s
 Partly clipped or partly off-page text is not hidden; `PdfLetter.VisibleFraction` is the fraction of the glyph's
 page-space box inside the crop box and the clip bounds (1 for a zero-area box inside both regions).
 
-**Paint tracker.** `PaintTracker` (internal) records, in paint order and in page space, up to 4,096 paints: opaque solid
-rectangles and opaque images (covers and known backgrounds) and everything else as unknown paints over their bounds (a
-stroke of axis-aligned lines and rectangles as one ring or strip per part, at most 32 parts, else over its bounds
-widened by half the line width times the miter limit; shadings over the clip; everything inside a Type 3 procedure;
-paths in hidden optional content or outside the clip are not recorded). It mirrors the state stack (`SaveState`,
-`RestoreState`, `BeginContent`, `EndContent`) to know whether the clip in effect is exactly rectangular and whether an
-enclosing group was drawn translucent or soft masked. Records are indexed by a 16 × 16 grid over the crop box; a record
-over more than 16 cells goes to a list of at most 64 large records; a query reads the large list and the cells of the
-glyph box (at most 16 cells, else unknown), newest first, and examines at most 64 records of each list, answering
-"unknown" or "not occluded" when that does not decide it. The work of a query is therefore bounded by a constant
-(`Probes` counts it), recording costs the cells a record covers, and memory is bounded by the cap. When the 4,096th
-record is exceeded, later paint is dropped and every later background query answers unknown (so that a dropped fill
-never turns into a false white-on-white); occlusion by dropped paint is missed. The coverage query of an image
-(`GetUncoveredFraction`) collects the later opaque records that overlap the image's visible part, newest first, from the
-large list and the cells it spans, examining at most 512 records and combining at most 64 rectangles, and computes the
-exact area of their union by a sweep over the distinct x edges (`RectangleUnion`); what is not examined is not counted,
-so the visible fraction is too large, never too small.
+**Paint tracker.** `PaintTracker` (internal, partial: the backdrop query is in `PaintTracker.Backdrop.cs`) records, in
+paint order and in page space, up to 4,096 paints: opaque solid rectangles and opaque images (covers and known
+backgrounds) and everything else as unknown paints over their bounds (shadings over the clip; everything inside a Type 3
+procedure; paths in hidden optional content or outside the clip are not recorded), and a stroke as paint of an
+unrecorded color that is never a cover (one ring or strip per part of axis-aligned lines and rectangles, at most 32
+parts, with its exact painted area, else one record over its bounds widened by half the line width times the miter limit
+with the estimate described above). It mirrors the state stack (`SaveState`, `RestoreState`, `BeginContent`,
+`EndContent`) to know whether the clip in effect is exactly rectangular and whether an enclosing group was drawn
+translucent or soft masked. Records are indexed by a 16 × 16 grid over the crop box; a record over more than 16 cells
+goes to a list of at most 64 large records; a query reads the large list and the cells of the glyph box (at most 16
+cells, else unknown), newest first, and examines at most 64 records of each list, answering "unknown" or "not occluded"
+when that does not decide it (a backdrop query stops a list at a fill that contains the whole box). The work of a query
+is therefore bounded by a constant (`Probes` counts it), recording costs the cells a record covers, and memory is
+bounded by the cap. When the 4,096th record is exceeded, later paint is dropped and every later background query answers
+unknown, also where an earlier solid fill lies (a dropped paint may cover it, so that a dropped fill never turns into a
+false white-on-white or a stale same color); occlusion by dropped paint is missed, which can only leave a glyph visible,
+never hide one. The `/BM` entry is read in one place, `BlendModes.TryResolve` (a name, or the first recognized name of
+an array); the tracker's opacity test (`IsNormalBlend`) uses it, so an opaque fill or image painted under `[/Normal]` or
+`[/Unknown /Normal]` is a cover and a known background like one painted under `/Normal`, and a mode that is not
+recognized is not Normal. The
+coverage query of an image (`GetUncoveredFraction`) collects the later opaque records that overlap the image's visible
+part, newest first, from the large list and the cells it spans, examining at most 512 records and combining at most 64
+rectangles, and computes the exact area of their union by a sweep over the distinct x edges (`RectangleUnion`); what is
+not examined is not counted, so the visible fraction is too large, never too small.
 
 The `PdfTextExtractionOptions.OptionalContent` context is passed to
 the interpreter the static `Extract` methods create (a caller with its own interpreter sets it in the interpreter's
 options).
 
-The text extractor tallies each hidden glyph (`Statistics.HiddenGlyphCount`, and once per reason in
-`Statistics.HiddenGlyphReasonCounts`)
+The text extractor tallies each definitely hidden glyph (`Statistics.HiddenGlyphCount`, and once per single flag of the
+glyph, undetermined co-flags included, in `Statistics.HiddenGlyphReasonCounts`) and each glyph of undetermined
+visibility (`Statistics.UndeterminedGlyphCount`, and once per undetermined flag in
+`Statistics.UndeterminedGlyphReasonCounts`; a glyph is in exactly one of hidden, undetermined, or clean)
 after the glyphs that `IncludeInvisibleText` dropped and after the text limit truncated the page are left out, and
 applies `HiddenText`: `Include` (the default) keeps the letters and adds nothing, so that the text, letters, and issues
-are those of `0.1.0-beta.1`; `Mark` also adds one `HiddenText` warning per page that has hidden glyphs, with the number
+are those of `0.1.0-beta.1`; `Mark` also adds one `HiddenText` warning per page that has hidden glyphs (never for
+undetermined ones only), with the number
 of glyphs, the count per reason in `Context`, and the page index, worded "page N contains K invisible characters (likely
 an OCR text layer)" when glyphs hidden by rendering mode are at least half of the glyphs seen (a heuristic, since a
 scanned page's text layer is invisible by rendering mode while ordinary pages rarely hide most of their text that way),
-and otherwise by listing the reasons; `Exclude` also leaves the hidden letters out of the letters and the text, does not
+and otherwise by listing the reasons; `Exclude` also leaves the hidden letters (definite reasons only; letters of
+undetermined visibility are always kept) out of the letters and the text, does not
 charge them to `MaxTextLength`, still counts them, and says in the issue that they were excluded. Excluding must not
 bring the text back through replacement text: a replacement-text span is not opened inside optional content that is off,
 and a span from which a hidden letter was excluded is not written at its end. The summary issue counts against the issue

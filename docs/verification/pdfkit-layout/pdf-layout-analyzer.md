@@ -204,6 +204,42 @@ page, and none with the option off. This scenario is tested by
 **HeadingInference_Apply_CancelledToken_Throws**: a cancelled token throws `OperationCanceledException` from the pass
 and a null page list `ArgumentNullException`. This scenario is tested by `HeadingInference_Apply_CancelledToken_Throws`.
 
+**HeadingInference_Apply_HiddenFillerAndShortVisibleLines_NotHeadings**: a page with four short 12 point lines far apart
+(none ends in a period) and 40 lines of white 4 point filler, whose hidden letters far outnumber the visible ones, has
+no heading, as the same lines without the filler, on the document and on the caller letters of the page; the visible
+lines are the blocks that are not hidden, and every heading source is `None`. Before the body size counted visible
+letters only, the 4 point filler made the lines three times the body size and headings. This scenario is tested by
+`HeadingInference_Apply_HiddenFillerAndShortVisibleLines_NotHeadings`.
+
+**HeadingInference_Apply_HiddenFillerAndVisibleTitle_TitleStaysHeading**: with the same filler, a visible 24 point title
+over a 12 point paragraph is the only heading (level 1, font statistics) and the page body size is 12. This scenario is
+tested by `HeadingInference_Apply_HiddenFillerAndVisibleTitle_TitleStaysHeading`.
+
+**HeadingInference_Apply_OnlyHiddenText_NoHeadingsAndFallbackBodySize**: a page with the filler only has hidden blocks,
+no heading, and the body size of all its letters (4 points) for the page and the document, the unchanged fallback. This
+scenario is tested by `HeadingInference_Apply_OnlyHiddenText_NoHeadingsAndFallbackBodySize`.
+
+**PdfLayoutPage_BodyFontSize_HiddenFiller_VisibleLettersOnly**: on the page with the filler, whose hidden letters are
+the majority, the page body size is 12 through the document analysis and through caller letters. This scenario is tested
+by `PdfLayoutPage_BodyFontSize_HiddenFiller_VisibleLettersOnly`.
+
+**PdfLayoutDocument_BodyFontSize_HiddenFillerOnOnePage_VisibleLettersOnly**: a document of the page with the filler and
+the page without it, and one of the page with the filler alone, have the body size 12. This scenario is tested by
+`PdfLayoutDocument_BodyFontSize_HiddenFillerOnOnePage_VisibleLettersOnly`.
+
+**PdfLayoutPage_BodyFontSize_OnlyHiddenLetters_FallsBackToAllLetters**: a page of hidden filler only has the body size
+4, alone and as the only page of a document; joined with a visible page the document has the visible size 12. This
+scenario is tested by `PdfLayoutPage_BodyFontSize_OnlyHiddenLetters_FallsBackToAllLetters`.
+
+**FigureDetector_BodySize_HiddenFiller_VisibleLettersOnly**: the figure detection's body size is 12 for the blocks of
+the page with the filler, 4 for the blocks of the filler alone, and the default 10 for no block. This scenario is tested
+by `FigureDetector_BodySize_HiddenFiller_VisibleLettersOnly`.
+
+**PdfLayoutBlock_Font_MixedBlock_AllLettersAndVisibleFontSeparate**: a block of 12 point visible text followed by a
+longer hidden 11 point white run has the public `Font` size 11 (all letters), the internal visible statistics of size 12
+with fewer letters, and the page body size 12. This scenario is tested by
+`PdfLayoutBlock_Font_MixedBlock_AllLettersAndVisibleFontSeparate`.
+
 **PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_GeometryWithArtifacts**: caller letters give the geometry path with
 the footer artifact as a decoration and no figure without images, one figure with images, and with a 6-letter limit
 and artifacts not honored the text "Caller", truncated, without decorations. This scenario is tested by
@@ -313,6 +349,25 @@ scenario is tested by `PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDe
 **PdfLayoutAnalyzer_Analyze_HiddenTextOptions_FollowTextOptionsAndValidate**: the text options' `Exclude` excludes the
 hidden text, `Mark` keeps it, and an undefined handling throws `ArgumentOutOfRangeException` from the text options. This
 scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextOptions_FollowTextOptionsAndValidate`.
+
+**PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible**: a page whose 12 point body is all of undetermined
+visibility (soft masked) and a 24 point heading has the body size 12 and the heading inferred, because letters of
+undetermined visibility count as visible. This scenario is tested by
+`PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible`.
+
+**PdfLayoutBlock_IsVisibilityUndetermined_UndeterminedLetter_FlaggedNotHidden**: a block with one letter of undetermined
+visibility is `IsVisibilityUndetermined` and not `IsHidden`, has no hidden letter, and a block of visible letters is
+neither. This scenario is tested by `PdfLayoutBlock_IsVisibilityUndetermined_UndeterminedLetter_FlaggedNotHidden`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_UndeterminedCountedAndKept**: caller letters with undetermined
+reasons are counted in the page's `UndeterminedGlyphCount` and reason counts, kept under every handling (also
+`Exclude`), and not named by the hidden text issue. This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_UndeterminedCountedAndKept`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_LetterLimit_UndeterminedRecountedOverKeptLetters** (boundary): with a letter limit
+that cuts some letters of undetermined visibility, the undetermined counts are those of the kept letters only, also with
+`Exclude`. This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_LetterLimit_UndeterminedRecountedOverKeptLetters`.
 
 **PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded**: the extracted letters of a page with an
 invisible line give, by handling, the full text with the count and no issue (`Include`), the full text with a flagged

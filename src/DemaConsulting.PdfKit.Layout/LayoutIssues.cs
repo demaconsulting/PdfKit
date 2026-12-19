@@ -48,6 +48,8 @@ internal static class LayoutIssues
         PdfHiddenReasons.BelowMinimumSize,
         PdfHiddenReasons.LowContrast,
         PdfHiddenReasons.GlyphDrawsNothing,
+        PdfHiddenReasons.BlendModeUnevaluated,
+        PdfHiddenReasons.BackdropUnknown,
     ];
 
     /// <summary>
@@ -164,17 +166,23 @@ internal static class LayoutIssues
     /// <param name="settings">The settings of the analysis.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
     /// <returns>The counts and the issues over the kept letters.</returns>
-    internal static (int Unmapped, int PrivateUse, (int Count, IReadOnlyDictionary<PdfHiddenReasons, int> Reasons) Hidden, IReadOnlyList<PdfIssue> Issues) Retain(
+    internal static (int Unmapped, int PrivateUse, HiddenTally Hidden, IReadOnlyList<PdfIssue> Issues) Retain(
         IReadOnlyList<PdfLetter> kept,
         IReadOnlyList<PdfIssue> issues,
-        (int Count, IReadOnlyDictionary<PdfHiddenReasons, int> Reasons) hidden,
+        HiddenTally hidden,
         LayoutSettings settings,
         int pageIndex)
     {
         var excluded = settings.HiddenText == PdfHiddenTextHandling.Exclude;
         var (unmapped, unmappedIssues) = Unmapped(kept, settings.Words.ApplyActualText, pageIndex);
         var (privateUse, privateUseIssues) = PrivateUse(kept, settings.Words.ApplyActualText, pageIndex);
-        var retainedHidden = excluded ? hidden : CountHidden(kept);
+        var recounted = CountHidden(kept);
+
+        // Letters excluded as hidden are not among the kept ones, so their count stays; undetermined letters are
+        // never excluded, so they are counted again over the kept letters
+        var retainedHidden = excluded
+            ? hidden with { Undetermined = recounted.Undetermined, UndeterminedReasons = recounted.UndeterminedReasons }
+            : recounted;
 
         // Every other issue stays; the glyph issues are rebuilt from the kept letters
         var retained = new List<PdfIssue>(issues.Where(issue =>
@@ -191,14 +199,18 @@ internal static class LayoutIssues
     }
 
     /// <summary>
-    ///     Counts the hidden letters and, per single reason, how many letters have it (a letter counts once per reason).
+    ///     Counts the hidden letters (those with a definite reason) and the letters whose visibility is undetermined
+    ///     (no definite reason, at least one undetermined one) and, per single reason, how many letters of each kind
+    ///     have it (a letter counts once per reason; a hidden letter's reasons include its undetermined flags).
     /// </summary>
     /// <param name="letters">The letters.</param>
-    /// <returns>The number of hidden letters, and the non-zero count per single <see cref="PdfHiddenReasons"/>.</returns>
-    internal static (int Count, IReadOnlyDictionary<PdfHiddenReasons, int> Reasons) CountHidden(IReadOnlyList<PdfLetter> letters)
+    /// <returns>The tallies.</returns>
+    internal static HiddenTally CountHidden(IReadOnlyList<PdfLetter> letters)
     {
         var count = 0;
+        var undetermined = 0;
         var tallies = new Dictionary<PdfHiddenReasons, int>();
+        var undeterminedTallies = new Dictionary<PdfHiddenReasons, int>();
         foreach (var reasons in letters.Select(letter => letter.HiddenReasons))
         {
             if (reasons == PdfHiddenReasons.None)
@@ -206,14 +218,64 @@ internal static class LayoutIssues
                 continue;
             }
 
-            count++;
+            var isHidden = (reasons & PdfHiddenReasons.Definite) != 0;
+            var target = isHidden ? tallies : undeterminedTallies;
+            if (isHidden)
+            {
+                count++;
+            }
+            else
+            {
+                undetermined++;
+            }
+
             foreach (var reason in SingleReasons.Where(reason => (reasons & reason) != 0))
             {
-                tallies[reason] = tallies.GetValueOrDefault(reason) + 1;
+                target[reason] = target.GetValueOrDefault(reason) + 1;
             }
         }
 
-        return (count, new ReadOnlyDictionary<PdfHiddenReasons, int>(tallies));
+        return new HiddenTally(
+            count,
+            new ReadOnlyDictionary<PdfHiddenReasons, int>(tallies),
+            undetermined,
+            new ReadOnlyDictionary<PdfHiddenReasons, int>(undeterminedTallies));
+    }
+
+    /// <summary>
+    ///     The glyph tallies of a page that concern visibility.
+    /// </summary>
+    /// <param name="Count">The number of hidden letters (with a definite reason).</param>
+    /// <param name="Reasons">The count per single reason over the hidden letters.</param>
+    /// <param name="Undetermined">The number of letters whose visibility is undetermined.</param>
+    /// <param name="UndeterminedReasons">The count per single reason over those letters.</param>
+    internal sealed record HiddenTally(
+        int Count,
+        IReadOnlyDictionary<PdfHiddenReasons, int> Reasons,
+        int Undetermined,
+        IReadOnlyDictionary<PdfHiddenReasons, int> UndeterminedReasons)
+    {
+        /// <summary>
+        ///     Gets the tallies of a statistics value.
+        /// </summary>
+        /// <param name="statistics">The statistics.</param>
+        /// <returns>The tallies.</returns>
+        internal static HiddenTally From(PdfTextStatistics statistics) =>
+            new(statistics.HiddenGlyphCount, statistics.HiddenGlyphReasonCounts, statistics.UndeterminedGlyphCount, statistics.UndeterminedGlyphReasonCounts);
+
+        /// <summary>
+        ///     Applies the tallies to statistics.
+        /// </summary>
+        /// <param name="statistics">The statistics.</param>
+        /// <returns>The statistics with the visibility tallies replaced.</returns>
+        internal PdfTextStatistics ApplyTo(PdfTextStatistics statistics) =>
+            statistics with
+            {
+                HiddenGlyphCount = Count,
+                HiddenGlyphReasonCounts = Reasons,
+                UndeterminedGlyphCount = Undetermined,
+                UndeterminedGlyphReasonCounts = UndeterminedReasons,
+            };
     }
 
     /// <summary>
@@ -284,6 +346,8 @@ internal static class LayoutIssues
         PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
         PdfHiddenReasons.LowContrast => "low contrast with the background",
         PdfHiddenReasons.GlyphDrawsNothing => "glyph draws nothing",
+        PdfHiddenReasons.BlendModeUnevaluated => "blend mode not evaluated",
+        PdfHiddenReasons.BackdropUnknown => "backdrop not known",
         _ => reason.ToString(),
     };
 

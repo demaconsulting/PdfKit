@@ -2,7 +2,8 @@ namespace DemaConsulting.PdfKit;
 
 /// <summary>
 ///     The counts of the glyphs that the text of a page, a logical page, a layout page, or a layout document does not
-///     carry as plain readable text: glyphs without Unicode text, private use characters, and hidden glyphs.
+///     carry as plain readable text: glyphs without Unicode text, private use characters, hidden glyphs, and glyphs
+///     whose visibility is undetermined.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -43,6 +44,12 @@ namespace DemaConsulting.PdfKit;
 ///     foreach (var (reason, count) in statistics.HiddenGlyphReasonCounts)
 ///     {
 ///         Console.WriteLine($"  hidden because {reason}: {count}"); // a glyph hidden for two reasons is counted for each
+///     }
+///
+///     // Glyphs PdfKit cannot judge from the content alone (a soft mask, an unknown backdrop): render the page to check
+///     if (statistics.UndeterminedGlyphCount &gt; 0)
+///     {
+///         Console.WriteLine($"{statistics.UndeterminedGlyphCount} undetermined: render the page to check");
 ///     }
 ///
 ///     foreach (var letter in text.Letters.Where(letter =&gt; letter.IsHidden || letter.IsPrivateUse || !letter.HasUnicode).Take(3))
@@ -134,6 +141,16 @@ public sealed record PdfTextStatistics
     private readonly IReadOnlyDictionary<PdfHiddenReasons, int> _hiddenGlyphReasonCounts = NoReasons;
 
     /// <summary>
+    ///     The number of glyphs with undetermined visibility.
+    /// </summary>
+    private readonly int _undeterminedGlyphCount;
+
+    /// <summary>
+    ///     The number of glyphs with undetermined visibility per reason.
+    /// </summary>
+    private readonly IReadOnlyDictionary<PdfHiddenReasons, int> _undeterminedGlyphReasonCounts = NoReasons;
+
+    /// <summary>
     ///     Gets statistics that count nothing.
     /// </summary>
     public static PdfTextStatistics Empty { get; } = new();
@@ -191,14 +208,17 @@ public sealed record PdfTextStatistics
     }
 
     /// <summary>
-    ///     Gets the number of hidden glyphs the extraction saw (see <see cref="PdfHiddenReasons"/>), whether the letters
+    ///     Gets the number of hidden glyphs the extraction saw: glyphs with a definite reason (see
+    ///     <see cref="PdfHiddenReasons.Definite"/>), whether the letters
     ///     were kept (<see cref="PdfHiddenTextHandling.Include"/> and <see cref="PdfHiddenTextHandling.Mark"/>) or dropped
     ///     (<see cref="PdfHiddenTextHandling.Exclude"/>).
     /// </summary>
     /// <remarks>
     ///     Glyphs that <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/> set to false dropped before anything
-    ///     was counted are not included. A glyph is counted once however many reasons apply. A zero count does not prove
-    ///     that all text is visible: the <see cref="PdfHiddenReasons"/> remarks list what is not detected. Consumers that
+    ///     was counted are not included. A glyph is counted once however many reasons apply, and a glyph with a
+    ///     definite and an undetermined reason is counted here only, not in <see cref="UndeterminedGlyphCount"/>. A
+    ///     zero count does not prove that all text is visible: check <see cref="UndeterminedGlyphCount"/> too, and the
+    ///     <see cref="PdfHiddenReasons"/> remarks list what is not detected. Consumers that
     ///     pass the text to a program that must not be misled by hidden text (a language model) should treat a page with
     ///     a nonzero count as untrusted.
     /// </remarks>
@@ -215,7 +235,8 @@ public sealed record PdfTextStatistics
 
     /// <summary>
     ///     Gets the number of hidden glyphs per reason: one entry for each single <see cref="PdfHiddenReasons"/> flag
-    ///     that applied to at least one glyph (never <see cref="PdfHiddenReasons.None"/>). A glyph with several reasons
+    ///     that applied to at least one hidden glyph (never <see cref="PdfHiddenReasons.None"/>). The flags of a hidden
+    ///     glyph include its undetermined ones, if it has any. A glyph with several reasons
     ///     is counted once for each, so the counts can add up to more than <see cref="HiddenGlyphCount"/>. Empty when
     ///     no glyph is hidden; never null.
     /// </summary>
@@ -227,6 +248,46 @@ public sealed record PdfTextStatistics
         {
             ArgumentNullException.ThrowIfNull(value);
             _hiddenGlyphReasonCounts = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the number of glyphs whose visibility is undetermined: no definite reason applies and at least one
+    ///     undetermined reason does (see <see cref="PdfHiddenReasons.Undetermined"/>). This is the page-level signal
+    ///     for a consumer that can render: undetermined means PdfKit cannot decide from the content alone; render the
+    ///     page to check.
+    /// </summary>
+    /// <remarks>
+    ///     The glyphs are kept in the text whatever <see cref="PdfTextExtractionOptions.HiddenText"/> says. A glyph is
+    ///     counted in <see cref="HiddenGlyphCount"/> or here, never in both. A zero count means the content gave no
+    ///     reason to doubt the visibility of the text it checks, not that every glyph is visible.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a value that is set is negative.</exception>
+    public int UndeterminedGlyphCount
+    {
+        get => _undeterminedGlyphCount;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _undeterminedGlyphCount = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the number of glyphs with undetermined visibility per reason: one entry for each single undetermined
+    ///     <see cref="PdfHiddenReasons"/> flag (<see cref="PdfHiddenReasons.SoftMasked"/>,
+    ///     <see cref="PdfHiddenReasons.BlendModeUnevaluated"/>, <see cref="PdfHiddenReasons.BackdropUnknown"/>) that
+    ///     applied to at least one of the glyphs counted in <see cref="UndeterminedGlyphCount"/>. A glyph with several
+    ///     reasons is counted once for each. Empty when no glyph is undetermined; never null.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Thrown when a null value is set.</exception>
+    public IReadOnlyDictionary<PdfHiddenReasons, int> UndeterminedGlyphReasonCounts
+    {
+        get => _undeterminedGlyphReasonCounts;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _undeterminedGlyphReasonCounts = value;
         }
     }
 }

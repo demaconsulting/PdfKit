@@ -20,7 +20,7 @@ namespace DemaConsulting.PdfKit;
 ///     {
 ///         HiddenText = PdfHiddenTextHandling.Mark,
 ///         MinimumContrast = 1.2,          // also flags 0.95 gray text on white (contrast ratio 1.12)
-///         MinimumVisibleFontSize = 3.0,   // also flags text under 3 points high, or narrower than 0.75 points
+///         MinimumVisibleFontSize = 3.0,   // also flags text under 3 points high, or squeezed under 3 points wide (Tz)
 ///     };
 ///
 ///     var text = PdfTextExtractor.Extract(document.Pages[0], options);
@@ -156,10 +156,15 @@ public sealed record PdfTextExtractionOptions
     }
 
     /// <summary>
-    ///     Gets what is done with hidden text (see <see cref="PdfHiddenReasons"/>); <see cref="PdfHiddenTextHandling.Include"/>
+    ///     Gets what is done with hidden text: text with a definite reason (see <see cref="PdfHiddenReasons.Definite"/>);
+    ///     <see cref="PdfHiddenTextHandling.Include"/>
     ///     by default, which extracts it like any other text.
     /// </summary>
     /// <remarks>
+    ///     Text whose visibility is only undetermined (<see cref="PdfHiddenReasons.Undetermined"/>: a soft mask, a blend
+    ///     mode that cannot be evaluated, white or black text over an unknown backdrop) is never excluded or reported as
+    ///     an issue by this option: it is kept and flagged (<see cref="PdfLetter.IsVisibilityUndetermined"/>,
+    ///     <see cref="PdfTextStatistics.UndeterminedGlyphCount"/>).
     ///     <see cref="PdfHiddenTextHandling.Mark"/> adds one <see cref="PdfIssueKind.HiddenText"/> warning
     ///     per page that has hidden glyphs; <see cref="PdfHiddenTextHandling.Exclude"/> also leaves the hidden letters
     ///     out of <see cref="PdfPageText.Letters"/> and <see cref="PdfPageText.Text"/>. The text length limit
@@ -193,17 +198,19 @@ public sealed record PdfTextExtractionOptions
     ///     <para>
     ///         The measure is the glyph as rendered, from its full text rendering matrix (the font size, the horizontal
     ///         scaling <c>Tz</c>, and the rise, the text matrix, and the current transformation matrix): the
-    ///         <b>height</b> is <see cref="PdfLetter.PointSize"/>, the length of the matrix's vertical unit vector (the
-    ///         height of the glyph's em square as the reader sees it, whatever the rotation), and the <b>width</b> is the
-    ///         glyph's own advance width (its font width times the length of the matrix's horizontal unit vector).
-    ///         The reason applies when the height is above zero and below this value, or when the width is above zero
-    ///         and below a quarter of this value (so a <c>1 Tz</c> sliver of a 12-point font, 0.06 points wide, is
-    ///         flagged, while the same text at <c>100 Tz</c> is not). Character spacing (<c>Tc</c>) and word spacing
+    ///         <b>vertical em size</b> is <see cref="PdfLetter.PointSize"/>, the length of the matrix's vertical unit
+    ///         vector (the height of the glyph's em square as the reader sees it, whatever the rotation), and the
+    ///         <b>horizontal em size</b> is the length of its horizontal unit vector (the font size times <c>Tz</c> as a
+    ///         fraction of 100, times the horizontal scale of the text matrix and the transformation). The reason
+    ///         applies when the vertical size is above zero and the smaller of the two sizes is below this value, so
+    ///         12-point text at <c>10 Tz</c> (1.2 points) or <c>20 Tz</c> (2.4 points) is flagged with a minimum of 3,
+    ///         while the same text at <c>30 Tz</c> or <c>100 Tz</c> is not. The glyph's own advance width is not used,
+    ///         so a condensed font at an ordinary size is not flagged. Character spacing (<c>Tc</c>) and word spacing
     ///         (<c>Tw</c>) move glyphs apart but do not change their size and do not count. A glyph of size zero is
-    ///         <see cref="PdfHiddenReasons.ZeroSize"/>, not this reason; a glyph whose font width is zero is not
-    ///         measured for width. Ordinary text is 5 points or more, so the default of 1 point catches only text no one
-    ///         can read. Setting the value only changes whether such glyphs are flagged; no glyph is dropped by this
-    ///         option unless <see cref="HiddenText"/> excludes hidden text.
+    ///         <see cref="PdfHiddenReasons.ZeroSize"/>, not this reason. Ordinary text is 5 points or more, so the
+    ///         default of 1 point catches only text no one can read. Setting the value only changes whether such
+    ///         glyphs are flagged; no glyph is dropped by this option unless <see cref="HiddenText"/> excludes hidden
+    ///         text.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when set to NaN, an infinity, or a negative value.</exception>
@@ -232,7 +239,8 @@ public sealed record PdfTextExtractionOptions
     ///         lighter over the darker), 1 for equal colors and 21 for black on white. It is compared only when the
     ///         background is known and the colors can be converted, under the same rules as
     ///         <see cref="PdfHiddenReasons.SameColorAsBackground"/>, and it is not checked for a glyph that already
-    ///         has that reason. The default of 1.1 is deliberately close to 1: it flags a gray of 0.96 or lighter on
+    ///         has that reason. A glyph over a backdrop that is not known is not checked (white or black text there is
+    ///         reported as <see cref="PdfHiddenReasons.BackdropUnknown"/>). The default of 1.1 is deliberately close to 1: it flags a gray of 0.96 or lighter on
     ///         white (ratio up to about 1.09) but not light gray watermark-like text such as 0.85 gray (ratio about
     ///         1.4), which a reader can see, so ordinary documents are not touched; the WCAG minimum for readable
     ///         text, 3 or 4.5, would flag many legitimate pages. Raise it to catch fainter-but-visible text.

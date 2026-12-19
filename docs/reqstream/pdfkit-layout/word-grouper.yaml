@@ -123,10 +123,11 @@ sections:
 
           - id: PdfKitLayout-WordGrouper-HiddenSplit
             title: >-
-              The WordGrouper unit shall, when asked to split at hidden state, end a word where the hidden state of
-              consecutive letters changes, never attach a hidden duplicate or combining mark to a visible letter, and
-              report for each word whether it is hidden (ignoring explicit spaces) and the union of its letters' hidden
-              reasons; without the request it groups hidden and visible letters alike.
+              The WordGrouper unit shall, when asked to split at hidden state, end a word where the definite hidden
+              state of consecutive letters changes, never attach a hidden duplicate or combining mark to a visible
+              letter, and report for each word whether it is hidden (ignoring explicit spaces) and the union of its
+              letters' hidden reasons (undetermined ones included); without the request it groups hidden and visible
+              letters alike.
             justification: |
               A hidden word that shares a word with visible text cannot be marked or removed without damaging the
               visible text; word state must therefore be all or nothing when the consumer wants hidden text marked.
@@ -134,6 +135,17 @@ sections:
               - WordGrouper_Group_SplitHidden_HiddenRunSplitsFromVisibleNeighbor
               - WordGrouper_Group_SplitHidden_HiddenDuplicateAndMark_NotAttachedToVisible
               - WordGrouper_Group_SplitHidden_SpacesDoNotDecideWordState
+
+          - id: PdfKitLayout-WordGrouper-UndeterminedState
+            title: >-
+              The WordGrouper unit shall report for each word whether it holds a letter of undetermined visibility
+              (IsVisibilityUndetermined, independent of whether the word is hidden), and shall not end a word where
+              only the undetermined state of consecutive letters changes, whatever the request to split at hidden state.
+            justification: |
+              Undetermined text is kept and never marked or removed, so splitting words at it would only break
+              words; the flag is enough for a consumer to route the page to rendering.
+            tests:
+              - WordGrouper_Group_UndeterminedState_NoSplitAndWordFlag
 
           - id: PdfKitLayout-WordGrouper-Deterministic
             title: The WordGrouper unit shall give the same words for the same letters in any input order.

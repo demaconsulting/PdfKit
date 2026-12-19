@@ -35,15 +35,16 @@ public class PdfTextExtractorColorHiddenTests
 
     /// <summary>
     ///     Proves the repro of the issue: white text inside a white hairline box, and inside the cells of a ruled table,
-    ///     is the same color as the white page, because a stroke is never the background; and that text the stroke
-    ///     crosses, and a stroke over the text, leave the background unknown.
+    ///     is the same color as the white page, because a stroke is never the background; that text a thin rule
+    ///     crosses is still the page's white (a hairline does not change the background); and that a stroke painted
+    ///     over the text neither changes that nor covers it.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Extract_WhiteTextInsideStrokeOnlyShapes_SameColorAsPage()
     {
         // Arrange: the repro (a white hairline box with white text), white text inside a ruled cell (black rules, a
-        // rectangle and two lines), white text that a rule crosses, white text inside a filled box with a white border
-        // (rectangle fill and stroke), and a black rule over white text
+        // rectangle and two lines), white text that a 1-point rule crosses, white text inside a filled box with a white
+        // border (rectangle fill and stroke), and a black rule over white text
         using var document = Open(
             "1 1 1 RG 0 w 50 50 200 50 re S BT 1 1 1 rg /F1 12 Tf 60 70 Td (PAYLOAD) Tj ET " +
             "0 G 0.5 w 300 50 100 50 re S BT 1 g 310 70 Td (cell) Tj ET " +
@@ -55,14 +56,12 @@ public class PdfTextExtractorColorHiddenTests
         // Act: extract with the default options
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: PAYLOAD, cell, and rule are the page's white; cross is crossed by the rule (unknown); b is white on the
-        // gray fill (a different color); over is white on the white page, and the stroke painted after it neither
-        // changes that nor covers it
+        // Assert: PAYLOAD, cell, rule, and cross are the page's white (the rule through cross is 1 point of its 12-point
+        // box); b is white on the gray fill (a different color); over is white on the white page, and the stroke painted
+        // after it neither changes that nor covers it
         Assert.Equal("PAYLOAD" + "cell" + "rule" + "cross" + "b" + "over", text.Text);
         var reasons = text.Letters.Select(letter => letter.HiddenReasons).ToArray();
-        Assert.All(reasons.Take(7), reason => Assert.Equal(PdfHiddenReasons.SameColorAsBackground, reason));
-        Assert.All(reasons.Skip(7).Take(8), reason => Assert.Equal(PdfHiddenReasons.SameColorAsBackground, reason));
-        Assert.All(reasons.Skip(15).Take(5), reason => Assert.Equal(PdfHiddenReasons.None, reason));
+        Assert.All(reasons.Take(20), reason => Assert.Equal(PdfHiddenReasons.SameColorAsBackground, reason));
         Assert.Equal(PdfHiddenReasons.None, reasons[20]);
         Assert.All(reasons.Skip(21), reason => Assert.Equal(PdfHiddenReasons.SameColorAsBackground, reason));
     }
@@ -203,7 +202,8 @@ public class PdfTextExtractorColorHiddenTests
 
     /// <summary>
     ///     Proves that the minimum contrast moves the threshold, that 1 turns the check off, that low contrast is
-    ///     judged against the opaque fill behind the text, and that text over an unknown background is never flagged.
+    ///     judged against the opaque fill behind the text, and that near-white text over an unknown background is
+    ///     undetermined, not low contrast.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Extract_MinimumContrastOption_MovesTheThreshold()
@@ -218,11 +218,11 @@ public class PdfTextExtractorColorHiddenTests
         var strict = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MinimumContrast = 1.5 }, TestContext.Current.CancellationToken);
         var off = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MinimumContrast = 1 }, TestContext.Current.CancellationToken);
 
-        // Assert: by default only b (ratio 1.09 over its fill) is low contrast; at 1.5 a (1.4) is too; off flags none; c is over
-        // an oval, so its background is unknown
-        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.LowContrast, PdfHiddenReasons.None], byDefault.Letters.Select(letter => letter.HiddenReasons).ToArray());
-        Assert.Equal([PdfHiddenReasons.LowContrast, PdfHiddenReasons.LowContrast, PdfHiddenReasons.None], strict.Letters.Select(letter => letter.HiddenReasons).ToArray());
-        Assert.All(off.Letters, letter => Assert.Equal(PdfHiddenReasons.None, letter.HiddenReasons));
+        // Assert: by default only b (ratio 1.09 over its fill) is low contrast; at 1.5 a (1.4) is too; off flags none of those; c is
+        // over an oval, so its background is unknown and its near-white color makes its visibility undetermined at every setting
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.LowContrast, PdfHiddenReasons.BackdropUnknown], byDefault.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal([PdfHiddenReasons.LowContrast, PdfHiddenReasons.LowContrast, PdfHiddenReasons.BackdropUnknown], strict.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.None, PdfHiddenReasons.BackdropUnknown], off.Letters.Select(letter => letter.HiddenReasons).ToArray());
     }
 
     /// <summary>
@@ -268,19 +268,21 @@ public class PdfTextExtractorColorHiddenTests
     [Fact]
     public void PdfTextExtractor_Extract_HorizontalScaling_SliverIsBelowMinimumSize()
     {
-        // Arrange: 12-point text at 1 Tz (the glyph is 0.06 points wide), 4 Tz (0.24), 5 Tz (0.3), and 100 Tz, and a
-        // line with large character and word spacing at 100 Tz
+        // Arrange: 12-point text at 1 Tz (the horizontal em size is 0.12 points), 4 Tz (0.48), 5 Tz (0.6), 8 Tz (0.96), 9 Tz
+        // (1.08), and 100 Tz, and a line with large character and word spacing at 100 Tz
         using var document = Open(
-            "BT /F1 12 Tf 1 Tz 72 700 Td (a) Tj 4 Tz (b) Tj 5 Tz (c) Tj 100 Tz (d) Tj ET " +
+            "BT /F1 12 Tf 1 Tz 72 700 Td (a) Tj 4 Tz (b) Tj 5 Tz (c) Tj 8 Tz (d) Tj 9 Tz (e) Tj 100 Tz (f) Tj ET " +
             "BT /F1 12 Tf 72 600 Td 100 Tc 50 Tw (a b) Tj ET");
 
         // Act: extract with the default options and with the check off
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
         var off = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MinimumVisibleFontSize = 0 }, TestContext.Current.CancellationToken);
 
-        // Assert: a and b are slivers (below a quarter of 1 point); c is 0.3 points wide; d and the spaced text are normal
+        // Assert: a to d are squeezed under the 1-point minimum; e (1.08 points), f, and the spaced text are not
         Assert.Equal(
             [
+                PdfHiddenReasons.BelowMinimumSize,
+                PdfHiddenReasons.BelowMinimumSize,
                 PdfHiddenReasons.BelowMinimumSize,
                 PdfHiddenReasons.BelowMinimumSize,
                 PdfHiddenReasons.None,
@@ -292,6 +294,79 @@ public class PdfTextExtractorColorHiddenTests
             text.Letters.Select(letter => letter.HiddenReasons).ToArray());
         Assert.All(off.Letters, letter => Assert.Equal(PdfHiddenReasons.None, letter.HiddenReasons));
         Assert.Equal(12, text.Letters[0].PointSize, 9);
+    }
+
+    /// <summary>
+    ///     Proves the repro of issue 72: text squeezed with <c>10 Tz</c> or <c>20 Tz</c> at 12 points is below a
+    ///     minimum of 3 points, while 25 Tz (exactly 3 points), 30 Tz, 80 Tz, and 100 Tz are not.
+    /// </summary>
+    /// <param name="scaling">The horizontal scaling in percent.</param>
+    /// <param name="expected">Whether the text is below the minimum size.</param>
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(20, true)]
+    [InlineData(24, true)]
+    [InlineData(25, false)]
+    [InlineData(30, false)]
+    [InlineData(80, false)]
+    [InlineData(100, false)]
+    public void PdfTextExtractor_Extract_TzSqueezedText_BelowMinimumSizeWithThreePointMinimum(int scaling, bool expected)
+    {
+        // Arrange: the repro text at the horizontal scaling, and a 3-point minimum
+        using var document = Open(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"BT /F1 12 Tf {scaling} Tz 72 700 Td (PAYLOAD TEXT) Tj ET"));
+        var options = new PdfTextExtractionOptions { MinimumVisibleFontSize = 3.0 };
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken);
+
+        // Assert: every letter has the reason, or none does
+        Assert.Equal("PAYLOAD TEXT", text.Text);
+        Assert.All(text.Letters, letter => Assert.Equal(expected, (letter.HiddenReasons & PdfHiddenReasons.BelowMinimumSize) != 0));
+    }
+
+    /// <summary>
+    ///     Proves that the measure is the em size from the full matrix and not the advance width: text in a text matrix
+    ///     or a current transformation matrix that condenses x but keeps both em sizes above the minimum is not
+    ///     flagged, while one that scales an axis below the minimum is.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_FullMatrix_CondensedAndSheared_NotFlaggedUnlessSmall()
+    {
+        // Arrange: 12-point text in a text matrix that squeezes x to 0.5 (6 points), text in a current transformation
+        // matrix that scales x by 0.2 (2.4 points; above the default minimum of 1), and text squeezed to 0.05 by the
+        // text matrix (0.6 points)
+        using var document = Open(
+            "BT /F1 12 Tf 0.5 0 0 1 72 700 Tm (a) Tj ET " +
+            "q 0.2 0 0 1 0 0 cm BT /F1 12 Tf 1 0 0 1 360 600 Tm (b) Tj ET Q " +
+            "BT /F1 12 Tf 0.05 0 0 1 72 500 Tm (c) Tj ET");
+
+        // Act: extract with the default minimum and with a minimum of 3
+        var byDefault = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var three = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MinimumVisibleFontSize = 3.0 }, TestContext.Current.CancellationToken);
+
+        // Assert: by default only c (0.6 points wide) is flagged; at 3 points b (2.4) is too, a (6) never
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.None, PdfHiddenReasons.BelowMinimumSize], byDefault.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal([PdfHiddenReasons.None, PdfHiddenReasons.BelowMinimumSize, PdfHiddenReasons.BelowMinimumSize], three.Letters.Select(letter => letter.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a horizontal scaling of zero has a horizontal em size of zero, which is below the minimum, and
+    ///     that a minimum of zero turns the check off.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_ZeroTz_FlaggedBelowMinimumSize()
+    {
+        // Arrange: 12-point text at 0 Tz
+        using var document = Open("BT /F1 12 Tf 0 Tz 72 700 Td (ab) Tj ET");
+
+        // Act: extract with the default options and with the check off
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var off = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MinimumVisibleFontSize = 0 }, TestContext.Current.CancellationToken);
+
+        // Assert: flagged by default, not when the check is off
+        Assert.Equal("ab", text.Text);
+        Assert.All(text.Letters, letter => Assert.True((letter.HiddenReasons & PdfHiddenReasons.BelowMinimumSize) != 0));
+        Assert.All(off.Letters, letter => Assert.Equal(0, (int)(letter.HiddenReasons & PdfHiddenReasons.BelowMinimumSize)));
     }
 
     /// <summary>
@@ -314,6 +389,208 @@ public class PdfTextExtractorColorHiddenTests
         Assert.Equal(
             [PdfHiddenReasons.None, PdfHiddenReasons.None, PdfHiddenReasons.BelowMinimumSize, PdfHiddenReasons.BelowMinimumSize, PdfHiddenReasons.BelowMinimumSize],
             text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves the repro of issue 72, item 2: white text that a black hairline crosses on the white page is still
+    ///     the color of the page, because a thin stroke does not change the background.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_HairlineCrossingWhiteText_SameColorAsPage()
+    {
+        // Arrange: the repro, a white page, a black 0.5-point line, then white text 12 points high that the line crosses
+        using var document = Open("0 0 0 RG 0.5 w 50 75 m 300 75 l S BT 1 1 1 rg /F1 12 Tf 60 70 Td (PAYLOAD) Tj ET");
+
+        // Act: extract with the default options
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: every letter is the color of the page
+        Assert.Equal("PAYLOAD", text.Text);
+        Assert.All(text.Letters, letter => Assert.Equal(PdfHiddenReasons.SameColorAsBackground, letter.HiddenReasons));
+        Assert.Equal(7, text.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.SameColorAsBackground]);
+    }
+
+    /// <summary>
+    ///     Proves that a stroke is the background only in that it is not ignored once it covers more than half of the
+    ///     glyph box: a line through the middle of a 12-point glyph box that is 5 points wide or less is ignored, and
+    ///     one 7 points wide or more makes the background unknown (undetermined for white text).
+    /// </summary>
+    /// <param name="width">The line width in points.</param>
+    /// <param name="expected">Whether the white text is still the color of the page.</param>
+    [Theory]
+    [InlineData("0.5", true)]
+    [InlineData("1", true)]
+    [InlineData("5", true)]
+    [InlineData("7", false)]
+    [InlineData("12", false)]
+    [InlineData("30", false)]
+    public void PdfTextExtractor_Extract_StraightStroke_BackgroundUnknownOnlyAboveHalfTheBox(string width, bool expected)
+    {
+        // Arrange: a black line of the width through the middle of the glyph box (y 67.6 to 79.6), then white text
+        using var document = Open($"0 G {width} w 50 73.6 m 300 73.6 l S BT 1 g /F1 12 Tf 60 70 Td (a) Tj ET");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the page's white is the background for a thin line, and unknown for a line over half the box (white text over
+        // an unknown background is undetermined)
+        var letter = Assert.Single(text.Letters);
+        Assert.Equal(expected ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.BackdropUnknown, letter.HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Proves that several hairlines are summed: four 1-point rules cover a third of the 12-point glyph box and are
+    ///     ignored, seven cover more than half and make the background unknown.
+    /// </summary>
+    /// <param name="count">The number of rules.</param>
+    /// <param name="expected">Whether the white text is still the color of the page.</param>
+    [Theory]
+    [InlineData(4, true)]
+    [InlineData(6, true)]
+    [InlineData(7, false)]
+    public void PdfTextExtractor_Extract_SeveralHairlines_SummedAgainstHalfTheBox(int count, bool expected)
+    {
+        // Arrange: rules 1 point thick, 1.5 points apart, across the glyph box, then white text
+        var content = new System.Text.StringBuilder("0 G 0.5 w ");
+        for (var rule = 0; rule < count; rule++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"50 {68.5 + (rule * 1.5)} m 300 {68.5 + (rule * 1.5)} l S ");
+        }
+
+        content.Append("BT 1 g /F1 12 Tf 60 70 Td (a) Tj ET");
+        using var document = Open(content.ToString());
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: ignored up to half of the box, unknown (undetermined for white text) above it
+        var letter = Assert.Single(text.Letters);
+        Assert.Equal(expected ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.BackdropUnknown, letter.HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Proves that diagonal and curved strokes use the estimate: a hairline is ignored, and a stroke 14 points wide
+    ///     through the middle of the glyph box makes the background unknown.
+    /// </summary>
+    /// <param name="path">The path operators.</param>
+    /// <param name="width">The line width in points.</param>
+    /// <param name="expected">Whether the white text is still the color of the page.</param>
+    [Theory]
+    [InlineData("50 40 m 80 100 l", "0.5", true)]
+    [InlineData("40 50.6 m 86 96.6 l", "0.5", true)]
+    [InlineData("40 50.6 m 86 96.6 l", "14", false)]
+    [InlineData("50 60 m 55 90 70 60 75 90 c", "0.5", true)]
+    [InlineData("50 60 m 55 90 70 60 75 90 c", "14", false)]
+    public void PdfTextExtractor_Extract_DiagonalAndCurvedStroke_EstimatedAgainstHalfTheBox(string path, string width, bool expected)
+    {
+        // Arrange: the stroked path, then white text
+        using var document = Open($"0 G {width} w {path} S BT 1 g /F1 12 Tf 60 70 Td (a) Tj ET");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: a thin stroke is ignored, a thick one makes the background unknown (undetermined for white text)
+        var letter = Assert.Single(text.Letters);
+        Assert.Equal(expected ? PdfHiddenReasons.SameColorAsBackground : PdfHiddenReasons.BackdropUnknown, letter.HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Proves that the background is the paint that covers the largest share of the glyph box: white text with a
+    ///     third of its box on a black rectangle is on the white page, with three quarters on it is on black, and with
+    ///     half on it (a tie) is unknown (undetermined); black text is judged by the same shares.
+    /// </summary>
+    /// <param name="fill">The black rectangle, from x 60 (the glyph box is x 60 to 66).</param>
+    /// <param name="textColor">The operator that sets the text color.</param>
+    /// <param name="expected">The expected reasons.</param>
+    [Theory]
+    [InlineData("60 60 2 40 re", "1 g", PdfHiddenReasons.SameColorAsBackground)]
+    [InlineData("60 60 4.5 40 re", "1 g", PdfHiddenReasons.None)]
+    [InlineData("60 60 3 40 re", "1 g", PdfHiddenReasons.BackdropUnknown)]
+    [InlineData("60 60 4.5 40 re", "0 g", PdfHiddenReasons.SameColorAsBackground)]
+    [InlineData("60 60 2 40 re", "0 g", PdfHiddenReasons.None)]
+    public void PdfTextExtractor_Extract_PartialFill_BackgroundIsTheLargestShare(string fill, string textColor, PdfHiddenReasons expected)
+    {
+        // Arrange: a black rectangle over part of the glyph box, then text
+        using var document = Open($"0 g {fill} f BT {textColor} /F1 12 Tf 60 70 Td (a) Tj ET");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the share decides
+        var letter = Assert.Single(text.Letters);
+        Assert.Equal(expected, letter.HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Proves that paint of an unknown color is ignored below a tenth of the glyph box and makes the background
+    ///     unknown above it: white text over a curved fill that covers 80 percent of its box is not reported, over one
+    ///     that covers under 2 percent is the color of the page.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_CurvedFillOverGlyph_UnknownOnlyAboveATenth()
+    {
+        // Arrange: a curved gray fill over most of the glyph box and white text, and one over a sliver of another
+        using var document = Open(
+            "0.5 g 60 70 m 60 80 66 80 66 70 c f BT 1 g /F1 12 Tf 60 70 Td (a) Tj ET " +
+            "0.5 g 160 79 m 160 80 162 80 162 79 c f BT 1 g /F1 12 Tf 160 70 Td (b) Tj ET");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: a is over unknown paint (white text there is undetermined), b has a sliver of it that is ignored
+        Assert.Equal([PdfHiddenReasons.BackdropUnknown, PdfHiddenReasons.SameColorAsBackground], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a stroke older than an opaque fill that covers the whole glyph box lies beneath it and does not
+    ///     count: white text on a white fill that covers a thick black line is the color of the fill.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_ThickStrokeUnderOpaqueFill_DoesNotCount()
+    {
+        // Arrange: a thick black line, a white rectangle over it, white text on the rectangle
+        using var document = Open("0 G 30 w 50 73.6 m 300 73.6 l S 1 g 40 40 100 100 re f BT /F1 12 Tf 60 70 Td (a) Tj ET");
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the text is the color of the fill
+        Assert.Equal(PdfHiddenReasons.SameColorAsBackground, Assert.Single(text.Letters).HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Proves that the probes of the backdrop query stay bounded for a glyph under hundreds of hairlines: every
+    ///     query examines at most the constant bound of records, whatever the number of overlapping strokes.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_GlyphUnderManyHairlines_ProbesStayBounded()
+    {
+        // Arrange: 500 hairlines through the same glyph box (each a thin strip), then 50 white glyphs there
+        var content = new System.Text.StringBuilder("0 G 0.5 w ");
+        for (var rule = 0; rule < 500; rule++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"60 {68 + ((rule % 100) * 0.1)} m 66 {68 + ((rule % 100) * 0.1)} l S ");
+        }
+
+        content.Append("BT 1 g /F1 12 Tf 60 70 Td ");
+        for (var glyph = 0; glyph < 50; glyph++)
+        {
+            content.Append("1 0 0 1 60 70 Tm (a) Tj ");
+        }
+
+        content.Append("ET");
+        using var document = Open(content.ToString());
+        var page = document.Pages[0];
+        var extractor = new PdfTextExtractor(page);
+
+        // Act: run the page and read the result
+        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        var text = extractor.GetResult();
+
+        // Assert: all glyphs were read, within the constant bound of probes per glyph
+        Assert.Equal(50, text.Letters.Count);
+        var bound = text.Letters.Count * 2L * (PaintTracker.MaxLargeRecords + (PaintTracker.MaxQueryCells * PaintTracker.MaxProbesPerList));
+        Assert.True(extractor.PaintProbes <= bound, $"{extractor.PaintProbes} probes exceed {bound}");
     }
 
     /// <summary>

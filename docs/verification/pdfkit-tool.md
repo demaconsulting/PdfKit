@@ -46,7 +46,8 @@ create them and fail instead when the run requires them (`FILESCOPE_REQUIRE_LINK
 - `merge` and `pages` carry the bookmarks, form fields, and tag structure of the pages with the pages and leave a
   kind of feature out when its flag is given.
 - A failed command prints one `Error:` line and exits with code 1.
-- `text --hidden` keeps, marks, or excludes hidden text and warns per page for `mark` and `exclude`; `info` lists the
+- `text --hidden` keeps, marks, or excludes hidden text and warns per page for `mark` and `exclude`, also about text of
+  undetermined visibility, which it never drops or marks as hidden; `info` lists the
   layers of a file that has some.
 - `info` summarizes the interactive form of a file that has one, and `text --annotations` prints the answers of its
   fields as labeled lines only when asked for.
@@ -189,6 +190,11 @@ The default output has both lines and no warning; `mark` has `[hidden: Secret in
 `page 1: 19 hidden glyphs (invisible render mode: 19)`; `exclude` has no trace of the hidden line and the warning;
 `drop` exits with code 1 and names the valid values. This scenario is tested by
 `PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText`.
+
+**PdfKitTool_TextCommand_Hidden_SoftMaskedTextIsUndeterminedNotHidden**: `text` is run on a file with a soft-masked
+line with `--hidden mark` and `--hidden exclude`; the line is printed unwrapped in both, the hidden warning is not
+written, and the undetermined warning (`render the page to check`) is. This scenario is tested by
+`PdfKitTool_TextCommand_Hidden_SoftMaskedTextIsUndeterminedNotHidden`.
 
 **PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary**: `info` is run on a file with a layer that is off by
 default and on a file without layers; the first output has `Optional content: 2 groups (1 off by default)` and the line

@@ -39,10 +39,13 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///     do not change the text on stdout or the exit code. With <c>--hidden</c> the text a reader cannot see
 ///     (invisible render mode, zero opacity, clipped away, outside the crop box, in a layer that is off, of zero
 ///     size, or, by heuristics, the same color as an opaque solid background, covered by a later opaque rectangle
-///     or image, under a soft mask, or below the minimum visible size) is kept (<c>include</c>, the default), kept
+///     or image, or below the minimum visible size) is kept (<c>include</c>, the default), kept
 ///     and marked (<c>mark</c>: layout text wraps hidden parts as <c>[hidden: ...]</c>), or left out
 ///     (<c>exclude</c>); for <c>mark</c> and <c>exclude</c> a page with hidden
-///     glyphs is also reported on stderr, whatever <c>--show-issues</c> says. The heuristics are conservative and
+///     glyphs is also reported on stderr, whatever <c>--show-issues</c> says. Text whose visibility PdfKit cannot
+///     decide from the content alone (under a soft mask or an unevaluated blend mode, or white or black text over a
+///     backdrop it cannot see) is not hidden: it is always kept, not wrapped, and for <c>mark</c> and <c>exclude</c> a
+///     page that has such glyphs is reported on stderr with the advice to render the page to check. The heuristics are conservative and
 ///     miss text over non-solid backgrounds or covered by other shapes, so a page without a warning is not proof
 ///     that all its text is visible. With <c>--annotations</c> the text of the
 ///     selected kinds of annotation (form field values, free text, stamps) follows each page's text as labeled lines
@@ -104,6 +107,7 @@ internal static class TextCommand
                 var text = PdfTextExtractor.Extract(document.Pages[index], textOptions);
                 WritePage(context, index, text.Text);
                 WriteHiddenWarning(context, hidden, index, text.Statistics.HiddenGlyphCount, text.Statistics.HiddenGlyphReasonCounts);
+                WriteUndeterminedWarning(context, hidden, index, text.Statistics.UndeterminedGlyphCount, text.Statistics.UndeterminedGlyphReasonCounts);
                 if (showIssues)
                 {
                     WriteIssues(context, $"page {index + 1}", text.Issues, text.Statistics.UnmappedGlyphCount);
@@ -129,6 +133,7 @@ internal static class TextCommand
             var body = includeDecorations ? GetTextWithDecorations(page, mark) : GetText(page, mark);
             WritePage(context, page.PageIndex, AppendAnnotations(body, page.AnnotationTexts));
             WriteHiddenWarning(context, hidden, page.PageIndex, page.Statistics.HiddenGlyphCount, page.Statistics.HiddenGlyphReasonCounts);
+            WriteUndeterminedWarning(context, hidden, page.PageIndex, page.Statistics.UndeterminedGlyphCount, page.Statistics.UndeterminedGlyphReasonCounts);
             if (showIssues)
             {
                 WriteIssues(context, $"page {page.PageIndex + 1}", page.Issues, page.Statistics.UnmappedGlyphCount);
@@ -273,6 +278,38 @@ internal static class TextCommand
     }
 
     /// <summary>
+    ///     Warns on stderr that a page has text whose visibility PdfKit cannot decide, when hidden text handling was
+    ///     asked for (<c>mark</c> or <c>exclude</c>).
+    /// </summary>
+    /// <remarks>
+    ///     The line is <c>page N: K glyphs with undetermined visibility (reason: count, ...); render the page to
+    ///     check</c>. The text itself is kept and not wrapped in <c>[hidden: ...]</c>, because it is not known to be
+    ///     hidden. Like the hidden warning it is written whatever <c>--show-issues</c> says, <c>--silent</c> suppresses
+    ///     it, and nothing is written for the default <c>include</c>.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="hidden">The handling that was asked for.</param>
+    /// <param name="pageIndex">The zero-based page index.</param>
+    /// <param name="count">The number of glyphs with undetermined visibility of the page.</param>
+    /// <param name="reasons">The number of those glyphs per single reason.</param>
+    private static void WriteUndeterminedWarning(
+        Context context,
+        PdfHiddenTextHandling hidden,
+        int pageIndex,
+        int count,
+        IReadOnlyDictionary<PdfHiddenReasons, int> reasons)
+    {
+        if (hidden == PdfHiddenTextHandling.Include || count == 0)
+        {
+            return;
+        }
+
+        var glyphs = count == 1 ? "1 glyph" : $"{count} glyphs";
+        var why = string.Join(", ", reasons.OrderBy(entry => entry.Key).Select(entry => $"{DescribeReason(entry.Key)}: {entry.Value}"));
+        context.WriteWarning($"page {pageIndex + 1}: {glyphs} with undetermined visibility ({why}); render the page to check");
+    }
+
+    /// <summary>
     ///     Describes a single hidden-text reason.
     /// </summary>
     /// <param name="reason">The reason.</param>
@@ -291,6 +328,8 @@ internal static class TextCommand
         PdfHiddenReasons.BelowMinimumSize => "below the minimum size",
         PdfHiddenReasons.LowContrast => "low contrast with the background",
         PdfHiddenReasons.GlyphDrawsNothing => "glyph draws nothing",
+        PdfHiddenReasons.BlendModeUnevaluated => "blend mode not evaluated",
+        PdfHiddenReasons.BackdropUnknown => "backdrop not known",
         _ => reason.ToString(),
     };
 

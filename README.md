@@ -48,7 +48,8 @@ The diagram below shows how an application calls the libraries and how a user or
 - 🔎 **Text Under Regions**: The letters and words under a highlight, underline, or link (or any region, rotated or
   not), with a documented overlap rule, to quote highlights and label links
 - 🕵️ **Hidden Text and Layers**: Optional content (layers), clip tracking, and detection of invisible, clipped, and
-  off-layer text, with options to mark or exclude it before the text reaches a language model
+  off-layer text, with options to mark or exclude it before the text reaches a language model; text PdfKit cannot judge
+  is reported as undetermined, not hidden, so a renderer is asked only where needed
 - 📝 **Forms and Annotation Appearances**: Read form fields, values, and widgets; select annotation appearances; and
   extract the text of filled forms, free text, and stamps on request, labeled by field, in Core, Layout, and the
   `pdfkit info` and `pdfkit text --annotations` commands

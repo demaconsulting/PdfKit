@@ -25,8 +25,8 @@ public sealed class PdfLayoutDocument
         // The issues follow the page index, whatever order the pages were requested in (the sort is stable)
         Issues = [.. documentIssues ?? [], .. pages.OrderBy(page => page.PageIndex).SelectMany(page => page.Issues)];
 
-        // The body size of the document is the size most block letters of all pages have
-        var size = LayoutGeometry.WeightedMode(pages.SelectMany(page => page.Blocks).Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
+        // The body size of the document is the size most visible block letters of all pages have (all letters when none is visible)
+        var size = LayoutGeometry.BodySize(pages.SelectMany(page => page.Blocks));
         BodyFontSize = Math.Max(size, 0.0);
     }
 
@@ -48,8 +48,8 @@ public sealed class PdfLayoutDocument
     public bool UsedStructure { get; }
 
     /// <summary>
-    ///     Gets the body font size of the document: the size most letters of the blocks of all pages have, in points; 0
-    ///     when no page has text.
+    ///     Gets the body font size of the document: the size most visible letters of the blocks of all pages have, in
+    ///     points (hidden letters do not count unless no page has a visible letter); 0 when no page has text.
     /// </summary>
     public double BodyFontSize { get; }
 
@@ -75,14 +75,16 @@ public sealed class PdfLayoutDocument
     public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
-    ///     Gets the counts of the glyphs without Unicode text, private use characters, and hidden glyphs of the analyzed
-    ///     pages, summed over the pages (see <see cref="PdfLayoutPage.Statistics"/>); a hidden glyph above zero means the
-    ///     document has text a person does not see. Never null.
+    ///     Gets the counts of the glyphs without Unicode text, private use characters, hidden glyphs, and glyphs with
+    ///     undetermined visibility of the analyzed pages, summed over the pages (see
+    ///     <see cref="PdfLayoutPage.Statistics"/>); a hidden glyph above zero means the document has text a person does
+    ///     not see, and an undetermined glyph above zero means a page may need to be rendered to check
+    ///     (<see cref="PdfTextStatistics.UndeterminedGlyphCount"/>). Never null.
     /// </summary>
     public PdfTextStatistics Statistics { get; }
 
     /// <summary>
-    ///     Sums the statistics of pages, including the hidden glyphs per reason.
+    ///     Sums the statistics of pages, including the hidden and undetermined glyphs per reason.
     /// </summary>
     /// <param name="pages">The pages.</param>
     /// <returns>The sums.</returns>
@@ -94,12 +96,20 @@ public sealed class PdfLayoutDocument
             reasons[reason] = reasons.GetValueOrDefault(reason) + count;
         }
 
+        var undeterminedReasons = new Dictionary<PdfHiddenReasons, int>();
+        foreach (var (reason, count) in pages.SelectMany(page => page.Statistics.UndeterminedGlyphReasonCounts))
+        {
+            undeterminedReasons[reason] = undeterminedReasons.GetValueOrDefault(reason) + count;
+        }
+
         return new PdfTextStatistics
         {
             UnmappedGlyphCount = pages.Sum(page => page.Statistics.UnmappedGlyphCount),
             PrivateUseCount = pages.Sum(page => page.Statistics.PrivateUseCount),
             HiddenGlyphCount = pages.Sum(page => page.Statistics.HiddenGlyphCount),
             HiddenGlyphReasonCounts = reasons,
+            UndeterminedGlyphCount = pages.Sum(page => page.Statistics.UndeterminedGlyphCount),
+            UndeterminedGlyphReasonCounts = undeterminedReasons,
         };
     }
 

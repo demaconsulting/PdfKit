@@ -329,6 +329,33 @@ hidden characters (below the minimum size: 8, low contrast with the background: 
 `Exclude` and with the option that leaves hidden text out of the block text, the text is the heading. This scenario is
 tested by `PdfKitLayout_HiddenText_LowContrastSliverAndEmptyGlyphs_CountedMarkedAndExcluded`.
 
+A page with a heading, white text under the Multiply blend mode on the white page (15 glyphs), and black text under a
+blend mode name that is not one of the sixteen (12 glyphs, the block "Maybe hidden") is analyzed the same way. By
+default all text is read and the page counts 15 hidden glyphs and 12 glyphs of undetermined visibility without an issue;
+with `Mark` the block of white text is flagged hidden with the reason `SameColorAsBackground`, the block "Maybe hidden"
+is flagged `IsVisibilityUndetermined` (reason `BlendModeUnevaluated`) and is not hidden, and one issue says "page 1
+contains 15 hidden characters (same color as the background: 15)"; with `Exclude` the page text is the heading and
+"Maybe hidden", which is kept because its visibility is undetermined. This scenario is tested by
+`PdfKitLayout_HiddenText_BlendModes_CountedMarkedAndExcluded`.
+
+### Hidden Text: Soft-Masked Text Is Undetermined, Not Hidden
+
+A page with a heading, white text on the white page, and soft-masked text is analyzed with `Mark` and with `Exclude`.
+The soft-masked words and block are flagged `IsVisibilityUndetermined` and are not `IsHidden`, and the hidden text issue
+(with `Mark`) names only the white text. Both `Exclude` and the option that leaves hidden text out of the block text
+keep the soft-masked text and drop the white text, and the statistics count 11 undetermined and 12 hidden glyphs. The
+page and document statistics of the default analysis count the undetermined glyphs (the document the sum over its
+pages), and a page of ordinary text counts none. This scenario is tested by
+`PdfKitLayout_HiddenText_SoftMasked_UndeterminedKeptAndFlagged` and
+`PdfKitLayout_HiddenText_UndeterminedCounts_PageAndDocumentSum`.
+
+### Hidden Text: Filler Does Not Change the Visible Structure
+
+A page with four short 12 point visible lines and 40 lines of white 4 point filler is analyzed with each hidden text
+handling, as one page, and without the filler. No block of any result has a heading level, and the body font size of the
+page and of the document is 12 points in every case (the hidden letters do not count), the same as the page without the
+filler. This scenario is tested by `PdfKitLayout_HiddenText_FillerAndShortVisibleLines_NoHeadingsAndVisibleBodySize`.
+
 ### Annotation Text: Filled Form
 
 A hand-written registration form with a filled text field (appearance stream), a filled field without an appearance, and

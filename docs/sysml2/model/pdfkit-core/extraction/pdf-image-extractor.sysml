@@ -31,7 +31,8 @@ package PdfKitCore_PdfImageExtractor {
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfSeparationColorSpace.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfCalibratedColorSpace.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/ColorSpaceReader.cs",
-                "src/DemaConsulting.PdfKit.Core/Extraction/PaintTracker.cs"
+                "src/DemaConsulting.PdfKit.Core/Extraction/PaintTracker.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/PaintTracker.Backdrop.cs"
             );
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs",
