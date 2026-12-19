@@ -650,6 +650,55 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the scan mode reads the content that the builder wrote as the mode that builds operations does,
+    ///     operator for operator, and tells apart the operators of interest with the names they use: the flat colors, the
+    ///     font, shown text, saved and restored states, and the drawn XObject.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_ScanOperations_BuilderOutput_ToldApartAsTheOperationsRead()
+    {
+        // Arrange: the content of the parse test
+        var target = new RecordingContentTarget();
+        new PdfContentBuilder(target)
+            .SaveState()
+            .Transform(new PdfMatrix(1, 0, 0, 1, 3E+9, 0.25))
+            .SetLineWidth(0.5).SetDashPattern([2, 1], 0).SetStrokeColor(PdfColor.FromRgb(0, 0, 1))
+            .Rectangle(0, 0, 50, 25).Stroke()
+            .RestoreState()
+            .BeginMarkedContent(new PdfName("Artifact"))
+            .SetFillColor(PdfColor.FromCmyk(0, 0, 0, 1)).Circle(100, 100, 1).Fill(PdfFillRule.EvenOdd)
+            .EndMarkedContent()
+            .BeginText().SetFont(PdfStandardFont.TimesRoman, 11).MoveText(72, 720)
+            .BeginMarkedContent(new PdfName("P"), 0).ShowText("AV (x)", kerning: true).EndMarkedContent()
+            .EndText()
+            .DrawImage(PdfImage.FromPixels([0, 0, 0], 1, 1, PdfPixelFormat.Rgb24), 0, 0, 10, 10)
+            .Finish();
+        var built = Assert.Single(target.Writes);
+
+        // Act: read the operations in both modes
+        var operations = PdfContentParser.Parse(built);
+        var parser = new PdfContentParser(built);
+        var scanned = new List<PdfContentParser.ScanOperation>();
+        while (parser.TryReadScan(out var operation))
+        {
+            scanned.Add(operation);
+        }
+
+        // Assert: one operation per operator, the operators of interest told apart, and the names the font and the image have
+        Assert.Equal(operations.Count, scanned.Count);
+        Assert.Equal(
+            [
+                "Save", "Other", "Other", "Other", "FlatRgb", "Other", "Other", "Restore", "Other", "FlatCmyk", "Other", "Other",
+                "Other", "Other", "Other", "Other", "Other", "Other", "Other", "SelectFont", "Other", "Other", "ShowText", "Other",
+                "Other", "Save", "Other", "XObject", "Restore",
+            ],
+            scanned.Select(operation => operation.Operator.ToString()));
+        Assert.Equal(((PdfName)operations[19].Operands[0]).Value, scanned[19].Name?.Value);
+        Assert.Equal(((PdfName)operations[27].Operands[0]).Value, scanned[27].Name?.Value);
+        Assert.Empty(parser.Issues);
+    }
+
+    /// <summary>
     ///     Proves that hand-written content with comments, irregular white space, every operand kind, unknown
     ///     operators, and inline images reads the same after it is written and read again.
     /// </summary>
