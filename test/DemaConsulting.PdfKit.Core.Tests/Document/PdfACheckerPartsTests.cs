@@ -66,6 +66,35 @@ public class PdfACheckerPartsTests
     }
 
     /// <summary>
+    ///     Proves that the soft masks that <see cref="PdfContentBuilder"/> writes are allowed by PDF/A-2 and PDF/A-3,
+    ///     whether the level is the claimed or an explicit one, and that the document needs no transparency group on the
+    ///     page for them (it has the output intent that PDF/A output adds).
+    /// </summary>
+    /// <param name="part">The part.</param>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void PdfAChecker_Check_BuilderSoftMaskInPart2And3_Passes(int part)
+    {
+        // Arrange: a document whose page applies an alpha mask and a luminosity mask in DeviceRGB
+        var box = PdfRectangle.FromSize(0, 0, 100, 100);
+        var alpha = PdfSoftMaskDefinition.Alpha(box, group => group.Rectangle(0, 0, 50, 50).Fill());
+        var luminosity = PdfSoftMaskDefinition.Luminosity(
+            box,
+            group => group.SetFillColor(PdfColor.FromRgb(1, 1, 1)).Rectangle(0, 0, 50, 50).Fill(),
+            new PdfSoftMaskOptions { ColorSpace = PdfDeviceColorSpace.DeviceRgb, Backdrop = PdfColor.FromRgb(0, 0, 0) });
+        using var document = PdfATestDocuments.Claiming(part, "B", configure: built => built.Pages[0].BeginContent()
+            .SaveState().SetGraphicsState(new PdfExtGState { SoftMask = alpha }).Rectangle(0, 0, 10, 10).Fill().RestoreState()
+            .SaveState().SetGraphicsState(new PdfExtGState { SoftMask = luminosity }).Rectangle(0, 0, 10, 10).Fill().RestoreState()
+            .Finish());
+
+        // Act and assert
+        Assert.Empty(PdfAChecker.Check(document));
+        Assert.Empty(PdfAChecker.Check(document, part == 2 ? PdfAConformance.A2b : PdfAConformance.A3b));
+        Assert.False(document.Pages[0].Dictionary.ContainsKey("Group"));
+    }
+
+    /// <summary>
     ///     Proves that the level is resolved from the claim: the same document is clean as PDF/A-2b and reported as PDF/A-3b
     ///     when the rules of the level it claims differ (an attachment of any format is allowed only by PDF/A-3).
     /// </summary>

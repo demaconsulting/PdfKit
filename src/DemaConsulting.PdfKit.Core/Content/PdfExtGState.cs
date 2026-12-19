@@ -3,16 +3,16 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     A graphics state parameter dictionary for transparency: fill and stroke opacity and the blend mode, set in
-///     page content with the <c>gs</c> operator.
+///     A graphics state parameter dictionary for transparency: fill and stroke opacity, the blend mode, and the soft
+///     mask, set in page content with the <c>gs</c> operator.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         Transparency parameters have no operator of their own; content names an <c>/ExtGState</c> resource that
 ///         holds them (ISO 32000-2 §8.4.5). A property left <see langword="null"/> is not written, so it keeps the
 ///         value already in effect. The object is an immutable record with value equality, so two equal states used
-///         anywhere in a document share one dictionary. Transparency needs PDF 1.4; the document version is not
-///         raised automatically.
+///         anywhere in a document share one dictionary; the soft mask is compared by instance. Transparency needs PDF
+///         1.4; the document version is not raised automatically.
 ///     </para>
 ///     <para>
 ///         The opacity values are checked when they are set; an object with no property set is valid and writes an
@@ -40,6 +40,11 @@ public sealed record PdfExtGState
     ///     The key of the blend mode.
     /// </summary>
     private static readonly PdfName BlendModeKey = new("BM");
+
+    /// <summary>
+    ///     The key of the soft mask.
+    /// </summary>
+    private static readonly PdfName SoftMaskKey = new("SMask");
 
     /// <summary>
     ///     The fill opacity, or <see langword="null"/> when not set.
@@ -91,13 +96,28 @@ public sealed record PdfExtGState
     }
 
     /// <summary>
+    ///     Gets the soft mask, written as <c>/SMask</c>: a mask drawn by a callback that fades what is painted after
+    ///     the state is applied, or <see cref="PdfSoftMaskDefinition.None"/> to clear the mask in effect;
+    ///     <see langword="null"/> to leave the mask in effect.
+    /// </summary>
+    /// <remarks>
+    ///     Equal states share a dictionary only when they hold the same mask instance, so create a mask once and
+    ///     reuse it. The mask is drawn when a state that uses it is first applied in a document.
+    /// </remarks>
+    public PdfSoftMaskDefinition? SoftMask { get; init; }
+
+    /// <summary>
     ///     Builds the graphics state parameter dictionary that a document stores for this state.
     /// </summary>
     /// <remarks>
     ///     Called once per document by the resource cache, which adds the dictionary as an indirect object.
     /// </remarks>
-    /// <returns>A new dictionary <c>&lt;&lt;/Type /ExtGState /ca … /CA … /BM …&gt;&gt;</c> with the set entries.</returns>
-    internal PdfDictionary ToDictionary()
+    /// <param name="softMask">
+    ///     The value of the <c>/SMask</c> entry that the cache built for <see cref="SoftMask"/> (the name
+    ///     <c>/None</c> or a soft-mask dictionary); <see langword="null"/> omits the entry.
+    /// </param>
+    /// <returns>A new dictionary <c>&lt;&lt;/Type /ExtGState /ca … /CA … /BM … /SMask …&gt;&gt;</c> with the set entries.</returns>
+    internal PdfDictionary ToDictionary(PdfObject? softMask = null)
     {
         // Write only the parameters that are set, so the others keep the values in effect
         var dictionary = new PdfDictionary { [PdfNames.Type] = ExtGStateType };
@@ -114,6 +134,11 @@ public sealed record PdfExtGState
         if (_blendMode is { } mode)
         {
             dictionary[BlendModeKey] = new PdfName(mode.ToString());
+        }
+
+        if (softMask is not null)
+        {
+            dictionary[SoftMaskKey] = softMask;
         }
 
         return dictionary;

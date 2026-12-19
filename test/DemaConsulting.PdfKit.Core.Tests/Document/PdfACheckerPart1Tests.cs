@@ -140,6 +140,40 @@ public class PdfACheckerPart1Tests
     }
 
     /// <summary>
+    ///     Proves that the soft masks that <see cref="PdfContentBuilder"/> writes are reported for PDF/A-1 as the graphics
+    ///     state soft mask and as the transparency group of the mask group form (one issue for each kind, although the
+    ///     document has three masks), and that the clearing mask the builder writes, <c>/SMask /None</c>, is not.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_BuilderSoftMaskInPart1_ReportsSoftMaskAndGroup()
+    {
+        // Arrange: documents whose first page applies luminosity and alpha masks, or only the clearing mask
+        var box = PdfRectangle.FromSize(0, 0, 100, 100);
+        var luminosity = PdfSoftMaskDefinition.Luminosity(box, group => group.Rectangle(0, 0, 50, 50).Fill());
+        var alpha = PdfSoftMaskDefinition.Alpha(box, group => group.Rectangle(0, 0, 50, 50).Fill());
+        using var masked = PdfATestDocuments.Claiming(1, "B", configure: built => built.Pages[0].BeginContent()
+            .SaveState().SetGraphicsState(new PdfExtGState { SoftMask = luminosity }).Rectangle(0, 0, 10, 10).Fill().RestoreState()
+            .SaveState().SetGraphicsState(new PdfExtGState { SoftMask = alpha }).Rectangle(0, 0, 10, 10).Fill().RestoreState()
+            .Finish());
+        using var cleared = PdfATestDocuments.Claiming(1, "B", configure: built => built.Pages[0].BeginContent()
+            .SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None })
+            .Finish());
+
+        // Act
+        var maskedIssues = PdfAChecker.Check(masked);
+
+        // Assert: the soft mask and the group, in the order of the kinds; nothing for the clearing mask
+        Assert.Equal(
+            [
+                "The document uses transparency (a graphics state soft mask (/SMask)), which PDF/A-1 forbids.",
+                "The document uses transparency (a transparency group (/Group)), which PDF/A-1 forbids.",
+            ],
+            maskedIssues.Select(issue => issue.Message));
+        Assert.All(maskedIssues, issue => Assert.Equal(PdfAIssueKind.ForbiddenFeature, issue.Kind));
+        Assert.Empty(PdfAChecker.Check(cleared));
+    }
+
+    /// <summary>
     ///     Proves that the values PDF/A-1 allows are not reported: the blend modes Normal and Compatible, the alpha 1.0
     ///     (as an integer too), no soft mask (<c>/SMask /None</c>), and a group that is not a transparency group.
     /// </summary>

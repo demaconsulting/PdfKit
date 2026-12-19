@@ -13,7 +13,9 @@ namespace DemaConsulting.PdfKit.Content;
 ///         indirect objects of its own document. The cache adds each one through the document's "add object"
 ///         callback on first use and returns the same reference afterwards: fonts and images by instance (reference
 ///         identity), graphics states by value (record equality). The same image used in two documents is therefore
-///         copied into each, and the same font drawn on a hundred pages is one font dictionary.
+///         copied into each, and the same font drawn on a hundred pages is one font dictionary. A soft mask
+///         (<see cref="PdfSoftMaskDefinition"/>) is cached by instance: its group form is drawn with the mask's
+///         callback once per document, when a graphics state that uses it is first added.
 ///     </para>
 ///     <para>
 ///         A document opened from a file starts with an empty cache: fonts and images its pages already contain are
@@ -44,6 +46,16 @@ internal sealed class DocumentResourceCache
     ///     The graphics state parameter dictionaries added so far, by value.
     /// </summary>
     private readonly Dictionary<PdfExtGState, PdfReference> _states = [];
+
+    /// <summary>
+    ///     The transparency group forms of soft masks added so far, by mask instance.
+    /// </summary>
+    private readonly Dictionary<PdfSoftMaskDefinition, PdfReference> _softMaskGroups = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The soft masks whose group is being drawn, to refuse a group that uses its own mask.
+    /// </summary>
+    private readonly HashSet<PdfSoftMaskDefinition> _inProgress = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="DocumentResourceCache"/> class.
@@ -147,15 +159,84 @@ internal sealed class DocumentResourceCache
     /// <returns>The reference, the same for every call with an equal state.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="state"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and the state is new to it.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the soft mask of the state draws a group that uses the mask itself, or when its callback leaves
+    ///     the builder in a state that cannot be finished.
+    /// </exception>
     public PdfReference GetGraphicsState(PdfExtGState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (!_states.TryGetValue(state, out var reference))
         {
-            reference = AddObject(state.ToDictionary());
+            // A soft mask is a dictionary that refers to its group form, which the first use draws
+            PdfObject? softMask = null;
+            if (state.SoftMask is { } mask)
+            {
+                softMask = mask.CreateEntry(mask.IsNone ? null : GetSoftMaskGroup(mask));
+            }
+
+            reference = AddObject(state.ToDictionary(softMask));
             _states[state] = reference;
         }
 
         return reference;
+    }
+
+    /// <summary>
+    ///     Gets the reference to the transparency group form of a soft mask in the document, drawing and adding it on
+    ///     first use.
+    /// </summary>
+    /// <remarks>
+    ///     The mask's callback runs once per document, with a builder on a <see cref="StreamContentTarget"/> that has
+    ///     resources of its own; the builder is finished here when the callback did not do it.
+    /// </remarks>
+    /// <param name="mask">The soft mask; must not be null and not <see cref="PdfSoftMaskDefinition.None"/>.</param>
+    /// <returns>The reference, the same for every call with the same mask instance.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="mask"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="mask"/> is <see cref="PdfSoftMaskDefinition.None"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the callback (indirectly) uses the mask it draws, or leaves the builder in a state that cannot
+    ///     be finished.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and the mask is new to it.</exception>
+    public PdfReference GetSoftMaskGroup(PdfSoftMaskDefinition mask)
+    {
+        ArgumentNullException.ThrowIfNull(mask);
+        if (mask.IsNone)
+        {
+            throw new ArgumentException("The clearing soft mask has no group.", nameof(mask));
+        }
+
+        if (_softMaskGroups.TryGetValue(mask, out var reference))
+        {
+            return reference;
+        }
+
+        // A callback that uses the mask it is drawing would recurse forever
+        if (!_inProgress.Add(mask))
+        {
+            throw new InvalidOperationException("A soft mask cannot use itself in its own group.");
+        }
+
+        try
+        {
+            // Draw the group on a stream target that adds the form when the builder finishes
+            PdfReference? added = null;
+            var target = new StreamContentTarget(this, (resources, content) => added = AddObject(mask.CreateGroupForm(resources, content)));
+            var builder = new PdfContentBuilder(target);
+            mask.Draw(builder);
+            if (!builder.IsFinished)
+            {
+                builder.Finish();
+            }
+
+            reference = added ?? throw new InvalidOperationException("The soft mask group was not stored.");
+            _softMaskGroups[mask] = reference;
+            return reference;
+        }
+        finally
+        {
+            _inProgress.Remove(mask);
+        }
     }
 }

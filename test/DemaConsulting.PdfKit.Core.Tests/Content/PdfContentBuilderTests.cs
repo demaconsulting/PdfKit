@@ -721,6 +721,78 @@ public class PdfContentBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a graphics state with a soft mask is registered as an /ExtGState resource whose /SMask refers to
+    ///     the mask group, that the group is added once for states that share the mask, and that the clearing mask is
+    ///     written as /None.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_SetGraphicsState_SoftMask_WritesGsAndExtGStateResource()
+    {
+        // Arrange: a mask, a state with it, another state with it and an opacity, and the clearing state
+        var target = new RecordingContentTarget();
+        var mask = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 10, 10), group => group.Rectangle(0, 0, 5, 5).Fill());
+
+        // Act
+        new PdfContentBuilder(target)
+            .SaveState()
+            .SetGraphicsState(new PdfExtGState { SoftMask = mask })
+            .SetGraphicsState(new PdfExtGState { SoftMask = mask })
+            .SetGraphicsState(new PdfExtGState { SoftMask = mask, FillAlpha = 0.5 })
+            .SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None })
+            .RestoreState()
+            .Finish();
+
+        // Assert: three states named /GS1 to /GS3 (equal states share a name), one group form (object 1), /None as a name
+        Assert.Equal("q\n/GS1 gs\n/GS1 gs\n/GS2 gs\n/GS3 gs\nQ\n", target.Text);
+        Assert.Equal(4, target.Objects.Objects.Count);
+        Assert.Single(target.Objects.Objects.OfType<PdfStream>());
+        var first = Assert.IsType<PdfDictionary>(Assert.IsType<PdfDictionary>(target.Objects.Objects[1])["SMask"]);
+        var second = Assert.IsType<PdfDictionary>(Assert.IsType<PdfDictionary>(target.Objects.Objects[2])["SMask"]);
+        Assert.Equal(new PdfReference(1, 0), first["G"]);
+        Assert.Equal(first["G"], second["G"]);
+        Assert.Equal(new PdfName("None"), Assert.IsType<PdfDictionary>(target.Objects.Objects[3])["SMask"]);
+        Assert.Equal(3, target.Category("ExtGState").Count);
+    }
+
+    /// <summary>
+    ///     Proves that a state with a soft mask is refused in a path before the mask's callback runs, and after the
+    ///     builder is finished.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_SetGraphicsState_SoftMaskInPathOrAfterFinish_ThrowsBeforeDrawingMask()
+    {
+        // Arrange: a counting mask and a builder inside a path
+        var calls = 0;
+        var mask = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 10, 10), _ => calls++);
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target).MoveTo(0, 0);
+
+        // Act / Assert: refused in the path without drawing the mask, and after Finish
+        Assert.Throws<InvalidOperationException>(() => builder.SetGraphicsState(new PdfExtGState { SoftMask = mask }));
+        Assert.Equal(0, calls);
+        builder.Rectangle(0, 0, 1, 1).Fill();
+        builder.Finish();
+        Assert.Throws<InvalidOperationException>(() => builder.SetGraphicsState(new PdfExtGState { SoftMask = mask }));
+        Assert.Equal(0, calls);
+    }
+
+    /// <summary>
+    ///     Proves that applying a state with a soft mask on a page of a disposed document is refused.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_SetGraphicsState_SoftMaskDisposedDocument_ThrowsObjectDisposedException()
+    {
+        // Arrange: a page builder whose document is then disposed
+        var document = PdfDocument.Create();
+        var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+        var mask = PdfSoftMaskDefinition.Luminosity(PdfRectangle.FromSize(0, 0, 10, 10), group => group.Rectangle(0, 0, 5, 5).Fill());
+        document.Dispose();
+
+        // Act / Assert
+        Assert.Throws<ObjectDisposedException>(() => content.SetGraphicsState(new PdfExtGState { SoftMask = mask }));
+    }
+
+    /// <summary>
     ///     Proves that marked-content sequences are written with a tag, an inline property list, or an MCID, at page
     ///     level and inside a text object.
     /// </summary>

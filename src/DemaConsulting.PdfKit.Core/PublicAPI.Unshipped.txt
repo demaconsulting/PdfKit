@@ -1126,3 +1126,19 @@ DemaConsulting.PdfKit.PdfViewerPreferences.ViewArea.get -> DemaConsulting.PdfKit
 DemaConsulting.PdfKit.PdfViewerPreferences.ViewArea.set -> void
 DemaConsulting.PdfKit.PdfViewerPreferences.ViewClip.get -> DemaConsulting.PdfKit.PdfPageBox?
 DemaConsulting.PdfKit.PdfViewerPreferences.ViewClip.set -> void
+DemaConsulting.PdfKit.PdfExtGState.SoftMask.get -> DemaConsulting.PdfKit.PdfSoftMaskDefinition?
+DemaConsulting.PdfKit.PdfExtGState.SoftMask.init -> void
+DemaConsulting.PdfKit.PdfSoftMaskDefinition
+DemaConsulting.PdfKit.PdfSoftMaskDefinition.BoundingBox.get -> DemaConsulting.PdfKit.PdfRectangle
+DemaConsulting.PdfKit.PdfSoftMaskDefinition.IsNone.get -> bool
+DemaConsulting.PdfKit.PdfSoftMaskDefinition.Options.get -> DemaConsulting.PdfKit.PdfSoftMaskOptions!
+DemaConsulting.PdfKit.PdfSoftMaskDefinition.Subtype.get -> DemaConsulting.PdfKit.PdfSoftMaskSubtype?
+DemaConsulting.PdfKit.PdfSoftMaskOptions
+DemaConsulting.PdfKit.PdfSoftMaskOptions.Backdrop.get -> DemaConsulting.PdfKit.PdfColor?
+DemaConsulting.PdfKit.PdfSoftMaskOptions.Backdrop.init -> void
+DemaConsulting.PdfKit.PdfSoftMaskOptions.ColorSpace.get -> DemaConsulting.PdfKit.PdfDeviceColorSpace
+DemaConsulting.PdfKit.PdfSoftMaskOptions.ColorSpace.init -> void
+static DemaConsulting.PdfKit.PdfSoftMaskDefinition.Alpha(DemaConsulting.PdfKit.PdfRectangle boundingBox, System.Action<DemaConsulting.PdfKit.PdfContentBuilder!>! draw) -> DemaConsulting.PdfKit.PdfSoftMaskDefinition!
+static DemaConsulting.PdfKit.PdfSoftMaskDefinition.Luminosity(DemaConsulting.PdfKit.PdfRectangle boundingBox, System.Action<DemaConsulting.PdfKit.PdfContentBuilder!>! draw, DemaConsulting.PdfKit.PdfSoftMaskOptions? options = null) -> DemaConsulting.PdfKit.PdfSoftMaskDefinition!
+static DemaConsulting.PdfKit.PdfSoftMaskDefinition.None.get -> DemaConsulting.PdfKit.PdfSoftMaskDefinition!
+static DemaConsulting.PdfKit.PdfSoftMaskOptions.Default.get -> DemaConsulting.PdfKit.PdfSoftMaskOptions!

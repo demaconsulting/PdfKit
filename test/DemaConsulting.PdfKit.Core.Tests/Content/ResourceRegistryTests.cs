@@ -228,6 +228,124 @@ public class ResourceRegistryTests
     }
 
     /// <summary>
+    ///     Proves that the pattern and shading categories number their names from the prefixes P and Sh, keep the names
+    ///     the dictionary already has, and are kept apart from each other.
+    /// </summary>
+    [Fact]
+    public void ResourceRegistry_GetName_PatternAndShadingCategories_UsePAndShPrefixes()
+    {
+        // Arrange: resources that already hold /P1 and /Sh2
+        var resources = new PdfDictionary
+        {
+            ["Pattern"] = new PdfDictionary { ["P1"] = new PdfReference(30, 0) },
+            ["Shading"] = new PdfDictionary { ["Sh2"] = new PdfReference(31, 0) },
+        };
+        var registry = new ResourceRegistry(resources, new TestObjectResolver());
+
+        // Act: register the existing ones and new ones
+        var existingPattern = registry.GetName(ResourceRegistry.PatternCategory, "P", new PdfReference(30, 0));
+        var newPattern = registry.GetName(ResourceRegistry.PatternCategory, "P", new PdfReference(32, 0));
+        var existingShading = registry.GetName(ResourceRegistry.ShadingCategory, "Sh", new PdfReference(31, 0));
+        var newShading = registry.GetName(ResourceRegistry.ShadingCategory, "Sh", new PdfReference(33, 0));
+
+        // Assert: /P1 kept, /P2 and /Sh1 new, /Sh2 kept, in their own category dictionaries
+        Assert.Equal(["P1", "P2", "Sh2", "Sh1"], new[] { existingPattern, newPattern, existingShading, newShading }.Select(name => name.Value));
+        Assert.Equal(new PdfName("Pattern"), ResourceRegistry.PatternCategory);
+        Assert.Equal(new PdfName("Shading"), ResourceRegistry.ShadingCategory);
+        Assert.Equal(2, Assert.IsType<PdfDictionary>(resources["Pattern"]).Count);
+        Assert.Equal(new PdfReference(33, 0), Assert.IsType<PdfDictionary>(resources["Shading"])["Sh1"]);
+    }
+
+    /// <summary>
+    ///     Proves that the cache draws the group of a soft mask once, returns the same reference for the same mask
+    ///     instance, and refuses null and the clearing mask.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetSoftMaskGroup_RepeatedMask_DrawnOnce()
+    {
+        // Arrange: a cache over a collector and a counting mask
+        var objects = new TestImageCollector();
+        var cache = new DocumentResourceCache(objects.Add, new TestObjectResolver());
+        var calls = 0;
+        var mask = PdfSoftMaskDefinition.Luminosity(PdfRectangle.FromSize(0, 0, 4, 4), _ => calls++);
+        var other = PdfSoftMaskDefinition.Luminosity(PdfRectangle.FromSize(0, 0, 4, 4), _ => calls++);
+
+        // Act
+        var first = cache.GetSoftMaskGroup(mask);
+        var again = cache.GetSoftMaskGroup(mask);
+        var second = cache.GetSoftMaskGroup(other);
+
+        // Assert: one form per instance, each drawn once; the clearing mask and null are refused
+        Assert.Equal(first, again);
+        Assert.NotEqual(first, second);
+        Assert.Equal(2, calls);
+        Assert.Equal(2, objects.Objects.Count);
+        Assert.IsType<PdfStream>(objects.Objects[first.Id.Number - 1]);
+        Assert.Throws<ArgumentException>(() => cache.GetSoftMaskGroup(PdfSoftMaskDefinition.None));
+        Assert.Throws<ArgumentNullException>(() => cache.GetSoftMaskGroup(null!));
+    }
+
+    /// <summary>
+    ///     Proves that a graphics state with a soft mask is added after the mask's group, that equal states share one
+    ///     dictionary, and that a failure of the mask's callback leaves no object and no cache entry behind.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_GetGraphicsState_SoftMask_GroupAddedFirstAndStateShared()
+    {
+        // Arrange: a cache, a mask, and a mask whose callback fails once
+        var objects = new TestImageCollector();
+        var cache = new DocumentResourceCache(objects.Add, new TestObjectResolver());
+        var mask = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 4, 4), _ => { });
+        var fail = true;
+        var flaky = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 4, 4), _ => { if (fail) { throw new FormatException(); } });
+
+        // Act: the same state twice, and the flaky mask before and after it stops failing
+        var state = cache.GetGraphicsState(new PdfExtGState { SoftMask = mask });
+        var again = cache.GetGraphicsState(new PdfExtGState { SoftMask = mask });
+        Assert.Throws<FormatException>(() => cache.GetGraphicsState(new PdfExtGState { SoftMask = flaky }));
+        var objectsAfterFailure = objects.Objects.Count;
+        fail = false;
+        var recovered = cache.GetGraphicsState(new PdfExtGState { SoftMask = flaky });
+
+        // Assert: group (1) then state (2) shared; nothing added by the failure; then group (3) and state (4)
+        Assert.Equal(new PdfReference(2, 0), state);
+        Assert.Equal(state, again);
+        Assert.Equal(2, objectsAfterFailure);
+        Assert.Equal(new PdfReference(4, 0), recovered);
+        Assert.IsType<PdfStream>(objects.Objects[0]);
+        Assert.IsType<PdfStream>(objects.Objects[2]);
+    }
+
+    /// <summary>
+    ///     Proves that the stream content target hands the finished content and its own resource dictionary (empty when
+    ///     nothing was registered) to its delegate once, never touches the resources of the document's other targets,
+    ///     and refuses null arguments.
+    /// </summary>
+    [Fact]
+    public void ResourceRegistry_StreamContentTarget_FinishedContent_HandedToStoreWithOwnResources()
+    {
+        // Arrange: a cache and two targets that capture what they store, one that registers a font
+        var cache = new DocumentResourceCache(new TestImageCollector().Add, new TestObjectResolver());
+        var stored = new List<(PdfDictionary Resources, byte[] Content)>();
+        var used = new StreamContentTarget(cache, (resources, content) => stored.Add((resources, content)));
+        var unused = new StreamContentTarget(cache, (resources, content) => stored.Add((resources, content)));
+
+        // Act: draw text on one, a rectangle on the other
+        new PdfContentBuilder(used).BeginText().SetFont(PdfStandardFont.Courier, 9).ShowText("a").EndText().Finish();
+        new PdfContentBuilder(unused).Rectangle(0, 0, 1, 1).Fill().Finish();
+
+        // Assert: each stored once with its own resources; the owner is the target itself, shared by no page
+        Assert.Equal(2, stored.Count);
+        Assert.Single(Assert.IsType<PdfDictionary>(stored[0].Resources["Font"]));
+        Assert.Empty(stored[1].Resources);
+        Assert.Same(used, used.Owner);
+        Assert.Same(cache, used.ResourceCache);
+        Assert.Same(used.GetResources(), used.GetResources());
+        Assert.Throws<ArgumentNullException>(() => new StreamContentTarget(null!, (_, _) => { }));
+        Assert.Throws<ArgumentNullException>(() => new StreamContentTarget(cache, null!));
+    }
+
+    /// <summary>
     ///     A font whose resource logs its completion and replaces its object with its name.
     /// </summary>
     /// <param name="name">The font name.</param>

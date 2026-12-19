@@ -288,6 +288,48 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that soft masks of every kind are written as graphics state parameters on two targets of one document:
+    ///     one group form per mask for the whole document, group content with resources of its own (also a mask used
+    ///     inside a mask group), and the clearing mask as /None.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_SoftMasks_AlphaLuminosityAndNone_WrittenAsExtGState()
+    {
+        // Arrange: two targets of one document; a luminosity mask that uses an alpha mask in its own group
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var alpha = PdfSoftMaskDefinition.Alpha(PdfRectangle.FromSize(0, 0, 20, 20), group => group.Circle(10, 10, 8).Fill());
+        var luminosity = PdfSoftMaskDefinition.Luminosity(
+            PdfRectangle.FromSize(0, 0, 40, 40),
+            group => group
+                .SetGraphicsState(new PdfExtGState { SoftMask = alpha })
+                .SetFillColor(PdfColor.FromGray(0.5)).Rectangle(0, 0, 40, 40).Fill());
+
+        // Act: apply the luminosity mask on both targets and the alpha mask and the clearing mask on the first
+        foreach (var target in new[] { first, second })
+        {
+            new PdfContentBuilder(target)
+                .SaveState().SetGraphicsState(new PdfExtGState { SoftMask = luminosity }).Rectangle(0, 0, 40, 40).Fill().RestoreState()
+                .Finish();
+        }
+
+        new PdfContentBuilder(first)
+            .SetGraphicsState(new PdfExtGState { SoftMask = alpha })
+            .SetGraphicsState(new PdfExtGState { SoftMask = PdfSoftMaskDefinition.None })
+            .Finish();
+
+        // Assert: two group forms for the document (the alpha mask's, then the luminosity mask's) and the states
+        Assert.Equal(2, first.Objects.Objects.OfType<PdfStream>().Count());
+        var luminosityForm = first.Objects.Objects.OfType<PdfStream>().Single(form => form.Dictionary.ContainsKey("Group") &&
+            Assert.IsType<PdfDictionary>(form.Dictionary["Group"]).ContainsKey("CS"));
+        var groupResources = Assert.IsType<PdfDictionary>(luminosityForm.Dictionary["Resources"]);
+        Assert.Single(Assert.IsType<PdfDictionary>(groupResources["ExtGState"]));
+        Assert.Equal(first.Category("ExtGState")["GS1"], second.Category("ExtGState")["GS1"]);
+        Assert.Equal(3, first.Category("ExtGState").Count);
+        Assert.Contains(first.Objects.Objects.OfType<PdfDictionary>(), state => state.Get("SMask") is PdfName { Value: "None" });
+    }
+
+    /// <summary>
     ///     Proves that marked-content sequences are written around content, nested, with property lists and MCIDs.
     /// </summary>
     [Fact]

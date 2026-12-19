@@ -422,16 +422,23 @@ public sealed partial class PdfContentBuilder
     }
 
     /// <summary>
-    ///     Applies a graphics state parameter dictionary, for opacity and blend mode (<c>gs</c>).
+    ///     Applies a graphics state parameter dictionary, for opacity, blend mode, and soft mask (<c>gs</c>).
     /// </summary>
     /// <remarks>
     ///     The state is added to the document once and named in the target's <c>/ExtGState</c> resources
-    ///     (<c>/GS1</c>, <c>/GS2</c>, …); equal states share one dictionary and one name.
+    ///     (<c>/GS1</c>, <c>/GS2</c>, …); equal states share one dictionary and one name. A soft mask in the state
+    ///     (<see cref="PdfExtGState.SoftMask"/>) is drawn the first time the document uses it, before anything is
+    ///     written to this content; its callback runs on the calling thread (see
+    ///     <see cref="PdfSoftMaskDefinition"/> for the contract), and an exception it throws propagates from this
+    ///     method.
     /// </remarks>
     /// <param name="state">The state; must not be null.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="state"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">Thrown in a path, after a clip, or after <see cref="Finish"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown in a path, after a clip, or after <see cref="Finish"/>, and when the soft mask's callback uses the
+    ///     mask it draws or leaves its builder in a state that cannot be finished.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public PdfContentBuilder SetGraphicsState(PdfExtGState state)
     {

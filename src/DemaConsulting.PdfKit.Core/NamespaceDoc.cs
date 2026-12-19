@@ -17,7 +17,8 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfPage.BeginContent"/>) draws checked shapes, text, and images with
 ///                 <see cref="PdfColor"/>, <see cref="PdfMatrix"/>, <see cref="PdfStandardFont"/>,
 ///                 <see cref="PdfEmbeddedFont"/>, <see cref="PdfGlyphRun"/>, <see cref="PdfImage"/>, and
-///                 <see cref="PdfFormXObject"/>.
+///                 <see cref="PdfFormXObject"/>, and soft masks (<see cref="PdfExtGState.SoftMask"/> with a
+///                 <see cref="PdfSoftMaskDefinition"/>).
 ///             </description>
 ///         </item>
 ///         <item>
@@ -170,6 +171,15 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfContentBuilder"/> it returns, with a <see cref="PdfStandardFont"/> or an
 ///                 <see cref="PdfEmbeddedFont"/> (which subsets), and <see cref="PdfImage.FromJpeg(ReadOnlySpan{byte})"/>,
 ///                 <see cref="PdfImage.FromPng(ReadOnlySpan{byte})"/>, or <see cref="PdfImage.FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 Fade or mask what you paint (an SVG mask, a shadow, a fade-out): <see cref="PdfSoftMaskDefinition"/>
+///                 (<see cref="PdfSoftMaskDefinition.Luminosity(PdfRectangle, Action{PdfContentBuilder}, PdfSoftMaskOptions?)"/>,
+///                 <see cref="PdfSoftMaskDefinition.Alpha(PdfRectangle, Action{PdfContentBuilder})"/>, or
+///                 <see cref="PdfSoftMaskDefinition.None"/> to clear it), set with
+///                 <see cref="PdfExtGState.SoftMask"/> and <see cref="PdfContentBuilder.SetGraphicsState(PdfExtGState)"/>.
 ///             </description>
 ///         </item>
 ///         <item>
