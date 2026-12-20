@@ -110,7 +110,10 @@ root (object 2, `/Type /Pages /Kids [] /Count 0`), points the catalog's `/Pages`
 with `/Root 1 0 R`. No `/Info` is added until information is set.
 
 **Catalog**: the dictionary the trailer's `/Root` resolves to, so that a replaced catalog is seen; the catalog found
-when opening or creating when `/Root` no longer leads to a dictionary.
+when opening or creating when `/Root` no longer leads to a dictionary. When the object store made a catalog for the top
+of a page tree (`CatalogIsSynthetic`), the constructor adds it to the document's tracker as a new object and names it in
+the trailer's `/Root` (as `Create()` does for its catalog), so that `Catalog` resolves it and a save writes it; only
+this case is promoted, a direct `/Root` dictionary keeps its behavior.
 
 **Pages**: on first access, the tolerant `PageTree.Build(Catalog, this, issues)`, with the tracker, the resource cache,
 and the document set on every page so that its content methods can add objects, its content builders share resources,
@@ -138,10 +141,12 @@ one `ReplacedObject` issue per recorded replacement (`ObjectId` of the object, `
 `laterOffset`), and one issue with `Count` for the replacements beyond the recording cap of 100 (the same cap as the
 string repair notes, which stay unchanged). The open-time issues also include one `FileStructureRepaired` warning with
 the code `format.generation-clamped` for each object whose out-of-range generation number was read as 0 (`ObjectId` with
-generation 0, `Context` keys `writtenGeneration` and `offset`; one summary issue with `Count` beyond the first 100). A
-file whose table is sound reports a clamp only once the object has been loaded, so the cached list carries the store's
-`ClampedGenerationStamp` and is built again when it has changed. A created document has no store and so no repair
-issues.
+generation 0, `Context` keys `writtenGeneration` and `offset`; one summary issue with `Count` beyond the first 100),
+and, when the store used another root than the trailer declared (`ObjectStore.RootFallback`), one
+`FileStructureRepaired` warning with the code `format.root-fallback` (`ObjectId` the catalog or page tree top chosen,
+`Context` keys `fallback` (`catalog` or `page-tree-root`) and `declaredRoot`). A file whose table is sound reports a
+clamp only once the object has been loaded, so the cached list carries the store's `ClampedGenerationStamp` and is built
+again when it has changed. A created document has no store and so no repair issues.
 
 **ValidatePages()**: for every page, reads the `/Contents` entries with `PdfPage.ReadContentStreams()` and
 keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitReached` issue (limit name

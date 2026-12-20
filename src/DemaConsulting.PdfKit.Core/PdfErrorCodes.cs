@@ -153,8 +153,8 @@ public static class PdfErrorCodes
     /// <summary>
     ///     The structure of the file was tolerated while it was opened (the general code of
     ///     <see cref="PdfIssueKind.FileStructureRepaired"/>; a document issue). The finer codes
-    ///     <see cref="FormatHeaderMissing"/>, <see cref="FormatHeaderVersionInvalid"/>, and
-    ///     <see cref="FormatGenerationClamped"/> say what was tolerated.
+    ///     <see cref="FormatHeaderMissing"/>, <see cref="FormatHeaderVersionInvalid"/>,
+    ///     <see cref="FormatGenerationClamped"/>, and <see cref="FormatRootFallback"/> say what was tolerated.
     /// </summary>
     public const string FormatStructureRepaired = "format.structure-repaired";
 
@@ -175,6 +175,12 @@ public static class PdfErrorCodes
     ///     object is read as generation 0, so that references to it find it (a document issue).
     /// </summary>
     public const string FormatGenerationClamped = "format.generation-clamped";
+
+    /// <summary>
+    ///     The trailer's <c>/Root</c> is not a catalog with a page tree, so a catalog that has one (or, failing that, the
+    ///     top of a page tree) is used instead; the context key <c>fallback</c> says which (a document issue).
+    /// </summary>
+    public const string FormatRootFallback = "format.root-fallback";
 
     /// <summary>
     ///     A budget was spent: a limit on a count or a size of work (the number of operations, glyphs, images,

@@ -467,6 +467,27 @@ tested by `PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage`.
 page only; after the object that the tree does not reach is loaded, the next read holds both clamps, and a repeated
 read returns the same list. This scenario is tested by `PdfDocument_Issues_LazyClamp_InvalidatesSnapshot`.
 
+**PdfDocument_Pages_BadRootFile_ReportsCatalogFallbackAndOnePage**: the file whose root is an information-like
+dictionary (the shape of `issue9418.pdf`) has one page, object 2 as the root and the catalog, no page access failure,
+and one `FileStructureRepaired` warning with the code `format.root-fallback`, object 2 as its object, and the context
+`fallback` `catalog` and `declaredRoot` `1 0 R`. This scenario is tested by
+`PdfDocument_Pages_BadRootFile_ReportsCatalogFallbackAndOnePage`.
+
+**PdfDocument_Open_OnlyThePageTreeTop_ReadsPageWithMadeCatalogAndSavesIt**: a file with only the top of a page tree
+reads its page, names the made catalog in the trailer with an object number of its own so that `Catalog` is that object,
+reports the `page-tree-root` fallback with object 3, and a full save of it opens with the page and no fallback issue.
+This scenario is tested by `PdfDocument_Open_OnlyThePageTreeTop_ReadsPageWithMadeCatalogAndSavesIt`.
+
+**PdfDocument_Open_RootWithoutPagesAndNoAlternative_KeepsPageAccessFailure** (boundary): a file with a catalog without
+pages and nothing better opens with no page, not repaired, with the `page.access-failure` and `pages.none-recoverable`
+issues as before and no fallback issue. This scenario is tested by
+`PdfDocument_Open_RootWithoutPagesAndNoAlternative_KeepsPageAccessFailure`.
+
+**PdfDocument_Open_DirectRootDictionary_ReadsPageAndReportsOnlyTheHeader** (boundary): the file shaped like
+`issue9105_other.pdf` (a direct root dictionary, a page inside `/Kids`, and the header `%PDF-1.`) has its page and
+exactly one issue, the invalid header version. This scenario is tested by
+`PdfDocument_Open_DirectRootDictionary_ReadsPageAndReportsOnlyTheHeader`.
+
 **PdfDocument_Issues_TrailersDisagreeOnEncrypt_ReportsConflictingTrailers** (error path): a file without
 cross-reference data whose first trailer names `/Encrypt` and whose newest trailer for the same root does not is read as
 plain and reports one `ConflictingTrailers` warning whose context says the encryption was `ignored`. This scenario is

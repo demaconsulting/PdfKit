@@ -61,7 +61,7 @@ namespace DemaConsulting.PdfKit;
 ///         thread-safe.
 ///     </para>
 /// </remarks>
-internal sealed class ObjectStore : IPdfObjectResolver
+internal sealed partial class ObjectStore : IPdfObjectResolver
 {
     /// <summary>
     ///     The deepest nesting of object loads: an object needed while loading another, such as an indirect
@@ -523,6 +523,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
 
         // Use the file's own cross-reference data when it reads and leads to a catalog
         var table = TryReadTable(data, limits.SectionEntries);
+        ObjectStore? tableStore = null;
         if (table is not null)
         {
             try
@@ -543,7 +544,14 @@ internal sealed class ObjectStore : IPdfObjectResolver
                 store.NoteScan(scan, overrules);
                 if (store.TryFindCatalog())
                 {
-                    return store;
+                    // A root that is a dictionary without a page tree is kept as the fallback, and a rebuilt table
+                    // gets the chance to find a better one (for example a catalog the trailer does not name)
+                    if (store.RootHasPages)
+                    {
+                        return store;
+                    }
+
+                    tableStore = store;
                 }
             }
             catch (PdfFormatException)
@@ -553,11 +561,23 @@ internal sealed class ObjectStore : IPdfObjectResolver
             }
         }
 
-        // Rebuild the table by scanning the file
-        var repaired = new ObjectStore(data, CrossReferenceRepair.Scan(data), password, limits, decodes);
-        return repaired.TryFindCatalog()
-            ? repaired
-            : throw new PdfFormatException("The document has no catalog dictionary.");
+        // Rebuild the table by scanning the file; while the table of the file leads to a catalog, a failure to
+        // rebuild it only means that nothing better was found
+        try
+        {
+            var repaired = new ObjectStore(data, CrossReferenceRepair.Scan(data), password, limits, decodes);
+            if (repaired.TryFindCatalog())
+            {
+                // The rebuilt table replaces the file's own only when its root leads to a page tree
+                return tableStore is null || repaired.RootHasPages ? repaired : tableStore;
+            }
+        }
+        catch (Exception exception) when (tableStore is not null && (exception is PdfException || IsUnexpectedFailure(exception)))
+        {
+            return tableStore;
+        }
+
+        return tableStore ?? throw new PdfFormatException("The document has no catalog dictionary.");
     }
 
     /// <summary>
@@ -849,6 +869,12 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the catalog cannot be decoded or decrypted.</exception>
     private bool TryFindCatalog()
     {
+        // A rebuilt table may lead to a root that is no usable catalog, and then looks for a better one
+        if (_table.IsRepaired)
+        {
+            return TryFindRepairedCatalog();
+        }
+
         if (Resolve(Trailer.Get(PdfNames.Root)) is not PdfDictionary catalog)
         {
             return false;

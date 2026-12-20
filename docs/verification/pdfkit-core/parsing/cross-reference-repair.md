@@ -93,6 +93,14 @@ give 100 records and 50 unrecorded clamps. This scenario is tested by
 header, so only object 1 is found and no clamp is recorded. This scenario is tested by
 `CrossReferenceRepair_Scan_GenerationNotDigits_FindsNoObject`.
 
+**CrossReferenceRepair_Scan_PageTreeTopsAndDeclaredRoot_AreRecorded**: a file with a top (object 3), an inner node with
+a `/Parent` (4), a top that a later definition turns into a string (5), another top (6), and two trailers records the
+tops 3 and 6 in file order, and the direct root dictionary of the newest trailer as the declared root. This scenario is
+tested by `CrossReferenceRepair_Scan_PageTreeTopsAndDeclaredRoot_AreRecorded`.
+
+**CrossReferenceRepair_Scan_NoTrailer_HasNoDeclaredRoot** (boundary): a file without a trailer has no declared root and
+no page tree tops. This scenario is tested by `CrossReferenceRepair_Scan_NoTrailer_HasNoDeclaredRoot`.
+
 **CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried** (error path): the verbatim repro of the issue, whose first
 trailer names `/Encrypt` and last does not, yields a trailer without `/Encrypt`. This scenario is tested by
 `CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried`.

@@ -197,6 +197,42 @@ sections:
                   - ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp
                   - ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily
 
+              - id: PdfKitCore-ObjectStore-RootFallback
+                title: >-
+                  The ObjectStore unit shall, when the root a trailer names is a dictionary whose /Pages does not lead
+                  to a dictionary, use a catalog that has a page tree instead, found among the direct catalogs of a scan
+                  (newest first) and among the objects of object streams, else the top of a page tree (a /Type /Pages
+                  node without a /Parent) under a catalog made for it, making the chosen catalog the trailer's root, and
+                  shall record which fallback was used, the object chosen, and the root that was declared; a root that
+                  is a direct dictionary with a usable /Pages shall be kept as it is, and a root that cannot be loaded
+                  shall be reported as before.
+                justification: |
+                  Some real-world files name a dictionary that is no catalog as the root (the pdf.js file issue9418.pdf
+                  names an information-like dictionary) while the document is intact, and other readers recover by
+                  looking for the catalog; recording the choice lets the caller see that the root was not the one the file
+                  declares.
+                tests:
+                  - ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan
+                  - ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode
+                  - ObjectStore_Open_RootInObjectStream_FallsBackToCompressedCatalog
+                  - ObjectStore_Open_RootInObjectStream_FallsBackToCompressedPageTreeTop
+                  - ObjectStore_Open_DirectRootDictionaryWithPages_IsKeptWithoutFallback
+
+              - id: PdfKitCore-ObjectStore-OpenSelection
+                title: >-
+                  The ObjectStore unit shall, when the table read from the file leads to a root without a usable page
+                  tree, return the store of a rebuilt table only when its root has a page tree, and otherwise keep the
+                  store of the file's own table (not repaired, with its sections and its root) and return it also when
+                  the rebuilt table cannot be built, so that a document whose catalog has no pages is opened as it
+                  always was.
+                justification: |
+                  A catalog without pages is legitimate input (an empty or damaged document), and its result, including the
+                  page access failure that is reported for it, must not change because a better root is looked for.
+                tests:
+                  - ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot
+                  - ObjectStore_Open_RepairedRootWithoutPagesAndNoAlternative_KeepsRoot
+                  - PdfDocument_Open_RootWithoutPagesAndNoAlternative_KeepsPageAccessFailure
+
               - id: PdfKitCore-ObjectStore-ObjectFallback
                 title: >-
                   The ObjectStore unit shall load an object whose cross-reference entry points at the wrong offset

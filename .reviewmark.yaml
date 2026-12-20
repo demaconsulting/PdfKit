@@ -687,6 +687,7 @@ reviews:
       - "docs/design/pdfkit-core/document/object-store.md"                    # unit design
       - "docs/verification/pdfkit-core/document/object-store.md"              # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/ObjectStore.RootFallback.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/ObjectStoreTests.cs"  # unit tests
 
   # PdfKitCore-Document-ChangeTracker Review (one per unit)

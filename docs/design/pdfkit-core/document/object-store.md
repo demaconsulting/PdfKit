@@ -10,7 +10,8 @@ subsystems and shields the rest of the library from their failure modes. The laz
 the CanvasNet reader (same owner, MIT); the per-object repair fallback, the generation checks, and the security
 integration are new.
 
-Source file: `src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs`.
+Source files: `src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs` and
+`src/DemaConsulting.PdfKit.Core/Document/ObjectStore.RootFallback.cs` (the search for a usable catalog).
 
 #### Data Model
 
@@ -31,7 +32,8 @@ An instance per document holds:
   inside the current load;
 - the scan table for the per-object fallback, made when the encryption was decided or on first need, whether it was
   used, and whether that scan showed trailers disagreeing on `/Encrypt`;
-- the catalog found when the store was opened.
+- the catalog found when the store was opened, whether it was made for a page tree top (`CatalogIsSynthetic`), and what
+  was used instead of the declared root (`RootFallback`).
 
 Exposed: `Trailer`, `Catalog`, `Sections`, `IsEncrypted`, `Encryption` (the handler's `PdfEncryptionInfo`, null when
 not encrypted), `IsRepaired` (the table was rebuilt or the fallback was
@@ -118,9 +120,30 @@ a 1 GiB limit, decoding a single 400 MiB object stream already ran out of memory
    decrypted and never replaced afterwards, however late a wrong offset would otherwise have been noticed.
 3. Construct the store from the table (a scan table that leads to no catalog is dropped for it) and look for the
    catalog: the trailer's `/Root` must resolve to a dictionary. A `PdfFormatException` while doing so, or no catalog,
-   abandons the table.
-4. Otherwise construct the store from `CrossReferenceRepair.Scan` and look for the catalog again; without one, throw
-   `PdfFormatException`.
+   abandons the table. A root that is a dictionary whose `/Pages` does not resolve to a dictionary (`RootHasPages`
+   false) is kept as the **table store** but gets a second chance in step 4.
+4. Otherwise (and for a table store as in step 3) construct the store from `CrossReferenceRepair.Scan` and look for the
+   catalog again; without one, throw `PdfFormatException`. The rebuilt store replaces the table store only when its
+   root has a page tree: **strictly better**. When it does not, or when building it fails for any `PdfException` or
+   unexpected exception, the table store is returned, so that a document whose catalog has no pages behaves as before
+   (the table, `IsRepaired` false, the sections) at the cost of one scan. With no table store, the failure is thrown.
+
+**TryFindCatalog** (private): for a table read from the file, the trailer's `/Root` must resolve to a dictionary. For a
+rebuilt table (`ObjectStore.RootFallback.cs`) the root is searched for. A root that cannot be loaded is reported as it
+always was (a limit that refused it is not worked around). A root with a usable `/Pages` is the catalog, and when it
+differs from the root a trailer declared (`CrossReferenceTable.DeclaredRoot`, by object number), the store records
+`RootFallback` with `fallback` `catalog` (the scan chose a catalog because the declared root is none). Otherwise the
+first candidate with a usable `/Pages` wins, in this order: the direct catalogs of the scan, newest first
+(`CatalogIds`); the catalogs inside object streams; the page tree tops of the scan, newest first (`PageRootIds`, a
+`/Type /Pages` node without `/Parent`), and the page tree tops inside object streams. A catalog becomes the trailer's
+`/Root`; a page tree top gets a synthesized catalog `<< /Type /Catalog /Pages ref >>` (`CatalogIsSynthetic`; not an
+object of the file, which `PdfDocument` adds as a new object through its tracker so that `Catalog` resolves it and a
+save writes it), recorded with `fallback` `page-tree-root`. Objects of object streams are examined from the highest
+object number, at most `MaxFallbackCandidates` (10,000), through `GetObject`, so the decode and value budgets apply.
+When nothing better is found the declared root stays if it is a dictionary. `RootFallback`, the declared root as `1 0 R`
+or `direct dictionary`, is reported by `PdfDocument.Issues` as `format.root-fallback`. A direct `/Root` dictionary with
+a usable `/Pages` (`issue9105_other.pdf`) is the catalog as it is; saving such a document still has no catalog
+reference, as before.
 
 Construction calls `StandardSecurityHandler.FromTrailer(trailer, password, this)`; while it runs the handler field is
 still null, so the objects it loads are not decrypted. Afterwards the caches, including the failed loads and object

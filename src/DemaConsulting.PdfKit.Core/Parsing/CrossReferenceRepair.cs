@@ -144,6 +144,8 @@ internal static class CrossReferenceRepair
 
         var trailer = BuildTrailer(state, out var encryptConflict);
         var catalogIds = state.Catalogs.Select(number => new PdfObjectId(number, state.Entries[number].Generation)).ToList();
+        var pageRootIds = state.PageRoots.Select(number => new PdfObjectId(number, state.Entries[number].Generation)).ToList();
+        var declaredRoot = Enumerable.Reverse(state.Trailers).Select(item => item.Get(PdfNames.Root)).FirstOrDefault(value => value is not null);
         return new CrossReferenceTable(
             state.Entries,
             trailer,
@@ -156,7 +158,9 @@ internal static class CrossReferenceRepair
                 state.UnrecordedReplacements,
                 encryptConflict,
                 state.GetClampedGenerations(),
-                state.UnrecordedClamps));
+                state.UnrecordedClamps,
+                pageRootIds,
+                declaredRoot));
     }
 
     /// <summary>
@@ -221,7 +225,9 @@ internal static class CrossReferenceRepair
                 table.UnrecordedReplacements,
                 table.HasConflictingEncrypt,
                 table.ClampedGenerations,
-                table.UnrecordedClampedGenerations));
+                table.UnrecordedClampedGenerations,
+                table.PageRootIds,
+                table.DeclaredRoot));
     }
 
     /// <summary>
@@ -613,6 +619,7 @@ internal static class CrossReferenceRepair
 
         state.Entries[parsed.Id.Number] = CrossReferenceEntry.InUse(headerStart, parsed.Id.Generation);
         state.Catalogs.Remove(parsed.Id.Number);
+        state.PageRoots.Remove(parsed.Id.Number);
         state.ObjectStreams.RemoveAll(id => id.Number == parsed.Id.Number);
         var dictionary = parsed.Value switch
         {
@@ -632,6 +639,10 @@ internal static class CrossReferenceRepair
         else if (parsed.Value is PdfDictionary && type == PdfNames.Catalog)
         {
             state.Catalogs.Add(parsed.Id.Number);
+        }
+        else if (parsed.Value is PdfDictionary && type == PdfNames.Pages && !dictionary!.ContainsKey(PdfNames.Parent))
+        {
+            state.PageRoots.Add(parsed.Id.Number);
         }
 
         return Math.Max(parsed.EndOffset, resume);
@@ -944,6 +955,12 @@ internal static class CrossReferenceRepair
         ///     Gets the object numbers whose newest definition is a catalog dictionary, in file order.
         /// </summary>
         public List<int> Catalogs { get; } = [];
+
+        /// <summary>
+        ///     Gets the object numbers whose newest definition is a page tree node without a <c>/Parent</c> (the top of
+        ///     a page tree), in file order.
+        /// </summary>
+        public List<int> PageRoots { get; } = [];
 
         /// <summary>
         ///     Gets the object streams found, in file order.

@@ -127,6 +127,7 @@ sections:
               - PdfKitCore-CrossReferenceRepair-DecoyMarkers
               - PdfKitCore-CrossReferenceRepair-ReplacedObjects
               - PdfKitCore-CrossReferenceRepair-LenientGeneration
+              - PdfKitCore-CrossReferenceRepair-PageRoots
               - PdfKitCore-ObjectParser-LenientGeneration
               - PdfKitCore-CrossReferenceRepair-Trailer
               - PdfKitCore-CrossReferenceRepair-ObjectStreams

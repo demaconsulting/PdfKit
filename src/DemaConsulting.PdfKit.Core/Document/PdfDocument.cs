@@ -269,6 +269,13 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
 
         // New objects are numbered past every number the file uses or declares
         _tracker = new ChangeTracker(PreviousSize(store));
+
+        // A catalog made for the top of a page tree is no object of the file: give it a number so that Catalog
+        // resolves it and a save writes it, as for a created document
+        if (store.CatalogIsSynthetic)
+        {
+            _trailer[PdfNames.Root] = _tracker.Add(_catalog);
+        }
     }
 
     /// <summary>

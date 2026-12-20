@@ -216,7 +216,8 @@ instances, and the positions reported by saves are already shaped for them.
 - *Role*: Provider, consumed by applications and by the extraction and tool layers.
 - *Contract*: `Pages` never throws for a damaged tree; the tolerant walk records the cycle, skipped kids, pruned
   branches, and a missing root, and `Issues` lists them with the content issues of `ValidatePages` (when it has run),
-  one `FileStructureRepaired` issue for a missing or invalid header or a generation number read as 0, one
+  one `FileStructureRepaired` issue for a missing or invalid header, a generation number read as 0, or a trailer root
+  replaced by a catalog or a page tree top that has pages, one
   `ConflictingTrailers` issue when the trailers of a repaired file disagree on `/Encrypt`, and one `ReplacedObject`
   issue per object a repaired file defines twice. A clean document has none.
 - *Constraints*: `ObjectDisposedException` after disposal; the issue counts are capped (100 tree issues, 1000 content
@@ -502,7 +503,10 @@ Opening a document follows the sequence below; the `ObjectStore` does most of th
    streams it found (decrypted), and the cache is cleared again.
 4. The trailer's `/Root` must lead to a dictionary. If it does not, or loading it fails, a table read from the
    cross-reference data is abandoned and steps 3 and 4 are repeated with a rebuilt table; if that fails too, the file
-   is reported as malformed.
+   is reported as malformed. A root that leads to a dictionary whose `/Pages` does not lead to a dictionary is also
+   given a chance: the file is scanned, and the rebuilt table's catalog is used when its root has a page tree (see
+   *ObjectStore*), otherwise the table read from the file stays, so that a document whose catalog has no pages behaves
+   as before.
 5. `PdfDocument` reads the catalog's `/Version` and builds the revisions from the cross-reference sections.
 
 Loading an object (`ObjectStore.GetObject`) looks it up in the cache, then in the table. Free and unknown numbers,

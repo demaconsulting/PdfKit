@@ -1048,6 +1048,12 @@ range of a 64-bit number): the object is read as generation 0, which is what ref
 reports it as `FileStructureRepaired` with the code `format.generation-clamped`. A reference that itself names a
 generation out of range still reads as null.
 
+When the trailer's `/Root` leads to a dictionary that has no usable `/Pages` entry (the pdf.js file `issue9418.pdf`
+names an information-like dictionary there, and the real catalog is another object), the document does not stay empty:
+`Open` scans the file and uses the newest catalog that has a page tree, or else the top of a page tree. `Issues` reports
+it as `FileStructureRepaired` with the code `format.root-fallback`, and `Trailer[/Root]` then names the catalog that was
+chosen. A file that has nothing better keeps its root and its `PageAccessFailure` issue, as before.
+
 `Revisions.EndOffset` cuts a file at the end of a revision: the bytes before it are the document as it was then, which
 for a signature is the document as the signer saw it (see *The Document as It Was Signed* in *Working with the Raw
 Object Graph*).
@@ -1103,7 +1109,14 @@ The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do n
   found) for an invalid version. `format.generation-clamped`: an object's generation number in its header is out of
   range (above 65535, or too large for a number), and the object is read as generation 0, which is what a reference to
   it names. Typed members: `ObjectId` (with generation 0); context `writtenGeneration` and `offset`; `Count` on the
-  summary issue for clamps beyond the first 100. Severity `Warning`.
+  summary issue for clamps beyond the first 100. `format.root-fallback`: the trailer's `/Root` is not a catalog with a
+  page tree (some files name an information-like dictionary there), so another one is used. The repair looks for a
+  catalog with a page tree, in the repair scan and inside object streams, newest first; when there is none, it uses the
+  top of a page tree (a `/Type /Pages` node without a `/Parent`) under a catalog made for it, which becomes an object of
+  the document (a save writes it). Typed members: `ObjectId`, the catalog or the page tree top chosen; context
+  `fallback` (`catalog` or `page-tree-root`) and `declaredRoot` (the root the trailer named, `1 0 R` or
+  `direct dictionary`). A root that cannot be loaded, and a catalog without pages when nothing better exists, are not
+  replaced: the latter still reports `PageAccessFailure` and `PagesNotRecoverable`. Severity `Warning`.
 - `ConflictingTrailers`: the trailers of a repaired file that name the same root disagree on `/Encrypt` (for example a
   later trailer without it after a table whose trailer has it); the trailer that decides is the newest one naming the
   root, so the document is read as plain or encrypted accordingly. Context `encrypt` is `applied` or `ignored`.
@@ -1692,7 +1705,7 @@ example in a `default` branch) and never assume the list is complete.
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
-| `FileStructureRepaired` | The structure of the file was tolerated on opening (a missing or invalid header, or a generation number out of range); the code says which; reported in `PdfDocument.Issues` |
+| `FileStructureRepaired` | The structure of the file was tolerated on opening (a missing or invalid header, a generation number out of range, or a `/Root` that is not a usable catalog); the code says which; reported in `PdfDocument.Issues` |
 | `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
@@ -7760,6 +7773,8 @@ not apply. A key can be added to a kind in a later version, so read the ones you
   text found after `%PDF-` (absent when the header is missing).
 - `writtenGeneration` and `offset` (`FileStructureRepaired`, `format.generation-clamped`): the generation number as
   written in the object header, and the offset of the header.
+- `fallback` and `declaredRoot` (`FileStructureRepaired`, `format.root-fallback`): `catalog` or `page-tree-root`, what
+  was used instead of the root the trailer named, and that root (`1 0 R` or `direct dictionary`).
 - `handling` (hidden text issues): `Exclude` or `Mark`, the `PdfHiddenTextHandling` that was applied.
 - `source` (extraction issues made from a content issue): the kind of that content issue.
 - `resourceCategory` and `resourceName` (issues made from a missing resource): the category and name of the resource.
@@ -7913,6 +7928,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `format.header-missing` | `PdfIssue` | The file has no `%PDF-` header; the version is assumed to be 1.4. |
 | `format.header-version-invalid` | `PdfIssue` | The header has no valid `major.minor` version; the version is assumed to be 1.4. |
 | `format.generation-clamped` | `PdfIssue` | An object's generation number is out of range and the object is read as generation 0. |
+| `format.root-fallback` | `PdfIssue` | The trailer's `/Root` is not a catalog with a page tree; another catalog, or the top of a page tree, is used. |
 | `format.predictor-row-size` | `PdfFormatException` | A predictor row size beyond the maximum; not a budget. |
 | `limit.exceeded` | exceptions, issues | A budget was spent; issues name it in `LimitName`. |
 | `limit.decoded-size` | exceptions, issues | The decoded size limit or decoding budget was spent. |
@@ -8079,6 +8095,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `FormatHeaderMissing` | `format.header-missing` |
 | `FormatHeaderVersionInvalid` | `format.header-version-invalid` |
 | `FormatGenerationClamped` | `format.generation-clamped` |
+| `FormatRootFallback` | `format.root-fallback` |
 | `LimitExceeded` | `limit.exceeded` |
 | `LimitDecodedSize` | `limit.decoded-size` |
 | `LimitNestingDepth` | `limit.nesting-depth` |

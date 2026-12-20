@@ -558,6 +558,101 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a trailer whose <c>/Root</c> is not the catalog (the shape of the pdf.js file
+    ///     <c>issue9418.pdf</c>) opens with the catalog the scan finds, reads the page, and reports which object
+    ///     replaced the declared root.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Pages_BadRootFile_ReportsCatalogFallbackAndOnePage()
+    {
+        // Arrange: the root is an information-like dictionary and the catalog is object 2
+        var data = LenientOpeningTestFiles.RootIsNotTheCatalog();
+
+        // Act: open the document and read its issues
+        using var document = PdfDocument.Open(data);
+        var issues = document.Issues;
+
+        // Assert: one page, the catalog of object 2, and one warning that names both roots
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(new PdfReference(2, 0), document.Trailer[PdfNames.Root]);
+        Assert.Same(document.GetObject(new PdfObjectId(2, 0)), document.Catalog);
+        Assert.DoesNotContain(issues, issue => issue.Code is PdfErrorCodes.PageAccessFailure or PdfErrorCodes.PagesNoneRecoverable);
+        var issue = Assert.Single(issues, item => item.Code == PdfErrorCodes.FormatRootFallback);
+        Assert.Equal(PdfIssueKind.FileStructureRepaired, issue.Kind);
+        Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
+        Assert.Equal(new PdfObjectId(2, 0), issue.ObjectId);
+        Assert.Equal("catalog", issue.Context["fallback"]);
+        Assert.Equal("1 0 R", issue.Context["declaredRoot"]);
+    }
+
+    /// <summary>
+    ///     Proves that a file with only the top of a page tree reads its page through a catalog made for it, that the
+    ///     catalog is part of the document so that a full save writes it, and that the saved file needs no fallback.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_OnlyThePageTreeTop_ReadsPageWithMadeCatalogAndSavesIt()
+    {
+        // Arrange: the root is an information-like dictionary and there is no catalog
+        using var document = PdfDocument.Open(LenientOpeningTestFiles.OnlyThePageTreeTop());
+
+        // Act: read the pages and issues, then save in full and open the result
+        var pageCount = document.PageCount;
+        var issues = document.Issues;
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the page is read, the made catalog is the document's catalog with its own object, and the issue names the page tree
+        Assert.Equal(1, pageCount);
+        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfNames.Root]);
+        Assert.Same(document.GetObject(reference.Id), document.Catalog);
+        Assert.Equal(new PdfReference(3, 0), document.Catalog[PdfNames.Pages]);
+        var issue = Assert.Single(issues, item => item.Code == PdfErrorCodes.FormatRootFallback);
+        Assert.Equal("page-tree-root", issue.Context["fallback"]);
+        Assert.Equal(new PdfObjectId(3, 0), issue.ObjectId);
+        Assert.Equal(1, saved.PageCount);
+        Assert.DoesNotContain(saved.Issues, item => item.Code == PdfErrorCodes.FormatRootFallback);
+    }
+
+    /// <summary>
+    ///     Proves that a catalog without a page tree and nothing better to use keeps today's result: no pages, the
+    ///     page access failure and the lost pages reported, no repair, and no fallback issue.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_RootWithoutPagesAndNoAlternative_KeepsPageAccessFailure()
+    {
+        // Arrange: a catalog without /Pages, and nothing else
+        using var document = PdfDocument.Open(LenientOpeningTestFiles.CatalogWithoutPagesAndNoAlternative());
+
+        // Act: read the issues
+        var issues = document.Issues;
+
+        // Assert: no pages, the two issues as before, and no fallback
+        Assert.Equal(0, document.PageCount);
+        Assert.False(document.IsRepaired);
+        Assert.Contains(issues, issue => issue.Code == PdfErrorCodes.PageAccessFailure);
+        Assert.Contains(issues, issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable);
+        Assert.DoesNotContain(issues, issue => issue.Code == PdfErrorCodes.FormatRootFallback);
+    }
+
+    /// <summary>
+    ///     Proves that a trailer root that is a direct dictionary naming a page tree opens as it always did (the shape of
+    ///     the pdf.js file <c>issue9105_other.pdf</c>, which also lacks the minor version of the header): the page is read, and
+    ///     only the header is reported.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_DirectRootDictionary_ReadsPageAndReportsOnlyTheHeader()
+    {
+        // Arrange: the file
+        using var document = PdfDocument.Open(LenientOpeningTestFiles.DirectRootDictionary());
+
+        // Act: read the issues
+        var issues = document.Issues;
+
+        // Assert: one page, and one issue, about the header
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(PdfErrorCodes.FormatHeaderVersionInvalid, Assert.Single(issues).Code);
+    }
+
+    /// <summary>
     ///     Proves that a file with a wrong page count and an out-of-range generation number reads its page (the shape
     ///     of the pdf.js file <c>poppler-85140-0.pdf</c>), reports the clamps, and does not report the pages as lost.
     /// </summary>

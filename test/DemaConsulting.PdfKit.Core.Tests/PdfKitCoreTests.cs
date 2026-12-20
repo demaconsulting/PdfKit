@@ -1031,6 +1031,26 @@ public partial class PdfKitCoreTests
                 LenientOpeningTestFiles.BadCountAndOverflowingGeneration(),
                 PdfErrorCodes.FormatGenerationClamped
             },
+            {
+                "trailer root is not the catalog",
+                LenientOpeningTestFiles.RootIsNotTheCatalog(),
+                PdfErrorCodes.FormatRootFallback
+            },
+            {
+                "no catalog, only the top of a page tree",
+                LenientOpeningTestFiles.OnlyThePageTreeTop(),
+                PdfErrorCodes.FormatRootFallback
+            },
+            {
+                "page tree top inside an object stream",
+                LenientOpeningTestFiles.CompressedPageTreeTop(),
+                PdfErrorCodes.FormatRootFallback
+            },
+            {
+                "direct root dictionary and a header without a minor version",
+                LenientOpeningTestFiles.DirectRootDictionary(),
+                PdfErrorCodes.FormatHeaderVersionInvalid
+            },
         };
 
     /// <summary>

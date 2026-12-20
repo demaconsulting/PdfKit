@@ -205,6 +205,36 @@ object written `4 70000 obj` is noted only when the object is loaded, once howev
 is not repaired, and the stamp that tells the document to refresh its issues increases by one. This scenario is tested
 by `ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily`.
 
+**ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan**: a sound table whose root, object 1, is an
+information-like dictionary and whose catalog with a page tree is object 2 (the shape of the pdf.js file
+`issue9418.pdf`) opens as repaired with object 2 as the catalog and as the trailer's root, no made catalog, and a
+recorded fallback `catalog` that names the declared root `1 0 R` and the chosen object 2. This scenario is tested by
+`ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan`.
+
+**ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode**: with no catalog at all, only a `/Type /Pages` node without
+a `/Parent` (object 3), the store makes a catalog that names it, flags it as made, and records the fallback
+`page-tree-root`. This scenario is tested by `ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode`.
+
+**ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot** (boundary): a classic file whose only catalog has no
+`/Pages` is opened with the table of the file (not repaired, one section), with its root kept and no fallback, so the
+second scan changes nothing. This scenario is tested by `ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot`.
+
+**ObjectStore_Open_RepairedRootWithoutPagesAndNoAlternative_KeepsRoot** (boundary): the same file without
+cross-reference data keeps its root as the catalog, with no fallback and no made catalog. This scenario is tested by
+`ObjectStore_Open_RepairedRootWithoutPagesAndNoAlternative_KeepsRoot`.
+
+**ObjectStore_Open_RootInObjectStream_FallsBackToCompressedCatalog**: a catalog with a page tree stored in an object
+stream replaces the information-like root and is recorded as a `catalog` fallback. This scenario is tested by
+`ObjectStore_Open_RootInObjectStream_FallsBackToCompressedCatalog`.
+
+**ObjectStore_Open_RootInObjectStream_FallsBackToCompressedPageTreeTop**: a page tree top stored in an object stream,
+with no catalog, gets a made catalog and a `page-tree-root` fallback. This scenario is tested by
+`ObjectStore_Open_RootInObjectStream_FallsBackToCompressedPageTreeTop`.
+
+**ObjectStore_Open_DirectRootDictionaryWithPages_IsKeptWithoutFallback** (boundary): a trailer whose `/Root` is a direct
+dictionary that names a page tree (the shape of `issue9105_other.pdf`) is the catalog as it is, with no fallback and no
+made catalog. This scenario is tested by `ObjectStore_Open_DirectRootDictionaryWithPages_IsKeptWithoutFallback`.
+
 **ObjectStore_Open_RootWithoutCatalog_RebuildsTable** (error path): a readable table whose root is missing is replaced
 by the scan, which finds the catalog. This scenario is tested by `ObjectStore_Open_RootWithoutCatalog_RebuildsTable`.
 

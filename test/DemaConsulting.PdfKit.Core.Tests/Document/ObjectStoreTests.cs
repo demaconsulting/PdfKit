@@ -109,6 +109,153 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that a trailer whose <c>/Root</c> is a dictionary without a page tree (the shape of the pdf.js file
+    ///     <c>issue9418.pdf</c>, where it is an information-like dictionary) is replaced by the catalog with a page tree
+    ///     that the scan finds, and that the fallback is recorded.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan()
+    {
+        // Arrange: a sound table whose root is object 1, while the catalog is object 2
+        var data = LenientOpeningTestFiles.RootIsNotTheCatalog();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the catalog is object 2 and is the trailer's root, and the declared root is recorded
+        Assert.True(store.IsRepaired);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(new PdfReference(2, 0), store.Trailer[PdfNames.Root]);
+        Assert.Same(store.Catalog, store.GetObject(new PdfObjectId(2, 0)));
+        Assert.False(store.CatalogIsSynthetic);
+        var fallback = Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback);
+        Assert.Equal(("catalog", "1 0 R", new PdfObjectId(2, 0)), (fallback.Fallback, fallback.DeclaredRoot, fallback.Chosen));
+    }
+
+    /// <summary>
+    ///     Proves that a file with no catalog at all, only the top of a page tree, gets a catalog made for it.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode()
+    {
+        // Arrange: a sound table whose root is object 1; the only page tree is object 3, which has no /Parent
+        var data = LenientOpeningTestFiles.OnlyThePageTreeTop();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: a made catalog names the page tree, and the fallback says so
+        Assert.True(store.CatalogIsSynthetic);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(new PdfReference(3, 0), store.Catalog[PdfNames.Pages]);
+        var fallback = Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback);
+        Assert.Equal(("page-tree-root", "1 0 R", new PdfObjectId(3, 0)), (fallback.Fallback, fallback.DeclaredRoot, fallback.Chosen));
+    }
+
+    /// <summary>
+    ///     Proves that a root without a page tree stays the root, with the table read from the file, when nothing better
+    ///     exists, so that documents with a catalog without pages behave as before.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot()
+    {
+        // Arrange: a catalog without /Pages and nothing else that could be a catalog or a page tree
+        var data = LenientOpeningTestFiles.CatalogWithoutPagesAndNoAlternative();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the table of the file is used, the root is kept, and no fallback is recorded
+        Assert.False(store.IsRepaired);
+        Assert.Single(store.Sections);
+        Assert.Equal(new PdfReference(1, 0), store.Trailer[PdfNames.Root]);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.False(store.RootHasPages);
+        Assert.Null(store.RootFallback);
+        Assert.False(store.CatalogIsSynthetic);
+    }
+
+    /// <summary>
+    ///     Proves that the same holds for a file whose table has to be rebuilt: the root stays and nothing is recorded.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RepairedRootWithoutPagesAndNoAlternative_KeepsRoot()
+    {
+        // Arrange: no cross-reference data, a catalog without /Pages, and a trailer that names it
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog >>")
+            .Object(2, "(a string)")
+            .Raw("trailer\n<< /Root 1 0 R >>\n")
+            .Build();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the root is the catalog, with no fallback
+        Assert.True(store.IsRepaired);
+        Assert.Equal(new PdfReference(1, 0), store.Trailer[PdfNames.Root]);
+        Assert.Null(store.RootFallback);
+        Assert.False(store.CatalogIsSynthetic);
+    }
+
+    /// <summary>
+    ///     Proves that a catalog stored in an object stream is found when the trailer names another dictionary.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootInObjectStream_FallsBackToCompressedCatalog()
+    {
+        // Arrange: the root is object 1; the catalog with the page tree is object 2, inside an object stream
+        var data = LenientOpeningTestFiles.CompressedCatalog();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the compressed catalog is the root, and the fallback is recorded
+        Assert.Equal(new PdfReference(2, 0), store.Trailer[PdfNames.Root]);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(new PdfReference(3, 0), store.Catalog[PdfNames.Pages]);
+        Assert.Equal("catalog", Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback).Fallback);
+    }
+
+    /// <summary>
+    ///     Proves that the top of a page tree stored in an object stream is found when there is no catalog.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootInObjectStream_FallsBackToCompressedPageTreeTop()
+    {
+        // Arrange: the root is object 1; the only page tree is object 3, inside an object stream
+        var data = LenientOpeningTestFiles.CompressedPageTreeTop();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: a made catalog names the compressed page tree
+        Assert.True(store.CatalogIsSynthetic);
+        Assert.Equal(new PdfReference(3, 0), store.Catalog[PdfNames.Pages]);
+        Assert.Equal("page-tree-root", Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback).Fallback);
+    }
+
+    /// <summary>
+    ///     Proves that a trailer root that is a direct dictionary naming a page tree is usable as it is, with no fallback
+    ///     (the shape of the pdf.js file <c>issue9105_other.pdf</c>).
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_DirectRootDictionaryWithPages_IsKeptWithoutFallback()
+    {
+        // Arrange: a trailer whose /Root is a direct dictionary
+        var data = LenientOpeningTestFiles.DirectRootDictionary();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the direct dictionary is the catalog, and nothing was replaced
+        Assert.True(store.IsRepaired);
+        Assert.Equal(new PdfReference(1, 0), store.Catalog[PdfNames.Pages]);
+        Assert.Null(store.RootFallback);
+        Assert.False(store.CatalogIsSynthetic);
+    }
+
+    /// <summary>
     ///     Proves that a file with a wrong page count and generation numbers that are out of range opens through the
     ///     repair scan, resolves the page that is written <c>3 18446744073709551616 obj</c> from the reference <c>3 0 R</c>,
     ///     and reports both clamps.

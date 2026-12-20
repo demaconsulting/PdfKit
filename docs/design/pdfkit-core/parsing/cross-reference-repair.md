@@ -63,6 +63,12 @@ The result is a `CrossReferenceTable` (see *CrossReferenceReader*) with `IsRepai
   as written), at most 100, with `UnrecordedClampedGenerations` counting the rest; both travel in the internal
   `RepairDetails` (trailing optional members, copied by `AddObjectStreams`). `PdfDocument.Issues` reports them as
   `FileStructureRepaired` issues with the code `format.generation-clamped`.
+- *Page tree tops and the declared root*: the scan also records the object numbers whose newest definition is a page
+  tree node without a `/Parent` (`/Type /Pages`; the top of a page tree), exposed as
+  `CrossReferenceTable.PageRootIds` with their generations, and the `/Root` value of the newest trailer that names one,
+  as written (`CrossReferenceTable.DeclaredRoot`; null when no trailer names a root). Both travel in the internal
+  `RepairDetails` (trailing optional members, copied by `AddObjectStreams`). The object store uses them to search for a
+  usable catalog when the root is none (see *ObjectStore*), and to tell when the root differs from the declared one.
 - *Trailer*: the root is chosen in this order:
   1. the newest trailer whose `/Root` names a scanned catalog (number and generation);
   2. when object streams exist, the newest trailer whose `/Root` names an object not found directly;

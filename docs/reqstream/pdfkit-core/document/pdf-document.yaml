@@ -530,6 +530,23 @@ sections:
                   - PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage
                   - PdfDocument_Issues_LazyClamp_InvalidatesSnapshot
 
+              - id: PdfKitCore-PdfDocument-RootFallbackIssues
+                title: >-
+                  The PdfDocument unit shall record a file-structure-repaired issue with the code format.root-fallback,
+                  with the object chosen in the issue and the kind of fallback (catalog or page-tree-root) and the root
+                  the trailer declared in its context, when another root than the declared one is used, shall read the
+                  pages of such a file, shall add a catalog made for the top of a page tree to the document as an object
+                  of its own so that Catalog resolves it and a save writes it, and shall report no fallback for a direct
+                  root dictionary that leads to a page tree.
+                justification: |
+                  A file whose trailer names the wrong dictionary (pdf.js issue9418.pdf) has its pages; the caller must
+                  still be told that the root is not the one the file declares, and a made catalog must not be lost on
+                  save.
+                tests:
+                  - PdfDocument_Pages_BadRootFile_ReportsCatalogFallbackAndOnePage
+                  - PdfDocument_Open_OnlyThePageTreeTop_ReadsPageWithMadeCatalogAndSavesIt
+                  - PdfDocument_Open_DirectRootDictionary_ReadsPageAndReportsOnlyTheHeader
+
               - id: PdfKitCore-PdfDocument-PageLoss
                 title: >-
                   The PdfDocument unit shall record an error issue with the code pages.none-recoverable whenever no

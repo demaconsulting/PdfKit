@@ -97,6 +97,18 @@ public sealed partial class PdfDocument
     ///         </item>
     ///         <item>
     ///             <description>
+    ///                 one <see cref="PdfIssueKind.FileStructureRepaired"/> issue with the code
+    ///                 <see cref="PdfErrorCodes.FormatRootFallback"/> when the trailer's <c>/Root</c> is not a catalog
+    ///                 with a page tree and another one is used: a catalog with a page tree (the repair scan, or an
+    ///                 object stream, found it; context <c>fallback</c> is <c>catalog</c>), or else the top of a page
+    ///                 tree (a <c>/Type /Pages</c> node without a <c>/Parent</c>) under a catalog made for it (context
+    ///                 <c>fallback</c> is <c>page-tree-root</c>; that catalog is added to the document as an object of its
+    ///                 own). <see cref="PdfIssue.ObjectId"/> is the object chosen and the context key
+    ///                 <c>declaredRoot</c> the root the trailer named (<c>1 0 R</c> or <c>direct dictionary</c>);
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
     ///                 one <see cref="PdfIssueKind.ConflictingTrailers"/> issue when the trailers of a
     ///                 repaired file that name the same root disagree on <c>/Encrypt</c> (the context key
     ///                 <c>encrypt</c> is <c>applied</c> or <c>ignored</c>);
@@ -342,6 +354,11 @@ public sealed partial class PdfDocument
             return;
         }
 
+        if (store.RootFallback is { } fallback)
+        {
+            issues.Add(CreateRootFallbackIssue(fallback));
+        }
+
         foreach (var clamp in store.ClampedGenerations)
         {
             issues.Add(new PdfIssue(
@@ -439,6 +456,26 @@ public sealed partial class PdfDocument
             });
         }
     }
+
+    /// <summary>
+    ///     Creates the issue about a root that is used instead of the one the trailer declared.
+    /// </summary>
+    /// <param name="fallback">What the object store used.</param>
+    /// <returns>A <see cref="PdfIssueKind.FileStructureRepaired"/> warning with the code <see cref="PdfErrorCodes.FormatRootFallback"/>.</returns>
+    private static PdfIssue CreateRootFallbackIssue(ObjectStore.RootFallbackInfo fallback) =>
+        new(
+            PdfIssueKind.FileStructureRepaired,
+            PdfIssueSeverity.Warning,
+            fallback.Fallback == "catalog"
+                ? $"The trailer's /Root ({fallback.DeclaredRoot}) is not a catalog with a page tree; object {fallback.Chosen}, a catalog that has one, is used instead."
+                : $"The trailer's /Root ({fallback.DeclaredRoot}) is not a catalog with a page tree, and the file has no other catalog; the page tree at object {fallback.Chosen} is used with a catalog made for it.")
+        {
+            Code = PdfErrorCodes.FormatRootFallback,
+            ObjectId = fallback.Chosen,
+            Context = IssueFactory.CreateContext(
+                ("fallback", fallback.Fallback),
+                ("declaredRoot", fallback.DeclaredRoot)),
+        };
 
     /// <summary>
     ///     Creates the issue for an object that a repaired file defines more than once.

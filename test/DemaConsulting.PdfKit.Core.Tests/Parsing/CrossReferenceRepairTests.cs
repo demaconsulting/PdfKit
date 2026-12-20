@@ -96,6 +96,51 @@ public class CrossReferenceRepairTests
     }
 
     /// <summary>
+    ///     Proves that the scan records the tops of page trees (a <c>/Type /Pages</c> node without a <c>/Parent</c>)
+    ///     by their newest definition, and the <c>/Root</c> that the newest trailer declares, as written.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_PageTreeTopsAndDeclaredRoot_AreRecorded()
+    {
+        // Arrange: a top (3), an inner node (4), a top that a later definition turns into a string (5), a top (6), and two trailers
+        var data = Encoding.ASCII.GetBytes(
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Creator (x) >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Pages /Parent 3 0 R /Kids [] /Count 0 >>\nendobj\n" +
+            "5 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
+            "6 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
+            "5 0 obj\n(not a page tree)\nendobj\n" +
+            "trailer\n<< /Root 1 0 R >>\n" +
+            "trailer\n<< /Root << /Pages 3 0 R >> >>\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: the tops in file order, without the inner node and the replaced one, and the newest declared root
+        Assert.Equal([new PdfObjectId(3, 0), new PdfObjectId(6, 0)], table.PageRootIds);
+        var declared = Assert.IsType<PdfDictionary>(table.DeclaredRoot);
+        Assert.Equal(new PdfReference(3, 0), declared[PdfNames.Pages]);
+    }
+
+    /// <summary>
+    ///     Proves that a file without a trailer has no declared root.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_NoTrailer_HasNoDeclaredRoot()
+    {
+        // Arrange: objects and no trailer
+        var data = Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj\n" + Catalog + "\nendobj\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: no declared root, and no page tree tops
+        Assert.Null(table.DeclaredRoot);
+        Assert.Empty(table.PageRootIds);
+    }
+
+    /// <summary>
     ///     Proves that a file without cross-reference data is rebuilt from its objects, with the catalog as root.
     /// </summary>
     [Fact]

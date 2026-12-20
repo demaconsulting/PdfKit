@@ -77,6 +77,20 @@ sections:
                   - CrossReferenceRepair_Scan_ManyClampedGenerations_RecordsCapped
                   - CrossReferenceRepair_Scan_GenerationNotDigits_FindsNoObject
 
+              - id: PdfKitCore-CrossReferenceRepair-PageRoots
+                title: >-
+                  The CrossReferenceRepair unit shall record the tops of page trees it finds (the objects whose newest
+                  definition is a /Type /Pages node without a /Parent), in file order, and the /Root value that the
+                  newest trailer naming one declares, as written, and shall record no declared root when no trailer
+                  names one.
+                justification: |
+                  When the root a trailer names is no catalog, the object store looks for a catalog or a page tree to use,
+                  and must tell whether the root it ends with is the one the file declared; the scan is the only place that
+                  sees the direct objects and trailers.
+                tests:
+                  - CrossReferenceRepair_Scan_PageTreeTopsAndDeclaredRoot_AreRecorded
+                  - CrossReferenceRepair_Scan_NoTrailer_HasNoDeclaredRoot
+
               - id: PdfKitCore-CrossReferenceRepair-Trailer
                 title: >-
                   The CrossReferenceRepair unit shall build a trailer from the trailers and cross-reference stream

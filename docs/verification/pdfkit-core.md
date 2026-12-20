@@ -418,8 +418,9 @@ Opens empty data, a text file, a header with only an end marker, and a truncated
 
 **Test**: `PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues`
 
-Opens files that have the defects found in real-world documents (a missing header, a header without a minor version, and
-generation numbers out of range)
+Opens files that have the defects found in real-world documents (a missing header, a header without a minor version,
+generation numbers out of range, a trailer root that is not the catalog, a file with only the top of a page tree, and a
+direct root dictionary)
 and asserts that each has at least one page and a `FileStructureRepaired` issue with the code of its defect.
 
 ### Malformed Input: Truncated Files

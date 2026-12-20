@@ -62,4 +62,89 @@ internal static class LenientOpeningTestFiles
         text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n");
         return Encoding.ASCII.GetBytes(text.ToString());
     }
+
+    /// <summary>
+    ///     Builds a file with a correct classic cross-reference table whose trailer <c>/Root</c>, object 1, is an
+    ///     information-like dictionary; the catalog, with the page tree and one page, is object 2 (the shape of the
+    ///     pdf.js file <c>issue9418.pdf</c>).
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    public static byte[] RootIsNotTheCatalog() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Creator (Aspose Pty Ltd) /Producer (Aspose.Words) /CreationDate (D:20170101000000) >>")
+            .Object(2, "<< /Type /Catalog /Pages 3 0 R >>")
+            .Object(3, "<< /Type /Pages /Kids [4 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+            .Object(4, "<< /Type /Page /Parent 3 0 R >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Builds a file with a correct classic cross-reference table whose trailer <c>/Root</c>, object 1, is an
+    ///     information-like dictionary, and that has no catalog at all: only the top of a page tree (object 3, a
+    ///     <c>/Type /Pages</c> node without a <c>/Parent</c>) with one page.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    public static byte[] OnlyThePageTreeTop() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Creator (Aspose Pty Ltd) >>")
+            .Object(3, "<< /Type /Pages /Kids [4 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+            .Object(4, "<< /Type /Page /Parent 3 0 R >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Builds a file with a cross-reference stream whose trailer <c>/Root</c>, object 1, is an information-like
+    ///     dictionary, and whose only page tree top, object 3, and its page, object 4, are stored in an object stream.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    public static byte[] CompressedPageTreeTop() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Creator (Aspose Pty Ltd) >>")
+            .ObjectStream(
+                5,
+                (3, "<< /Type /Pages /Kids [4 0 R] /Count 1 /MediaBox [0 0 200 50] >>"),
+                (4, "<< /Type /Page /Parent 3 0 R >>"))
+            .StreamXref(6, "/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Builds a file with a cross-reference stream whose trailer <c>/Root</c>, object 1, is an information-like
+    ///     dictionary, and whose catalog, page tree, and page, objects 2 to 4, are stored in an object stream.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    public static byte[] CompressedCatalog() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Creator (Aspose Pty Ltd) >>")
+            .ObjectStream(
+                5,
+                (2, "<< /Type /Catalog /Pages 3 0 R >>"),
+                (3, "<< /Type /Pages /Kids [4 0 R] /Count 1 /MediaBox [0 0 200 50] >>"),
+                (4, "<< /Type /Page /Parent 3 0 R >>"))
+            .StreamXref(6, "/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Builds a file shaped like the pdf.js file <c>issue9105_other.pdf</c>: the header <c>%PDF-1.</c>, no
+    ///     cross-reference data, a trailer whose <c>/Root</c> is a direct dictionary naming the page tree, and a page
+    ///     dictionary written directly inside <c>/Kids</c>.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    public static byte[] DirectRootDictionary() =>
+        Encoding.ASCII.GetBytes(
+            "%PDF-1.\n" +
+            "1 0 obj\n<</Kids[<</Parent 1 0 R/Contents[2 0 R]>>]/Resources<<>>>>\n" +
+            "2 0 obj\n<<>>\nstream\nBT\n/F1 105 Tf\n0 400 Td\n(Adobe tweet) Tj\nET\nendstream\nendobj\n" +
+            "trailer<</Root<</Pages 1 0 R>>>>\n");
+
+    /// <summary>
+    ///     Builds a file with a correct classic cross-reference table whose catalog has no <c>/Pages</c>, and which has
+    ///     no other catalog and no page tree.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    public static byte[] CatalogWithoutPagesAndNoAlternative() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog >>")
+            .Object(2, "(a string)")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
 }
