@@ -793,8 +793,8 @@ public static class PdfLayoutAnalyzer
     }
 
     /// <summary>
-    ///     Returns the body font size of a page: the size most letters of its blocks have, visible letters only (all
-    ///     letters when none is visible), or 0 without text.
+    ///     Returns the body font size of a page: the size most letters of its blocks have, certainly visible letters
+    ///     only (then visible or undetermined letters, then all letters, when none qualifies), or 0 without text.
     /// </summary>
     /// <param name="blocks">The blocks of the page.</param>
     /// <returns>The body font size.</returns>

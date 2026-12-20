@@ -63,6 +63,11 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
             ? Font
             : PdfFontStatistics.From(Glyphs.Where(glyph => !glyph.IsHidden && !glyph.IsWhitespace));
 
+        // The statistics of the letters that are certainly visible alone: no reason, hidden or undetermined
+        CertainFont = HiddenLetterCount == 0 && !IsVisibilityUndetermined
+            ? Font
+            : PdfFontStatistics.From(Glyphs.Where(glyph => glyph.HiddenReasons == PdfHiddenReasons.None && !glyph.IsWhitespace));
+
         // The line spacing is the median distance between the baselines of consecutive lines
         LineSpacing = lines.Count < 2
             ? null
@@ -89,7 +94,8 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     /// <summary>
     ///     Gets the number of the block's letters that a reader cannot see for a definite reason (see
     ///     <see cref="PdfLetter.IsHidden"/>), explicit spaces included. Letters whose visibility is only undetermined
-    ///     are not counted: they are treated as visible (for the visible font statistics and the body font size).
+    ///     are not counted. They stay in the text, but the body font size is not computed from them unless nothing
+    ///     else is left (see <see cref="PdfLayoutPage.BodyFontSize"/>).
     /// </summary>
     public int HiddenLetterCount { get; }
 
@@ -219,10 +225,19 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
 
     /// <summary>
     ///     Gets the font statistics of the block's visible letters alone (hidden letters and explicit spaces left
-    ///     out): <see cref="Font"/> when no letter is hidden, and <see cref="PdfFontStatistics.Empty"/> when no
-    ///     visible letter is left. The body size and the heading inference use it, so hidden text cannot shift them.
+    ///     out; letters whose visibility is undetermined stay in): <see cref="Font"/> when no letter is hidden, and
+    ///     <see cref="PdfFontStatistics.Empty"/> when no visible letter is left. The body size and the heading
+    ///     inference fall back to it when no block has a certainly visible letter (see <see cref="CertainFont"/>).
     /// </summary>
     internal PdfFontStatistics VisibleFont { get; }
+
+    /// <summary>
+    ///     Gets the font statistics of the block's certainly visible letters alone: letters with neither a hidden
+    ///     reason nor an undetermined one (explicit spaces left out). <see cref="Font"/> when no letter has a reason,
+    ///     and <see cref="PdfFontStatistics.Empty"/> when no such letter is left. The body size and the heading
+    ///     inference use it first, so neither hidden text nor text whose visibility is undetermined can shift them.
+    /// </summary>
+    internal PdfFontStatistics CertainFont { get; }
 
     /// <summary>
     ///     Gets the glyphs of the block, line by line.

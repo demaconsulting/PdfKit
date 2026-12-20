@@ -139,23 +139,24 @@ sections:
             title: >-
               The PdfLayoutAnalyzer unit shall compute the body font size of a page (`PdfLayoutPage.BodyFontSize`) and
               of a document (`PdfLayoutDocument.BodyFontSize`), and every body statistic the heading inference and the
-              figure detection use (the dominant size and the bold fraction of the body text), from the visible letters
-              only (letters that are not hidden), so hidden text such as tiny or white filler cannot lower the body
-              size or turn short visible lines of body size into headings, with every hidden text handling; fall back
-              to the statistics of all letters only when no letter of the page (for the document and the inference, of
-              any analyzed page) is visible; and leave the font statistics of a block (`PdfLayoutBlock.Font`)
-              describing all its letters. Letters of undetermined visibility count as visible, because they are
-              not definitely hidden.
+              figure detection use (the dominant size and the bold fraction of the body text), from the certainly
+              visible letters only (letters with no hidden reason and no undetermined-visibility reason), so hidden
+              text such as tiny or white filler, and text whose visibility is undetermined such as soft-masked
+              filler, cannot lower the body size or turn short visible lines of body size into headings, with every
+              hidden text handling; when no letter of the page (for the document and the inference, of any analyzed
+              page) is certainly visible, fall back first to the letters that are visible or undetermined, and then to
+              all letters; keep the letters of undetermined visibility in the text and the blocks; and leave the font
+              statistics of a block (`PdfLayoutBlock.Font`) describing all its letters.
             justification: |
               Heading inference compares sizes with the body size; hidden filler (for example 40 lines of white 4 point
-              text) would otherwise pull the body size down and make every visible body-sized short line look like a
-              heading, so a hidden-text technique would change the visible structure of a document, and each consumer
-              would have to recompute the body size itself. A page of hidden text only keeps the former size so that
-              its results do not change. Text that may well be visible, such as soft-masked text, must still decide
-              the body size, or a page whose body is under a soft mask would lose its structure.
+              text) or soft-masked filler would otherwise pull the body size down and make every visible body-sized
+              short line look like a heading, so a hidden-text technique would change the visible structure of a
+              document, and each consumer would have to recompute the body size itself. A page with no certainly
+              visible text keeps the earlier sizes (undetermined letters, then all letters) so that its results do not
+              change and a page whose body is under a soft mask is not left without a size.
             tests:
               - PdfLayoutPage_BodyFontSize_HiddenFiller_VisibleLettersOnly
-              - PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible
+              - PdfLayoutPage_BodyFontSize_UndeterminedBody_NotCountedUnlessNothingElse
               - PdfLayoutDocument_BodyFontSize_HiddenFillerOnOnePage_VisibleLettersOnly
               - PdfLayoutPage_BodyFontSize_OnlyHiddenLetters_FallsBackToAllLetters
               - FigureDetector_BodySize_HiddenFiller_VisibleLettersOnly
@@ -165,6 +166,9 @@ sections:
               - HeadingInference_Apply_HiddenFillerAndShortVisibleLines_NotHeadings
               - HeadingInference_Apply_HiddenFillerAndVisibleTitle_TitleStaysHeading
               - HeadingInference_Apply_OnlyHiddenText_NoHeadingsAndFallbackBodySize
+              - HeadingInference_Apply_SoftMaskedFillerAndShortVisibleLines_NotHeadings
+              - HeadingInference_Apply_SoftMaskedFiller_DocumentBodySizeIsVisibleSize
+              - HeadingInference_Apply_NoCertainlyVisibleLetters_FallsBackToUndeterminedThenAll
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-ContentKind
             title: >-

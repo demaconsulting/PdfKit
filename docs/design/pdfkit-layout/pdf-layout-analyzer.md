@@ -62,20 +62,20 @@ so there is one source enumeration for pages, regions, and captions.
 `PdfLayoutPage` (public sealed class, immutable): `PageIndex`, `Source`, `DisplayWidth`/`DisplayHeight` (display size),
 `Items` (reading order), `Blocks` and `Figures` (the items filtered by kind, computed once), `Decorations` (artifacts
 first, then repeating blocks top to bottom), `Columns`, `Coverage` (`PdfStructureCoverage?`, set when the logical
-structure was read), `BodyFontSize` (letter-weighted mode of the block font sizes of the visible letters, all letters
-when none is visible, 0 without text), `IsTruncated`, `IsReadingOrderApproximate`, `Issues` (`IReadOnlyList<PdfIssue>`,
-never null), and `Statistics` (a `PdfTextStatistics` of PdfKitCore, never null: `UnmappedGlyphCount`, `PrivateUseCount`,
-`HiddenGlyphCount`, and `HiddenGlyphReasonCounts`, the extraction's counts of the definitely hidden glyphs, kept or
-excluded, and how many have each single `PdfHiddenReasons`, and `UndeterminedGlyphCount` and
-`UndeterminedGlyphReasonCounts`, the counts of the glyphs of undetermined visibility and of each undetermined reason
-(the signal to render the page); on the structure
-path copied from `PdfLogicalPage`, for caller letters
-counted from the letters given; default `PdfTextStatistics.Empty`), `AnnotationTexts`
-(`IReadOnlyList<PdfLayoutAnnotationText>`, empty by default; see *Annotation text*), `GetText(options)` (block texts
-joined with blank lines; figures, decorations, and annotation texts contribute none), `ToString()`. The page issues are,
-in order, PdfKitCore's extraction issues of the page, on the structure path the structure tree's issues attributed to
-the page, the issues of the annotation extraction, then the layout's own limits on the structure path (on the geometry
-path the annotation issues come after the letter limit issue and before the graph limit issue; see *Issues*).
+structure was read), `BodyFontSize` (letter-weighted mode of the block font sizes of the certainly visible letters; the
+visible or undetermined letters when none is certain, then all letters; 0 without text), `IsTruncated`,
+`IsReadingOrderApproximate`, `Issues` (`IReadOnlyList<PdfIssue>`, never null), and `Statistics` (a `PdfTextStatistics`
+of PdfKitCore, never null: `UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, and `HiddenGlyphReasonCounts`,
+the extraction's counts of the definitely hidden glyphs, kept or excluded, and how many have each single
+`PdfHiddenReasons`, and `UndeterminedGlyphCount` and `UndeterminedGlyphReasonCounts`, the counts of the glyphs of
+undetermined visibility and of each undetermined reason (the signal to render the page); on the structure path copied
+from `PdfLogicalPage`, for caller letters counted from the letters given; default `PdfTextStatistics.Empty`),
+`AnnotationTexts` (`IReadOnlyList<PdfLayoutAnnotationText>`, empty by default; see *Annotation text*),
+`GetText(options)` (block texts joined with blank lines; figures, decorations, and annotation texts contribute none),
+`ToString()`. The page issues are, in order, PdfKitCore's extraction issues of the page, on the structure path the
+structure tree's issues attributed to the page, the issues of the annotation extraction, then the layout's own limits on
+the structure path (on the geometry path the annotation issues come after the letter limit issue and before the graph
+limit issue; see *Issues*).
 
 *Regions.* `PdfLayoutPage.Regions` (`IReadOnlyList<PdfLayoutRegion>`, empty by default and on geometry pages unless
 `RegionDetection` asks for geometric regions) holds the outermost tables and lists that `StructureLayout` built (see
@@ -112,12 +112,12 @@ block and a line feed between blocks. Hidden words are included (`PdfLayoutWord.
 the rectangle.
 
 `PdfLayoutDocument` (public sealed class, immutable): `Pages`, `IsTagged` (`PdfStructureTree.IsTagged`), `UsedStructure`
-(some page from the structure), `BodyFontSize` (over all pages' blocks, visible letters only unless none is visible),
-`IsTruncated` (any page), `Issues` (the document-level issues, which have `PageIndex == null`, first, then each page's
-issues in ascending page index order, whatever order the pages were requested in), `Statistics` (the sum over the pages
-of each count of `PdfTextStatistics`, the counts per hidden and per undetermined reason included), and
-`GetText(options)` (page texts joined
-with blank lines). The internal constructor takes the document-level issues.
+(some page from the structure), `BodyFontSize` (over all pages' blocks, certainly visible letters only, then visible or
+undetermined, then all), `IsTruncated` (any page), `Issues` (the document-level issues, which have `PageIndex == null`,
+first, then each page's issues in ascending page index order, whatever order the pages were requested in), `Statistics`
+(the sum over the pages of each count of `PdfTextStatistics`, the counts per hidden and per undetermined reason
+included), and `GetText(options)` (page texts joined with blank lines). The internal constructor takes the
+document-level issues.
 
 `GeometryPage` (private nested record): a geometric page between block segmentation and header and footer detection —
 page, all glyphs (artifacts included, in content order), body blocks, artifact decorations, images, truncation,
@@ -287,14 +287,18 @@ when that is null, the level `HeadingInference.Apply(pages, token)` (internal st
 (`PdfLayoutHeadingSource`: `None`, `Structure`, `FontStatistics`) derives from which of the two is set. `Apply` runs
 once over all analyzed pages (`Analyze` and `AnalyzeLetters`, when `PdfLayoutOptions.InferHeadings` is on, the default):
 
-1. *Body*: the body size is the weighted mode of the dominant font sizes of the visible letters of the blocks of all
-   pages (the same value as `PdfLayoutDocument.BodyFontSize`; weights are the visible letter counts of the internal
-   `PdfLayoutBlock.VisibleFont`, so hidden letters such as white filler do not count; letters of undetermined
-   visibility are not hidden and count as visible), and the body bold fraction the
-   bold share of the visible letters of the blocks within 5 percent of that size. Only when no block of any page has a
-   visible letter are the statistics of all letters (`PdfLayoutBlock.Font`) used, the unchanged fallback for hidden-only
-   pages. No text, no inference. The candidates need no change: `IsStandalone` already rejects blocks with hidden
-   letters, so a candidate's own size and weight are those of visible text.
+1. *Body*: the body size is the weighted mode of the dominant font sizes of the certainly visible letters of the blocks
+   of all pages (the same value as `PdfLayoutDocument.BodyFontSize`): the letters with no hidden reason and no
+   undetermined one, taken from the internal `PdfLayoutBlock.CertainFont` (weights are its letter counts), so neither
+   hidden letters such as white filler nor letters of undetermined visibility (soft-masked text, text under a blend mode
+   PdfKit cannot evaluate; issue 82) shift it. The body bold fraction is the bold share of those letters in the blocks
+   within 5 percent of that size. `LayoutGeometry.StatisticsOf` picks the letters once for the whole set of blocks, in
+   three tiers: the certainly visible letters; when no block has one, the visible or undetermined letters
+   (`PdfLayoutBlock.VisibleFont`, the earlier rule); and when there are none either, all letters (`PdfLayoutBlock.Font`,
+   the unchanged fallback for hidden-only pages). Undetermined letters stay in the text and the blocks; only the
+   statistics leave them out. No option was needed: the statistics are what a reader sees, and no use case calls for
+   counting letters PdfKit could not confirm. No text, no inference. The candidates need no change: `IsStandalone`
+   already rejects blocks with hidden letters, so a candidate's own size and weight are those of visible text.
 2. *Candidates*, for each geometry page (polling the token per page) and each block among its items in reading order:
    the shape (`HasHeadingText`: at most 2 lines, at most 20 words, at least 2 letters, not ending in `. , ; :`, not
    starting with a bullet or dash), standing alone (`IsStandalone`: not hidden, not continued from or onto another
@@ -334,23 +338,24 @@ no visible non-space letter) and each word's `IsHidden` and `HiddenReasons` make
 the extraction (Core's `PdfTextExtractionOptions.HiddenText`, forwarded to both paths), so no layout stage sees hidden
 letters; only `AnalyzeLetters` filters itself. Images are not removed (they carry `PdfPageImage.IsHidden`). **Definite
 and undetermined.** `LayoutGlyph.IsHidden` is PdfKitCore's `PdfLetter.IsHidden`, a definite reason only, so everything
-keyed on it (the `Exclude` filtering, `splitHidden`, `ExcludeHiddenText`, the `[hidden: ...]` marking, the visible-only
-body size, and the heading inference) acts on definitely hidden text only and treats text of undetermined visibility as
-visible, with no further change. `LayoutGlyph.IsVisibilityUndetermined` (internal) feeds
-`PdfLayoutWord.IsVisibilityUndetermined` (some measured letter is undetermined; independent of `IsHidden`: a `Mark` word
-cannot mix hidden and visible letters, but it can hold undetermined letters next to either, and the flag is not derived
-from the union of reasons, which cannot tell a hidden letter plus an undetermined one from one letter with both) and
-`PdfLayoutBlock.IsVisibilityUndetermined` (an internal `UndeterminedLetterCount`, computed next to `HiddenLetterCount`,
-above zero). `HiddenReasons` of words and blocks is the union of all reasons, undetermined ones included. A word grouper
-never splits at the undetermined state. Undetermined means PdfKit cannot decide from the content alone; render the page
-to check, and the page-level signal is `Statistics.UndeterminedGlyphCount` (the `HiddenText` issue stays definite-only
-and no issue kind was added). Hidden reasons are Core's, including its documented heuristics (same color as the
-background, low contrast, occluded, below the minimum size, glyph draws nothing, and the undetermined soft masked, blend
-mode not evaluated, and backdrop not known); `LayoutIssues` names them in the page issue (its `SingleReasons` list and
-`DescribeReason` carry the new ones: nothing else in the layout changes, since word, block, and page hiding derive from
-`LayoutGlyph.HiddenReasons`), and `PdfLayoutOptions.Text` carries `MinimumVisibleFontSize` and `MinimumContrast` to the
-extraction. Not detected, by design: what Core's heuristics do not cover (colored text over images or curved shapes,
-contrast above the minimum).
+keyed on it (the `Exclude` filtering, `splitHidden`, `ExcludeHiddenText`, the `[hidden: ...]` marking) acts on
+definitely hidden text only and treats text of undetermined visibility as visible, with no further change. The one
+exception is the statistics: the body size and the heading inference leave letters of undetermined visibility out too
+(see *Heading inference*), because text PdfKit cannot confirm must not decide what the visible body is.
+`LayoutGlyph.IsVisibilityUndetermined` (internal) feeds `PdfLayoutWord.IsVisibilityUndetermined` (some measured letter
+is undetermined; independent of `IsHidden`: a `Mark` word cannot mix hidden and visible letters, but it can hold
+undetermined letters next to either, and the flag is not derived from the union of reasons, which cannot tell a hidden
+letter plus an undetermined one from one letter with both) and `PdfLayoutBlock.IsVisibilityUndetermined` (an internal
+`UndeterminedLetterCount`, computed next to `HiddenLetterCount`, above zero). `HiddenReasons` of words and blocks is the
+union of all reasons, undetermined ones included. A word grouper never splits at the undetermined state. Undetermined
+means PdfKit cannot decide from the content alone; render the page to check, and the page-level signal is
+`Statistics.UndeterminedGlyphCount` (the `HiddenText` issue stays definite-only and no issue kind was added). Hidden
+reasons are Core's, including its documented heuristics (same color as the background, low contrast, occluded, below the
+minimum size, glyph draws nothing, and the undetermined soft masked, blend mode not evaluated, and backdrop not known);
+`LayoutIssues` names them in the page issue (its `SingleReasons` list and `DescribeReason` carry the new ones: nothing
+else in the layout changes, since word, block, and page hiding derive from `LayoutGlyph.HiddenReasons`), and
+`PdfLayoutOptions.Text` carries `MinimumVisibleFontSize` and `MinimumContrast` to the extraction. Not detected, by
+design: what Core's heuristics do not cover (colored text over images or curved shapes, contrast above the minimum).
 
 **Annotation text.** Reported apart from the body, never in reading order (the decision and its rationale are in the
 system design). Two extractions per page when a kind is selected, none otherwise: the page's own (always with no

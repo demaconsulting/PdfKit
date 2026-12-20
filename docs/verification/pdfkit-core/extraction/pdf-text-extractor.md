@@ -455,6 +455,41 @@ not known), and both are undetermined, not hidden; invisible text under Multiply
 has no reason, as under Normal. This scenario is tested by
 `PdfTextExtractor_Extract_PatternColorUnderBlendMode_NoReason`.
 
+**PdfTextExtractor_Extract_WhiteTextInMultiplyGroupOnWhite_SameColorAsBackground** (issue 82): white text in a form
+with `/Group << /S /Transparency >>` painted under Multiply on the white page is `SameColorAsBackground` and hidden.
+Before the group's blend mode reached its letters it was visible with no reason. This scenario is tested by
+`PdfTextExtractor_Extract_WhiteTextInMultiplyGroupOnWhite_SameColorAsBackground`.
+
+**PdfTextExtractor_Extract_GroupUnderBlendMode_CompositeComparedWithBackdrop**: a group's blend mode is the mode of the
+letters inside it: red and black text in a Multiply group stay visible; black and red text under Screen, and white under
+Multiply over a black rectangle, are the color of the backdrop; white under Screen over black is visible; an isolated
+group, and a Normal group inside a Multiply group, are evaluated. This scenario is tested by
+`PdfTextExtractor_Extract_GroupUnderBlendMode_CompositeComparedWithBackdrop`.
+
+**PdfTextExtractor_Extract_GroupUnderNormalOrNoGroup_Unchanged**: a group painted under Normal or no mode, and a form
+that is not a transparency group under Multiply, give the same reasons as direct text (white hidden, black visible).
+This scenario is tested by `PdfTextExtractor_Extract_GroupUnderNormalOrNoGroup_Unchanged`.
+
+**PdfTextExtractor_Extract_GroupUnderConstantAlpha_AlphaAppliedToLetters**: the constant alpha a group is painted with
+is applied to its letters: black text under alpha 0.01 (alone or with Multiply) shows the color of the page, text in a
+group of alpha 0 is the color of the page, and alpha 0.5 shows a gray that stands out; nothing is undetermined. This
+scenario is tested by `PdfTextExtractor_Extract_GroupUnderConstantAlpha_AlphaAppliedToLetters`.
+
+**PdfTextExtractor_Extract_NestedAndSpecialGroups_EvaluatedOrUnevaluated** (boundary): a Multiply group inside a
+Multiply group, a Multiply group inside an isolated group, a knockout group under Multiply, and a group whose letters
+set Multiply under a Multiply group are `BlendModeUnevaluated` (undetermined, not hidden); a Multiply group inside a
+Normal group that is not isolated, and a Normal group inside a Normal group, are evaluated. This scenario is tested by
+`PdfTextExtractor_Extract_NestedAndSpecialGroups_EvaluatedOrUnevaluated`.
+
+**PdfTextExtractor_Extract_GroupBlendModeUnknownBackdropOrName_BlendModeUnevaluated** (error path): a group under
+Multiply over a translucent rectangle, and a group under a mode with no known name, give `BlendModeUnevaluated`, flagged
+as undetermined and counted in the statistics. This scenario is tested by
+`PdfTextExtractor_Extract_GroupBlendModeUnknownBackdropOrName_BlendModeUnevaluated`.
+
+**PdfTextExtractor_Extract_TextAfterGroup_NotAffectedByGroup**: after a Multiply group the page's own text is judged on
+its own state, and the group's letters stay visible. This scenario is tested by
+`PdfTextExtractor_Extract_TextAfterGroup_NotAffectedByGroup`.
+
 **BlendModes_BlendChannel_SeparableModes_FollowTheStandard** (a theory of 26 cases): each separable mode at known
 points, including the edges of ColorDodge and ColorBurn and both branches of Overlay, HardLight, and SoftLight. This
 scenario is tested by `BlendModes_BlendChannel_SeparableModes_FollowTheStandard`.

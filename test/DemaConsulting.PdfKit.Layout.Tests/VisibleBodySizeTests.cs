@@ -3,9 +3,10 @@ using DemaConsulting.PdfKit.Layout.Tests.TestSupport;
 namespace DemaConsulting.PdfKit.Layout.Tests;
 
 /// <summary>
-///     Unit tests for the body font size of the PdfLayoutAnalyzer unit: it counts visible letters only, so hidden
-///     text cannot shift <see cref="PdfLayoutPage.BodyFontSize"/>, <see cref="PdfLayoutDocument.BodyFontSize"/>, or the
-///     inferred headings, and it falls back to all letters only when nothing is visible.
+///     Unit tests for the body font size of the PdfLayoutAnalyzer unit: it counts certainly visible letters only
+///     (neither hidden nor undetermined), so hidden or undetermined text cannot shift
+///     <see cref="PdfLayoutPage.BodyFontSize"/>, <see cref="PdfLayoutDocument.BodyFontSize"/>, or the inferred
+///     headings, and it falls back to the visible or undetermined letters, then to all letters, when nothing qualifies.
 /// </summary>
 /// <remarks>
 ///     The documents are raw one-page files (see <see cref="HiddenFillerPage"/>) whose hidden text is white text on the
@@ -129,36 +130,42 @@ public class VisibleBodySizeTests
     }
 
     /// <summary>
-    ///     Proves that letters whose visibility is only undetermined count as visible for the body font size and the
-    ///     heading inference: a page whose 12 point body text is all under an unknown blend mode, with a 24 point
-    ///     heading, still has the body size 12 and the heading.
+    ///     Proves that letters whose visibility is undetermined do not count for the body font size and the heading
+    ///     inference when a page has certainly visible letters: a page whose 12 point body text is all under an unknown
+    ///     blend mode, with a certainly visible 24 point heading, has the body size 24 and infers no heading; the body
+    ///     text decides (the fallback) when the page has nothing else.
     /// </summary>
     [Fact]
-    public void PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible()
+    public void PdfLayoutPage_BodyFontSize_UndeterminedBody_NotCountedUnlessNothingElse()
     {
-        // Arrange: a heading, then four lines of body text under a blend mode that cannot be evaluated
-        using var document = RawPdfFile.Open(
-            "BT /F1 24 Tf 72 700 Td (Big Heading) Tj ET /Bog gs BT /F1 12 Tf 72 650 Td 14 TL " +
+        // Arrange: a heading, then four lines of body text under a blend mode that cannot be evaluated; and the same body alone
+        const string Body = "BT /F1 12 Tf 72 650 Td 14 TL " +
             "(First body line of ordinary text here) Tj T* (Second body line of ordinary text here) Tj T* " +
-            "(Third body line of ordinary text here) Tj T* (Fourth body line of ordinary text here) Tj ET",
-            "/Font << /F1 5 0 R >> /ExtGState << /Bog << /BM /Bogus >> >>",
-            new Dictionary<int, string> { [5] = RawPdfFile.Helvetica });
+            "(Third body line of ordinary text here) Tj T* (Fourth body line of ordinary text here) Tj ET";
+        const string Resources = "/Font << /F1 5 0 R >> /ExtGState << /Bog << /BM /Bogus >> >>";
+        var objects = new Dictionary<int, string> { [5] = RawPdfFile.Helvetica };
+        using var document = RawPdfFile.Open("BT /F1 24 Tf 72 700 Td (Big Heading) Tj ET /Bog gs " + Body, Resources, objects);
+        using var bodyOnly = RawPdfFile.Open("/Bog gs " + Body, Resources, objects);
 
-        // Act: analyze the page
+        // Act: analyze both pages
         var page = Assert.Single(PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken).Pages);
+        var bodyPage = Assert.Single(PdfLayoutAnalyzer.Analyze(bodyOnly, null, TestContext.Current.CancellationToken).Pages);
 
-        // Assert: the body is undetermined, not hidden, so it decides the body size and the heading is inferred
+        // Assert: the body is undetermined, not hidden, and kept; it does not decide the body size, so the heading is the body
         var body = Assert.Single(page.Blocks, block => block.Text.StartsWith("First", StringComparison.Ordinal));
         Assert.True(body.IsVisibilityUndetermined);
         Assert.False(body.IsHidden);
-        Assert.Equal(12, page.BodyFontSize);
-        Assert.NotNull(Assert.Single(page.Blocks, block => block.Text == "Big Heading").HeadingLevel);
+        Assert.Equal(24, page.BodyFontSize);
+        Assert.Null(Assert.Single(page.Blocks, block => block.Text == "Big Heading").HeadingLevel);
+
+        // Assert: with nothing certainly visible, the undetermined body decides
+        Assert.Equal(12, bodyPage.BodyFontSize);
     }
 
     /// <summary>
     ///     Proves that a block with an undetermined letter is flagged by <c>IsVisibilityUndetermined</c> and not hidden,
-    ///     that its hidden letter count and visible font statistics treat the letter as visible, and that a block of
-    ///     hidden and undetermined letters is both hidden and undetermined.
+    ///     that its hidden letter count and visible font statistics treat the letter as visible (but not its certain
+    ///     font statistics), and that a block of hidden and undetermined letters is both hidden and undetermined.
     /// </summary>
     [Fact]
     public void PdfLayoutBlock_IsVisibilityUndetermined_UndeterminedLetter_FlaggedNotHidden()
@@ -180,6 +187,7 @@ public class VisibleBodySizeTests
         Assert.False(undetermined.IsHidden);
         Assert.Equal(0, undetermined.HiddenLetterCount);
         Assert.Equal(undetermined.Font.LetterCount, undetermined.VisibleFont.LetterCount);
+        Assert.Equal(0, undetermined.CertainFont.LetterCount);
         Assert.Equal(PdfHiddenReasons.BlendModeUnevaluated, undetermined.HiddenReasons);
 
         // Assert: the second block has hidden letters, and its words are told apart by their own flags

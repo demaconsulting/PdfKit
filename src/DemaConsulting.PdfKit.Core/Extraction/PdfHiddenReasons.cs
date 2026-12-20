@@ -169,11 +169,14 @@ public enum PdfHiddenReasons
     /// <summary>
     ///     Undetermined, heuristic, text only: a blend mode other than Normal is in effect that cannot be evaluated:
     ///     its name is not one of the sixteen modes of ISO 32000-2 §11.3.5 (an array of names uses its first
-    ///     recognized name), or the background is not known (an image, a shading, or a curve lies behind the glyph),
-    ///     so the color that results cannot be computed. The glyph may be visible, as it may be hidden: undetermined
+    ///     recognized name), or the background is not known (an image, a shading, or a curve lies behind the glyph), or
+    ///     the mode is that of a transparency group the glyph is in, in a combination that cannot be evaluated (nested
+    ///     non-Normal blends, a knockout group, a blend inside an isolated group, or a group mode together with a mode
+    ///     of the glyph's own), so the color that results cannot be computed. The glyph may be visible, as it may be
+    ///     hidden: undetermined
     ///     means PdfKit cannot decide from the content alone; render the page to check. It is not reported for a glyph
     ///     that has a definite reason (also <see cref="Occluded"/>, which is found when the result is read: it replaces
-    ///     this reason). Soft masks and transparency groups drawn with a blend mode are not evaluated.
+    ///     this reason). Soft masks are not evaluated (<see cref="SoftMasked"/>).
     /// </summary>
     BlendModeUnevaluated = 4096,
 

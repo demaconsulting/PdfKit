@@ -356,6 +356,80 @@ public class HeadingInferenceTests
     }
 
     /// <summary>
+    ///     Proves the repro of issue 82: 40 lines of 4 point text under a soft mask (visibility undetermined) do not pull
+    ///     the inferred body size down, so the short visible 12 point lines are not headings; the soft-masked text stays
+    ///     in the layout, marked as undetermined.
+    /// </summary>
+    [Fact]
+    public void HeadingInference_Apply_SoftMaskedFillerAndShortVisibleLines_NotHeadings()
+    {
+        // Arrange: the visible lines with soft-masked filler, and without
+        using var withFiller = HiddenFillerPage.OpenSoftMasked();
+        using var withoutFiller = HiddenFillerPage.Open(hidden: false);
+
+        // Act: analyze both, and the letters of the first
+        var filled = Assert.Single(PdfLayoutAnalyzer.Analyze(withFiller, null, TestContext.Current.CancellationToken).Pages);
+        var plain = Assert.Single(PdfLayoutAnalyzer.Analyze(withoutFiller, null, TestContext.Current.CancellationToken).Pages);
+        var letters = PdfTextExtractor.Extract(withFiller.Pages[0], null, TestContext.Current.CancellationToken).Letters;
+        var fromLetters = PdfLayoutAnalyzer.AnalyzeLetters(withFiller.Pages[0], letters, null, null, TestContext.Current.CancellationToken);
+
+        // Assert: the filler is there, undetermined, not hidden, and far larger in letters than the visible text
+        var filler = filled.Blocks.Where(block => block.IsVisibilityUndetermined).ToList();
+        Assert.NotEmpty(filler);
+        Assert.All(filler, block => Assert.False(block.IsHidden));
+        Assert.True(filler.Sum(block => block.Font.LetterCount) > 10 * plain.Blocks.Sum(block => block.Font.LetterCount));
+
+        // Assert: the body size is that of the visible lines, and none is a heading, with or without the filler
+        Assert.Equal(HiddenFillerPage.VisibleSize, filled.BodyFontSize);
+        Assert.Equal(HiddenFillerPage.VisibleSize, fromLetters.BodyFontSize);
+        Assert.Empty(Headings(filled));
+        Assert.Empty(Headings(plain));
+        Assert.Empty(Headings(fromLetters));
+        Assert.Equal(HiddenFillerPage.VisibleLines, filled.Blocks.Where(block => !block.IsVisibilityUndetermined).Select(block => block.Text));
+    }
+
+    /// <summary>
+    ///     Proves that the body size of a document ignores undetermined letters too (the document's body size is that of
+    ///     the certainly visible letters of all its pages).
+    /// </summary>
+    [Fact]
+    public void HeadingInference_Apply_SoftMaskedFiller_DocumentBodySizeIsVisibleSize()
+    {
+        // Arrange: the page with soft-masked filler
+        using var document = HiddenFillerPage.OpenSoftMasked();
+
+        // Act: analyze the document
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken);
+
+        // Assert: the document's body size is the visible size
+        Assert.Equal(HiddenFillerPage.VisibleSize, layout.BodyFontSize);
+    }
+
+    /// <summary>
+    ///     Proves the fallback order of the statistics: with no certainly visible letter, the letters that are visible
+    ///     or undetermined decide (not the hidden ones), and with only hidden letters, all letters do.
+    /// </summary>
+    [Fact]
+    public void HeadingInference_Apply_NoCertainlyVisibleLetters_FallsBackToUndeterminedThenAll()
+    {
+        // Arrange: a page with white 8 point text (hidden) and soft-masked 4 point text, and one with soft-masked text only
+        using var mixed = HiddenFillerPage.OpenWithSoftMask(
+            "1 g BT /F1 8 Tf 72 700 Td (hidden white text on the white page, certainly not visible) Tj ET " +
+            "q /SM gs 0 g BT /F1 4 Tf 72 600 Td (soft masked text whose visibility is undetermined) Tj ET Q");
+        using var masked = HiddenFillerPage.OpenSoftMasked(visible: false);
+
+        // Act: analyze both
+        var mixedPage = Assert.Single(PdfLayoutAnalyzer.Analyze(mixed, null, TestContext.Current.CancellationToken).Pages);
+        var maskedPage = Assert.Single(PdfLayoutAnalyzer.Analyze(masked, null, TestContext.Current.CancellationToken).Pages);
+
+        // Assert: the undetermined letters decide over the hidden ones; undetermined letters alone still give the size
+        Assert.Equal(HiddenFillerPage.HiddenSize, mixedPage.BodyFontSize);
+        Assert.Equal(HiddenFillerPage.HiddenSize, maskedPage.BodyFontSize);
+        Assert.Empty(Headings(mixedPage));
+        Assert.Empty(Headings(maskedPage));
+    }
+
+    /// <summary>
     ///     Lists the blocks of a page that have a heading level.
     /// </summary>
     /// <param name="page">The page.</param>

@@ -238,8 +238,10 @@ public sealed partial class PdfLayoutPage
     public PdfStructureCoverage? Coverage { get; internal init; }
 
     /// <summary>
-    ///     Gets the body font size of the page: the size most visible letters of its blocks have, in points (hidden
-    ///     letters do not count, unless the page has no visible letter); 0 when the page has no text.
+    ///     Gets the body font size of the page: the size most letters of its blocks have, in points. Only letters that
+    ///     are certainly visible count: letters hidden for a definite reason, and letters whose visibility is
+    ///     undetermined (<see cref="PdfLetter.IsVisibilityUndetermined"/>), do not. When the page has no certainly
+    ///     visible letter, the visible or undetermined letters count, then all letters. 0 when the page has no text.
     /// </summary>
     public double BodyFontSize { get; internal init; }
 

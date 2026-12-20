@@ -41,6 +41,11 @@ internal static class HiddenFillerPage
         ["Overview of results", "Method and data", "Discussion", "Conclusions"];
 
     /// <summary>
+    ///     The name of the graphics state that sets the soft mask of the soft-masked filler.
+    /// </summary>
+    private const string SoftMaskState = "/SM";
+
+    /// <summary>
     ///     Builds and opens the page.
     /// </summary>
     /// <param name="visible">Whether the page has the visible lines.</param>
@@ -48,6 +53,47 @@ internal static class HiddenFillerPage
     /// <returns>The opened document; the caller disposes it.</returns>
     public static PdfDocument Open(bool visible = true, bool hidden = true) =>
         RawPdfFile.OpenText(Content(visible, hidden));
+
+    /// <summary>
+    ///     Builds and opens the page with soft-masked filler: black 4 point lines under a soft mask, whose visibility is
+    ///     undetermined (neither visible for sure nor hidden).
+    /// </summary>
+    /// <param name="visible">Whether the page has the visible lines.</param>
+    /// <returns>The opened document; the caller disposes it.</returns>
+    public static PdfDocument OpenSoftMasked(bool visible = true) => OpenWithSoftMask(Content(visible, hidden: false) + SoftMaskedContent());
+
+    /// <summary>
+    ///     Builds and opens a page from content that may use the soft mask state <c>/SM</c> (a luminosity soft mask).
+    /// </summary>
+    /// <param name="content">The content stream text.</param>
+    /// <returns>The opened document; the caller disposes it.</returns>
+    public static PdfDocument OpenWithSoftMask(string content)
+    {
+        const string Mask = "1 g 0 0 612 792 re f";
+        return RawPdfFile.Open(
+            content,
+            $"/Font << /F1 5 0 R >> /ExtGState << {SoftMaskState} << /SMask << /S /Luminosity /G 6 0 R >> >> >>",
+            new Dictionary<int, string>
+            {
+                [5] = RawPdfFile.Helvetica,
+                [6] = $"<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /Group << /S /Transparency /CS /DeviceGray >> /Length {Mask.Length} >>\nstream\n{Mask}\nendstream",
+            });
+    }
+
+    /// <summary>
+    ///     Builds the content of the soft-masked filler: the same lines as the hidden filler, in black under a soft mask.
+    /// </summary>
+    /// <returns>The content stream text.</returns>
+    public static string SoftMaskedContent()
+    {
+        var content = new StringBuilder($"q {SoftMaskState} gs 0 g ");
+        for (var index = 0; index < FillerLines; index++)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"BT /F1 {HiddenSize} Tf 72 {400 - (6 * index)} Td (masked filler text number {index} that a renderer may or may not show) Tj ET ");
+        }
+
+        return content.Append('Q').ToString();
+    }
 
     /// <summary>
     ///     Builds the content stream of the page.

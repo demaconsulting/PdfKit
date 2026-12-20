@@ -219,6 +219,22 @@ tested by `HeadingInference_Apply_HiddenFillerAndVisibleTitle_TitleStaysHeading`
 no heading, and the body size of all its letters (4 points) for the page and the document, the unchanged fallback. This
 scenario is tested by `HeadingInference_Apply_OnlyHiddenText_NoHeadingsAndFallbackBodySize`.
 
+**HeadingInference_Apply_SoftMaskedFillerAndShortVisibleLines_NotHeadings** (issue 82): the page of four short 12 point
+lines with 40 lines of black 4 point filler under a soft mask (undetermined visibility, not hidden, many times the
+visible letters) has the body size 12 on the document and on the caller letters, no heading, as without the filler; the
+filler stays as blocks that are `IsVisibilityUndetermined` and not hidden. Before the statistics left undetermined
+letters out, the filler pulled the body size to 4 and the lines became headings. This scenario is tested by
+`HeadingInference_Apply_SoftMaskedFillerAndShortVisibleLines_NotHeadings`.
+
+**HeadingInference_Apply_SoftMaskedFiller_DocumentBodySizeIsVisibleSize**: for the same page the document's
+`BodyFontSize` is 12. This scenario is tested by
+`HeadingInference_Apply_SoftMaskedFiller_DocumentBodySizeIsVisibleSize`.
+
+**HeadingInference_Apply_NoCertainlyVisibleLetters_FallsBackToUndeterminedThenAll** (boundary): a page of white 8 point
+text (hidden) and soft-masked 4 point text has the body size 4 (the undetermined letters decide before the hidden
+ones), a page of soft-masked text only has the body size 4, and neither has a heading. This scenario is tested by
+`HeadingInference_Apply_NoCertainlyVisibleLetters_FallsBackToUndeterminedThenAll`.
+
 **PdfLayoutPage_BodyFontSize_HiddenFiller_VisibleLettersOnly**: on the page with the filler, whose hidden letters are
 the majority, the page body size is 12 through the document analysis and through caller letters. This scenario is tested
 by `PdfLayoutPage_BodyFontSize_HiddenFiller_VisibleLettersOnly`.
@@ -350,10 +366,11 @@ scenario is tested by `PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDe
 hidden text, `Mark` keeps it, and an undefined handling throws `ArgumentOutOfRangeException` from the text options. This
 scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextOptions_FollowTextOptionsAndValidate`.
 
-**PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible**: a page whose 12 point body is all of undetermined
-visibility (soft masked) and a 24 point heading has the body size 12 and the heading inferred, because letters of
-undetermined visibility count as visible. This scenario is tested by
-`PdfLayoutPage_BodyFontSize_UndeterminedBody_CountsAsVisible`.
+**PdfLayoutPage_BodyFontSize_UndeterminedBody_NotCountedUnlessNothingElse**: a page whose 12 point body is all of
+undetermined visibility (an unknown blend mode) and a certainly visible 24 point heading has the body size 24 and no
+heading inferred, because letters of undetermined visibility do not count while a letter is certainly visible; the same
+body alone has the body size 12 (the fallback to the undetermined letters). This scenario is tested by
+`PdfLayoutPage_BodyFontSize_UndeterminedBody_NotCountedUnlessNothingElse`.
 
 **PdfLayoutBlock_IsVisibilityUndetermined_UndeterminedLetter_FlaggedNotHidden**: a block with one letter of undetermined
 visibility is `IsVisibilityUndetermined` and not `IsHidden`, has no hidden letter, and a block of visible letters is

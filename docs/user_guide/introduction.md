@@ -2121,8 +2121,14 @@ default.
   `SameColorAsBackground`, while colored text under Multiply, or black text under Multiply, Darken, HardLight, or
   Luminosity, shows its color and is not. An array in `/BM` uses its first recognized name, and `Compatible` is Normal.
   Text that only strokes uses the stroke color; text that fills and strokes needs both to match. Glyphs that already
-  have a definite reason are not checked. Soft masks and transparency groups drawn with a blend mode are not evaluated
-  (a soft mask still gives `SoftMasked`).
+  have a definite reason are not checked. Soft masks are not evaluated (a soft mask still gives `SoftMasked`).
+  A **transparency group** (a form with `/Group << /S /Transparency >>`) is composited as a whole, so the blend mode
+  and the constant alpha (`ca`, `CA`) it is painted with apply to the text inside it as if the text were painted
+  directly with them: white text in a Multiply group on white is `SameColorAsBackground`, colored text in it is
+  not, and a group of alpha 0 shows nothing of what is in it. What cannot be combined is `BlendModeUnevaluated`
+  (below): a non-Normal group inside another, a non-Normal group inside an isolated or knockout group, a knockout group
+  under a blend mode, text that sets a blend mode of its own inside a blended group, a group mode with no known name,
+  and a blended group over a background PdfKit cannot see. A Normal group only multiplies the alphas, as before.
 - **`LowContrast`** (text). When the background is known (the same rules as `SameColorAsBackground`) and the text, as
   shown after the blend mode and alpha, is not
   within the 0.03 tolerance, the WCAG 2.x contrast ratio `(L1 + 0.05) / (L2 + 0.05)` of the relative luminances of the
@@ -2176,10 +2182,13 @@ default.
 - **`BlendModeUnevaluated`** (text, **undetermined**). A blend mode other than Normal is in effect that PdfKit cannot
   evaluate: the name in `/BM` is not one of the sixteen modes (an array uses its first recognized name; one without any
   is unrecognized), or the mode is not Normal and the background is unknown (an image, a shading, a curve, or a paint of
-  an unknown color lies behind the glyph), so the color it shows cannot be computed. The glyph may still be visible, so
+  an unknown color lies behind the glyph), or the mode is that of a transparency group in a combination that cannot be
+  evaluated (see `SameColorAsBackground`: nested non-Normal blends, a knockout group, a blend inside an isolated group,
+  or a group mode together with a mode of the text's own), so the color it shows cannot be computed. The glyph may
+  still be visible, so
   it is **not hidden**: it is kept by `Exclude`, is not marked as hidden, adds no `HiddenText` issue, and is counted in
   the undetermined counts. It is not given to a glyph that already has a definite reason, and a glyph that does not
-  paint is not examined. Text drawn in a Type 3 procedure and under soft masks or blended groups is a documented limit.
+  paint is not examined. Text drawn in a Type 3 procedure and under soft masks is a documented limit.
 - **`BackdropUnknown`** (text, **undetermined**, new). The glyph is painted with the Normal blend mode over a background
   that PdfKit cannot see, and its color could match what is behind it. A background is unknown when an image, a shading,
   a curve, a rotated shape, or a translucent fill covers more than a tenth of the glyph box (the guard of
@@ -4336,13 +4345,17 @@ blocks get an inferred level.
 On a page laid out by geometry the level is read from the font size and weight against the body text,
 conservatively (a missed heading is better than a false one):
 
-- *Body.* The body size is the size most *visible* letters of the blocks of all analyzed pages have
+- *Body.* The body size is the size most *certainly visible* letters of the blocks of all analyzed pages have
   (`PdfLayoutDocument.BodyFontSize`), so one style has one level on every page of an analysis. Hidden letters
   (`PdfLetter.IsHidden`: white, tiny, clipped, or covered text) do not count, so many lines of hidden filler cannot pull
   the body size down and turn short visible body-sized lines into headings, and the same lines without the filler stay
-  paragraphs; this holds for every `HiddenText` handling. Letters of undetermined visibility (soft masked text, for
-  example) are not hidden and count as visible. Only when no analyzed page has a visible letter, for example a
-  document that is nothing but an OCR text layer, is the body size computed from all letters, hidden ones included.
+  paragraphs; this holds for every `HiddenText` handling. Letters of undetermined visibility
+  (`PdfLetter.IsVisibilityUndetermined`: soft masked text, for example) do not count either: they stay in the text, but
+  40 lines of soft-masked 4 point filler do not make 12 point lines headings. When no analyzed page has a certainly
+  visible letter, the visible or undetermined letters decide (a page whose body is all under a soft mask keeps a body
+  size), and when there are none either, for example a document that is nothing but an OCR text layer, the body size
+  is computed from all letters, hidden ones included. The cost: a page whose body is undetermined but that has a
+  certainly visible title has that title's size as the body size, so it gets no inferred heading.
   `AnalyzePage` and `AnalyzeLetters` know their one page only.
 - *Which blocks.* A block can be a heading when it is visible, horizontal, not monospace, and not part of a continued
   paragraph, a table or list (`PdfLayoutPage.GetRegionOf`), or a caption; is not in the outer 7 percent of the page
@@ -4545,8 +4558,8 @@ that are kept, after a `MaxLettersPerPage` limit), and are the signal to render 
 visible letter, explicit spaces ignored), and `IsVisibilityUndetermined` (some letter has undetermined visibility); a
 `PdfLayoutWord` has `IsHidden`, `IsVisibilityUndetermined`, and `HiddenReasons`. `HiddenReasons` of a word or block is
 the union of all reasons of its letters, undetermined ones included. A word or block of undetermined text is not hidden
-because of it: it is kept by `Exclude` and `ExcludeHiddenText`, is not wrapped by `pdfkit text --hidden mark`, and
-counts as visible text for the body size. Words are not split where only the undetermined state changes. Hidden and
+because of it: it is kept by `Exclude` and `ExcludeHiddenText` and is not wrapped by `pdfkit text --hidden mark`, but it
+does not count for the body size (see below). Words are not split where only the undetermined state changes. Hidden and
 visible words on one baseline can still share a line and a block, so check `IsHidden` of the
 words, not only of the block, when you need exact text, or read the text with `PdfBlockTextOptions { ExcludeHiddenText =
 true }`, which leaves out hidden words and hidden letters (definite ones) in `GetText` of a block, page, or document
@@ -4559,10 +4572,12 @@ The detection has the limits stated under *Hidden Text and Optional Content*; an
 is visible.
 
 Hidden text does not change the visible structure the layout infers: `PdfLayoutPage.BodyFontSize`,
-`PdfLayoutDocument.BodyFontSize`, and the body size behind the inferred headings (see *Headings*) count visible letters
-only, with every handling, `Include` too. 40 lines of white 4 point text do not make 12 point lines headings. A page
-with hidden letters only keeps the body size of all its letters. `PdfLayoutBlock.Font` still describes every letter of
-the block, hidden ones included.
+`PdfLayoutDocument.BodyFontSize`, and the body size behind the inferred headings (see *Headings*) count certainly
+visible letters only, with every handling, `Include` too: letters with a hidden reason and letters whose visibility is
+undetermined (`IsVisibilityUndetermined`) are left out. 40 lines of white or soft-masked 4 point text do not make 12
+point lines headings. A page with no certainly visible letter uses the visible or undetermined letters, and a page with
+hidden letters only keeps the body size of all its letters. `PdfLayoutBlock.Font` still describes every letter of the
+block, hidden ones included.
 
 ### Scanned Pages
 

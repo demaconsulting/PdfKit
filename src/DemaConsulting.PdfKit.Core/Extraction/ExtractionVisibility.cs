@@ -182,8 +182,12 @@ internal static class ExtractionVisibility
     ///     give no reason. A blend mode other than Normal whose name is not recognized, or whose background is
     ///     unknown, gives <see cref="PdfHiddenReasons.BlendModeUnevaluated"/>. Normal paint over an unknown background
     ///     gives <see cref="PdfHiddenReasons.BackdropUnknown"/> when every channel the glyph paints has an extreme
-    ///     color (<see cref="IsExtremeColor"/>), and no reason otherwise. Soft masks and transparency groups drawn
-    ///     with a blend mode are not evaluated. The weakest of the painted channels decides: the same color only when
+    ///     color (<see cref="IsExtremeColor"/>), and no reason otherwise. Soft masks are not evaluated
+    ///     (<see cref="PdfHiddenReasons.SoftMasked"/>). The constant alpha and the blend mode of the enclosing
+    ///     transparency groups apply to the glyph as if it were painted directly with them (<see cref="PaintTracker.Group"/>):
+    ///     the alphas multiply, and the group's mode is the glyph's when it has none; a group mode together with a mode
+    ///     of the glyph's own, nested non-Normal group modes, and a mode in a knockout or isolated context give
+    ///     <see cref="PdfHiddenReasons.BlendModeUnevaluated"/>. The weakest of the painted channels decides: the same color only when
     ///     every channel is, low contrast when every channel is at least that, and a glyph is never given both reasons.
     /// </remarks>
     /// <param name="state">The graphics state of the glyph.</param>
@@ -207,6 +211,27 @@ internal static class ExtractionVisibility
             return PdfHiddenReasons.BlendModeUnevaluated;
         }
 
+        // The enclosing transparency groups: their constant alphas multiply the glyph's own, and their blend mode is the
+        // glyph's when it has none of its own; their blend mode and one of its own cannot be combined
+        var group = tracker.Group;
+        var fillAlpha = state.FillAlpha * group.FillAlpha;
+        var strokeAlpha = state.StrokeAlpha * group.StrokeAlpha;
+        if ((!fills || fillAlpha <= 0) && (!strokes || strokeAlpha <= 0))
+        {
+            // A group painted with alpha 0 shows nothing of what is in it, whatever lies behind it
+            return PdfHiddenReasons.SameColorAsBackground;
+        }
+
+        if (group.Unevaluated || (group.Mode != PdfBlendMode.Normal && mode != PdfBlendMode.Normal))
+        {
+            return PdfHiddenReasons.BlendModeUnevaluated;
+        }
+
+        if (group.Mode != PdfBlendMode.Normal)
+        {
+            mode = group.Mode;
+        }
+
         var backdrop = tracker.FindBackdrop(glyph, out var solid);
         if (backdrop == BackdropKind.Unknown)
         {
@@ -227,12 +252,12 @@ internal static class ExtractionVisibility
         var match = BackgroundMatch.SameColor;
         if (fills)
         {
-            match = Weakest(match, Compare(tracker.Colors.Resolve(state.FillColor), state.FillAlpha, mode, background, minimumContrast));
+            match = Weakest(match, Compare(tracker.Colors.Resolve(state.FillColor), fillAlpha, mode, background, minimumContrast));
         }
 
         if (strokes)
         {
-            match = Weakest(match, Compare(tracker.Colors.Resolve(state.StrokeColor), state.StrokeAlpha, mode, background, minimumContrast));
+            match = Weakest(match, Compare(tracker.Colors.Resolve(state.StrokeColor), strokeAlpha, mode, background, minimumContrast));
         }
 
         return match switch

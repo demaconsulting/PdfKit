@@ -287,27 +287,25 @@ and before the font warnings and the text limit are consulted, is classified wit
 `ExtractionVisibility.Classify(state, bounds, event's IsOptionalContentHidden, page crop box, rendering mode, point size 0)`
 and `ExtractionVisibility.ClassifyHeuristic(event, certain reasons, options, tracker)` (below the minimum size by the
 smaller of the rendered horizontal and vertical em sizes, soft masked, and the same color as the background, low
-contrast, an unevaluated blend mode, or an unknown backdrop from the `PaintTracker` the
-content events feed; see the subsystem design) into `PdfHiddenReasons` flags and counted. The reasons are in two
-categories (the masks `Definite` and `Undetermined`; see the subsystem design): `IsHidden` of the letter is a definite
-reason, `IsVisibilityUndetermined` an undetermined one without a definite one. `ClassifyHeuristic` does not add
+contrast, an unevaluated blend mode (including that of an enclosing transparency group), or an unknown backdrop from the
+`PaintTracker` the content events feed; see the subsystem design) into `PdfHiddenReasons` flags and counted. The reasons
+are in two categories (the masks `Definite` and `Undetermined`; see the subsystem design): `IsHidden` of the letter is a
+definite reason, `IsVisibilityUndetermined` an undetermined one without a definite one. `ClassifyHeuristic` does not add
 `BackdropUnknown` or `BlendModeUnevaluated` to a glyph that already has a definite reason from `Classify`,
 `ClassifyGlyphContent`, or `BelowMinimumSize`, and gives `BackdropUnknown` (no definite reason, Normal blend, backdrop
 unknown, every painted channel an extreme sRGB color: all channels at least 0.9 or all at most 0.1, fill and stroke
 both; `ExtractionVisibility.ExtremeColorLimit`) from the one backdrop query it already makes, so the tracker bounds are
-unchanged. Before the heuristics,
-`ClassifyGlyphContent` adds `GlyphDrawsNothing` for a glyph whose embedded font outline is empty (`HasEmptyOutline`,
-cached per font and glyph in `_emptyOutlines`, at most `MaxGlyphVerdicts`) or a Type 3 glyph whose earlier occurrence
-painted nothing (`_type3DrawsNothing`, keyed by font, code, and alpha context; a glyph shown in hidden optional content,
-an empty clip, or outside the clip is never watched, so it gives no verdict), skipping text without a character a reader
-would see (`HasVisibleText`: not white space, control, format, or combining mark). Counting is `_glyphsSeen`,
-`_hiddenCount`, and once per single flag in `_hiddenReasonCounts` for a glyph with a definite reason, and
-`_undeterminedCount` and once per single flag in `_undeterminedReasonCounts` for a glyph with undetermined reasons only
-(`TallyHidden`; a glyph is in one tally). With `PdfHiddenTextHandling.Exclude` a definitely hidden glyph
-(`IsExcludedAsHidden`: a definite reason) then
-returns, recorded nowhere but the tallies, and marks the open replacement-text span so that its replacement is not
-written at its end (`ActualTextSpan.ExcludeHidden`); a span in optional content that is off is not opened at all; a
-glyph of undetermined visibility is kept like visible text.
+unchanged. Before the heuristics, `ClassifyGlyphContent` adds `GlyphDrawsNothing` for a glyph whose embedded font
+outline is empty (`HasEmptyOutline`, cached per font and glyph in `_emptyOutlines`, at most `MaxGlyphVerdicts`) or a
+Type 3 glyph whose earlier occurrence painted nothing (`_type3DrawsNothing`, keyed by font, code, and alpha context; a
+glyph shown in hidden optional content, an empty clip, or outside the clip is never watched, so it gives no verdict),
+skipping text without a character a reader would see (`HasVisibleText`: not white space, control, format, or combining
+mark). Counting is `_glyphsSeen`, `_hiddenCount`, and once per single flag in `_hiddenReasonCounts` for a glyph with a
+definite reason, and `_undeterminedCount` and once per single flag in `_undeterminedReasonCounts` for a glyph with
+undetermined reasons only (`TallyHidden`; a glyph is in one tally). With `PdfHiddenTextHandling.Exclude` a definitely
+hidden glyph (`IsExcludedAsHidden`: a definite reason) then returns, recorded nowhere but the tallies, and marks the
+open replacement-text span so that its replacement is not written at its end (`ActualTextSpan.ExcludeHidden`); a span in
+optional content that is off is not opened at all; a glyph of undetermined visibility is kept like visible text.
 Otherwise the letter keeps the reasons in `HiddenReasons`, with its `VisibleFraction`. The partial file
 `PdfTextExtractor.Painted.cs` holds the event overrides that feed the tracker (not for annotation appearances) and the
 late decision of reasons that are known after later content ran. `Occluded`: each kept letter remembers the tracker's
@@ -322,24 +320,22 @@ reads agree: the letters found are copied with the extra reasons, the hidden cou
 adjusted (a letter that was of undetermined visibility and gets a late definite reason moves from the undetermined
 tally, subtracting its flags from the undetermined counts, to the hidden tally, adding the flags it keeps, which are
 those of before except `BackdropUnknown` and `BlendModeUnevaluated` (`NotWithDefinite`: the check at once never gives
-them next to a definite reason, so neither does the late one; `SoftMasked` stays) plus the late ones;
-a letter that was hidden gets only the new flags; a clean one counts as hidden), and with `Exclude` the letters are
-dropped (the late definite ones only) and the text rebuilt from the pieces `AppendText` recorded
-(`_segments`, kept only for `Exclude`): a piece goes with its letter, and a replacement text with its span only when
-every letter of the span is gone. Annotation appearance text is kept in segments too (`TextSegment.Annotation` is the
-position of the annotation's entry), so the rebuild also takes the text of a taken-out letter out of the annotation's
-`PdfAnnotationText`, drops an entry whose letters are all gone together with its line break, and joins what stays with
-one line break each, leaving the plain text, the letters, and `AnnotationTexts` in step; the values of form fields are
-kept as they are. `GetResult`
-adds, after the unmapped-glyph summaries and within the issue budget, the one `HiddenText` summary of
+them next to a definite reason, so neither does the late one; `SoftMasked` stays) plus the late ones; a letter that was
+hidden gets only the new flags; a clean one counts as hidden), and with `Exclude` the letters are dropped (the late
+definite ones only) and the text rebuilt from the pieces `AppendText` recorded (`_segments`, kept only for `Exclude`): a
+piece goes with its letter, and a replacement text with its span only when every letter of the span is gone. Annotation
+appearance text is kept in segments too (`TextSegment.Annotation` is the position of the annotation's entry), so the
+rebuild also takes the text of a taken-out letter out of the annotation's `PdfAnnotationText`, drops an entry whose
+letters are all gone together with its line break, and joins what stays with one line break each, leaving the plain
+text, the letters, and `AnnotationTexts` in step; the values of form fields are kept as they are. `GetResult` adds,
+after the unmapped-glyph summaries and within the issue budget, the one `HiddenText` summary of
 `ExtractionIssueMapper.CreateHiddenText` for `Mark` and `Exclude` when something is hidden (definite reasons only: a
-page with undetermined text alone gets no issue, and the new reason is named "backdrop not known" by
-`DescribeReason`; no `PdfIssueKind` was added, because undetermined text is not a defect of the file and the
-statistics carry the signal). The static `Extract` methods
-pass `options.OptionalContent` to the interpreter they create. The constructor refuses an undefined `HiddenText` with
-`ArgumentOutOfRangeException`, a negative, infinite, or NaN `MinimumVisibleFontSize` the same way, a `MinimumContrast`
-outside 1 to 21 or NaN the same way (when the option is set), and an `AnnotationAppearances` with a bit outside `All`
-the same way.
+page with undetermined text alone gets no issue, and the new reason is named "backdrop not known" by `DescribeReason`;
+no `PdfIssueKind` was added, because undetermined text is not a defect of the file and the statistics carry the signal).
+The static `Extract` methods pass `options.OptionalContent` to the interpreter they create. The constructor refuses an
+undefined `HiddenText` with `ArgumentOutOfRangeException`, a negative, infinite, or NaN `MinimumVisibleFontSize` the
+same way, a `MinimumContrast` outside 1 to 21 or NaN the same way (when the option is set), and an
+`AnnotationAppearances` with a bit outside `All` the same way.
 
 **Annotation summary.** `GetResult` also adds, after the hidden-text summary and within the issue budget, one
 `AnnotationAppearance` information issue (`CreateAnnotationSkips`) when the pass skipped any annotation: `Count` is the
