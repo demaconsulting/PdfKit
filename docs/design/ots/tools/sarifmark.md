@@ -11,8 +11,9 @@ data, rather than requiring reviewers to open the SARIF file separately.
 
 - SARIF-file reading of CodeQL code-scanning output
 - Markdown report generation summarizing SARIF findings
-- Enforcement mode, which returns a non-zero exit code when the SARIF input contains reported
-  issues
+- Exclude patterns (`--exclude`), which CI uses to leave `**/obj/**` and `**/bin/**` out of the report, so findings in
+  generated code and build output do not count as findings in authored code
+- Enforcement mode, which returns a non-zero exit code when the SARIF input contains reported issues
 
 ### Integration Pattern
 
