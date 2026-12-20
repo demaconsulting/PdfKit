@@ -131,6 +131,7 @@ sections:
               may be incomplete.
             children:
               - PdfKitCore-ObjectStore-TableRepair
+              - PdfKitCore-ObjectStore-GenerationClamp
               - PdfKitCore-ObjectStore-ObjectFallback
               - PdfKitCore-PdfDocument-EncryptionAndRepair
             tests:
@@ -754,6 +755,7 @@ sections:
             children:
               - PdfKitCore-PdfDocument-Issues
               - PdfKitCore-PdfDocument-PageLoss
+              - PdfKitCore-PdfDocument-GenerationClampIssues
               - PdfKitCore-PdfDocument-IssueMessages
               - PdfKitCore-PdfDocument-ValidatePages
               - PdfKitCore-PdfDocument-OpenOptions

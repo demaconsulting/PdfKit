@@ -109,6 +109,56 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that a file with a wrong page count and generation numbers that are out of range opens through the
+    ///     repair scan, resolves the page that is written <c>3 18446744073709551616 obj</c> from the reference <c>3 0 R</c>,
+    ///     and reports both clamps.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp()
+    {
+        // Arrange: the shape of the pdf.js file poppler-85140-0.pdf
+        var data = LenientOpeningTestFiles.BadCountAndOverflowingGeneration();
+
+        // Act: open the store and load the page through its reference
+        var store = ObjectStore.Open(data, null);
+        var page = store.GetObject(new PdfObjectId(3, 0));
+
+        // Assert: the page is found and both objects are reported with the generation as written
+        Assert.True(store.IsRepaired);
+        Assert.Equal(PdfNames.Page, Assert.IsType<PdfDictionary>(page)[PdfNames.Type]);
+        Assert.Equal(
+            ["18446744073709551616", "233245"],
+            store.ClampedGenerations.Select(clamp => clamp.WrittenGeneration));
+    }
+
+    /// <summary>
+    ///     Proves that a table that is read from the file notes a generation clamp when the object is loaded, once, and
+    ///     that the count that tells a cached issue list to refresh changes with it.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily()
+    {
+        // Arrange: a sound table, and an object that the catalog does not lead to, written with generation 70000
+        var store = ObjectStore.Open(LenientOpeningTestFiles.ClampedGenerationInSoundTable(), null);
+        var before = store.ClampedGenerationStamp;
+
+        // Act: load the object twice, as a first and a repeated load
+        var first = store.GetObject(new PdfObjectId(4, 0));
+        var stampAfter = store.ClampedGenerationStamp;
+        var second = store.GetObject(new PdfObjectId(4, 0));
+
+        // Assert: the table was not repaired, the object loads as generation 0, and one clamp was noted once
+        Assert.False(store.IsRepaired);
+        Assert.Equal("four", Assert.IsType<PdfString>(first).ToText());
+        Assert.Same(first, second);
+        Assert.Equal(before + 1, stampAfter);
+        Assert.Equal(stampAfter, store.ClampedGenerationStamp);
+        var clamp = Assert.Single(store.ClampedGenerations);
+        Assert.Equal(new PdfObjectId(4, 0), clamp.Id);
+        Assert.Equal("70000", clamp.WrittenGeneration);
+    }
+
+    /// <summary>
     ///     Proves that an object is loaded once and the same instance is returned afterwards.
     /// </summary>
     [Fact]

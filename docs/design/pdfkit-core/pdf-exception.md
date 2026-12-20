@@ -92,8 +92,8 @@ they come from (the user guide lists every code with its meaning):
 - **format**: `format.malformed` (the default of `PdfFormatException`), `format.syntax`, `format.xref-invalid`,
   `format.object-stream-invalid`, `format.stream-invalid`, `format.predictor-row-size`, `format.image-invalid`,
   `format.page-tree-invalid`, `format.conflicting-trailers`, `format.replaced-object`, `format.structure-repaired`
-  (the general code of `FileStructureRepaired`), and its finer codes `format.header-missing` and
-  `format.header-version-invalid`; set by the lexer, the object
+  (the general code of `FileStructureRepaired`), and its finer codes `format.header-missing`,
+  `format.header-version-invalid`, and `format.generation-clamped`; set by the lexer, the object
   parser, the cross-reference reader and repair, the object stream reader, the filters, the JPEG, JPEG 2000, PNG, and
   TIFF readers, and the page tree; the conflicting-trailers, replaced-object, and structure-repaired codes are document
   issues.

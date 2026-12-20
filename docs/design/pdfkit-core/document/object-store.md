@@ -40,6 +40,11 @@ budget). `RepairNotes` (internal) forwards the notes of the repair scan, such as
 `RepairReplacements` and `UnrecordedReplacements` (internal) forward the structured form of the replacement notes, and
 `HasConflictingEncrypt` (internal) forwards the finding of the repair scan, or of the scan made before the encryption
 was chosen, that trailers for one root disagree on `/Encrypt`;
+`ClampedGenerations`, `UnrecordedClampedGenerations`, and `ClampedGenerationStamp` (internal) report the objects whose
+out-of-range generation number was read as 0: the repair scan's records for a rebuilt table, otherwise the objects
+loaded so far (the store parses every object leniently about the generation, and notes a clamp once for each offset,
+at most 100, with the rest counted); the stamp, the number of clamps noted, changes when a load adds one, which lets
+`PdfDocument.Issues` notice that its cached list is stale;
 `PdfDocument.Issues` reports them as issues.
 
 Limits:

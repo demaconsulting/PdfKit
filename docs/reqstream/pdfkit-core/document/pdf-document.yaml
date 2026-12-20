@@ -514,6 +514,22 @@ sections:
                   - PdfDocument_Issues_Disposed_ThrowsObjectDisposedException
                   - PdfIssueKind_DocumentKinds_HaveExplicitValues
 
+              - id: PdfKitCore-PdfDocument-GenerationClampIssues
+                title: >-
+                  The PdfDocument unit shall record a file-structure-repaired issue with the code
+                  format.generation-clamped, the object in the issue and the generation as written and the offset in its
+                  context, for each object whose out-of-range generation number was read as 0, summarizing those
+                  beyond the first 100 with a count, shall read the pages of a file whose page tree names such an
+                  object, and shall include a clamp that an object loaded after the issues were first read has added the
+                  next time they are read.
+                justification: |
+                  A file whose page is written with a generation number past the range of the format (pdf.js
+                  poppler-85140-0.pdf) has its page; the caller must still be told that the number was read as 0, also for
+                  objects that are only loaded later, when the table of the file is sound.
+                tests:
+                  - PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage
+                  - PdfDocument_Issues_LazyClamp_InvalidatesSnapshot
+
               - id: PdfKitCore-PdfDocument-PageLoss
                 title: >-
                   The PdfDocument unit shall record an error issue with the code pages.none-recoverable whenever no

@@ -61,6 +61,22 @@ sections:
                   - ObjectStore_Open_RepairedFileWithReplacedObject_ReportsRepairNote
                   - ObjectStore_Open_RepairedFileWithReplacedObject_ExposesStructuredReplacement
 
+              - id: PdfKitCore-CrossReferenceRepair-LenientGeneration
+                title: >-
+                  The CrossReferenceRepair unit shall find an object whose header has a generation number that is out
+                  of range (above 65535, or too large for a number, up to 24 digits), register it with generation 0,
+                  and record each such object with the generation as written and its offset, keeping at most 100
+                  records and counting the rest, while not taking a header whose generation is not a run of digits for
+                  an object.
+                justification: |
+                  A generation number past the range of the format makes the scan skip the object, and the page tree that
+                  names it loses its page, although every reference names generation 0; the records let the document
+                  report that the number was read as 0.
+                tests:
+                  - CrossReferenceRepair_Scan_OverflowingGeneration_FindsObjectWithGenerationZero
+                  - CrossReferenceRepair_Scan_ManyClampedGenerations_RecordsCapped
+                  - CrossReferenceRepair_Scan_GenerationNotDigits_FindsNoObject
+
               - id: PdfKitCore-CrossReferenceRepair-Trailer
                 title: >-
                   The CrossReferenceRepair unit shall build a trailer from the trailers and cross-reference stream

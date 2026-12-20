@@ -61,6 +61,8 @@ internal sealed class CrossReferenceTable
         RepairReplacements = repair?.Replacements ?? [];
         UnrecordedReplacements = repair?.UnrecordedReplacements ?? 0;
         HasConflictingEncrypt = repair?.EncryptConflict ?? false;
+        ClampedGenerations = repair?.ClampedGenerations ?? [];
+        UnrecordedClampedGenerations = repair?.UnrecordedClampedGenerations ?? 0;
     }
 
     /// <summary>
@@ -72,11 +74,38 @@ internal sealed class CrossReferenceTable
     /// <param name="EncryptConflict">
     ///     <see langword="true"/> when trailers naming the same root disagree on <c>/Encrypt</c>.
     /// </param>
+    /// <param name="ClampedGenerations">
+    ///     The objects whose out-of-range generation number was read as 0 (at most the notes' cap), or
+    ///     <see langword="null"/> for none.
+    /// </param>
+    /// <param name="UnrecordedClampedGenerations">The number of clamps beyond those in <paramref name="ClampedGenerations"/>.</param>
     public readonly record struct RepairDetails(
         IReadOnlyList<string> Notes,
         IReadOnlyList<RepairReplacement> Replacements,
         int UnrecordedReplacements,
-        bool EncryptConflict = false);
+        bool EncryptConflict = false,
+        IReadOnlyList<ClampedGeneration>? ClampedGenerations = null,
+        int UnrecordedClampedGenerations = 0);
+
+    /// <summary>
+    ///     An object whose generation number was out of range and was read as 0.
+    /// </summary>
+    /// <param name="Id">The identity of the object, with generation 0.</param>
+    /// <param name="Offset">The file offset of the object header.</param>
+    /// <param name="WrittenGeneration">The generation number as written in the file.</param>
+    public readonly record struct ClampedGeneration(PdfObjectId Id, long Offset, string WrittenGeneration);
+
+    /// <summary>
+    ///     Gets the objects whose out-of-range generation number a repair scan read as 0, in file order, without those
+    ///     beyond the recording cap; empty for a table read from cross-reference sections.
+    /// </summary>
+    public IReadOnlyList<ClampedGeneration> ClampedGenerations { get; }
+
+    /// <summary>
+    ///     Gets the number of clamped generation numbers beyond those in <see cref="ClampedGenerations"/>; 0 when none
+    ///     were dropped.
+    /// </summary>
+    public int UnrecordedClampedGenerations { get; }
 
     /// <summary>
     ///     Gets a value indicating whether a repair scan found trailers that name the same root but disagree on

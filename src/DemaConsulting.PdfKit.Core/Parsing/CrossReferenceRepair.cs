@@ -15,7 +15,11 @@ namespace DemaConsulting.PdfKit.Parsing;
 ///         balanced strings are skipped whole, and a header must begin at a token of its own and is read
 ///         forward (a comment may separate its parts), so decoy text such as <c>/3 0 obj</c> or
 ///         <c>% 3 0 obj</c> is never taken for an object. A later definition of an object number replaces an
-///         earlier one, as an incremental update would, and is recorded as a repair note.
+///         earlier one, as an incremental update would, and is recorded as a repair note. A generation number that
+///         is out of range (above 65535, or too large for a number, up to
+///         <see cref="ObjectParser.MaxLenientGenerationDigits"/> digits) does not hide the object: it is read as
+///         generation 0, which is what a reference to the object names, and each such object is recorded
+///         (<see cref="CrossReferenceTable.ClampedGenerations"/>).
 ///         <c>trailer</c> dictionaries and cross-reference stream dictionaries are collected and merged into
 ///         one trailer.
 ///     </para>
@@ -71,11 +75,6 @@ internal static class CrossReferenceRepair
     ///     The maximum number of digits of an object number: 10.
     /// </summary>
     private const int MaxNumberDigits = 10;
-
-    /// <summary>
-    ///     The maximum number of digits of a generation number: 5.
-    /// </summary>
-    private const int MaxGenerationDigits = 5;
 
     /// <summary>
     ///     Scans a file for objects and trailers and builds a cross-reference table from them.
@@ -155,7 +154,9 @@ internal static class CrossReferenceRepair
                 state.GetNotes(),
                 state.GetReplacements(),
                 state.UnrecordedReplacements,
-                encryptConflict));
+                encryptConflict,
+                state.GetClampedGenerations(),
+                state.UnrecordedClamps));
     }
 
     /// <summary>
@@ -218,7 +219,9 @@ internal static class CrossReferenceRepair
                 table.RepairNotes,
                 table.RepairReplacements,
                 table.UnrecordedReplacements,
-                table.HasConflictingEncrypt));
+                table.HasConflictingEncrypt,
+                table.ClampedGenerations,
+                table.UnrecordedClampedGenerations));
     }
 
     /// <summary>
@@ -531,7 +534,7 @@ internal static class CrossReferenceRepair
         }
 
         var generationEnd = SkipDigits(span, generationStart, span.Length);
-        if (generationEnd - generationStart is < 1 or > MaxGenerationDigits ||
+        if (generationEnd - generationStart is < 1 or > ObjectParser.MaxLenientGenerationDigits ||
             (generationEnd < span.Length && Lexer.IsRegular(span[generationEnd])))
         {
             return numberEnd;
@@ -589,7 +592,7 @@ internal static class CrossReferenceRepair
         IndirectObject parsed;
         try
         {
-            parsed = new ObjectParser(new Lexer(data, headerStart)).ParseIndirectObject();
+            parsed = new ObjectParser(new Lexer(data, headerStart)).ParseIndirectObject(lenientGeneration: true);
         }
         catch (PdfFormatException)
         {
@@ -601,6 +604,11 @@ internal static class CrossReferenceRepair
         if (state.Entries.TryGetValue(parsed.Id.Number, out var replaced))
         {
             state.NoteReplacement(parsed.Id, replaced.Offset, headerStart);
+        }
+
+        if (parsed.WrittenGeneration is { } written)
+        {
+            state.NoteClampedGeneration(parsed.Id, headerStart, written);
         }
 
         state.Entries[parsed.Id.Number] = CrossReferenceEntry.InUse(headerStart, parsed.Id.Generation);
@@ -893,6 +901,16 @@ internal static class CrossReferenceRepair
         private int _replacements;
 
         /// <summary>
+        ///     The objects whose generation number was read as 0 recorded so far, at most <see cref="MaxRepairNotes"/>.
+        /// </summary>
+        private readonly List<CrossReferenceTable.ClampedGeneration> _clampRecords = [];
+
+        /// <summary>
+        ///     The number of clamped generation numbers seen, including those beyond the cap.
+        /// </summary>
+        private int _clamps;
+
+        /// <summary>
         ///     Gets or sets the bytes of failed string look-ahead that may still be spent.
         /// </summary>
         public long LookaheadBudget { get; set; }
@@ -947,6 +965,32 @@ internal static class CrossReferenceRepair
                 _records.Add(new RepairReplacement(id, earlier, later));
             }
         }
+
+        /// <summary>
+        ///     Records that an object's out-of-range generation number was read as 0.
+        /// </summary>
+        /// <param name="id">The identity of the object, with generation 0.</param>
+        /// <param name="offset">The offset of the object header.</param>
+        /// <param name="written">The generation number as written.</param>
+        public void NoteClampedGeneration(PdfObjectId id, long offset, string written)
+        {
+            _clamps++;
+            if (_clampRecords.Count < MaxRepairNotes)
+            {
+                _clampRecords.Add(new CrossReferenceTable.ClampedGeneration(id, offset, written));
+            }
+        }
+
+        /// <summary>
+        ///     Gets the clamped generations recorded, in file order, without those beyond the cap.
+        /// </summary>
+        /// <returns>The recorded clamps.</returns>
+        public List<CrossReferenceTable.ClampedGeneration> GetClampedGenerations() => [.. _clampRecords];
+
+        /// <summary>
+        ///     Gets the number of clamps seen beyond those recorded.
+        /// </summary>
+        public int UnrecordedClamps => _clamps - _clampRecords.Count;
 
         /// <summary>
         ///     Gets the structured replacements recorded, in file order, without those beyond the cap.

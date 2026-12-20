@@ -195,6 +195,16 @@ structured replacement through the store's internal `RepairReplacements` with th
 definitions, and no unrecorded replacements. This scenario is tested by
 `ObjectStore_Open_RepairedFileWithReplacedObject_ExposesStructuredReplacement`.
 
+**ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp**: the file of the pdf.js
+`poppler-85140-0.pdf` shape opens as repaired, `3 0 R` resolves to the page that is written
+`3 18446744073709551616 obj`, and the store lists the two clamps with the generations as written. This scenario is
+tested by `ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp`.
+
+**ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily**: with a sound classic table, the clamp of an
+object written `4 70000 obj` is noted only when the object is loaded, once however often it is loaded again, the table
+is not repaired, and the stamp that tells the document to refresh its issues increases by one. This scenario is tested
+by `ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily`.
+
 **ObjectStore_Open_RootWithoutCatalog_RebuildsTable** (error path): a readable table whose root is missing is replaced
 by the scan, which finds the catalog. This scenario is tested by `ObjectStore_Open_RootWithoutCatalog_RebuildsTable`.
 

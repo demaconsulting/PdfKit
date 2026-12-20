@@ -558,6 +558,55 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a file with a wrong page count and an out-of-range generation number reads its page (the shape
+    ///     of the pdf.js file <c>poppler-85140-0.pdf</c>), reports the clamps, and does not report the pages as lost.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage()
+    {
+        // Arrange: the file
+        var data = LenientOpeningTestFiles.BadCountAndOverflowingGeneration();
+
+        // Act: open the document and read its issues
+        using var document = PdfDocument.Open(data);
+        var issues = document.Issues;
+
+        // Assert: one page, the declared count kept, a clamp issue for each object, and no lost-pages error
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(213804087, document.DeclaredPageCount);
+        Assert.DoesNotContain(issues, issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable);
+        var clamps = issues.Where(issue => issue.Code == PdfErrorCodes.FormatGenerationClamped).ToList();
+        Assert.Equal([new PdfObjectId(3, 0), new PdfObjectId(4, 0)], clamps.Select(issue => issue.ObjectId!.Value));
+        Assert.All(clamps, issue => Assert.Equal(PdfIssueKind.FileStructureRepaired, issue.Kind));
+        Assert.All(clamps, issue => Assert.Equal(PdfIssueSeverity.Warning, issue.Severity));
+        Assert.Equal("18446744073709551616", clamps[0].Context["writtenGeneration"]);
+        Assert.Equal("233245", clamps[1].Context["writtenGeneration"]);
+    }
+
+    /// <summary>
+    ///     Proves that a clamp noted after <see cref="PdfDocument.Issues"/> was read refreshes the list the next time it
+    ///     is read, for a file whose table is sound.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_LazyClamp_InvalidatesSnapshot()
+    {
+        // Arrange: the issues are read once, when only the page (object 3, generation 65536) has been loaded
+        using var document = PdfDocument.Open(LenientOpeningTestFiles.ClampedGenerationInSoundTable());
+        var first = document.Issues;
+
+        // Act: load the object that the page tree does not reach, then read the issues again
+        _ = document.GetObject(new PdfObjectId(4, 0));
+        var second = document.Issues;
+
+        // Assert: the page's clamp was there at first, and the second list has one more
+        Assert.Equal([new PdfObjectId(3, 0)], first.Where(issue => issue.Code == PdfErrorCodes.FormatGenerationClamped).Select(issue => issue.ObjectId!.Value));
+        Assert.Equal(
+            [new PdfObjectId(3, 0), new PdfObjectId(4, 0)],
+            second.Where(issue => issue.Code == PdfErrorCodes.FormatGenerationClamped).Select(issue => issue.ObjectId!.Value));
+        Assert.Same(second, document.Issues);
+    }
+
+    /// <summary>
     ///     Gets the data that is not a PDF file: empty and tiny data, text, the start of a PNG file, and random bytes.
     /// </summary>
     public static TheoryData<byte[]> NotAPdfData

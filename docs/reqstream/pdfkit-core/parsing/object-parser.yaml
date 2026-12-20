@@ -60,6 +60,24 @@ sections:
                   - ObjectParser_ParseIndirectObject_WrongNumber_ThrowsPdfFormatException
                   - ObjectParser_ParseIndirectObject_InvalidHeader_ThrowsPdfFormatException
 
+              - id: PdfKitCore-ObjectParser-LenientGeneration
+                title: >-
+                  The ObjectParser unit shall, when asked for the lenient reading of an object header, read a generation
+                  number that is a run of at most 24 digits and above 65535, including one too large for a number, as
+                  generation 0 and report the generation as written, shall keep reading a generation in range as
+                  written, shall still reject a generation that is signed, has a decimal point, or has more than 24
+                  digits, and shall reject every out-of-range generation when the lenient reading is not asked for.
+                justification: |
+                  Some real-world files write an object's generation number past the range of the format (the pdf.js
+                  file poppler-85140-0.pdf has 18446744073709551616), while every reference to the object names
+                  generation 0; reading the header as generation 0 keeps the object reachable. The strict default
+                  keeps the parser an exact reader for the callers that need one.
+                tests:
+                  - ObjectParser_ParseIndirectObject_LenientGeneration_ClampsToZero
+                  - ObjectParser_ParseIndirectObject_LenientGenerationNotDigits_ThrowsPdfFormatException
+                  - ObjectParser_ParseIndirectObject_LenientGenerationInRange_IsNotClamped
+                  - ObjectParser_ParseIndirectObject_InvalidHeader_ThrowsPdfFormatException
+
               - id: PdfKitCore-ObjectParser-StreamLength
                 title: >-
                   The ObjectParser unit shall delimit stream data by its direct or indirect length, after the

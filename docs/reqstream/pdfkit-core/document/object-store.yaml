@@ -182,6 +182,21 @@ sections:
                   - ObjectStore_Open_RepairedFileWithObjectStream_FindsCompressedObjects
                   - ObjectStore_Open_NoCatalog_ThrowsPdfFormatException
 
+              - id: PdfKitCore-ObjectStore-GenerationClamp
+                title: >-
+                  The ObjectStore unit shall read an object whose header has a generation number that is out of range as
+                  generation 0, both in a rebuilt table and when it loads an object through a table read from the file
+                  or found by the per-object fallback, so that a reference to generation 0 resolves it, and shall expose
+                  the objects it did this for, each once, with the generation as written, together with a number that
+                  changes when one is added.
+                justification: |
+                  Without it a page whose header carries an out-of-range generation number is lost with its page tree
+                  (pdf.js poppler-85140-0.pdf); a clamp found when an object is loaded, after the issues were first read,
+                  must still reach the issues, which the changing number lets the document notice.
+                tests:
+                  - ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp
+                  - ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily
+
               - id: PdfKitCore-ObjectStore-ObjectFallback
                 title: >-
                   The ObjectStore unit shall load an object whose cross-reference entry points at the wrong offset

@@ -457,6 +457,16 @@ by `PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject`.
 issues and one summary with count 49 and no object. This scenario is tested by
 `PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap`.
 
+**PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage**: the file of the pdf.js `poppler-85140-0.pdf` shape
+(a `/Count` of 213804087 and the generations 18446744073709551616 and 233245) has one page, keeps the declared count,
+has no `pages.none-recoverable` issue, and has one `FileStructureRepaired` warning with the code
+`format.generation-clamped` for each of objects 3 and 4, with the generation as written in the context. This scenario is
+tested by `PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage`.
+
+**PdfDocument_Issues_LazyClamp_InvalidatesSnapshot**: with a sound table, the issues read first hold the clamp of the
+page only; after the object that the tree does not reach is loaded, the next read holds both clamps, and a repeated
+read returns the same list. This scenario is tested by `PdfDocument_Issues_LazyClamp_InvalidatesSnapshot`.
+
 **PdfDocument_Issues_TrailersDisagreeOnEncrypt_ReportsConflictingTrailers** (error path): a file without
 cross-reference data whose first trailer names `/Encrypt` and whose newest trailer for the same root does not is read as
 plain and reports one `ConflictingTrailers` warning whose context says the encryption was `ignored`. This scenario is

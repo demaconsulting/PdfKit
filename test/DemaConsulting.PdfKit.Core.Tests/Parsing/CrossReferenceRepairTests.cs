@@ -32,6 +32,70 @@ public class CrossReferenceRepairTests
         "4 0 obj\n<< /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n";
 
     /// <summary>
+    ///     Proves that the scan finds objects whose generation numbers are out of range (past 2<sup>64</sup>, and 233245),
+    ///     with generation 0 and a record of each clamp, so that a reference to generation 0 resolves.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_OverflowingGeneration_FindsObjectWithGenerationZero()
+    {
+        // Arrange: the shape of the pdf.js file poppler-85140-0.pdf
+        var data = LenientOpeningTestFiles.BadCountAndOverflowingGeneration();
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: objects 3 and 4 are found with generation 0, and both clamps are recorded with the generation as written
+        Assert.Equal(0, table.Entries[3].Generation);
+        Assert.Equal(0, table.Entries[4].Generation);
+        Assert.Equal(
+            [("3", "18446744073709551616"), ("4", "233245")],
+            table.ClampedGenerations.Select(clamp => (clamp.Id.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), clamp.WrittenGeneration)));
+        Assert.All(table.ClampedGenerations, clamp => Assert.Equal(0, clamp.Id.Generation));
+        Assert.Equal(0, table.UnrecordedClampedGenerations);
+        Assert.Equal(
+            (long)Encoding.ASCII.GetString(data).IndexOf("3 18446744073709551616 obj", StringComparison.Ordinal),
+            table.ClampedGenerations[0].Offset);
+    }
+
+    /// <summary>
+    ///     Proves that the clamped generations are capped like the notes, with the rest counted.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_ManyClampedGenerations_RecordsCapped()
+    {
+        // Arrange: 150 objects with a generation number out of range
+        var builder = new PdfTestFileBuilder().Object(1, Catalog);
+        for (var number = 2; number < 152; number++)
+        {
+            builder.Raw($"{number} 99999 obj\n(v)\nendobj\n");
+        }
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(builder.Build());
+
+        // Assert: 100 records and 50 beyond them
+        Assert.Equal(100, table.ClampedGenerations.Count);
+        Assert.Equal(50, table.UnrecordedClampedGenerations);
+    }
+
+    /// <summary>
+    ///     Proves that a generation number that is not a run of digits is not taken for an object header.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_GenerationNotDigits_FindsNoObject()
+    {
+        // Arrange: a catalog and a "header" whose generation is a decimal number
+        var data = Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj\n" + Catalog + "\nendobj\n3 1.5 obj\n(x)\nendobj\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: only object 1, and no clamp
+        Assert.Equal([1], table.Entries.Keys);
+        Assert.Empty(table.ClampedGenerations);
+    }
+
+    /// <summary>
     ///     Proves that a file without cross-reference data is rebuilt from its objects, with the catalog as root.
     /// </summary>
     [Fact]

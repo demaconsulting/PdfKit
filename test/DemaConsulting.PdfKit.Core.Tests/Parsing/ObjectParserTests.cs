@@ -331,6 +331,67 @@ public class ObjectParserTests
     }
 
     /// <summary>
+    ///     Proves that the lenient option reads a generation number that is out of range as 0 and reports the text as
+    ///     written, while the strict default still rejects the header.
+    /// </summary>
+    /// <param name="text">The object with the out-of-range generation.</param>
+    /// <param name="written">The generation as written.</param>
+    [Theory]
+    [InlineData("3 65536 obj\nnull\nendobj", "65536")]
+    [InlineData("3 233245 obj\nnull\nendobj", "233245")]
+    [InlineData("3 18446744073709551616 obj\n<< /A 1 >>\nendobj", "18446744073709551616")]
+    public void ObjectParser_ParseIndirectObject_LenientGeneration_ClampsToZero(string text, string written)
+    {
+        // Act: parse leniently and strictly
+        var parsed = CreateParser(text).ParseIndirectObject(3, lenientGeneration: true);
+        var strict = Assert.Throws<PdfFormatException>(() => CreateParser(text).ParseIndirectObject(3));
+
+        // Assert: generation 0 with the text as written, and the strict parse reports the header at offset 0
+        Assert.Equal(new PdfObjectId(3, 0), parsed.Id);
+        Assert.True(parsed.IsGenerationClamped);
+        Assert.Equal(written, parsed.WrittenGeneration);
+        Assert.Equal(0, strict.Offset);
+    }
+
+    /// <summary>
+    ///     Proves that the lenient option leaves a generation that is in range as written, and still rejects a
+    ///     generation that is not a run of digits or is longer than the lenient limit.
+    /// </summary>
+    /// <param name="text">The object with a malformed generation.</param>
+    [Theory]
+    [InlineData("3 1.5 obj null endobj")]
+    [InlineData("3 -1 obj null endobj")]
+    [InlineData("3 +70000 obj null endobj")]
+    [InlineData("3 70000.5 obj null endobj")]
+    [InlineData("3 1234567890123456789012345 obj null endobj")]
+    public void ObjectParser_ParseIndirectObject_LenientGenerationNotDigits_ThrowsPdfFormatException(string text)
+    {
+        // Arrange: a parser over the text
+        var parser = CreateParser(text);
+
+        // Act / Assert: the header is still rejected
+        Assert.Throws<PdfFormatException>(() => parser.ParseIndirectObject(lenientGeneration: true));
+    }
+
+    /// <summary>
+    ///     Proves that a generation that is in range is read as written by the lenient option.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseIndirectObject_LenientGenerationInRange_IsNotClamped()
+    {
+        // Arrange: the largest valid generation
+        var parser = CreateParser("3 65535 obj null endobj");
+
+        // Act: parse leniently
+        var parsed = parser.ParseIndirectObject(3, lenientGeneration: true);
+
+        // Assert: read as written
+        Assert.Equal(new PdfObjectId(3, 65535), parsed.Id);
+        Assert.False(parsed.IsGenerationClamped);
+        Assert.Null(parsed.WrittenGeneration);
+    }
+
+    /// <summary>
     ///     Proves that stream data is delimited by a correct direct length, even when the data contains the
     ///     endstream keyword.
     /// </summary>

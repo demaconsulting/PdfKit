@@ -454,6 +454,9 @@ sections:
           file must still be refused with a clear error.
         children:
           - PdfKitCore-Document-Version
+          - PdfKitCore-Parsing-Repair
+          - PdfKitCore-Document-Repair
+          - PdfKitCore-Document-Diagnostics
         tests:
           - PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues
           - PdfKitCore_MalformedInput_NotADocument_ThrowsPdfFormatException

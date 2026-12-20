@@ -43,7 +43,7 @@ public sealed partial class PdfDocument
     ///     The list <see cref="Issues"/> returned last, with the lists it was built from; it is reused for as long as
     ///     neither list has been replaced, which is how an edit that discards them is noticed.
     /// </summary>
-    private (List<PdfIssue> Tree, List<PdfIssue>? Content, IReadOnlyList<PdfIssue> Snapshot)? _issuesSnapshot;
+    private (List<PdfIssue> Tree, List<PdfIssue>? Content, int Clamps, IReadOnlyList<PdfIssue> Snapshot)? _issuesSnapshot;
 
     /// <summary>
     ///     Gets the problems of the document that were tolerated while reading it: a damaged page tree, and objects
@@ -81,6 +81,18 @@ public sealed partial class PdfDocument
     ///                 (<see cref="PdfErrorCodes.FormatHeaderVersionInvalid"/>): the version is then assumed to be 1.4,
     ///                 which the context key <c>assumedVersion</c> names (the key <c>header</c> has the header text
     ///                 that was found, when there is one);
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 one <see cref="PdfIssueKind.FileStructureRepaired"/> issue with the code
+    ///                 <see cref="PdfErrorCodes.FormatGenerationClamped"/> for each object whose generation number in
+    ///                 its header is out of range (above 65535, or too large for a number): the object is read as
+    ///                 generation 0, so that references to it (which name generation 0) find it. The issue has the object
+    ///                 in <see cref="PdfIssue.ObjectId"/> and the context keys <c>writtenGeneration</c> and
+    ///                 <c>offset</c>; clamps beyond the first 100 are summarized in one more issue whose
+    ///                 <see cref="PdfIssue.Count"/> is their number. A repaired file reports every such object it
+    ///                 found; any other file reports the objects loaded so far, so the list can grow as objects are read;
     ///             </description>
     ///         </item>
     ///         <item>
@@ -123,7 +135,10 @@ public sealed partial class PdfDocument
             _ = Pages;
             var tree = _treeIssues ??= WalkPageTree(out _);
             var content = _contentIssues;
-            if (_issuesSnapshot is { } cached && ReferenceEquals(cached.Tree, tree) && ReferenceEquals(cached.Content, content))
+
+            // An object loaded since the list was built can have added a generation clamp, which also invalidates it
+            var clamps = _store?.ClampedGenerationStamp ?? 0;
+            if (_issuesSnapshot is { } cached && ReferenceEquals(cached.Tree, tree) && ReferenceEquals(cached.Content, content) && cached.Clamps == clamps)
             {
                 return cached.Snapshot;
             }
@@ -136,7 +151,7 @@ public sealed partial class PdfDocument
 
             AddRepairIssues(issues);
             var snapshot = issues.AsReadOnly();
-            _issuesSnapshot = (tree, content, snapshot);
+            _issuesSnapshot = (tree, content, clamps, snapshot);
             return snapshot;
         }
     }
@@ -315,10 +330,51 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    ///     Adds the issues about what was tolerated while the file was opened: a missing or invalid header.
+    ///     Adds the issues about what was tolerated while the file was opened: a missing or invalid header, and objects
+    ///     whose out-of-range generation number was read as 0.
     /// </summary>
     /// <param name="issues">The list to add the issues to.</param>
     private void AddOpenIssues(List<PdfIssue> issues)
+    {
+        AddHeaderIssue(issues);
+        if (_store is not { } store)
+        {
+            return;
+        }
+
+        foreach (var clamp in store.ClampedGenerations)
+        {
+            issues.Add(new PdfIssue(
+                PdfIssueKind.FileStructureRepaired,
+                PdfIssueSeverity.Warning,
+                $"Object {clamp.Id} has the generation number {clamp.WrittenGeneration}, which is out of range; it is read as generation 0.")
+            {
+                Code = PdfErrorCodes.FormatGenerationClamped,
+                ObjectId = clamp.Id,
+                Context = IssueFactory.CreateContext(
+                    ("writtenGeneration", clamp.WrittenGeneration),
+                    ("offset", clamp.Offset.ToString(CultureInfo.InvariantCulture))),
+            });
+        }
+
+        if (store.UnrecordedClampedGenerations > 0)
+        {
+            issues.Add(new PdfIssue(
+                PdfIssueKind.FileStructureRepaired,
+                PdfIssueSeverity.Warning,
+                $"{store.UnrecordedClampedGenerations} more objects have a generation number that is out of range; they are read as generation 0.")
+            {
+                Code = PdfErrorCodes.FormatGenerationClamped,
+                Count = store.UnrecordedClampedGenerations,
+            });
+        }
+    }
+
+    /// <summary>
+    ///     Adds the issue about a missing or invalid file header.
+    /// </summary>
+    /// <param name="issues">The list to add the issue to.</param>
+    private void AddHeaderIssue(List<PdfIssue> issues)
     {
         if (_header.Problem == HeaderProblem.None)
         {

@@ -116,6 +116,11 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public const int MaxCrossReferenceEntries = CrossReferenceReader.MaxEntriesPerSection;
 
     /// <summary>
+    ///     The most generation-number clamps the store records itself: 100, the cap of the repair scan's notes.
+    /// </summary>
+    private const int MaxRecordedClamps = 100;
+
+    /// <summary>
     ///     The complete file data.
     /// </summary>
     private readonly ReadOnlyMemory<byte> _data;
@@ -221,6 +226,22 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     that disagree on <c>/Encrypt</c>, although the table of the file stays in use.
     /// </summary>
     private bool _scanShowsConflict;
+
+    /// <summary>
+    ///     The objects whose out-of-range generation number was read as 0 when they were loaded through a table that was
+    ///     read from the file or by the per-object fallback (a rebuilt table has the scan's own list).
+    /// </summary>
+    private readonly List<CrossReferenceTable.ClampedGeneration> _clamped = [];
+
+    /// <summary>
+    ///     The offsets of the clamps noted so far, so that loading an object again does not note it again.
+    /// </summary>
+    private readonly HashSet<long> _clampedOffsets = [];
+
+    /// <summary>
+    ///     The number of clamps beyond the <see cref="MaxRecordedClamps"/> recorded.
+    /// </summary>
+    private int _unrecordedClamps;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ObjectStore"/> class and sets up decryption.
@@ -362,6 +383,26 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     capped); 0 when none were dropped.
     /// </summary>
     internal int UnrecordedReplacements => _table.UnrecordedReplacements;
+
+    /// <summary>
+    ///     Gets the objects whose out-of-range generation number was read as 0: those the repair scan found when the
+    ///     table was rebuilt, otherwise those loaded so far; the list grows as objects are loaded.
+    /// </summary>
+    internal IReadOnlyList<CrossReferenceTable.ClampedGeneration> ClampedGenerations =>
+        _table.IsRepaired ? _table.ClampedGenerations : _clamped;
+
+    /// <summary>
+    ///     Gets the number of clamped generation numbers beyond those in <see cref="ClampedGenerations"/> (the recording
+    ///     is capped); 0 when none were dropped.
+    /// </summary>
+    internal int UnrecordedClampedGenerations =>
+        _table.IsRepaired ? _table.UnrecordedClampedGenerations : _unrecordedClamps;
+
+    /// <summary>
+    ///     Gets a number that changes whenever a clamp is noted, so that a cached list of issues can tell that an
+    ///     object loaded since has added one.
+    /// </summary>
+    internal int ClampedGenerationStamp => ClampedGenerations.Count + UnrecordedClampedGenerations;
 
     /// <summary>
     ///     Gets the total decoded size of the object streams kept in the cache.
@@ -1027,7 +1068,48 @@ internal sealed class ObjectStore : IPdfObjectResolver
             throw new PdfFormatException($"The offset of object {number} is outside the file.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
-        return new ObjectParser(new Lexer(_data, (int)offset), this, _values).ParseIndirectObject(number);
+        return ParseObjectAt(offset, number);
+    }
+
+    /// <summary>
+    ///     Parses the indirect object at an offset, reading an out-of-range generation number as 0 and noting it.
+    /// </summary>
+    /// <param name="offset">The byte offset of the object header; inside the data.</param>
+    /// <param name="number">The expected object number.</param>
+    /// <returns>The parsed object, not yet decrypted.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the offset does not hold a valid object with that number.</exception>
+    private IndirectObject ParseObjectAt(long offset, int number)
+    {
+        var parsed = new ObjectParser(new Lexer(_data, (int)offset), this, _values).ParseIndirectObject(number, lenientGeneration: true);
+
+        // A rebuilt table already holds what its scan found; any other table learns of the clamp now
+        if (parsed.WrittenGeneration is { } written && !_table.IsRepaired)
+        {
+            NoteClampedGeneration(new CrossReferenceTable.ClampedGeneration(parsed.Id, offset, written));
+        }
+
+        return parsed;
+    }
+
+    /// <summary>
+    ///     Notes an object whose out-of-range generation number was read as 0, once for each offset.
+    /// </summary>
+    /// <param name="clamp">The clamp.</param>
+    private void NoteClampedGeneration(CrossReferenceTable.ClampedGeneration clamp)
+    {
+        if (!_clampedOffsets.Add(clamp.Offset))
+        {
+            return;
+        }
+
+        if (_clamped.Count < MaxRecordedClamps)
+        {
+            _clamped.Add(clamp);
+        }
+        else
+        {
+            _unrecordedClamps++;
+        }
     }
 
     /// <summary>

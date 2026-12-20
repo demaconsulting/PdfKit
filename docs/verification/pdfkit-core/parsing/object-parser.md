@@ -88,6 +88,20 @@ is reported before its invalid body is read. This scenario is tested by
 references, negative, too high in generation, or real are reported (five cases). This scenario is tested by
 `ObjectParser_ParseIndirectObject_InvalidHeader_ThrowsPdfFormatException`.
 
+**ObjectParser_ParseIndirectObject_LenientGeneration_ClampsToZero**: with the lenient option, generations 65536, 233245,
+and 18446744073709551616 (past the 64-bit range, which the lexer reads as a real) give generation 0 and the text as
+written, and the strict parse of the same text reports the header at offset 0. This scenario is tested by
+`ObjectParser_ParseIndirectObject_LenientGeneration_ClampsToZero`.
+
+**ObjectParser_ParseIndirectObject_LenientGenerationNotDigits_ThrowsPdfFormatException** (error path): with the lenient
+option a generation that is a decimal number (`1.5`, `70000.5`), signed (`-1`, `+70000`), or 25 digits long is still
+rejected. This scenario is tested by
+`ObjectParser_ParseIndirectObject_LenientGenerationNotDigits_ThrowsPdfFormatException`.
+
+**ObjectParser_ParseIndirectObject_LenientGenerationInRange_IsNotClamped** (boundary): the largest valid generation,
+65535, is read as written with no written text. This scenario is tested by
+`ObjectParser_ParseIndirectObject_LenientGenerationInRange_IsNotClamped`.
+
 **ObjectParser_ParseIndirectObject_StreamWithDirectLength_ReturnsData**: data containing `endstream` is kept whole by
 its direct length. This scenario is tested by `ObjectParser_ParseIndirectObject_StreamWithDirectLength_ReturnsData`.
 

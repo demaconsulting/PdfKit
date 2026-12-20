@@ -1026,6 +1026,11 @@ public partial class PdfKitCoreTests
                     .Build(),
                 PdfErrorCodes.FormatHeaderVersionInvalid
             },
+            {
+                "generation number out of range",
+                LenientOpeningTestFiles.BadCountAndOverflowingGeneration(),
+                PdfErrorCodes.FormatGenerationClamped
+            },
         };
 
     /// <summary>

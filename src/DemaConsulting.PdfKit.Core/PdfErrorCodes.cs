@@ -153,7 +153,8 @@ public static class PdfErrorCodes
     /// <summary>
     ///     The structure of the file was tolerated while it was opened (the general code of
     ///     <see cref="PdfIssueKind.FileStructureRepaired"/>; a document issue). The finer codes
-    ///     <see cref="FormatHeaderMissing"/> and <see cref="FormatHeaderVersionInvalid"/> say what was tolerated.
+    ///     <see cref="FormatHeaderMissing"/>, <see cref="FormatHeaderVersionInvalid"/>, and
+    ///     <see cref="FormatGenerationClamped"/> say what was tolerated.
     /// </summary>
     public const string FormatStructureRepaired = "format.structure-repaired";
 
@@ -168,6 +169,12 @@ public static class PdfErrorCodes
     ///     assumed to be 1.4 (a document issue).
     /// </summary>
     public const string FormatHeaderVersionInvalid = "format.header-version-invalid";
+
+    /// <summary>
+    ///     An object's generation number in its header is out of range (above 65535, or too large for a number) and the
+    ///     object is read as generation 0, so that references to it find it (a document issue).
+    /// </summary>
+    public const string FormatGenerationClamped = "format.generation-clamped";
 
     /// <summary>
     ///     A budget was spent: a limit on a count or a size of work (the number of operations, glyphs, images,

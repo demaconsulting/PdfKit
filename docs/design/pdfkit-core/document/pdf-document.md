@@ -136,7 +136,12 @@ the repair scan found trailers for the same root that disagree on `/Encrypt` (`C
 `ignored`, by whether the document is read as encrypted), and continue with the object store's structured replacements:
 one `ReplacedObject` issue per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffset` and
 `laterOffset`), and one issue with `Count` for the replacements beyond the recording cap of 100 (the same cap as the
-string repair notes, which stay unchanged). A created document has no store and so no repair issues.
+string repair notes, which stay unchanged). The open-time issues also include one `FileStructureRepaired` warning with
+the code `format.generation-clamped` for each object whose out-of-range generation number was read as 0 (`ObjectId` with
+generation 0, `Context` keys `writtenGeneration` and `offset`; one summary issue with `Count` beyond the first 100). A
+file whose table is sound reports a clamp only once the object has been loaded, so the cached list carries the store's
+`ClampedGenerationStamp` and is built again when it has changed. A created document has no store and so no repair
+issues.
 
 **ValidatePages()**: for every page, reads the `/Contents` entries with `PdfPage.ReadContentStreams()` and
 keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitReached` issue (limit name

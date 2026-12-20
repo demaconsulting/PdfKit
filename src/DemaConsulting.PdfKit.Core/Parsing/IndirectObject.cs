@@ -19,9 +19,20 @@ namespace DemaConsulting.PdfKit.Parsing;
 ///     <see langword="true"/> when the object is a stream whose <c>/Length</c> was missing or wrong, so the
 ///     data was delimited by searching for <c>endstream</c> instead.
 /// </param>
+/// <param name="WrittenGeneration">
+///     The generation number as written in the header when it was out of range and read as 0 (parsing with the
+///     lenient generation option only); <see langword="null"/> when the generation was read as written.
+/// </param>
 internal readonly record struct IndirectObject(
     PdfObjectId Id,
     PdfObject Value,
     int Offset,
     int EndOffset,
-    bool IsStreamLengthRepaired);
+    bool IsStreamLengthRepaired,
+    string? WrittenGeneration = null)
+{
+    /// <summary>
+    ///     Gets a value indicating whether the header's generation number was out of range and was read as 0.
+    /// </summary>
+    public bool IsGenerationClamped => WrittenGeneration is not null;
+}

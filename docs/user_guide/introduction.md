@@ -1042,7 +1042,11 @@ foreach (var revision in document.Revisions)
 
 When the cross-reference data is missing or damaged, the document is repaired by scanning the file for its objects,
 and `IsRepaired` is `true`. A repaired document has no revisions. An object whose cross-reference entry is wrong is
-also found by scanning when it is loaded, so `IsRepaired` can change from `false` to `true` after `Open`.
+also found by scanning when it is loaded, so `IsRepaired` can change from `false` to `true` after `Open`. A scan also
+finds an object whose generation number in its header is out of range (above 65535, such as `3 233245 obj`, or past the
+range of a 64-bit number): the object is read as generation 0, which is what references to it name, and `Issues`
+reports it as `FileStructureRepaired` with the code `format.generation-clamped`. A reference that itself names a
+generation out of range still reads as null.
 
 `Revisions.EndOffset` cuts a file at the end of a revision: the bytes before it are the document as it was then, which
 for a signature is the document as the signer saw it (see *The Document as It Was Signed* in *Working with the Raw
@@ -1096,7 +1100,10 @@ The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do n
 - `FileStructureRepaired`: the structure of the file was tolerated while it was opened. The code says what:
   `format.header-missing` (no `%PDF-` header) or `format.header-version-invalid` (the header has no valid
   `major.minor` version); in both the version is assumed to be 1.4. Context `assumedVersion`, and `header` (the text
-  found) for an invalid version. Severity `Warning`.
+  found) for an invalid version. `format.generation-clamped`: an object's generation number in its header is out of
+  range (above 65535, or too large for a number), and the object is read as generation 0, which is what a reference to
+  it names. Typed members: `ObjectId` (with generation 0); context `writtenGeneration` and `offset`; `Count` on the
+  summary issue for clamps beyond the first 100. Severity `Warning`.
 - `ConflictingTrailers`: the trailers of a repaired file that name the same root disagree on `/Encrypt` (for example a
   later trailer without it after a table whose trailer has it); the trailer that decides is the newest one naming the
   root, so the document is read as plain or encrypted accordingly. Context `encrypt` is `applied` or `ignored`.
@@ -1685,7 +1692,7 @@ example in a `default` branch) and never assume the list is complete.
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
-| `FileStructureRepaired` | The structure of the file was tolerated on opening (a missing or invalid header); the code says which; reported in `PdfDocument.Issues` |
+| `FileStructureRepaired` | The structure of the file was tolerated on opening (a missing or invalid header, or a generation number out of range); the code says which; reported in `PdfDocument.Issues` |
 | `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
@@ -7751,6 +7758,8 @@ not apply. A key can be added to a kind in a later version, so read the ones you
 - `encrypt` (`ConflictingTrailers`): `applied` or `ignored`, what the document was read with.
 - `assumedVersion` and `header` (`FileStructureRepaired`, header codes): the version assumed (`1.4`), and the header
   text found after `%PDF-` (absent when the header is missing).
+- `writtenGeneration` and `offset` (`FileStructureRepaired`, `format.generation-clamped`): the generation number as
+  written in the object header, and the offset of the header.
 - `handling` (hidden text issues): `Exclude` or `Mark`, the `PdfHiddenTextHandling` that was applied.
 - `source` (extraction issues made from a content issue): the kind of that content issue.
 - `resourceCategory` and `resourceName` (issues made from a missing resource): the category and name of the resource.
@@ -7903,6 +7912,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `format.structure-repaired` | `PdfIssue` | The structure of the file was tolerated on opening; a finer code says what. |
 | `format.header-missing` | `PdfIssue` | The file has no `%PDF-` header; the version is assumed to be 1.4. |
 | `format.header-version-invalid` | `PdfIssue` | The header has no valid `major.minor` version; the version is assumed to be 1.4. |
+| `format.generation-clamped` | `PdfIssue` | An object's generation number is out of range and the object is read as generation 0. |
 | `format.predictor-row-size` | `PdfFormatException` | A predictor row size beyond the maximum; not a budget. |
 | `limit.exceeded` | exceptions, issues | A budget was spent; issues name it in `LimitName`. |
 | `limit.decoded-size` | exceptions, issues | The decoded size limit or decoding budget was spent. |
@@ -8068,6 +8078,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `FormatStructureRepaired` | `format.structure-repaired` |
 | `FormatHeaderMissing` | `format.header-missing` |
 | `FormatHeaderVersionInvalid` | `format.header-version-invalid` |
+| `FormatGenerationClamped` | `format.generation-clamped` |
 | `LimitExceeded` | `limit.exceeded` |
 | `LimitDecodedSize` | `limit.decoded-size` |
 | `LimitNestingDepth` | `limit.nesting-depth` |
