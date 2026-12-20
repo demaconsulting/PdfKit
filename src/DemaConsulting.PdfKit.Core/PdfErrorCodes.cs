@@ -151,6 +151,25 @@ public static class PdfErrorCodes
     public const string FormatReplacedObject = "format.replaced-object";
 
     /// <summary>
+    ///     The structure of the file was tolerated while it was opened (the general code of
+    ///     <see cref="PdfIssueKind.FileStructureRepaired"/>; a document issue). The finer codes
+    ///     <see cref="FormatHeaderMissing"/> and <see cref="FormatHeaderVersionInvalid"/> say what was tolerated.
+    /// </summary>
+    public const string FormatStructureRepaired = "format.structure-repaired";
+
+    /// <summary>
+    ///     The file has no <c>%PDF-</c> header in its first 1024 bytes, and was opened because its objects lead to a
+    ///     catalog or a page tree; the version is assumed to be 1.4 (a document issue).
+    /// </summary>
+    public const string FormatHeaderMissing = "format.header-missing";
+
+    /// <summary>
+    ///     The <c>%PDF-</c> header has no valid <c>major.minor</c> version (for example <c>%PDF-1.</c>); the version is
+    ///     assumed to be 1.4 (a document issue).
+    /// </summary>
+    public const string FormatHeaderVersionInvalid = "format.header-version-invalid";
+
+    /// <summary>
     ///     A budget was spent: a limit on a count or a size of work (the number of operations, glyphs, images,
     ///     shadings, or path segments, the parsed values of a document or of a run, the font data of a run, …) was
     ///     reached, and what exceeded it was cut or refused. For an issue, the <c>LimitName</c> and <c>LimitValue</c>

@@ -818,6 +818,33 @@ internal sealed class ObjectStore : IPdfObjectResolver
     }
 
     /// <summary>
+    ///     Gets a value indicating whether the catalog's <c>/Pages</c> entry leads to a dictionary, so that the
+    ///     catalog names a page tree.
+    /// </summary>
+    /// <remarks>
+    ///     A damaged <c>/Pages</c> object is the same as a missing one here: the question is whether a page tree can be
+    ///     started, never whether the document can be opened.
+    /// </remarks>
+    public bool RootHasPages => HasUsablePages(Catalog);
+
+    /// <summary>
+    ///     Determines whether the <c>/Pages</c> entry of a catalog leads to a dictionary.
+    /// </summary>
+    /// <param name="catalog">The catalog dictionary.</param>
+    /// <returns><see langword="true"/> when <c>/Pages</c> resolves to a dictionary; <see langword="false"/> otherwise, also when it cannot be loaded.</returns>
+    private bool HasUsablePages(PdfDictionary catalog)
+    {
+        try
+        {
+            return Resolve(catalog.Get(PdfNames.Pages)) is PdfDictionary;
+        }
+        catch (Exception exception) when (exception is PdfException || IsUnexpectedFailure(exception))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     ///     Empties the object caches, keeping only the encryption dictionary, which is stored in the clear.
     /// </summary>
     /// <remarks>

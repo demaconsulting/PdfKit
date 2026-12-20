@@ -981,6 +981,54 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that files with the defects of real-world documents that other readers open are opened with an issue
+    ///     that names the defect: a missing header, a header without a minor version, and (added with each leniency) a
+    ///     wrong root and an out-of-range generation number.
+    /// </summary>
+    /// <param name="defect">The name of the defect, for the failure message.</param>
+    /// <param name="data">The file bytes.</param>
+    /// <param name="code">The code the issue about the defect carries.</param>
+    [Theory]
+    [MemberData(nameof(LenientOpeningData))]
+    public void PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues(string defect, byte[] data, string code)
+    {
+        // Act: open the file with the public API
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page is read and the defect is reported with its code
+        Assert.True(document.PageCount >= 1, defect);
+        Assert.Contains(document.Issues, issue => issue.Kind == PdfIssueKind.FileStructureRepaired && issue.Code == code);
+    }
+
+    /// <summary>
+    ///     Gets the reproductions of <see cref="PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues"/>.
+    /// </summary>
+    public static TheoryData<string, byte[], string> LenientOpeningData =>
+        new()
+        {
+            {
+                "no header",
+                new PdfTestFileBuilder("%\u00E2\u00E3\u00CF\u00D3\n")
+                    .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                    .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+                    .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+                    .ClassicXref("/Root 1 0 R")
+                    .Build(),
+                PdfErrorCodes.FormatHeaderMissing
+            },
+            {
+                "header without a minor version",
+                new PdfTestFileBuilder("%PDF-1.\n")
+                    .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                    .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+                    .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+                    .Raw("trailer\n<< /Root 1 0 R >>\n")
+                    .Build(),
+                PdfErrorCodes.FormatHeaderVersionInvalid
+            },
+        };
+
+    /// <summary>
     ///     Proves that truncating a document anywhere yields either a readable document or a PDF exception, and
     ///     never another exception or a hang.
     /// </summary>

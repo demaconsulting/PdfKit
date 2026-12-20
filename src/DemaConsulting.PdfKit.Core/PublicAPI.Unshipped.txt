@@ -1,1 +1,5 @@
 #nullable enable
+const DemaConsulting.PdfKit.PdfErrorCodes.FormatHeaderMissing = "format.header-missing" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.FormatHeaderVersionInvalid = "format.header-version-invalid" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.FormatStructureRepaired = "format.structure-repaired" -> string!
+DemaConsulting.PdfKit.PdfIssueKind.FileStructureRepaired = 28 -> DemaConsulting.PdfKit.PdfIssueKind

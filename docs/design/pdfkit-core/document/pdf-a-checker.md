@@ -83,7 +83,9 @@ rules, compared by reference), and for each device space the places found, of wh
       and is enforced by those rules and the ones for transparency, optional content, and the `JPXDecode` filter; it is
       not a rule about the header. ISO 19005-1, 6.1.2 asks for the form `%PDF-1.n`, and veraPDF 1.30 (rule 6.1.2-1) only
       for `%PDF-n.m` at offset 0, so a PDF/A-1 file with the header `%PDF-1.0`, `%PDF-1.3`, `%PDF-1.5`, or `%PDF-1.7` is
-      accepted (verified with veraPDF) and the range stays 1.0 to 1.7.
+      accepted (verified with veraPDF) and the range stays 1.0 to 1.7. A file with no valid `%PDF-` header (opened with
+      an assumed version 1.4, `PdfDocument.HasValidHeader` false) is one `VersionNotSupported` issue as well, also when
+      the repair scan left no revisions, so that the assumed version never passes the header check.
    3. The output intents: none of the subtype `GTS_PDFA1` (`MissingOutputIntent`); for each, no
       `/OutputConditionIdentifier`, no `/DestOutputProfile` stream, no `/N`, a stream that cannot be decoded, or a
       profile whose header `CheckHeader` refuses (a major version above the profile's maximum, 2 for PDF/A-1 and 4 for

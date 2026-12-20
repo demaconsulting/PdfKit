@@ -243,4 +243,16 @@ public enum PdfIssueKind
     ///     an action that is JavaScript is still listed. The kind is a warning.
     /// </summary>
     JavaScriptDefect = 27,
+
+    /// <summary>
+    ///     The structure of the file was tolerated while it was opened, so that the document could be read although the
+    ///     file is not well formed. The finer <see cref="PdfIssue.Code"/> says what was tolerated:
+    ///     <see cref="PdfErrorCodes.FormatHeaderMissing"/> (no <c>%PDF-</c> header; the version is assumed to be 1.4) and
+    ///     <see cref="PdfErrorCodes.FormatHeaderVersionInvalid"/> (the header has no valid <c>major.minor</c> version; the
+    ///     version is assumed to be 1.4). The issue is a warning; the document is
+    ///     readable, but what it shows is what the repair chose, not necessarily what its producer wrote.
+    ///     <see cref="PdfIssue.Context"/> names what was found and what was used. Reported in
+    ///     <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    FileStructureRepaired = 28,
 }

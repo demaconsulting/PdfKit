@@ -76,6 +76,15 @@ public sealed partial class PdfDocument
     ///         </item>
     ///         <item>
     ///             <description>
+    ///                 one <see cref="PdfIssueKind.FileStructureRepaired"/> issue when the file header is missing
+    ///                 (<see cref="PdfErrorCodes.FormatHeaderMissing"/>) or has no valid <c>major.minor</c> version
+    ///                 (<see cref="PdfErrorCodes.FormatHeaderVersionInvalid"/>): the version is then assumed to be 1.4,
+    ///                 which the context key <c>assumedVersion</c> names (the key <c>header</c> has the header text
+    ///                 that was found, when there is one);
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
     ///                 one <see cref="PdfIssueKind.ConflictingTrailers"/> issue when the trailers of a
     ///                 repaired file that name the same root disagree on <c>/Encrypt</c> (the context key
     ///                 <c>encrypt</c> is <c>applied</c> or <c>ignored</c>);
@@ -306,12 +315,41 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    ///     Adds the issues about what was tolerated while the file was opened: a missing or invalid header.
+    /// </summary>
+    /// <param name="issues">The list to add the issues to.</param>
+    private void AddOpenIssues(List<PdfIssue> issues)
+    {
+        if (_header.Problem == HeaderProblem.None)
+        {
+            return;
+        }
+
+        var missing = _header.Problem == HeaderProblem.Missing;
+        issues.Add(new PdfIssue(
+            PdfIssueKind.FileStructureRepaired,
+            PdfIssueSeverity.Warning,
+            missing
+                ? $"The file has no %PDF- header; it is read as PDF {AssumedVersion.ToString(2)}."
+                : $"The %PDF- header has no valid version number; it is read as PDF {AssumedVersion.ToString(2)}.")
+        {
+            Code = missing ? PdfErrorCodes.FormatHeaderMissing : PdfErrorCodes.FormatHeaderVersionInvalid,
+            Context = missing
+                ? IssueFactory.CreateContext("assumedVersion", AssumedVersion.ToString(2))
+                : IssueFactory.CreateContext(
+                    ("header", _header.Text),
+                    ("assumedVersion", AssumedVersion.ToString(2))),
+        });
+    }
+
+    /// <summary>
     ///     Adds one issue for each object a repaired file defines more than once, and one for the replacements beyond
     ///     those recorded.
     /// </summary>
     /// <param name="issues">The list to add the issues to.</param>
     private void AddRepairIssues(List<PdfIssue> issues)
     {
+        AddOpenIssues(issues);
         if (_store is not { } store)
         {
             return;

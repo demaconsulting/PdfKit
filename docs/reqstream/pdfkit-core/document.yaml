@@ -56,14 +56,17 @@ sections:
 
           - id: PdfKitCore-Document-Version
             title: >-
-              The Document subsystem shall report the header version and the effective version of a document, and
-              refuse data without a PDF header.
+              The Document subsystem shall report the header version and the effective version of a document, open a
+              file whose header is missing or has no valid version with an assumed version and an issue, and refuse
+              data that has no PDF header and no PDF structure.
             justification: |
               The effective version tells applications which features to expect (ISO 32000-2 §7.7.2); data without a
-              header is not a PDF file.
+              header that is not a document is not a PDF file, while a damaged header on a readable document is
+              reported and tolerated.
             children:
               - PdfKitCore-PdfDocument-Version
               - PdfKitCore-PdfDocument-InvalidHeader
+              - PdfKitCore-PdfDocument-LenientHeader
             tests:
               - DocumentSubsystem_Version_HeaderAndCatalog_ReportsEffectiveVersion
 
@@ -1150,6 +1153,7 @@ sections:
               - PdfKitCore-PdfAChecker-Metadata
               - PdfKitCore-PdfAChecker-Fonts
               - PdfKitCore-PdfAChecker-FileStructure
+              - PdfKitCore-PdfAChecker-MissingHeader
               - PdfKitCore-PdfAChecker-ForbiddenContent
               - PdfKitCore-PdfAChecker-ActionAllowList
               - PdfKitCore-PdfAChecker-ActionsAndAnnotations

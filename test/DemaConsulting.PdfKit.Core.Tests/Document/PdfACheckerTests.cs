@@ -443,6 +443,35 @@ public class PdfACheckerTests
     }
 
     /// <summary>
+    ///     Proves that a file with no <c>%PDF-</c> header does not pass the header check on the version it is assumed to
+    ///     have: the same document with its header is clean.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_NoHeader_ReportsVersionNotSupported()
+    {
+        // Arrange: a conforming file, and the same file with the header's marker spoiled (the offsets stay valid)
+        using var created = PdfDocument.Create();
+        var page = created.AddPage(PdfPageSize.A4);
+        page.BeginContent().BeginText().SetFont(PdfEmbeddedFont.Load(FontFixtures.OpenSans()), 12).MoveText(72, 700).ShowText("Text").EndText().Finish();
+        created.Info.Title = "Report";
+        created.EnablePdfA(PdfAConformance.A3b);
+        var bytes = created.ToArray();
+        var headerless = (byte[])bytes.Clone();
+        headerless[1] = (byte)'X';
+        using var intact = PdfDocument.Open(bytes);
+        using var spoiled = PdfDocument.Open(headerless);
+
+        // Act: check both
+        var intactKinds = Kinds(intact);
+        var spoiledKinds = Kinds(spoiled);
+
+        // Assert: only the file without a header is reported, although its assumed version is in range
+        Assert.Empty(intactKinds);
+        Assert.False(spoiled.HasValidHeader);
+        Assert.Equal([PdfAIssueKind.VersionNotSupported], spoiledKinds);
+    }
+
+    /// <summary>
     ///     Proves that content PDF/A forbids is reported once per kind: LZW and crypt filters, external streams, scripts and
     ///     other forbidden actions, named actions, additional actions of the catalog, form flags, automatic optional
     ///     content states, transfer functions, and annotation types.

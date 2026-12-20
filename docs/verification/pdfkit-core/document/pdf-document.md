@@ -120,9 +120,35 @@ reported when it is loaded. This scenario is tested by `PdfDocument_Version_Dama
 **PdfDocument_Open_JunkBeforeHeader_OpensDocument** (boundary): bytes before the header are tolerated. This scenario
 is tested by `PdfDocument_Open_JunkBeforeHeader_OpensDocument`.
 
-**PdfDocument_Open_MissingOrInvalidHeader_ThrowsPdfFormatException** (error path): empty data, another format, and
-headers without a valid version are refused. This scenario is tested by
-`PdfDocument_Open_MissingOrInvalidHeader_ThrowsPdfFormatException`.
+**PdfDocument_Open_NotAPdf_ThrowsPdfFormatException** (error path): empty data, one byte, a text file, another format's
+text, the start of a PNG file, and 4 KiB of random bytes are refused with the message "The data has no %PDF- header; it
+is not a PDF file.". This scenario is tested by `PdfDocument_Open_NotAPdf_ThrowsPdfFormatException`.
+
+**PdfDocument_Open_HeaderWithoutStructure_ThrowsPdfFormatException** (error path): a header with no objects (alone, with
+an end marker, or with an invalid version) is refused. This scenario is tested by
+`PdfDocument_Open_HeaderWithoutStructure_ThrowsPdfFormatException`.
+
+**PdfDocument_Open_NoHeaderWithoutCatalogAndPages_ThrowsNotAPdf** (error path): objects with no header that are no
+document (a string object, a catalog without pages, a font) are refused as not being a PDF file, so the acceptance of a
+missing header needs a catalog with a page tree. This scenario is tested by
+`PdfDocument_Open_NoHeaderWithoutCatalogAndPages_ThrowsNotAPdf`.
+
+**PdfDocument_Open_NoHeader_OpensWithHeaderMissingIssue** (boundary): a file whose first line is a comment of binary
+bytes and whose classic table is correct opens with one page, header version 1.4, no repair, and one
+`FileStructureRepaired` warning with the code `format.header-missing` and the context key `assumedVersion`. This
+scenario is tested by `PdfDocument_Open_NoHeader_OpensWithHeaderMissingIssue`.
+
+**PdfDocument_Open_NoHeaderAndNoXref_OpensThroughRepair** (boundary): a file with neither a header nor cross-reference
+data opens through the repair scan with its page and the header issue. This scenario is tested by
+`PdfDocument_Open_NoHeaderAndNoXref_OpensThroughRepair`.
+
+**PdfDocument_Open_HeaderWithoutValidVersion_OpensWithInvalidVersionIssue** (boundary): the headers `%PDF-1.`, `%PDF-1`,
+and `%PDF-x.y` open with one page, version 1.4, and one issue with the code `format.header-version-invalid` whose
+context `header` quotes the header text. This scenario is tested by
+`PdfDocument_Open_HeaderWithoutValidVersion_OpensWithInvalidVersionIssue`.
+
+**PdfDocument_Issues_ValidHeader_HasNoHeaderIssue**: a well-formed file has no `FileStructureRepaired` issue and keeps
+its header version. This scenario is tested by `PdfDocument_Issues_ValidHeader_HasNoHeaderIssue`.
 
 **PdfDocument_TrailerAndCatalog_Read_ReturnDictionaries**: the trailer names the catalog, which is the cached first
 object. This scenario is tested by `PdfDocument_TrailerAndCatalog_Read_ReturnDictionaries`.

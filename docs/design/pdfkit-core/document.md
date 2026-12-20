@@ -210,13 +210,15 @@ instances, and the positions reported by saves are already shaped for them.
 - *Type*: Public members `PdfDocument.Issues` and `PdfDocument.ValidatePages()` (both of type
   `IReadOnlyList<PdfIssue>`), `PdfPage.ReadContentStreams()` (a `PdfReadResult` of the streams and the issues), and the
   record `PdfOpenOptions` with `ValidatePages`; the issue kinds `PageTreeCycle`, `SkippedPageTreeNode`,
-  `InvalidPageContents`, `ReplacedObject`, `ConflictingTrailers`, `PageAccessFailure`, and `PagesNotRecoverable`, and
-  `LimitReached` with the limit names `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
+  `InvalidPageContents`, `ReplacedObject`, `ConflictingTrailers`, `FileStructureRepaired`, `PageAccessFailure`, and
+  `PagesNotRecoverable`, and `LimitReached` with the limit names `PageTreeDepth` (the extraction subsystem owns the type
+  and its kinds).
 - *Role*: Provider, consumed by applications and by the extraction and tool layers.
 - *Contract*: `Pages` never throws for a damaged tree; the tolerant walk records the cycle, skipped kids, pruned
-  branches, and a missing root, and `Issues` lists them with the content issues of `ValidatePages` (when it has run)
-  one `ConflictingTrailers` issue when the trailers of a repaired file disagree on `/Encrypt`, and one `ReplacedObject`
-  issue per object a repaired file defines twice. A clean document has none.
+  branches, and a missing root, and `Issues` lists them with the content issues of `ValidatePages` (when it has run),
+  one `FileStructureRepaired` issue for a missing or invalid header, one `ConflictingTrailers` issue when the trailers
+  of a repaired file disagree on `/Encrypt`, and one `ReplacedObject` issue per object a repaired file defines twice. A
+  clean document has none.
 - *Constraints*: `ObjectDisposedException` after disposal; the issue counts are capped (100 tree issues, 1000 content
   issues, 100 recorded replacements) and a final issue says so.
 
@@ -488,8 +490,10 @@ modification flags, `PdfString.FromText`, and `PdfStream.Create`.
 
 Opening a document follows the sequence below; the `ObjectStore` does most of the work.
 
-1. `PdfDocument` checks the `%PDF-` header in the first 1024 bytes and reads the header version, rejecting data that
-   is not a PDF file before any further work.
+1. `PdfDocument` checks the `%PDF-` header in the first 1024 bytes and reads the header version. A missing header or a
+   header without a valid version is tolerated (version assumed to be 1.4, reported as a `FileStructureRepaired` issue);
+   data with no header is accepted only when its objects lead to a catalog with a page tree, and is otherwise rejected
+   as not a PDF file.
 2. `ObjectStore` reads the cross-reference data with `CrossReferenceReader`. When that fails, the table is rebuilt by
    `CrossReferenceRepair.Scan`.
 3. `StandardSecurityHandler.FromTrailer` authenticates the password when the trailer names an encryption dictionary.

@@ -403,21 +403,179 @@ public class PdfDocumentTests
     }
 
     /// <summary>
-    ///     Proves that data without a valid header is not accepted as a PDF document.
+    ///     Proves that data that is not a PDF document is refused, whatever it holds: with no header and no PDF
+    ///     structure the refusal says that the data is not a PDF file.
+    /// </summary>
+    /// <param name="data">The data.</param>
+    [Theory]
+    [MemberData(nameof(NotAPdfData))]
+    public void PdfDocument_Open_NotAPdf_ThrowsPdfFormatException(byte[] data)
+    {
+        // Act: open the data
+        var exception = Assert.Throws<PdfFormatException>(() => PdfDocument.Open(data));
+
+        // Assert: the data is refused as not being a PDF file
+        Assert.Equal("The data has no %PDF- header; it is not a PDF file.", exception.Message);
+    }
+
+    /// <summary>
+    ///     Proves that data with a header but no usable structure is refused.
     /// </summary>
     /// <param name="text">The data as text.</param>
     [Theory]
-    [InlineData("")]
-    [InlineData("GIF89a not a PDF file")]
-    [InlineData("%PDF-x.y\n1 0 obj << /Type /Catalog >> endobj\n")]
-    [InlineData("%PDF-1\n1 0 obj << /Type /Catalog >> endobj\n")]
-    public void PdfDocument_Open_MissingOrInvalidHeader_ThrowsPdfFormatException(string text)
+    [InlineData("%PDF-1.7")]
+    [InlineData("%PDF-1.7\n%%EOF\n")]
+    [InlineData("%PDF-x.y\n")]
+    public void PdfDocument_Open_HeaderWithoutStructure_ThrowsPdfFormatException(string text)
     {
         // Arrange: the data
         var data = Encoding.ASCII.GetBytes(text);
 
         // Act / Assert: the data is refused
         Assert.Throws<PdfFormatException>(() => PdfDocument.Open(data));
+    }
+
+    /// <summary>
+    ///     Proves that a file with no header is opened, with an issue, when it has a classic cross-reference table (the
+    ///     shape of the pdf.js file <c>bug1606566.pdf</c>, which starts with a binary comment line).
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_NoHeader_OpensWithHeaderMissingIssue()
+    {
+        // Arrange: a one-page file whose first line is a comment of binary bytes and whose table is correct
+        var data = new PdfTestFileBuilder("%\u00E2\u00E3\u00CF\u00D3\n")
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+        // Act: open the document
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page is read, the version is assumed, and the missing header is reported
+        Assert.Equal(1, document.PageCount);
+        Assert.False(document.IsRepaired);
+        Assert.Equal(new Version(1, 4), document.HeaderVersion);
+        var issue = Assert.Single(document.Issues);
+        Assert.Equal(PdfIssueKind.FileStructureRepaired, issue.Kind);
+        Assert.Equal(PdfErrorCodes.FormatHeaderMissing, issue.Code);
+        Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
+        Assert.Equal("1.4", issue.Context["assumedVersion"]);
+    }
+
+    /// <summary>
+    ///     Proves that a file with neither a header nor cross-reference data is opened through the repair scan.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_NoHeaderAndNoXref_OpensThroughRepair()
+    {
+        // Arrange: objects and a trailer, with no header and no cross-reference table
+        var data = new PdfTestFileBuilder(string.Empty)
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Raw("trailer\n<< /Root 1 0 R >>\n")
+            .Build();
+
+        // Act: open the document
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the repaired document has its page and reports the missing header
+        Assert.True(document.IsRepaired);
+        Assert.Equal(1, document.PageCount);
+        Assert.Contains(document.Issues, issue => issue.Code == PdfErrorCodes.FormatHeaderMissing);
+    }
+
+    /// <summary>
+    ///     Proves that a header whose version is missing or malformed is tolerated with an issue that quotes the header
+    ///     (the shape of the pdf.js file <c>issue9105_other.pdf</c>, which has <c>%PDF-1.</c>).
+    /// </summary>
+    /// <param name="header">The header line.</param>
+    [Theory]
+    [InlineData("%PDF-1.")]
+    [InlineData("%PDF-1")]
+    [InlineData("%PDF-x.y")]
+    public void PdfDocument_Open_HeaderWithoutValidVersion_OpensWithInvalidVersionIssue(string header)
+    {
+        // Arrange: a one-page file without cross-reference data and with the malformed header
+        var data = new PdfTestFileBuilder(header + "\n")
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Raw("trailer\n<< /Root 1 0 R >>\n")
+            .Build();
+
+        // Act: open the document
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page is read and the invalid version is reported with the header text
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(new Version(1, 4), document.HeaderVersion);
+        var issue = Assert.Single(document.Issues);
+        Assert.Equal(PdfIssueKind.FileStructureRepaired, issue.Kind);
+        Assert.Equal(PdfErrorCodes.FormatHeaderVersionInvalid, issue.Code);
+        Assert.Equal(header, issue.Context["header"]);
+        Assert.Equal("1.4", issue.Context["assumedVersion"]);
+    }
+
+    /// <summary>
+    ///     Proves that a file with no header is only accepted when its objects lead to a catalog with a page tree:
+    ///     objects that are not a document, and a catalog without pages, are not a PDF file.
+    /// </summary>
+    /// <param name="text">The data as text.</param>
+    [Theory]
+    [InlineData("1 0 obj\n(just a string)\nendobj\ntrailer\n<< /Root 1 0 R >>\n")]
+    [InlineData("1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n")]
+    [InlineData("1 0 obj\n<< /Type /Font /BaseFont /Helvetica >>\nendobj\n")]
+    public void PdfDocument_Open_NoHeaderWithoutCatalogAndPages_ThrowsNotAPdf(string text)
+    {
+        // Arrange: objects that do not make a document
+        var data = Encoding.ASCII.GetBytes(text);
+
+        // Act: open the data
+        var exception = Assert.Throws<PdfFormatException>(() => PdfDocument.Open(data));
+
+        // Assert: it is refused as not being a PDF file
+        Assert.Contains("not a PDF file", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that a document with a valid header has no header issue.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_ValidHeader_HasNoHeaderIssue()
+    {
+        // Arrange: a well-formed file
+        using var document = PdfDocument.Open(SimpleFile());
+
+        // Act: read the issues
+        var issues = document.Issues;
+
+        // Assert: no structure issue, and the header is as written
+        Assert.DoesNotContain(issues, issue => issue.Kind == PdfIssueKind.FileStructureRepaired);
+        Assert.Equal(new Version(1, 7), document.HeaderVersion);
+    }
+
+    /// <summary>
+    ///     Gets the data that is not a PDF file: empty and tiny data, text, the start of a PNG file, and random bytes.
+    /// </summary>
+    public static TheoryData<byte[]> NotAPdfData
+    {
+        get
+        {
+            var random = new byte[4096];
+            new Random(85).NextBytes(random);
+            return new TheoryData<byte[]>
+            {
+                Array.Empty<byte>(),
+                new byte[] { 0x25 },
+                Encoding.ASCII.GetBytes("GIF89a not a PDF file"),
+                Encoding.ASCII.GetBytes("This is a text file."),
+                new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02 },
+                random,
+            };
+        }
     }
 
     /// <summary>
@@ -2801,6 +2959,9 @@ public class PdfDocumentTests
         Assert.Equal(23, (int)PdfIssueKind.ConflictingTrailers);
         Assert.Equal(26, (int)PdfIssueKind.PagesNotRecoverable);
         Assert.Equal(27, (int)PdfIssueKind.JavaScriptDefect);
+        Assert.Equal(28, (int)PdfIssueKind.FileStructureRepaired);
+        Assert.Equal("format.structure-repaired", PdfErrorCodes.FormatStructureRepaired);
+        Assert.Equal(PdfErrorCodes.FormatStructureRepaired, new PdfIssue(PdfIssueKind.FileStructureRepaired, PdfIssueSeverity.Warning, "x").Code);
         Assert.Equal("javascript.defect", PdfErrorCodes.JavaScriptDefect);
         Assert.Equal(PdfErrorCodes.JavaScriptDefect, new PdfIssue(PdfIssueKind.JavaScriptDefect, PdfIssueSeverity.Warning, "x").Code);
     }

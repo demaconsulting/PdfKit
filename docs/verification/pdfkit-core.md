@@ -414,6 +414,13 @@ Reads an information dictionary with every standard entry and asserts the six te
 Opens empty data, a text file, a header with only an end marker, and a truncated catalog, and asserts
 `PdfFormatException`.
 
+### Lenient Opening: Real-World Defects
+
+**Test**: `PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues`
+
+Opens files that have the defects found in real-world documents (a missing header, and a header without a minor version)
+and asserts that each has at least one page and a `FileStructureRepaired` issue with the code of its defect.
+
 ### Malformed Input: Truncated Files
 
 **Test**: `PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions`

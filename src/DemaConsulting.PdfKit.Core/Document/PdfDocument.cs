@@ -169,6 +169,21 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     private static readonly byte[] HeaderMarker = "%PDF-"u8.ToArray();
 
     /// <summary>
+    ///     The message of the exception for data that has no header and no PDF structure.
+    /// </summary>
+    private const string NotAPdfMessage = "The data has no %PDF- header; it is not a PDF file.";
+
+    /// <summary>
+    ///     The version assumed when the file header is missing or has no valid version.
+    /// </summary>
+    private static readonly Version AssumedVersion = new(1, 4);
+
+    /// <summary>
+    ///     The problem found with the header of an opened file, which <see cref="Issues"/> reports.
+    /// </summary>
+    private readonly HeaderReading _header;
+
+    /// <summary>
     ///     The version of a newly created document.
     /// </summary>
     private static readonly Version CreatedVersion = new(1, 7);
@@ -229,12 +244,14 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     Initializes a new instance of the <see cref="PdfDocument"/> class for an opened file.
     /// </summary>
     /// <param name="store">The opened object store.</param>
-    /// <param name="headerVersion">The version from the file header.</param>
-    private PdfDocument(ObjectStore store, Version headerVersion)
+    /// <param name="header">The version read from the file header, with the problem found with the header, if any.</param>
+    private PdfDocument(ObjectStore store, HeaderReading header)
     {
         _store = store;
         _trailer = store.Trailer;
         _catalog = store.Catalog;
+        _header = header;
+        var headerVersion = header.Version;
         _headerVersion = headerVersion;
         _version = ReadCatalogVersion(store) is { } catalogVersion && catalogVersion > headerVersion
             ? catalogVersion
@@ -278,6 +295,10 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     always equal to <see cref="Version"/>. For "the PDF version of this file" read this property;
     ///     <see cref="Version"/> is the version the document conforms to, which can be later than the header when the
     ///     catalog's <c>/Version</c> raises it, and which a caller may set.
+    ///     A file whose header is missing or has no valid <c>major.minor</c> version (<c>%PDF-1.</c>) is opened, and
+    ///     its header version is assumed to be 1.4; <see cref="Issues"/> then has a
+    ///     <see cref="PdfIssueKind.FileStructureRepaired"/> issue with the code
+    ///     <see cref="PdfErrorCodes.FormatHeaderMissing"/> or <see cref="PdfErrorCodes.FormatHeaderVersionInvalid"/>.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public Version HeaderVersion
@@ -288,6 +309,15 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
             return _headerVersion;
         }
     }
+
+    /// <summary>
+    ///     Gets a value indicating whether the document has a file header that names a valid version, which is also
+    ///     <see langword="true"/> for a created document.
+    /// </summary>
+    /// <remarks>
+    ///     When it is <see langword="false"/>, <see cref="HeaderVersion"/> is only the version assumed for the file.
+    /// </remarks>
+    internal bool HasValidHeader => _header.Problem == HeaderProblem.None;
 
     /// <summary>
     ///     Gets or sets the PDF version the document conforms to.
@@ -664,14 +694,18 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <remarks>
     ///     The memory is used without copying, so it must not be modified while the document is in use. Several
     ///     documents may share the same memory. With <see cref="PdfOpenOptions.ValidatePages"/> the document is
-    ///     checked with <see cref="ValidatePages"/> before it is returned.
+    ///     checked with <see cref="ValidatePages"/> before it is returned. A file whose <c>%PDF-</c> header is missing
+    ///     or has no valid version is opened when its objects lead to a catalog with a page tree: the version is then
+    ///     assumed to be 1.4 and <see cref="Issues"/> reports it. Data that has no header and no such structure (another
+    ///     file format, random bytes, empty data) is not a PDF file and is refused.
     /// </remarks>
     /// <param name="data">The PDF file data.</param>
     /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
     /// <param name="options">The options, or null for <see cref="PdfOpenOptions.Default"/>.</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the data has no <c>%PDF-</c> header with a version in its first 1024 bytes, or neither its
+    ///     Thrown when the data has no <c>%PDF-</c> header in its first 1024 bytes and its objects do not lead to a
+    ///     catalog with a page tree, or, with a header, neither its
     ///     cross-reference data nor a scan of the file leads to a catalog dictionary.
     /// </exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
@@ -791,18 +825,36 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <param name="limits">The resource limits of the document's object model.</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the data has no <c>%PDF-</c> header with a version in its first 1024 bytes, or neither its
+    ///     Thrown when the data has no <c>%PDF-</c> header in its first 1024 bytes and its objects do not lead to a
+    ///     catalog with a page tree, or, with a header, neither its
     ///     cross-reference data nor a scan of the file leads to a catalog dictionary, or a limit is exceeded.
     /// </exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
     private static PdfDocument OpenWithLimits(ReadOnlyMemory<byte> data, string? password, ObjectStore.Limits limits)
     {
+        var header = ReadHeader(data.Span);
         try
         {
-            // Check the header first, so that a file of another format is rejected quickly
-            var headerVersion = ReadHeaderVersion(data.Span);
-            return new PdfDocument(ObjectStore.Open(data, password, limits), headerVersion);
+            // A missing or damaged header is tolerated, but a file with no header is only taken for a PDF when
+            // its objects lead to a catalog with a page tree (a file of another format, random bytes, and empty
+            // data do not), so a header-less failure is reported as "not a PDF file", as it always was
+            ObjectStore store;
+            try
+            {
+                store = ObjectStore.Open(data, password, limits);
+            }
+            catch (Exception exception) when (header.Problem == HeaderProblem.Missing && IsNotAPdfFailure(exception))
+            {
+                throw new PdfFormatException(NotAPdfMessage, exception);
+            }
+
+            if (header.Problem == HeaderProblem.Missing && !store.RootHasPages)
+            {
+                throw new PdfFormatException(NotAPdfMessage);
+            }
+
+            return new PdfDocument(store, header);
         }
         catch (Exception exception) when (ObjectStore.IsUnexpectedFailure(exception))
         {
@@ -811,19 +863,36 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     }
 
     /// <summary>
+    ///     Determines whether a failure to open a file that has no <c>%PDF-</c> header shows that the data is not a
+    ///     PDF file.
+    /// </summary>
+    /// <param name="exception">The failure.</param>
+    /// <returns>
+    ///     <see langword="false"/> for a password or unsupported-feature failure (the data is a PDF) and for a spent
+    ///     limit (a budget, not damage); <see langword="true"/> for the other failures of the parsing code.
+    /// </returns>
+    private static bool IsNotAPdfFailure(Exception exception) => exception switch
+    {
+        PdfPasswordException or PdfUnsupportedFeatureException => false,
+        PdfFormatException format => !format.Code.StartsWith("limit.", StringComparison.Ordinal),
+        _ => ObjectStore.IsUnexpectedFailure(exception),
+    };
+
+    /// <summary>
     ///     Reads the version from the <c>%PDF-</c> header.
     /// </summary>
+    /// <remarks>
+    ///     A header that is missing, or has no <c>major.minor</c> version, does not stop the file from being read: the
+    ///     version is then <see cref="AssumedVersion"/> and the problem is reported in <see cref="Issues"/>.
+    /// </remarks>
     /// <param name="data">The file data.</param>
-    /// <returns>The header version.</returns>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when there is no header in the first 1024 bytes or it has no <c>major.minor</c> version.
-    /// </exception>
-    private static Version ReadHeaderVersion(ReadOnlySpan<byte> data)
+    /// <returns>The header version (or the assumed one) with the problem found, if any.</returns>
+    private static HeaderReading ReadHeader(ReadOnlySpan<byte> data)
     {
         var offset = CrossReferenceReader.FindHeaderOffset(data);
         if (offset < 0)
         {
-            throw new PdfFormatException("The data has no %PDF- header; it is not a PDF file.");
+            return new HeaderReading(AssumedVersion, HeaderProblem.Missing, string.Empty);
         }
 
         // The version is the digits, a period, and digits that follow the marker
@@ -834,11 +903,41 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
             end++;
         }
 
+        // The text found is the whole of the header line, limited, for the issue
+        var lineEnd = start;
+        while (lineEnd < data.Length && lineEnd - start < 16 && data[lineEnd] is not ((byte)'\r' or (byte)'\n') && data[lineEnd] >= 0x20 && data[lineEnd] < 0x7F)
+        {
+            lineEnd++;
+        }
+
         var text = System.Text.Encoding.ASCII.GetString(data[start..end]);
         return TryParseVersion(text, out var version)
-            ? version
-            : throw new PdfFormatException("The %PDF- header has no valid version number.", offset);
+            ? new HeaderReading(version, HeaderProblem.None, text)
+            : new HeaderReading(AssumedVersion, HeaderProblem.InvalidVersion, "%PDF-" + System.Text.Encoding.ASCII.GetString(data[start..lineEnd]));
     }
+
+    /// <summary>
+    ///     What was found when the <c>%PDF-</c> header was read.
+    /// </summary>
+    private enum HeaderProblem
+    {
+        /// <summary>The header names a valid version.</summary>
+        None,
+
+        /// <summary>There is no <c>%PDF-</c> marker in the first 1024 bytes.</summary>
+        Missing,
+
+        /// <summary>The marker has no valid <c>major.minor</c> version after it.</summary>
+        InvalidVersion,
+    }
+
+    /// <summary>
+    ///     The result of reading the header: the version to use, the problem found, and the text found.
+    /// </summary>
+    /// <param name="Version">The header version, or <see cref="AssumedVersion"/> when there is a problem.</param>
+    /// <param name="Problem">What was wrong with the header, if anything.</param>
+    /// <param name="Text">The header text found (at most 16 characters after the marker); empty when there is none.</param>
+    private readonly record struct HeaderReading(Version Version, HeaderProblem Problem, string Text);
 
     /// <summary>
     ///     Reads the catalog's <c>/Version</c> entry.

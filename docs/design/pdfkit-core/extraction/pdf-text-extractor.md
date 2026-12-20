@@ -112,8 +112,10 @@ or a defect of annotation text extraction), `EmbeddedFileDefect` (20, a defect o
 (21, a defect of page labels, the language, or XMP), and `ImageDefect` (22, a defect of an image's description), each
 created as a warning by a defect factory (`IssueFactory.CreateFormDefect`, `CreateEmbeddedFileDefect`,
 `CreateMetadataDefect`, and `CreateAnnotationEntryDefect`, or `ExtractionIssueMapper.CreateImageDefect`); and
-`ConflictingTrailers` (23, trailers of a repaired file that disagree on `/Encrypt`, reported by `PdfDocument.Issues`);
-consumers must tolerate values they do not know. `PdfIssueSeverity` has `Information`, `Warning`, and `Error`.
+`ConflictingTrailers` (23, trailers of a repaired file that disagree on `/Encrypt`, reported by `PdfDocument.Issues`)
+and `FileStructureRepaired` (28, structure tolerated while opening, with the finer codes `format.header-missing` and
+`format.header-version-invalid`, reported by `PdfDocument.Issues`); consumers must tolerate values they do not know.
+`PdfIssueSeverity` has `Information`, `Warning`, and `Error`.
 
 **IssueFactory** (internal static class, stateless, in the `Foundation` folder): the construction of the issues that
 every layer builds in the same way: `CreateLimitReached`, the defect factories above, and `CreateContext` (the read-only

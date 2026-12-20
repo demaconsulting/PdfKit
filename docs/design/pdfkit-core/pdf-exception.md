@@ -91,9 +91,12 @@ they come from (the user guide lists every code with its meaning):
 - **pdf**: `pdf.failure`, the default of `PdfException`.
 - **format**: `format.malformed` (the default of `PdfFormatException`), `format.syntax`, `format.xref-invalid`,
   `format.object-stream-invalid`, `format.stream-invalid`, `format.predictor-row-size`, `format.image-invalid`,
-  `format.page-tree-invalid`, `format.conflicting-trailers`, and `format.replaced-object`; set by the lexer, the object
+  `format.page-tree-invalid`, `format.conflicting-trailers`, `format.replaced-object`, `format.structure-repaired`
+  (the general code of `FileStructureRepaired`), and its finer codes `format.header-missing` and
+  `format.header-version-invalid`; set by the lexer, the object
   parser, the cross-reference reader and repair, the object stream reader, the filters, the JPEG, JPEG 2000, PNG, and
-  TIFF readers, and the page tree; the last two are document issues.
+  TIFF readers, and the page tree; the conflicting-trailers, replaced-object, and structure-repaired codes are document
+  issues.
 - **limit**: `limit.exceeded` (a count or work budget), `limit.decoded-size` (the decoded size of a stream or the
   decoding budget; the same code as an exception and as an issue), `limit.nesting-depth`, and `limit.issues-exceeded`.
   **Rule: a `limit.*` code means a budget was exhausted.** A bound on the shape of one input that costs nothing to

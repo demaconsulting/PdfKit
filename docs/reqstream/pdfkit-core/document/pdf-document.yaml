@@ -101,13 +101,36 @@ sections:
 
               - id: PdfKitCore-PdfDocument-InvalidHeader
                 title: >-
-                  The PdfDocument unit shall report data without a PDF header and version in its first 1024 bytes as
-                  malformed input.
+                  The PdfDocument unit shall refuse, as malformed input, data that has no PDF header in its first 1024
+                  bytes and whose objects do not lead to a catalog with a page tree (another file format, random
+                  bytes, empty data, or objects that are no document), saying that the data is not a PDF file, and
+                  shall refuse a file that has a header but no objects.
                 justification: |
-                  Rejecting other file formats at once gives callers a clear error instead of a slow scan of data
-                  that cannot be a PDF document.
+                  Rejecting other file formats gives callers a clear error instead of a document with no content; since
+                  a missing header is tolerated, what separates a damaged PDF file from another format is that its
+                  objects form a document.
                 tests:
-                  - PdfDocument_Open_MissingOrInvalidHeader_ThrowsPdfFormatException
+                  - PdfDocument_Open_NotAPdf_ThrowsPdfFormatException
+                  - PdfDocument_Open_HeaderWithoutStructure_ThrowsPdfFormatException
+                  - PdfDocument_Open_NoHeaderWithoutCatalogAndPages_ThrowsNotAPdf
+
+              - id: PdfKitCore-PdfDocument-LenientHeader
+                title: >-
+                  The PdfDocument unit shall open a file whose %PDF- header is missing or has no valid major.minor
+                  version, when its objects lead to a catalog with a page tree, assume the version 1.4 for it, and
+                  record a file-structure-repaired issue with the code format.header-missing or
+                  format.header-version-invalid, which has the header text found and the assumed version in its
+                  context; a document with a valid header shall have no such issue.
+                justification: |
+                  Real-world files exist whose binary comment line replaces the header (pdf.js bug1606566.pdf) or whose
+                  header lacks the minor version (pdf.js issue9105_other.pdf), and other readers open them; refusing
+                  them loses a readable document, so the defect is reported as an issue instead of an exception and the
+                  caller decides what to do with it.
+                tests:
+                  - PdfDocument_Open_NoHeader_OpensWithHeaderMissingIssue
+                  - PdfDocument_Open_NoHeaderAndNoXref_OpensThroughRepair
+                  - PdfDocument_Open_HeaderWithoutValidVersion_OpensWithInvalidVersionIssue
+                  - PdfDocument_Issues_ValidHeader_HasNoHeaderIssue
 
               - id: PdfKitCore-PdfDocument-TrailerAndCatalog
                 title: The PdfDocument unit shall expose the trailer dictionary and the document catalog.

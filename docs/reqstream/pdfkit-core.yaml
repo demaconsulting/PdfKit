@@ -441,6 +441,23 @@ sections:
           - PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions
           - PdfKitCore_MalformedInput_CyclicPageTree_ReturnsWithoutHanging
 
+      - id: PdfKitCore-LenientOpening
+        title: >-
+          The library shall open files with the defects that real-world documents have and that other readers
+          tolerate (a missing or partial %PDF- header, and further defects as they are tolerated), recording each
+          defect as a document issue with a stable code instead of failing, while still refusing data that is not a
+          PDF file.
+        tags: [system]
+        justification: |
+          Applications that read arbitrary PDF files, such as document converters and AI pipelines, need the text
+          and structure of a damaged but readable file, and need to know that it was repaired; data that is not a PDF
+          file must still be refused with a clear error.
+        children:
+          - PdfKitCore-Document-Version
+        tests:
+          - PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues
+          - PdfKitCore_MalformedInput_NotADocument_ThrowsPdfFormatException
+
       - id: PdfKitCore-DocumentIssues
         title: >-
           The library shall report the damage it tolerates when reading a document (a damaged page tree, page content

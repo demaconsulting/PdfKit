@@ -400,6 +400,18 @@ Console.WriteLine(document.IsRepaired);    // False
 use to raise the version. Objects are loaded when they are first needed and then cached; the page list and the
 document information are built on first access.
 
+**A missing or partial header is tolerated.** Some real-world files have no `%PDF-` line (the first line is only the
+binary comment), or a header without the minor version (`%PDF-1.`). `Open` still reads such a file, when its objects
+lead to a catalog with a page tree: `HeaderVersion` is then **assumed to be 1.4** (the library's choice; other readers
+leave the version unknown), and `Issues` has a `FileStructureRepaired` warning with the code `format.header-missing` or
+`format.header-version-invalid`; the context key `assumedVersion` is `1.4`, and `header` holds the text found after
+`%PDF-` for an invalid version. A catalog `/Version` later than that still raises `Version`. There is no option for
+this: a clean document has no such issue, so a caller that needs a strict file checks `Issues` after opening. The PDF/A
+checker never lets the assumed version pass: a file with no valid header gets a `VersionNotSupported` issue. Data that
+has no header **and** no PDF structure (empty data, random bytes, another file format such as a PNG image, a text file,
+or objects that are no document) is still refused with a `PdfFormatException` whose message says that the data is not a
+PDF file.
+
 Every `Open` takes a third, optional argument, a `PdfOpenOptions` (`Open(path, password, options)`, and the same for a
 `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`); `null` means `PdfOpenOptions.Default`. The options are
 `ValidatePages`, which checks the pages right after opening so that `Issues` is complete at once (see *Document Issues
@@ -1081,6 +1093,10 @@ The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do n
   `ValidatePages`. Typed members: `PageIndex` and `ObjectId`; context `entry`.
 - `ReplacedObject`: a repaired file defines an object more than once, and the later definition replaces the earlier.
   Typed members: `ObjectId`; context `earlierOffset` and `laterOffset`; `Count` on the summary issue.
+- `FileStructureRepaired`: the structure of the file was tolerated while it was opened. The code says what:
+  `format.header-missing` (no `%PDF-` header) or `format.header-version-invalid` (the header has no valid
+  `major.minor` version); in both the version is assumed to be 1.4. Context `assumedVersion`, and `header` (the text
+  found) for an invalid version. Severity `Warning`.
 - `ConflictingTrailers`: the trailers of a repaired file that name the same root disagree on `/Encrypt` (for example a
   later trailer without it after a table whose trailer has it); the trailer that decides is the newest one naming the
   root, so the document is read as plain or encrypted accordingly. Context `encrypt` is `applied` or `ignored`.
@@ -1669,6 +1685,7 @@ example in a `default` branch) and never assume the list is complete.
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
+| `FileStructureRepaired` | The structure of the file was tolerated on opening (a missing or invalid header); the code says which; reported in `PdfDocument.Issues` |
 | `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
@@ -3901,7 +3918,9 @@ repository does so).
 
 Shared by the parts: an identification that matches, no encryption, a file identifier in an opened file, embedded fonts,
 no LZW or Crypt filter, no external content or transfer functions, no `/NeedAppearances true`, no XFA, no automatic
-optional content states, and, in PDF/A-1 to PDF/A-3, XMP extension schemas for the properties PDF/A does not predefine.
+optional content states, a valid `%PDF-` header (a file opened without one, or with an invalid version, has the version
+1.4 assumed for it and is reported as `VersionNotSupported`, so the assumed version never passes the header check), and,
+in PDF/A-1 to PDF/A-3, XMP extension schemas for the properties PDF/A does not predefine.
 The information dictionary and the XMP metadata are required to be equal in PDF/A-1 only (title, author with exactly one
 `dc:creator`, subject, keywords, creator, producer, and both dates, each when the information entry is present);
 PDF/A-2 and PDF/A-3 do not require it, and PDF/A-4 forbids the information dictionary instead.
@@ -7730,6 +7749,8 @@ not apply. A key can be added to a kind in a later version, so read the ones you
 - `entry` (`InvalidPageContents`): the position of the `/Contents` entry.
 - `earlierOffset` and `laterOffset` (`ReplacedObject`): the file offsets of the two definitions of the object.
 - `encrypt` (`ConflictingTrailers`): `applied` or `ignored`, what the document was read with.
+- `assumedVersion` and `header` (`FileStructureRepaired`, header codes): the version assumed (`1.4`), and the header
+  text found after `%PDF-` (absent when the header is missing).
 - `handling` (hidden text issues): `Exclude` or `Mark`, the `PdfHiddenTextHandling` that was applied.
 - `source` (extraction issues made from a content issue): the kind of that content issue.
 - `resourceCategory` and `resourceName` (issues made from a missing resource): the category and name of the resource.
@@ -7879,6 +7900,9 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `format.page-tree-invalid` | `PdfFormatException` | The page tree is malformed in a way that stops the operation. |
 | `format.conflicting-trailers` | `PdfIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
 | `format.replaced-object` | `PdfIssue` | A repaired file defines an object more than once. |
+| `format.structure-repaired` | `PdfIssue` | The structure of the file was tolerated on opening; a finer code says what. |
+| `format.header-missing` | `PdfIssue` | The file has no `%PDF-` header; the version is assumed to be 1.4. |
+| `format.header-version-invalid` | `PdfIssue` | The header has no valid `major.minor` version; the version is assumed to be 1.4. |
 | `format.predictor-row-size` | `PdfFormatException` | A predictor row size beyond the maximum; not a budget. |
 | `limit.exceeded` | exceptions, issues | A budget was spent; issues name it in `LimitName`. |
 | `limit.decoded-size` | exceptions, issues | The decoded size limit or decoding budget was spent. |
@@ -8041,6 +8065,9 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `FormatPageTreeInvalid` | `format.page-tree-invalid` |
 | `FormatConflictingTrailers` | `format.conflicting-trailers` |
 | `FormatReplacedObject` | `format.replaced-object` |
+| `FormatStructureRepaired` | `format.structure-repaired` |
+| `FormatHeaderMissing` | `format.header-missing` |
+| `FormatHeaderVersionInvalid` | `format.header-version-invalid` |
 | `LimitExceeded` | `limit.exceeded` |
 | `LimitDecodedSize` | `limit.decoded-size` |
 | `LimitNestingDepth` | `limit.nesting-depth` |
@@ -8242,7 +8269,8 @@ new.
   the document is in use; the stream's position is unchanged); any other stream is copied.
 - `static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null, PdfOpenOptions? options = null)`: opens
   file data without copying it (a `byte[]` converts).
-- `Version HeaderVersion`: the version in the `%PDF-` header; for a created document, the version a save writes.
+- `Version HeaderVersion`: the version in the `%PDF-` header (assumed to be 1.4 when the header is missing or invalid,
+  see *Opening a Document*); for a created document, the version a save writes.
 - `Version Version { get; set; }`: the effective version, the later of the header and catalog versions; settable to
   1.0 to 1.7 or 2.0.
 - `PdfDictionary Trailer`: the trailer of the newest revision.

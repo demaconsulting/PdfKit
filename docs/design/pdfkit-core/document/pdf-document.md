@@ -86,8 +86,17 @@ without `publiclyVisible`), is copied as usual.
 **Open(ReadOnlyMemory&lt;byte&gt;, password, options)** (a `byte[]` converts): opens the data without copying.
 
 1. Find the `%PDF-` header with `CrossReferenceReader.FindHeaderOffset` (first 1024 bytes) and parse the `major.minor`
-   version after it.
-2. Open the `ObjectStore`, which finds the catalog (see *ObjectStore*).
+   version after it (`ReadHeader`). A missing marker, or a marker without a valid `major.minor` (`%PDF-1.`, `%PDF-1`,
+   `%PDF-x.y`), does not stop the open: the header version is assumed to be 1.4 (`AssumedVersion`; pdf.js leaves the
+   version unset, so 1.4 is this library's choice, not pdf.js behavior), the problem is kept (`HeaderProblem.Missing` or
+   `InvalidVersion`, with the header text of at most 16 characters), and `Issues` reports it. `HasValidHeader` is the
+   internal read-only property the PDF/A checker uses.
+2. Open the `ObjectStore`, which finds the catalog (see *ObjectStore*). For a file with **no header**, the open is
+   accepted only when the store opens and its catalog's `/Pages` leads to a dictionary (`ObjectStore.RootHasPages`);
+   otherwise, and when the store cannot open for a reason that is not a password, an unsupported feature, or a spent
+   limit, the open fails with the existing `PdfFormatException` "The data has no %PDF- header; it is not a PDF file."
+   (so empty data, random bytes, and other file formats are still refused). A file with a header (valid or not) keeps
+   the messages of the object store.
 3. Read the catalog's `/Version` name; the effective version is the later of the two. The entry is optional and
    advisory, so a `/Version` that refers to an object that cannot be loaded (`PdfFormatException` or
    `PdfUnsupportedFeatureException`) is treated like a missing or invalid one rather than failing the open.
@@ -120,12 +129,14 @@ exception during the walk, or a catalog that cannot be read at all, where `WalkP
 
 **Issues**: builds the page list first (so the tree issues are complete; after a page operation the tree is walked again
 for them), then returns a new list holding the tree issues, the content issues of `ValidatePages` when it has run, and
-the repair issues. The repair issues start with one `ConflictingTrailers` warning when the repair scan found trailers
-for the same root that disagree on `/Encrypt` (`Context` key `encrypt` is `applied` or `ignored`, by whether the
-document is read as encrypted), and continue with the object store's structured replacements: one `ReplacedObject` issue
-per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffset` and `laterOffset`), and one issue
-with `Count` for the replacements beyond the recording cap of 100 (the same cap as the string repair notes, which stay
-unchanged). A created document has no store and so no repair issues.
+the repair issues. The open-time issues come first: one `FileStructureRepaired` warning when the header is missing (code
+`format.header-missing`) or has no valid version (`format.header-version-invalid`), with `Context` keys `assumedVersion`
+(`1.4`) and, when there is header text, `header`. The repair issues continue with one `ConflictingTrailers` warning when
+the repair scan found trailers for the same root that disagree on `/Encrypt` (`Context` key `encrypt` is `applied` or
+`ignored`, by whether the document is read as encrypted), and continue with the object store's structured replacements:
+one `ReplacedObject` issue per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffset` and
+`laterOffset`), and one issue with `Count` for the replacements beyond the recording cap of 100 (the same cap as the
+string repair notes, which stay unchanged). A created document has no store and so no repair issues.
 
 **ValidatePages()**: for every page, reads the `/Contents` entries with `PdfPage.ReadContentStreams()` and
 keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitReached` issue (limit name
