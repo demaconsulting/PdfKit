@@ -20,6 +20,7 @@ public sealed partial class PdfDocumentFont
     private void LoadSimple()
     {
         Guard("font descriptor", () => LoadDescriptor(Dictionary));
+        ApplyDescriptorName();
         IsSymbolic = Descriptor?.IsSymbolic ??
                      StandardFont is PdfStandardFontName.Symbol or PdfStandardFontName.ZapfDingbats;
         Guard("font program", LoadProgram);

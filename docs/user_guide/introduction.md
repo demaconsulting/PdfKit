@@ -1695,7 +1695,8 @@ maps to no text at all, whose `Text` is the empty string and which is not unmapp
 counts the recorded letters that are not `HasUnicode`, except the letters whose text an applied `/ActualText` supplies
 (see *Replacement Text*). For each font that has unmapped glyphs, one `UnmappedGlyphs` issue names the font and the
 reason, which `PdfDocumentFont.GetUnmappedReason()` also gives for any font: for example a CID font without a
-`ToUnicode` map, a font whose encoding and glyph names give no text for the codes, or a `ToUnicode` map without an entry
+`ToUnicode` map, a font whose encoding (and, for an embedded TrueType program, character map and glyph names) give no
+text for the codes, or a `ToUnicode` map without an entry
 for them. A CJK font that names a predefined CMap (such as `UniJIS-UCS2-H`), or belongs to an Adobe CJK character
 collection, without a `ToUnicode` map is unmapped too unless the CJK package is referenced (see *CJK Text*); the reason
 then names the CMap and says `reference DemaConsulting.PdfKit.CJK`.

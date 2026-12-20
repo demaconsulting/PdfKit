@@ -705,6 +705,101 @@ public class SfntReaderTests
     }
 
     /// <summary>
+    ///     Proves that the 258 standard Macintosh glyph names are all present and distinct, in the order of the Apple
+    ///     TrueType Reference Manual, and that indices beyond them have no standard name.
+    /// </summary>
+    [Fact]
+    public void SfntReader_PostNames_MacintoshNames_Complete()
+    {
+        // Arrange / Act: every standard name
+        var names = Enumerable.Range(0, SfntPostNames.MacintoshGlyphCount).Select(SfntPostNames.GetMacintoshName).ToList();
+
+        // Assert: 258 distinct names, with the anchors of the standard order
+        Assert.All(names, name => Assert.False(string.IsNullOrEmpty(name)));
+        Assert.Equal(SfntPostNames.MacintoshGlyphCount, names.Distinct().Count());
+        Assert.Equal(
+            (".notdef", "space", "two", "A", "a", "Adieresis", "ydieresis", "fi", "dotlessi", "dcroat"),
+            (names[0], names[3], names[21], names[36], names[68], names[98], names[186], names[192], names[215], names[257]));
+        Assert.Null(SfntPostNames.GetMacintoshName(258));
+        Assert.Null(SfntPostNames.GetMacintoshName(-1));
+    }
+
+    /// <summary>
+    ///     Proves that a version 1.0 table names glyphs by their IDs in the standard order, and none beyond it.
+    /// </summary>
+    [Fact]
+    public void SfntReader_PostNames_Format1_StandardNamesByGlyphId()
+    {
+        // Arrange: a font with a version 1.0 post table
+        var font = Font().AddTable("post", PostFormat1()).Build();
+        var directory = SfntReader.TryReadTableDirectory(font)!;
+
+        // Act
+        var names = SfntPostNames.Read(font, directory.Tables["post"]);
+
+        // Assert
+        Assert.NotNull(names);
+        Assert.Equal(("space", "two", "dcroat"), (names.GetName(3), names.GetName(21), names.GetName(257)));
+        Assert.Null(names.GetName(258));
+        Assert.Null(names.GetName(-1));
+    }
+
+    /// <summary>
+    ///     Proves that a version 2.0 table names glyphs through standard indices and through names stored in the table,
+    ///     and that an index with no stored name, an empty stored name, and a glyph beyond the table have none.
+    /// </summary>
+    [Fact]
+    public void SfntReader_PostNames_Format2_StandardAndStoredNames()
+    {
+        // Arrange: glyph 0 .notdef, glyph 1 "two" (index 21), glyph 2 the first stored name, glyph 3 an index with no
+        // stored name, glyph 4 an empty stored name, glyph 5 the second stored name
+        var font = Font().AddTable("post", PostFormat2([0, 21, 258, 300, 259, 260], "custom", string.Empty, "uni263A")).Build();
+        var directory = SfntReader.TryReadTableDirectory(font)!;
+
+        // Act
+        var names = SfntPostNames.Read(font, directory.Tables["post"]);
+
+        // Assert
+        Assert.NotNull(names);
+        Assert.Equal((".notdef", "two", "custom"), (names.GetName(0), names.GetName(1), names.GetName(2)));
+        Assert.Null(names.GetName(3));
+        Assert.Null(names.GetName(4));
+        Assert.Equal("uni263A", names.GetName(5));
+        Assert.Null(names.GetName(6));
+    }
+
+    /// <summary>
+    ///     Proves that tables without usable names give no names: version 3.0, a table shorter than its header, a
+    ///     version 2.0 table too short for its glyph count, and a stored name cut off by the end of the table, which
+    ///     keeps the names before it.
+    /// </summary>
+    [Fact]
+    public void SfntReader_PostNames_UnusableTables_NoNames()
+    {
+        // Arrange: a version 3.0 table, a short table, a table whose glyph count exceeds its data, and a cut-off name
+        var version3 = Font().Build();
+        var short32 = new byte[20];
+        var tooShort = PostFormat2([0, 1, 2]);
+        var cutOff = PostFormat2([258, 259], "ab", "cdef");
+        var cutOffFont = Font().AddTable("post", cutOff[..^2]).Build();
+        var tooShortFont = Font().AddTable("post", tooShort[..^2]).Build();
+
+        // Act
+        var directory3 = SfntReader.TryReadTableDirectory(version3)!;
+        var tooShortNames = SfntPostNames.Read(tooShortFont, SfntReader.TryReadTableDirectory(tooShortFont)!.Tables["post"]);
+        var cutOffNames = SfntPostNames.Read(cutOffFont, SfntReader.TryReadTableDirectory(cutOffFont)!.Tables["post"]);
+
+        // Assert
+        Assert.Null(SfntPostNames.Read(version3, directory3.Tables["post"]));
+        Assert.Null(SfntPostNames.Read(short32, new SfntTable(0, short32.Length)));
+        Assert.Null(tooShortNames);
+        Assert.NotNull(cutOffNames);
+        Assert.Equal("ab", cutOffNames.GetName(0));
+        Assert.Null(cutOffNames.GetName(1));
+        Assert.Throws<ArgumentNullException>(() => SfntPostNames.Read(null!, new SfntTable(0, 0)));
+    }
+
+    /// <summary>
     ///     Builds a collection of the synthetic font with one 32-bit header value replaced.
     /// </summary>
     /// <param name="offset">The position of the value.</param>

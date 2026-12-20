@@ -1472,6 +1472,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/SfntFace.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/SfntKernTable.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/SfntGposKerning.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SfntPostNames.cs"             # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/SfntReaderTests.cs"    # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/SfntGposKerningTests.cs"  # unit tests
 

@@ -10,7 +10,8 @@ package PdfKitCore_SfntReader {
                 "src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/SfntFace.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/SfntKernTable.cs",
-                "src/DemaConsulting.PdfKit.Core/Fonts/SfntGposKerning.cs"
+                "src/DemaConsulting.PdfKit.Core/Fonts/SfntGposKerning.cs",
+                "src/DemaConsulting.PdfKit.Core/Fonts/SfntPostNames.cs"
             );
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/Fonts/SfntReaderTests.cs",

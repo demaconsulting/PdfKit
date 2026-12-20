@@ -202,6 +202,13 @@ Identity-H font without ToUnicode, and "b" give an unmapped count of 3, the lett
 Unicode mapping (CID font without ToUnicode)". This scenario is tested by
 `PdfTextExtractor_Extract_CidFontWithoutToUnicode_UnmappedCountAndIssue`.
 
+**PdfTextExtractor_Extract_SymbolicTrueTypeWithoutEncoding_TextFromProgramNames**: a symbolic TrueType font without
+`/Encoding`, with an empty ToUnicode CMap, an embedded program that has only a (1, 0) character map and a version 2.0
+`post` table, and a `/BaseFont` hex string (the structure of pdf.js issue1350.pdf), shows "A V": the page text is
+"A V", every letter has Unicode, the glyph names are `A`, `space`, and `V`, the font name is the decoded
+`ABCDEF+Arial-BoldMT`, the unmapped count is 0, and there is no `UnmappedGlyphs` issue. This scenario is tested by
+`PdfTextExtractor_Extract_SymbolicTrueTypeWithoutEncoding_TextFromProgramNames`.
+
 **PdfTextExtractor_Extract_PredefinedCMapMissing_ReasonNamesCMap** (error path): one glyph of a font that uses the
 predefined CMap `UniJIS-UCS2-H` of the character collection Adobe-Japan1, which is not available, gives an unmapped
 count of 1, a letter without CID, and one `UnmappedGlyphs` issue with count 1 whose message says "1 glyph had no Unicode
