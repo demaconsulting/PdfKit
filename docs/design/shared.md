@@ -34,9 +34,9 @@ of the Core library also use it, for their scratch folders; the shipped librarie
   (`<FileScopeBannedApis>true</FileScopeBannedApis>`, checked by the BannedApiAnalyzers rule RS0030, an error in the
   build), so the features that the tool relies on cannot be silently skipped by new code. The tool has no list of its
   own and no suppression: every file and path operation goes through a scope (see *FileScope*).
-- **Prerelease dependencies.** A package that is a prerelease makes the dependent package a prerelease: a stable
-  `DemaConsulting.PdfKit.Tool` would fail packing with NU5104 (FileScope is a prerelease package). See *PdfKitTool*,
-  Dependencies, and the release process in `CONTRIBUTING.md`.
+- **Stable dependencies.** A stable package version needs stable dependencies: packing a stable
+  `DemaConsulting.PdfKit.Tool` that depends on a prerelease package fails with NU5104. The Shared Packages of the tool
+  are stable releases, so every package of the repository can be released as a stable version.
 - **Upgrades.** The package version is pinned in the project files of the tool, of the tool tests, and of the Core
   tests. Upgrading it requires updating all three, re-running the tests, and a review of the design document of the
   package.

@@ -142,12 +142,8 @@ dotnet add package DemaConsulting.PdfKit.CJK
 The tool needs the .NET 10 SDK or later. Install it globally using the .NET CLI:
 
 ```bash
-dotnet tool install -g DemaConsulting.PdfKit.Tool --prerelease
+dotnet tool install -g DemaConsulting.PdfKit.Tool
 ```
-
-The tool is a prerelease version for now, because it depends on the prerelease package DemaConsulting.FileScope; a
-stable tool version needs a stable FileScope version. Until then, `dotnet tool install` needs `--prerelease` (or an
-explicit `--version`).
 
 The tool carries the CJK package, so it decodes CJK text without any setup.
 
@@ -155,7 +151,7 @@ For a repository or CI pipeline, install it as a local tool instead:
 
 ```bash
 dotnet new tool-manifest
-dotnet tool install --local DemaConsulting.PdfKit.Tool --prerelease
+dotnet tool install --local DemaConsulting.PdfKit.Tool
 ```
 
 # Tool Usage
