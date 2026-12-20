@@ -71,12 +71,12 @@ public partial class PdfKitLayoutTests
     }
 
     /// <summary>
-    ///     Proves that the cancellation overloads did not break any call that compiled against 0.1.0-beta.1: each
+    ///     Proves that the cancellation overloads did not break any call that compiled without a token: each
     ///     analyzer method still binds a <c>default</c> or <c>null</c> argument to its trailing optional parameter,
     ///     which would fail to compile if a token overload made the call ambiguous.
     /// </summary>
     [Fact]
-    public void PdfKitLayout_Cancellation_Beta1Calls_StillBind()
+    public void PdfKitLayout_Cancellation_CallsWithoutToken_StillBind()
     {
         // Arrange: a one-page document and the letters of its page
         using var document = LayoutTestDocuments.BuildPages(1, (content, _) => content
@@ -84,9 +84,10 @@ public partial class PdfKitLayoutTests
         var page = document.Pages[0];
         var letters = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken).Letters;
 
-        // Act: bind every beta.1 signature with default and null for the trailing optional parameters. The analyzer
-        // that asks for a cancellation token is switched off because passing none is exactly what is being proven.
-#pragma warning disable xUnit1051 // Calls without a token are the point: they are the 0.1.0-beta.1 call shapes
+        // Act: bind every signature without a token with default and null for the trailing optional parameters. The
+        // analyzer that asks for a cancellation token is switched off because passing none is exactly what is being
+        // proven.
+#pragma warning disable xUnit1051 // Calls without a token are the point: they are the call shapes without a token
         var calls = new Func<PdfLayoutPage>[]
         {
             () => PdfLayoutAnalyzer.Analyze(document).Pages[0],

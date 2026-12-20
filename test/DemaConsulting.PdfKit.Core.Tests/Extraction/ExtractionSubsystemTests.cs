@@ -101,7 +101,7 @@ public class ExtractionSubsystemTests
     ///     Proves that the Extraction subsystem tells a reader from a program what is hidden on a page: a scanned
     ///     page's invisible text layer, a clipped glyph, an off-layer glyph, and an off-crop-box glyph are flagged with
     ///     their reasons and counted, and the three handling modes keep, mark, or leave out the hidden letters, with
-    ///     the text of the page identical to <c>0.1.0-beta.1</c> by default.
+    ///     the text of the page unchanged by default.
     /// </summary>
     [Fact]
     public void ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded()

@@ -750,7 +750,7 @@ sections:
                 justification: |
                   The feature is additive; existing callers must see no change.
                 tests:
-                  - PdfTextExtractor_AnnotationAppearances_DefaultNone_ByteIdenticalToBeta1
+                  - PdfTextExtractor_AnnotationAppearances_DefaultNone_MatchesPageWithoutAnnotations
 
               - id: PdfKitCore-PdfTextExtractor-AnnotationArguments
                 title: >-

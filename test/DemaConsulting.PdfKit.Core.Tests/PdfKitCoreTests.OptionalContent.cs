@@ -194,7 +194,7 @@ public partial class PdfKitCoreTests
     /// <summary>
     ///     Proves that a page with the invisible text layer of a scan, text in a layer that is off, clipped text, and
     ///     visible text reports each hidden glyph with its reason and counts, and that the handling of hidden text
-    ///     keeps, marks, or leaves out the hidden letters, with the default unchanged from <c>0.1.0-beta.1</c>.
+    ///     keeps, marks, or leaves out the hidden letters, with the default keeping them.
     /// </summary>
     [Fact]
     public void PdfKitCore_HiddenContent_ScannedAndLayeredPage_FlaggedCountedAndExcluded()

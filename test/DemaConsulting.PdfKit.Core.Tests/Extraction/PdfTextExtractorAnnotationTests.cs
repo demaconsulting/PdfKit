@@ -33,7 +33,7 @@ public class PdfTextExtractorAnnotationTests
     ///     annotations: the same text, letters, and issues as the same page without annotations, and no tags.
     /// </summary>
     [Fact]
-    public void PdfTextExtractor_AnnotationAppearances_DefaultNone_ByteIdenticalToBeta1()
+    public void PdfTextExtractor_AnnotationAppearances_DefaultNone_MatchesPageWithoutAnnotations()
     {
         // Arrange: a page with text and a filled widget, and the same page without annotations
         using var filled = OpenKinds(PageContent);

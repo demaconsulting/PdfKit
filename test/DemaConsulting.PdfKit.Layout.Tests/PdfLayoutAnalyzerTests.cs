@@ -400,7 +400,7 @@ public class PdfLayoutAnalyzerTests
         var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var explicitInclude = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Include } }, TestContext.Current.CancellationToken);
 
-        // Assert: both lines are in the text, as in 0.1.0-beta.1, and there is no hidden-text issue
+        // Assert: both lines are in the text, as when no hidden-text option is set, and there is no hidden-text issue
         var page = Assert.Single(layout.Pages);
         Assert.Equal("Visible words\n\nSecret instructions", page.GetText());
         Assert.DoesNotContain(layout.Issues, issue => issue.Kind == PdfIssueKind.HiddenText);
