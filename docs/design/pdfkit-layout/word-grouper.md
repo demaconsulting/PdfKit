@@ -37,7 +37,7 @@ the visible (non-space) glyphs, or from the spaces of a blank word.
 The unit is a static class; the per-run `RowContext` record holds the options, the first content index of each
 replacement span, and `SplitHidden`.
 
-**Hidden split.** `Group` has an optional last parameter `splitHidden` (default false, so beta.1 grouping is unchanged).
+**Hidden split.** `Group` has an optional last parameter `splitHidden` (default false, so grouping is unchanged).
 When true, `SplitAtGaps` ends the current word when a visible glyph's `IsHidden` differs from the word's first glyph's
 (spaces, which attach to the current word, never decide the state), `FindOriginal` does not take a candidate of the
 other hidden state as the original of a duplicate, and `FindBase` skips a base of the other hidden state, so a hidden

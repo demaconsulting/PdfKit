@@ -388,8 +388,8 @@ sections:
               deliver everything with the flags when they do not ask (the default).
             justification: |
               A renderer that skips hidden layers must still get the clip a hidden sequence set and the text position it
-              advanced, or what follows would be placed or clipped wrongly; the default keeps the events of
-              0.1.0-beta.1 complete.
+              advanced, or what follows would be placed or clipped wrongly; the default keeps the events
+              complete.
             children:
               - PdfKitCore-PdfContentInterpreter-SkipHiddenContent
             tests:

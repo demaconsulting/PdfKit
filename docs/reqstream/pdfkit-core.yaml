@@ -1408,7 +1408,7 @@ sections:
         tags: [system]
         justification: |
           A renderer must not draw a layer that is off and a text extractor must know which text a reader sees; flagging
-          by default keeps the events of 0.1.0-beta.1 complete, and skipping spares renderers their own layer logic
+          by default keeps the events complete, and skipping spares renderers their own layer logic
           without making a clip or the text position wrong.
         children:
           - PdfKitCore-Interpretation-OptionalContent
@@ -1443,7 +1443,7 @@ sections:
         justification: |
           A text extractor returns text that a reader never sees: the text layer of a scan, but also text an attacker
           hides so that a program reading the text, such as a language model, is misled. Callers must be able to find
-          and drop such text; the default keeps the text and letters of 0.1.0-beta.1, and the documented approximations
+          and drop such text; the default keeps the text and letters, and the documented approximations
           say what is not detected.
         children:
           - PdfKitCore-Extraction-HiddenText

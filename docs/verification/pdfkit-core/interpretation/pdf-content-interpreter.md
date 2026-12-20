@@ -50,7 +50,7 @@ N/A - standard test environment; all inputs are created in memory.
   nested saves, where a mirror derived from the operations does not.
 - A second interpreter created in a device callback with the same cache reuses the fonts of the run it was started
   from and the run it was started from reuses its fonts; without a shared cache each loads its own; a nested run cannot
-  change the font limit of the run it was started from; a null cache is refused; the constructors of 0.1.0-beta.1 keep
+  change the font limit of the run it was started from; a null cache is refused; the constructors without a cache keep
   binding; a run started on the running interpreter is refused with an error that names the cache.
 - Marked content nests, resolves property lists, and stays balanced.
 - Forms and Type 3 glyph procedures run with their matrices, clips, resources, and scopes; cycles and depth limits are

@@ -18,11 +18,11 @@ Source files: `src/DemaConsulting.PdfKit.Layout/RulingCollector.cs`, `RuledTable
 
 ### Data Model
 
-**Options.** `PdfLayoutOptions.RegionDetection` (`PdfLayoutRegionDetection`: `Tagged` (default; the beta.1 behavior),
-`TaggedThenGeometric`, `Geometric`) and `PdfLayoutOptions.GeometricRegions` (`PdfGeometricRegionOptions`, `Default`).
-Geometric detection runs on the pages laid out by geometry only; `Geometric` also suppresses the tagged regions (the
-effective `LayoutSettings.StructuredRegions` is `StructuredRegions && RegionDetection != Geometric`). Distances are
-ratios of the page's body font size (the letter-weighted mode of the word sizes):
+**Options.** `PdfLayoutOptions.RegionDetection` (`PdfLayoutRegionDetection`: `Tagged` (default; only the tagged
+structure), `TaggedThenGeometric`, `Geometric`) and `PdfLayoutOptions.GeometricRegions` (`PdfGeometricRegionOptions`,
+`Default`). Geometric detection runs on the pages laid out by geometry only; `Geometric` also suppresses the tagged
+regions (the effective `LayoutSettings.StructuredRegions` is `StructuredRegions && RegionDetection != Geometric`).
+Distances are ratios of the page's body font size (the letter-weighted mode of the word sizes):
 
 | Option | Default | Range | Meaning |
 | --- | --- | --- | --- |

@@ -49,10 +49,9 @@ identity, the page's default user space (y up, crop box and rotation not applied
   and `Options`; a null transformation is the identity. Issues the interpreter creates carry context for consumers: a
   limit issue names its limit (`PdfContentIssue.LimitName` and `LimitValue`), and a font issue carries the font and its
   resource name (`Font`, `FontResourceName`). `PdfInterpreterOptions.OptionalContent` (a `PdfOptionalContentContext`,
-  the default context when null) and `SkipHiddenOptionalContent` (false by default, which keeps the events of
-  `0.1.0-beta.1`) control the evaluation of `/OC`; events, marked-content nodes, and scopes carry
-  `IsOptionalContentHidden`, glyph and image events `IsClippedOut`, and `PdfGraphicsState` the `ClipBounds` and
-  `IsClipEmpty` of the clip.
+  the default context when null) and `SkipHiddenOptionalContent` (false by default, which keeps every event) control the
+  evaluation of `/OC`; events, marked-content nodes, and scopes carry `IsOptionalContentHidden`, glyph and image events
+  `IsClippedOut`, and `PdfGraphicsState` the `ClipBounds` and `IsClipEmpty` of the clip.
 - *Constraints*: Not thread-safe; one run at a time (a run started from a device on the same instance throws
   `InvalidOperationException`; a device that needs a nested run creates a second interpreter that shares a
   `PdfInterpreterCache`). Throws only for null or invalid arguments, a disposed document (`ObjectDisposedException`),
@@ -83,7 +82,7 @@ identity, the page's default user space (y up, crop box and rotation not applied
 
 - *Type*: Public sealed class with a parameterless constructor; its storage is internal.
 - *Role*: Provider of shared decoded fonts, passed to the constructor `PdfContentInterpreter(device, options, cache)`
-  (added after 0.1.0-beta.1; its `cache` parameter has no default, so `new PdfContentInterpreter(device)` and
+  (its `cache` parameter has no default, so `new PdfContentInterpreter(device)` and
   `new PdfContentInterpreter(device, null)` keep selecting the constructor with a private cache).
 - *Constraints*: Not thread-safe: one cache per thread; interpreters that share it run nested (inside a device
   callback) or one after another, never at the same time on different threads. It belongs to the documents whose fonts
@@ -92,9 +91,9 @@ identity, the page's default user space (y up, crop box and rotation not applied
 **PdfInterpreterOptions**: an immutable record of `SkipInvisibleText` (default false), `InterpretType3Glyphs` (true),
 `ReportOperations` (true), `MaxStateDepth` (256), `MaxFormDepth` (32), `MaxType3Depth` (4), `MaxOperations`
 (50,000,000), `MaxGlyphs` (1,000,000), `MaxImages` (100,000), `MaxShadings` (100,000), `MaxPathSegments` (10,000,000),
-`MaxIssues` (10,000), `MaxContentBytes` (64 MiB; 256 MiB in 0.1.0-beta.1), `MaxContentValues` (8,388,608 value units),
+`MaxIssues` (10,000), `MaxContentBytes` (64 MiB), `MaxContentValues` (8,388,608 value units),
 and `MaxFontBytes` (256 MiB), with `Default`. `ResetGroupTransparency` (default true) selects whether transparency group
-forms start with the transparency of the invoking content reset (added after 0.1.0-beta.1).
+forms start with the transparency of the invoking content reset.
 
 **PdfContentDevice**: the public device base class; a device calls the protected `RequestStop` to end the current run.
 
@@ -283,7 +282,7 @@ counts, not bytes; the memory of a run follows from the counts and the payload o
 - `MaxPathSegments` (10,000,000) counts the segments of every path reported: painted paths, path clips, form bounding
   boxes, and text clips.
 - `MaxIssues` (10,000) counts the issues; then one `IssueLimitReached` (the stop of a run is always reported).
-- `MaxContentBytes` (64 MiB, lowered from 256 MiB in 0.1.0-beta.1, defined as `PdfStream.DefaultMaxDecodedBytes`, the
+- `MaxContentBytes` (64 MiB, defined as `PdfStream.DefaultMaxDecodedBytes`, the
   value `PdfPage.GetContentData()` and `PdfStream.GetDecodedData()` also default to; it matches the 8 Mi value budget,
   which cannot hold more ordinary content than that) counts the bytes decoded from content streams: the output of every
   filter, intermediate filters of a chain included, of the page's content and of each form XObject and glyph procedure,

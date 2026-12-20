@@ -129,8 +129,7 @@ public enum PdfHiddenReasons
     /// <summary>
     ///     Undetermined, heuristic, text only: a soft mask (<c>/SMask</c>) is in effect when the glyph is painted,
     ///     directly or through the group that contains it. The mask is not evaluated, so the glyph may be visible or
-    ///     hidden: undetermined means PdfKit cannot decide from the content alone; render the page to check. (Version
-    ///     0.1.0-beta.11 reported this reason as hidden.)
+    ///     hidden: undetermined means PdfKit cannot decide from the content alone; render the page to check.
     /// </summary>
     SoftMasked = 256,
 
