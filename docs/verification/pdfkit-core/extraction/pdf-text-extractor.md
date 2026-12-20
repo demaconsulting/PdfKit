@@ -478,7 +478,9 @@ scenario is tested by `PdfTextExtractor_Extract_GroupUnderConstantAlpha_AlphaApp
 **PdfTextExtractor_Extract_NestedAndSpecialGroups_EvaluatedOrUnevaluated** (boundary): a Multiply group inside a
 Multiply group, a Multiply group inside an isolated group, a knockout group under Multiply, and a group whose letters
 set Multiply under a Multiply group are `BlendModeUnevaluated` (undetermined, not hidden); a Multiply group inside a
-Normal group that is not isolated, and a Normal group inside a Normal group, are evaluated. This scenario is tested by
+Normal group that is not isolated, and a Normal group inside a Normal group, are evaluated; text with an unrecognized
+mode of its own is `BlendModeUnevaluated` in a group of alpha 0.5 and `SameColorAsBackground` in a group of alpha 0
+(nothing is painted, so the mode does not matter). This scenario is tested by
 `PdfTextExtractor_Extract_NestedAndSpecialGroups_EvaluatedOrUnevaluated`.
 
 **PdfTextExtractor_Extract_GroupBlendModeUnknownBackdropOrName_BlendModeUnevaluated** (error path): a group under

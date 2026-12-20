@@ -205,23 +205,24 @@ internal static class ExtractionVisibility
             return PdfHiddenReasons.None;
         }
 
+        // The enclosing transparency groups: their constant alphas multiply the glyph's own
+        var group = tracker.Group;
+        var fillAlpha = state.FillAlpha * group.FillAlpha;
+        var strokeAlpha = state.StrokeAlpha * group.StrokeAlpha;
+        if ((!fills || fillAlpha <= 0) && (!strokes || strokeAlpha <= 0))
+        {
+            // Every painted channel has alpha 0: nothing is shown whatever the blend mode (even one that is not
+            // recognized) or the backdrop, so the glyph is the color of the page
+            return PdfHiddenReasons.SameColorAsBackground;
+        }
+
         // A mode that is not one of the sixteen cannot be evaluated
         if (!BlendModes.TryResolve(state.RawBlendMode, out var mode))
         {
             return PdfHiddenReasons.BlendModeUnevaluated;
         }
 
-        // The enclosing transparency groups: their constant alphas multiply the glyph's own, and their blend mode is the
-        // glyph's when it has none of its own; their blend mode and one of its own cannot be combined
-        var group = tracker.Group;
-        var fillAlpha = state.FillAlpha * group.FillAlpha;
-        var strokeAlpha = state.StrokeAlpha * group.StrokeAlpha;
-        if ((!fills || fillAlpha <= 0) && (!strokes || strokeAlpha <= 0))
-        {
-            // A group painted with alpha 0 shows nothing of what is in it, whatever lies behind it
-            return PdfHiddenReasons.SameColorAsBackground;
-        }
-
+        // The group's blend mode is the glyph's when it has none of its own; the two cannot be combined
         if (group.Unevaluated || (group.Mode != PdfBlendMode.Normal && mode != PdfBlendMode.Normal))
         {
             return PdfHiddenReasons.BlendModeUnevaluated;

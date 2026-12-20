@@ -28,7 +28,7 @@ public class PdfTextExtractorGroupBlendHiddenTests
         "/GDim << /ca 0.01 /CA 0.01 >> /GZero << /ca 0 /CA 0 >> /GHalf << /ca 0.5 /CA 0.5 >> /GBogus << /BM /Bogus >> >> " +
         "/XObject << /White 12 0 R /Red 13 0 R /Black 14 0 R /MultiplyThenWhite 15 0 R /NormalThenMultiply 16 0 R " +
         "/IsolatedThenMultiply 17 0 R /NormalThenWhite 18 0 R /Knockout 19 0 R /Isolated 20 0 R /Plain 21 0 R " +
-        "/OwnMultiply 22 0 R /NormalGroup 23 0 R >>";
+        "/OwnMultiply 22 0 R /NormalGroup 23 0 R /OwnBogus 24 0 R >>";
 
     /// <summary>
     ///     Proves the repro of issue 82: white text in a transparency group painted under Multiply on the white page is
@@ -133,7 +133,8 @@ public class PdfTextExtractorGroupBlendHiddenTests
     ///     Proves how nested groups combine: a non-Normal group inside another non-Normal group, a non-Normal group inside
     ///     an isolated group, a knockout group under a non-Normal mode, and a group mode with a mode of the letter's own
     ///     cannot be evaluated, but a non-Normal group inside a Normal group that is neither isolated nor knockout can,
-    ///     and so can a Normal group inside a non-Normal one.
+    ///     and so can a Normal group inside a non-Normal one. Text whose own mode has no known name is unevaluated in a
+    ///     group of alpha 0.5, but is the color of the page in a group of alpha 0, which paints nothing whatever the mode.
     /// </summary>
     /// <param name="content">The page content.</param>
     /// <param name="expected">The expected reasons of the one letter.</param>
@@ -144,6 +145,8 @@ public class PdfTextExtractorGroupBlendHiddenTests
     [InlineData("/MMultiply gs /OwnMultiply Do", PdfHiddenReasons.BlendModeUnevaluated)]
     [InlineData("/GNormal gs /NormalThenMultiply Do", PdfHiddenReasons.SameColorAsBackground)]
     [InlineData("/GNormal gs /NormalGroup Do", PdfHiddenReasons.SameColorAsBackground)]
+    [InlineData("/GZero gs /OwnBogus Do", PdfHiddenReasons.SameColorAsBackground)]
+    [InlineData("/GHalf gs /OwnBogus Do", PdfHiddenReasons.BlendModeUnevaluated)]
     public void PdfTextExtractor_Extract_NestedAndSpecialGroups_EvaluatedOrUnevaluated(string content, PdfHiddenReasons expected)
     {
         // Arrange: the nesting under test
@@ -212,7 +215,8 @@ public class PdfTextExtractorGroupBlendHiddenTests
     ///     16 a Normal group that shows 12 under Multiply, 17 an isolated group that shows 12 under Multiply, 18 a group
     ///     that shows 12, 19 a knockout group with white text, 20 an isolated group with white text, 21 a form that is
     ///     not a group with white text, 22 a group with white text under a Multiply of its own, and 23 a group that shows
-    ///     12 under Normal. Every form is a transparency group but 21.
+    ///     12 under Normal, and 24 a group with red text under a blend mode with no known name of its own. Every form is a
+    ///     transparency group but 21.
     /// </summary>
     /// <param name="builder">The file builder.</param>
     private static void AddObjects(PdfTestFileBuilder builder)
@@ -231,6 +235,7 @@ public class PdfTextExtractorGroupBlendHiddenTests
             .Stream(20, Group.Replace("/S /Transparency", "/S /Transparency /I true", StringComparison.Ordinal), PdfTestFileBuilder.Latin1("1 g " + Show))
             .Stream(21, "/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << " + Resources + " >>", PdfTestFileBuilder.Latin1("1 g " + Show))
             .Stream(22, Group, PdfTestFileBuilder.Latin1("/MMultiply gs 1 g " + Show))
-            .Stream(23, Group, PdfTestFileBuilder.Latin1("/GNormal gs /White Do"));
+            .Stream(23, Group, PdfTestFileBuilder.Latin1("/GNormal gs /White Do"))
+            .Stream(24, Group, PdfTestFileBuilder.Latin1("/GBogus gs 1 0 0 rg " + Show));
     }
 }
