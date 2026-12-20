@@ -269,7 +269,7 @@ internal static class Jpeg2000Reader
             throw Malformed($"The JP2 box length {length} is invalid or runs past the end of the data.", position);
         }
 
-        // The check above proves that the length fits the data, and so an int
+        // The range check above guarantees headerLength <= length <= end - position, so the body length fits in an int
         var bodyLength = (int)(length - headerLength);
         return new Box(type, position + headerLength, bodyLength);
     }
