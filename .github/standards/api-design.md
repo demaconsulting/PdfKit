@@ -18,7 +18,7 @@ template, so a template sync must leave it in place. It governs the public surfa
 Signing, CJK), which is consumed by other applications and by the `pdfkit` tool. Every rule is checkable in review or
 by the `Microsoft.CodeAnalysis.PublicApiAnalyzers` package; the rules that the analyzers cannot check are verified by
 the reviewer. The API is pre-1.0, so a rule may be satisfied by a breaking change, but a breaking change is never
-silent: it appears in `PublicAPI.Unshipped.txt` and in the migration table of the release notes. Deprecated members are
+silent: it appears in `PublicAPI.Unshipped.txt` and goes with a minor version bump. Deprecated members are
 removed without `[Obsolete]` stubs.
 
 # Public API Governance
@@ -36,7 +36,9 @@ removed without `[Obsolete]` stubs.
   every generated line; never accept the output without reading it, because the diff of `PublicAPI.Unshipped.txt` is
   the review of the API change.
 - **Release**: when a version is released, the contents of `PublicAPI.Unshipped.txt` move to
-  `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` is reset to the `#nullable enable` header line.
+  `PublicAPI.Shipped.txt` (a `*REMOVED*` entry deletes the member it names from the Shipped file and is not copied; the
+  Shipped file stays sorted ignoring case, as the analyzer writes it) and `PublicAPI.Unshipped.txt` is reset to the
+  `#nullable enable` header line. The step is part of the release process in `CONTRIBUTING.md`.
 - **Overload sets**: RS0026 and RS0027 are enforced for Core and Layout and there is no project-wide suppression. The
   analyzer checks only the members that are new since the last release. The one exception is an overload set whose
   members differ in the type of their first parameter, so that a call can never match two of them, and share the same
@@ -217,5 +219,4 @@ thread-safe. An immutable snapshot never has a growing `Issues` list.
 - [ ] Failures follow the failure model; absent optional features return a never-null read model
 - [ ] Diagnostics implement `IPdfIssue` and map every kind to one stable `PdfErrorCodes` constant
 - [ ] Options are validated sealed records, with `CancellationToken` as a trailing optional parameter
-- [ ] The migration table of the release notes lists every breaking change
 - [ ] The XML documentation, design and verification documents, and the user guide describe the changed API
