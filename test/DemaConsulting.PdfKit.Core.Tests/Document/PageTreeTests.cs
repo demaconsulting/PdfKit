@@ -569,7 +569,7 @@ public class PageTreeTests
     {
         // Arrange: roots with a count, an indirect count, no count, a negative one, a real, a huge one, and a cycle
         var resolver = new TestObjectResolver();
-        PdfDictionary Root(PdfObject? count)
+        static PdfDictionary Root(PdfObject? count)
         {
             var root = new PdfDictionary { [PdfNames.Type] = PdfNames.Pages };
             if (count is not null)

@@ -201,7 +201,7 @@ public class BlendModesTests
         Assert.Equal(PdfBlendMode.Multiply, multiply);
 
         // Assert: the tracker treats exactly the values that resolve to Normal as Normal
-        bool IsNormal(PdfObject value) => PaintTracker.IsNormalBlend(new PdfGraphicsState { RawBlendMode = value });
+        static bool IsNormal(PdfObject value) => PaintTracker.IsNormalBlend(new PdfGraphicsState { RawBlendMode = value });
         Assert.True(IsNormal(new PdfName("Normal")));
         Assert.True(IsNormal(new PdfName("Compatible")));
         Assert.True(IsNormal(new PdfArray([new PdfName("Normal")])));

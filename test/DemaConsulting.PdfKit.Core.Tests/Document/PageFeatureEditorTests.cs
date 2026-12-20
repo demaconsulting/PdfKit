@@ -774,7 +774,7 @@ public class PageFeatureEditorTests
             ["BaseFont"] = new PdfName("Helvetica"),
         });
 
-        PdfDictionary Widget(PdfReference page, double y, params (string Key, PdfObject Value)[] entries)
+        static PdfDictionary Widget(PdfReference page, double y, params (string Key, PdfObject Value)[] entries)
         {
             var widget = new PdfDictionary
             {

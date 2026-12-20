@@ -219,7 +219,7 @@ public class PdfACheckerPart4Tests
         // Arrange: a modification date only, the usual entries, and the same two with a /PieceInfo in the catalog
         var modified = ("ModDate", (PdfObject)PdfString.FromText("D:20260115093000Z"));
         var title = ("Title", (PdfObject)PdfString.FromText("Report"));
-        void PieceInfo(PdfDocument document) => document.Catalog["PieceInfo"] = new PdfDictionary();
+        static void PieceInfo(PdfDocument document) => document.Catalog["PieceInfo"] = new PdfDictionary();
 
         // Act
         var dateOnly = Issues(reopened: built => SetInformation(built, modified));
@@ -316,7 +316,7 @@ public class PdfACheckerPart4Tests
     public void PdfAChecker_Check_Part4Actions_SetOcgStateAndGoTo3DViewOnlyInLevelE(string? letter, bool allowed)
     {
         // Arrange
-        void Act(PdfDocument built)
+        static void Act(PdfDocument built)
         {
             built.Catalog["OpenAction"] = ActionOf("SetOCGState");
             built.Catalog["Probe"] = built.AddObject(ActionOf("GoTo3DView"));
@@ -345,8 +345,8 @@ public class PdfACheckerPart4Tests
     public void PdfAChecker_Check_Part4AdditionalActions_OnlyTheAllowedKeys()
     {
         // Arrange: an allowed key on the page, then forbidden keys on the catalog, the page, and an annotation
-        PdfDictionary Allowed() => new() { ["E"] = Navigation(), ["Fo"] = Navigation(), ["Bl"] = Navigation() };
-        PdfDictionary Forbidden(string key) => new() { [key] = Navigation() };
+        static PdfDictionary Allowed() => new() { ["E"] = Navigation(), ["Fo"] = Navigation(), ["Bl"] = Navigation() };
+        static PdfDictionary Forbidden(string key) => new() { [key] = Navigation() };
 
         // Act
         var allowed = Issues(reopened: built => built.Pages[0].Dictionary["AA"] = Allowed());
@@ -484,7 +484,7 @@ public class PdfACheckerPart4Tests
     public void PdfAChecker_Check_Part4EmbeddedFiles_LevelFNeedsOneAndDetailsFollowThePart()
     {
         // Arrange
-        void WithoutRelationship(PdfDocument built)
+        static void WithoutRelationship(PdfDocument built)
         {
             foreach (var file in built.EmbeddedFiles)
             {
@@ -492,7 +492,7 @@ public class PdfACheckerPart4Tests
             }
         }
 
-        void WithoutNames(PdfDocument built)
+        static void WithoutNames(PdfDocument built)
         {
             foreach (var file in built.EmbeddedFiles)
             {

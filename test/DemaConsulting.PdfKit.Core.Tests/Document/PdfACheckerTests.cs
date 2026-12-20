@@ -353,7 +353,7 @@ public class PdfACheckerTests
     public void PdfAChecker_Check_DirectProfiles_DistinguishedByIdentity()
     {
         // Arrange and act: two intents whose profiles are direct streams, different in one document and shared in the other
-        List<PdfAIssue> Issues(bool shared)
+        static List<PdfAIssue> Issues(bool shared)
         {
             using var document = Build();
             var intents = (PdfArray)document.Resolve(document.Catalog["OutputIntents"]);
@@ -382,7 +382,7 @@ public class PdfACheckerTests
     public void PdfAChecker_Check_OutputIntents_ProblemsDescribed()
     {
         // Arrange and act: one document per defect
-        List<PdfAIssue> Issues(Action<PdfDocument, PdfDictionary> damage)
+        static List<PdfAIssue> Issues(Action<PdfDocument, PdfDictionary> damage)
         {
             using var document = Build();
             var intents = (PdfArray)document.Resolve(document.Catalog["OutputIntents"]);

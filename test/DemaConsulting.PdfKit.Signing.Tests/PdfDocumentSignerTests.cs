@@ -314,7 +314,7 @@ public class PdfDocumentSignerTests
         // Assert: the refusal names the field before the signer is called; the field's lock became the FieldMDP lock
         Assert.Contains("Approval", refused.Message, StringComparison.Ordinal);
         Assert.Equal(0, signer.Calls);
-        string[] ReadLockedFields(byte[] file)
+        static string[] ReadLockedFields(byte[] file)
         {
             using var document = PdfDocument.Open(file);
             var signature = SignatureFieldReader.ReadFields(document, out _).Single(field => field.FullName == "Approval").ValueDictionary!;

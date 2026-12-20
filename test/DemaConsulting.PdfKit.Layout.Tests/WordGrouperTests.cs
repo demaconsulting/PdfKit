@@ -59,7 +59,7 @@ public class WordGrouperTests
     public void WordGrouper_Group_LooseTracking_KeepsWordsWhole()
     {
         // Arrange: tracked text drawn with 3 points of character spacing at 10 points
-        void Draw(PdfContentBuilder content) => content
+        static void Draw(PdfContentBuilder content) => content
             .BeginText().SetFont(PdfStandardFont.Helvetica, 10).SetCharacterSpacing(3).MoveText(72, 700)
             .ShowText("spread out letters here")
             .EndText();
@@ -273,7 +273,7 @@ public class WordGrouperTests
     public void WordGrouper_Group_FakeBoldDuplicates_Suppressed()
     {
         // Arrange: "Bold" drawn at x = 72 and again 0.3 points to the right
-        void Draw(PdfContentBuilder content) => content
+        static void Draw(PdfContentBuilder content) => content
             .TextLines(PdfStandardFont.Helvetica, 10, 72, 700, 12, "Bold")
             .TextLines(PdfStandardFont.Helvetica, 10, 72.3, 700, 12, "Bold");
 

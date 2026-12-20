@@ -581,7 +581,7 @@ public class WritingSubsystemTests
         // Arrange: crypt-filtered streams whose filter entries are indirect references: a lone crypt filter with
         // indirect parameters, and a crypt filter before Flate with indirect aligned parameters
         var content = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
-        void AddFilterObjects(TestObjectResolver table, int first)
+        static void AddFilterObjects(TestObjectResolver table, int first)
         {
             table.Add(first, new PdfName("Crypt"));
             table.Add(first + 1, new PdfDictionary { { "Name", new PdfName("StdCF") } });
