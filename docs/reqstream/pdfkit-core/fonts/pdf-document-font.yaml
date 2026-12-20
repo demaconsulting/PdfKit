@@ -35,16 +35,20 @@ sections:
               - id: PdfKitCore-PdfDocumentFont-Unicode
                 title: >-
                   The PdfDocumentFont unit shall give a code's Unicode text from the ToUnicode CMap (with its used
-                  CMaps, cycles cut), else for simple fonts from the encoding's glyph name, with the default base
-                  encoding chosen by font type and symbolic flag, and the producer glyph-name conventions only for
-                  fonts without a ToUnicode CMap, and give no text, with no other source consulted, for a code that
-                  the ToUnicode CMap maps to an empty destination.
+                  CMaps, cycles cut) for the codes the CMap maps, else for simple fonts from the encoding's glyph name,
+                  with the default base encoding chosen by font type and symbolic flag, and the producer glyph-name
+                  conventions only for fonts without a ToUnicode CMap; shall let a CMap override only the codes it
+                  maps, so that the other codes fall back to the encoding and the font program; shall ignore, with an
+                  issue, a CMap that maps nothing; and shall give no text, with no other source consulted, for a code
+                  that the ToUnicode CMap maps to an empty destination.
                 justification: |
                   ISO 32000-2 §9.10.2 orders the sources of Unicode text; producer conventions are guesses that must
-                  not override an explicit map, and an empty destination is the map saying that the code has no text.
+                  not override an explicit map, and an empty destination is the map saying that the code has no text. A
+                  partial or empty CMap must not hide the text of the codes it leaves out, as in pdf.js.
                 tests:
                   - PdfDocumentFont_GetUnicode_ToUnicodeFirstThenEncoding
                   - PdfDocumentFont_GetUnicode_EmptyToUnicodeDestination_SuppressesFallbacks
+                  - PdfDocumentFont_GetUnicode_PartialToUnicode_OverridesOnlyItsCodes
                   - PdfDocumentFont_GetUnicode_UseCMapParentAndCycle
                   - PdfDocumentFont_GetUnicode_ProducerConventionsWithoutToUnicodeOnly
                   - PdfDocumentFont_GetUnicode_DefaultBaseEncodings
@@ -192,14 +196,23 @@ sections:
               - id: PdfKitCore-PdfDocumentFont-ProgramUnicode
                 title: >-
                   The PdfDocumentFont unit shall give a simple TrueType code without encoding text the Unicode value
-                  its embedded program's Unicode character map gives the code's glyph, and a CIDFontType0 code without
-                  a ToUnicode map the text of its glyph's name in a name-keyed CFF program.
+                  its embedded program's Unicode character map gives the code's glyph, else the text of the glyph's
+                  name in the program's post table (version 1.0 or 2.0, through the (1,0) or (3,0) character map the
+                  code selects the glyph with) by the Adobe Glyph List, report that name as the code's glyph name, and
+                  give a CIDFontType0 code without a ToUnicode map the text of its glyph's name in a name-keyed CFF
+                  program.
                 justification: |
                   Symbolic subset fonts often carry no glyph names or ToUnicode map, but their programs still tie their
-                  glyphs to characters; extraction should recover that text rather than lose it.
+                  glyphs to characters, by a Unicode character map or by post table names; extraction should recover
+                  that text rather than lose it (pdf.js issue1350.pdf is such a font, with a (1,0) character map only).
                 tests:
                   - PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap
+                  - PdfDocumentFont_GetUnicode_SymbolicTrueTypeWithoutEncoding_PostNamesThroughMacRomanCmap
+                  - PdfDocumentFont_GetUnicode_SymbolicTrueTypeSymbolCmap_PostNames
+                  - PdfDocumentFont_GetUnicode_SymbolicTrueTypePostFormat1_StandardNamesByGlyphId
+                  - PdfDocumentFont_GetUnicode_NonsymbolicTrueTypeWithoutEncoding_EncodingFirstThenProgram
                   - PdfDocumentFont_GetUnicode_NameKeyedCffComposite_GlyphNames
+                  - PdfTextExtractor_Extract_SymbolicTrueTypeWithoutEncoding_TextFromProgramNames
 
               - id: PdfKitCore-PdfDocumentFont-SimpleGlyphIds
                 title: >-
@@ -248,17 +261,33 @@ sections:
               - id: PdfKitCore-PdfDocumentFont-UnmappedReason
                 title: >-
                   The PdfDocumentFont unit shall describe, for diagnostics, why codes of a font have no Unicode text — a
-                  simple font without a map or names for the code, a ToUnicode map without an entry, a CID font without
-                  ToUnicode, a CID font whose predefined CMap is not available, naming the CMap and its character
-                  collection, and a CJK CID font whose CID to Unicode map is not available, suggesting the package
-                  DemaConsulting.PdfKit.CJK while no provider of predefined CMaps is registered — never failing for
-                  damaged entries.
+                  simple font whose encoding (and, for an embedded TrueType program, character map and glyph names)
+                  gives no text for the code, naming only the sources the font has, a ToUnicode map without an entry, a
+                  CID font without ToUnicode, a CID font whose predefined CMap is not available, naming the CMap and its
+                  character collection, and a CJK CID font whose CID to Unicode map is not available, suggesting the
+                  package DemaConsulting.PdfKit.CJK while no provider of predefined CMaps is registered — never failing
+                  for damaged entries.
                 justification: |
                   A caller reporting pages with unreadable text needs to say what is wrong with the font, for example
-                  that a CJK CMap is missing, so that the cause can be fixed or the page recognized by other means.
+                  that a CJK CMap is missing, so that the cause can be fixed or the page recognized by other means; a
+                  reason that claims sources were consulted when they were not sends the reader the wrong way.
                 tests:
                   - PdfDocumentFont_GetUnmappedReason_Variants
+                  - PdfDocumentFont_GetUnmappedReason_TrueTypeProgram_NamesConsultedSources
                   - PredefinedCMaps_GetUnmappedReason_SuggestsPackageOnlyWithoutProviders
+
+              - id: PdfKitCore-PdfDocumentFont-BaseFontString
+                title: >-
+                  The PdfDocumentFont unit shall decode a /BaseFont given as a string (UTF-16BE with a byte order mark,
+                  or PDFDocEncoding, with embedded NUL characters removed) as the font's name, fall back to the font
+                  descriptor's /FontName when the string holds no usable text, and describe the malformed entry in the
+                  font's issues.
+                justification: |
+                  Some producers write /BaseFont as a string; ignoring it leaves the font unnamed, which hides the font
+                  from reports and from standard font detection, while the string carries the name.
+                tests:
+                  - PdfDocumentFont_Load_BaseFontString_DecodedWithFallback
+                  - PdfDocumentFont_GetUnicode_SymbolicTrueTypeWithoutEncoding_PostNamesThroughMacRomanCmap
 
               - id: PdfKitCore-PdfDocumentFont-PredefinedCjk
                 title: >-

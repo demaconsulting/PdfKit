@@ -800,6 +800,45 @@ public class PdfTextExtractorTests
     }
 
     /// <summary>
+    ///     Proves issue #84 end to end: a symbolic TrueType font with no /Encoding, an empty ToUnicode CMap, an embedded
+    ///     program with only a (1, 0) character map and a version 2.0 <c>post</c> table, and a /BaseFont hex string
+    ///     extracts its text, with Unicode and glyph names on the letters and the decoded font name, and without the
+    ///     unmapped-glyphs issue.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_SymbolicTrueTypeWithoutEncoding_TextFromProgramNames()
+    {
+        // Arrange: the program maps codes 0x20, 0x41, and 0x56 to space, A, and V, named through the post table
+        var program = SyntheticFontBuilder.Font()
+            .AddTable("cmap", SyntheticFontBuilder.Cmap((1, 0, SyntheticFontBuilder.Format0Subtable(
+                [(0x20, SyntheticFontBuilder.SpaceGlyph), (0x41, SyntheticFontBuilder.AGlyph), (0x56, SyntheticFontBuilder.VGlyph)]))))
+            .AddTable("post", SyntheticFontBuilder.PostFormat2([0, 36, 37, 57, 98, 142, 6, 61, 3]))
+            .Build();
+        var baseFont = Convert.ToHexString([0xFE, 0xFF, .. System.Text.Encoding.BigEndianUnicode.GetBytes("ABCDEF+Arial-BoldMT")]);
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf (A V) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            objects: builder => builder
+                .Object(5, $"<< /Type /Font /Subtype /TrueType /BaseFont <{baseFont}> /ToUnicode 6 0 R /FontDescriptor 7 0 R >>")
+                .Stream(6, string.Empty, PdfTestFileBuilder.Latin1(
+                    "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <ff> endcodespacerange " +
+                    "0 beginbfchar endbfchar endcmap end end"))
+                .Object(7, "<< /Type /FontDescriptor /FontName /Other /Flags 4 /FontFile2 8 0 R >>")
+                .Stream(8, string.Empty, program));
+
+        // Act: extract the text
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the text, and every letter with Unicode, its glyph name, and the decoded font name
+        Assert.Equal("A V", text.Text);
+        Assert.All(text.Letters, letter => Assert.True(letter.HasUnicode));
+        Assert.Equal(["A", "space", "V"], text.Letters.Select(letter => letter.GlyphName));
+        Assert.All(text.Letters, letter => Assert.Equal("ABCDEF+Arial-BoldMT", letter.FontName));
+        Assert.Equal(0, text.Statistics.UnmappedGlyphCount);
+        Assert.DoesNotContain(text.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
+    }
+
+    /// <summary>
     ///     Opens a one-page document whose resources define the test font as <c>/F1</c>.
     /// </summary>
     /// <param name="content">The content-stream text.</param>

@@ -2,12 +2,12 @@
 
 #### Verification Approach
 
-The `SfntReader` unit (`SfntReader`, `SfntFace`, `SfntKernTable`, and `SfntGposKerning`) is verified with unit tests in
-`Fonts/SfntReaderTests.cs` and `Fonts/SfntGposKerningTests.cs`. The inputs are synthetic fonts and GPOS tables from the
-`SyntheticFontBuilder` test support class, so every reported value can be checked against the table it was built from,
-and every malformed or unsupported variant is produced by building or patching specific bytes, without a third-party
-font; one test compares the GPOS kerning of the Source Sans 3 fixture with values from the fontTools library. The unit
-has no dependencies beyond the exception types, so no mocking is used.
+The `SfntReader` unit (`SfntReader`, `SfntFace`, `SfntKernTable`, `SfntGposKerning`, and `SfntPostNames`) is verified
+with unit tests in `Fonts/SfntReaderTests.cs` and `Fonts/SfntGposKerningTests.cs`. The inputs are synthetic fonts and
+GPOS tables from the `SyntheticFontBuilder` test support class, so every reported value can be checked against the table
+it was built from, and every malformed or unsupported variant is produced by building or patching specific bytes,
+without a third-party font; one test compares the GPOS kerning of the Source Sans 3 fixture with values from the
+fontTools library. The unit has no dependencies beyond the exception types, so no mocking is used.
 
 #### Test Environment
 
@@ -28,6 +28,8 @@ N/A - standard test environment.
 - The lenient directory read keeps the tables present in an embedded subset without requiring any, cuts or drops
   tables that leave the data, keeps the first of a repeated tag, and returns null for data that is not an sfnt font,
   never throwing for malformed data.
+- The `post` glyph names of version 1.0 and 2.0 tables (the 258 standard Macintosh names and stored names) are read,
+  and other versions and damaged tables give no names without throwing.
 
 #### Test Scenarios
 
@@ -191,3 +193,20 @@ glyph count. This scenario is tested by `SfntReader_TryReadTableDirectory_Damage
 **SfntReader_TryReadTableDirectory_NotAnSfntFont_ReturnsNull** (error path): data shorter than an offset table, a Type 1
 program, a WOFF font, a collection without faces, and a collection whose face lies outside the data have no directory;
 null data is rejected. This scenario is tested by `SfntReader_TryReadTableDirectory_NotAnSfntFont_ReturnsNull`.
+
+**SfntReader_PostNames_MacintoshNames_Complete**: the 258 standard Macintosh glyph names are all present and distinct,
+the names at indices 0, 3, 21, 36, 68, 98, 186, 192, 215, and 257 are as in the standard order, and indices 258 and −1
+have no standard name. This scenario is tested by `SfntReader_PostNames_MacintoshNames_Complete`.
+
+**SfntReader_PostNames_Format1_StandardNamesByGlyphId**: a version 1.0 `post` table names glyph 3 `space`, glyph 21
+`two`, and glyph 257 `dcroat`, and glyph 258 and negative glyph IDs have no name. This scenario is tested by
+`SfntReader_PostNames_Format1_StandardNamesByGlyphId`.
+
+**SfntReader_PostNames_Format2_StandardAndStoredNames**: a version 2.0 table gives standard names through indices below
+258 and stored names through the others, and an index with no stored name, an empty stored name, and a glyph beyond the
+table have no name. This scenario is tested by `SfntReader_PostNames_Format2_StandardAndStoredNames`.
+
+**SfntReader_PostNames_UnusableTables_NoNames** (boundary, error path): a version 3.0 table, a table shorter than its
+header, a version 2.0 table too short for its glyph count, and a null font are rejected or give no names, and a stored
+name cut off by the end of the table keeps the names before it. This scenario is tested by
+`SfntReader_PostNames_UnusableTables_NoNames`.

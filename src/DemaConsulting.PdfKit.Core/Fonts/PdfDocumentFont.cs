@@ -24,16 +24,20 @@ namespace DemaConsulting.PdfKit;
 ///         <c>DemaConsulting.PdfKit.CJK</c> package), and without one falls back to two-byte codes with no CIDs.
 ///     </para>
 ///     <para>
-///         <b>Unicode.</b> The <c>/ToUnicode</c> CMap comes first (single codes, ranges, destination arrays,
-///         surrogate pairs, and several characters for ligatures; an empty destination such as <c>&lt;41&gt; &lt;&gt;</c>
-///         gives its code no text, and no other source is consulted for it). Simple fonts then map the code to a glyph name
+///         <b>Unicode.</b> The <c>/ToUnicode</c> CMap comes first, for the codes it maps (single codes, ranges,
+///         destination arrays, surrogate pairs, and several characters for ligatures; an empty destination such as
+///         <c>&lt;41&gt; &lt;&gt;</c> gives its code no text, and no other source is consulted for it; a CMap that
+///         maps nothing is ignored; a code the CMap does not map falls through to the sources below, as in pdf.js).
+///         Simple fonts then map the code to a glyph name
 ///         through their encoding — <c>/Differences</c> over <c>/BaseEncoding</c> (StandardEncoding,
 ///         MacRomanEncoding, MacExpertEncoding, WinAnsiEncoding, or PDFDocEncoding), else the built-in encoding
 ///         PdfKit knows: StandardEncoding for nonsymbolic Type 1 and Type 3 fonts, the AFM encodings of Symbol and
 ///         ZapfDingbats, WinAnsiEncoding for nonsymbolic TrueType fonts — and the glyph name to text through the
 ///         Adobe Glyph List and its naming conventions. When the font embeds a Type 1 or CFF program, that
-///         program's built-in encoding replaces PdfKit's default as the base. A symbolic TrueType code whose glyph
-///         the program's Unicode character map also maps has that character as its text. Composite fonts have no
+///         program's built-in encoding replaces PdfKit's default as the base. A TrueType code whose glyph the
+///         program's Unicode character map also maps has that character as its text, and failing that the text of the
+///         glyph's name in the program's <c>post</c> table (a symbolic font without <c>/Encoding</c> that has only a
+///         (1, 0) or (3, 0) character map), which also gives <see cref="GetGlyphName"/> for such codes. Composite fonts have no
 ///         Unicode text without a ToUnicode CMap, because CIDs are not text, except through the CID to Unicode map of
 ///         an Adobe CJK character collection (<c>Adobe-Japan1-UCS2</c> and the like, from a registered
 ///         <see cref="IPdfPredefinedCMapProvider"/>) and through the glyph names of a name-keyed CFF program.
@@ -169,6 +173,11 @@ public sealed partial class PdfDocumentFont
     ///     <see cref="HasToUnicode"/>.
     /// </summary>
     private CMap? _toUnicode;
+
+    /// <summary>
+    ///     Whether the <c>/BaseFont</c> entry was a string rather than a name.
+    /// </summary>
+    private bool _baseFontIsString;
 
     /// <summary>
     ///     Whether <see cref="_toUnicode"/> maps at least one code to non-empty text.
@@ -375,8 +384,11 @@ public sealed partial class PdfDocumentFont
     ///     Gets the Unicode text a code shows.
     /// </summary>
     /// <remarks>
-    ///     The ToUnicode CMap first; then, for simple fonts, the text of the code's glyph name in the font's encoding,
-    ///     else the Unicode value the embedded TrueType program's Unicode character map gives the code's glyph; for
+    ///     The ToUnicode CMap first, for the codes it maps (a code it explicitly maps to an empty destination has no
+    ///     text and no other source is consulted; a code it does not map falls through); then, for simple fonts, the
+    ///     text of the code's glyph name in the font's encoding, else the Unicode value the embedded TrueType program's
+    ///     Unicode character map gives the code's glyph, else the text of the glyph's name in the program's
+    ///     <c>post</c> table; for
     ///     composite fonts, the text the CID gives in the CID to Unicode map of an Adobe CJK character collection when a
     ///     provider has it, else for a name-keyed CFF program the text of the glyph's charset name. The text may be
     ///     several characters (a ligature) or a surrogate pair.
@@ -461,12 +473,17 @@ public sealed partial class PdfDocumentFont
     }
 
     /// <summary>
-    ///     Gets the glyph name a code selects: in a simple font's encoding, or in the charset of a composite font's
+    ///     Gets the glyph name a code selects: in a simple font's encoding, else in the <c>post</c> table of its
+    ///     embedded TrueType program (for the glyph the code selects there), or in the charset of a composite font's
     ///     name-keyed CFF program.
     /// </summary>
     /// <param name="code">The code.</param>
-    /// <returns>The glyph name; null for undefined codes and composite fonts without a name-keyed CFF program.</returns>
-    public string? GetGlyphName(int code) => IsComposite ? GetCompositeGlyphName(code) : _simpleEncoding?.GetGlyphName(code);
+    /// <returns>
+    ///     The glyph name; null for undefined codes, glyphs without a name, and composite fonts without a name-keyed CFF
+    ///     program.
+    /// </returns>
+    public string? GetGlyphName(int code) =>
+        IsComposite ? GetCompositeGlyphName(code) : _simpleEncoding?.GetGlyphName(code) ?? GetSimpleProgramGlyphName(code);
 
     /// <summary>
     ///     Describes why codes of this font can have no Unicode text (<see cref="GetUnicode"/> returns null), for
@@ -482,15 +499,17 @@ public sealed partial class PdfDocumentFont
     /// <returns>A short English description, never null or empty.</returns>
     public string GetUnmappedReason()
     {
-        // A ToUnicode CMap exists but does not cover the code
+        // A ToUnicode CMap exists but does not cover the code; a simple font then also tried its encoding and program
         if (_toUnicode is not null)
         {
-            return "the ToUnicode map has no entry for these codes";
+            return IsComposite
+                ? "the ToUnicode map has no entry for these codes"
+                : $"the ToUnicode map has no entry for these codes, and {DescribeSimpleSources()} for them";
         }
 
         if (!IsComposite)
         {
-            return "no ToUnicode map, and the encoding and glyph names give no text for these codes";
+            return $"no ToUnicode map, and {DescribeSimpleSources()} for these codes";
         }
 
         // A composite font's CIDs are not text; name the predefined CMap PdfKit does not have when that is why the
@@ -509,6 +528,23 @@ public sealed partial class PdfDocumentFont
         }
 
         return "CID font without ToUnicode";
+    }
+
+    /// <summary>
+    ///     Describes the sources of text a simple font has besides a ToUnicode CMap, as far as the font has them, for
+    ///     <see cref="GetUnmappedReason"/>: only the sources that were actually consulted are named.
+    /// </summary>
+    /// <returns>A clause such as <c>the encoding gives no text</c>.</returns>
+    private string DescribeSimpleSources()
+    {
+        if (_postNames is not null)
+        {
+            return "the encoding, and the character map and glyph names of the font program, give no text";
+        }
+
+        return HasProgramCmap
+            ? "the encoding and the character map of the font program give no text"
+            : "the encoding gives no text";
     }
 
     /// <summary>
@@ -565,15 +601,22 @@ public sealed partial class PdfDocumentFont
         if (IsComposite)
         {
             LoadComposite();
-            return;
         }
-
-        if (Kind == PdfDocumentFontKind.Type3)
+        else
         {
-            Guard("Type 3 font entries", LoadType3);
+            if (Kind == PdfDocumentFontKind.Type3)
+            {
+                Guard("Type 3 font entries", LoadType3);
+            }
+
+            LoadSimple();
         }
 
-        LoadSimple();
+        // A /BaseFont string with no usable text leaves the font descriptor's name (the descriptor is read by now)
+        if (_baseFontIsString && BaseFontName.Length == 0 && Descriptor?.FontName is { Length: > 0 } descriptorName)
+        {
+            BaseFontName = descriptorName;
+        }
     }
 
     /// <summary>
@@ -596,12 +639,43 @@ public sealed partial class PdfDocumentFont
             AddWarning($"The font subtype /{subtype ?? "(missing)"} is not known; the font is decoded as a simple font.");
         }
 
-        BaseFontName = Dictionary.Get<PdfName>("BaseFont", _resolver)?.Value ?? string.Empty;
+        BaseFontName = ReadBaseFontName();
         if (Kind is PdfDocumentFontKind.Type1 or PdfDocumentFontKind.MMType1 or PdfDocumentFontKind.TrueType &&
             PdfStandardFont.TryGetByName(StripSubsetTag(BaseFontName), out var standard))
         {
             StandardFont = standard.Name;
         }
+    }
+
+    /// <summary>
+    ///     Reads the <c>/BaseFont</c> entry as the font's name.
+    /// </summary>
+    /// <remarks>
+    ///     The entry is a name. Some producers write a string instead (a UTF-16BE string with a byte order mark, or
+    ///     PDFDocEncoding), sometimes with embedded NUL characters; such a string is decoded as a text string with the
+    ///     NULs removed, and the defect is recorded. When nothing usable remains, <see cref="LoadEntries"/> falls back
+    ///     to the font descriptor's <c>/FontName</c> once the descriptor is read.
+    /// </remarks>
+    /// <returns>The name; empty when the font has none, or the string holds no usable text.</returns>
+    private string ReadBaseFontName()
+    {
+        var entry = _resolver.Resolve(Dictionary.Get("BaseFont"));
+        if (entry is PdfName name)
+        {
+            return name.Value;
+        }
+
+        if (entry is not PdfString text)
+        {
+            return string.Empty;
+        }
+
+        _baseFontIsString = true;
+        var decoded = text.ToText().Replace("\0", string.Empty, StringComparison.Ordinal).Trim();
+        AddWarning(decoded.Length > 0
+            ? "The /BaseFont entry is a string, not a name; its text is used as the font name."
+            : "The /BaseFont entry is a string that holds no usable text; the font descriptor's /FontName is used when it has one.");
+        return decoded;
     }
 
     /// <summary>

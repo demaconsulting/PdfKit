@@ -481,13 +481,14 @@ sections:
               The Fonts subsystem shall load fonts read from documents without failing on malformed font data,
               skipping unusable entries with defaults, describing each defect, bounding the memory and work of hostile
               CMaps, width arrays, and font streams (each stream within a size limit, a stream several fonts share
-              decoded once, and the streams of the fonts loaded for an interpreter within its budget), and providing a
-              fallback font for text shown without a usable font.
+              decoded once, and the streams of the fonts loaded for an interpreter within its budget), reading a
+              /BaseFont given as a string, and providing a fallback font for text shown without a usable font.
             justification: |
               Fonts in real files are often damaged; extraction must decode what it can, and hostile files must not
               exhaust memory or time, also when many small font dictionaries share or repeat a compressed stream.
             children:
               - PdfKitCore-PdfDocumentFont-Warnings
+              - PdfKitCore-PdfDocumentFont-BaseFontString
               - PdfKitCore-PdfDocumentFont-Fallback
               - PdfKitCore-PdfDocumentFont-StreamLimits
               - PdfKitCore-PdfDocumentFont-SharedStreams
@@ -504,7 +505,8 @@ sections:
               (StandardEncoding or an encoding array in its cleartext) or name-keyed CFF program (Standard or custom
               encoding) as the base encoding, the glyph names of a name-keyed CFF program for composite fonts, and for
               TrueType codes without encoding text the Unicode value the program's Unicode character map gives their
-              glyph, without decrypting or interpreting glyph programs.
+              glyph, else the text of the glyph's name in the program's post table, without decrypting or interpreting
+              glyph programs.
             justification: |
               ISO 32000-2 §9.6.5.2 makes the embedded program's built-in encoding the implicit base encoding; subset
               fonts in real files often rely on it and carry no ToUnicode map, so their text is only recoverable
@@ -512,6 +514,7 @@ sections:
             children:
               - PdfKitCore-PdfDocumentFont-BuiltInEncoding
               - PdfKitCore-PdfDocumentFont-ProgramUnicode
+              - PdfKitCore-SfntReader-PostNames
               - PdfKitCore-Type1FontReader-Encoding
               - PdfKitCore-Type1FontReader-FontMatrix
               - PdfKitCore-Type1FontReader-Bounds

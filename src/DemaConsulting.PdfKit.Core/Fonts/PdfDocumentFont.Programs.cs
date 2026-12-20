@@ -59,6 +59,11 @@ public sealed partial class PdfDocumentFont
     private CmapTable? _macRomanCmap;
 
     /// <summary>
+    ///     The glyph names of the program's <c>post</c> table (version 1.0 or 2.0), or null when the program has none.
+    /// </summary>
+    private SfntPostNames? _postNames;
+
+    /// <summary>
     ///     The advance width of each glyph of an embedded TrueType or OpenType program, from its <c>hmtx</c> table, in
     ///     font units; null when the program gives none. Glyphs beyond the end share the last advance.
     /// </summary>
@@ -151,6 +156,7 @@ public sealed partial class PdfDocumentFont
         _unicodeCmap = info.UnicodeCmap;
         _symbolCmap = info.SymbolCmap;
         _macRomanCmap = info.MacRomanCmap;
+        _postNames = info.PostNames;
         _programAdvances = info.Advances;
         _programUnitsPerEm = info.UnitsPerEm;
         _glyphOutlines = info.Outlines;
@@ -265,6 +271,11 @@ public sealed partial class PdfDocumentFont
         }
 
         ReadSfntAdvances(info, directory);
+        if (directory.Tables.TryGetValue("post", out var post))
+        {
+            info.PostNames = SfntPostNames.Read(data, post);
+        }
+
         if (!directory.Tables.TryGetValue("cmap", out var cmap))
         {
             return;
@@ -527,7 +538,9 @@ public sealed partial class PdfDocumentFont
     /// </summary>
     /// <remarks>
     ///     A TrueType glyph selected by the code (for example through the (3, 0) subtable of a symbolic font) that the
-    ///     program's Unicode subtable also maps has that Unicode value as its text.
+    ///     program's Unicode subtable also maps has that Unicode value as its text. Otherwise the glyph's name in the
+    ///     program's <c>post</c> table gives the text through the Adobe Glyph List (a symbolic font with only a (1, 0)
+    ///     or (3, 0) character map has no Unicode subtable, but names its glyphs).
     /// </remarks>
     /// <param name="code">The single-byte code.</param>
     /// <returns>The text, or null.</returns>
@@ -538,10 +551,26 @@ public sealed partial class PdfDocumentFont
             return null;
         }
 
-        return _unicodeCmap!.TryGetCode(glyphId, out var codePoint) && Rune.IsValid(codePoint)
-            ? char.ConvertFromUtf32(codePoint)
+        if (_unicodeCmap!.TryGetCode(glyphId, out var codePoint) && Rune.IsValid(codePoint))
+        {
+            return char.ConvertFromUtf32(codePoint);
+        }
+
+        return _postNames?.GetName(glyphId) is { } name && glyphId > 0
+            ? GlyphNames.ToUnicode(name, IsZapfDingbats, producerConventions: false)
             : null;
     }
+
+    /// <summary>
+    ///     Gets the glyph name of a simple font's code from the <c>post</c> table of its embedded program, when its
+    ///     encoding names no glyph for the code.
+    /// </summary>
+    /// <param name="code">The single-byte code.</param>
+    /// <returns>The name of the glyph the code selects; null for glyph 0, unnamed glyphs, and fonts without names.</returns>
+    private string? GetSimpleProgramGlyphName(int code) =>
+        _postNames is not null && HasProgramCmap && GetSimpleGlyphId(code) is > 0 and var glyphId
+            ? _postNames.GetName(glyphId)
+            : null;
 
     /// <summary>
     ///     Gets the Unicode text of a composite font's code from the glyph name of its name-keyed CFF program.
@@ -634,6 +663,11 @@ public sealed partial class PdfDocumentFont
         ///     Gets or sets the (1, 0) Macintosh Roman subtable of the <c>cmap</c> table, or null.
         /// </summary>
         public CmapTable? MacRomanCmap { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the glyph names of the <c>post</c> table (version 1.0 or 2.0), or null.
+        /// </summary>
+        public SfntPostNames? PostNames { get; set; }
 
         /// <summary>
         ///     Gets or sets the advance width of each glyph in font units, or null when the program gives none.

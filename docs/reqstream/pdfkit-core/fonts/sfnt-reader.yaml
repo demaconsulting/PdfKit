@@ -174,3 +174,20 @@ sections:
                   - SfntReader_TryReadTableDirectory_SubsetWithoutTables_ReadsPresentTables
                   - SfntReader_TryReadTableDirectory_DamagedDirectory_KeepsUsableTables
                   - SfntReader_TryReadTableDirectory_NotAnSfntFont_ReturnsNull
+
+              - id: PdfKitCore-SfntReader-PostNames
+                title: >-
+                  The SfntReader unit shall read the glyph names of the post table of an embedded program: version 1.0
+                  (the 258 standard Macintosh names by glyph ID) and version 2.0 (standard Macintosh names through name
+                  indices below 258 and the names stored in the table through the other indices), giving no name for
+                  version 3.0, other versions, truncated tables, glyphs beyond the table, and empty or missing stored
+                  names, without failing on malformed data.
+                justification: |
+                  A symbolic TrueType font without encoding or ToUnicode map names its glyphs only in the post table,
+                  and subset producers use the standard Macintosh indices; the names give the glyphs' text through the
+                  Adobe Glyph List.
+                tests:
+                  - SfntReader_PostNames_MacintoshNames_Complete
+                  - SfntReader_PostNames_Format1_StandardNamesByGlyphId
+                  - SfntReader_PostNames_Format2_StandardAndStoredNames
+                  - SfntReader_PostNames_UnusableTables_NoNames

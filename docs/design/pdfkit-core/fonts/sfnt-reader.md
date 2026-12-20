@@ -11,8 +11,8 @@ embedding permissions, PostScript name, and kerning from the `kern` table or the
 programs embedded in existing documents it also reads a table directory leniently, without requiring any table. It never
 interprets glyph outlines; the character map is read by *CmapTable* and the glyph data by *TrueTypeSubsetter*.
 
-Source files: `src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs`, `SfntFace.cs`, `SfntKernTable.cs`, and
-`SfntGposKerning.cs`.
+Source files: `src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs`, `SfntFace.cs`, `SfntKernTable.cs`,
+`SfntGposKerning.cs`, and `SfntPostNames.cs`.
 
 #### Data Model
 
@@ -41,6 +41,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs`, `SfntFace.cs
   the table bytes and is read with bounds-checked 16-bit reads that report -1 for a cut-off read; `Empty` is the shared
   instance without kerning, and `HasKerning`, `LookupCount`, and `SubtableCount` describe what was found. Limits:
   `MaxLookups` (64), `MaxSubtables` (1024), and `MaxClassPairs` (2^22).
+- **SfntPostNames** (internal sealed class, immutable): the glyph name index of each glyph (`ushort[]`; null for a
+  version 1.0 table, where the glyph ID is the index) and the names stored in a version 2.0 table; `MacintoshGlyphCount`
+  (258) and the static `GetMacintoshName(index)` give the standard Macintosh names.
 
 #### Key Methods
 
@@ -123,6 +126,21 @@ contextual and chaining positioning (types 7 and 8), other scripts and language 
 classes, mark filtering sets, right-to-left), device and variation tables, and the second glyph's value record are not
 applied; glyphs that a lookup flag would skip are treated as ordinary neighbors, and a pair adjustment never consumes
 the second glyph. A font whose `kern` feature uses only such lookups has no GPOS kerning and uses its `kern` table.
+
+**SfntPostNames.Read(byte[] data, SfntTable table)** (internal, in `SfntPostNames.cs`): reads the glyph names of a
+`post` table, for the embedded programs of existing documents.
+
+- *Algorithm*: a table shorter than its 32-byte header or outside the data has no names. Version 1.0 (`0x00010000`)
+  names glyph IDs 0 to 257 by the 258 standard Macintosh glyph names (the Apple TrueType Reference Manual's
+  "Macintosh standard order": `.notdef`, `.null`, `nonmarkingreturn`, `space`, ..., `dcroat`; index 21 is `two`).
+  Version 2.0 (`0x00020000`) reads `numGlyphs` and the glyph name index of each glyph; an index below 258 selects a
+  standard Macintosh name, and an index from 258 on selects the Pascal string (a length byte and that many Latin-1
+  characters) of that position among the strings that follow, read up to the highest index a glyph uses; a string cut
+  off by the end of the table ends the list. Version 3.0 (no names), the deprecated 2.5, and other versions give no
+  names.
+- *Postconditions*: never throws for malformed data; `GetName(glyphId)` returns null for negative glyph IDs, glyphs
+  beyond the table, indices without a stored name, and empty names. Nothing is allocated beyond `numGlyphs` indices and
+  the stored names the glyphs use. The result is immutable.
 
 **ReadUInt16, ReadInt16, ReadUInt32, Malformed**: big-endian readers over spans whose range the caller has validated,
 and the factory of the `PdfFormatException` with the byte offset of a defect, shared with the other font units.

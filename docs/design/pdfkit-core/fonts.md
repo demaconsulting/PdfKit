@@ -67,8 +67,9 @@ Data Storage* below).
 The subsystem does not draw text: the content building code writes the codes it produces into content streams and
 registers the font dictionaries in page resources. Fonts of existing documents are decoded from their dictionaries,
 CMaps, and the code-mapping parts of their embedded programs: the cleartext of Type 1 programs (never decrypted), the
-Top DICT, charset, and encoding of CFF programs, and the character map of TrueType and OpenType programs; glyph
-outlines, charstrings, the predefined CFF Expert charsets and encoding, the `post` table glyph names, and the data of
+Top DICT, charset, and encoding of CFF programs, and the character map and `post` glyph names of TrueType and OpenType
+programs; glyph
+outlines, charstrings, the predefined CFF Expert charsets and encoding, and the data of
 the predefined CJK CMaps (supplied by the optional PdfKitCjk package through registered providers) are not read.
 Embedded fonts are worked on at the byte level only: the subsystem does not shape text (no `GSUB` substitution, mark
 positioning, or contextual `GPOS` lookups; only the `GPOS` pair kerning and the `kern` table are applied),

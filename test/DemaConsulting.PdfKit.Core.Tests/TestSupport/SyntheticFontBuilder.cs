@@ -1092,6 +1092,45 @@ internal sealed class SyntheticFontBuilder
     }
 
     /// <summary>
+    ///     Builds a version 1.0 <c>post</c> table: the 32-byte header, whose glyph names are the 258 standard Macintosh
+    ///     names by glyph ID.
+    /// </summary>
+    /// <returns>The table bytes.</returns>
+    public static byte[] PostFormat1()
+    {
+        var table = Post(0);
+        PatchUInt32(table, 0, 0x00010000);
+        return table;
+    }
+
+    /// <summary>
+    ///     Builds a version 2.0 <c>post</c> table: the header, the glyph count, a glyph name index per glyph, and the
+    ///     Pascal strings of the names the indices from 258 on select.
+    /// </summary>
+    /// <param name="nameIndices">The glyph name index of each glyph; below 258 a standard Macintosh name.</param>
+    /// <param name="storedNames">The names stored in the table, selected by the indices 258, 259, and so on.</param>
+    /// <returns>The table bytes.</returns>
+    public static byte[] PostFormat2(IReadOnlyList<int> nameIndices, params string[] storedNames)
+    {
+        var header = Post(0);
+        PatchUInt32(header, 0, 0x00020000);
+        var buffer = new List<byte>(header);
+        WriteUInt16(buffer, nameIndices.Count);
+        foreach (var index in nameIndices)
+        {
+            WriteUInt16(buffer, index);
+        }
+
+        foreach (var name in storedNames)
+        {
+            buffer.Add((byte)name.Length);
+            buffer.AddRange(Encoding.Latin1.GetBytes(name));
+        }
+
+        return [.. buffer];
+    }
+
+    /// <summary>
     ///     Builds a minimal CFF table: header, Name INDEX, a Top DICT with <c>CharStrings</c> (and optionally
     ///     <c>ROS</c>), an empty String INDEX and global subroutine INDEX, and a one-byte glyph program (the end operator) per glyph.
     /// </summary>

@@ -238,8 +238,8 @@ public class PdfDocumentFontTests
         var unnamed = PdfDocumentFont.Load(CompositeFont(new PdfName("UniKS-UCS2-H"), CidFont("CIDFontType0")), resolver);
 
         // Act / Assert: each reason is a stable sentence fragment that the issue message embeds
-        Assert.Equal("no ToUnicode map, and the encoding and glyph names give no text for these codes", simple.GetUnmappedReason());
-        Assert.Equal("the ToUnicode map has no entry for these codes", withMap.GetUnmappedReason());
+        Assert.Equal("no ToUnicode map, and the encoding gives no text for these codes", simple.GetUnmappedReason());
+        Assert.Equal("the ToUnicode map has no entry for these codes, and the encoding gives no text for them", withMap.GetUnmappedReason());
         Assert.Equal("CID font without ToUnicode", identity.GetUnmappedReason());
         Assert.Equal(
             "CID font without ToUnicode; predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available; reference DemaConsulting.PdfKit.CJK",
@@ -1219,5 +1219,215 @@ public class PdfDocumentFontTests
         // Assert: /Widths decides where present, and codes outside it do not use the program
         Assert.Equal(0.7, stated.GetWidth(0x41), 10);
         Assert.Equal(0.0, stated.GetWidth(0x42));
+    }
+
+    /// <summary>
+    ///     An empty ToUnicode CMap, as the producer of pdf.js issue1350.pdf wrote it: a codespace range and no mappings.
+    /// </summary>
+    private const string EmptyToUnicode =
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n" +
+        "1 begincodespacerange <00> <ff> endcodespacerange\n0 beginbfchar endbfchar\n" +
+        "endcmap CMapName currentdict /CMap defineresource pop end end";
+
+    /// <summary>
+    ///     A ToUnicode CMap that maps code 0x41 to X and gives code 0x5A an explicitly empty destination.
+    /// </summary>
+    private const string PartialToUnicode =
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n" +
+        "1 begincodespacerange <00> <FF> endcodespacerange\n" +
+        "2 beginbfchar <41> <0058> <5A> <> endbfchar\n" +
+        "endcmap CMapName currentdict /CMap defineresource pop end end";
+
+    /// <summary>
+    ///     Builds a TrueType program whose only character map is a (1, 0) format 0 subtable and whose <c>post</c>
+    ///     table is version 2.0 with standard Macintosh names, like the fonts of pdf.js issue1350.pdf: codes 0x20, 0x41,
+    ///     0x42, 0x56, 0x5A, and 0x7E select the glyphs space, A, B, V, Z, and a glyph with the stored name uni263A.
+    /// </summary>
+    /// <returns>The program.</returns>
+    private static byte[] MacRomanPostProgram() =>
+        SyntheticFontBuilder.Font()
+            .AddTable("cmap", SyntheticFontBuilder.Cmap((1, 0, SyntheticFontBuilder.Format0Subtable(
+                [(0x20, SyntheticFontBuilder.SpaceGlyph), (0x41, SyntheticFontBuilder.AGlyph), (0x42, SyntheticFontBuilder.BGlyph),
+                    (0x56, SyntheticFontBuilder.VGlyph), (0x5A, SyntheticFontBuilder.ZGlyph), (0x7E, SyntheticFontBuilder.SmileGlyph)]))))
+            .AddTable("post", SyntheticFontBuilder.PostFormat2([0, 36, 37, 57, 98, 142, 258, 61, 3], "uni263A"))
+            .Build();
+
+    /// <summary>
+    ///     Proves the fallback of issue #84: a symbolic simple TrueType font with no /Encoding and an empty ToUnicode CMap
+    ///     takes the Unicode text and the glyph name of each code from the embedded program (code to glyph through the
+    ///     (1, 0) subtable, glyph to name through the <c>post</c> table's standard Macintosh and stored names, name to
+    ///     text through the Adobe Glyph List); the empty CMap is still reported, and a /BaseFont hex string with a byte
+    ///     order mark and embedded NULs is decoded as the font name and reported.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnicode_SymbolicTrueTypeWithoutEncoding_PostNamesThroughMacRomanCmap()
+    {
+        // Arrange: the font of issue1350.pdf in miniature
+        var resolver = new TestObjectResolver();
+        var dictionary = WithProgram(SimpleFont("TrueType", null), "FontFile2", MacRomanPostProgram(), flags: SymbolicFlags);
+        byte[] baseFont = [0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes("ABCDEF\0+Arial-Bold\0MT")];
+        dictionary["BaseFont"] = new PdfString(baseFont, PdfStringFormat.Hexadecimal);
+        dictionary["ToUnicode"] = resolver.Add(1, TextStream(EmptyToUnicode));
+
+        // Act
+        var font = PdfDocumentFont.Load(dictionary, resolver);
+
+        // Assert: text and names for every code the (1, 0) subtable maps; nothing for the others
+        Assert.Equal(["A", "V", " ", "\u263A"], new[] { 0x41, 0x56, 0x20, 0x7E }.Select(font.GetUnicode));
+        Assert.Equal(["A", "V", "space", "uni263A"], new[] { 0x41, 0x56, 0x20, 0x7E }.Select(font.GetGlyphName));
+        Assert.Null(font.GetUnicode(0x99));
+        Assert.Null(font.GetGlyphName(0x99));
+        Assert.False(font.HasToUnicode);
+
+        // Assert: the name of the string /BaseFont, and both defects reported
+        Assert.Equal("ABCDEF+Arial-BoldMT", font.BaseFontName);
+        Assert.Contains(font.Issues, issue => issue.Message == "The ToUnicode CMap maps no codes; it is ignored.");
+        Assert.Contains(font.Issues, issue => issue.Message == "The /BaseFont entry is a string, not a name; its text is used as the font name.");
+    }
+
+    /// <summary>
+    ///     Proves that a symbolic TrueType font whose only character map is the (3, 0) subtable under 0xF000 takes its
+    ///     text and glyph names from the <c>post</c> table.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnicode_SymbolicTrueTypeSymbolCmap_PostNames()
+    {
+        // Arrange: codes 0x41 and 0x56 map under 0xF000 to the glyphs A and V, which the post table names A and V
+        var program = SyntheticFontBuilder.Font()
+            .AddTable("cmap", SyntheticFontBuilder.CmapFormat4(3, 0, [(0xF041, SyntheticFontBuilder.AGlyph), (0xF056, SyntheticFontBuilder.VGlyph)]))
+            .AddTable("post", SyntheticFontBuilder.PostFormat2([0, 36, 37, 57]))
+            .Build();
+
+        // Act
+        var font = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", program, flags: SymbolicFlags), new TestObjectResolver());
+
+        // Assert: the glyphs, names, and text of the mapped codes, none for an unmapped code
+        Assert.Equal([1, 3, 0], new[] { 0x41, 0x56, 0x42 }.Select(code => font.GetGlyphId(code)!.Value));
+        Assert.Equal(["A", "V"], new[] { 0x41, 0x56 }.Select(font.GetUnicode));
+        Assert.Equal(["A", "V"], new[] { 0x41, 0x56 }.Select(font.GetGlyphName));
+        Assert.Null(font.GetUnicode(0x42));
+    }
+
+    /// <summary>
+    ///     Proves that a version 1.0 <c>post</c> table names glyphs by their IDs in the standard Macintosh order.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnicode_SymbolicTrueTypePostFormat1_StandardNamesByGlyphId()
+    {
+        // Arrange: code 0x30 selects glyph 4, which a version 1.0 table names "exclam"
+        var program = SyntheticFontBuilder.Font()
+            .AddTable("cmap", SyntheticFontBuilder.Cmap((1, 0, SyntheticFontBuilder.Format0Subtable([(0x30, SyntheticFontBuilder.ADieresisGlyph)]))))
+            .AddTable("post", SyntheticFontBuilder.PostFormat1())
+            .Build();
+
+        // Act
+        var font = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", program, flags: SymbolicFlags), new TestObjectResolver());
+
+        // Assert
+        Assert.Equal(("!", "exclam"), (font.GetUnicode(0x30), font.GetGlyphName(0x30)));
+    }
+
+    /// <summary>
+    ///     Proves the precedence of the Unicode sources: a ToUnicode CMap overrides only the codes it maps; a code it
+    ///     maps to an empty destination has no text and no name-derived fallback; every other code falls back to the
+    ///     encoding, the program's character map, and its glyph names. The glyph names are not affected.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnicode_PartialToUnicode_OverridesOnlyItsCodes()
+    {
+        // Arrange: a symbolic font whose CMap maps 0x41 to X and 0x5A to nothing
+        var resolver = new TestObjectResolver();
+        var dictionary = WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", MacRomanPostProgram(), flags: SymbolicFlags);
+        dictionary["ToUnicode"] = resolver.Add(1, TextStream(PartialToUnicode));
+
+        // Act
+        var font = PdfDocumentFont.Load(dictionary, resolver);
+
+        // Assert: the CMap wins for the code it maps; the empty destination gives no text; other codes use the program
+        Assert.True(font.HasToUnicode);
+        Assert.Equal("X", font.GetUnicode(0x41));
+        Assert.Null(font.GetUnicode(0x5A));
+        Assert.Equal(["V", "B", "\u263A"], new[] { 0x56, 0x42, 0x7E }.Select(font.GetUnicode));
+        Assert.Equal(["A", "Z"], new[] { 0x41, 0x5A }.Select(font.GetGlyphName));
+        Assert.Empty(font.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a nonsymbolic TrueType font without /Encoding keeps the WinAnsiEncoding names for the codes it
+    ///     defines, and takes text and names from the program only for codes WinAnsiEncoding leaves undefined.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnicode_NonsymbolicTrueTypeWithoutEncoding_EncodingFirstThenProgram()
+    {
+        // Arrange: code 0x41 (A in WinAnsiEncoding) and code 0x01 (undefined there) both select glyphs through (1, 0)
+        var program = SyntheticFontBuilder.Font()
+            .AddTable("cmap", SyntheticFontBuilder.Cmap((1, 0, SyntheticFontBuilder.Format0Subtable(
+                [(0x41, SyntheticFontBuilder.BGlyph), (0x01, SyntheticFontBuilder.SmileGlyph)]))))
+            .AddTable("post", SyntheticFontBuilder.PostFormat2([0, 36, 37, 57, 98, 142, 258], "uni263A"))
+            .Build();
+
+        // Act
+        var font = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", program), new TestObjectResolver());
+
+        // Assert: the encoding decides code 0x41 (not the post name B of its glyph); the program decides code 0x01
+        Assert.Equal(("A", "A"), (font.GetUnicode(0x41), font.GetGlyphName(0x41)));
+        Assert.Equal(("\u263A", "uni263A"), (font.GetUnicode(0x01), font.GetGlyphName(0x01)));
+    }
+
+    /// <summary>
+    ///     Proves that the reason for unmapped codes names only the sources the font has: the encoding, plus the
+    ///     character map and glyph names of an embedded TrueType program.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnmappedReason_TrueTypeProgram_NamesConsultedSources()
+    {
+        // Arrange: symbolic fonts with a program that has a character map and post names, and one without post names
+        var resolver = new TestObjectResolver();
+        var named = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", MacRomanPostProgram(), flags: SymbolicFlags), resolver);
+        var unnamedProgram = SyntheticFontBuilder.Font().AddTable("post", SyntheticFontBuilder.Post(0)).Build();
+        var unnamed = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", unnamedProgram, flags: SymbolicFlags), resolver);
+
+        // Act / Assert
+        Assert.Equal(
+            "no ToUnicode map, and the encoding, and the character map and glyph names of the font program, give no text for these codes",
+            named.GetUnmappedReason());
+        Assert.Equal(
+            "no ToUnicode map, and the encoding and the character map of the font program give no text for these codes",
+            unnamed.GetUnmappedReason());
+    }
+
+    /// <summary>
+    ///     Proves that a /BaseFont string is decoded as a text string (UTF-16BE with a byte order mark, or
+    ///     PDFDocEncoding) with NULs removed, that a decoded standard font name still identifies the standard font, that
+    ///     a string with no usable text falls back to the font descriptor's /FontName (or no name), and that each case
+    ///     is reported.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_Load_BaseFontString_DecodedWithFallback()
+    {
+        // Arrange: a PDFDocEncoding string, a string of NULs with a descriptor name, and one without a descriptor
+        var resolver = new TestObjectResolver();
+        var literal = SimpleFont("Type1", null);
+        literal["BaseFont"] = new PdfString("Helvetica"u8.ToArray());
+        var blank = WithProgram(SimpleFont("TrueType", null), "FontFile2", MacRomanPostProgram(), flags: SymbolicFlags);
+        blank["BaseFont"] = new PdfString(new byte[] { 0xFE, 0xFF, 0, 0, 0, 0 }, PdfStringFormat.Hexadecimal);
+        ((PdfDictionary)blank["FontDescriptor"])["FontName"] = new PdfName("ABCDEF+Descriptor-Name");
+        var empty = SimpleFont("Type1", null);
+        empty["BaseFont"] = new PdfString(Array.Empty<byte>());
+
+        // Act
+        var literalFont = PdfDocumentFont.Load(literal, resolver);
+        var blankFont = PdfDocumentFont.Load(blank, resolver);
+        var emptyFont = PdfDocumentFont.Load(empty, resolver);
+
+        // Assert: the decoded string names the font, and the standard font
+        Assert.Equal(("Helvetica", PdfStandardFontName.Helvetica), (literalFont.BaseFontName, literalFont.StandardFont));
+        Assert.Contains(literalFont.Issues, issue => issue.Message.StartsWith("The /BaseFont entry is a string, not a name", StringComparison.Ordinal));
+
+        // Assert: the descriptor's name replaces a string without text; with no descriptor the name stays empty
+        Assert.Equal("ABCDEF+Descriptor-Name", blankFont.BaseFontName);
+        Assert.Contains(blankFont.Issues, issue => issue.Message.StartsWith("The /BaseFont entry is a string that holds no usable text", StringComparison.Ordinal));
+        Assert.Equal(string.Empty, emptyFont.BaseFontName);
+        Assert.Contains(emptyFont.Issues, issue => issue.Message.StartsWith("The /BaseFont entry is a string that holds no usable text", StringComparison.Ordinal));
     }
 }

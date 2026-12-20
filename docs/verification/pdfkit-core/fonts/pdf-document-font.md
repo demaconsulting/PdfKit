@@ -22,9 +22,10 @@ N/A - standard test environment; all inputs are created in memory.
 - All unit tests pass with zero failures on every target framework.
 - Every font and CIDFont subtype yields its kind; unknown subtypes are reported.
 - Simple fonts read one-byte codes; Identity-H reads two-byte codes; embedded CMaps read codes of their ranges.
-- The ToUnicode map comes before the encoding and an empty destination in it gives its code no text; used CMaps are
-  followed and cycles cut; producer conventions apply only without a ToUnicode map; the default base encodings follow
-  the font type and symbolic flag.
+- The ToUnicode map comes before the encoding for the codes it maps, an empty destination in it gives its code no text,
+  and codes it does not map (or all codes, when it maps nothing) fall back to the encoding, the program's Unicode
+  subtable, and the glyph's `post` name; used CMaps are followed and cycles cut; producer conventions apply only
+  without a ToUnicode map; the default base encodings follow the font type and symbolic flag.
 - CIDs come from Identity or embedded CMaps (0 when unmapped), not from unsupported predefined CMaps; glyph IDs come
   from the CIDToGIDMap stream or Identity.
 - Widths follow `/Widths`, the program advances of a TrueType font without `/Widths`, `/MissingWidth`, the AFM
@@ -39,7 +40,8 @@ N/A - standard test environment; all inputs are created in memory.
   character map lacks; the reader of a program follows its data (OTTO, TrueType, Type 1, and CFF signatures) and not
   its label, with a warning and `DetectedProgramKind` when they disagree; CFF programs select glyphs by name and
   CID-keyed CFF charsets
-  map CIDs to glyphs; symbolic TrueType codes take their text from the program's Unicode subtable; malformed programs
+  map CIDs to glyphs; symbolic TrueType codes take their text and glyph names from the program's Unicode subtable or its
+  `post` names; a `/BaseFont` string is decoded as the font name; malformed programs
   are warnings, never exceptions.
 - The reason a code has no Unicode text is a stable sentence fragment for every font variant, naming the predefined CMap
   and its character collection, or the CID to Unicode map, when it is not available, and suggesting the CJK package
@@ -168,6 +170,40 @@ glyph IDs. This scenario is tested by `PdfDocumentFont_GetGlyphId_SimpleTrueType
 subtable maps has no text; with a (3, 1) mapping of U+0056 to the same glyph its text is V. This scenario is tested by
 `PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap`.
 
+**PdfDocumentFont_GetUnicode_SymbolicTrueTypeWithoutEncoding_PostNamesThroughMacRomanCmap**: the font of pdf.js
+issue1350.pdf in miniature — a symbolic TrueType font without `/Encoding`, an empty ToUnicode CMap, a program whose only
+character map is a (1, 0) format 0 subtable and whose `post` table is version 2.0 with standard Macintosh indices (and
+one stored name `uni263A`), and a `/BaseFont` hex string with a byte order mark and embedded NULs. Codes 0x41, 0x56,
+0x20, and 0x7E have the text A, V, a space, and ☺ and the glyph names `A`, `V`, `space`, and `uni263A`; an unmapped code
+has neither; `HasToUnicode` is false; `BaseFontName` is `ABCDEF+Arial-BoldMT`; and the empty CMap and the string
+`/BaseFont` are both reported. This scenario is tested by
+`PdfDocumentFont_GetUnicode_SymbolicTrueTypeWithoutEncoding_PostNamesThroughMacRomanCmap`.
+
+**PdfDocumentFont_GetUnicode_SymbolicTrueTypeSymbolCmap_PostNames**: a symbolic font whose only character map is the
+(3, 0) subtable under 0xF000 gives the glyph IDs, names, and text A and V through the `post` table, and none for an
+unmapped code. This scenario is tested by `PdfDocumentFont_GetUnicode_SymbolicTrueTypeSymbolCmap_PostNames`.
+
+**PdfDocumentFont_GetUnicode_SymbolicTrueTypePostFormat1_StandardNamesByGlyphId**: with a version 1.0 `post` table, the
+code that selects glyph 4 has the glyph name `exclam` and the text !. This scenario is tested by
+`PdfDocumentFont_GetUnicode_SymbolicTrueTypePostFormat1_StandardNamesByGlyphId`.
+
+**PdfDocumentFont_GetUnicode_PartialToUnicode_OverridesOnlyItsCodes** (boundary): precedence of the Unicode sources. In
+a symbolic font whose ToUnicode CMap maps 0x41 to X and 0x5A to an empty destination, code 0x41 is X, code 0x5A has no
+text (the program would give Z), codes 0x56, 0x42, and 0x7E fall back to the program's names (V, B, ☺), the glyph names
+are unaffected (`A`, `Z`), and the font has no issues. This scenario is tested by
+`PdfDocumentFont_GetUnicode_PartialToUnicode_OverridesOnlyItsCodes`.
+
+**PdfDocumentFont_GetUnicode_NonsymbolicTrueTypeWithoutEncoding_EncodingFirstThenProgram**: in a nonsymbolic TrueType
+font without `/Encoding`, code 0x41 keeps the WinAnsiEncoding name and text A (not the `post` name B of the glyph the
+program selects), and code 0x01, which WinAnsiEncoding leaves undefined, takes its text ☺ and name `uni263A` from the
+program. This scenario is tested by
+`PdfDocumentFont_GetUnicode_NonsymbolicTrueTypeWithoutEncoding_EncodingFirstThenProgram`.
+
+**PdfDocumentFont_Load_BaseFontString_DecodedWithFallback** (boundary, error path): a PDFDocEncoding `/BaseFont` string
+`Helvetica` names the font and identifies the standard font; a UTF-16BE string of only NULs gives an empty name, so the
+descriptor's `/FontName` is used; an empty string with no descriptor leaves the name empty; each is reported as a font
+defect. This scenario is tested by `PdfDocumentFont_Load_BaseFontString_DecodedWithFallback`.
+
 **PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero**: a nonsymbolic font whose only subtable is (3, 1)
 mapping U+00E0 (glyph A) and U+0041 (glyph B) gives glyph 0 for code 0xE0 under MacRomanEncoding (the encoding says
 U+2021, the font lacks it, and the code's own value must not select U+00E0) and B for 0x41; under WinAnsiEncoding and
@@ -211,12 +247,19 @@ code that selects no glyph width 0, and no warnings; the same program with `/Wid
 it and 0 for 0x42. This scenario is tested by `PdfDocumentFont_GetWidth_TrueTypeWithoutWidths_ProgramAdvances`.
 
 **PdfDocumentFont_GetUnmappedReason_Variants**: the reason a code has no Unicode text is a stable sentence fragment: a
-simple font without a ToUnicode map says that the encoding and glyph names give no text, one with a ToUnicode map says
-that the map has no entry, an Identity-H font says "CID font without ToUnicode", a font with an unavailable predefined
+simple font without a ToUnicode map and without a program says that the encoding gives no text, one with a ToUnicode
+map says that the map has no entry and that the encoding gives no text, an Identity-H font says "CID font without
+ToUnicode", a font with an unavailable predefined
 CMap adds that the CMap is not available and names it with its character collection (`UniJIS-UCS2-H`, Adobe-Japan1) or
 without one (`UniKS-UCS2-H`), both followed by the suggestion to reference `DemaConsulting.PdfKit.CJK` because no
 provider is registered, and the fallback font has a non-empty reason. This scenario is tested by
 `PdfDocumentFont_GetUnmappedReason_Variants`.
+
+**PdfDocumentFont_GetUnmappedReason_TrueTypeProgram_NamesConsultedSources**: a symbolic TrueType font whose program has
+a character map and `post` names says that the encoding, and the character map and glyph names of the font program,
+give no text; one whose program has a character map but a version 3.0 `post` table says only that the encoding and the
+character map of the font program give no text. This scenario is tested by
+`PdfDocumentFont_GetUnmappedReason_TrueTypeProgram_NamesConsultedSources`.
 
 **PredefinedCMaps_GetUnmappedReason_SuggestsPackageOnlyWithoutProviders**: without a provider, an unavailable encoding
 CMap (`GBK-EUC-H` of Adobe-GB1) and an unavailable collection map (`Adobe-Korea1-UCS2` for an Identity-H font) are named

@@ -327,6 +327,8 @@ overrides:
       - src/DemaConsulting.PdfKit.Core/Fonts/StandardEncodings.cs
       - src/DemaConsulting.PdfKit.Core/Fonts/BaseEncodingTables.cs
       - src/DemaConsulting.PdfKit.Core/Fonts/GlyphNames.cs
+      - src/DemaConsulting.PdfKit.Core/Fonts/SfntPostNames.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/SfntReaderTests.cs
       - test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs
       - test/DemaConsulting.PdfKit.Core.Tests/Fonts/SimpleFontEncodingTests.cs
       - test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfDocumentFontTests.cs
