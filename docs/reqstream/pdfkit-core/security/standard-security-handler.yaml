@@ -39,7 +39,7 @@ sections:
                   and issue19484_2.pdf decrypts to garbage.
                 tests:
                   - StandardSecurityHandler_Create_Version4Rc4ShortKey_PadsKeyToSixteenBytes
-                  - StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithUnpaddedKey
+                  - StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithShortKey
                   - StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad
                   - PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent
 

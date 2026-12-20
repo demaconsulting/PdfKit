@@ -456,10 +456,10 @@ public class PdfACheckerTests
         created.Info.Title = "Report";
         created.EnablePdfA(PdfAConformance.A3b);
         var bytes = created.ToArray();
-        var headerless = (byte[])bytes.Clone();
-        headerless[1] = (byte)'X';
+        var spoiledBytes = (byte[])bytes.Clone();
+        spoiledBytes[1] = (byte)'X';
         using var intact = PdfDocument.Open(bytes);
-        using var spoiled = PdfDocument.Open(headerless);
+        using var spoiled = PdfDocument.Open(spoiledBytes);
 
         // Act: check both
         var intactKinds = Kinds(intact);

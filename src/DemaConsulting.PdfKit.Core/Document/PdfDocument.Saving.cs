@@ -91,6 +91,7 @@ public sealed partial class PdfDocument
                 Code = PdfErrorCodes.EncryptionUnsupportedWrite,
             };
         }
+
         if (options.Mode == PdfSaveMode.Incremental)
         {
             return SaveIncremental(output, options);

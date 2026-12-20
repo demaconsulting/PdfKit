@@ -212,6 +212,7 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
     ///     refused (see <see cref="LoadDirect"/>).
     /// </summary>
     private readonly string? _encryptionProblem;
+
     /// <summary>
     ///     The table from a scan of the file, used by the per-object fallback; created on first need.
     /// </summary>
@@ -1121,7 +1122,7 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
             }
         }
 
-        return _handler?.DecryptObject(id, parsed.Value) ?? RefuseUndecryptableStream(id, parsed.Value);
+        return _handler?.DecryptObject(id, parsed.Value) ?? RefuseStreamWithoutDecryption(id, parsed.Value);
     }
 
     /// <summary>
@@ -1140,7 +1141,7 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
     ///     Thrown, with the code <see cref="PdfErrorCodes.EncryptionUnreadable"/>, when the object is a stream and the
     ///     encryption dictionary could not be read.
     /// </exception>
-    private PdfObject RefuseUndecryptableStream(PdfObjectId id, PdfObject value)
+    private PdfObject RefuseStreamWithoutDecryption(PdfObjectId id, PdfObject value)
     {
         if (_encryptionProblem is null ||
             value is not PdfStream stream ||

@@ -1779,8 +1779,8 @@ example in a `default` branch) and never assume the list is complete.
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
-| `FileStructureRepaired` | The structure of the file was tolerated on opening (a missing or invalid header, a generation number out of range, or a `/Root` that is not a usable catalog); the code says which; reported in `PdfDocument.Issues` |
-| `EncryptionUnreadable` | The trailer's `/Encrypt` cannot be read, so the document was opened without decryption (an `Error`; see *Encrypted Documents*); reported in `PdfDocument.Issues` |
+| `FileStructureRepaired` | A bad header, generation number, or `/Root` was tolerated on opening; see the code |
+| `EncryptionUnreadable` | `/Encrypt` cannot be read, so the document opens without decryption (an `Error`) |
 | `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
@@ -8011,20 +8011,20 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `format.page-tree-invalid` | `PdfFormatException` | The page tree is malformed in a way that stops the operation. |
 | `format.conflicting-trailers` | `PdfIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
 | `format.replaced-object` | `PdfIssue` | A repaired file defines an object more than once. |
-| `format.structure-repaired` | `PdfIssue` | The structure of the file was tolerated on opening; a finer code says what. |
+| `format.structure-repaired` | `PdfIssue` | The file structure was tolerated on opening; a finer code says what. |
 | `format.header-missing` | `PdfIssue` | The file has no `%PDF-` header; the version is assumed to be 1.4. |
-| `format.header-version-invalid` | `PdfIssue` | The header has no valid `major.minor` version; the version is assumed to be 1.4. |
-| `format.generation-clamped` | `PdfIssue` | An object's generation number is out of range and the object is read as generation 0. |
-| `format.root-fallback` | `PdfIssue` | The trailer's `/Root` is not a catalog with a page tree; another catalog, or the top of a page tree, is used. |
+| `format.header-version-invalid` | `PdfIssue` | The header has no valid `major.minor` version; 1.4 is assumed. |
+| `format.generation-clamped` | `PdfIssue` | An object's generation number is out of range; it is read as 0. |
+| `format.root-fallback` | `PdfIssue` | The trailer's `/Root` has no page tree; another is used. |
 | `format.predictor-row-size` | `PdfFormatException` | A predictor row size beyond the maximum; not a budget. |
 | `limit.exceeded` | exceptions, issues | A budget was spent; issues name it in `LimitName`. |
 | `limit.decoded-size` | exceptions, issues | The decoded size limit or decoding budget was spent. |
 | `limit.nesting-depth` | exceptions and issues | Nesting deeper than the limit or the stack allows. |
 | `limit.issues-exceeded` | issues | More issues than the limit allows; later ones are not reported. |
-| `encryption.password-required` | `PdfPasswordException`, `PdfIssue` | The document is encrypted and no password was given (as an issue of kind `EmbeddedFileDefect`: an embedded file is locked because the document was opened without a password and only its embedded files are encrypted). |
+| `encryption.password-required` | `PdfPasswordException`, `PdfIssue` | No password given (an issue: a locked file). |
 | `encryption.password-incorrect` | `PdfPasswordException` | The password is neither the owner nor the user password. |
 | `encryption.invalid` | `PdfFormatException` | The encryption dictionary or the encrypted data is malformed. |
-| `encryption.unreadable` | `PdfFormatException`, `PdfIssue` | The trailer's `/Encrypt` cannot be read, so the document was opened without decryption (the general code of `EncryptionUnreadable`); a stream that needs decryption fails with this code. |
+| `encryption.unreadable` | `PdfFormatException`, `PdfIssue` | `/Encrypt` cannot be read; no decryption is done. |
 | `encryption.unsupported-handler` | `PdfUnsupportedFeatureException` | A handler other than Standard. |
 | `encryption.unsupported-version` | `PdfUnsupportedFeatureException` | A `/V` and `/R` that are not supported. |
 | `encryption.unsupported-method` | `PdfUnsupportedFeatureException` | A crypt filter method not supported. |

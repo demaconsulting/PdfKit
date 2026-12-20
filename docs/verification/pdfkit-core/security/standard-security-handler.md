@@ -74,9 +74,9 @@ key of 40 or 48 bits, whose objects the independent encryptor encrypted with the
 stream and its string, and `Info.KeyLengthBits` is still the declared length (two cases). The test fails when the key is
 not padded. This scenario is tested by `StandardSecurityHandler_Create_Version4Rc4ShortKey_PadsKeyToSixteenBytes`.
 
-**StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithUnpaddedKey**: the user and the owner password of
+**StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithShortKey**: the user and the owner password of
 a 40-bit `/V 4` document are told apart, and a wrong password is refused, so authentication uses the short key. This
-scenario is tested by `StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithUnpaddedKey`.
+scenario is tested by `StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithShortKey`.
 
 **StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad** (boundary): `/V 2` documents with 40-, 56-, and 96-bit
 keys decrypt with the key as derived, so the padding is keyed on `/V 4` only. This scenario is tested by

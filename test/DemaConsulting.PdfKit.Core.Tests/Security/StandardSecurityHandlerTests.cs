@@ -268,7 +268,7 @@ public class StandardSecurityHandlerTests
     ///     the document, and a wrong password is refused.
     /// </summary>
     [Fact]
-    public void StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithUnpaddedKey()
+    public void StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithShortKey()
     {
         // Arrange: a V4 RC4 document with a 40-bit key
         var encryptor = PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: 40);
@@ -302,7 +302,7 @@ public class StandardSecurityHandlerTests
         var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
         var plain = handler.DecryptString(new PdfObjectId(4, 0), encryptor.EncryptString(4, 0, PlainText));
 
-        // Assert: the text is restored with the unpadded key
+        // Assert: the text is restored with the short key
         Assert.Equal(keyBits / 8, encryptor.FileKey.Length);
         Assert.Equal(PlainText, plain);
     }
