@@ -50,8 +50,8 @@
        separate from the tests of PdfKitTool. The versions must match src/DemaConsulting.PdfKit.Tool. The
        direct HelpCards reference also makes the package build targets embed the sample cards in Help/. -->
   <ItemGroup>
-    <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.0" />
-    <PackageReference Include="DemaConsulting.TestResults" Version="1.10.0" />
+    <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.1" />
+    <PackageReference Include="DemaConsulting.TestResults" Version="1.11.1" />
   </ItemGroup>
 
   <!-- System.Security.Cryptography.Pkcs, the runtime OTS item of PdfKitSigning: the versions must match
