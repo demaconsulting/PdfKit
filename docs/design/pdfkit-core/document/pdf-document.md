@@ -144,7 +144,10 @@ the code `format.generation-clamped` for each object whose out-of-range generati
 generation 0, `Context` keys `writtenGeneration` and `offset`; one summary issue with `Count` beyond the first 100),
 and, when the store used another root than the trailer declared (`ObjectStore.RootFallback`), one
 `FileStructureRepaired` warning with the code `format.root-fallback` (`ObjectId` the catalog or page tree top chosen,
-`Context` keys `fallback` (`catalog` or `page-tree-root`) and `declaredRoot`). A file whose table is sound reports a
+`Context` keys `fallback` (`catalog` or `page-tree-root`) and `declaredRoot`). When the store could not read the
+trailer's encryption dictionary (`ObjectStore.EncryptionProblem`), the open-time issues end with one
+`EncryptionUnreadable` issue of severity `Error`, with the code `encryption.unreadable` and the `Context` key `reason`.
+A file whose table is sound reports a
 clamp only once the object has been loaded, so the cached list carries the store's `ClampedGenerationStamp` and is built
 again when it has changed. A created document has no store and so no repair issues.
 
@@ -226,7 +229,11 @@ list and information, which may contain the replaced object. `AddObject` throws 
 tracker has no number left below `int.MaxValue`.
 
 **Save(Stream, options)**: checks the stream (not null, writable, and at position 0 when seekable) and the options
-(`PdfSaveOptions.Default` when null, `PdfSaveOptions.Validate` for the combinations), then:
+(`PdfSaveOptions.Default` when null, `PdfSaveOptions.Validate` for the combinations), then refuses a document whose
+encryption dictionary could not be read (`ObjectStore.IsEncryptionUnreadable`) with a
+`PdfUnsupportedFeatureException` that has the code `encryption.unsupported-write`, in both modes and whatever the
+options (`RemoveEncryption` included), because the strings of such a document may still be ciphertext and a write would
+turn them into plain-looking data; then:
 
 - for a full save, completes the embedded fonts and the structure and calls `DocumentWriter.Write` with
   `FullSaveInput(this, trailer,

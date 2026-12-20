@@ -41,7 +41,7 @@ namespace DemaConsulting.PdfKit;
 ///             </description>
 ///         </item>
 ///         <item>
-///             <term><c>format.*</c>, <c>page-tree.cycle</c>, <c>page-tree.skipped-node</c>, <c>page.*</c>, <c>pages.none-recoverable</c> (<see cref="PdfFormatException"/>, or an issue)</term>
+///             <term><c>format.*</c>, <c>encryption.unreadable</c>, <c>page-tree.cycle</c>, <c>page-tree.skipped-node</c>, <c>page.*</c>, <c>pages.none-recoverable</c> (<see cref="PdfFormatException"/>, or an issue)</term>
 ///             <description>
 ///                 The input is malformed. As an exception, the operation cannot go on (an unreadable file, or none of
 ///                 its pages recoverable): report the file as damaged. As an issue, the reader repaired or skipped the
@@ -232,6 +232,14 @@ public static class PdfErrorCodes
     ///     The encryption dictionary or the encrypted data is malformed.
     /// </summary>
     public const string EncryptionInvalid = "encryption.invalid";
+
+    /// <summary>
+    ///     The trailer's <c>/Encrypt</c> entry names an encryption dictionary that cannot be read, so the document was
+    ///     opened without decryption: its strings may still be encrypted and its streams cannot be decrypted (the
+    ///     general code of <see cref="PdfIssueKind.EncryptionUnreadable"/>; a document issue). A stream that is read
+    ///     in such a document fails with a <see cref="PdfFormatException"/> that carries the same code.
+    /// </summary>
+    public const string EncryptionUnreadable = "encryption.unreadable";
 
     /// <summary>
     ///     The document uses a security handler other than the Standard handler (for example a public-key handler).

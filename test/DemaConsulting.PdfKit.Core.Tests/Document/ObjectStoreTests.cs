@@ -255,6 +255,84 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that a trailer whose <c>/Encrypt</c> does not lead to a readable encryption dictionary (a dangling
+    ///     reference, a number, a string object, a dictionary without its password entries, and a file whose cross-reference
+    ///     data is damaged and whose dictionary object cannot be parsed, the shape of the pdf.js file
+    ///     <c>PDFBOX-4352-0.pdf</c>) opens, reporting the document as encrypted without encryption details.
+    /// </summary>
+    /// <param name="scenario">The scenario, for the failure message.</param>
+    /// <param name="data">The file bytes.</param>
+    [Theory]
+    [MemberData(nameof(UnreadableEncryptionFiles))]
+    public void ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption(string scenario, byte[] data)
+    {
+        // Act: open the store (without this leniency every one of these throws PdfFormatException)
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the document is encrypted with a recorded reason, no details, and a readable structure
+        Assert.True(store.IsEncrypted, scenario);
+        Assert.True(store.IsEncryptionUnreadable, scenario);
+        Assert.NotEmpty(store.EncryptionProblem!);
+        Assert.Null(store.Encryption);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(PdfNames.Pages, Assert.IsType<PdfDictionary>(store.GetObject(new PdfObjectId(2, 0)))[PdfNames.Type]);
+    }
+
+    /// <summary>
+    ///     Gets the files of <see cref="ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption"/>.
+    /// </summary>
+    public static TheoryData<string, byte[]> UnreadableEncryptionFiles =>
+        new()
+        {
+            { "dangling reference", DecodingTestFiles.UnreadableEncryptDocument("99 0 R") },
+            { "a number", DecodingTestFiles.UnreadableEncryptDocument("42") },
+            { "a string object", DecodingTestFiles.UnreadableEncryptDocument("6 0 R") },
+            { "a dictionary without password entries", DecodingTestFiles.UnreadableEncryptDocument("6 0 R", "<< /Filter /Standard /V 1 /R 2 >>") },
+            { "an object the repair scan cannot parse", DecodingTestFiles.DamagedEncryptDictionaryWithoutXref() },
+        };
+
+    /// <summary>
+    ///     Proves that nothing is passed off as decrypted while the encryption dictionary is unreadable: a stream is
+    ///     refused with the unreadable-encryption code (and keeps failing), a string is returned as stored, and a
+    ///     cross-reference stream, which is never encrypted, still loads.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_EncryptUnreadable_StreamThrowsAndStringsStayRaw()
+    {
+        // Arrange: a file with a plain content stream (object 4) and a string (object 5), and a dangling /Encrypt
+        var store = ObjectStore.Open(DecodingTestFiles.UnreadableEncryptDocument("99 0 R"), null);
+        var xrefStore = ObjectStore.Open(DecodingTestFiles.UnreadableEncryptWithXrefStream(), null);
+
+        // Act: load the stream twice, the string, and the cross-reference stream
+        var first = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(4, 0)));
+        var second = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(4, 0)));
+        var info = Assert.IsType<PdfDictionary>(store.GetObject(new PdfObjectId(5, 0)));
+        var xref = xrefStore.GetObject(new PdfObjectId(7, 0));
+
+        // Assert: the stream is refused each time with the code, the string is as stored, and the cross-reference stream loads
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, first.Code);
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, second.Code);
+        Assert.Equal("Secret Title", Assert.IsType<PdfString>(info["Title"]).ToText());
+        Assert.Equal(PdfNames.XRef, Assert.IsType<PdfStream>(xref).Dictionary[PdfNames.Type]);
+    }
+
+    /// <summary>
+    ///     Proves that the leniency is not too broad: a wrong password for an encryption dictionary that can be read and a
+    ///     security handler that is not supported still fail to open the document.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_ReadableEncryptionProblems_StillThrow()
+    {
+        // Arrange: a readable RC4 document, and a file whose /Encrypt names the public-key handler
+        var encrypted = BuildEncryptedFile(PdfTestEncryptor.CreateRc4(3, 128, "user", "owner"));
+        var publicKey = DecodingTestFiles.UnreadableEncryptDocument("6 0 R", "<< /Filter /Adobe.PubSec /V 4 /SubFilter /adbe.pkcs7.s5 >>");
+
+        // Act / Assert: the wrong password and the unsupported handler are still exceptions
+        Assert.Throws<PdfPasswordException>(() => ObjectStore.Open(encrypted, "wrong"));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => ObjectStore.Open(publicKey, null));
+    }
+
+    /// <summary>
     ///     Proves that a trailer root that is a direct dictionary naming a page tree is usable as it is, with no fallback
     ///     (the shape of the pdf.js file <c>issue9105_other.pdf</c>).
     /// </summary>

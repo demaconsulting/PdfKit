@@ -480,6 +480,23 @@ sections:
         tests:
           - PdfKitCore_BrotliStreams_Document_ReadsPageContentAndFlagsPdfA
 
+      - id: PdfKitCore-UnreadableEncryption
+        title: >-
+          The library shall open a document whose encryption dictionary cannot be read, with the pages and page sizes
+          that are stored unencrypted, and report the problem as an error issue with a stable code instead of failing,
+          without ever passing on as decrypted any data that it could not decrypt, and without writing such a
+          document.
+        tags: [system]
+        justification: |
+          Files with a damaged encryption dictionary (for example the pdf.js file PDFBOX-4352-0.pdf) still have a
+          readable page tree, which converters and indexing pipelines use; the strings and streams that need
+          decryption must be flagged and refused, never presented as plain data.
+        children:
+          - PdfKitCore-ObjectStore-UnreadableEncryption
+          - PdfKitCore-PdfDocument-UnreadableEncryption
+        tests:
+          - PdfKitCore_UnreadableEncryption_Document_OpensWithIssue
+
       - id: PdfKitCore-DocumentIssues
         title: >-
           The library shall report the damage it tolerates when reading a document (a damaged page tree, page content

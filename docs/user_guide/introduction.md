@@ -941,6 +941,31 @@ rule of reading only; the keys of the other versions are used as derived, `KeyLe
 file declares, and PdfKit's own `PdfEncryptionOptions` never write a `/V 4` RC4 document (the AES-128 scheme is the
 only one that writes `/V 4`).
 
+### A Document Whose Encryption Dictionary Cannot Be Read
+
+When the trailer's `/Encrypt` names something that cannot be read (a dangling reference, a value that is not a
+dictionary, a dictionary without its required entries, or an object that is too damaged to parse), PdfKit does not
+refuse the file: the structure that is stored unencrypted (the page tree, the page boxes, the cross-reference data) is
+still useful, and other readers show it too. The document opens, and the problem is reported rather than hidden:
+
+- `Issues` has one `EncryptionUnreadable` issue with the code `encryption.unreadable`, severity `Error`, and the context
+  key `reason`. Check for it before you trust any text or metadata of the document.
+- `IsEncrypted` is `true` and `Encryption` is `null` (there are no details to report).
+- Strings are returned as stored, without decryption, so a title, an outline entry, or a form value may be ciphertext;
+  PdfKit cannot flag a single string, which is why the issue is an error. Treat the strings of such a document as
+  unreliable.
+- A stream that would need decryption (page content, fonts, images, metadata, and object streams, so the objects they
+  hold are unavailable) is never returned as if it were decrypted: reading it throws a `PdfFormatException` with the
+  code `encryption.unreadable`, and the readers that tolerate damage report it where they met it (an
+  `InvalidPageContents` issue from `ValidatePages()`, an `UnreadableContent` issue from the interpreter). A
+  cross-reference stream is never encrypted and loads.
+- The document cannot be saved, in either mode and with every option, including `RemoveEncryption`: the strings are
+  ciphertext, and writing them back would produce a file that says something else. The attempt throws
+  `PdfUnsupportedFeatureException` with the code `encryption.unsupported-write`.
+
+A wrong password, an unsupported security handler, and an unsupported algorithm or crypt filter method are different:
+the file is valid, so `Open` still throws `PdfPasswordException` or `PdfUnsupportedFeatureException`.
+
 ### Encryption Details
 
 `PdfDocument.Encryption` is `null` for a document that is not encrypted and for a created document. For an opened,
@@ -1136,6 +1161,14 @@ The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do n
   `fallback` (`catalog` or `page-tree-root`) and `declaredRoot` (the root the trailer named, `1 0 R` or
   `direct dictionary`). A root that cannot be loaded, and a catalog without pages when nothing better exists, are not
   replaced: the latter still reports `PageAccessFailure` and `PagesNotRecoverable`. Severity `Warning`.
+- `EncryptionUnreadable` (code `encryption.unreadable`, severity `Error`): the trailer's `/Encrypt` names an encryption
+  dictionary that cannot be read (it is not a dictionary, a required entry is missing, or an object it needs is
+  damaged), so the document opened without decryption. Context `reason`: why it could not be read. What you see in
+  such a document is described under *Encrypted Documents*: the page tree and the page sizes, which are stored
+  unencrypted, stay readable; strings are returned as stored and may be ciphertext; a stream that needs decryption fails
+  with a `PdfFormatException` with the same code (page content is then an `InvalidPageContents` issue from
+  `ValidatePages()` and an `UnreadableContent` issue from the interpreter); `IsEncrypted` is `true`, `Encryption` is
+  `null`, and the document cannot be saved.
 - `ConflictingTrailers`: the trailers of a repaired file that name the same root disagree on `/Encrypt` (for example a
   later trailer without it after a table whose trailer has it); the trailer that decides is the newest one naming the
   root, so the document is read as plain or encrypted accordingly. Context `encrypt` is `applied` or `ignored`.
@@ -1725,6 +1758,7 @@ example in a `default` branch) and never assume the list is complete.
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
 | `FileStructureRepaired` | The structure of the file was tolerated on opening (a missing or invalid header, a generation number out of range, or a `/Root` that is not a usable catalog); the code says which; reported in `PdfDocument.Issues` |
+| `EncryptionUnreadable` | The trailer's `/Encrypt` cannot be read, so the document was opened without decryption (an `Error`; see *Encrypted Documents*); reported in `PdfDocument.Issues` |
 | `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
@@ -7797,6 +7831,7 @@ not apply. A key can be added to a kind in a later version, so read the ones you
   written in the object header, and the offset of the header.
 - `fallback` and `declaredRoot` (`FileStructureRepaired`, `format.root-fallback`): `catalog` or `page-tree-root`, what
   was used instead of the root the trailer named, and that root (`1 0 R` or `direct dictionary`).
+- `reason` (`EncryptionUnreadable`): why the encryption dictionary could not be read.
 - `handling` (hidden text issues): `Exclude` or `Mark`, the `PdfHiddenTextHandling` that was applied.
 - `source` (extraction issues made from a content issue): the kind of that content issue.
 - `resourceCategory` and `resourceName` (issues made from a missing resource): the category and name of the resource.
@@ -7959,6 +7994,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `encryption.password-required` | `PdfPasswordException` | The document is encrypted and no password was given. |
 | `encryption.password-incorrect` | `PdfPasswordException` | The password is neither the owner nor the user password. |
 | `encryption.invalid` | `PdfFormatException` | The encryption dictionary or the encrypted data is malformed. |
+| `encryption.unreadable` | `PdfFormatException`, `PdfIssue` | The trailer's `/Encrypt` cannot be read, so the document was opened without decryption (the general code of `EncryptionUnreadable`); a stream that needs decryption fails with this code. |
 | `encryption.unsupported-handler` | `PdfUnsupportedFeatureException` | A handler other than Standard. |
 | `encryption.unsupported-version` | `PdfUnsupportedFeatureException` | A `/V` and `/R` that are not supported. |
 | `encryption.unsupported-method` | `PdfUnsupportedFeatureException` | A crypt filter method not supported. |
@@ -8125,6 +8161,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `EncryptionPasswordRequired` | `encryption.password-required` |
 | `EncryptionPasswordIncorrect` | `encryption.password-incorrect` |
 | `EncryptionInvalid` | `encryption.invalid` |
+| `EncryptionUnreadable` | `encryption.unreadable` |
 | `EncryptionUnsupportedHandler` | `encryption.unsupported-handler` |
 | `EncryptionUnsupportedVersion` | `encryption.unsupported-version` |
 | `EncryptionUnsupportedMethod` | `encryption.unsupported-method` |

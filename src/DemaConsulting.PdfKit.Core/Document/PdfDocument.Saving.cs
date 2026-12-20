@@ -54,7 +54,9 @@ public sealed partial class PdfDocument
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the document is encrypted and either an incremental save is requested (not supported; the code is
     ///     <see cref="PdfErrorCodes.EncryptionUnsupportedWrite"/>) or a full save is requested with neither
-    ///     <see cref="PdfSaveOptions.RemoveEncryption"/> nor <see cref="PdfSaveOptions.Encryption"/>; and when
+    ///     <see cref="PdfSaveOptions.RemoveEncryption"/> nor <see cref="PdfSaveOptions.Encryption"/>; when the
+    ///     encryption dictionary of the opened document could not be read (<see cref="PdfIssueKind.EncryptionUnreadable"/>),
+    ///     whatever the options (the same code); and when
     ///     <see cref="PdfSaveOptions.Encryption"/> is combined with PDF/A (<see cref="EnablePdfA(PdfAConformance)"/>),
     ///     which forbids encryption (<see cref="PdfErrorCodes.EncryptionPdfAForbidden"/>).
     /// </exception>
@@ -78,6 +80,17 @@ public sealed partial class PdfDocument
         // Check the options before choosing the writer, so invalid options never produce output
         options ??= PdfSaveOptions.Default;
         options.Validate();
+
+        // A document whose encryption dictionary could not be read still holds ciphertext in its strings, and no
+        // option could turn that into a file that says what it means: refuse every save, never write it as plain
+        if (_store is { IsEncryptionUnreadable: true })
+        {
+            throw new PdfUnsupportedFeatureException(
+                "The document cannot be saved because its encryption dictionary cannot be read: its strings may still be encrypted and its streams cannot be decrypted.")
+            {
+                Code = PdfErrorCodes.EncryptionUnsupportedWrite,
+            };
+        }
         if (options.Mode == PdfSaveMode.Incremental)
         {
             return SaveIncremental(output, options);

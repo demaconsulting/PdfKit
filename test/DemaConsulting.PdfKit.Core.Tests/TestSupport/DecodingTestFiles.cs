@@ -82,4 +82,54 @@ internal static class DecodingTestFiles
             .Stream(4, "/Filter /BrotliDecode", contentData)
             .ClassicXref("/Root 1 0 R")
             .Build();
+
+    /// <summary>
+    ///     Builds a file with a correct classic cross-reference table whose trailer names an encryption dictionary that
+    ///     cannot be read: the catalog, page tree, and page (objects 1 to 3) and the content stream (object 4, a plain
+    ///     stream that a reader would have to decrypt) are readable, and the information dictionary (object 5) holds a
+    ///     string. Object 6, which <c>/Encrypt</c> may name, is the given body.
+    /// </summary>
+    /// <param name="encrypt">The value of the trailer's <c>/Encrypt</c> entry, such as <c>6 0 R</c> or <c>42</c>.</param>
+    /// <param name="encryptObject">The body of object 6 (for example a string or an incomplete dictionary).</param>
+    /// <returns>The file bytes.</returns>
+    public static byte[] UnreadableEncryptDocument(string encrypt, string encryptObject = "(not a dictionary)") =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Stream(4, string.Empty, PdfTestFileBuilder.Latin1(ContentText))
+            .Object(5, "<< /Title (Secret Title) >>")
+            .Object(6, encryptObject)
+            .ClassicXref("/Root 1 0 R /Info 5 0 R /Encrypt " + encrypt)
+            .Build();
+
+    /// <summary>
+    ///     Builds a file shaped like the pdf.js file <c>PDFBOX-4352-0.pdf</c>: no cross-reference data, so that the file is
+    ///     repaired by a scan, and an object 6 that the scan cannot parse (it starts <c>E&lt;</c>), which the trailer names
+    ///     as the encryption dictionary.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    public static byte[] DamagedEncryptDictionaryWithoutXref() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Stream(4, string.Empty, PdfTestFileBuilder.Latin1(ContentText))
+            .Raw("6 0 obj\nE< /CF << /StdCF << /CFM /AESV2 >> >> /Filter /Standard >>\nendobj\n")
+            .Raw("trailer\n<< /Root 1 0 R /Encrypt 6 0 R >>\n%%EOF\n")
+            .Build();
+
+    /// <summary>
+    ///     Builds a file with a cross-reference stream whose dictionary names an <c>/Encrypt</c> entry that does not lead
+    ///     to a dictionary, so that the cross-reference stream (which is never encrypted) is the only stream a reader may
+    ///     return as it is.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    public static byte[] UnreadableEncryptWithXrefStream() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .StreamXref(7, "/Root 1 0 R /Encrypt 99 0 R")
+            .Build();
 }

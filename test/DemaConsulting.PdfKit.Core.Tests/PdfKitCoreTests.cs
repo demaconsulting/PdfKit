@@ -1072,6 +1072,31 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a document whose trailer names an encryption dictionary that cannot be read (the shape of the pdf.js
+    ///     file <c>PDFBOX-4352-0.pdf</c>) opens through the public API with its page count and page size, the error issue
+    ///     with its code, and no encryption details, while its streams cannot be read and the document cannot be saved.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_UnreadableEncryption_Document_OpensWithIssue()
+    {
+        // Arrange and act: open the repaired file with the damaged encryption dictionary
+        using var document = PdfDocument.Open(DecodingTestFiles.DamagedEncryptDictionaryWithoutXref());
+
+        // Assert: the pages are available and the problem is reported as an error with the code
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(200, document.Pages[0].MediaBox.Width);
+        Assert.Contains(
+            document.Issues,
+            issue => issue.Kind == PdfIssueKind.EncryptionUnreadable && issue.Severity == PdfIssueSeverity.Error && issue.Code == "encryption.unreadable");
+        Assert.True(document.IsEncrypted);
+        Assert.Null(document.Encryption);
+
+        // Assert: what needs decryption is refused, and the document is not written
+        Assert.Throws<PdfFormatException>(() => document.Pages[0].GetContentData());
+        Assert.Throws<PdfUnsupportedFeatureException>(() => document.ToArray());
+    }
+
+    /// <summary>
     ///     Proves that truncating a document anywhere yields either a readable document or a PDF exception, and
     ///     never another exception or a hang.
     /// </summary>

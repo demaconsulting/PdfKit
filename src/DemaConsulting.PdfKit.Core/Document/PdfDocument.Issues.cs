@@ -109,6 +109,17 @@ public sealed partial class PdfDocument
     ///         </item>
     ///         <item>
     ///             <description>
+    ///                 one <see cref="PdfIssueKind.EncryptionUnreadable"/> <see cref="PdfIssueSeverity.Error"/> issue
+    ///                 when the trailer's <c>/Encrypt</c> names an encryption dictionary that cannot be read (it is not a
+    ///                 dictionary, or a required entry or an object it needs is damaged): the document is read without
+    ///                 decryption, so its strings may be ciphertext and a stream that needs decryption cannot be read
+    ///                 (the code is <see cref="PdfErrorCodes.EncryptionUnreadable"/>; the context key <c>reason</c> says why
+    ///                 the dictionary could not be read; <see cref="IsEncrypted"/> is true, <see cref="Encryption"/> is
+    ///                 null, and the document cannot be saved);
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
     ///                 one <see cref="PdfIssueKind.ConflictingTrailers"/> issue when the trailers of a
     ///                 repaired file that name the same root disagree on <c>/Encrypt</c> (the context key
     ///                 <c>encrypt</c> is <c>applied</c> or <c>ignored</c>);
@@ -383,6 +394,18 @@ public sealed partial class PdfDocument
             {
                 Code = PdfErrorCodes.FormatGenerationClamped,
                 Count = store.UnrecordedClampedGenerations,
+            });
+        }
+
+        if (store.EncryptionProblem is { } problem)
+        {
+            issues.Add(new PdfIssue(
+                PdfIssueKind.EncryptionUnreadable,
+                PdfIssueSeverity.Error,
+                $"The encryption dictionary cannot be read ({problem}); the document is read without decryption, so its strings may be encrypted and its streams cannot be decrypted.")
+            {
+                Code = PdfErrorCodes.EncryptionUnreadable,
+                Context = IssueFactory.CreateContext("reason", problem),
             });
         }
     }

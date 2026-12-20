@@ -526,6 +526,12 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     Gets a value indicating whether the document is encrypted; always <see langword="false"/> for a created
     ///     document.
     /// </summary>
+    /// <remarks>
+    ///     A document whose trailer names an encryption dictionary that cannot be read is encrypted too: it opens, with a
+    ///     <see cref="PdfIssueKind.EncryptionUnreadable"/> issue in <see cref="Issues"/>, but <see cref="Encryption"/> is
+    ///     <see langword="null"/>, its strings are returned as stored (they may be ciphertext), the streams that need
+    ///     decryption cannot be read, and it cannot be saved.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public bool IsEncrypted
     {
@@ -538,8 +544,9 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
 
     /// <summary>
     ///     Gets the encryption details of the document: the security handler, algorithm, crypt filters, permissions,
-    ///     and the credential that opened it; <see langword="null"/> when the document is not encrypted, and always
-    ///     for a created document.
+    ///     and the credential that opened it; <see langword="null"/> when the document is not encrypted, when its
+    ///     encryption dictionary could not be read (<see cref="IsEncrypted"/> is then <see langword="true"/>), and
+    ///     always for a created document.
     /// </summary>
     /// <remarks>
     ///     Permissions are reported and not enforced. The value describes the file as opened: saving with

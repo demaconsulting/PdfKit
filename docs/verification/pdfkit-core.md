@@ -430,6 +430,15 @@ and asserts that each has at least one page and a `FileStructureRepaired` issue 
 Opens a document whose object stream, cross-reference stream, and page content use `/BrotliDecode`, asserts one page
 and the decoded content text, and asserts that the PDF/A check reports a `ForbiddenFilter` issue that names the filter.
 
+### Unreadable Encryption: Pages and Issue
+
+**Test**: `PdfKitCore_UnreadableEncryption_Document_OpensWithIssue`
+
+Opens a file with no cross-reference data whose `/Encrypt` names an object that cannot be parsed (the shape of the
+pdf.js file `PDFBOX-4352-0.pdf`) and asserts one page with its width, an `EncryptionUnreadable` error issue with the
+code `encryption.unreadable`, a document that is encrypted without details, a `PdfFormatException` when the page content
+is read, and a `PdfUnsupportedFeatureException` when the document is saved.
+
 ### Malformed Input: Truncated Files
 
 **Test**: `PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions`

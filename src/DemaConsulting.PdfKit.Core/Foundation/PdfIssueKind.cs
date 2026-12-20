@@ -257,4 +257,19 @@ public enum PdfIssueKind
     ///     <see cref="PdfDocument.Issues"/>.
     /// </summary>
     FileStructureRepaired = 28,
+
+    /// <summary>
+    ///     The <c>/Encrypt</c> entry of the trailer names an encryption dictionary that cannot be read (it is not a
+    ///     dictionary, an object it needs is damaged, or a required entry is missing), so the document opened without
+    ///     decryption. The strings and streams of such a document cannot be trusted: the strings are returned as
+    ///     stored, which may be ciphertext, and a stream is not decrypted, so reading a stream that needs it fails and
+    ///     is reported where the stream is read; the structure that is stored unencrypted (the page tree, the page
+    ///     sizes) stays readable. <see cref="PdfDocument.IsEncrypted"/> is <see langword="true"/>,
+    ///     <see cref="PdfDocument.Encryption"/> is <see langword="null"/>, and the document cannot be saved. The issue is an
+    ///     <see cref="PdfIssueSeverity.Error"/>; <see cref="PdfIssue.Context"/> has the key <c>reason</c> with the
+    ///     reason the dictionary could not be read. A document that names an encryption PdfKit does not support, or
+    ///     whose password is wrong, still fails to open with an exception; this kind is only for a dictionary that
+    ///     cannot be read. Reported in <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    EncryptionUnreadable = 29,
 }

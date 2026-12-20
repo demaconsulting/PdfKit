@@ -319,3 +319,22 @@ sections:
                   cross-reference data is damaged the file must still be read through the repair scan.
                 tests:
                   - ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage
+
+              - id: PdfKitCore-ObjectStore-UnreadableEncryption
+                title: >-
+                  The ObjectStore unit shall open a document whose trailer names an encryption dictionary that cannot be
+                  read (not a dictionary, a dictionary without its required entries, or an object that cannot be
+                  parsed), reporting it as encrypted, with no encryption details and with the reason; return the strings
+                  of its objects as stored; refuse every stream except a cross-reference stream with the code
+                  encryption.unreadable instead of returning it as decrypted; give a rebuilt table the chance to find
+                  a readable dictionary; and still fail to open a document with a wrong password or an unsupported
+                  security handler.
+                justification: |
+                  Such files (for example the pdf.js file PDFBOX-4352-0.pdf) have a readable page tree and page boxes
+                  that applications want; the data that needs decryption must never be passed on as if it were
+                  decrypted, and a valid file that is merely locked or unsupported must not be confused with a damaged
+                  one.
+                tests:
+                  - ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption
+                  - ObjectStore_GetObject_EncryptUnreadable_StreamThrowsAndStringsStayRaw
+                  - ObjectStore_Open_ReadableEncryptionProblems_StillThrow

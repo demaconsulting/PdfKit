@@ -842,3 +842,19 @@ sections:
                   - PdfDocument_Open_BrotliStreams_ReadsPageAndContent
                   - PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing
                   - PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError
+
+              - id: PdfKitCore-PdfDocument-UnreadableEncryption
+                title: >-
+                  The PdfDocument unit shall open a document whose encryption dictionary cannot be read with its pages,
+                  report it in Issues as one error issue of the kind EncryptionUnreadable with the code
+                  encryption.unreadable and the reason, report it as encrypted with no encryption details, fail to read
+                  the content of its pages with the same code, and refuse to save it in every mode and with every
+                  option.
+                justification: |
+                  The caller must be told that strings may be ciphertext and that streams could not be decrypted, and
+                  the document must never be written, because writing its strings back (even as a decrypted copy) would
+                  produce a file that says something else.
+                tests:
+                  - PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIssue
+                  - PdfDocument_Save_EncryptUnreadable_IsRefused
+                  - PdfIssueKind_DocumentKinds_HaveExplicitValues

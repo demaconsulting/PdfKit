@@ -161,6 +161,7 @@ public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, stri
         PdfIssueKind.PagesNotRecoverable => PdfErrorCodes.PagesNoneRecoverable,
         PdfIssueKind.JavaScriptDefect => PdfErrorCodes.JavaScriptDefect,
         PdfIssueKind.FileStructureRepaired => PdfErrorCodes.FormatStructureRepaired,
+        PdfIssueKind.EncryptionUnreadable => PdfErrorCodes.EncryptionUnreadable,
         _ => PdfErrorCodes.IssueOther,
     };
 }

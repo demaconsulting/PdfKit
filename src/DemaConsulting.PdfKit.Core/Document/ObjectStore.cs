@@ -207,6 +207,12 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
     private readonly StandardSecurityHandler? _handler;
 
     /// <summary>
+    ///     Why the encryption dictionary of the trailer could not be read, or <see langword="null"/> when it was read or
+    ///     there is none. Set only by the constructor; while it is set, strings are returned as stored and streams are
+    ///     refused (see <see cref="LoadDirect"/>).
+    /// </summary>
+    private readonly string? _encryptionProblem;
+    /// <summary>
     ///     The table from a scan of the file, used by the per-object fallback; created on first need.
     /// </summary>
     private CrossReferenceTable? _scan;
@@ -253,7 +259,10 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
     /// <param name="decodes">
     ///     The decoded object stream bytes allowed and used for the document, shared by every store set up for it.
     /// </param>
-    /// <exception cref="PdfFormatException">Thrown when the encryption dictionary is malformed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a refusal or a limit stops the encryption dictionary from being read; a dictionary that cannot be
+    ///     read is not an error here (see <see cref="EncryptionProblem"/>).
+    /// </exception>
     /// <exception cref="PdfPasswordException">Thrown when the password is wrong.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the encryption is not supported.</exception>
     private ObjectStore(
@@ -272,10 +281,21 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
         _values = new ObjectParser.ValueBudget(limits.ParsedValueLimit);
 
         // Create the security handler; the objects it loads meanwhile are read without decryption, so only
-        // the encryption dictionary (stored in the clear) may stay cached afterwards
-        _handler = StandardSecurityHandler.FromTrailer(table.Trailer, password, this);
-        if (_handler is not null)
+        // the encryption dictionary (stored in the clear) may stay cached afterwards. A dictionary that cannot be
+        // read does not stop the document from opening: the structure that is stored unencrypted stays readable, and
+        // the problem is remembered so that nothing is passed off as decrypted (see LoadDirect)
+        try
         {
+            _handler = StandardSecurityHandler.FromTrailer(table.Trailer, password, this);
+            if (_handler is not null)
+            {
+                ClearCache();
+            }
+        }
+        catch (PdfFormatException exception) when (IsUnreadableEncryption(exception))
+        {
+            _handler = null;
+            _encryptionProblem = exception.Message;
             ClearCache();
         }
 
@@ -339,15 +359,32 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
             .AsReadOnly();
 
     /// <summary>
-    ///     Gets a value indicating whether the document is encrypted.
+    ///     Gets a value indicating whether the document is encrypted: it has a security handler, or its trailer names an
+    ///     encryption dictionary that could not be read (<see cref="EncryptionProblem"/>).
     /// </summary>
-    public bool IsEncrypted => _handler is not null;
+    public bool IsEncrypted => _handler is not null || _encryptionProblem is not null;
 
     /// <summary>
     ///     Gets the encryption details and the credential that opened the document; <see langword="null"/> when the
-    ///     document is not encrypted.
+    ///     document is not encrypted, and when its encryption dictionary could not be read.
     /// </summary>
     public PdfEncryptionInfo? Encryption => _handler?.Info;
+
+    /// <summary>
+    ///     Gets why the trailer's encryption dictionary could not be read, or <see langword="null"/> when it was read or
+    ///     the trailer names none.
+    /// </summary>
+    /// <remarks>
+    ///     While this is set the store has no handler: the strings of every object are returned as stored (they may be
+    ///     ciphertext), and a stream other than a cross-reference stream is refused with the code
+    ///     <see cref="PdfErrorCodes.EncryptionUnreadable"/>, so that nothing is returned as decrypted that was not.
+    /// </remarks>
+    public string? EncryptionProblem => _encryptionProblem;
+
+    /// <summary>
+    ///     Gets a value indicating whether the trailer names an encryption dictionary that could not be read.
+    /// </summary>
+    public bool IsEncryptionUnreadable => _encryptionProblem is not null;
 
     /// <summary>
     ///     Gets a value indicating whether the cross-reference table was rebuilt by repair, or an object has been
@@ -544,9 +581,10 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
                 store.NoteScan(scan, overrules);
                 if (store.TryFindCatalog())
                 {
-                    // A root that is a dictionary without a page tree is kept as the fallback, and a rebuilt table
-                    // gets the chance to find a better one (for example a catalog the trailer does not name)
-                    if (store.RootHasPages)
+                    // A root that is a dictionary without a page tree, or an encryption dictionary that cannot be
+                    // read, is kept as the fallback, and a rebuilt table gets the chance to do better (for example a
+                    // catalog the trailer does not name, or an encryption dictionary the table did not lead to)
+                    if (store.RootHasPages && !store.IsEncryptionUnreadable)
                     {
                         return store;
                     }
@@ -568,8 +606,10 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
             var repaired = new ObjectStore(data, CrossReferenceRepair.Scan(data), password, limits, decodes);
             if (repaired.TryFindCatalog())
             {
-                // The rebuilt table replaces the file's own only when its root leads to a page tree
-                return tableStore is null || repaired.RootHasPages ? repaired : tableStore;
+                // The rebuilt table replaces the file's own only when it is better: its root leads to a page tree
+                // where the file's own does not, or its encryption dictionary could be read where the file's own
+                // could not
+                return tableStore is null || repaired.IsBetterThan(tableStore) ? repaired : tableStore;
             }
         }
         catch (Exception exception) when (tableStore is not null && (exception is PdfException || IsUnexpectedFailure(exception)))
@@ -579,6 +619,27 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
 
         return tableStore ?? throw new PdfFormatException("The document has no catalog dictionary.");
     }
+
+    /// <summary>
+    ///     Determines whether this store, opened over a rebuilt table, should replace another store that was opened over
+    ///     the table of the file.
+    /// </summary>
+    /// <param name="other">The store over the file's own table, which has a catalog.</param>
+    /// <returns>
+    ///     <see langword="true"/> when this store's root leads to a page tree and the other's does not, or when both do
+    ///     and only this store could read the encryption dictionary.
+    /// </returns>
+    private bool IsBetterThan(ObjectStore other) =>
+        RootHasPages && (!other.RootHasPages || (other.IsEncryptionUnreadable && !IsEncryptionUnreadable));
+
+    /// <summary>
+    ///     Determines whether a failure to read the encryption dictionary means that the dictionary is unreadable, which
+    ///     lets the document open without decryption, rather than a refusal or a limit, which does not.
+    /// </summary>
+    /// <param name="exception">The failure of <see cref="StandardSecurityHandler.FromTrailer"/>.</param>
+    /// <returns><see langword="true"/> for a malformed dictionary or a failure to load it.</returns>
+    private static bool IsUnreadableEncryption(PdfFormatException exception) =>
+        !IsCausedByRefusal(exception) && !exception.Code.StartsWith("limit.", StringComparison.Ordinal);
 
     /// <summary>
     ///     Determines whether an exception is an unexpected failure of the parsing code on malformed data, which
@@ -828,8 +889,9 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
         try
         {
             var store = new ObjectStore(data, scan, password, limits, decodes);
-            if (!store.TryFindCatalog())
+            if (store.IsEncryptionUnreadable || !store.TryFindCatalog())
             {
+                // An encryption dictionary the scan cannot read does not overrule the file's own table
                 return null;
             }
 
@@ -1046,7 +1108,39 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
             }
         }
 
-        return _handler?.DecryptObject(id, parsed.Value) ?? parsed.Value;
+        return _handler?.DecryptObject(id, parsed.Value) ?? RefuseUndecryptableStream(id, parsed.Value);
+    }
+
+    /// <summary>
+    ///     Refuses a stream when the encryption dictionary could not be read, and returns anything else as it is.
+    /// </summary>
+    /// <remarks>
+    ///     Without a handler nothing is decrypted. A string is returned as stored (the document-level issue says that it
+    ///     may be ciphertext), but the data of a stream would be passed on as if it were what the file's producer
+    ///     wrote, so a stream is refused, except a cross-reference stream, which is never encrypted. A document that is
+    ///     not encrypted has no problem and every value is returned as it is.
+    /// </remarks>
+    /// <param name="id">The object identifier.</param>
+    /// <param name="value">The parsed object.</param>
+    /// <returns><paramref name="value"/>, when it needs no decryption.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown, with the code <see cref="PdfErrorCodes.EncryptionUnreadable"/>, when the object is a stream and the
+    ///     encryption dictionary could not be read.
+    /// </exception>
+    private PdfObject RefuseUndecryptableStream(PdfObjectId id, PdfObject value)
+    {
+        if (_encryptionProblem is null ||
+            value is not PdfStream stream ||
+            stream.Dictionary.Get(PdfNames.Type) is PdfName { Value: "XRef" })
+        {
+            return value;
+        }
+
+        throw new PdfFormatException(
+            $"The stream data of object {id} cannot be decrypted, because the encryption dictionary cannot be read ({_encryptionProblem}).")
+        {
+            Code = PdfErrorCodes.EncryptionUnreadable,
+        };
     }
 
     /// <summary>

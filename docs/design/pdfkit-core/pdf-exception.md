@@ -104,9 +104,11 @@ they come from (the user guide lists every code with its meaning):
   `format.stream-invalid` for too many declared entries and filters).
 - **encryption**: `encryption.password-required` (the default of `PdfPasswordException`),
   `encryption.password-incorrect`, `encryption.invalid`, `encryption.unsupported-handler`,
-  `encryption.unsupported-version`, `encryption.unsupported-method`, `encryption.unsupported-write`, and
-  `encryption.pdfa-forbidden` (a save with encryption of a PDF/A document); set by the
-  standard security handler, the key derivation, the writers, and the signer.
+  `encryption.unsupported-version`, `encryption.unsupported-method`, `encryption.unsupported-write`,
+  `encryption.pdfa-forbidden` (a save with encryption of a PDF/A document), and `encryption.unreadable` (the general
+  code of `EncryptionUnreadable`, and the code of the exception for a stream that cannot be decrypted because the
+  encryption dictionary cannot be read); set by the
+  standard security handler, the key derivation, the writers, the signer, and the object store.
 - **feature**: `feature.unsupported` (the default of `PdfUnsupportedFeatureException`), `filter.unsupported`,
   `image.unsupported`, `image.png-alpha`, `image.png-interlaced`, `image.png-palette-transparency`,
   `image.tiff-unsupported`, `image.jpeg2000-unsupported`,

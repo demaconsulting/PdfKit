@@ -556,7 +556,9 @@ tree and are empty. This scenario is tested by `PdfDocument_Issues_AfterPageEdit
 disposal. This scenario is tested by `PdfDocument_Issues_Disposed_ThrowsObjectDisposedException`.
 
 **PdfIssueKind_DocumentKinds_HaveExplicitValues**: the five kinds added for document-level issues have the
-values 11 to 15. This scenario is tested by `PdfIssueKind_DocumentKinds_HaveExplicitValues`.
+values 11 to 15; the kinds added later keep their values, and `EncryptionUnreadable` is 29, has the code
+`encryption.unreadable`, and an issue of the kind has that code by default. This scenario is tested by
+`PdfIssueKind_DocumentKinds_HaveExplicitValues`.
 
 **PdfDocument_Save_TaggedPage_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
 tagged page with an identified paragraph, saved and opened again, has a parent tree whose key 0 holds one element, the
@@ -646,12 +648,22 @@ each call from the stream of the XMP text member, reads metadata written with `S
 **PdfDocument_Open_BrotliStreams_ReadsPageAndContent**: a document made of a Brotli cross-reference stream, a Brotli
 object stream, and a Brotli content stream opens with one page and the decoded content, and the same document without
 its cross-reference stream opens through the repair scan (two cases). This scenario is tested by
-PdfDocument_Open_BrotliStreams_ReadsPageAndContent.
+`PdfDocument_Open_BrotliStreams_ReadsPageAndContent`.
 
 **PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing** (error path): a content stream that is Brotli data
 cut in half yields a non-empty prefix of the original without an exception. This scenario is tested by
-PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing.
+`PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing`.
 
 **PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError** (boundary, error path): 4 MiB of zeros stored as a Brotli
-content stream are refused with the code limit.decoded-size when the content is read with a limit of 1 MiB. This
-scenario is tested by PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError.
+content stream are refused with the code `limit.decoded-size` when the content is read with a limit of 1 MiB. This
+scenario is tested by `PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError`.
+
+**PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIssue** (error path): a file with a dangling `/Encrypt` opens with
+its page and the page size; `Issues` has one `EncryptionUnreadable` issue with severity `Error`, the code
+`encryption.unreadable`, and a `reason`; the document is encrypted with no details; the content is refused with the same
+code, `ValidatePages` reports an `InvalidPageContents` issue, and a string of the information dictionary is as stored.
+This scenario is tested by `PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIssue`.
+
+**PdfDocument_Save_EncryptUnreadable_IsRefused** (error path): a full save, a full save with `RemoveEncryption`, and an
+incremental save of that document are all refused with `PdfUnsupportedFeatureException` and the code
+`encryption.unsupported-write`. This scenario is tested by `PdfDocument_Save_EncryptUnreadable_IsRefused`.

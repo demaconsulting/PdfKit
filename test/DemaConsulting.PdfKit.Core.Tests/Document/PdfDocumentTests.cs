@@ -3106,6 +3106,9 @@ public class PdfDocumentTests
         Assert.Equal(28, (int)PdfIssueKind.FileStructureRepaired);
         Assert.Equal("format.structure-repaired", PdfErrorCodes.FormatStructureRepaired);
         Assert.Equal(PdfErrorCodes.FormatStructureRepaired, new PdfIssue(PdfIssueKind.FileStructureRepaired, PdfIssueSeverity.Warning, "x").Code);
+        Assert.Equal(29, (int)PdfIssueKind.EncryptionUnreadable);
+        Assert.Equal("encryption.unreadable", PdfErrorCodes.EncryptionUnreadable);
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, new PdfIssue(PdfIssueKind.EncryptionUnreadable, PdfIssueSeverity.Error, "x").Code);
         Assert.Equal("javascript.defect", PdfErrorCodes.JavaScriptDefect);
         Assert.Equal(PdfErrorCodes.JavaScriptDefect, new PdfIssue(PdfIssueKind.JavaScriptDefect, PdfIssueSeverity.Warning, "x").Code);
     }
@@ -3301,6 +3304,56 @@ public class PdfDocumentTests
         Assert.False(document.Catalog.ContainsKey("Lang"));
         document.Dispose();
         Assert.Throws<ObjectDisposedException>(() => document.Language = "en");
+    }
+
+    /// <summary>
+    ///     Proves that a document whose <c>/Encrypt</c> cannot be read opens with its pages, reports the problem as an
+    ///     error issue, and says what it cannot do: the stream that needs decryption fails with the unreadable-encryption
+    ///     code and is reported by the page check, the string stays as stored, the document is encrypted without details.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIssue()
+    {
+        // Arrange and act: open a document with a dangling /Encrypt and check its pages
+        using var document = PdfDocument.Open(DecodingTestFiles.UnreadableEncryptDocument("99 0 R"));
+        var contentIssues = document.ValidatePages();
+
+        // Assert: the page and its size are available, and the issue is an error with its code and reason
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(new PdfRectangle(0, 0, 200, 50), document.Pages[0].MediaBox);
+        var issue = Assert.Single(document.Issues, item => item.Kind == PdfIssueKind.EncryptionUnreadable);
+        Assert.Equal(PdfIssueSeverity.Error, issue.Severity);
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, issue.Code);
+        Assert.False(string.IsNullOrEmpty(issue.Context["reason"]));
+
+        // Assert: the document is encrypted without details; the stream cannot be read and is reported, the string is raw
+        Assert.True(document.IsEncrypted);
+        Assert.Null(document.Encryption);
+        var failure = Assert.Throws<PdfFormatException>(() => document.Pages[0].GetContentData());
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, failure.Code);
+        Assert.Contains(contentIssues, item => item.Kind == PdfIssueKind.InvalidPageContents);
+        Assert.Equal("Secret Title", Assert.IsType<PdfString>(Assert.IsType<PdfDictionary>(document.Resolve(document.Trailer["Info"]))["Title"]).ToText());
+    }
+
+    /// <summary>
+    ///     Proves that a document whose encryption dictionary cannot be read is never written: no save mode or option
+    ///     (not even removing the encryption) writes the ciphertext strings back as if they were plain text.
+    /// </summary>
+    /// <param name="mode">The save mode.</param>
+    /// <param name="removeEncryption">Whether the options ask for a decrypted copy.</param>
+    [Theory]
+    [InlineData(PdfSaveMode.Full, false)]
+    [InlineData(PdfSaveMode.Full, true)]
+    [InlineData(PdfSaveMode.Incremental, false)]
+    public void PdfDocument_Save_EncryptUnreadable_IsRefused(PdfSaveMode mode, bool removeEncryption)
+    {
+        // Arrange: an opened document with an unreadable encryption dictionary
+        using var document = PdfDocument.Open(DecodingTestFiles.UnreadableEncryptDocument("99 0 R"));
+
+        // Act / Assert: the save is refused with the encryption code, whatever the options
+        var exception = Assert.Throws<PdfUnsupportedFeatureException>(
+            () => document.ToArray(new PdfSaveOptions { Mode = mode, RemoveEncryption = removeEncryption }));
+        Assert.Equal(PdfErrorCodes.EncryptionUnsupportedWrite, exception.Code);
     }
 
     /// <summary>

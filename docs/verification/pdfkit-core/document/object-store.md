@@ -22,6 +22,10 @@ N/A - standard test environment.
 - Objects are found through the cross-reference data, cached as single instances, and null when free, missing, or
   stale.
 - Compressed objects are loaded, including through `/Extends`.
+- An encryption dictionary that cannot be read does not stop the document from opening: the store reports it as
+  encrypted without details and with a reason, returns strings as stored, and refuses every stream except a
+  cross-reference stream with the code `encryption.unreadable`; a wrong password and an unsupported security handler
+  still throw.
 - Wrong offsets fall back to the scan and mark the repair; objects that cannot be parsed are reported.
 - Before any object is decrypted, an encrypted table with a wrong offset is checked against a scan: when the scan's
   trailer for the same root names another `/Encrypt` setting (none, or another dictionary), the store is built from the
@@ -270,6 +274,22 @@ tested by `ObjectStore_LoadedObjects_DecryptedObjects_ReportedUnmodified`.
 `ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering`.
 
 **ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage**: a file with no cross-reference data whose catalog,
-page tree, and page are in an object stream compressed with /BrotliDecode is rebuilt by the repair scan (IsRepaired),
-and the catalog and the page tree of the Brotli object stream are readable. This scenario is tested by
-ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage.
+page tree, and page are in an object stream compressed with `/BrotliDecode` is rebuilt by the repair scan
+(`IsRepaired`), and the catalog and the page tree of the Brotli object stream are readable. This scenario is tested by
+`ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage`.
+
+**ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption** (error path): five files whose `/Encrypt` does not
+lead to a readable dictionary (a dangling reference, a number, a string object, a dictionary without its password
+entries, and a file with no cross-reference data whose dictionary object cannot be parsed, the shape of the pdf.js file
+`PDFBOX-4352-0.pdf`) open; each store is encrypted, has a reason, has no encryption details, and finds its catalog and
+page tree. This scenario is tested by `ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption`.
+
+**ObjectStore_GetObject_EncryptUnreadable_StreamThrowsAndStringsStayRaw** (error path): the plain content stream of such
+a file is refused with the code `encryption.unreadable` every time it is requested, a string is returned as stored, and
+a cross-reference stream loads. This scenario is tested by
+`ObjectStore_GetObject_EncryptUnreadable_StreamThrowsAndStringsStayRaw`.
+
+**ObjectStore_Open_ReadableEncryptionProblems_StillThrow** (error path): a wrong password for a readable RC4 dictionary
+throws `PdfPasswordException`, and a dictionary that names the public-key handler throws
+`PdfUnsupportedFeatureException`, so the leniency is not too broad. This scenario is tested by
+`ObjectStore_Open_ReadableEncryptionProblems_StillThrow`.
