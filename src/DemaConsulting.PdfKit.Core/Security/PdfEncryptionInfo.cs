@@ -10,7 +10,9 @@ namespace DemaConsulting.PdfKit;
 ///         from the password authentication done when the document was opened; <see cref="PdfDocument.Encryption"/>
 ///         is <see langword="null"/> for a document that is not encrypted. The type reports what was found and
 ///         never exposes keys or password data. Permissions are reported and not enforced; applications decide
-///         whether to honor them.
+///         whether to honor them. <see cref="Credential"/> is <see cref="PdfEncryptionCredential.NotAuthenticated"/>
+///         for a document that opened without a password because only its embedded files are encrypted, with a crypt
+///         filter whose <c>/AuthEvent</c> is <c>/EFOpen</c> (ISO 32000-2 §7.6.5): its contents need the password.
 ///     </para>
 ///     <para>
 ///         Instances are immutable and thread-safe.

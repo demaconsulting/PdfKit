@@ -69,6 +69,46 @@ password for a revision 3 document is refused. This scenario is tested by
 filters, including one with a custom name, decrypt a stream and the string in its dictionary. This scenario is tested
 by `StandardSecurityHandler_DecryptObject_Version4CryptFilters_DecryptsStringsAndStreams`.
 
+**StandardSecurityHandler_Create_Version4Rc4ShortKey_PadsKeyToSixteenBytes**: a `/V 4` RC4 document with a crypt filter
+key of 40 or 48 bits, whose objects the independent encryptor encrypted with the key zero-padded to 16 bytes, decrypts a
+stream and its string, and `Info.KeyLengthBits` is still the declared length (two cases). The test fails when the key is
+not padded. This scenario is tested by `StandardSecurityHandler_Create_Version4Rc4ShortKey_PadsKeyToSixteenBytes`.
+
+**StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithShortKey**: the user and the owner password of
+a 40-bit `/V 4` document are told apart, and a wrong password is refused, so authentication uses the short key. This
+scenario is tested by `StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithShortKey`.
+
+**StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad** (boundary): `/V 2` documents with 40-, 56-, and 96-bit
+keys decrypt with the key as derived, so the padding is keyed on `/V 4` only. This scenario is tested by
+`StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad`.
+
+**PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent**: a `/V 4` RC4 document with 40- and 48-bit keys
+whose catalog, page tree, and page are in an encrypted object stream (the shape of the pdf.js files `issue19484_1.pdf`
+and `issue19484_2.pdf`) opens with the user password with one page, the decrypted content, and the declared key length.
+This scenario is tested by `PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent`.
+
+**StandardSecurityHandler_Create_EfOpenEmptyPassword_DefersAuthentication**: a version 4 (AES-128) and a version 5
+(AES-256) document whose strings and streams use `/Identity` and whose embedded-file crypt filter has
+`/AuthEvent /EFOpen` open without a password with a deferred handler (credential `NotAuthenticated`, not
+owner-authenticated); a string and a plain stream pass through unchanged, and the data of an embedded file is refused
+with `PdfPasswordException` and the code `encryption.password-required` (two cases). This scenario is tested by
+`StandardSecurityHandler_Create_EfOpenEmptyPassword_DefersAuthentication`.
+
+**StandardSecurityHandler_Create_EfOpenDeferred_DecryptStreamThrowsPasswordException** (error path): a stream whose
+`/Filter [/Crypt]` names the filter of the embedded files is refused by a deferred handler in `DecryptObject` and
+`DecryptStreamData`, and `EncryptStreamData` of an embedded file is refused too, so no data is returned as garbage. This
+scenario is tested by `StandardSecurityHandler_Create_EfOpenDeferred_DecryptStreamThrowsPasswordException`.
+
+**StandardSecurityHandler_Create_EfOpenWithPassword_AuthenticatesAndDecryptsEmbeddedFile**: with the user password the
+same document is authenticated normally (the credential is the user password, not deferred) and decrypts the embedded
+file; a wrong password is refused with `encryption.password-incorrect` instead of being deferred. This scenario is
+tested by `StandardSecurityHandler_Create_EfOpenWithPassword_AuthenticatesAndDecryptsEmbeddedFile`.
+
+**StandardSecurityHandler_Create_EfOpenButNotOnlyEmbeddedFiles_StillRequiresPassword** (error path): when the event is
+the default `/DocOpen`, or the streams or the strings use the encrypting filter (for which the event is ignored),
+opening without a password throws `PdfPasswordException` with the code `encryption.password-required` (three cases).
+This scenario is tested by `StandardSecurityHandler_Create_EfOpenButNotOnlyEmbeddedFiles_StillRequiresPassword`.
+
 **StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams**: revision 5 and 6 documents decrypt a
 stream and its string with AES-256. This scenario is tested by
 `StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams`.

@@ -41,7 +41,7 @@ namespace DemaConsulting.PdfKit;
 ///             </description>
 ///         </item>
 ///         <item>
-///             <term><c>format.*</c>, <c>page-tree.cycle</c>, <c>page-tree.skipped-node</c>, <c>page.*</c>, <c>pages.none-recoverable</c> (<see cref="PdfFormatException"/>, or an issue)</term>
+///             <term><c>format.*</c>, <c>encryption.unreadable</c>, <c>page-tree.cycle</c>, <c>page-tree.skipped-node</c>, <c>page.*</c>, <c>pages.none-recoverable</c> (<see cref="PdfFormatException"/>, or an issue)</term>
 ///             <description>
 ///                 The input is malformed. As an exception, the operation cannot go on (an unreadable file, or none of
 ///                 its pages recoverable): report the file as damaged. As an issue, the reader repaired or skipped the
@@ -151,6 +151,38 @@ public static class PdfErrorCodes
     public const string FormatReplacedObject = "format.replaced-object";
 
     /// <summary>
+    ///     The structure of the file was tolerated while it was opened (the general code of
+    ///     <see cref="PdfIssueKind.FileStructureRepaired"/>; a document issue). The finer codes
+    ///     <see cref="FormatHeaderMissing"/>, <see cref="FormatHeaderVersionInvalid"/>,
+    ///     <see cref="FormatGenerationClamped"/>, and <see cref="FormatRootFallback"/> say what was tolerated.
+    /// </summary>
+    public const string FormatStructureRepaired = "format.structure-repaired";
+
+    /// <summary>
+    ///     The file has no <c>%PDF-</c> header in its first 1024 bytes, and was opened because its objects lead to a
+    ///     catalog or a page tree; the version is assumed to be 1.4 (a document issue).
+    /// </summary>
+    public const string FormatHeaderMissing = "format.header-missing";
+
+    /// <summary>
+    ///     The <c>%PDF-</c> header has no valid <c>major.minor</c> version (for example <c>%PDF-1.</c>); the version is
+    ///     assumed to be 1.4 (a document issue).
+    /// </summary>
+    public const string FormatHeaderVersionInvalid = "format.header-version-invalid";
+
+    /// <summary>
+    ///     An object's generation number in its header is out of range (above 65535, or too large for a number) and the
+    ///     object is read as generation 0, so that references to it find it (a document issue).
+    /// </summary>
+    public const string FormatGenerationClamped = "format.generation-clamped";
+
+    /// <summary>
+    ///     The trailer's <c>/Root</c> is not a catalog with a page tree, so a catalog that has one (or, failing that, the
+    ///     top of a page tree) is used instead; the context key <c>fallback</c> says which (a document issue).
+    /// </summary>
+    public const string FormatRootFallback = "format.root-fallback";
+
+    /// <summary>
     ///     A budget was spent: a limit on a count or a size of work (the number of operations, glyphs, images,
     ///     shadings, or path segments, the parsed values of a document or of a run, the font data of a run, …) was
     ///     reached, and what exceeded it was cut or refused. For an issue, the <c>LimitName</c> and <c>LimitValue</c>
@@ -200,6 +232,14 @@ public static class PdfErrorCodes
     ///     The encryption dictionary or the encrypted data is malformed.
     /// </summary>
     public const string EncryptionInvalid = "encryption.invalid";
+
+    /// <summary>
+    ///     The trailer's <c>/Encrypt</c> entry names an encryption dictionary that cannot be read, so the document was
+    ///     opened without decryption: its strings may still be encrypted and its streams cannot be decrypted (the
+    ///     general code of <see cref="PdfIssueKind.EncryptionUnreadable"/>; a document issue). A stream that is read
+    ///     in such a document fails with a <see cref="PdfFormatException"/> that carries the same code.
+    /// </summary>
+    public const string EncryptionUnreadable = "encryption.unreadable";
 
     /// <summary>
     ///     The document uses a security handler other than the Standard handler (for example a public-key handler).

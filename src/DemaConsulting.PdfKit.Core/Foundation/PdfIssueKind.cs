@@ -243,4 +243,33 @@ public enum PdfIssueKind
     ///     an action that is JavaScript is still listed. The kind is a warning.
     /// </summary>
     JavaScriptDefect = 27,
+
+    /// <summary>
+    ///     The structure of the file was tolerated while it was opened, so that the document could be read although the
+    ///     file is not well formed. The finer <see cref="PdfIssue.Code"/> says what was tolerated:
+    ///     <see cref="PdfErrorCodes.FormatHeaderMissing"/> (no <c>%PDF-</c> header; the version is assumed to be 1.4),
+    ///     <see cref="PdfErrorCodes.FormatHeaderVersionInvalid"/> (the header has no valid <c>major.minor</c> version; the
+    ///     version is assumed to be 1.4), <see cref="PdfErrorCodes.FormatGenerationClamped"/> (an object's generation
+    ///     number is out of range and is read as 0), and <see cref="PdfErrorCodes.FormatRootFallback"/> (the trailer's
+    ///     <c>/Root</c> is not a catalog with a page tree, so another catalog, or the top of a page tree, is used). The issue is a warning; the document is
+    ///     readable, but what it shows is what the repair chose, not necessarily what its producer wrote.
+    ///     <see cref="PdfIssue.Context"/> names what was found and what was used. Reported in
+    ///     <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    FileStructureRepaired = 28,
+
+    /// <summary>
+    ///     The <c>/Encrypt</c> entry of the trailer names an encryption dictionary that cannot be read (it is not a
+    ///     dictionary, an object it needs is damaged, or a required entry is missing), so the document opened without
+    ///     decryption. The strings and streams of such a document cannot be trusted: the strings are returned as
+    ///     stored, which may be ciphertext, and a stream is not decrypted, so reading a stream that needs it fails and
+    ///     is reported where the stream is read; the structure that is stored unencrypted (the page tree, the page
+    ///     sizes) stays readable. <see cref="PdfDocument.IsEncrypted"/> is <see langword="true"/>,
+    ///     <see cref="PdfDocument.Encryption"/> is <see langword="null"/>, and the document cannot be saved. The issue is an
+    ///     <see cref="PdfIssueSeverity.Error"/>; <see cref="PdfIssue.Context"/> has the key <c>reason</c> with the
+    ///     reason the dictionary could not be read. A document that names an encryption PdfKit does not support, or
+    ///     whose password is wrong, still fails to open with an exception; this kind is only for a dictionary that
+    ///     cannot be read. Reported in <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    EncryptionUnreadable = 29,
 }

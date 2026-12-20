@@ -109,6 +109,324 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that a trailer whose <c>/Root</c> is a dictionary without a page tree (the shape of the pdf.js file
+    ///     <c>issue9418.pdf</c>, where it is an information-like dictionary) is replaced by the catalog with a page tree
+    ///     that the scan finds, and that the fallback is recorded.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan()
+    {
+        // Arrange: a sound table whose root is object 1, while the catalog is object 2
+        var data = LenientOpeningTestFiles.RootIsNotTheCatalog();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the catalog is object 2 and is the trailer's root, and the declared root is recorded
+        Assert.True(store.IsRepaired);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(new PdfReference(2, 0), store.Trailer[PdfNames.Root]);
+        Assert.Same(store.Catalog, store.GetObject(new PdfObjectId(2, 0)));
+        Assert.False(store.CatalogIsSynthetic);
+        var fallback = Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback);
+        Assert.Equal(("catalog", "1 0 R", new PdfObjectId(2, 0)), (fallback.Fallback, fallback.DeclaredRoot, fallback.Chosen));
+    }
+
+    /// <summary>
+    ///     Proves that a trailer naming generation 1 of the catalog, when the file has only generation 0 of it, is reported
+    ///     as a fallback: the declared root is not the object chosen, although the object numbers agree.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootNamesOtherGenerationOfCatalog_RecordsFallback()
+    {
+        // Arrange: no cross-reference data; the trailer says 1 1 R, while the catalog is 1 0 obj
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Raw("trailer\n<< /Root 1 1 R >>\n")
+            .Build();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the catalog is 1 0, and the declared 1 1 R is recorded as replaced
+        Assert.Equal(new PdfReference(1, 0), store.Trailer[PdfNames.Root]);
+        var fallback = Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback);
+        Assert.Equal(("catalog", "1 1 R", new PdfObjectId(1, 0)), (fallback.Fallback, fallback.DeclaredRoot, fallback.Chosen));
+    }
+
+    /// <summary>
+    ///     Proves that a file with no catalog at all, only the top of a page tree, gets a catalog made for it.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode()
+    {
+        // Arrange: a sound table whose root is object 1; the only page tree is object 3, which has no /Parent
+        var data = LenientOpeningTestFiles.OnlyThePageTreeTop();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: a made catalog names the page tree, and the fallback says so
+        Assert.True(store.CatalogIsSynthetic);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(new PdfReference(3, 0), store.Catalog[PdfNames.Pages]);
+        var fallback = Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback);
+        Assert.Equal(("page-tree-root", "1 0 R", new PdfObjectId(3, 0)), (fallback.Fallback, fallback.DeclaredRoot, fallback.Chosen));
+    }
+
+    /// <summary>
+    ///     Proves that a root without a page tree stays the root, with the table read from the file, when nothing better
+    ///     exists, so that documents with a catalog without pages behave as before.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot()
+    {
+        // Arrange: a catalog without /Pages and nothing else that could be a catalog or a page tree
+        var data = LenientOpeningTestFiles.CatalogWithoutPagesAndNoAlternative();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the table of the file is used, the root is kept, and no fallback is recorded
+        Assert.False(store.IsRepaired);
+        Assert.Single(store.Sections);
+        Assert.Equal(new PdfReference(1, 0), store.Trailer[PdfNames.Root]);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.False(store.RootHasPages);
+        Assert.Null(store.RootFallback);
+        Assert.False(store.CatalogIsSynthetic);
+    }
+
+    /// <summary>
+    ///     Proves that the same holds for a file whose table has to be rebuilt: the root stays and nothing is recorded.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RepairedRootWithoutPagesAndNoAlternative_KeepsRoot()
+    {
+        // Arrange: no cross-reference data, a catalog without /Pages, and a trailer that names it
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog >>")
+            .Object(2, "(a string)")
+            .Raw("trailer\n<< /Root 1 0 R >>\n")
+            .Build();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the root is the catalog, with no fallback
+        Assert.True(store.IsRepaired);
+        Assert.Equal(new PdfReference(1, 0), store.Trailer[PdfNames.Root]);
+        Assert.Null(store.RootFallback);
+        Assert.False(store.CatalogIsSynthetic);
+    }
+
+    /// <summary>
+    ///     Proves that a catalog stored in an object stream is found when the trailer names another dictionary.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootInObjectStream_FallsBackToCompressedCatalog()
+    {
+        // Arrange: the root is object 1; the catalog with the page tree is object 2, inside an object stream
+        var data = LenientOpeningTestFiles.CompressedCatalog();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the compressed catalog is the root, and the fallback is recorded
+        Assert.Equal(new PdfReference(2, 0), store.Trailer[PdfNames.Root]);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(new PdfReference(3, 0), store.Catalog[PdfNames.Pages]);
+        Assert.Equal("catalog", Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback).Fallback);
+    }
+
+    /// <summary>
+    ///     Proves that the top of a page tree stored in an object stream is found when there is no catalog.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootInObjectStream_FallsBackToCompressedPageTreeTop()
+    {
+        // Arrange: the root is object 1; the only page tree is object 3, inside an object stream
+        var data = LenientOpeningTestFiles.CompressedPageTreeTop();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: a made catalog names the compressed page tree
+        Assert.True(store.CatalogIsSynthetic);
+        Assert.Equal(new PdfReference(3, 0), store.Catalog[PdfNames.Pages]);
+        Assert.Equal("page-tree-root", Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback).Fallback);
+    }
+
+    /// <summary>
+    ///     Proves that a file with no cross-reference data and a Brotli object stream opens through the repair scan, which
+    ///     decodes the object stream to find the catalog, the page tree, and the page.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage()
+    {
+        // Arrange: no cross-reference table; the catalog, page tree, and page are in a Brotli object stream
+        var data = DecodingTestFiles.BrotliDocumentWithoutXref();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the store was rebuilt and the objects of the Brotli stream are readable
+        Assert.True(store.IsRepaired);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(PdfNames.Pages, Assert.IsType<PdfDictionary>(store.GetObject(new PdfObjectId(2, 0)))[PdfNames.Type]);
+    }
+
+    /// <summary>
+    ///     Proves that a trailer whose <c>/Encrypt</c> does not lead to a readable encryption dictionary (a dangling
+    ///     reference, a number, a string object, a dictionary without its password entries, and a file whose cross-reference
+    ///     data is damaged and whose dictionary object cannot be parsed, the shape of the pdf.js file
+    ///     <c>PDFBOX-4352-0.pdf</c>) opens, reporting the document as encrypted without encryption details.
+    /// </summary>
+    /// <param name="scenario">The scenario, for the failure message.</param>
+    /// <param name="data">The file bytes.</param>
+    [Theory]
+    [MemberData(nameof(UnreadableEncryptionFiles))]
+    public void ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption(string scenario, byte[] data)
+    {
+        // Act: open the store (without this leniency every one of these throws PdfFormatException)
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the document is encrypted with a recorded reason, no details, and a readable structure
+        Assert.True(store.IsEncrypted, scenario);
+        Assert.True(store.IsEncryptionUnreadable, scenario);
+        Assert.NotEmpty(store.EncryptionProblem!);
+        Assert.Null(store.Encryption);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(PdfNames.Pages, Assert.IsType<PdfDictionary>(store.GetObject(new PdfObjectId(2, 0)))[PdfNames.Type]);
+    }
+
+    /// <summary>
+    ///     Gets the files of <see cref="ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption"/>.
+    /// </summary>
+    public static TheoryData<string, byte[]> UnreadableEncryptionFiles =>
+        new()
+        {
+            { "dangling reference", DecodingTestFiles.UnreadableEncryptDocument("99 0 R") },
+            { "a number", DecodingTestFiles.UnreadableEncryptDocument("42") },
+            { "a string object", DecodingTestFiles.UnreadableEncryptDocument("6 0 R") },
+            { "a dictionary without password entries", DecodingTestFiles.UnreadableEncryptDocument("6 0 R", "<< /Filter /Standard /V 1 /R 2 >>") },
+            { "an object the repair scan cannot parse", DecodingTestFiles.DamagedEncryptDictionaryWithoutXref() },
+        };
+
+    /// <summary>
+    ///     Proves that nothing is passed off as decrypted while the encryption dictionary is unreadable: a stream is
+    ///     refused with the unreadable-encryption code (and keeps failing), a string is returned as stored, and a
+    ///     cross-reference stream, which is never encrypted, still loads.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_EncryptUnreadable_StreamThrowsAndStringsStayRaw()
+    {
+        // Arrange: a file with a plain content stream (object 4) and a string (object 5), and a dangling /Encrypt
+        var store = ObjectStore.Open(DecodingTestFiles.UnreadableEncryptDocument("99 0 R"), null);
+        var xrefStore = ObjectStore.Open(DecodingTestFiles.UnreadableEncryptWithXrefStream(), null);
+
+        // Act: load the stream twice, the string, and the cross-reference stream
+        var first = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(4, 0)));
+        var second = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(4, 0)));
+        var info = Assert.IsType<PdfDictionary>(store.GetObject(new PdfObjectId(5, 0)));
+        var xref = xrefStore.GetObject(new PdfObjectId(7, 0));
+
+        // Assert: the stream is refused each time with the code, the string is as stored, and the cross-reference stream loads
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, first.Code);
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, second.Code);
+        Assert.Equal("Secret Title", Assert.IsType<PdfString>(info["Title"]).ToText());
+        Assert.Equal(PdfNames.XRef, Assert.IsType<PdfStream>(xref).Dictionary[PdfNames.Type]);
+    }
+
+    /// <summary>
+    ///     Proves that the leniency is not too broad: a wrong password for an encryption dictionary that can be read and a
+    ///     security handler that is not supported still fail to open the document.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_ReadableEncryptionProblems_StillThrow()
+    {
+        // Arrange: a readable RC4 document, and a file whose /Encrypt names the public-key handler
+        var encrypted = BuildEncryptedFile(PdfTestEncryptor.CreateRc4(3, 128, "user", "owner"));
+        var publicKey = DecodingTestFiles.UnreadableEncryptDocument("6 0 R", "<< /Filter /Adobe.PubSec /V 4 /SubFilter /adbe.pkcs7.s5 >>");
+
+        // Act / Assert: the wrong password and the unsupported handler are still exceptions
+        Assert.Throws<PdfPasswordException>(() => ObjectStore.Open(encrypted, "wrong"));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => ObjectStore.Open(publicKey, null));
+    }
+
+    /// <summary>
+    ///     Proves that a trailer root that is a direct dictionary naming a page tree is usable as it is, with no fallback
+    ///     (the shape of the pdf.js file <c>issue9105_other.pdf</c>).
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_DirectRootDictionaryWithPages_IsKeptWithoutFallback()
+    {
+        // Arrange: a trailer whose /Root is a direct dictionary
+        var data = LenientOpeningTestFiles.DirectRootDictionary();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the direct dictionary is the catalog, and nothing was replaced
+        Assert.True(store.IsRepaired);
+        Assert.Equal(new PdfReference(1, 0), store.Catalog[PdfNames.Pages]);
+        Assert.Null(store.RootFallback);
+        Assert.False(store.CatalogIsSynthetic);
+    }
+
+    /// <summary>
+    ///     Proves that a file with a wrong page count and generation numbers that are out of range opens through the
+    ///     repair scan, resolves the page that is written <c>3 18446744073709551616 obj</c> from the reference <c>3 0 R</c>,
+    ///     and reports both clamps.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp()
+    {
+        // Arrange: the shape of the pdf.js file poppler-85140-0.pdf
+        var data = LenientOpeningTestFiles.BadCountAndOverflowingGeneration();
+
+        // Act: open the store and load the page through its reference
+        var store = ObjectStore.Open(data, null);
+        var page = store.GetObject(new PdfObjectId(3, 0));
+
+        // Assert: the page is found and both objects are reported with the generation as written
+        Assert.True(store.IsRepaired);
+        Assert.Equal(PdfNames.Page, Assert.IsType<PdfDictionary>(page)[PdfNames.Type]);
+        Assert.Equal(
+            ["18446744073709551616", "233245"],
+            store.ClampedGenerations.Select(clamp => clamp.WrittenGeneration));
+    }
+
+    /// <summary>
+    ///     Proves that a table that is read from the file notes a generation clamp when the object is loaded, once, and
+    ///     that the count that tells a cached issue list to refresh changes with it.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily()
+    {
+        // Arrange: a sound table, and an object that the catalog does not lead to, written with generation 70000
+        var store = ObjectStore.Open(LenientOpeningTestFiles.ClampedGenerationInSoundTable(), null);
+        var before = store.ClampedGenerationStamp;
+
+        // Act: load the object twice, as a first and a repeated load
+        var first = store.GetObject(new PdfObjectId(4, 0));
+        var stampAfter = store.ClampedGenerationStamp;
+        var second = store.GetObject(new PdfObjectId(4, 0));
+
+        // Assert: the table was not repaired, the object loads as generation 0, and one clamp was noted once
+        Assert.False(store.IsRepaired);
+        Assert.Equal("four", Assert.IsType<PdfString>(first).ToText());
+        Assert.Same(first, second);
+        Assert.Equal(before + 1, stampAfter);
+        Assert.Equal(stampAfter, store.ClampedGenerationStamp);
+        var clamp = Assert.Single(store.ClampedGenerations);
+        Assert.Equal(new PdfObjectId(4, 0), clamp.Id);
+        Assert.Equal("70000", clamp.WrittenGeneration);
+    }
+
+    /// <summary>
     ///     Proves that an object is loaded once and the same instance is returned afterwards.
     /// </summary>
     [Fact]

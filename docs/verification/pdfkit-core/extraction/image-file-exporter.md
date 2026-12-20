@@ -89,8 +89,8 @@ give an `iCCP` chunk named `ICC` before the image data that inflates to the prof
 front of the Flate filter are removed. This scenario is tested by
 `ImageFileExporter_TryExportFile_AsciiFilters_RemovedBeforeExport`.
 
-**ImageFileExporter_TryExportFile_NeedsDecodeOrLosesInformation_ReasonCode** (error path): 30 variants (Flate without a
-predictor, TIFF predictor, LZW, run length, JBIG2, unfiltered, ASCII only, filter chains, stencil, soft mask,
+**ImageFileExporter_TryExportFile_NeedsDecodeOrLosesInformation_ReasonCode** (error path): 31 variants (Flate without a
+predictor, TIFF predictor, LZW, run length, Brotli, JBIG2, unfiltered, ASCII only, filter chains, stencil, soft mask,
 `/SMaskInData`, masks, decode arrays, CMYK, Lab, CalRGB, bad Indexed bases, no color space, bit depths, mismatching
 parameters, malformed parameters, malformed ASCII 85 data) give their reason code and no file. This scenario is tested
 by `ImageFileExporter_TryExportFile_NeedsDecodeOrLosesInformation_ReasonCode`.

@@ -148,6 +148,29 @@ sections:
                   - PdfAChecker_Check_Part4HeaderVersion_MustBePdf20
                   - PdfAChecker_Check_Part1Header_IsAnyPdf1xVersionNotOnlyPdf14
 
+              - id: PdfKitCore-PdfAChecker-MissingHeader
+                title: >-
+                  The PdfAChecker unit shall report a file whose %PDF- header is missing or has no valid version as an
+                  unsupported version, naming the part and the range, even though the document assumes a version in
+                  the range for such a file.
+                justification: |
+                  The document opens a header-less file with an assumed version 1.4; without this rule such a file
+                  would pass the header check of PDF/A-1, PDF/A-2, and PDF/A-3 on a version that the file never
+                  declared.
+                tests:
+                  - PdfAChecker_Check_NoHeader_ReportsVersionNotSupported
+
+              - id: PdfKitCore-PdfAChecker-BrotliFilter
+                title: >-
+                  The PdfAChecker unit shall report the streams that use the BrotliDecode filter as a forbidden filter,
+                  with a message of its own that counts them, for every level of every part.
+                justification: |
+                  BrotliDecode is not part of ISO 32000, so no part of PDF/A allows it; a reader that opens such a
+                  file (PdfKit does) must not let a PDF/A check pass it. The message is separate from the one about
+                  the LZWDecode and Crypt filters so that each keeps its meaning.
+                tests:
+                  - PdfAChecker_Check_BrotliStream_ReportsForbiddenFilterForEveryLevel
+
               - id: PdfKitCore-PdfAChecker-Part4Basis
                 title: >-
                   The PdfAChecker unit shall apply for PDF/A-4, PDF/A-4e, and PDF/A-4f what ISO 19005-4 changes in the

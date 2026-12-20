@@ -236,6 +236,185 @@ public class StandardSecurityHandlerTests
     }
 
     /// <summary>
+    ///     Proves that a version 4 document with RC4 and a crypt filter key shorter than 128 bits (as Acrobat writes it)
+    ///     decrypts: the object keys are made from the file key zero-padded to 16 bytes, while the reported key length
+    ///     stays the declared one. The test fails when the key is not padded.
+    /// </summary>
+    /// <param name="keyBits">The key length in bits.</param>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(48)]
+    public void StandardSecurityHandler_Create_Version4Rc4ShortKey_PadsKeyToSixteenBytes(int keyBits)
+    {
+        // Arrange: a V4 RC4 document whose objects are encrypted with the padded key, and a stream with a string
+        var encryptor = PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: keyBits);
+        var dictionary = new PdfDictionary { { "Title", Encrypted(encryptor, 5) } };
+        var stream = new PdfStream(dictionary, encryptor.EncryptStream(5, 0, PlainText));
+
+        // Act: open with the user password and decrypt
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var result = (PdfStream)handler.DecryptObject(new PdfObjectId(5, 0), stream);
+
+        // Assert: the independent encryptor padded its key, the data and the string decrypt, and the declared length is reported
+        Assert.Equal(16, encryptor.FileKey.Length);
+        Assert.Equal(PlainText, result.EncodedData.ToArray());
+        Assert.Equal(PlainText, ((PdfString)result.Dictionary["Title"]).Bytes.ToArray());
+        Assert.Equal(CryptFilterMethod.Rc4, handler.StreamMethod);
+        Assert.Equal(keyBits, handler.Info.KeyLengthBits);
+    }
+
+    /// <summary>
+    ///     Proves that a short <c>/V 4</c> key authenticates with the short key: the user and the owner password both open
+    ///     the document, and a wrong password is refused.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithShortKey()
+    {
+        // Arrange: a V4 RC4 document with a 40-bit key
+        var encryptor = PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: 40);
+
+        // Act: open with each password
+        var asUser = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var asOwner = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "owner");
+
+        // Assert: the credentials are told apart, and a wrong password is refused
+        Assert.False(asUser.IsOwnerAuthenticated);
+        Assert.True(asOwner.IsOwnerAuthenticated);
+        Assert.Throws<PdfPasswordException>(
+            () => StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "wrong"));
+    }
+
+    /// <summary>
+    ///     Proves that the padding is keyed on <c>/V 4</c> only: a <c>/V 2</c> document with a short key is decrypted with
+    ///     its short key, not a padded one.
+    /// </summary>
+    /// <param name="keyBits">The key length in bits.</param>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(56)]
+    [InlineData(96)]
+    public void StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad(int keyBits)
+    {
+        // Arrange: a V2 RC4 document, whose object keys use the short key as derived
+        var encryptor = PdfTestEncryptor.CreateRc4(3, keyBits, "user", "owner");
+
+        // Act: open with the user password and decrypt a string
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var plain = handler.DecryptString(new PdfObjectId(4, 0), encryptor.EncryptString(4, 0, PlainText));
+
+        // Assert: the text is restored with the short key
+        Assert.Equal(keyBits / 8, encryptor.FileKey.Length);
+        Assert.Equal(PlainText, plain);
+    }
+
+    /// <summary>
+    ///     Proves that a document that only encrypts its embedded files, with a crypt filter whose authorization event is
+    ///     <c>/EFOpen</c>, opens without a password: authentication is deferred, the credential is not authenticated, the
+    ///     strings and the streams stay in the clear, and the data of the embedded file is refused instead of being
+    ///     returned as garbage.
+    /// </summary>
+    /// <param name="version">The algorithm version, 4 or 5.</param>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void StandardSecurityHandler_Create_EfOpenEmptyPassword_DefersAuthentication(int version)
+    {
+        // Arrange: the embedded files use the EFOpen filter; strings and streams are in the clear
+        var encryptor = CreateEfOpenEncryptor(version, "EFOpen");
+        var embedded = new PdfDictionary { { "Type", new PdfName("EmbeddedFile") } };
+
+        // Act: open without a password
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, null);
+
+        // Assert: deferred, not authenticated, nothing decrypted, and the embedded file data is refused
+        Assert.True(handler.IsAuthenticationDeferred);
+        Assert.False(handler.IsOwnerAuthenticated);
+        Assert.Equal(PdfEncryptionCredential.NotAuthenticated, handler.Info.Credential);
+        Assert.Equal(CryptFilterMethod.None, handler.StringMethod);
+        Assert.Equal(CryptFilterMethod.None, handler.StreamMethod);
+        Assert.Equal(PlainText, handler.DecryptString(new PdfObjectId(4, 0), PlainText));
+        var plainStream = new PdfStream(new PdfDictionary(), PlainText);
+        Assert.Equal(PlainText, ((PdfStream)handler.DecryptObject(new PdfObjectId(4, 0), plainStream)).EncodedData.ToArray());
+        var exception = Assert.Throws<PdfPasswordException>(
+            () => handler.DecryptStreamData(new PdfObjectId(8, 0), embedded, encryptor.EncryptStream(8, 0, PlainText, "StdCF")));
+        Assert.Equal(PdfErrorCodes.EncryptionPasswordRequired, exception.Code);
+    }
+
+    /// <summary>
+    ///     Proves that a stream that names the crypt filter of the embedded files in its own <c>/Crypt</c> filter is
+    ///     refused by a deferred handler too, and that data is never returned as plain text.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Create_EfOpenDeferred_DecryptStreamThrowsPasswordException()
+    {
+        // Arrange: a deferred handler and a stream with /Filter [/Crypt] naming StdCF, whose data is ciphertext
+        var encryptor = CreateEfOpenEncryptor(5, "EFOpen");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, null);
+        var dictionary = new PdfDictionary
+        {
+            { "Filter", new PdfArray([new PdfName("Crypt")]) },
+            { "DecodeParms", new PdfArray([new PdfDictionary { { "Name", new PdfName("StdCF") } }]) },
+        };
+        var stream = new PdfStream(dictionary, encryptor.EncryptStream(8, 0, PlainText, "StdCF"));
+
+        // Act / Assert: the object and the data are refused with the password code, in both entry points
+        Assert.Throws<PdfPasswordException>(() => handler.DecryptObject(new PdfObjectId(8, 0), stream));
+        Assert.Throws<PdfPasswordException>(() => handler.DecryptStreamData(new PdfObjectId(8, 0), dictionary, stream.EncodedData));
+        Assert.Throws<PdfPasswordException>(() => handler.EncryptStreamData(new PdfObjectId(8, 0), new PdfDictionary { { "Type", new PdfName("EmbeddedFile") } }, PlainText));
+    }
+
+    /// <summary>
+    ///     Proves that a password that is given opens the document normally, with the password used for the embedded
+    ///     files, and that a wrong password is refused rather than deferred.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Create_EfOpenWithPassword_AuthenticatesAndDecryptsEmbeddedFile()
+    {
+        // Arrange: the EFOpen document and an encrypted embedded file stream
+        var encryptor = CreateEfOpenEncryptor(5, "EFOpen");
+        var embedded = new PdfDictionary { { "Type", new PdfName("EmbeddedFile") } };
+
+        // Act: open with the user password and decrypt the embedded file
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var plain = handler.DecryptStreamData(new PdfObjectId(8, 0), embedded, encryptor.EncryptStream(8, 0, PlainText, "StdCF"));
+
+        // Assert: authenticated with the password, not deferred, and the file decrypts; a wrong password is refused
+        Assert.False(handler.IsAuthenticationDeferred);
+        Assert.Equal(PdfEncryptionCredential.UserPassword, handler.Info.Credential);
+        Assert.Equal(PlainText, plain.ToArray());
+        var wrong = Assert.Throws<PdfPasswordException>(
+            () => StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "wrong"));
+        Assert.Equal(PdfErrorCodes.EncryptionPasswordIncorrect, wrong.Code);
+    }
+
+    /// <summary>
+    ///     Proves that the deferral needs everything it stands for: the filter of the embedded files must ask for
+    ///     authorization on <c>/EFOpen</c> (not the default <c>/DocOpen</c>), and the strings and streams must be in the
+    ///     clear (the event is ignored for a filter that is the <c>/StmF</c> or <c>/StrF</c> of the document); otherwise
+    ///     the missing password is still an error.
+    /// </summary>
+    /// <param name="authEvent">The event of the crypt filter.</param>
+    /// <param name="streamFilter">The <c>/StmF</c> filter.</param>
+    /// <param name="stringFilter">The <c>/StrF</c> filter.</param>
+    [Theory]
+    [InlineData("DocOpen", "Identity", "Identity")]
+    [InlineData("EFOpen", "StdCF", "Identity")]
+    [InlineData("EFOpen", "Identity", "StdCF")]
+    public void StandardSecurityHandler_Create_EfOpenButNotOnlyEmbeddedFiles_StillRequiresPassword(
+        string authEvent,
+        string streamFilter,
+        string stringFilter)
+    {
+        // Arrange: an AES-256 document that encrypts the embedded files and, as chosen, more
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", stringFilter, streamFilter, "StdCF", authEvent);
+
+        // Act / Assert: no password is not deferred
+        var exception = Assert.Throws<PdfPasswordException>(
+            () => StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, null));
+        Assert.Equal(PdfErrorCodes.EncryptionPasswordRequired, exception.Code);
+    }
+
+    /// <summary>
     ///     Proves that AES-256 documents of revisions 5 and 6 decrypt strings and streams with the file key.
     /// </summary>
     /// <param name="revision">The revision.</param>
@@ -1072,4 +1251,15 @@ public class StandardSecurityHandlerTests
     private static PdfString Encrypted(PdfTestEncryptor encryptor, int number) =>
         new(encryptor.EncryptString(number, 0, PlainText), PdfStringFormat.Hexadecimal);
 
+    /// <summary>
+    ///     Creates the encryptor of a document that encrypts only its embedded files, with a crypt filter that has the given
+    ///     authorization event; strings and streams are in the clear.
+    /// </summary>
+    /// <param name="version">The algorithm version, 4 (AES-128) or 5 (AES-256).</param>
+    /// <param name="authEvent">The <c>/AuthEvent</c> of the crypt filter.</param>
+    /// <returns>The encryptor.</returns>
+    private static PdfTestEncryptor CreateEfOpenEncryptor(int version, string authEvent) =>
+        version == 4
+            ? PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", stringFilter: "Identity", streamFilter: "Identity", embeddedFileFilter: "StdCF", authEvent: authEvent)
+            : PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", authEvent);
 }

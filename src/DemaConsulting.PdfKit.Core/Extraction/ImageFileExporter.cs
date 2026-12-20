@@ -145,7 +145,7 @@ internal static class ImageFileExporter
             "DCTDecode" => ExportJpeg(image, ascii),
             "JPXDecode" => ExportJpeg2000(image, ascii),
             "CCITTFaxDecode" => ExportTiff(image, ascii),
-            "LZWDecode" or "RunLengthDecode" or "JBIG2Decode" => Outcome.Fail(PdfErrorCodes.ExportNeedsDecode),
+            "LZWDecode" or "RunLengthDecode" or "BrotliDecode" or "JBIG2Decode" => Outcome.Fail(PdfErrorCodes.ExportNeedsDecode),
             _ => Outcome.Fail(PdfErrorCodes.ExportFilterChain),
         };
     }

@@ -22,6 +22,10 @@ N/A - standard test environment.
 - Objects are found through the cross-reference data, cached as single instances, and null when free, missing, or
   stale.
 - Compressed objects are loaded, including through `/Extends`.
+- An encryption dictionary that cannot be read does not stop the document from opening: the store reports it as
+  encrypted without details and with a reason, returns strings as stored, and refuses every stream except a
+  cross-reference stream with the code `encryption.unreadable`; a wrong password and an unsupported security handler
+  still throw.
 - Wrong offsets fall back to the scan and mark the repair; objects that cannot be parsed are reported.
 - Before any object is decrypted, an encrypted table with a wrong offset is checked against a scan: when the scan's
   trailer for the same root names another `/Encrypt` setting (none, or another dictionary), the store is built from the
@@ -195,6 +199,52 @@ structured replacement through the store's internal `RepairReplacements` with th
 definitions, and no unrecorded replacements. This scenario is tested by
 `ObjectStore_Open_RepairedFileWithReplacedObject_ExposesStructuredReplacement`.
 
+**ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp**: the file of the pdf.js
+`poppler-85140-0.pdf` shape opens as repaired, `3 0 R` resolves to the page that is written
+`3 18446744073709551616 obj`, and the store lists the two clamps with the generations as written. This scenario is
+tested by `ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp`.
+
+**ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily**: with a sound classic table, the clamp of an
+object written `4 70000 obj` is noted only when the object is loaded, once however often it is loaded again, the table
+is not repaired, and the stamp that tells the document to refresh its issues increases by one. This scenario is tested
+by `ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily`.
+
+**ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan**: a sound table whose root, object 1, is an
+information-like dictionary and whose catalog with a page tree is object 2 (the shape of the pdf.js file
+`issue9418.pdf`) opens as repaired with object 2 as the catalog and as the trailer's root, no made catalog, and a
+recorded fallback `catalog` that names the declared root `1 0 R` and the chosen object 2. This scenario is tested by
+`ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan`.
+
+**ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode**: with no catalog at all, only a `/Type /Pages` node without
+a `/Parent` (object 3), the store makes a catalog that names it, flags it as made, and records the fallback
+`page-tree-root`. This scenario is tested by `ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode`.
+
+**ObjectStore_Open_RootNamesOtherGenerationOfCatalog_RecordsFallback** (boundary): a file with no cross-reference data
+whose trailer names `1 1 R`, while the catalog is `1 0 obj`, uses the catalog `1 0` and records the fallback `catalog`
+with the declared root `1 1 R`: the declared root is compared with the chosen object by number and generation, so the
+repair is not hidden when only the generation differs. This scenario is tested by
+`ObjectStore_Open_RootNamesOtherGenerationOfCatalog_RecordsFallback`.
+
+**ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot** (boundary): a classic file whose only catalog has no
+`/Pages` is opened with the table of the file (not repaired, one section), with its root kept and no fallback, so the
+second scan changes nothing. This scenario is tested by `ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot`.
+
+**ObjectStore_Open_RepairedRootWithoutPagesAndNoAlternative_KeepsRoot** (boundary): the same file without
+cross-reference data keeps its root as the catalog, with no fallback and no made catalog. This scenario is tested by
+`ObjectStore_Open_RepairedRootWithoutPagesAndNoAlternative_KeepsRoot`.
+
+**ObjectStore_Open_RootInObjectStream_FallsBackToCompressedCatalog**: a catalog with a page tree stored in an object
+stream replaces the information-like root and is recorded as a `catalog` fallback. This scenario is tested by
+`ObjectStore_Open_RootInObjectStream_FallsBackToCompressedCatalog`.
+
+**ObjectStore_Open_RootInObjectStream_FallsBackToCompressedPageTreeTop**: a page tree top stored in an object stream,
+with no catalog, gets a made catalog and a `page-tree-root` fallback. This scenario is tested by
+`ObjectStore_Open_RootInObjectStream_FallsBackToCompressedPageTreeTop`.
+
+**ObjectStore_Open_DirectRootDictionaryWithPages_IsKeptWithoutFallback** (boundary): a trailer whose `/Root` is a direct
+dictionary that names a page tree (the shape of `issue9105_other.pdf`) is the catalog as it is, with no fallback and no
+made catalog. This scenario is tested by `ObjectStore_Open_DirectRootDictionaryWithPages_IsKeptWithoutFallback`.
+
 **ObjectStore_Open_RootWithoutCatalog_RebuildsTable** (error path): a readable table whose root is missing is replaced
 by the scan, which finds the catalog. This scenario is tested by `ObjectStore_Open_RootWithoutCatalog_RebuildsTable`.
 
@@ -228,3 +278,24 @@ tested by `ObjectStore_LoadedObjects_DecryptedObjects_ReportedUnmodified`.
 **ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering**: a file with objects 1, 2, and 7 reports its bytes,
 7 as the highest number, and an offset base of 0. This scenario is tested by
 `ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering`.
+
+**ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage**: a file with no cross-reference data whose catalog,
+page tree, and page are in an object stream compressed with `/BrotliDecode` is rebuilt by the repair scan
+(`IsRepaired`), and the catalog and the page tree of the Brotli object stream are readable. This scenario is tested by
+`ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage`.
+
+**ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption** (error path): five files whose `/Encrypt` does not
+lead to a readable dictionary (a dangling reference, a number, a string object, a dictionary without its password
+entries, and a file with no cross-reference data whose dictionary object cannot be parsed, the shape of the pdf.js file
+`PDFBOX-4352-0.pdf`) open; each store is encrypted, has a reason, has no encryption details, and finds its catalog and
+page tree. This scenario is tested by `ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption`.
+
+**ObjectStore_GetObject_EncryptUnreadable_StreamThrowsAndStringsStayRaw** (error path): the plain content stream of such
+a file is refused with the code `encryption.unreadable` every time it is requested, a string is returned as stored, and
+a cross-reference stream loads. This scenario is tested by
+`ObjectStore_GetObject_EncryptUnreadable_StreamThrowsAndStringsStayRaw`.
+
+**ObjectStore_Open_ReadableEncryptionProblems_StillThrow** (error path): a wrong password for a readable RC4 dictionary
+throws `PdfPasswordException`, and a dictionary that names the public-key handler throws
+`PdfUnsupportedFeatureException`, so the leniency is not too broad. This scenario is tested by
+`ObjectStore_Open_ReadableEncryptionProblems_StillThrow`.

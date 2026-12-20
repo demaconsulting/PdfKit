@@ -17,7 +17,10 @@ package PdfKitCore_ObjectStore {
         doc /* Reads or rebuilds the cross-reference table, authenticates the password, and loads, decrypts, and caches indirect objects, with object streams, a per-object repair fallback, generation checks, a guard against objects needed while they load, nested more than 32 loads deep, or beyond the remaining stack, remembered failures of damaged objects, a least-recently-used cache of object streams within a byte budget, a document-wide limit on object stream decoding, and a document-wide budget for parsed values. */
 
         metadata info : SoftwareInfo {
-            sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs");
+            sourceFiles = (
+                "src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/ObjectStore.RootFallback.cs"
+            );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/ObjectStoreTests.cs");
             designFiles = ("docs/design/pdfkit-core/document/object-store.md");
             verificationFiles = ("docs/verification/pdfkit-core/document/object-store.md");

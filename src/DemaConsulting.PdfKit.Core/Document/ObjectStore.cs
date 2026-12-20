@@ -61,7 +61,7 @@ namespace DemaConsulting.PdfKit;
 ///         thread-safe.
 ///     </para>
 /// </remarks>
-internal sealed class ObjectStore : IPdfObjectResolver
+internal sealed partial class ObjectStore : IPdfObjectResolver
 {
     /// <summary>
     ///     The deepest nesting of object loads: an object needed while loading another, such as an indirect
@@ -114,6 +114,11 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     <see cref="CrossReferenceReader.MaxEntriesPerSection"/> (8,388,608).
     /// </summary>
     public const int MaxCrossReferenceEntries = CrossReferenceReader.MaxEntriesPerSection;
+
+    /// <summary>
+    ///     The most generation-number clamps the store records itself: 100, the cap of the repair scan's notes.
+    /// </summary>
+    private const int MaxRecordedClamps = 100;
 
     /// <summary>
     ///     The complete file data.
@@ -202,6 +207,13 @@ internal sealed class ObjectStore : IPdfObjectResolver
     private readonly StandardSecurityHandler? _handler;
 
     /// <summary>
+    ///     Why the encryption dictionary of the trailer could not be read, or <see langword="null"/> when it was read or
+    ///     there is none. Set only by the constructor; while it is set, strings are returned as stored and streams are
+    ///     refused (see <see cref="LoadDirect"/>).
+    /// </summary>
+    private readonly string? _encryptionProblem;
+
+    /// <summary>
     ///     The table from a scan of the file, used by the per-object fallback; created on first need.
     /// </summary>
     private CrossReferenceTable? _scan;
@@ -223,6 +235,22 @@ internal sealed class ObjectStore : IPdfObjectResolver
     private bool _scanShowsConflict;
 
     /// <summary>
+    ///     The objects whose out-of-range generation number was read as 0 when they were loaded through a table that was
+    ///     read from the file or by the per-object fallback (a rebuilt table has the scan's own list).
+    /// </summary>
+    private readonly List<CrossReferenceTable.ClampedGeneration> _clamped = [];
+
+    /// <summary>
+    ///     The offsets of the clamps noted so far, so that loading an object again does not note it again.
+    /// </summary>
+    private readonly HashSet<long> _clampedOffsets = [];
+
+    /// <summary>
+    ///     The number of clamps beyond the <see cref="MaxRecordedClamps"/> recorded.
+    /// </summary>
+    private int _unrecordedClamps;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="ObjectStore"/> class and sets up decryption.
     /// </summary>
     /// <param name="data">The complete file data.</param>
@@ -232,7 +260,10 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <param name="decodes">
     ///     The decoded object stream bytes allowed and used for the document, shared by every store set up for it.
     /// </param>
-    /// <exception cref="PdfFormatException">Thrown when the encryption dictionary is malformed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a refusal or a limit stops the encryption dictionary from being read; a dictionary that cannot be
+    ///     read is not an error here (see <see cref="EncryptionProblem"/>).
+    /// </exception>
     /// <exception cref="PdfPasswordException">Thrown when the password is wrong.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the encryption is not supported.</exception>
     private ObjectStore(
@@ -251,10 +282,21 @@ internal sealed class ObjectStore : IPdfObjectResolver
         _values = new ObjectParser.ValueBudget(limits.ParsedValueLimit);
 
         // Create the security handler; the objects it loads meanwhile are read without decryption, so only
-        // the encryption dictionary (stored in the clear) may stay cached afterwards
-        _handler = StandardSecurityHandler.FromTrailer(table.Trailer, password, this);
-        if (_handler is not null)
+        // the encryption dictionary (stored in the clear) may stay cached afterwards. A dictionary that cannot be
+        // read does not stop the document from opening: the structure that is stored unencrypted stays readable, and
+        // the problem is remembered so that nothing is passed off as decrypted (see LoadDirect)
+        try
         {
+            _handler = StandardSecurityHandler.FromTrailer(table.Trailer, password, this);
+            if (_handler is not null)
+            {
+                ClearCache();
+            }
+        }
+        catch (PdfFormatException exception) when (IsUnreadableEncryption(exception))
+        {
+            _handler = null;
+            _encryptionProblem = exception.Message;
             ClearCache();
         }
 
@@ -318,15 +360,32 @@ internal sealed class ObjectStore : IPdfObjectResolver
             .AsReadOnly();
 
     /// <summary>
-    ///     Gets a value indicating whether the document is encrypted.
+    ///     Gets a value indicating whether the document is encrypted: it has a security handler, or its trailer names an
+    ///     encryption dictionary that could not be read (<see cref="EncryptionProblem"/>).
     /// </summary>
-    public bool IsEncrypted => _handler is not null;
+    public bool IsEncrypted => _handler is not null || _encryptionProblem is not null;
 
     /// <summary>
     ///     Gets the encryption details and the credential that opened the document; <see langword="null"/> when the
-    ///     document is not encrypted.
+    ///     document is not encrypted, and when its encryption dictionary could not be read.
     /// </summary>
     public PdfEncryptionInfo? Encryption => _handler?.Info;
+
+    /// <summary>
+    ///     Gets why the trailer's encryption dictionary could not be read, or <see langword="null"/> when it was read or
+    ///     the trailer names none.
+    /// </summary>
+    /// <remarks>
+    ///     While this is set the store has no handler: the strings of every object are returned as stored (they may be
+    ///     ciphertext), and a stream other than a cross-reference stream is refused with the code
+    ///     <see cref="PdfErrorCodes.EncryptionUnreadable"/>, so that nothing is returned as decrypted that was not.
+    /// </remarks>
+    public string? EncryptionProblem => _encryptionProblem;
+
+    /// <summary>
+    ///     Gets a value indicating whether the trailer names an encryption dictionary that could not be read.
+    /// </summary>
+    public bool IsEncryptionUnreadable => _encryptionProblem is not null;
 
     /// <summary>
     ///     Gets a value indicating whether the cross-reference table was rebuilt by repair, or an object has been
@@ -362,6 +421,26 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     capped); 0 when none were dropped.
     /// </summary>
     internal int UnrecordedReplacements => _table.UnrecordedReplacements;
+
+    /// <summary>
+    ///     Gets the objects whose out-of-range generation number was read as 0: those the repair scan found when the
+    ///     table was rebuilt, otherwise those loaded so far; the list grows as objects are loaded.
+    /// </summary>
+    internal IReadOnlyList<CrossReferenceTable.ClampedGeneration> ClampedGenerations =>
+        _table.IsRepaired ? _table.ClampedGenerations : _clamped;
+
+    /// <summary>
+    ///     Gets the number of clamped generation numbers beyond those in <see cref="ClampedGenerations"/> (the recording
+    ///     is capped); 0 when none were dropped.
+    /// </summary>
+    internal int UnrecordedClampedGenerations =>
+        _table.IsRepaired ? _table.UnrecordedClampedGenerations : _unrecordedClamps;
+
+    /// <summary>
+    ///     Gets a number that changes whenever a clamp is noted, so that a cached list of issues can tell that an
+    ///     object loaded since has added one.
+    /// </summary>
+    internal int ClampedGenerationStamp => ClampedGenerations.Count + UnrecordedClampedGenerations;
 
     /// <summary>
     ///     Gets the total decoded size of the object streams kept in the cache.
@@ -482,6 +561,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
 
         // Use the file's own cross-reference data when it reads and leads to a catalog
         var table = TryReadTable(data, limits.SectionEntries);
+        ObjectStore? tableStore = null;
         if (table is not null)
         {
             try
@@ -502,7 +582,15 @@ internal sealed class ObjectStore : IPdfObjectResolver
                 store.NoteScan(scan, overrules);
                 if (store.TryFindCatalog())
                 {
-                    return store;
+                    // A root that is a dictionary without a page tree, or an encryption dictionary that cannot be
+                    // read, is kept as the fallback, and a rebuilt table gets the chance to do better (for example a
+                    // catalog the trailer does not name, or an encryption dictionary the table did not lead to)
+                    if (store.RootHasPages && !store.IsEncryptionUnreadable)
+                    {
+                        return store;
+                    }
+
+                    tableStore = store;
                 }
             }
             catch (PdfFormatException)
@@ -512,12 +600,47 @@ internal sealed class ObjectStore : IPdfObjectResolver
             }
         }
 
-        // Rebuild the table by scanning the file
-        var repaired = new ObjectStore(data, CrossReferenceRepair.Scan(data), password, limits, decodes);
-        return repaired.TryFindCatalog()
-            ? repaired
-            : throw new PdfFormatException("The document has no catalog dictionary.");
+        // Rebuild the table by scanning the file; while the table of the file leads to a catalog, a failure to
+        // rebuild it only means that nothing better was found
+        try
+        {
+            var repaired = new ObjectStore(data, CrossReferenceRepair.Scan(data), password, limits, decodes);
+            if (repaired.TryFindCatalog())
+            {
+                // The rebuilt table replaces the file's own only when it is better: its root leads to a page tree
+                // where the file's own does not, or its encryption dictionary could be read where the file's own
+                // could not
+                return tableStore is null || repaired.IsBetterThan(tableStore) ? repaired : tableStore;
+            }
+        }
+        catch (Exception exception) when (tableStore is not null && (exception is PdfException || IsUnexpectedFailure(exception)))
+        {
+            return tableStore;
+        }
+
+        return tableStore ?? throw new PdfFormatException("The document has no catalog dictionary.");
     }
+
+    /// <summary>
+    ///     Determines whether this store, opened over a rebuilt table, should replace another store that was opened over
+    ///     the table of the file.
+    /// </summary>
+    /// <param name="other">The store over the file's own table, which has a catalog.</param>
+    /// <returns>
+    ///     <see langword="true"/> when this store's root leads to a page tree and the other's does not, or when both do
+    ///     and only this store could read the encryption dictionary.
+    /// </returns>
+    private bool IsBetterThan(ObjectStore other) =>
+        RootHasPages && (!other.RootHasPages || (other.IsEncryptionUnreadable && !IsEncryptionUnreadable));
+
+    /// <summary>
+    ///     Determines whether a failure to read the encryption dictionary means that the dictionary is unreadable, which
+    ///     lets the document open without decryption, rather than a refusal or a limit, which does not.
+    /// </summary>
+    /// <param name="exception">The failure of <see cref="StandardSecurityHandler.FromTrailer"/>.</param>
+    /// <returns><see langword="true"/> for a malformed dictionary or a failure to load it.</returns>
+    private static bool IsUnreadableEncryption(PdfFormatException exception) =>
+        !IsCausedByRefusal(exception) && !exception.Code.StartsWith("limit.", StringComparison.Ordinal);
 
     /// <summary>
     ///     Determines whether an exception is an unexpected failure of the parsing code on malformed data, which
@@ -767,8 +890,9 @@ internal sealed class ObjectStore : IPdfObjectResolver
         try
         {
             var store = new ObjectStore(data, scan, password, limits, decodes);
-            if (!store.TryFindCatalog())
+            if (store.IsEncryptionUnreadable || !store.TryFindCatalog())
             {
+                // An encryption dictionary the scan cannot read does not overrule the file's own table
                 return null;
             }
 
@@ -808,6 +932,12 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the catalog cannot be decoded or decrypted.</exception>
     private bool TryFindCatalog()
     {
+        // A rebuilt table may lead to a root that is no usable catalog, and then looks for a better one
+        if (_table.IsRepaired)
+        {
+            return TryFindRepairedCatalog();
+        }
+
         if (Resolve(Trailer.Get(PdfNames.Root)) is not PdfDictionary catalog)
         {
             return false;
@@ -815,6 +945,33 @@ internal sealed class ObjectStore : IPdfObjectResolver
 
         Catalog = catalog;
         return true;
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether the catalog's <c>/Pages</c> entry leads to a dictionary, so that the
+    ///     catalog names a page tree.
+    /// </summary>
+    /// <remarks>
+    ///     A damaged <c>/Pages</c> object is the same as a missing one here: the question is whether a page tree can be
+    ///     started, never whether the document can be opened.
+    /// </remarks>
+    public bool RootHasPages => HasUsablePages(Catalog);
+
+    /// <summary>
+    ///     Determines whether the <c>/Pages</c> entry of a catalog leads to a dictionary.
+    /// </summary>
+    /// <param name="catalog">The catalog dictionary.</param>
+    /// <returns><see langword="true"/> when <c>/Pages</c> resolves to a dictionary; <see langword="false"/> otherwise, also when it cannot be loaded.</returns>
+    private bool HasUsablePages(PdfDictionary catalog)
+    {
+        try
+        {
+            return Resolve(catalog.Get(PdfNames.Pages)) is PdfDictionary;
+        }
+        catch (Exception exception) when (exception is PdfException || IsUnexpectedFailure(exception))
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -919,13 +1076,26 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <param name="message">The message describing the repeated request.</param>
     /// <param name="failure">The error the first attempt reported, kept as the cause.</param>
     /// <returns>
-    ///     A <see cref="PdfUnsupportedFeatureException"/> when the first attempt reported one; otherwise a
-    ///     <see cref="PdfFormatException"/>.
+    ///     A <see cref="PdfUnsupportedFeatureException"/> when the first attempt reported one, a
+    ///     <see cref="PdfPasswordException"/> when it reported one (an object that needs the password of a document opened
+    ///     without it); otherwise a <see cref="PdfFormatException"/>.
     /// </returns>
     private static PdfException Repeat(string message, PdfException failure) =>
-        failure is PdfUnsupportedFeatureException unsupported
-            ? new PdfUnsupportedFeatureException(message, failure) { Code = failure.Code, Feature = unsupported.Feature }
-            : new PdfFormatException(message, failure) { Code = failure.Code };
+        failure switch
+        {
+            PdfUnsupportedFeatureException unsupported =>
+                new PdfUnsupportedFeatureException(message, failure) { Code = failure.Code, Feature = unsupported.Feature },
+            PdfPasswordException password =>
+                new PdfPasswordException(message, failure)
+                {
+                    Code = failure.Code,
+                    Filter = password.Filter,
+                    SubFilter = password.SubFilter,
+                    Version = password.Version,
+                    Revision = password.Revision,
+                },
+            _ => new PdfFormatException(message, failure) { Code = failure.Code },
+        };
 
     /// <summary>
     ///     Loads and decrypts an object stored in the file body.
@@ -952,7 +1122,39 @@ internal sealed class ObjectStore : IPdfObjectResolver
             }
         }
 
-        return _handler?.DecryptObject(id, parsed.Value) ?? parsed.Value;
+        return _handler?.DecryptObject(id, parsed.Value) ?? RefuseStreamWithoutDecryption(id, parsed.Value);
+    }
+
+    /// <summary>
+    ///     Refuses a stream when the encryption dictionary could not be read, and returns anything else as it is.
+    /// </summary>
+    /// <remarks>
+    ///     Without a handler nothing is decrypted. A string is returned as stored (the document-level issue says that it
+    ///     may be ciphertext), but the data of a stream would be passed on as if it were what the file's producer
+    ///     wrote, so a stream is refused, except a cross-reference stream, which is never encrypted. A document that is
+    ///     not encrypted has no problem and every value is returned as it is.
+    /// </remarks>
+    /// <param name="id">The object identifier.</param>
+    /// <param name="value">The parsed object.</param>
+    /// <returns><paramref name="value"/>, when it needs no decryption.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown, with the code <see cref="PdfErrorCodes.EncryptionUnreadable"/>, when the object is a stream and the
+    ///     encryption dictionary could not be read.
+    /// </exception>
+    private PdfObject RefuseStreamWithoutDecryption(PdfObjectId id, PdfObject value)
+    {
+        if (_encryptionProblem is null ||
+            value is not PdfStream stream ||
+            stream.Dictionary.Get(PdfNames.Type) is PdfName { Value: "XRef" })
+        {
+            return value;
+        }
+
+        throw new PdfFormatException(
+            $"The stream data of object {id} cannot be decrypted, because the encryption dictionary cannot be read ({_encryptionProblem}).")
+        {
+            Code = PdfErrorCodes.EncryptionUnreadable,
+        };
     }
 
     /// <summary>
@@ -1000,7 +1202,48 @@ internal sealed class ObjectStore : IPdfObjectResolver
             throw new PdfFormatException($"The offset of object {number} is outside the file.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
-        return new ObjectParser(new Lexer(_data, (int)offset), this, _values).ParseIndirectObject(number);
+        return ParseObjectAt(offset, number);
+    }
+
+    /// <summary>
+    ///     Parses the indirect object at an offset, reading an out-of-range generation number as 0 and noting it.
+    /// </summary>
+    /// <param name="offset">The byte offset of the object header; inside the data.</param>
+    /// <param name="number">The expected object number.</param>
+    /// <returns>The parsed object, not yet decrypted.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the offset does not hold a valid object with that number.</exception>
+    private IndirectObject ParseObjectAt(long offset, int number)
+    {
+        var parsed = new ObjectParser(new Lexer(_data, (int)offset), this, _values).ParseIndirectObject(number, lenientGeneration: true);
+
+        // A rebuilt table already holds what its scan found; any other table learns of the clamp now
+        if (parsed.WrittenGeneration is { } written && !_table.IsRepaired)
+        {
+            NoteClampedGeneration(new CrossReferenceTable.ClampedGeneration(parsed.Id, offset, written));
+        }
+
+        return parsed;
+    }
+
+    /// <summary>
+    ///     Notes an object whose out-of-range generation number was read as 0, once for each offset.
+    /// </summary>
+    /// <param name="clamp">The clamp.</param>
+    private void NoteClampedGeneration(CrossReferenceTable.ClampedGeneration clamp)
+    {
+        if (!_clampedOffsets.Add(clamp.Offset))
+        {
+            return;
+        }
+
+        if (_clamped.Count < MaxRecordedClamps)
+        {
+            _clamped.Add(clamp);
+        }
+        else
+        {
+            _unrecordedClamps++;
+        }
     }
 
     /// <summary>

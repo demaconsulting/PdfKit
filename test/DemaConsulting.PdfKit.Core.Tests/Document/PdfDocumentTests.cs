@@ -403,21 +403,323 @@ public class PdfDocumentTests
     }
 
     /// <summary>
-    ///     Proves that data without a valid header is not accepted as a PDF document.
+    ///     Proves that data that is not a PDF document is refused, whatever it holds: with no header and no PDF
+    ///     structure the refusal says that the data is not a PDF file.
+    /// </summary>
+    /// <param name="data">The data.</param>
+    [Theory]
+    [MemberData(nameof(NotAPdfData))]
+    public void PdfDocument_Open_NotAPdf_ThrowsPdfFormatException(byte[] data)
+    {
+        // Act: open the data
+        var exception = Assert.Throws<PdfFormatException>(() => PdfDocument.Open(data));
+
+        // Assert: the data is refused as not being a PDF file
+        Assert.Equal("The data has no %PDF- header; it is not a PDF file.", exception.Message);
+    }
+
+    /// <summary>
+    ///     Proves that data with a header but no usable structure is refused.
     /// </summary>
     /// <param name="text">The data as text.</param>
     [Theory]
-    [InlineData("")]
-    [InlineData("GIF89a not a PDF file")]
-    [InlineData("%PDF-x.y\n1 0 obj << /Type /Catalog >> endobj\n")]
-    [InlineData("%PDF-1\n1 0 obj << /Type /Catalog >> endobj\n")]
-    public void PdfDocument_Open_MissingOrInvalidHeader_ThrowsPdfFormatException(string text)
+    [InlineData("%PDF-1.7")]
+    [InlineData("%PDF-1.7\n%%EOF\n")]
+    [InlineData("%PDF-x.y\n")]
+    public void PdfDocument_Open_HeaderWithoutStructure_ThrowsPdfFormatException(string text)
     {
         // Arrange: the data
         var data = Encoding.ASCII.GetBytes(text);
 
         // Act / Assert: the data is refused
         Assert.Throws<PdfFormatException>(() => PdfDocument.Open(data));
+    }
+
+    /// <summary>
+    ///     Proves that a file with no header is opened, with an issue, when it has a classic cross-reference table (the
+    ///     shape of the pdf.js file <c>bug1606566.pdf</c>, which starts with a binary comment line).
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_NoHeader_OpensWithHeaderMissingIssue()
+    {
+        // Arrange: a one-page file whose first line is a comment of binary bytes and whose table is correct
+        var data = new PdfTestFileBuilder("%\u00E2\u00E3\u00CF\u00D3\n")
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+        // Act: open the document
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page is read, the version is assumed, and the missing header is reported
+        Assert.Equal(1, document.PageCount);
+        Assert.False(document.IsRepaired);
+        Assert.Equal(new Version(1, 4), document.HeaderVersion);
+        var issue = Assert.Single(document.Issues);
+        Assert.Equal(PdfIssueKind.FileStructureRepaired, issue.Kind);
+        Assert.Equal(PdfErrorCodes.FormatHeaderMissing, issue.Code);
+        Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
+        Assert.Equal("1.4", issue.Context["assumedVersion"]);
+    }
+
+    /// <summary>
+    ///     Proves that a file with neither a header nor cross-reference data is opened through the repair scan.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_NoHeaderAndNoXref_OpensThroughRepair()
+    {
+        // Arrange: objects and a trailer, with no header and no cross-reference table
+        var data = new PdfTestFileBuilder(string.Empty)
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Raw("trailer\n<< /Root 1 0 R >>\n")
+            .Build();
+
+        // Act: open the document
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the repaired document has its page and reports the missing header
+        Assert.True(document.IsRepaired);
+        Assert.Equal(1, document.PageCount);
+        Assert.Contains(document.Issues, issue => issue.Code == PdfErrorCodes.FormatHeaderMissing);
+    }
+
+    /// <summary>
+    ///     Proves that a header whose version is missing or malformed is tolerated with an issue that quotes the header
+    ///     (the shape of the pdf.js file <c>issue9105_other.pdf</c>, which has <c>%PDF-1.</c>).
+    /// </summary>
+    /// <param name="header">The header line.</param>
+    [Theory]
+    [InlineData("%PDF-1.")]
+    [InlineData("%PDF-1")]
+    [InlineData("%PDF-x.y")]
+    public void PdfDocument_Open_HeaderWithoutValidVersion_OpensWithInvalidVersionIssue(string header)
+    {
+        // Arrange: a one-page file without cross-reference data and with the malformed header
+        var data = new PdfTestFileBuilder(header + "\n")
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Raw("trailer\n<< /Root 1 0 R >>\n")
+            .Build();
+
+        // Act: open the document
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page is read and the invalid version is reported with the header text
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(new Version(1, 4), document.HeaderVersion);
+        var issue = Assert.Single(document.Issues);
+        Assert.Equal(PdfIssueKind.FileStructureRepaired, issue.Kind);
+        Assert.Equal(PdfErrorCodes.FormatHeaderVersionInvalid, issue.Code);
+        Assert.Equal(header, issue.Context["header"]);
+        Assert.Equal("1.4", issue.Context["assumedVersion"]);
+    }
+
+    /// <summary>
+    ///     Proves that a file with no header is only accepted when its objects lead to a catalog with a page tree:
+    ///     objects that are not a document, and a catalog without pages, are not a PDF file.
+    /// </summary>
+    /// <param name="text">The data as text.</param>
+    [Theory]
+    [InlineData("1 0 obj\n(just a string)\nendobj\ntrailer\n<< /Root 1 0 R >>\n")]
+    [InlineData("1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n")]
+    [InlineData("1 0 obj\n<< /Type /Font /BaseFont /Helvetica >>\nendobj\n")]
+    public void PdfDocument_Open_NoHeaderWithoutCatalogAndPages_ThrowsNotAPdf(string text)
+    {
+        // Arrange: objects that do not make a document
+        var data = Encoding.ASCII.GetBytes(text);
+
+        // Act: open the data
+        var exception = Assert.Throws<PdfFormatException>(() => PdfDocument.Open(data));
+
+        // Assert: it is refused as not being a PDF file
+        Assert.Contains("not a PDF file", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that a document with a valid header has no header issue.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_ValidHeader_HasNoHeaderIssue()
+    {
+        // Arrange: a well-formed file
+        using var document = PdfDocument.Open(SimpleFile());
+
+        // Act: read the issues
+        var issues = document.Issues;
+
+        // Assert: no structure issue, and the header is as written
+        Assert.DoesNotContain(issues, issue => issue.Kind == PdfIssueKind.FileStructureRepaired);
+        Assert.Equal(new Version(1, 7), document.HeaderVersion);
+    }
+
+    /// <summary>
+    ///     Proves that a trailer whose <c>/Root</c> is not the catalog (the shape of the pdf.js file
+    ///     <c>issue9418.pdf</c>) opens with the catalog the scan finds, reads the page, and reports which object
+    ///     replaced the declared root.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Pages_BadRootFile_ReportsCatalogFallbackAndOnePage()
+    {
+        // Arrange: the root is an information-like dictionary and the catalog is object 2
+        var data = LenientOpeningTestFiles.RootIsNotTheCatalog();
+
+        // Act: open the document and read its issues
+        using var document = PdfDocument.Open(data);
+        var issues = document.Issues;
+
+        // Assert: one page, the catalog of object 2, and one warning that names both roots
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(new PdfReference(2, 0), document.Trailer[PdfNames.Root]);
+        Assert.Same(document.GetObject(new PdfObjectId(2, 0)), document.Catalog);
+        Assert.DoesNotContain(issues, issue => issue.Code is PdfErrorCodes.PageAccessFailure or PdfErrorCodes.PagesNoneRecoverable);
+        var issue = Assert.Single(issues, item => item.Code == PdfErrorCodes.FormatRootFallback);
+        Assert.Equal(PdfIssueKind.FileStructureRepaired, issue.Kind);
+        Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);
+        Assert.Equal(new PdfObjectId(2, 0), issue.ObjectId);
+        Assert.Equal("catalog", issue.Context["fallback"]);
+        Assert.Equal("1 0 R", issue.Context["declaredRoot"]);
+    }
+
+    /// <summary>
+    ///     Proves that a file with only the top of a page tree reads its page through a catalog made for it, that the
+    ///     catalog is part of the document so that a full save writes it, and that the saved file needs no fallback.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_OnlyThePageTreeTop_ReadsPageWithMadeCatalogAndSavesIt()
+    {
+        // Arrange: the root is an information-like dictionary and there is no catalog
+        using var document = PdfDocument.Open(LenientOpeningTestFiles.OnlyThePageTreeTop());
+
+        // Act: read the pages and issues, then save in full and open the result
+        var pageCount = document.PageCount;
+        var issues = document.Issues;
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the page is read, the made catalog is the document's catalog with its own object, and the issue names the page tree
+        Assert.Equal(1, pageCount);
+        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfNames.Root]);
+        Assert.Same(document.GetObject(reference.Id), document.Catalog);
+        Assert.Equal(new PdfReference(3, 0), document.Catalog[PdfNames.Pages]);
+        var issue = Assert.Single(issues, item => item.Code == PdfErrorCodes.FormatRootFallback);
+        Assert.Equal("page-tree-root", issue.Context["fallback"]);
+        Assert.Equal(new PdfObjectId(3, 0), issue.ObjectId);
+        Assert.Equal(1, saved.PageCount);
+        Assert.DoesNotContain(saved.Issues, item => item.Code == PdfErrorCodes.FormatRootFallback);
+    }
+
+    /// <summary>
+    ///     Proves that a catalog without a page tree and nothing better to use keeps today's result: no pages, the
+    ///     page access failure and the lost pages reported, no repair, and no fallback issue.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_RootWithoutPagesAndNoAlternative_KeepsPageAccessFailure()
+    {
+        // Arrange: a catalog without /Pages, and nothing else
+        using var document = PdfDocument.Open(LenientOpeningTestFiles.CatalogWithoutPagesAndNoAlternative());
+
+        // Act: read the issues
+        var issues = document.Issues;
+
+        // Assert: no pages, the two issues as before, and no fallback
+        Assert.Equal(0, document.PageCount);
+        Assert.False(document.IsRepaired);
+        Assert.Contains(issues, issue => issue.Code == PdfErrorCodes.PageAccessFailure);
+        Assert.Contains(issues, issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable);
+        Assert.DoesNotContain(issues, issue => issue.Code == PdfErrorCodes.FormatRootFallback);
+    }
+
+    /// <summary>
+    ///     Proves that a trailer root that is a direct dictionary naming a page tree opens as it always did (the shape of
+    ///     the pdf.js file <c>issue9105_other.pdf</c>, which also lacks the minor version of the header): the page is read, and
+    ///     only the header is reported.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_DirectRootDictionary_ReadsPageAndReportsOnlyTheHeader()
+    {
+        // Arrange: the file
+        using var document = PdfDocument.Open(LenientOpeningTestFiles.DirectRootDictionary());
+
+        // Act: read the issues
+        var issues = document.Issues;
+
+        // Assert: one page, and one issue, about the header
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(PdfErrorCodes.FormatHeaderVersionInvalid, Assert.Single(issues).Code);
+    }
+
+    /// <summary>
+    ///     Proves that a file with a wrong page count and an out-of-range generation number reads its page (the shape
+    ///     of the pdf.js file <c>poppler-85140-0.pdf</c>), reports the clamps, and does not report the pages as lost.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage()
+    {
+        // Arrange: the file
+        var data = LenientOpeningTestFiles.BadCountAndOverflowingGeneration();
+
+        // Act: open the document and read its issues
+        using var document = PdfDocument.Open(data);
+        var issues = document.Issues;
+
+        // Assert: one page, the declared count kept, a clamp issue for each object, and no lost-pages error
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(213804087, document.DeclaredPageCount);
+        Assert.DoesNotContain(issues, issue => issue.Code == PdfErrorCodes.PagesNoneRecoverable);
+        var clamps = issues.Where(issue => issue.Code == PdfErrorCodes.FormatGenerationClamped).ToList();
+        Assert.Equal([new PdfObjectId(3, 0), new PdfObjectId(4, 0)], clamps.Select(issue => issue.ObjectId!.Value));
+        Assert.All(clamps, issue => Assert.Equal(PdfIssueKind.FileStructureRepaired, issue.Kind));
+        Assert.All(clamps, issue => Assert.Equal(PdfIssueSeverity.Warning, issue.Severity));
+        Assert.Equal("18446744073709551616", clamps[0].Context["writtenGeneration"]);
+        Assert.Equal("233245", clamps[1].Context["writtenGeneration"]);
+    }
+
+    /// <summary>
+    ///     Proves that a clamp noted after <see cref="PdfDocument.Issues"/> was read refreshes the list the next time it
+    ///     is read, for a file whose table is sound.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_LazyClamp_InvalidatesSnapshot()
+    {
+        // Arrange: the issues are read once, when only the page (object 3, generation 65536) has been loaded
+        using var document = PdfDocument.Open(LenientOpeningTestFiles.ClampedGenerationInSoundTable());
+        var first = document.Issues;
+
+        // Act: load the object that the page tree does not reach, then read the issues again
+        _ = document.GetObject(new PdfObjectId(4, 0));
+        var second = document.Issues;
+
+        // Assert: the page's clamp was there at first, and the second list has one more
+        Assert.Equal([new PdfObjectId(3, 0)], first.Where(issue => issue.Code == PdfErrorCodes.FormatGenerationClamped).Select(issue => issue.ObjectId!.Value));
+        Assert.Equal(
+            [new PdfObjectId(3, 0), new PdfObjectId(4, 0)],
+            second.Where(issue => issue.Code == PdfErrorCodes.FormatGenerationClamped).Select(issue => issue.ObjectId!.Value));
+        Assert.Same(second, document.Issues);
+    }
+
+    /// <summary>
+    ///     Gets the data that is not a PDF file: empty and tiny data, text, the start of a PNG file, and random bytes.
+    /// </summary>
+    public static TheoryData<byte[]> NotAPdfData
+    {
+        get
+        {
+            var random = new byte[4096];
+            new Random(85).NextBytes(random);
+            return new TheoryData<byte[]>
+            {
+                Array.Empty<byte>(),
+                new byte[] { 0x25 },
+                Encoding.ASCII.GetBytes("GIF89a not a PDF file"),
+                Encoding.ASCII.GetBytes("This is a text file."),
+                new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02 },
+                random,
+            };
+        }
     }
 
     /// <summary>
@@ -764,6 +1066,24 @@ public class PdfDocumentTests
         Assert.False(document.IsEncrypted);
         Assert.False(document.IsRepaired);
         Assert.False(document.Trailer.ContainsKey(PdfNames.Info));
+    }
+
+    /// <summary>
+    ///     Proves that a created document has a valid header (it is not a file with a missing or invalid header), so it
+    ///     reports no header issue.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Create_NewDocument_HasValidHeaderAndNoHeaderIssue()
+    {
+        // Act: create a document
+        using var document = PdfDocument.Create();
+
+        // Assert: the header is valid, the version is the created version, and no header issue is reported
+        Assert.True(document.HasValidHeader);
+        Assert.Equal(new Version(1, 7), document.HeaderVersion);
+        Assert.DoesNotContain(
+            document.Issues,
+            issue => issue.Code is PdfErrorCodes.FormatHeaderMissing or PdfErrorCodes.FormatHeaderVersionInvalid);
     }
 
     /// <summary>
@@ -2801,6 +3121,12 @@ public class PdfDocumentTests
         Assert.Equal(23, (int)PdfIssueKind.ConflictingTrailers);
         Assert.Equal(26, (int)PdfIssueKind.PagesNotRecoverable);
         Assert.Equal(27, (int)PdfIssueKind.JavaScriptDefect);
+        Assert.Equal(28, (int)PdfIssueKind.FileStructureRepaired);
+        Assert.Equal("format.structure-repaired", PdfErrorCodes.FormatStructureRepaired);
+        Assert.Equal(PdfErrorCodes.FormatStructureRepaired, new PdfIssue(PdfIssueKind.FileStructureRepaired, PdfIssueSeverity.Warning, "x").Code);
+        Assert.Equal(29, (int)PdfIssueKind.EncryptionUnreadable);
+        Assert.Equal("encryption.unreadable", PdfErrorCodes.EncryptionUnreadable);
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, new PdfIssue(PdfIssueKind.EncryptionUnreadable, PdfIssueSeverity.Error, "x").Code);
         Assert.Equal("javascript.defect", PdfErrorCodes.JavaScriptDefect);
         Assert.Equal(PdfErrorCodes.JavaScriptDefect, new PdfIssue(PdfIssueKind.JavaScriptDefect, PdfIssueSeverity.Warning, "x").Code);
     }
@@ -2996,5 +3322,166 @@ public class PdfDocumentTests
         Assert.False(document.Catalog.ContainsKey("Lang"));
         document.Dispose();
         Assert.Throws<ObjectDisposedException>(() => document.Language = "en");
+    }
+
+    /// <summary>
+    ///     Proves that a document whose <c>/Encrypt</c> cannot be read opens with its pages, reports the problem as an
+    ///     error issue, and says what it cannot do: the stream that needs decryption fails with the unreadable-encryption
+    ///     code and is reported by the page check, the string stays as stored, the document is encrypted without details.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIssue()
+    {
+        // Arrange and act: open a document with a dangling /Encrypt and check its pages
+        using var document = PdfDocument.Open(DecodingTestFiles.UnreadableEncryptDocument("99 0 R"));
+        var contentIssues = document.ValidatePages();
+
+        // Assert: the page and its size are available, and the issue is an error with its code and reason
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(new PdfRectangle(0, 0, 200, 50), document.Pages[0].MediaBox);
+        var issue = Assert.Single(document.Issues, item => item.Kind == PdfIssueKind.EncryptionUnreadable);
+        Assert.Equal(PdfIssueSeverity.Error, issue.Severity);
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, issue.Code);
+        Assert.False(string.IsNullOrEmpty(issue.Context["reason"]));
+
+        // Assert: the document is encrypted without details; the stream cannot be read and is reported, the string is raw
+        Assert.True(document.IsEncrypted);
+        Assert.Null(document.Encryption);
+        var failure = Assert.Throws<PdfFormatException>(() => document.Pages[0].GetContentData());
+        Assert.Equal(PdfErrorCodes.EncryptionUnreadable, failure.Code);
+        Assert.Contains(contentIssues, item => item.Kind == PdfIssueKind.InvalidPageContents);
+        Assert.Equal("Secret Title", Assert.IsType<PdfString>(Assert.IsType<PdfDictionary>(document.Resolve(document.Trailer["Info"]))["Title"]).ToText());
+    }
+
+    /// <summary>
+    ///     Proves that a document whose encryption dictionary cannot be read is never written: no save mode or option
+    ///     (not even removing the encryption) writes the ciphertext strings back as if they were plain text.
+    /// </summary>
+    /// <param name="mode">The save mode.</param>
+    /// <param name="removeEncryption">Whether the options ask for a decrypted copy.</param>
+    [Theory]
+    [InlineData(PdfSaveMode.Full, false)]
+    [InlineData(PdfSaveMode.Full, true)]
+    [InlineData(PdfSaveMode.Incremental, false)]
+    public void PdfDocument_Save_EncryptUnreadable_IsRefused(PdfSaveMode mode, bool removeEncryption)
+    {
+        // Arrange: an opened document with an unreadable encryption dictionary
+        using var document = PdfDocument.Open(DecodingTestFiles.UnreadableEncryptDocument("99 0 R"));
+
+        // Act / Assert: the save is refused with the encryption code, whatever the options
+        var exception = Assert.Throws<PdfUnsupportedFeatureException>(
+            () => document.ToArray(new PdfSaveOptions { Mode = mode, RemoveEncryption = removeEncryption }));
+        Assert.Equal(PdfErrorCodes.EncryptionUnsupportedWrite, exception.Code);
+    }
+
+    /// <summary>
+    ///     Proves that a document that only encrypts its embedded files with the authorization event <c>/EFOpen</c> (the
+    ///     shape of the pdf.js file <c>auth-event-ef-open.pdf</c>) opens without a password, with its page and content
+    ///     readable and the credential reported as not authenticated, while a wrong password is still refused.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_EfOpenWithoutPassword_OpensAndReportsNotAuthenticated()
+    {
+        // Arrange: the document with an EFOpen crypt filter, strings and streams in the clear
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", "EFOpen");
+        var data = DecodingTestFiles.EmbeddedFileEncryptedDocument(encryptor, "secret contents"u8.ToArray());
+
+        // Act: open without a password
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page and its content are readable, and the document says that nothing was authenticated
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(DecodingTestFiles.ContentText, Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.True(document.IsEncrypted);
+        Assert.Equal(PdfEncryptionCredential.NotAuthenticated, document.Encryption!.Credential);
+        Assert.Equal(PdfCryptMethod.None, document.Encryption.StreamMethod);
+        Assert.Equal(PdfCryptMethod.AesV3, document.Encryption.EmbeddedFileMethod);
+
+        // Assert: a password that is given and wrong is an error, not a deferral
+        Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(data, "wrong"));
+    }
+
+    /// <summary>
+    ///     Proves that a version 4 RC4 document with a 40-bit key whose catalog and page tree are in an encrypted object
+    ///     stream (the shape of the pdf.js files <c>issue19484_1.pdf</c> and <c>issue19484_2.pdf</c>) opens with the user
+    ///     password, with one page and readable content. It fails when the short file key is not padded to 16 bytes.
+    /// </summary>
+    /// <param name="keyBits">The crypt filter key length in bits.</param>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(48)]
+    public void PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent(int keyBits)
+    {
+        // Arrange: the encrypted object stream document of a short-key V4 RC4 encryption
+        var encryptor = PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: keyBits);
+        var data = DecodingTestFiles.EncryptedObjectStreamDocument(encryptor);
+
+        // Act: open it with the user password
+        using var document = PdfDocument.Open(data, "user");
+
+        // Assert: the page tree in the encrypted object stream and the encrypted content are read
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(DecodingTestFiles.ContentText, Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.True(document.IsEncrypted);
+        Assert.Equal(keyBits, document.Encryption!.KeyLengthBits);
+    }
+
+    /// <summary>
+    ///     Proves that a document whose cross-reference stream, object stream, and page content use the Brotli filter
+    ///     opens, and the page content decodes (the shape of the pdf.js file <c>Brotli-Prototype-FileA.pdf</c>).
+    /// </summary>
+    /// <param name="withCrossReference">Whether the file has its cross-reference stream (otherwise it is repaired).</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PdfDocument_Open_BrotliStreams_ReadsPageAndContent(bool withCrossReference)
+    {
+        // Arrange: a document made of Brotli streams only
+        var data = withCrossReference ? DecodingTestFiles.BrotliDocument() : DecodingTestFiles.BrotliDocumentWithoutXref();
+
+        // Act: open it and read the page content
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page and its decoded content are available, and the file is as sound as a Flate one
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(DecodingTestFiles.ContentText, Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.Equal(withCrossReference, !document.IsRepaired);
+    }
+
+    /// <summary>
+    ///     Proves that a page content stream that is damaged Brotli data yields the part decoded, as damaged Flate data
+    ///     does, without failing the document.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing()
+    {
+        // Arrange: the content stream is a Brotli stream cut in half
+        var original = new byte[20_000];
+        new Random(3).NextBytes(original);
+        var encoded = TestEncoders.BrotliCompress(original);
+        using var document = PdfDocument.Open(DecodingTestFiles.BrotliContentPage(encoded[..(encoded.Length / 2)]));
+
+        // Act: read the content
+        var content = document.Pages[0].GetContentData();
+
+        // Assert: a prefix of the original is returned
+        Assert.NotEmpty(content);
+        Assert.True(content.Length < original.Length);
+        Assert.Equal(original[..content.Length], content);
+    }
+
+    /// <summary>
+    ///     Proves that a Brotli page content stream that expands beyond the limit of the read is refused with the
+    ///     decoded-size code, as a Flate one is.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError()
+    {
+        // Arrange: 4 MiB of zeros compress to a few bytes
+        using var document = PdfDocument.Open(DecodingTestFiles.BrotliContentPage(TestEncoders.BrotliCompress(new byte[4 * 1024 * 1024])));
+
+        // Act / Assert: reading the content with a 1 MiB limit is refused
+        var exception = Assert.Throws<PdfFormatException>(() => document.Pages[0].GetContentData(1024 * 1024));
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, exception.Code);
     }
 }

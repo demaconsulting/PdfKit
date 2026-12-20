@@ -33,6 +33,10 @@ N/A - standard test environment.
 give the independent encryptor's `/O`, significant `/U`, and `/P`. This scenario is tested by
 `StandardEncryptionWriter_CreateDictionary_LegacySchemes_MatchIndependentEncryptor`.
 
+**StandardEncryptionWriter_CreateDictionary_NeverWritesVersion4Rc4** (boundary): for the four schemes, a dictionary of
+`/V 4` names only `/AESV2` crypt filters, so a version 4 RC4 key shorter than 16 bytes (which readers pad) is never
+written. This scenario is tested by `StandardEncryptionWriter_CreateDictionary_NeverWritesVersion4Rc4`.
+
 **StandardEncryptionWriter_CreateDictionary_Aes128WithoutMetadataEncryption_MatchesIndependentEncryptor**: leaving the
 metadata in the clear gives the independent encryptor's `/U`, which differs from the one with encrypted metadata, and
 writes `/EncryptMetadata false`. This scenario is tested by

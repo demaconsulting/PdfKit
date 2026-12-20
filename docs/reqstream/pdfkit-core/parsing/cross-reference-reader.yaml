@@ -34,6 +34,7 @@ sections:
                 tests:
                   - CrossReferenceReader_Read_CrossReferenceStream_LocatesObjectsAndCompressedObjects
                   - CrossReferenceReader_Read_StreamFixture_LocatesObjects
+                  - CrossReferenceReader_Read_BrotliXrefStream_ReadsEntries
                   - CrossReferenceReader_Read_StreamWithUnusableLength_FindsEndstream
 
               - id: PdfKitCore-CrossReferenceReader-HybridFiles

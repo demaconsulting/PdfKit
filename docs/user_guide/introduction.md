@@ -400,6 +400,18 @@ Console.WriteLine(document.IsRepaired);    // False
 use to raise the version. Objects are loaded when they are first needed and then cached; the page list and the
 document information are built on first access.
 
+**A missing or partial header is tolerated.** Some real-world files have no `%PDF-` line (the first line is only the
+binary comment), or a header without the minor version (`%PDF-1.`). `Open` still reads such a file, when its objects
+lead to a catalog with a page tree: `HeaderVersion` is then **assumed to be 1.4** (the library's choice; other readers
+leave the version unknown), and `Issues` has a `FileStructureRepaired` warning with the code `format.header-missing` or
+`format.header-version-invalid`; the context key `assumedVersion` is `1.4`, and `header` holds the text found after
+`%PDF-` for an invalid version. A catalog `/Version` later than that still raises `Version`. There is no option for
+this: a clean document has no such issue, so a caller that needs a strict file checks `Issues` after opening. The PDF/A
+checker never lets the assumed version pass: a file with no valid header gets a `VersionNotSupported` issue. Data that
+has no header **and** no PDF structure (empty data, random bytes, another file format such as a PNG image, a text file,
+or objects that are no document) is still refused with a `PdfFormatException` whose message says that the data is not a
+PDF file.
+
 Every `Open` takes a third, optional argument, a `PdfOpenOptions` (`Open(path, password, options)`, and the same for a
 `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`); `null` means `PdfOpenOptions.Default`. The options are
 `ValidatePages`, which checks the pages right after opening so that `Issues` is complete at once (see *Document Issues
@@ -852,6 +864,18 @@ and TIFF predictors), `LZWDecode`, `ASCIIHexDecode`, `ASCII85Decode`, and `RunLe
 abbreviated names included. Pass the document as the resolver, because `/Filter` and `/DecodeParms` may be indirect
 references.
 
+`BrotliDecode` (the filter of the PDF Association's Brotli extension, a plain Brotli stream as defined by RFC 7932) is
+supported for decoding, under its full name only: the extension defines no abbreviation. It takes the same predictor
+parameters as `FlateDecode` (`/Predictor`, `/Colors`, `/BitsPerComponent`, `/Columns`), is bounded by the same output
+limit, and, like the other expanding filters, returns what it could decode when the data is damaged. Brotli streams can
+hold object streams, cross-reference streams, fonts, images, and page content, and PdfKit reads all of them. The filter
+is decode-only: PdfKit never creates a Brotli stream, and encoding data with it is refused as an unsupported feature
+(`filter.unsupported`). The decoder is
+the Brotli decoder of the .NET base class library, which has no switch for large-window Brotli (windows above 16 MiB,
+which the extension also allows), so a stream that needs a large window is decoded as far as the decoder gets, like
+damaged data. PDF/A forbids the filter (see *Checking PDF/A Files*), and an image with the filter cannot be exported
+as a file without decoding (`export.needs-decode`).
+
 The image compression filters `DCTDecode` (JPEG), `JPXDecode` (JPEG 2000), `CCITTFaxDecode`, and `JBIG2Decode`
 produce pixels, which PdfKit does not interpret. `Decode(document)` stops before the first of them and reports the
 data that filter expects, together with the filters still to be applied and their parameters, so the data can be
@@ -910,6 +934,59 @@ needs those entries); earlier versions rejected such a document as malformed. Pd
 `/P`; `document.Encryption` reports them, with the rest of the encryption details, so that an application that must
 honor them can decide what to allow (see *Encryption Details* below).
 
+PdfKit reads the RC4 documents that Acrobat writes with `/V 4` (a crypt filter with `/CFM /V2` and a `/Length` of 40 to
+120 bits, which the standard does not describe) the way Acrobat does: the passwords are checked with the key as the
+standard derives it, and the objects are then decrypted with the file key padded with zero bytes to 16 bytes. This is a
+rule of reading only; the keys of the other versions are used as derived, `KeyLengthBits` still reports the length the
+file declares, and PdfKit's own `PdfEncryptionOptions` never write a `/V 4` RC4 document (the AES-128 scheme is the
+only one that writes `/V 4`).
+
+### Documents Whose Embedded Files Need the Password
+
+A crypt filter dictionary can carry an `/AuthEvent` (ISO 32000-2 §7.6.5, the entries of a crypt filter dictionary):
+`/DocOpen`, the default, asks for authorization when the document is opened, and `/EFOpen` asks for it only when an
+embedded file is accessed. PdfKit follows other readers for a document that encrypts nothing but its embedded files:
+when `/StmF` and `/StrF` are `/Identity` (the event is ignored for a filter that is the document's stream or string
+filter, so a document that encrypts them still needs the password), the version is 4 or 5, `/EFF` names a crypt filter
+with `/AuthEvent /EFOpen`, and **no password was given** (and the empty password is not accepted), `Open` succeeds
+without one:
+
+- `Encryption.Credential` is `NotAuthenticated`, and `IsEncrypted` is `true`; the pages, strings, and streams are in the
+  clear and read as usual.
+- A string, stream, or embedded file that needs the key is never decrypted with a wrong key and never returned as
+  garbage: the stream cannot be loaded and a read fails with a `PdfPasswordException` (code
+  `encryption.password-required`). `PdfEmbeddedFiles` skips such a file and reports it (see *Reading Embedded Files*).
+- A password that you give is used normally, for the embedded files too: the document opens with `UserPassword` or
+  `OwnerPassword` and the files are read. A wrong password is still refused with `PdfPasswordException`
+  (`encryption.password-incorrect`); it is never deferred.
+- Saving works as for any encrypted document (a decrypted or re-encrypted copy needs the password, because the locked
+  streams must be read); an incremental update is refused, as for every encrypted document.
+
+### A Document Whose Encryption Dictionary Cannot Be Read
+
+When the trailer's `/Encrypt` names something that cannot be read (a dangling reference, a value that is not a
+dictionary, a dictionary without its required entries, or an object that is too damaged to parse), PdfKit does not
+refuse the file: the structure that is stored unencrypted (the page tree, the page boxes, the cross-reference data) is
+still useful, and other readers show it too. The document opens, and the problem is reported rather than hidden:
+
+- `Issues` has one `EncryptionUnreadable` issue with the code `encryption.unreadable`, severity `Error`, and the context
+  key `reason`. Check for it before you trust any text or metadata of the document.
+- `IsEncrypted` is `true` and `Encryption` is `null` (there are no details to report).
+- Strings are returned as stored, without decryption, so a title, an outline entry, or a form value may be ciphertext;
+  PdfKit cannot flag a single string, which is why the issue is an error. Treat the strings of such a document as
+  unreliable.
+- A stream that would need decryption (page content, fonts, images, metadata, and object streams, so the objects they
+  hold are unavailable) is never returned as if it were decrypted: reading it throws a `PdfFormatException` with the
+  code `encryption.unreadable`, and the readers that tolerate damage report it where they met it (an
+  `InvalidPageContents` issue from `ValidatePages()`, an `UnreadableContent` issue from the interpreter). A
+  cross-reference stream is never encrypted and loads.
+- The document cannot be saved, in either mode and with every option, including `RemoveEncryption`: the strings are
+  ciphertext, and writing them back would produce a file that says something else. The attempt throws
+  `PdfUnsupportedFeatureException` with the code `encryption.unsupported-write`.
+
+A wrong password, an unsupported security handler, and an unsupported algorithm or crypt filter method are different:
+the file is valid, so `Open` still throws `PdfPasswordException` or `PdfUnsupportedFeatureException`.
+
 ### Encryption Details
 
 `PdfDocument.Encryption` is `null` for a document that is not encrypted and for a created document. For an opened,
@@ -938,7 +1015,8 @@ if (!encryption.Permissions.HasFlag(PdfPermissions.Copy))
   The flags tell what the owner allows a user who opened the document with the user password; PdfKit reports them and
   does not enforce them, and a document opened with the owner password is not restricted by them.
 - `Credential` (`PdfEncryptionCredential`): `EmptyUserPassword`, `UserPassword`, or `OwnerPassword`, whichever
-  authenticated. No keys or password data are exposed.
+  authenticated, or `NotAuthenticated` for a document that opened without a password because only its embedded files
+  are encrypted (see *Documents Whose Embedded Files Need the Password*). No keys or password data are exposed.
 
 ### Encrypting Documents
 
@@ -1030,7 +1108,17 @@ foreach (var revision in document.Revisions)
 
 When the cross-reference data is missing or damaged, the document is repaired by scanning the file for its objects,
 and `IsRepaired` is `true`. A repaired document has no revisions. An object whose cross-reference entry is wrong is
-also found by scanning when it is loaded, so `IsRepaired` can change from `false` to `true` after `Open`.
+also found by scanning when it is loaded, so `IsRepaired` can change from `false` to `true` after `Open`. A scan also
+finds an object whose generation number in its header is out of range (above 65535, such as `3 233245 obj`, or past the
+range of a 64-bit number): the object is read as generation 0, which is what references to it name, and `Issues`
+reports it as `FileStructureRepaired` with the code `format.generation-clamped`. A reference that itself names a
+generation out of range still reads as null.
+
+When the trailer's `/Root` leads to a dictionary that has no usable `/Pages` entry (the pdf.js file `issue9418.pdf`
+names an information-like dictionary there, and the real catalog is another object), the document does not stay empty:
+`Open` scans the file and uses the newest catalog that has a page tree, or else the top of a page tree. `Issues` reports
+it as `FileStructureRepaired` with the code `format.root-fallback`, and `Trailer[/Root]` then names the catalog that was
+chosen. A file that has nothing better keeps its root and its `PageAccessFailure` issue, as before.
 
 `Revisions.EndOffset` cuts a file at the end of a revision: the bytes before it are the document as it was then, which
 for a signature is the document as the signer saw it (see *The Document as It Was Signed* in *Working with the Raw
@@ -1081,6 +1169,28 @@ The kinds, all in `PdfIssueKind` (which is not exhaustive: handle kinds you do n
   `ValidatePages`. Typed members: `PageIndex` and `ObjectId`; context `entry`.
 - `ReplacedObject`: a repaired file defines an object more than once, and the later definition replaces the earlier.
   Typed members: `ObjectId`; context `earlierOffset` and `laterOffset`; `Count` on the summary issue.
+- `FileStructureRepaired`: the structure of the file was tolerated while it was opened. The code says what:
+  `format.header-missing` (no `%PDF-` header) or `format.header-version-invalid` (the header has no valid
+  `major.minor` version); in both the version is assumed to be 1.4. Context `assumedVersion`, and `header` (the text
+  found) for an invalid version. `format.generation-clamped`: an object's generation number in its header is out of
+  range (above 65535, or too large for a number), and the object is read as generation 0, which is what a reference to
+  it names. Typed members: `ObjectId` (with generation 0); context `writtenGeneration` and `offset`; `Count` on the
+  summary issue for clamps beyond the first 100. `format.root-fallback`: the trailer's `/Root` is not a catalog with a
+  page tree (some files name an information-like dictionary there), so another one is used. The repair looks for a
+  catalog with a page tree, in the repair scan and inside object streams, newest first; when there is none, it uses the
+  top of a page tree (a `/Type /Pages` node without a `/Parent`) under a catalog made for it, which becomes an object of
+  the document (a save writes it). Typed members: `ObjectId`, the catalog or the page tree top chosen; context
+  `fallback` (`catalog` or `page-tree-root`) and `declaredRoot` (the root the trailer named, `1 0 R` or
+  `direct dictionary`). A root that cannot be loaded, and a catalog without pages when nothing better exists, are not
+  replaced: the latter still reports `PageAccessFailure` and `PagesNotRecoverable`. Severity `Warning`.
+- `EncryptionUnreadable` (code `encryption.unreadable`, severity `Error`): the trailer's `/Encrypt` names an encryption
+  dictionary that cannot be read (it is not a dictionary, a required entry is missing, or an object it needs is
+  damaged), so the document opened without decryption. Context `reason`: why it could not be read. What you see in
+  such a document is described under *Encrypted Documents*: the page tree and the page sizes, which are stored
+  unencrypted, stay readable; strings are returned as stored and may be ciphertext; a stream that needs decryption fails
+  with a `PdfFormatException` with the same code (page content is then an `InvalidPageContents` issue from
+  `ValidatePages()` and an `UnreadableContent` issue from the interpreter); `IsEncrypted` is `true`, `Encryption` is
+  `null`, and the document cannot be saved.
 - `ConflictingTrailers`: the trailers of a repaired file that name the same root disagree on `/Encrypt` (for example a
   later trailer without it after a table whose trailer has it); the trailer that decides is the newest one naming the
   root, so the document is read as plain or encrypted accordingly. Context `encrypt` is `applied` or `ignored`.
@@ -1669,6 +1779,8 @@ example in a `default` branch) and never assume the list is complete.
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
+| `FileStructureRepaired` | A bad header, generation number, or `/Root` was tolerated on opening; see the code |
+| `EncryptionUnreadable` | `/Encrypt` cannot be read, so the document opens without decryption (an `Error`) |
 | `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
@@ -2432,11 +2544,11 @@ data). An unusable `/Decode` array is not hidden silently: the image is still li
 yourself has one `ImageDefect` warning in `Issues` for each such image dictionary, with the page and the image object;
 the static `Extract` returns only the images.
 
-`EncodedData` is the data as stored. `Decode()` undoes the general-purpose filters (Flate, LZW, ASCII hex, ASCII 85,
-and run length, with predictors) and stops before an image compression filter, like `PdfStream.Decode` (see *Streams
+`EncodedData` is the data as stored. `Decode()` undoes the general-purpose filters (Flate, LZW, Brotli, ASCII hex, ASCII
+85, and run length, with predictors) and stops before an image compression filter, like `PdfStream.Decode` (see *Streams
 and Filters*): JPEG data comes back as the bytes of a JPEG file, and JPEG 2000, CCITT fax, and JBIG2 data stay encoded
-with the filters left to apply. PdfKit never decodes pixels or converts colors; pass the data to an imaging library
-such as CanvasNet.
+with the filters left to apply. PdfKit never decodes pixels or converts colors; pass the data to an imaging library such
+as CanvasNet.
 
 `new PdfImageExtractionOptions { IncludeUndrawnImages = true }` also lists, after the drawn images, the image XObjects
 in the resources of the page (and of the forms it draws) that the content never draws, with `IsDrawn` `false` and no
@@ -3035,8 +3147,8 @@ run limit: the same `OperationLimitReached`, `UnreadableContent`, and `FontError
 A font is charged once, to the run that loads it into the `PdfInterpreterCache`, with the exact bytes its streams
 decoded to; a font that is already in the cache costs nothing again, so interpreters that share a budget should share
 the cache. A font stream that does not fit what is left of the budget is skipped, and is charged only what its decode
-produced before it stopped (a failed Flate, LZW, or run-length decode is charged what was left, since it fails only when
-its output does not fit).
+produced before it stopped (a failed Flate, LZW, Brotli, or run-length decode is charged what was left, since it fails
+only when its output does not fit).
 
 A budget is thread-safe: interpreters on different threads may share one (each interpreter, and each cache, still
 belongs to one thread at a time). Every counter is reserved with a compare-and-swap loop, so the budget never lets the
@@ -3643,6 +3755,14 @@ list is a snapshot, read when first requested. A tree nested deeper than 32 leve
 deeper entries are reported as the limit `EmbeddedFileTreeDepth` (limit value 32) with `IsTruncated` set; the limit
 `EmbeddedFileEntries` (limit value 1,048,576) is reserved for a tree with too many entries.
 
+**Encrypted embedded files that need the password.** A document can encrypt only its embedded files, with a crypt filter
+whose `/AuthEvent` is `/EFOpen` (ISO 32000-2 §7.6.5; see *Encrypted Documents*). Opened without a password, such a
+document is readable, but `Files` does not list its locked files: each is reported in `Issues` as an
+`EmbeddedFileDefect` with the code `encryption.password-required` (the message says that the file is encrypted and that
+the document was opened without a password), and `PdfDocument.Encryption.Credential` is `NotAuthenticated`. The contents
+of a locked file are never returned as ciphertext. Open the document with the password
+(`PdfDocument.Open(path, password)`) to list the files and read them with `GetBytes()` as usual.
+
 ## Embedding Files
 
 `PdfDocument.EmbeddedFileBuilder.Add(fileName, data, options)` embeds a file in a document: for example the Markdown
@@ -3755,8 +3875,8 @@ embedded without a relationship become associated files with the relationship `U
 
 **What you must take care of.** `EnablePdfA` writes the entries; it does not make a document conform. Embed every font
 (`PdfEmbeddedFont`; the standard 14 fonts are not embedded and are not allowed), tag the content for level A, do not use
-what PDF/A-3 forbids (encryption, JavaScript, LZW streams, external content, and others; transparency is allowed in
-PDF/A-3), and let the checker find what you missed. An encrypted document cannot be saved as it is
+what PDF/A-3 forbids (encryption, JavaScript, LZW and Brotli streams, external content, and others; transparency is
+allowed in PDF/A-3), and let the checker find what you missed. An encrypted document cannot be saved as it is
 (`PdfSaveOptions.RemoveEncryption` writes a decrypted copy), and saving with `PdfSaveOptions.Encryption` is refused
 after `EnablePdfA` (`encryption.pdfa-forbidden`).
 
@@ -3909,11 +4029,15 @@ file from a PdfKit-written PDF/A-3 file needs one added before veraPDF accepts i
 repository does so).
 
 Shared by the parts: an identification that matches, no encryption, a file identifier in an opened file, embedded fonts,
-no LZW or Crypt filter, no external content or transfer functions, no `/NeedAppearances true`, no XFA, no automatic
-optional content states, and, in PDF/A-1 to PDF/A-3, XMP extension schemas for the properties PDF/A does not predefine.
-The information dictionary and the XMP metadata are required to be equal in PDF/A-1 only (title, author with exactly one
-`dc:creator`, subject, keywords, creator, producer, and both dates, each when the information entry is present);
-PDF/A-2 and PDF/A-3 do not require it, and PDF/A-4 forbids the information dictionary instead.
+no LZW or Crypt filter, no `BrotliDecode` filter (not part of ISO 32000, so no level allows it; the streams reachable
+from the catalog are counted in one `ForbiddenFilter` issue of its own), no external content or transfer functions, no
+`/NeedAppearances true`, no XFA, no automatic optional content states, a valid `%PDF-` header (a file opened without
+one, or with an invalid version, has the version 1.4 assumed for it and is reported as `VersionNotSupported`, so the
+assumed version never passes the header check), and, in PDF/A-1 to PDF/A-3, XMP extension schemas for the properties
+PDF/A does not predefine. The information dictionary and the XMP metadata are required to be equal in PDF/A-1 only
+(title, author with exactly one `dc:creator`, subject, keywords, creator, producer, and both dates, each when the
+information entry is present); PDF/A-2 and PDF/A-3 do not require it, and PDF/A-4 forbids the information dictionary
+instead.
 
 For PDF/A-4 (ISO 19005-4, based on PDF 2.0) the checker reports a header other than `%PDF-2.n` (6.1.2-1), a missing or
 other `pdfaid:rev` than 2020 (6.7.3-5) and a conformance letter other than none, `E`, or `F` (6.7.3-3), a trailer with
@@ -5949,12 +6073,13 @@ The container mapping (the same one the import factories use; see *Container Map
   otherwise). Group 4 with byte-aligned rows and Group 3 without end-of-line codes cannot be described by a TIFF and are
   refused.
 
-Everything else needs a decoder and returns `false`: Flate without a predictor, LZW, run length, JBIG2, CMYK (as PNG),
-Lab, Separation, DeviceN, soft masks, and non-default `/Decode` arrays. The reason is a stable code of `PdfErrorCodes`:
-`export.image-mask`, `export.soft-mask`, `export.mask`, `export.decode-array`, `export.unsupported-color-space`,
-`export.unsupported-bit-depth`, `export.filter-chain`, `export.needs-decode`, `export.parameter-mismatch`,
-`export.unknown-size`, `export.unsupported-ccitt`, `export.invalid-data`, `export.corrupt-data`, and
-`export.length-mismatch` (see the error-code catalog). `TryExportFile` never throws for malformed data.
+Everything else needs a decoder and returns `false`: Flate without a predictor, LZW, run length, Brotli, JBIG2, CMYK (as
+PNG), Lab, Separation, DeviceN, soft masks, and non-default `/Decode` arrays. The reason is a stable code of
+`PdfErrorCodes`: `export.image-mask`, `export.soft-mask`, `export.mask`, `export.decode-array`,
+`export.unsupported-color-space`, `export.unsupported-bit-depth`, `export.filter-chain`, `export.needs-decode`,
+`export.parameter-mismatch`, `export.unknown-size`, `export.unsupported-ccitt`, `export.invalid-data`,
+`export.corrupt-data`, and `export.length-mismatch` (see the error-code catalog). `TryExportFile` never throws for
+malformed data.
 
 **Damaged Flate data is detected.** A file that `TryExportFile` returns for a Flate image is one a PNG decoder can read
 to the end. Before it returns a PNG, the method inflates the Flate data once, in memory-bounded pieces and without
@@ -7745,6 +7870,13 @@ not apply. A key can be added to a kind in a later version, so read the ones you
 - `entry` (`InvalidPageContents`): the position of the `/Contents` entry.
 - `earlierOffset` and `laterOffset` (`ReplacedObject`): the file offsets of the two definitions of the object.
 - `encrypt` (`ConflictingTrailers`): `applied` or `ignored`, what the document was read with.
+- `assumedVersion` and `header` (`FileStructureRepaired`, header codes): the version assumed (`1.4`), and the header
+  text found after `%PDF-` (absent when the header is missing).
+- `writtenGeneration` and `offset` (`FileStructureRepaired`, `format.generation-clamped`): the generation number as
+  written in the object header, and the offset of the header.
+- `fallback` and `declaredRoot` (`FileStructureRepaired`, `format.root-fallback`): `catalog` or `page-tree-root`, what
+  was used instead of the root the trailer named, and that root (`1 0 R` or `direct dictionary`).
+- `reason` (`EncryptionUnreadable`): why the encryption dictionary could not be read.
 - `handling` (hidden text issues): `Exclude` or `Mark`, the `PdfHiddenTextHandling` that was applied.
 - `source` (extraction issues made from a content issue): the kind of that content issue.
 - `resourceCategory` and `resourceName` (issues made from a missing resource): the category and name of the resource.
@@ -7894,14 +8026,20 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `format.page-tree-invalid` | `PdfFormatException` | The page tree is malformed in a way that stops the operation. |
 | `format.conflicting-trailers` | `PdfIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
 | `format.replaced-object` | `PdfIssue` | A repaired file defines an object more than once. |
+| `format.structure-repaired` | `PdfIssue` | The file structure was tolerated on opening; a finer code says what. |
+| `format.header-missing` | `PdfIssue` | The file has no `%PDF-` header; the version is assumed to be 1.4. |
+| `format.header-version-invalid` | `PdfIssue` | The header has no valid `major.minor` version; 1.4 is assumed. |
+| `format.generation-clamped` | `PdfIssue` | An object's generation number is out of range; it is read as 0. |
+| `format.root-fallback` | `PdfIssue` | The trailer's `/Root` has no page tree; another is used. |
 | `format.predictor-row-size` | `PdfFormatException` | A predictor row size beyond the maximum; not a budget. |
 | `limit.exceeded` | exceptions, issues | A budget was spent; issues name it in `LimitName`. |
 | `limit.decoded-size` | exceptions, issues | The decoded size limit or decoding budget was spent. |
 | `limit.nesting-depth` | exceptions and issues | Nesting deeper than the limit or the stack allows. |
 | `limit.issues-exceeded` | issues | More issues than the limit allows; later ones are not reported. |
-| `encryption.password-required` | `PdfPasswordException` | The document is encrypted and no password was given. |
+| `encryption.password-required` | `PdfPasswordException`, `PdfIssue` | No password given (an issue: a locked file). |
 | `encryption.password-incorrect` | `PdfPasswordException` | The password is neither the owner nor the user password. |
 | `encryption.invalid` | `PdfFormatException` | The encryption dictionary or the encrypted data is malformed. |
+| `encryption.unreadable` | `PdfFormatException`, `PdfIssue` | `/Encrypt` cannot be read; no decryption is done. |
 | `encryption.unsupported-handler` | `PdfUnsupportedFeatureException` | A handler other than Standard. |
 | `encryption.unsupported-version` | `PdfUnsupportedFeatureException` | A `/V` and `/R` that are not supported. |
 | `encryption.unsupported-method` | `PdfUnsupportedFeatureException` | A crypt filter method not supported. |
@@ -8056,6 +8194,11 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `FormatPageTreeInvalid` | `format.page-tree-invalid` |
 | `FormatConflictingTrailers` | `format.conflicting-trailers` |
 | `FormatReplacedObject` | `format.replaced-object` |
+| `FormatStructureRepaired` | `format.structure-repaired` |
+| `FormatHeaderMissing` | `format.header-missing` |
+| `FormatHeaderVersionInvalid` | `format.header-version-invalid` |
+| `FormatGenerationClamped` | `format.generation-clamped` |
+| `FormatRootFallback` | `format.root-fallback` |
 | `LimitExceeded` | `limit.exceeded` |
 | `LimitDecodedSize` | `limit.decoded-size` |
 | `LimitNestingDepth` | `limit.nesting-depth` |
@@ -8063,6 +8206,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `EncryptionPasswordRequired` | `encryption.password-required` |
 | `EncryptionPasswordIncorrect` | `encryption.password-incorrect` |
 | `EncryptionInvalid` | `encryption.invalid` |
+| `EncryptionUnreadable` | `encryption.unreadable` |
 | `EncryptionUnsupportedHandler` | `encryption.unsupported-handler` |
 | `EncryptionUnsupportedVersion` | `encryption.unsupported-version` |
 | `EncryptionUnsupportedMethod` | `encryption.unsupported-method` |
@@ -8257,7 +8401,8 @@ new.
   the document is in use; the stream's position is unchanged); any other stream is copied.
 - `static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null, PdfOpenOptions? options = null)`: opens
   file data without copying it (a `byte[]` converts).
-- `Version HeaderVersion`: the version in the `%PDF-` header; for a created document, the version a save writes.
+- `Version HeaderVersion`: the version in the `%PDF-` header (assumed to be 1.4 when the header is missing or invalid,
+  see *Opening a Document*); for a created document, the version a save writes.
 - `Version Version { get; set; }`: the effective version, the later of the header and catalog versions; settable to
   1.0 to 1.7 or 2.0.
 - `PdfDictionary Trailer`: the trailer of the newest revision.
@@ -8424,7 +8569,8 @@ new.
 `StreamMethod`, `EmbeddedFileMethod`, `EncryptMetadata`, `Permissions`, `RawPermissions`, and `Credential`. The
 enumerations are `PdfEncryptionAlgorithm` (`None`, `Rc4`, `Aes128`, `Aes256`), `PdfCryptMethod` (`None`, `Rc4`,
 `AesV2`, `AesV3`), `PdfPermissions` (flags: `Print`, `Modify`, `Copy`, `Annotate`, `FillForms`, `AccessibilityExtract`,
-`Assemble`, `HighQualityPrint`), and `PdfEncryptionCredential` (`EmptyUserPassword`, `UserPassword`, `OwnerPassword`).
+`Assemble`, `HighQualityPrint`), and `PdfEncryptionCredential` (`EmptyUserPassword`, `UserPassword`, `OwnerPassword`,
+`NotAuthenticated`).
 Instances are immutable.
 
 ### PdfSaveOptions and PdfSaveResult

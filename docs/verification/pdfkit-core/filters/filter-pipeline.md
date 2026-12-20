@@ -38,8 +38,9 @@ complete. This scenario is tested by `FilterPipeline_Decode_NoFilter_ReturnsData
 **FilterPipeline_Decode_NullFilter_ReturnsDataUnchanged** (boundary): a `null` filter entry means no filter. This
 scenario is tested by `FilterPipeline_Decode_NullFilter_ReturnsDataUnchanged`.
 
-**FilterPipeline_Decode_StandardFilterNames_DecodeData**: each standard filter decodes its data under its full name
-and its abbreviation (ten cases). This scenario is tested by `FilterPipeline_Decode_StandardFilterNames_DecodeData`.
+**FilterPipeline_Decode_StandardFilterNames_DecodeData**: each standard filter decodes its data under its full name and
+its abbreviation (ten cases) and `BrotliDecode` under its full name. This scenario is tested by
+`FilterPipeline_Decode_StandardFilterNames_DecodeData`.
 
 **FilterPipeline_Decode_FilterArray_AppliesInOrder**: hexadecimal over Flate is undone hexadecimal first. This
 scenario is tested by `FilterPipeline_Decode_FilterArray_AppliesInOrder`.
@@ -146,6 +147,23 @@ the data. This scenario is tested by `FilterPipeline_Encode_NoFilters_ReturnsCop
 **FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException** (error path): `LZWDecode`,
 `RunLengthDecode`, `DCTDecode`, `Crypt`, and an unknown name are refused. This scenario is tested by
 `FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException`.
+
+**FilterPipeline_Decode_BrotliDecodeWithPredictors_ReturnsOriginal**: Brotli-compressed rows with the PNG Up predictor
+(`/Predictor 12`, `/Colors 3`, `/Columns 2`) and one Brotli-compressed row with the TIFF predictor decode to the
+original data. This scenario is tested by `FilterPipeline_Decode_BrotliDecodeWithPredictors_ReturnsOriginal`.
+
+**FilterPipeline_Decode_BrotliInChainAndAbbreviation_ChainsAndRejectsAbbreviation** (error path): Brotli data that is
+base-85 encoded decodes through the chain `[ASCII85Decode BrotliDecode]`, and the made-up abbreviation `Br` is an
+unknown filter and an unsupported feature. This scenario is tested by
+`FilterPipeline_Decode_BrotliInChainAndAbbreviation_ChainsAndRejectsAbbreviation`.
+
+**FilterPipeline_Decode_BrotliCharged_ToBudget** (boundary): the 1,000 zero bytes of a Brotli stream are charged to a
+budget; with one byte too few left the decode is refused with the code `limit.decoded-size` and the budget spent. This
+scenario is tested by `FilterPipeline_Decode_BrotliCharged_ToBudget`.
+
+**FilterPipeline_Encode_BrotliDecode_ThrowsPdfUnsupportedFeatureException** (error path): encoding for `BrotliDecode` is
+refused with a message that names `/BrotliDecode` and the code `filter.unsupported`. This scenario is tested by
+`FilterPipeline_Encode_BrotliDecode_ThrowsPdfUnsupportedFeatureException`.
 
 **FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException** (error path): a null list and a null name are
 rejected. This scenario is tested by `FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException`.

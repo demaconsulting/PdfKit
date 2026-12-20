@@ -30,8 +30,10 @@ counter of the `Foundation` folder that `PdfInterpreterBudget` is made of) that 
 share: every charge is then also taken from that counter, and `Remaining` is what both have left.
 
 **KnownFilters**: `Dictionary<PdfName, FilterInfo>` — every accepted spelling of every known filter mapped to its
-full name and kind (`Flate`, `Lzw`, `AsciiHex`, `Ascii85`, `RunLength`, `Crypt`, or `Image`). The abbreviations of
-ISO 32000-2 Table 92 (`Fl`, `LZW`, `AHx`, `A85`, `RL`, `DCT`, `CCF`) map to the same entries as the full names. Built
+full name and kind (`Flate`, `Lzw`, `Brotli`, `AsciiHex`, `Ascii85`, `RunLength`, `Crypt`, or `Image`). The
+abbreviations of
+ISO 32000-2 Table 92 (`Fl`, `LZW`, `AHx`, `A85`, `RL`, `DCT`, `CCF`) map to the same entries as the full names;
+`BrotliDecode` is registered under its full name only, because the Brotli extension defines no abbreviation. Built
 once and only read afterwards, so concurrent lookups are safe.
 
 **Parameter names**: private `PdfName` constants for `/Predictor`, `/Colors`, `/BitsPerComponent`, `/Columns`, and
@@ -53,9 +55,11 @@ DefaultMaxOutputBytes)**: decodes the data.
      no parameters.
   3. For each filter in order: report an unknown name as unsupported; at an image filter, return the data so far with
      the remaining names (converted to full names) and parameters; otherwise apply the filter (step 4).
-  4. `Crypt` returns the data unchanged. `FlateDecode` and `LZWDecode` decode and then reverse the predictor when
+  4. `Crypt` returns the data unchanged. `FlateDecode`, `LZWDecode`, and `BrotliDecode` decode and then reverse the
+     predictor when
      `/Predictor` is not 1, using the defaults of ISO 32000-2 Table 8 (`/Colors` 1, `/BitsPerComponent` 8, `/Columns`
-     1, `/EarlyChange` 1). The ASCII and run-length filters decode directly. Every decoding filter, including
+     1, `/EarlyChange` 1; `BrotliDecode` has no `/EarlyChange`). The ASCII and run-length filters decode directly.
+     Every decoding filter, including
      `ASCIIHexDecode`, receives `maxOutputBytes` and enforces it before allocating or writing beyond it.
 - *Preconditions*: `dictionary` is not null; `maxOutputBytes` is between 0 and the maximum array length.
 - *Postconditions*: The dictionary and data are not modified. With no filter to apply (or only `Crypt`), the result's
@@ -67,7 +71,8 @@ DefaultMaxOutputBytes)**: decodes the data.
 decodes the data as above, charging a shared budget (`DecodeCore` implements both overloads).
 
 - *Algorithm*: each decoding filter (`Crypt` excepted) receives as its limit what the budget has left (at most
-  `DefaultMaxOutputBytes`) and is charged its output when it completes (`ApplyCharged`). When it fails, a Flate, LZW, or
+  `DefaultMaxOutputBytes`) and is charged its output when it completes (`ApplyCharged`). When it fails, a Flate, LZW,
+  Brotli, or
   run-length filter — which tolerate damaged data and fail only when their output does not fit, or their predictor
   parameters are malformed — spends what is left (`Exhaust`); another filter, whose output is smaller than its input, is
   charged its input. Data that no filter changes is charged its length, and refused (spending the budget) when it
@@ -139,7 +144,8 @@ otherwise; used by `TryRemoveCryptFilters`, for which a reference without a reso
 
 #### Dependencies
 
-- **FlateFilter**, **LzwFilter**, **AsciiHexFilter**, **Ascii85Filter**, **RunLengthFilter**, **Predictor** — the
+- **FlateFilter**, **LzwFilter**, **AsciiHexFilter**, **Ascii85Filter**, **RunLengthFilter**, **BrotliFilter**,
+  **Predictor** — the
   filter algorithms.
 - **PdfDictionary**, **PdfArray**, **PdfName**, **PdfObject** (`PdfNull`, `PdfNumber`, `PdfReference`,
   `IPdfObjectResolver`) — reading the filter entries.

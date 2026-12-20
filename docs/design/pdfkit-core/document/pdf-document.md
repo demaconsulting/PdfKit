@@ -86,8 +86,17 @@ without `publiclyVisible`), is copied as usual.
 **Open(ReadOnlyMemory&lt;byte&gt;, password, options)** (a `byte[]` converts): opens the data without copying.
 
 1. Find the `%PDF-` header with `CrossReferenceReader.FindHeaderOffset` (first 1024 bytes) and parse the `major.minor`
-   version after it.
-2. Open the `ObjectStore`, which finds the catalog (see *ObjectStore*).
+   version after it (`ReadHeader`). A missing marker, or a marker without a valid `major.minor` (`%PDF-1.`, `%PDF-1`,
+   `%PDF-x.y`), does not stop the open: the header version is assumed to be 1.4 (`AssumedVersion`; pdf.js leaves the
+   version unset, so 1.4 is this library's choice, not pdf.js behavior), the problem is kept (`HeaderProblem.Missing` or
+   `InvalidVersion`, with the header text of at most 16 characters), and `Issues` reports it. `HasValidHeader` is the
+   internal read-only property the PDF/A checker uses.
+2. Open the `ObjectStore`, which finds the catalog (see *ObjectStore*). For a file with **no header**, the open is
+   accepted only when the store opens and its catalog's `/Pages` leads to a dictionary (`ObjectStore.RootHasPages`);
+   otherwise, and when the store cannot open for a reason that is not a password, an unsupported feature, or a spent
+   limit, the open fails with the existing `PdfFormatException` "The data has no %PDF- header; it is not a PDF file."
+   (so empty data, random bytes, and other file formats are still refused). A file with a header (valid or not) keeps
+   the messages of the object store.
 3. Read the catalog's `/Version` name; the effective version is the later of the two. The entry is optional and
    advisory, so a `/Version` that refers to an object that cannot be loaded (`PdfFormatException` or
    `PdfUnsupportedFeatureException`) is treated like a missing or invalid one rather than failing the open.
@@ -101,7 +110,10 @@ root (object 2, `/Type /Pages /Kids [] /Count 0`), points the catalog's `/Pages`
 with `/Root 1 0 R`. No `/Info` is added until information is set.
 
 **Catalog**: the dictionary the trailer's `/Root` resolves to, so that a replaced catalog is seen; the catalog found
-when opening or creating when `/Root` no longer leads to a dictionary.
+when opening or creating when `/Root` no longer leads to a dictionary. When the object store made a catalog for the top
+of a page tree (`CatalogIsSynthetic`), the constructor adds it to the document's tracker as a new object and names it in
+the trailer's `/Root` (as `Create()` does for its catalog), so that `Catalog` resolves it and a save writes it; only
+this case is promoted, a direct `/Root` dictionary keeps its behavior.
 
 **Pages**: on first access, the tolerant `PageTree.Build(Catalog, this, issues)`, with the tracker, the resource cache,
 and the document set on every page so that its content methods can add objects, its content builders share resources,
@@ -120,12 +132,24 @@ exception during the walk, or a catalog that cannot be read at all, where `WalkP
 
 **Issues**: builds the page list first (so the tree issues are complete; after a page operation the tree is walked again
 for them), then returns a new list holding the tree issues, the content issues of `ValidatePages` when it has run, and
-the repair issues. The repair issues start with one `ConflictingTrailers` warning when the repair scan found trailers
-for the same root that disagree on `/Encrypt` (`Context` key `encrypt` is `applied` or `ignored`, by whether the
-document is read as encrypted), and continue with the object store's structured replacements: one `ReplacedObject` issue
-per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffset` and `laterOffset`), and one issue
-with `Count` for the replacements beyond the recording cap of 100 (the same cap as the string repair notes, which stay
-unchanged). A created document has no store and so no repair issues.
+the repair issues. The open-time issues come first: one `FileStructureRepaired` warning when the header is missing (code
+`format.header-missing`) or has no valid version (`format.header-version-invalid`), with `Context` keys `assumedVersion`
+(`1.4`) and, when there is header text, `header`. The repair issues continue with one `ConflictingTrailers` warning when
+the repair scan found trailers for the same root that disagree on `/Encrypt` (`Context` key `encrypt` is `applied` or
+`ignored`, by whether the document is read as encrypted), and continue with the object store's structured replacements:
+one `ReplacedObject` issue per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffset` and
+`laterOffset`), and one issue with `Count` for the replacements beyond the recording cap of 100 (the same cap as the
+string repair notes, which stay unchanged). The open-time issues also include one `FileStructureRepaired` warning with
+the code `format.generation-clamped` for each object whose out-of-range generation number was read as 0 (`ObjectId` with
+generation 0, `Context` keys `writtenGeneration` and `offset`; one summary issue with `Count` beyond the first 100),
+and, when the store used another root than the trailer declared (`ObjectStore.RootFallback`), one
+`FileStructureRepaired` warning with the code `format.root-fallback` (`ObjectId` the catalog or page tree top chosen,
+`Context` keys `fallback` (`catalog` or `page-tree-root`) and `declaredRoot`). When the store could not read the
+trailer's encryption dictionary (`ObjectStore.EncryptionProblem`), the open-time issues end with one
+`EncryptionUnreadable` issue of severity `Error`, with the code `encryption.unreadable` and the `Context` key `reason`.
+A file whose table is sound reports a
+clamp only once the object has been loaded, so the cached list carries the store's `ClampedGenerationStamp` and is built
+again when it has changed. A created document has no store and so no repair issues.
 
 **ValidatePages()**: for every page, reads the `/Contents` entries with `PdfPage.ReadContentStreams()` and
 keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitReached` issue (limit name
@@ -205,7 +229,11 @@ list and information, which may contain the replaced object. `AddObject` throws 
 tracker has no number left below `int.MaxValue`.
 
 **Save(Stream, options)**: checks the stream (not null, writable, and at position 0 when seekable) and the options
-(`PdfSaveOptions.Default` when null, `PdfSaveOptions.Validate` for the combinations), then:
+(`PdfSaveOptions.Default` when null, `PdfSaveOptions.Validate` for the combinations), then refuses a document whose
+encryption dictionary could not be read (`ObjectStore.IsEncryptionUnreadable`) with a
+`PdfUnsupportedFeatureException` that has the code `encryption.unsupported-write`, in both modes and whatever the
+options (`RemoveEncryption` included), because the strings of such a document may still be ciphertext and a write would
+turn them into plain-looking data; then:
 
 - for a full save, completes the embedded fonts and the structure and calls `DocumentWriter.Write` with
   `FullSaveInput(this, trailer,

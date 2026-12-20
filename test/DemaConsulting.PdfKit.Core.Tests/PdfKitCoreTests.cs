@@ -981,6 +981,149 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that files with the defects of real-world documents that other readers open are opened with an issue
+    ///     that names the defect: a missing header, a header without a minor version, and (added with each leniency) a
+    ///     wrong root and an out-of-range generation number.
+    /// </summary>
+    /// <param name="defect">The name of the defect, for the failure message.</param>
+    /// <param name="data">The file bytes.</param>
+    /// <param name="code">The code the issue about the defect carries.</param>
+    [Theory]
+    [MemberData(nameof(LenientOpeningData))]
+    public void PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues(string defect, byte[] data, string code)
+    {
+        // Act: open the file with the public API
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page is read and the defect is reported with its code
+        Assert.True(document.PageCount >= 1, defect);
+        Assert.Contains(document.Issues, issue => issue.Kind == PdfIssueKind.FileStructureRepaired && issue.Code == code);
+    }
+
+    /// <summary>
+    ///     Gets the reproductions of <see cref="PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues"/>.
+    /// </summary>
+    public static TheoryData<string, byte[], string> LenientOpeningData =>
+        new()
+        {
+            {
+                "no header",
+                new PdfTestFileBuilder("%\u00E2\u00E3\u00CF\u00D3\n")
+                    .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                    .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+                    .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+                    .ClassicXref("/Root 1 0 R")
+                    .Build(),
+                PdfErrorCodes.FormatHeaderMissing
+            },
+            {
+                "header without a minor version",
+                new PdfTestFileBuilder("%PDF-1.\n")
+                    .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                    .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+                    .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+                    .Raw("trailer\n<< /Root 1 0 R >>\n")
+                    .Build(),
+                PdfErrorCodes.FormatHeaderVersionInvalid
+            },
+            {
+                "generation number out of range",
+                LenientOpeningTestFiles.BadCountAndOverflowingGeneration(),
+                PdfErrorCodes.FormatGenerationClamped
+            },
+            {
+                "trailer root is not the catalog",
+                LenientOpeningTestFiles.RootIsNotTheCatalog(),
+                PdfErrorCodes.FormatRootFallback
+            },
+            {
+                "no catalog, only the top of a page tree",
+                LenientOpeningTestFiles.OnlyThePageTreeTop(),
+                PdfErrorCodes.FormatRootFallback
+            },
+            {
+                "page tree top inside an object stream",
+                LenientOpeningTestFiles.CompressedPageTreeTop(),
+                PdfErrorCodes.FormatRootFallback
+            },
+            {
+                "direct root dictionary and a header without a minor version",
+                LenientOpeningTestFiles.DirectRootDictionary(),
+                PdfErrorCodes.FormatHeaderVersionInvalid
+            },
+        };
+
+    /// <summary>
+    ///     Proves that a document stored with the Brotli filter (object stream, cross-reference stream, and page content)
+    ///     is read through the public API, and that the PDF/A check flags the filter.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_BrotliStreams_Document_ReadsPageContentAndFlagsPdfA()
+    {
+        // Arrange and act: open a document made of Brotli streams
+        using var document = PdfDocument.Open(DecodingTestFiles.BrotliDocument());
+
+        // Assert: the page and its content are read, and PDF/A reports the filter
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(DecodingTestFiles.ContentText, Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.Contains(
+            PdfAChecker.Check(document),
+            issue => issue.Kind == PdfAIssueKind.ForbiddenFilter && issue.Message.Contains("BrotliDecode", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that a document whose trailer names an encryption dictionary that cannot be read (the shape of the pdf.js
+    ///     file <c>PDFBOX-4352-0.pdf</c>) opens through the public API with its page count and page size, the error issue
+    ///     with its code, and no encryption details, while its streams cannot be read and the document cannot be saved.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_UnreadableEncryption_Document_OpensWithIssue()
+    {
+        // Arrange and act: open the repaired file with the damaged encryption dictionary
+        using var document = PdfDocument.Open(DecodingTestFiles.DamagedEncryptDictionaryWithoutXref());
+
+        // Assert: the pages are available and the problem is reported as an error with the code
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(200, document.Pages[0].MediaBox.Width);
+        Assert.Contains(
+            document.Issues,
+            issue => issue.Kind == PdfIssueKind.EncryptionUnreadable && issue.Severity == PdfIssueSeverity.Error && issue.Code == "encryption.unreadable");
+        Assert.True(document.IsEncrypted);
+        Assert.Null(document.Encryption);
+
+        // Assert: what needs decryption is refused, and the document is not written
+        Assert.Throws<PdfFormatException>(() => document.Pages[0].GetContentData());
+        Assert.Throws<PdfUnsupportedFeatureException>(() => document.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a document that encrypts only its embedded files with an <c>/EFOpen</c> crypt filter (the shape of the
+    ///     pdf.js file <c>auth-event-ef-open.pdf</c>) opens through the public API without a password, lists no locked file
+    ///     but reports it with the code that asks for the password, and gives the file's plain bytes when opened with the
+    ///     password.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EmbeddedFileAuthentication_EfOpenDocument_OpensAndLocksFiles()
+    {
+        // Arrange: the document, built with an independent encryptor
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", "EFOpen");
+        var data = DecodingTestFiles.EmbeddedFileEncryptedDocument(encryptor, "attachment text"u8.ToArray());
+
+        // Act: open without and with the password
+        using var locked = PdfDocument.Open(data);
+        using var unlocked = PdfDocument.Open(data, "user");
+
+        // Assert: without a password the page is read, the file is reported as locked, and nothing is returned as its contents
+        Assert.Equal(1, locked.PageCount);
+        Assert.Equal(PdfEncryptionCredential.NotAuthenticated, locked.Encryption!.Credential);
+        Assert.Empty(locked.EmbeddedFiles);
+        Assert.Contains(locked.EmbeddedFiles.Issues, issue => issue.Kind == PdfIssueKind.EmbeddedFileDefect && issue.Code == "encryption.password-required");
+
+        // Assert: with the password the file is listed and read
+        Assert.Equal("attachment text", Encoding.ASCII.GetString(Assert.Single(unlocked.EmbeddedFiles).GetBytes()));
+    }
+
+    /// <summary>
     ///     Proves that truncating a document anywhere yields either a readable document or a PDF exception, and
     ///     never another exception or a hang.
     /// </summary>

@@ -79,6 +79,28 @@ structured records of object 2 in file order, each record's later offset being t
 unrecorded replacements. This scenario is tested by
 `CrossReferenceRepair_Scan_ManyReplacements_StructuredRecordsCapped`.
 
+**CrossReferenceRepair_Scan_OverflowingGeneration_FindsObjectWithGenerationZero**: a file that writes its page as
+`3 18446744073709551616 obj` and its content stream as `4 233245 obj` (the shape of the pdf.js file
+`poppler-85140-0.pdf`, with a wrong `/Count`) has both objects in the table with generation 0, and two records with the
+generation as written and the offset of the header. This scenario is tested by
+`CrossReferenceRepair_Scan_OverflowingGeneration_FindsObjectWithGenerationZero`.
+
+**CrossReferenceRepair_Scan_ManyClampedGenerations_RecordsCapped** (boundary): 150 objects with the generation 99999
+give 100 records and 50 unrecorded clamps. This scenario is tested by
+`CrossReferenceRepair_Scan_ManyClampedGenerations_RecordsCapped`.
+
+**CrossReferenceRepair_Scan_GenerationNotDigits_FindsNoObject** (error path): `3 1.5 obj` is not taken for an object
+header, so only object 1 is found and no clamp is recorded. This scenario is tested by
+`CrossReferenceRepair_Scan_GenerationNotDigits_FindsNoObject`.
+
+**CrossReferenceRepair_Scan_PageTreeTopsAndDeclaredRoot_AreRecorded**: a file with a top (object 3), an inner node with
+a `/Parent` (4), a top that a later definition turns into a string (5), another top (6), and two trailers records the
+tops 3 and 6 in file order, and the direct root dictionary of the newest trailer as the declared root. This scenario is
+tested by `CrossReferenceRepair_Scan_PageTreeTopsAndDeclaredRoot_AreRecorded`.
+
+**CrossReferenceRepair_Scan_NoTrailer_HasNoDeclaredRoot** (boundary): a file without a trailer has no declared root and
+no page tree tops. This scenario is tested by `CrossReferenceRepair_Scan_NoTrailer_HasNoDeclaredRoot`.
+
 **CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried** (error path): the verbatim repro of the issue, whose first
 trailer names `/Encrypt` and last does not, yields a trailer without `/Encrypt`. This scenario is tested by
 `CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried`.

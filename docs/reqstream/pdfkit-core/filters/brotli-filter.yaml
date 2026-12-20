@@ -1,0 +1,48 @@
+---
+# BrotliFilter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the BrotliFilter unit of the Filters subsystem: decoding Brotli data of the BrotliDecode
+#   filter tolerantly and within an output limit
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        sections:
+          - title: BrotliFilter Unit Requirements
+            requirements:
+              - id: PdfKitCore-BrotliFilter-Decode
+                title: >-
+                  The BrotliFilter unit shall decode a Brotli stream (RFC 7932) to the original bytes and ignore bytes
+                  after the end of the stream.
+                justification: |
+                  The BrotliDecode filter of the PDF Association's Brotli extension stores a plain Brotli stream;
+                  files written by newer producers use it for object streams, cross-reference streams, fonts, and
+                  images, and none of that can be read until it is decoded.
+                tests:
+                  - BrotliFilter_Decode_RoundTrip_ReturnsOriginal
+                  - BrotliFilter_Decode_EmptyInput_ReturnsEmpty
+                  - BrotliFilter_Decode_TrailingBytes_AreIgnored
+
+              - id: PdfKitCore-BrotliFilter-DamagedData
+                title: >-
+                  The BrotliFilter unit shall return the bytes decoded before the damage when the Brotli data ends
+                  early or becomes invalid.
+                justification: |
+                  Like every expanding filter, a damaged stream should give its content up to the damage, so that a
+                  partly readable file is still read.
+                tests:
+                  - BrotliFilter_Decode_TruncatedData_ReturnsPrefix
+                  - BrotliFilter_Decode_InvalidData_DoesNotThrow
+
+              - id: PdfKitCore-BrotliFilter-OutputLimit
+                title: >-
+                  The BrotliFilter unit shall refuse to produce more than a caller-specified number of bytes,
+                  reporting larger output as malformed input before it is written.
+                justification: |
+                  Brotli compresses repeated data to a tiny size, so the decoded size must be bounded like that of
+                  every other expanding filter to stop a decompression bomb.
+                tests:
+                  - BrotliFilter_Decode_OutputAtAndBeyondLimit_AcceptsAndRefuses
+                  - BrotliFilter_Decode_Bomb_IsRefusedByLimit

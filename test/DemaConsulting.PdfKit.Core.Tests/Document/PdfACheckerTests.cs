@@ -443,6 +443,35 @@ public class PdfACheckerTests
     }
 
     /// <summary>
+    ///     Proves that a file with no <c>%PDF-</c> header does not pass the header check on the version it is assumed to
+    ///     have: the same document with its header is clean.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_NoHeader_ReportsVersionNotSupported()
+    {
+        // Arrange: a conforming file, and the same file with the header's marker spoiled (the offsets stay valid)
+        using var created = PdfDocument.Create();
+        var page = created.AddPage(PdfPageSize.A4);
+        page.BeginContent().BeginText().SetFont(PdfEmbeddedFont.Load(FontFixtures.OpenSans()), 12).MoveText(72, 700).ShowText("Text").EndText().Finish();
+        created.Info.Title = "Report";
+        created.EnablePdfA(PdfAConformance.A3b);
+        var bytes = created.ToArray();
+        var spoiledBytes = (byte[])bytes.Clone();
+        spoiledBytes[1] = (byte)'X';
+        using var intact = PdfDocument.Open(bytes);
+        using var spoiled = PdfDocument.Open(spoiledBytes);
+
+        // Act: check both
+        var intactKinds = Kinds(intact);
+        var spoiledKinds = Kinds(spoiled);
+
+        // Assert: only the file without a header is reported, although its assumed version is in range
+        Assert.Empty(intactKinds);
+        Assert.False(spoiled.HasValidHeader);
+        Assert.Equal([PdfAIssueKind.VersionNotSupported], spoiledKinds);
+    }
+
+    /// <summary>
     ///     Proves that content PDF/A forbids is reported once per kind: LZW and crypt filters, external streams, scripts and
     ///     other forbidden actions, named actions, additional actions of the catalog, form flags, automatic optional
     ///     content states, transfer functions, and annotation types.
@@ -493,6 +522,35 @@ public class PdfACheckerTests
         Assert.Contains(messages, message => message.Contains("1 stream(s) use the LZWDecode", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.Contains("1 stream(s) refer to external content", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.Contains("1 graphics state(s) set a transfer function", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that a stream that uses the Brotli filter is reported for every PDF/A level, with its own message, and
+    ///     that the message about the LZW and crypt filters is not affected.
+    /// </summary>
+    /// <param name="conformance">The conformance level.</param>
+    [Theory]
+    [InlineData(PdfAConformance.A1b)]
+    [InlineData(PdfAConformance.A2b)]
+    [InlineData(PdfAConformance.A3b)]
+    [InlineData(PdfAConformance.A4)]
+    public void PdfAChecker_Check_BrotliStream_ReportsForbiddenFilterForEveryLevel(PdfAConformance conformance)
+    {
+        // Arrange: a document with a Brotli stream reached from the catalog
+        using var document = Build(PdfAConformance.A3b, built =>
+        {
+            var brotli = new PdfStream(new PdfDictionary { [PdfNames.Filter] = new PdfName("BrotliDecode") }, new byte[] { 1 });
+            AddToCatalog(built, "Probe", new PdfArray { built.AddObject(brotli) });
+        });
+
+        // Act: check the rules of the level (only part 3 can be written, so the others are checked by their profile)
+        var forbidden = PdfAChecker.CheckRules(document, PdfAProfile.For(conformance))
+            .Where(issue => issue.Kind == PdfAIssueKind.ForbiddenFilter).ToList();
+
+        // Assert: one finding names the Brotli filter, and none names LZW
+        var finding = Assert.Single(forbidden);
+        Assert.Contains("1 stream(s) use the BrotliDecode filter", finding.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("LZWDecode", finding.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -169,6 +169,7 @@ internal static class InfoCommand
         {
             PdfEncryptionCredential.OwnerPassword => "owner password",
             PdfEncryptionCredential.UserPassword => "user password",
+            PdfEncryptionCredential.NotAuthenticated => "none (only the embedded files are encrypted; their contents need the password)",
             _ => "empty user password",
         };
 

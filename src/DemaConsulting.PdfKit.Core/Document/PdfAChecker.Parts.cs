@@ -46,13 +46,19 @@ public static partial class PdfAChecker
         // PDF/A-4 has no information dictionary: it may be present only with /PieceInfo, and then holds only /ModDate
         CheckInformationDictionary(document, profile, issues);
 
+        // A file with no valid header was opened with an assumed version, which must not pass for a conforming header
+        if (!document.HasValidHeader)
+        {
+            issues.Add(new PdfAIssue(PdfAIssueKind.VersionNotSupported, $"The file has no valid %PDF- header (a version is assumed to be {document.HeaderVersion.ToString(2)}); {profile.PartName} needs {profile.HeaderVersionText}."));
+        }
+
         // A created document has no file yet; a full save writes the header, the identifier, and the binary comment
         if (document.Revisions.Count == 0)
         {
             return;
         }
 
-        if (document.HeaderVersion < profile.MinHeaderVersion || document.HeaderVersion > profile.MaxHeaderVersion)
+        if (document.HasValidHeader && (document.HeaderVersion < profile.MinHeaderVersion || document.HeaderVersion > profile.MaxHeaderVersion))
         {
             issues.Add(new PdfAIssue(PdfAIssueKind.VersionNotSupported, $"The file header names PDF {document.HeaderVersion.ToString(2)}; {profile.PartName} needs {profile.HeaderVersionText}."));
         }

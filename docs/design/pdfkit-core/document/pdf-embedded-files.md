@@ -141,7 +141,13 @@ page index.
 dictionary are skipped with an `EmbeddedFileDefect`. The name is read (`/UF`, else `/F`, each only when a string,
 decoded with `PdfString.ToText`, cut at 4,096 characters). The embedded file stream is the first of the `/EF` entries
 `/UF`, `/F`, and then up to 16 further entries that resolves to a stream; a specification without one is skipped with an
-`EmbeddedFileDefect` naming the file ("no embedded file stream (external or broken)"). The stream's identity is the key
+`EmbeddedFileDefect` naming the file ("no embedded file stream (external or broken)"). When the document was opened
+without a password because only its embedded files are encrypted (`PdfEncryptionCredential.NotAuthenticated`, the
+`/AuthEvent /EFOpen` case) and the specification has a non-empty `/EF` dictionary, the stream cannot be loaded (the
+handler refuses it with a password exception, which `NameTreeReader.TryResolve` swallows), so the skip message says that
+the file is encrypted and needs the password, and the `EmbeddedFileDefect` issue carries the finer code
+`encryption.password-required` (`IssueLog.AddDefect(message, code)`): the file is not listed, and its contents are never
+returned as ciphertext. The stream's identity is the key
 for the duplicate check: a file already listed only gains the new flag, the page index when it had none, the annotation
 when it had none, and the tree key when it had none. Otherwise, when 10,000 files are listed, a `LimitReached` issue
 named `EmbeddedFiles` is recorded and the file is not added; else the descriptive entries are read and the file added.

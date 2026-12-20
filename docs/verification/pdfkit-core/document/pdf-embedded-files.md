@@ -112,6 +112,22 @@ levels below the root gives one `LimitReached` issue named `EmbeddedFileTreeDept
 negative size, and a checksum that is not a string read as absent with one defect each, and the checksum is not
 verified. This scenario is tested by `PdfEmbeddedFiles_DamagedParams_WarnsAndNull`.
 
+**PdfEmbeddedFiles_Files_EfOpenWithoutPassword_ListsNoFilesAndReportsLocked** (error path): a document that encrypts
+only its embedded file with a crypt filter whose `/AuthEvent` is `/EFOpen`, opened without a password, lists no file and
+has one `EmbeddedFileDefect` issue with the code `encryption.password-required` that says the file is encrypted and the
+document was opened without a password; the credential is `NotAuthenticated`. This scenario is tested by
+`PdfEmbeddedFiles_Files_EfOpenWithoutPassword_ListsNoFilesAndReportsLocked`.
+
+**PdfEmbeddedFiles_Files_EfOpenWithDanglingEntry_ReportsLockedOnlyForTheEncryptedFile** (error path): in the same kind
+of document, a second file specification whose `/EF` entry names an object that does not exist is not reported as
+locked: only the specification whose stream raised the deferred password condition has the code
+`encryption.password-required`, and the other keeps the issue for an embedded file with no stream (external or broken).
+This scenario is tested by `PdfEmbeddedFiles_Files_EfOpenWithDanglingEntry_ReportsLockedOnlyForTheEncryptedFile`.
+
+**PdfEmbeddedFiles_Files_EfOpenWithPassword_ReadsPlainBytes**: the same document opened with the user password lists the
+file `note.txt` with no issue, returns its plain bytes, and reports the user password credential. This scenario is
+tested by `PdfEmbeddedFiles_Files_EfOpenWithPassword_ReadsPlainBytes`.
+
 **PdfEmbeddedFiles_DuplicateKeysAndLongNames_ReportedAndCut** (boundary): a key listed twice with different files lists
 both with the shared key and one defect; a name of 5,000 characters is cut to 4,096 with one defect. This scenario is
 tested by `PdfEmbeddedFiles_DuplicateKeysAndLongNames_ReportedAndCut`.

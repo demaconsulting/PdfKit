@@ -71,10 +71,17 @@ reported as owner-authenticated, and its content decrypts. This scenario is test
 fixtures refuse a wrong password. This scenario is tested by
 `SecuritySubsystem_PypdfFixtures_WrongPassword_ThrowsPdfPasswordException`.
 
-**SecuritySubsystem_AllRevisions_UserAndOwnerPasswords_DecryptStringsAndStreams**: eight configurations from
-revision 2 to revision 6, including RC4 at 40, 64, and 128 bits, an RC4 crypt filter, and a named AES-128 filter, open
+**SecuritySubsystem_AllRevisions_UserAndOwnerPasswords_DecryptStringsAndStreams**: ten configurations from
+revision 2 to revision 6, including RC4 at 40, 64, and 128 bits, RC4 crypt filters (128, 40, and 48 bits; the short keys
+are the padded keys of `/V 4`), and a named AES-128 filter, open
 with both passwords and decrypt a stream and the string in its dictionary. This scenario is tested by
 `SecuritySubsystem_AllRevisions_UserAndOwnerPasswords_DecryptStringsAndStreams`.
+
+**SecuritySubsystem_EfOpenDocument_NoPassword_DefersAndRefusesEmbeddedFile**: an AES-256 trailer whose strings and
+streams use `/Identity` and whose embedded-file crypt filter has `/AuthEvent /EFOpen` opens without a password with a
+deferred handler (credential `NotAuthenticated`); the data of an encrypted embedded file is refused with a password
+exception and the code `encryption.password-required`, and with the user password it decrypts to the plain text. This
+scenario is tested by `SecuritySubsystem_EfOpenDocument_NoPassword_DefersAndRefusesEmbeddedFile`.
 
 **SecuritySubsystem_UnencryptedObjects_LeftInClear**: the encryption dictionary (by identifier), a cross-reference
 stream, a metadata stream with `/EncryptMetadata false`, and a stream with a bare `/Crypt` filter are returned

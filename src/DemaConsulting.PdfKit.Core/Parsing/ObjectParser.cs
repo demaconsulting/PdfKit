@@ -20,7 +20,9 @@ namespace DemaConsulting.PdfKit.Parsing;
 ///         of objects. A stream whose <c>/Length</c> is missing, wrong, or an unresolvable reference is delimited
 ///         by searching for the <c>endstream</c> keyword instead. A missing
 ///         <c>endobj</c>, a dictionary entry without a value, an empty object body, and references with
-///         out-of-range numbers (read as null) are tolerated. Duplicate dictionary keys keep the last value.
+///         out-of-range numbers (read as null) are tolerated. A generation number in an object header that is out of range
+///         (above 65535) is rejected, unless the caller asks for the lenient reading (see
+///         <see cref="ParseIndirectObject"/>), which reads it as 0. Duplicate dictionary keys keep the last value.
 ///         Anything else that is not valid syntax is reported as <see cref="PdfFormatException"/> with an offset.
 ///     </para>
 ///     <para>
@@ -54,6 +56,12 @@ internal sealed class ObjectParser
     ///     of <c>0 0 0 …</c> and expand into tens of gigabytes of parsed objects.
     /// </remarks>
     public const long MaxParsedValues = 16L * 1024 * 1024;
+
+    /// <summary>
+    ///     The largest number of digits of a generation number that lenient parsing reads as 0 when it is out of range:
+    ///     24 (a generation number past 2<sup>64</sup>, as in some damaged files, has 20 digits).
+    /// </summary>
+    public const int MaxLenientGenerationDigits = 24;
 
     /// <summary>
     ///     The number of bytes after an <c>endstream</c> candidate that are examined to see whether the object
@@ -162,24 +170,29 @@ internal sealed class ObjectParser
     ///     The object number the caller expects, checked against the header before the body is parsed; or
     ///     <see langword="null"/> to accept any number.
     /// </param>
+    /// <param name="lenientGeneration">
+    ///     <see langword="true"/> to read a generation number that is out of range (above 65535, up to
+    ///     <see cref="MaxLenientGenerationDigits"/> digits, including one too large for an integer) as 0 and report it
+    ///     in <see cref="IndirectObject.WrittenGeneration"/>, instead of rejecting the header; the default rejects it.
+    /// </param>
     /// <returns>The parsed object with its identity and extent.</returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when there is no valid <c>n g obj</c> header, the header declares a different object number,
     ///     the body is not a valid object (including nesting too deep or more values than the budget has left),
     ///     or a stream has no <c>endstream</c> keyword.
     /// </exception>
-    public IndirectObject ParseIndirectObject(int? expectedNumber = null)
+    public IndirectObject ParseIndirectObject(int? expectedNumber = null, bool lenientGeneration = false)
     {
         // Parse and check the object header
         Lexer.SkipWhitespaceAndComments();
         var offset = Lexer.Position;
-        var id = ParseObjectHeader(offset, expectedNumber);
+        var id = ParseObjectHeader(offset, expectedNumber, lenientGeneration, out var written);
 
         // Parse the body; an empty body (endobj straight after the header) is the null object
         var token = Lexer.NextToken();
         if (token.IsKeyword("endobj"))
         {
-            return new IndirectObject(id, PdfNull.Instance, offset, Lexer.Position, false);
+            return new IndirectObject(id, PdfNull.Instance, offset, Lexer.Position, false, written);
         }
 
         var value = ParseValue(token, 0);
@@ -198,7 +211,7 @@ internal sealed class ObjectParser
             Lexer.NextToken();
         }
 
-        return new IndirectObject(id, value, offset, Lexer.Position, repaired);
+        return new IndirectObject(id, value, offset, Lexer.Position, repaired, written);
     }
 
     /// <summary>
@@ -243,16 +256,30 @@ internal sealed class ObjectParser
     /// </summary>
     /// <param name="offset">The offset of the header, for error reports.</param>
     /// <param name="expectedNumber">The expected object number, or <see langword="null"/>.</param>
+    /// <param name="lenientGeneration">Whether an out-of-range generation number is read as 0.</param>
+    /// <param name="written">
+    ///     Receives the generation as written when it was out of range and read as 0; <see langword="null"/> otherwise.
+    /// </param>
     /// <returns>The object identity.</returns>
     /// <exception cref="PdfFormatException">Thrown when the header is missing, invalid, or for another object.</exception>
-    private PdfObjectId ParseObjectHeader(int offset, int? expectedNumber)
+    private PdfObjectId ParseObjectHeader(int offset, int? expectedNumber, bool lenientGeneration, out string? written)
     {
         // The header is a non-negative object number, a generation number up to 65535, and the obj keyword
+        written = null;
         var number = Lexer.NextToken();
         var generation = Lexer.NextToken();
+        var generationEnd = Lexer.Position;
         var keyword = Lexer.NextToken();
+        var generationValue = generation.Kind == TokenKind.Integer ? generation.IntegerValue : -1;
+        if (lenientGeneration && IsOutOfRangeGeneration(generation, generationEnd, out var text))
+        {
+            // The generation names no object version that can exist; the object is read as generation 0
+            written = text;
+            generationValue = 0;
+        }
+
         if (number.Kind != TokenKind.Integer || number.IntegerValue is < 0 or > int.MaxValue ||
-            generation.Kind != TokenKind.Integer || generation.IntegerValue is < 0 or > PdfObjectId.MaxGeneration ||
+            generationValue is < 0 or > PdfObjectId.MaxGeneration ||
             !keyword.IsKeyword("obj"))
         {
             throw new PdfFormatException("Expected an indirect object header 'n g obj'.", offset) { Code = PdfErrorCodes.FormatSyntax };
@@ -269,7 +296,44 @@ internal sealed class ObjectParser
             };
         }
 
-        return new PdfObjectId((int)number.IntegerValue, (int)generation.IntegerValue);
+        return new PdfObjectId((int)number.IntegerValue, (int)generationValue);
+    }
+
+    /// <summary>
+    ///     Determines whether a generation token is a run of digits whose value is above the largest generation number.
+    /// </summary>
+    /// <remarks>
+    ///     The lexer reads an integer above the 64-bit range as a real, so the token's own bytes are checked: only
+    ///     ASCII digits (no sign, no decimal point), at most <see cref="MaxLenientGenerationDigits"/> of them, count, so
+    ///     that <c>1.5</c> and <c>-3</c> are still rejected.
+    /// </remarks>
+    /// <param name="token">The generation token.</param>
+    /// <param name="end">The offset just after the token.</param>
+    /// <param name="text">Receives the digits as written.</param>
+    /// <returns><see langword="true"/> when the token is an out-of-range run of digits.</returns>
+    private bool IsOutOfRangeGeneration(Token token, int end, out string text)
+    {
+        text = string.Empty;
+        if (token.Kind is not (TokenKind.Integer or TokenKind.Real) ||
+            (token.Kind == TokenKind.Integer && token.IntegerValue is >= 0 and <= PdfObjectId.MaxGeneration))
+        {
+            return false;
+        }
+
+        var span = Lexer.Data.Span;
+        if (token.Offset < 0 || end > span.Length || end - token.Offset is < 1 or > MaxLenientGenerationDigits)
+        {
+            return false;
+        }
+
+        var digits = span[token.Offset..end];
+        if (SkipDigits(digits, 0, digits.Length) != digits.Length)
+        {
+            return false;
+        }
+
+        text = System.Text.Encoding.ASCII.GetString(digits);
+        return true;
     }
 
     /// <summary>
@@ -758,7 +822,7 @@ internal sealed class ObjectParser
                     continue;
                 }
 
-                ParseObjectHeader(Lexer.Position, null);
+                ParseObjectHeader(Lexer.Position, null, false, out _);
                 var token = Lexer.NextToken();
                 if (token.IsKeyword("endobj"))
                 {
@@ -842,7 +906,7 @@ internal sealed class ObjectParser
     /// <param name="span">The data.</param>
     /// <param name="position">The position to test.</param>
     /// <param name="limit">The offset the header must end before.</param>
-    /// <returns><see langword="true"/> when the position starts one to ten digits, one to five digits, and <c>obj</c>.</returns>
+    /// <returns><see langword="true"/> when the position starts one to ten digits, one to <see cref="MaxLenientGenerationDigits"/> digits, and <c>obj</c>.</returns>
     private static bool IsObjectHeaderAt(ReadOnlySpan<byte> span, int position, int limit)
     {
         var i = position;
@@ -854,7 +918,7 @@ internal sealed class ObjectParser
 
         i = SkipWhitespaceAndComments(span, number, limit);
         var generation = SkipDigits(span, i, limit);
-        if (generation - i is < 1 or > 5 || generation >= limit || !Lexer.IsWhitespace(span[generation]))
+        if (generation - i is < 1 or > MaxLenientGenerationDigits || generation >= limit || !Lexer.IsWhitespace(span[generation]))
         {
             return false;
         }

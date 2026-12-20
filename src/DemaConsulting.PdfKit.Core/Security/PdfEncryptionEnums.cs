@@ -137,4 +137,12 @@ public enum PdfEncryptionCredential
 
     /// <summary>The document was opened with the owner password (an empty password that matches the owner password counts as this too).</summary>
     OwnerPassword,
+
+    /// <summary>
+    ///     No password was accepted: the document was opened without one because only its embedded files are encrypted
+    ///     with a crypt filter that asks for authorization only when an embedded file is accessed (<c>/AuthEvent
+    ///     /EFOpen</c>, ISO 32000-2 §7.6.5). The pages, strings, and other streams are in the clear; the contents of the
+    ///     embedded files need the password, and open the document with it to read them.
+    /// </summary>
+    NotAuthenticated,
 }

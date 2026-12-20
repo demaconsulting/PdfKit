@@ -22,8 +22,10 @@ sections:
                 justification: |
                   A reader derives the file key and checks both passwords from these values, so each must equal what
                   other writers produce for the same inputs; the independent test encryptor computes them with its
-                  own code.
+                  own code. Version 4 is written only with AESV2 (a 16-byte key); a version 4 RC4 document with a
+                  shorter key, which readers pad with zero bytes, is never written.
                 tests:
+                  - StandardEncryptionWriter_CreateDictionary_NeverWritesVersion4Rc4
                   - StandardEncryptionWriter_CreateDictionary_LegacySchemes_MatchIndependentEncryptor
                   - StandardEncryptionWriter_CreateDictionary_Aes128WithoutMetadataEncryption_MatchesIndependentEncryptor
                   - StandardEncryptionWriter_CreateDictionary_NoOwnerPassword_UsesUserPassword

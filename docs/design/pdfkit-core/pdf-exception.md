@@ -91,9 +91,12 @@ they come from (the user guide lists every code with its meaning):
 - **pdf**: `pdf.failure`, the default of `PdfException`.
 - **format**: `format.malformed` (the default of `PdfFormatException`), `format.syntax`, `format.xref-invalid`,
   `format.object-stream-invalid`, `format.stream-invalid`, `format.predictor-row-size`, `format.image-invalid`,
-  `format.page-tree-invalid`, `format.conflicting-trailers`, and `format.replaced-object`; set by the lexer, the object
+  `format.page-tree-invalid`, `format.conflicting-trailers`, `format.replaced-object`, `format.structure-repaired`
+  (the general code of `FileStructureRepaired`), and its finer codes `format.header-missing`,
+  `format.header-version-invalid`, `format.generation-clamped`, and `format.root-fallback`; set by the lexer, the object
   parser, the cross-reference reader and repair, the object stream reader, the filters, the JPEG, JPEG 2000, PNG, and
-  TIFF readers, and the page tree; the last two are document issues.
+  TIFF readers, and the page tree; the conflicting-trailers, replaced-object, and structure-repaired codes are document
+  issues.
 - **limit**: `limit.exceeded` (a count or work budget), `limit.decoded-size` (the decoded size of a stream or the
   decoding budget; the same code as an exception and as an issue), `limit.nesting-depth`, and `limit.issues-exceeded`.
   **Rule: a `limit.*` code means a budget was exhausted.** A bound on the shape of one input that costs nothing to
@@ -101,9 +104,11 @@ they come from (the user guide lists every code with its meaning):
   `format.stream-invalid` for too many declared entries and filters).
 - **encryption**: `encryption.password-required` (the default of `PdfPasswordException`),
   `encryption.password-incorrect`, `encryption.invalid`, `encryption.unsupported-handler`,
-  `encryption.unsupported-version`, `encryption.unsupported-method`, `encryption.unsupported-write`, and
-  `encryption.pdfa-forbidden` (a save with encryption of a PDF/A document); set by the
-  standard security handler, the key derivation, the writers, and the signer.
+  `encryption.unsupported-version`, `encryption.unsupported-method`, `encryption.unsupported-write`,
+  `encryption.pdfa-forbidden` (a save with encryption of a PDF/A document), and `encryption.unreadable` (the general
+  code of `EncryptionUnreadable`, and the code of the exception for a stream that cannot be decrypted because the
+  encryption dictionary cannot be read); set by the
+  standard security handler, the key derivation, the writers, the signer, and the object store.
 - **feature**: `feature.unsupported` (the default of `PdfUnsupportedFeatureException`), `filter.unsupported`,
   `image.unsupported`, `image.png-alpha`, `image.png-interlaced`, `image.png-palette-transparency`,
   `image.tiff-unsupported`, `image.jpeg2000-unsupported`,

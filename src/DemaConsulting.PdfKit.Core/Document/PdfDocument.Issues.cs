@@ -43,7 +43,7 @@ public sealed partial class PdfDocument
     ///     The list <see cref="Issues"/> returned last, with the lists it was built from; it is reused for as long as
     ///     neither list has been replaced, which is how an edit that discards them is noticed.
     /// </summary>
-    private (List<PdfIssue> Tree, List<PdfIssue>? Content, IReadOnlyList<PdfIssue> Snapshot)? _issuesSnapshot;
+    private (List<PdfIssue> Tree, List<PdfIssue>? Content, int Clamps, IReadOnlyList<PdfIssue> Snapshot)? _issuesSnapshot;
 
     /// <summary>
     ///     Gets the problems of the document that were tolerated while reading it: a damaged page tree, and objects
@@ -72,6 +72,50 @@ public sealed partial class PdfDocument
     ///             <description>
     ///                 <see cref="PdfIssueKind.InvalidPageContents"/> issues, once <see cref="ValidatePages"/>
     ///                 has run (or <see cref="PdfOpenOptions.ValidatePages"/> was set);
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 one <see cref="PdfIssueKind.FileStructureRepaired"/> issue when the file header is missing
+    ///                 (<see cref="PdfErrorCodes.FormatHeaderMissing"/>) or has no valid <c>major.minor</c> version
+    ///                 (<see cref="PdfErrorCodes.FormatHeaderVersionInvalid"/>): the version is then assumed to be 1.4,
+    ///                 which the context key <c>assumedVersion</c> names (the key <c>header</c> has the header text
+    ///                 that was found, when there is one);
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 one <see cref="PdfIssueKind.FileStructureRepaired"/> issue with the code
+    ///                 <see cref="PdfErrorCodes.FormatGenerationClamped"/> for each object whose generation number in
+    ///                 its header is out of range (above 65535, or too large for a number): the object is read as
+    ///                 generation 0, so that references to it (which name generation 0) find it. The issue has the object
+    ///                 in <see cref="PdfIssue.ObjectId"/> and the context keys <c>writtenGeneration</c> and
+    ///                 <c>offset</c>; clamps beyond the first 100 are summarized in one more issue whose
+    ///                 <see cref="PdfIssue.Count"/> is their number. A repaired file reports every such object it
+    ///                 found; any other file reports the objects loaded so far, so the list can grow as objects are read;
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 one <see cref="PdfIssueKind.FileStructureRepaired"/> issue with the code
+    ///                 <see cref="PdfErrorCodes.FormatRootFallback"/> when the trailer's <c>/Root</c> is not a catalog
+    ///                 with a page tree and another one is used: a catalog with a page tree (the repair scan, or an
+    ///                 object stream, found it; context <c>fallback</c> is <c>catalog</c>), or else the top of a page
+    ///                 tree (a <c>/Type /Pages</c> node without a <c>/Parent</c>) under a catalog made for it (context
+    ///                 <c>fallback</c> is <c>page-tree-root</c>; that catalog is added to the document as an object of its
+    ///                 own). <see cref="PdfIssue.ObjectId"/> is the object chosen and the context key
+    ///                 <c>declaredRoot</c> the root the trailer named (<c>1 0 R</c> or <c>direct dictionary</c>);
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 one <see cref="PdfIssueKind.EncryptionUnreadable"/> <see cref="PdfIssueSeverity.Error"/> issue
+    ///                 when the trailer's <c>/Encrypt</c> names an encryption dictionary that cannot be read (it is not a
+    ///                 dictionary, or a required entry or an object it needs is damaged): the document is read without
+    ///                 decryption, so its strings may be ciphertext and a stream that needs decryption cannot be read
+    ///                 (the code is <see cref="PdfErrorCodes.EncryptionUnreadable"/>; the context key <c>reason</c> says why
+    ///                 the dictionary could not be read; <see cref="IsEncrypted"/> is true, <see cref="Encryption"/> is
+    ///                 null, and the document cannot be saved);
     ///             </description>
     ///         </item>
     ///         <item>
@@ -114,7 +158,10 @@ public sealed partial class PdfDocument
             _ = Pages;
             var tree = _treeIssues ??= WalkPageTree(out _);
             var content = _contentIssues;
-            if (_issuesSnapshot is { } cached && ReferenceEquals(cached.Tree, tree) && ReferenceEquals(cached.Content, content))
+
+            // An object loaded since the list was built can have added a generation clamp, which also invalidates it
+            var clamps = _store?.ClampedGenerationStamp ?? 0;
+            if (_issuesSnapshot is { } cached && ReferenceEquals(cached.Tree, tree) && ReferenceEquals(cached.Content, content) && cached.Clamps == clamps)
             {
                 return cached.Snapshot;
             }
@@ -127,7 +174,7 @@ public sealed partial class PdfDocument
 
             AddRepairIssues(issues);
             var snapshot = issues.AsReadOnly();
-            _issuesSnapshot = (tree, content, snapshot);
+            _issuesSnapshot = (tree, content, clamps, snapshot);
             return snapshot;
         }
     }
@@ -306,12 +353,99 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    ///     Adds the issues about what was tolerated while the file was opened: a missing or invalid header, and objects
+    ///     whose out-of-range generation number was read as 0.
+    /// </summary>
+    /// <param name="issues">The list to add the issues to.</param>
+    private void AddOpenIssues(List<PdfIssue> issues)
+    {
+        AddHeaderIssue(issues);
+        if (_store is not { } store)
+        {
+            return;
+        }
+
+        if (store.RootFallback is { } fallback)
+        {
+            issues.Add(CreateRootFallbackIssue(fallback));
+        }
+
+        foreach (var clamp in store.ClampedGenerations)
+        {
+            issues.Add(new PdfIssue(
+                PdfIssueKind.FileStructureRepaired,
+                PdfIssueSeverity.Warning,
+                $"Object {clamp.Id} has the generation number {clamp.WrittenGeneration}, which is out of range; it is read as generation 0.")
+            {
+                Code = PdfErrorCodes.FormatGenerationClamped,
+                ObjectId = clamp.Id,
+                Context = IssueFactory.CreateContext(
+                    ("writtenGeneration", clamp.WrittenGeneration),
+                    ("offset", clamp.Offset.ToString(CultureInfo.InvariantCulture))),
+            });
+        }
+
+        if (store.UnrecordedClampedGenerations > 0)
+        {
+            issues.Add(new PdfIssue(
+                PdfIssueKind.FileStructureRepaired,
+                PdfIssueSeverity.Warning,
+                $"{store.UnrecordedClampedGenerations} more objects have a generation number that is out of range; they are read as generation 0.")
+            {
+                Code = PdfErrorCodes.FormatGenerationClamped,
+                Count = store.UnrecordedClampedGenerations,
+            });
+        }
+
+        if (store.EncryptionProblem is { } problem)
+        {
+            issues.Add(new PdfIssue(
+                PdfIssueKind.EncryptionUnreadable,
+                PdfIssueSeverity.Error,
+                $"The encryption dictionary cannot be read ({problem}); the document is read without decryption, so its strings may be encrypted and its streams cannot be decrypted.")
+            {
+                Code = PdfErrorCodes.EncryptionUnreadable,
+                Context = IssueFactory.CreateContext("reason", problem),
+            });
+        }
+    }
+
+    /// <summary>
+    ///     Adds the issue about a missing or invalid file header.
+    /// </summary>
+    /// <param name="issues">The list to add the issue to.</param>
+    private void AddHeaderIssue(List<PdfIssue> issues)
+    {
+        if (_header.Problem == HeaderProblem.None)
+        {
+            return;
+        }
+
+        var missing = _header.Problem == HeaderProblem.Missing;
+        issues.Add(new PdfIssue(
+            PdfIssueKind.FileStructureRepaired,
+            PdfIssueSeverity.Warning,
+            missing
+                ? $"The file has no %PDF- header; it is read as PDF {AssumedVersion.ToString(2)}."
+                : $"The %PDF- header has no valid version number; it is read as PDF {AssumedVersion.ToString(2)}.")
+        {
+            Code = missing ? PdfErrorCodes.FormatHeaderMissing : PdfErrorCodes.FormatHeaderVersionInvalid,
+            Context = missing
+                ? IssueFactory.CreateContext("assumedVersion", AssumedVersion.ToString(2))
+                : IssueFactory.CreateContext(
+                    ("header", _header.Text),
+                    ("assumedVersion", AssumedVersion.ToString(2))),
+        });
+    }
+
+    /// <summary>
     ///     Adds one issue for each object a repaired file defines more than once, and one for the replacements beyond
     ///     those recorded.
     /// </summary>
     /// <param name="issues">The list to add the issues to.</param>
     private void AddRepairIssues(List<PdfIssue> issues)
     {
+        AddOpenIssues(issues);
         if (_store is not { } store)
         {
             return;
@@ -345,6 +479,26 @@ public sealed partial class PdfDocument
             });
         }
     }
+
+    /// <summary>
+    ///     Creates the issue about a root that is used instead of the one the trailer declared.
+    /// </summary>
+    /// <param name="fallback">What the object store used.</param>
+    /// <returns>A <see cref="PdfIssueKind.FileStructureRepaired"/> warning with the code <see cref="PdfErrorCodes.FormatRootFallback"/>.</returns>
+    private static PdfIssue CreateRootFallbackIssue(ObjectStore.RootFallbackInfo fallback) =>
+        new(
+            PdfIssueKind.FileStructureRepaired,
+            PdfIssueSeverity.Warning,
+            fallback.Fallback == "catalog"
+                ? $"The trailer's /Root ({fallback.DeclaredRoot}) is not a catalog with a page tree; object {fallback.Chosen}, a catalog that has one, is used instead."
+                : $"The trailer's /Root ({fallback.DeclaredRoot}) is not a catalog with a page tree, and the file has no other catalog; the page tree at object {fallback.Chosen} is used with a catalog made for it.")
+        {
+            Code = PdfErrorCodes.FormatRootFallback,
+            ObjectId = fallback.Chosen,
+            Context = IssueFactory.CreateContext(
+                ("fallback", fallback.Fallback),
+                ("declaredRoot", fallback.DeclaredRoot)),
+        };
 
     /// <summary>
     ///     Creates the issue for an object that a repaired file defines more than once.

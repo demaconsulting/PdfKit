@@ -101,13 +101,36 @@ sections:
 
               - id: PdfKitCore-PdfDocument-InvalidHeader
                 title: >-
-                  The PdfDocument unit shall report data without a PDF header and version in its first 1024 bytes as
-                  malformed input.
+                  The PdfDocument unit shall refuse, as malformed input, data that has no PDF header in its first 1024
+                  bytes and whose objects do not lead to a catalog with a page tree (another file format, random
+                  bytes, empty data, or objects that are no document), saying that the data is not a PDF file, and
+                  shall refuse a file that has a header but no objects.
                 justification: |
-                  Rejecting other file formats at once gives callers a clear error instead of a slow scan of data
-                  that cannot be a PDF document.
+                  Rejecting other file formats gives callers a clear error instead of a document with no content; since
+                  a missing header is tolerated, what separates a damaged PDF file from another format is that its
+                  objects form a document.
                 tests:
-                  - PdfDocument_Open_MissingOrInvalidHeader_ThrowsPdfFormatException
+                  - PdfDocument_Open_NotAPdf_ThrowsPdfFormatException
+                  - PdfDocument_Open_HeaderWithoutStructure_ThrowsPdfFormatException
+                  - PdfDocument_Open_NoHeaderWithoutCatalogAndPages_ThrowsNotAPdf
+
+              - id: PdfKitCore-PdfDocument-LenientHeader
+                title: >-
+                  The PdfDocument unit shall open a file whose %PDF- header is missing or has no valid major.minor
+                  version, when its objects lead to a catalog with a page tree, assume the version 1.4 for it, and
+                  record a file-structure-repaired issue with the code format.header-missing or
+                  format.header-version-invalid, which has the header text found and the assumed version in its
+                  context; a document with a valid header shall have no such issue.
+                justification: |
+                  Real-world files exist whose binary comment line replaces the header (pdf.js bug1606566.pdf) or whose
+                  header lacks the minor version (pdf.js issue9105_other.pdf), and other readers open them; refusing
+                  them loses a readable document, so the defect is reported as an issue instead of an exception and the
+                  caller decides what to do with it.
+                tests:
+                  - PdfDocument_Open_NoHeader_OpensWithHeaderMissingIssue
+                  - PdfDocument_Open_NoHeaderAndNoXref_OpensThroughRepair
+                  - PdfDocument_Open_HeaderWithoutValidVersion_OpensWithInvalidVersionIssue
+                  - PdfDocument_Issues_ValidHeader_HasNoHeaderIssue
 
               - id: PdfKitCore-PdfDocument-TrailerAndCatalog
                 title: The PdfDocument unit shall expose the trailer dictionary and the document catalog.
@@ -192,6 +215,7 @@ sections:
                   documents predictable.
                 tests:
                   - PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree
+                  - PdfDocument_Create_NewDocument_HasValidHeaderAndNoHeaderIssue
                   - PdfDocument_Save_CreatedDocument_ReopensEmpty
 
               - id: PdfKitCore-PdfDocument-AddObject
@@ -491,6 +515,40 @@ sections:
                   - PdfDocument_Issues_Disposed_ThrowsObjectDisposedException
                   - PdfIssueKind_DocumentKinds_HaveExplicitValues
 
+              - id: PdfKitCore-PdfDocument-GenerationClampIssues
+                title: >-
+                  The PdfDocument unit shall record a file-structure-repaired issue with the code
+                  format.generation-clamped, the object in the issue and the generation as written and the offset in its
+                  context, for each object whose out-of-range generation number was read as 0, summarizing those
+                  beyond the first 100 with a count, shall read the pages of a file whose page tree names such an
+                  object, and shall include a clamp that an object loaded after the issues were first read has added the
+                  next time they are read.
+                justification: |
+                  A file whose page is written with a generation number past the range of the format (pdf.js
+                  poppler-85140-0.pdf) has its page; the caller must still be told that the number was read as 0, also
+                  for
+                  objects that are only loaded later, when the table of the file is sound.
+                tests:
+                  - PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage
+                  - PdfDocument_Issues_LazyClamp_InvalidatesSnapshot
+
+              - id: PdfKitCore-PdfDocument-RootFallbackIssues
+                title: >-
+                  The PdfDocument unit shall record a file-structure-repaired issue with the code format.root-fallback,
+                  with the object chosen in the issue and the kind of fallback (catalog or page-tree-root) and the root
+                  the trailer declared in its context, when another root than the declared one is used, shall read the
+                  pages of such a file, shall add a catalog made for the top of a page tree to the document as an object
+                  of its own so that Catalog resolves it and a save writes it, and shall report no fallback for a direct
+                  root dictionary that leads to a page tree.
+                justification: |
+                  A file whose trailer names the wrong dictionary (pdf.js issue9418.pdf) has its pages; the caller must
+                  still be told that the root is not the one the file declares, and a made catalog must not be lost on
+                  save.
+                tests:
+                  - PdfDocument_Pages_BadRootFile_ReportsCatalogFallbackAndOnePage
+                  - PdfDocument_Open_OnlyThePageTreeTop_ReadsPageWithMadeCatalogAndSavesIt
+                  - PdfDocument_Open_DirectRootDictionary_ReadsPageAndReportsOnlyTheHeader
+
               - id: PdfKitCore-PdfDocument-PageLoss
                 title: >-
                   The PdfDocument unit shall record an error issue with the code pages.none-recoverable whenever no
@@ -771,3 +829,46 @@ sections:
                 tests:
                   - PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed
                   - PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack
+
+              - id: PdfKitCore-PdfDocument-BrotliContent
+                title: >-
+                  The PdfDocument unit shall open a document whose cross-reference stream, object stream, and page
+                  content use the BrotliDecode filter, return the decoded page content, return the part decoded of
+                  damaged Brotli content, and refuse Brotli content that expands beyond the limit of the read with the
+                  decoded-size code.
+                justification: |
+                  Brotli streams must behave like Flate streams for the reader of a document: content that decodes,
+                  damage that is tolerated, and a decompression bomb that is refused.
+                tests:
+                  - PdfDocument_Open_BrotliStreams_ReadsPageAndContent
+                  - PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing
+                  - PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError
+
+              - id: PdfKitCore-PdfDocument-UnreadableEncryption
+                title: >-
+                  The PdfDocument unit shall open a document whose encryption dictionary cannot be read with its pages,
+                  report it in Issues as one error issue of the kind EncryptionUnreadable with the code
+                  encryption.unreadable and the reason, report it as encrypted with no encryption details, fail to read
+                  the content of its pages with the same code, and refuse to save it in every mode and with every
+                  option.
+                justification: |
+                  The caller must be told that strings may be ciphertext and that streams could not be decrypted, and
+                  the document must never be written, because writing its strings back (even as a decrypted copy) would
+                  produce a file that says something else.
+                tests:
+                  - PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIssue
+                  - PdfDocument_Save_EncryptUnreadable_IsRefused
+                  - PdfIssueKind_DocumentKinds_HaveExplicitValues
+
+              - id: PdfKitCore-PdfDocument-DeferredAuthentication
+                title: >-
+                  The PdfDocument unit shall open without a password a document that encrypts only its embedded files
+                  with a crypt filter whose authorization event is /EFOpen, with its pages and their content readable
+                  and the credential of its encryption details reported as not authenticated, and shall still refuse a
+                  password that is given and wrong.
+                justification: |
+                  ISO 32000-2 §7.6.5 lets such a document be read without the password that only its embedded files
+                  need;
+                  a supplied wrong password is a caller mistake that must be reported, not hidden by the deferral.
+                tests:
+                  - PdfDocument_Open_EfOpenWithoutPassword_OpensAndReportsNotAuthenticated

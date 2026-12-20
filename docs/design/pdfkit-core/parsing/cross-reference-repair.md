@@ -36,13 +36,16 @@ The result is a `CrossReferenceTable` (see *CrossReferenceReader*) with `IsRepai
      other delimiters are single-byte tokens.
   2. A run of regular bytes equal to `trailer` parses the following dictionary and records it.
   3. A run of one to ten digits is a candidate object number. The header is read **forward**: whitespace or
-     comments, one to five digits, whitespace or comments, and the keyword `obj`. A comment may therefore separate
+     comments, one to 24 digits (`ObjectParser.MaxLenientGenerationDigits`), whitespace or comments, and the keyword
+     `obj`. A comment may therefore separate
      the parts of the header. Because the number must start a token, `/3 0 obj` (a name followed by `0 obj`),
      `% 3 0 obj`, and `(3 0 obj)` are never candidates.
   4. For a header, parse the indirect object at the number with `ObjectParser`, without a resolver, so stream data
-     is delimited by length or by `endstream`.
+     is delimited by length or by `endstream`. The parse is lenient about the generation number: one above 65535 is
+     read as 0.
   5. Record the object as in use at its header, replacing any earlier definition (and noting the replacement, see
-     below). Classify it: an object stream, a cross-reference stream (recorded as a trailer), or a catalog.
+     below). When the generation was read as 0 for being out of range, note the clamp (see below). Classify it: an
+     object stream, a cross-reference stream (recorded as a trailer), or a catalog.
   6. Continue after the parsed object, so markers inside its strings and stream data are never visited. When the
      candidate is not an object, continue after the `obj` keyword (or after the number when no header follows).
 - *Replaced objects*: when a definition replaces an earlier one, the scan records the note "Object *n* at offset *p* was
@@ -52,6 +55,20 @@ The result is a `CrossReferenceTable` (see *CrossReferenceReader*) with `IsRepai
   identity of the replacing definition and the offsets of both definitions), with the same cap of 100, exposed as
   `CrossReferenceTable.RepairReplacements` and `UnrecordedReplacements` (the number beyond the cap);
   `PdfDocument.Issues` reports them as `ReplacedObject` issues. The strings stay unchanged.
+- *Clamped generations*: an object whose header generation is out of range (above 65535, or too large for a number)
+  is registered with generation 0, which is what a reference to it names (a reference with a generation out of range
+  stays null, as `ObjectParser` reads it), so a page tree that names it keeps its page (the pdf.js file
+  `poppler-85140-0.pdf` writes `3 18446744073709551616 obj` and `4 233245 obj`). The scan records each such object as a
+  `CrossReferenceTable.ClampedGeneration` (the identity with generation 0, the offset of the header, and the generation
+  as written), at most 100, with `UnrecordedClampedGenerations` counting the rest; both travel in the internal
+  `RepairDetails` (trailing optional members, copied by `AddObjectStreams`). `PdfDocument.Issues` reports them as
+  `FileStructureRepaired` issues with the code `format.generation-clamped`.
+- *Page tree tops and the declared root*: the scan also records the object numbers whose newest definition is a page
+  tree node without a `/Parent` (`/Type /Pages`; the top of a page tree), exposed as
+  `CrossReferenceTable.PageRootIds` with their generations, and the `/Root` value of the newest trailer that names one,
+  as written (`CrossReferenceTable.DeclaredRoot`; null when no trailer names a root). Both travel in the internal
+  `RepairDetails` (trailing optional members, copied by `AddObjectStreams`). The object store uses them to search for a
+  usable catalog when the root is none (see *ObjectStore*), and to tell when the root differs from the declared one.
 - *Trailer*: the root is chosen in this order:
   1. the newest trailer whose `/Root` names a scanned catalog (number and generation);
   2. when object streams exist, the newest trailer whose `/Root` names an object not found directly;

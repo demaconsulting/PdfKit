@@ -61,6 +61,10 @@ internal sealed class CrossReferenceTable
         RepairReplacements = repair?.Replacements ?? [];
         UnrecordedReplacements = repair?.UnrecordedReplacements ?? 0;
         HasConflictingEncrypt = repair?.EncryptConflict ?? false;
+        ClampedGenerations = repair?.ClampedGenerations ?? [];
+        UnrecordedClampedGenerations = repair?.UnrecordedClampedGenerations ?? 0;
+        PageRootIds = repair?.PageRootIds ?? [];
+        DeclaredRoot = repair?.DeclaredRoot;
     }
 
     /// <summary>
@@ -72,11 +76,61 @@ internal sealed class CrossReferenceTable
     /// <param name="EncryptConflict">
     ///     <see langword="true"/> when trailers naming the same root disagree on <c>/Encrypt</c>.
     /// </param>
+    /// <param name="ClampedGenerations">
+    ///     The objects whose out-of-range generation number was read as 0 (at most the notes' cap), or
+    ///     <see langword="null"/> for none.
+    /// </param>
+    /// <param name="UnrecordedClampedGenerations">The number of clamps beyond those in <paramref name="ClampedGenerations"/>.</param>
+    /// <param name="PageRootIds">
+    ///     The identities of the direct page tree nodes (<c>/Type /Pages</c>) without a <c>/Parent</c> that the scan
+    ///     found, in file order, or <see langword="null"/> for none.
+    /// </param>
+    /// <param name="DeclaredRoot">
+    ///     The <c>/Root</c> value of the newest trailer that has one, as written (a reference or a direct dictionary),
+    ///     or <see langword="null"/> when no trailer names a root.
+    /// </param>
     public readonly record struct RepairDetails(
         IReadOnlyList<string> Notes,
         IReadOnlyList<RepairReplacement> Replacements,
         int UnrecordedReplacements,
-        bool EncryptConflict = false);
+        bool EncryptConflict = false,
+        IReadOnlyList<ClampedGeneration>? ClampedGenerations = null,
+        int UnrecordedClampedGenerations = 0,
+        IReadOnlyCollection<PdfObjectId>? PageRootIds = null,
+        PdfObject? DeclaredRoot = null);
+
+    /// <summary>
+    ///     An object whose generation number was out of range and was read as 0.
+    /// </summary>
+    /// <param name="Id">The identity of the object, with generation 0.</param>
+    /// <param name="Offset">The file offset of the object header.</param>
+    /// <param name="WrittenGeneration">The generation number as written in the file.</param>
+    public readonly record struct ClampedGeneration(PdfObjectId Id, long Offset, string WrittenGeneration);
+
+    /// <summary>
+    ///     Gets the objects whose out-of-range generation number a repair scan read as 0, in file order, without those
+    ///     beyond the recording cap; empty for a table read from cross-reference sections.
+    /// </summary>
+    public IReadOnlyList<ClampedGeneration> ClampedGenerations { get; }
+
+    /// <summary>
+    ///     Gets the number of clamped generation numbers beyond those in <see cref="ClampedGenerations"/>; 0 when none
+    ///     were dropped.
+    /// </summary>
+    public int UnrecordedClampedGenerations { get; }
+
+    /// <summary>
+    ///     Gets the identities of the direct page tree nodes without a <c>/Parent</c> that a repair scan found (the
+    ///     top of a page tree), in file order; empty for a table read from cross-reference sections.
+    /// </summary>
+    public IReadOnlyCollection<PdfObjectId> PageRootIds { get; }
+
+    /// <summary>
+    ///     Gets the <c>/Root</c> value that the newest trailer naming one declared, as written, which the root of the
+    ///     table may differ from when the declared one was not a usable catalog; <see langword="null"/> when no
+    ///     trailer names a root and for a table read from cross-reference sections.
+    /// </summary>
+    public PdfObject? DeclaredRoot { get; }
 
     /// <summary>
     ///     Gets a value indicating whether a repair scan found trailers that name the same root but disagree on

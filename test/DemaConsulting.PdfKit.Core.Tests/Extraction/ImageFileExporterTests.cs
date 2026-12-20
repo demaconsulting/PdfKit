@@ -217,6 +217,7 @@ public class ImageFileExporterTests
     [InlineData("/Width 4 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 2 /Colors 1 /Columns 4 >>", PdfErrorCodes.ExportNeedsDecode)]
     [InlineData("/Width 4 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /LZWDecode", PdfErrorCodes.ExportNeedsDecode)]
     [InlineData("/Width 4 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /RunLengthDecode", PdfErrorCodes.ExportNeedsDecode)]
+    [InlineData("/Width 4 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /BrotliDecode", PdfErrorCodes.ExportNeedsDecode)]
     [InlineData("/Width 4 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /JBIG2Decode", PdfErrorCodes.ExportNeedsDecode)]
     [InlineData("/Width 4 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 8", PdfErrorCodes.ExportNeedsDecode)]
     [InlineData("/Width 4 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode", PdfErrorCodes.ExportNeedsDecode)]

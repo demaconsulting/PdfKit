@@ -66,6 +66,7 @@ public class FilterPipelineTests
     [InlineData("A85")]
     [InlineData("RunLengthDecode")]
     [InlineData("RL")]
+    [InlineData("BrotliDecode")]
     public void FilterPipeline_Decode_StandardFilterNames_DecodeData(string filterName)
     {
         // Arrange: data encoded for the filter
@@ -669,6 +670,104 @@ public class FilterPipelineTests
     }
 
     /// <summary>
+    ///     Proves that the PNG and TIFF predictors are reversed after Brotli decoding, as after Flate decoding.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_BrotliDecodeWithPredictors_ReturnsOriginal()
+    {
+        // Arrange: PNG-predicted rows (Up) compressed with Brotli, with the Flate parameters
+        var png = new PdfDictionary
+        {
+            { PdfNames.Filter, new PdfName("BrotliDecode") },
+            { PdfNames.DecodeParms, PngParameters(colors: 3, columns: 2) },
+        };
+        var pngEncoded = TestEncoders.BrotliCompress(TestEncoders.PngPredict(Original, 6, 3, 2));
+
+        // Arrange: one TIFF-predicted row compressed with Brotli
+        var predicted = (byte[])Original.Clone();
+        for (var i = predicted.Length - 1; i > 0; i--)
+        {
+            predicted[i] = (byte)(predicted[i] - predicted[i - 1]);
+        }
+
+        var tiff = new PdfDictionary
+        {
+            { PdfNames.Filter, new PdfName("BrotliDecode") },
+            { PdfNames.DecodeParms, new PdfDictionary { { "Predictor", new PdfInteger(2) }, { "Columns", new PdfInteger(600) } } },
+        };
+
+        // Act: decode both
+        var pngResult = FilterPipeline.Decode(png, pngEncoded, null);
+        var tiffResult = FilterPipeline.Decode(tiff, TestEncoders.BrotliCompress(predicted), null);
+
+        // Assert: the original data is restored from both
+        Assert.Equal(Original, pngResult.Data.ToArray());
+        Assert.Equal(Original, tiffResult.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that Brotli data inside an ASCII85 chain decodes, and that Brotli has no abbreviation.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_BrotliInChainAndAbbreviation_ChainsAndRejectsAbbreviation()
+    {
+        // Arrange: Brotli data that is base-85 encoded
+        var encoded = TestEncoders.Ascii85Encode(TestEncoders.BrotliCompress(Original));
+        var chain = new PdfDictionary
+        {
+            { PdfNames.Filter, new PdfArray([new PdfName("ASCII85Decode"), new PdfName("BrotliDecode")]) },
+        };
+        var abbreviated = new PdfDictionary { { PdfNames.Filter, new PdfName("Br") } };
+
+        // Act / Assert: the chain decodes
+        Assert.Equal(Original, FilterPipeline.Decode(chain, encoded, null).Data.ToArray());
+
+        // Act / Assert: a made-up abbreviation is an unknown filter
+        Assert.Throws<PdfUnsupportedFeatureException>(() => FilterPipeline.Decode(abbreviated, Original, null));
+    }
+
+    /// <summary>
+    ///     Proves that a Brotli filter's output is charged to the decoding budget, refused when it does not fit, and
+    ///     spends the budget when it fails.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_BrotliCharged_ToBudget()
+    {
+        // Arrange: 1,000 zero bytes, Brotli-compressed
+        var compressed = TestEncoders.BrotliCompress(new byte[1000]);
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfName("BrotliDecode") } };
+        var budget = new FilterPipeline.DecodeBudget(10_000);
+
+        // Act: decode with a budget
+        var decoded = FilterPipeline.Decode(dictionary, compressed, null, budget);
+
+        // Assert: the output is charged
+        Assert.Equal(1000, decoded.Data.Length);
+        Assert.Equal(1000, budget.Used);
+
+        // Act / Assert: with less left than the output, the decode is refused and the budget spent
+        var small = new FilterPipeline.DecodeBudget(999);
+        var exception = Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(dictionary, compressed, null, small));
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, exception.Code);
+        Assert.Equal(0, small.Remaining);
+    }
+
+    /// <summary>
+    ///     Proves that encoding with the Brotli filter is refused with a clear message.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Encode_BrotliDecode_ThrowsPdfUnsupportedFeatureException()
+    {
+        // Arrange: a chain that names Brotli
+        PdfName[] filters = [new("BrotliDecode")];
+
+        // Act / Assert: the filter is refused, naming it
+        var exception = Assert.Throws<PdfUnsupportedFeatureException>(() => FilterPipeline.Encode(Original, filters));
+        Assert.Contains("/BrotliDecode", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(PdfErrorCodes.FilterUnsupported, exception.Code);
+    }
+
+    /// <summary>
     ///     Creates PNG predictor parameters for 8-bit samples.
     /// </summary>
     /// <param name="colors">The number of components per sample.</param>
@@ -693,6 +792,7 @@ public class FilterPipelineTests
         "LZWDecode" or "LZW" => TestEncoders.LzwEncode(data),
         "ASCIIHexDecode" or "AHx" => Encoding.ASCII.GetBytes(Convert.ToHexString(data) + ">"),
         "ASCII85Decode" or "A85" => TestEncoders.Ascii85Encode(data),
+        "BrotliDecode" => TestEncoders.BrotliCompress(data),
         _ => [.. data.Chunk(128).SelectMany(chunk => new[] { (byte)(chunk.Length - 1) }.Concat(chunk)), 128],
     };
 
@@ -760,6 +860,7 @@ public class FilterPipelineTests
     [Theory]
     [InlineData("LZWDecode")]
     [InlineData("RunLengthDecode")]
+    [InlineData("BrotliDecode")]
     [InlineData("DCTDecode")]
     [InlineData("Crypt")]
     [InlineData("NoSuchDecode")]

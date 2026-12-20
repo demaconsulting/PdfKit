@@ -55,7 +55,9 @@ encrypted is unchanged. Otherwise it writes, indented by two spaces below `Encry
 {Filter} (V {n}, R {n}[, sub-filter {name}])`; `Algorithm: {Algorithm} ({bits}-bit key)`; `Crypt filters: strings {m},
 streams {m}, embedded files {m}` with the `PdfCryptMethod` names; `Metadata encrypted: yes|no`; `Permissions:
 {PdfPermissions flags} (P = {signed raw value})`, where `None` means no permission flag is set; and `Opened with: owner
-password|user password|empty user password`.
+password|user password|empty user password|none (only the embedded files are encrypted; their contents need the
+password)`, the last for the credential `NotAuthenticated` of a document whose embedded-file crypt filter has the
+authorization event `/EFOpen`.
 
 **WriteTagged**: Reads the structure with `PdfStructureTree.Read` (PdfKitCore) and writes
 `Tagged: yes (structure usable: yes|no, N elements)` or `Tagged: no`.

@@ -295,8 +295,18 @@ public sealed partial class PdfEmbeddedFiles
         }
 
         var name = ReadName(specification);
-        if (!TryFindStream(specification, out var stream, out var id))
+        if (!TryFindStream(specification, out var stream, out var id, out var isLocked))
         {
+            if (isLocked)
+            {
+                // The document was opened without a password and only its embedded files are encrypted (/AuthEvent
+                // /EFOpen), so the file's stream cannot be loaded; say so, with the code that asks for the password
+                Skip(
+                    $"{where}: file '{Shorten(name ?? treeName ?? string.Empty)}' is encrypted and the document was opened without a password; open it with the password to read the file",
+                    PdfErrorCodes.EncryptionPasswordRequired);
+                return;
+            }
+
             Skip($"{where}: file specification '{Shorten(name ?? treeName ?? string.Empty)}' has no embedded file stream (external or broken)");
             return;
         }
@@ -368,15 +378,25 @@ public sealed partial class PdfEmbeddedFiles
     ///     Finds the embedded file stream of a file specification: the <c>/UF</c> entry of its <c>/EF</c> dictionary,
     ///     else <c>/F</c>, else the first entry that is a stream.
     /// </summary>
+    /// <remarks>
+    ///     A candidate that cannot be loaded is skipped like a missing one. The file is locked only when a candidate
+    ///     failed because the document was opened without a password and only its embedded files are encrypted
+    ///     (<see cref="PdfEncryptionCredential.NotAuthenticated"/>), which is what asks for the password; a dangling
+    ///     reference, an external file specification, or another damage is not a locked file.
+    /// </remarks>
     /// <param name="specification">The file specification.</param>
     /// <param name="stream">Receives the stream.</param>
     /// <param name="id">Receives the stream's identifier when it is an indirect object, else null.</param>
+    /// <param name="isLocked">
+    ///     Receives <see langword="true"/> when no stream was found and a candidate needs the password to be loaded.
+    /// </param>
     /// <returns><see langword="true"/> when the specification embeds a stream.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private bool TryFindStream(PdfDictionary specification, out PdfStream stream, out PdfObjectId? id)
+    private bool TryFindStream(PdfDictionary specification, out PdfStream stream, out PdfObjectId? id, out bool isLocked)
     {
         stream = null!;
         id = null;
+        isLocked = false;
         if (PdfForm.ReadEntry(specification, "EF", Resolver) is not PdfDictionary embedded)
         {
             return false;
@@ -387,10 +407,30 @@ public sealed partial class PdfEmbeddedFiles
         candidates.AddRange(embedded.Select(entry => entry.Value).Take(MaxEmbeddedEntriesTried));
         foreach (var candidate in candidates)
         {
-            if (NameTreeReader.TryResolve(candidate, Resolver) is PdfStream found)
+            PdfObject? resolved;
+            try
+            {
+                resolved = Resolver.Resolve(candidate);
+            }
+            catch (PdfPasswordException exception) when (
+                exception.Code == PdfErrorCodes.EncryptionPasswordRequired &&
+                _document?.Encryption is { Credential: PdfEncryptionCredential.NotAuthenticated })
+            {
+                // The deferred authentication: the stream is there, but only the password opens it
+                isLocked = true;
+                continue;
+            }
+            catch (PdfException)
+            {
+                // A damaged candidate is skipped like a missing one
+                continue;
+            }
+
+            if (resolved is PdfStream found)
             {
                 stream = found;
                 id = (candidate as PdfReference)?.Id;
+                isLocked = false;
                 return true;
             }
         }

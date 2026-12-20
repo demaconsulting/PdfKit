@@ -170,6 +170,7 @@ words:
   - cdef
   - colr
   - ftyp
+  - Aspose
   - Osiz
   - pclr
   - superbox
@@ -178,6 +179,8 @@ words:
   - Procs
   - PSMT
   - pdfplumber
+  - PDFBOX
+  - poppler
   - pypdf
   - runlength
   - SARIF

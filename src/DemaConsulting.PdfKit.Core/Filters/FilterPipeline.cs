@@ -12,7 +12,11 @@ namespace DemaConsulting.PdfKit.Filters;
 ///         (ISO 32000-2 §7.3.8.2). <c>/DecodeParms</c> supplies the parameters: absent, one dictionary, or an
 ///         array aligned with the filters in which <c>null</c> means "no parameters". The pipeline turns these
 ///         entries into calls on the individual filter units and applies the predictor that may follow
-///         <c>FlateDecode</c> and <c>LZWDecode</c>.
+///         <c>FlateDecode</c>, <c>LZWDecode</c>, and <c>BrotliDecode</c>.
+///     </para>
+///     <para>
+///         <c>BrotliDecode</c> (the PDF Association's Brotli extension) is decode-only and is accepted under its full
+///         name only: it has no abbreviation, and encoding with it is refused as an unsupported feature.
 ///     </para>
 ///     <para>
 ///         The pipeline is tolerant of the variations real files contain: the abbreviated names of inline
@@ -117,6 +121,9 @@ internal static class FilterPipeline
         /// <summary><c>LZWDecode</c>, optionally followed by a predictor.</summary>
         Lzw,
 
+        /// <summary><c>BrotliDecode</c>, optionally followed by a predictor; decode-only.</summary>
+        Brotli,
+
         /// <summary><c>ASCIIHexDecode</c>.</summary>
         AsciiHex,
 
@@ -185,7 +192,7 @@ internal static class FilterPipeline
     ///     Each filter may produce at most what the budget has left (and at most <see cref="DefaultMaxOutputBytes"/>),
     ///     and its output is charged when it completes, so the budget bounds the work of all the decodes together,
     ///     the outputs of the intermediate filters of a chain included. Data that no filter changes is charged its
-    ///     length and refused when it exceeds what is left. A Flate, LZW, or run-length filter that fails (they
+    ///     length and refused when it exceeds what is left. A Flate, LZW, Brotli, or run-length filter that fails (they
     ///     tolerate damaged data and fail only when their output would not fit, or when their predictor parameters
     ///     are malformed) is charged everything the budget has left; another filter that fails is charged its input.
     /// </remarks>
@@ -319,7 +326,7 @@ internal static class FilterPipeline
         {
             // The expanding filters tolerate damage and fail when their output does not fit: what is left is spent.
             // The other filters produce less than their input, which bounds the work they did
-            if (kind is FilterKind.Flate or FilterKind.Lzw or FilterKind.RunLength)
+            if (kind is FilterKind.Flate or FilterKind.Lzw or FilterKind.Brotli or FilterKind.RunLength)
             {
                 budget.Exhaust();
             }
@@ -572,6 +579,7 @@ internal static class FilterPipeline
                 LzwFilter.Decode(data.Span, ReadInteger(parms, EarlyChangeKey, 1, resolver) != 0, maxOutputBytes),
                 parms,
                 resolver),
+            FilterKind.Brotli => ApplyPredictor(BrotliFilter.Decode(data.Span, maxOutputBytes), parms, resolver),
             FilterKind.AsciiHex => AsciiHexFilter.Decode(data.Span, maxOutputBytes),
             FilterKind.Ascii85 => Ascii85Filter.Decode(data.Span, maxOutputBytes),
             FilterKind.RunLength => RunLengthFilter.Decode(data.Span, maxOutputBytes),
@@ -581,7 +589,7 @@ internal static class FilterPipeline
     /// <summary>
     ///     Reverses the predictor named in a filter's parameters, if any.
     /// </summary>
-    /// <param name="data">The output of <c>FlateDecode</c> or <c>LZWDecode</c>.</param>
+    /// <param name="data">The output of <c>FlateDecode</c>, <c>LZWDecode</c>, or <c>BrotliDecode</c>.</param>
     /// <param name="parms">The filter's parameters (a dictionary or <see cref="PdfNull.Instance"/>).</param>
     /// <param name="resolver">The resolver for indirect parameter values; may be null.</param>
     /// <returns>The data with the predictor reversed; <paramref name="data"/> itself when there is none.</returns>
@@ -772,6 +780,9 @@ internal static class FilterPipeline
 
         Add("FlateDecode", FilterKind.Flate, "Fl");
         Add("LZWDecode", FilterKind.Lzw, "LZW");
+
+        // The PDF Association's Brotli extension defines no abbreviation
+        Add("BrotliDecode", FilterKind.Brotli);
         Add("ASCIIHexDecode", FilterKind.AsciiHex, "AHx");
         Add("ASCII85Decode", FilterKind.Ascii85, "A85");
         Add("RunLengthDecode", FilterKind.RunLength, "RL");

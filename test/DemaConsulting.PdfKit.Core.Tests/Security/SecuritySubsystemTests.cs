@@ -124,6 +124,8 @@ public class SecuritySubsystemTests
     [InlineData("R3-RC4-64")]
     [InlineData("R3-RC4-128")]
     [InlineData("R4-RC4-128")]
+    [InlineData("R4-RC4-40")]
+    [InlineData("R4-RC4-48")]
     [InlineData("R4-AESV2")]
     [InlineData("R4-AESV2-NamedFilter")]
     [InlineData("R5-AESV3")]
@@ -137,6 +139,8 @@ public class SecuritySubsystemTests
             "R3-RC4-64" => PdfTestEncryptor.CreateRc4(3, 64, "user", "owner"),
             "R3-RC4-128" => PdfTestEncryptor.CreateRc4(3, 128, "user", "owner"),
             "R4-RC4-128" => PdfTestEncryptor.CreateVersion4("V2", "user", "owner"),
+            "R4-RC4-40" => PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: 40),
+            "R4-RC4-48" => PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: 48),
             "R4-AESV2" => PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner"),
             "R4-AESV2-NamedFilter" => PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", filterName: "DocFilter"),
             "R5-AESV3" => PdfTestEncryptor.CreateAes256(5, "user", "owner"),
@@ -345,6 +349,32 @@ public class SecuritySubsystemTests
         Assert.Equal(plain, user.DecryptStreamData(id, new PdfDictionary(), data).ToArray());
         Assert.Equal(plain, xref.ToArray());
         Assert.Throws<PdfPasswordException>(() => StandardSecurityHandler.FromTrailer(trailer, "wrong", resolver));
+    }
+
+    /// <summary>
+    ///     Proves that the subsystem opens a document that encrypts only its embedded files with an <c>/EFOpen</c> crypt
+    ///     filter without a password (the credential is not authenticated, the strings and streams are in the clear), refuses
+    ///     the data of the embedded file with a password exception rather than returning garbage, and decrypts it with the
+    ///     password.
+    /// </summary>
+    [Fact]
+    public void SecuritySubsystem_EfOpenDocument_NoPassword_DefersAndRefusesEmbeddedFile()
+    {
+        // Arrange: an AES-256 trailer with an EFOpen filter for the embedded files only, and an encrypted embedded file
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", "EFOpen");
+        var (trailer, resolver) = CreateTrailer(encryptor);
+        var dictionary = new PdfDictionary { { "Type", new PdfName("EmbeddedFile") } };
+        var cipher = encryptor.EncryptStream(8, 0, PlainText, "StdCF");
+
+        // Act: open without a password and with the user password
+        var deferred = StandardSecurityHandler.FromTrailer(trailer, null, resolver)!;
+        var opened = StandardSecurityHandler.FromTrailer(trailer, "user", resolver)!;
+
+        // Assert: the deferred handler refuses the data with the password code; the opened one decrypts it
+        Assert.True(deferred.IsAuthenticationDeferred);
+        Assert.Equal(PdfEncryptionCredential.NotAuthenticated, deferred.Info.Credential);
+        Assert.Equal(PdfErrorCodes.EncryptionPasswordRequired, Assert.Throws<PdfPasswordException>(() => deferred.DecryptStreamData(new PdfObjectId(8, 0), dictionary, cipher)).Code);
+        Assert.Equal(PlainText, opened.DecryptStreamData(new PdfObjectId(8, 0), dictionary, cipher).ToArray());
     }
 
     /// <summary>

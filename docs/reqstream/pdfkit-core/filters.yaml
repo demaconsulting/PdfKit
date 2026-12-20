@@ -15,13 +15,16 @@ sections:
           - id: PdfKitCore-Filters-StandardFilters
             title: >-
               The Filters subsystem shall decode stream data encoded with the FlateDecode, LZWDecode,
-              ASCIIHexDecode, ASCII85Decode, and RunLengthDecode filters, named in full or abbreviated.
+              ASCIIHexDecode, ASCII85Decode, RunLengthDecode, and BrotliDecode filters, named in full or abbreviated
+              (BrotliDecode has no abbreviation).
             justification: |
               Page contents, fonts, metadata, cross-reference streams, and object streams are stored encoded with
-              these filters (ISO 32000-2 §7.4); nothing inside them can be read until they are decoded.
+              these filters (ISO 32000-2 §7.4, and the PDF Association's Brotli extension for BrotliDecode); nothing
+              inside them can be read until they are decoded.
             children:
               - PdfKitCore-FilterPipeline-NoFilter
               - PdfKitCore-FilterPipeline-FilterNames
+              - PdfKitCore-FilterPipeline-BrotliDecode
               - PdfKitCore-FlateFilter-Decode
               - PdfKitCore-FlateFilter-RawDeflate
               - PdfKitCore-LzwFilter-Decode
@@ -29,6 +32,7 @@ sections:
               - PdfKitCore-AsciiHexFilter-Decode
               - PdfKitCore-Ascii85Filter-Decode
               - PdfKitCore-RunLengthFilter-Decode
+              - PdfKitCore-BrotliFilter-Decode
             tests:
               - FiltersSubsystem_StandardFilters_EachFilter_DecodesOriginalData
 
@@ -49,8 +53,8 @@ sections:
 
           - id: PdfKitCore-Filters-Predictors
             title: >-
-              The Filters subsystem shall reverse the PNG and TIFF predictors that may follow the FlateDecode and
-              LZWDecode filters.
+              The Filters subsystem shall reverse the PNG and TIFF predictors that may follow the FlateDecode,
+              LZWDecode, and BrotliDecode filters.
             justification: |
               Cross-reference streams and many images are predicted before compression to compress better; the
               decoded data is meaningless until the prediction is reversed.
@@ -77,6 +81,7 @@ sections:
               - PdfKitCore-AsciiHexFilter-MissingEndMarker
               - PdfKitCore-Ascii85Filter-LooseEnd
               - PdfKitCore-RunLengthFilter-DamagedData
+              - PdfKitCore-BrotliFilter-DamagedData
               - PdfKitCore-Predictor-PartialRow
             tests:
               - FiltersSubsystem_DamagedData_ChecksumTruncationAndMissingMarkers_DecodeAvailableData
@@ -100,6 +105,7 @@ sections:
               - PdfKitCore-AsciiHexFilter-OutputLimit
               - PdfKitCore-Ascii85Filter-OutputLimit
               - PdfKitCore-RunLengthFilter-OutputLimit
+              - PdfKitCore-BrotliFilter-OutputLimit
               - PdfKitCore-DecodeOutput-Collect
               - PdfKitCore-DecodeOutput-OutputLimit
               - PdfKitCore-DecodeOutput-Release

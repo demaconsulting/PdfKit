@@ -10,14 +10,17 @@ subsystems and shields the rest of the library from their failure modes. The laz
 the CanvasNet reader (same owner, MIT); the per-object repair fallback, the generation checks, and the security
 integration are new.
 
-Source file: `src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs`.
+Source files: `src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs` and
+`src/DemaConsulting.PdfKit.Core/Document/ObjectStore.RootFallback.cs` (the search for a usable catalog).
 
 #### Data Model
 
 An instance per document holds:
 
 - the file data (`ReadOnlyMemory<byte>`);
-- the `CrossReferenceTable` (read or rebuilt) and the `StandardSecurityHandler` (null when not encrypted);
+- the `CrossReferenceTable` (read or rebuilt) and the `StandardSecurityHandler` (null when not encrypted, and when the
+  encryption dictionary cannot be read);
+- why the encryption dictionary could not be read (`EncryptionProblem`), when it could not;
 - the object cache, keyed by object number, with the generation each object was loaded for;
 - the failed loads, keyed by object number, with the error each one reported;
 - the `ObjectStreamReader` cache, keyed by object number of the object stream, with a recency list from the least to
@@ -31,15 +34,23 @@ An instance per document holds:
   inside the current load;
 - the scan table for the per-object fallback, made when the encryption was decided or on first need, whether it was
   used, and whether that scan showed trailers disagreeing on `/Encrypt`;
-- the catalog found when the store was opened.
+- the catalog found when the store was opened, whether it was made for a page tree top (`CatalogIsSynthetic`), and what
+  was used instead of the declared root (`RootFallback`).
 
-Exposed: `Trailer`, `Catalog`, `Sections`, `IsEncrypted`, `Encryption` (the handler's `PdfEncryptionInfo`, null when
-not encrypted), `IsRepaired` (the table was rebuilt or the fallback was
+Exposed: `Trailer`, `Catalog`, `Sections`, `IsEncrypted` (true with a handler, and when the encryption dictionary could
+not be read), `Encryption` (the handler's `PdfEncryptionInfo`, null when not encrypted and when the dictionary could not
+be read), `EncryptionProblem` and `IsEncryptionUnreadable` (internal), `IsRepaired` (the table was rebuilt or the
+fallback was
 used), `CachedObjectStreamBytes`, `DecodedObjectStreamBytes`, and `ParsedValues` (the units charged to the value
 budget). `RepairNotes` (internal) forwards the notes of the repair scan, such as an object defined more than once, and
 `RepairReplacements` and `UnrecordedReplacements` (internal) forward the structured form of the replacement notes, and
 `HasConflictingEncrypt` (internal) forwards the finding of the repair scan, or of the scan made before the encryption
 was chosen, that trailers for one root disagree on `/Encrypt`;
+`ClampedGenerations`, `UnrecordedClampedGenerations`, and `ClampedGenerationStamp` (internal) report the objects whose
+out-of-range generation number was read as 0: the repair scan's records for a rebuilt table, otherwise the objects
+loaded so far (the store parses every object leniently about the generation, and notes a clamp once for each offset,
+at most 100, with the rest counted); the stamp, the number of clamps noted, changes when a load adds one, which lets
+`PdfDocument.Issues` notice that its cached list is stale;
 `PdfDocument.Issues` reports them as issues.
 
 Limits:
@@ -111,21 +122,54 @@ a 1 GiB limit, decoding a single 400 MiB object stream already ran out of memory
    the file's table stays in use, and a disagreement the scan saw between other trailers is still recorded
    (`HasConflictingEncrypt` also reports the scan made here). The security handler is thus fixed before any object is
    decrypted and never replaced afterwards, however late a wrong offset would otherwise have been noticed.
-3. Construct the store from the table (a scan table that leads to no catalog is dropped for it) and look for the
+3. Construct the store from the table (a scan table that leads to no catalog, or whose encryption dictionary cannot be
+   read, is dropped for it) and look for the
    catalog: the trailer's `/Root` must resolve to a dictionary. A `PdfFormatException` while doing so, or no catalog,
-   abandons the table.
-4. Otherwise construct the store from `CrossReferenceRepair.Scan` and look for the catalog again; without one, throw
-   `PdfFormatException`.
+   abandons the table. A root that is a dictionary whose `/Pages` does not resolve to a dictionary (`RootHasPages`
+   false), or a store whose encryption dictionary cannot be read (`IsEncryptionUnreadable`), is kept as the **table
+   store** but gets a second chance in step 4.
+4. Otherwise (and for a table store as in step 3) construct the store from `CrossReferenceRepair.Scan` and look for the
+   catalog again; without one, throw `PdfFormatException`. The rebuilt store replaces the table store only when it is
+   **strictly better** (`IsBetterThan`): its root has a page tree where the table store's has none, or both have one and
+   only the rebuilt store could read the encryption dictionary (a wrong table may have led to an object that is not the
+   dictionary). When it is not better, or when building it fails for any `PdfException` or
+   unexpected exception, the table store is returned, so that a document whose catalog has no pages behaves as before
+   (the table, `IsRepaired` false, the sections) at the cost of one scan. With no table store, the failure is thrown.
+
+**TryFindCatalog** (private): for a table read from the file, the trailer's `/Root` must resolve to a dictionary. For a
+rebuilt table (`ObjectStore.RootFallback.cs`) the root is searched for. A root that cannot be loaded is reported as it
+always was (a limit that refused it is not worked around). A root with a usable `/Pages` is the catalog, and when it
+differs from the root a trailer declared (`CrossReferenceTable.DeclaredRoot`, by object number), the store records
+`RootFallback` with `fallback` `catalog` (the scan chose a catalog because the declared root is none). Otherwise the
+first candidate with a usable `/Pages` wins, in this order: the direct catalogs of the scan, newest first
+(`CatalogIds`); the catalogs inside object streams; the page tree tops of the scan, newest first (`PageRootIds`, a
+`/Type /Pages` node without `/Parent`), and the page tree tops inside object streams. A catalog becomes the trailer's
+`/Root`; a page tree top gets a synthesized catalog `<< /Type /Catalog /Pages ref >>` (`CatalogIsSynthetic`; not an
+object of the file, which `PdfDocument` adds as a new object through its tracker so that `Catalog` resolves it and a
+save writes it), recorded with `fallback` `page-tree-root`. Objects of object streams are examined from the highest
+object number, at most `MaxFallbackCandidates` (10,000), through `GetObject`, so the decode and value budgets apply.
+When nothing better is found the declared root stays if it is a dictionary. `RootFallback`, the declared root as `1 0 R`
+or `direct dictionary`, is reported by `PdfDocument.Issues` as `format.root-fallback`. A direct `/Root` dictionary with
+a usable `/Pages` (`issue9105_other.pdf`) is the catalog as it is; saving such a document still has no catalog
+reference, as before.
 
 Construction calls `StandardSecurityHandler.FromTrailer(trailer, password, this)`; while it runs the handler field is
 still null, so the objects it loads are not decrypted. Afterwards the caches, including the failed loads and object
-streams, are cleared except for the encryption dictionary. A rebuilt table is then completed with
-`CrossReferenceRepair.AddObjectStreams`, opening each object stream through `GetObject` (and so decrypting it),
-counting its decode against the decode allowance, and charging its header entries (two units each) to the value
-budget, because the rebuilt table keeps an entry for each; a stream whose header does not fit, or that the decode
-allowance refuses, is skipped. The caches are then cleared again, and the value budget starts afresh; the decode
-allowance does not. The store set up from the file's cross-reference data and the store rebuilt by repair share one
-decode allowance, so the limit covers all the decoding done for the document.
+streams, are cleared except for the encryption dictionary. A `PdfFormatException` from `FromTrailer` that is neither a
+refusal nor a `limit.*` code means that the trailer's `/Encrypt` cannot be read (it is not a dictionary, a required
+entry is missing, or an object it needs cannot be parsed): the store then has no handler, remembers the reason
+(`EncryptionProblem`), clears the caches, and goes on, so the document opens. `PdfPasswordException` and
+`PdfUnsupportedFeatureException` are never caught: a valid file that is locked or uses unsupported encryption still
+fails to open. While the problem is set, `LoadDirect` returns the values as stored (a string is not decrypted, so it may
+be ciphertext, which the document-level issue says) but refuses a stream, other than one with `/Type /XRef`, which is
+never encrypted, with a `PdfFormatException` that has the code `encryption.unreadable`; as object streams are streams,
+the objects they hold are unavailable, and the repair skips such a stream. A rebuilt table is then completed with
+`CrossReferenceRepair.AddObjectStreams`, opening each object stream through `GetObject` (and so decrypting it), counting
+its decode against the decode allowance, and charging its header entries (two units each) to the value budget, because
+the rebuilt table keeps an entry for each; a stream whose header does not fit, or that the decode allowance refuses, is
+skipped. The caches are then cleared again, and the value budget starts afresh; the decode allowance does not. The store
+set up from the file's cross-reference data and the store rebuilt by repair share one decode allowance, so the limit
+covers all the decoding done for the document.
 
 **GetObject(id)**:
 
@@ -133,7 +177,9 @@ decode allowance, so the limit covers all the decoding done for the document.
 2. Return the null object for a free or unknown number, or when the requested generation differs from the entry's
    (always 0 for compressed objects).
 3. When an earlier load of the number failed, throw at once: a new exception of the same kind
-   (`PdfUnsupportedFeatureException`, otherwise `PdfFormatException`) with the first error as its cause.
+   (`PdfUnsupportedFeatureException`, `PdfPasswordException` for an object that needs the password of a document that
+   was opened without one because only its embedded files are encrypted, otherwise `PdfFormatException`) with the first
+   error as its cause and its code.
 4. Refuse the load with a `PdfFormatException` marked as a refusal (`PdfFormatException.Refusal`) when the number is
    in the loading set (a cycle), when the loading set already holds `MaxLoadDepth` numbers (too deep), or when
    `PdfFormatException.EnsureSufficientStack` finds the stack running low. The parser treats a refusal like any
@@ -147,7 +193,9 @@ decode allowance, so the limit covers all the decoding done for the document.
    that fails with `PdfFormatException`, leave the handler and only then scan the file once with
    `CrossReferenceRepair.Scan`; when the scan found the object at another offset, parse it there and mark the
    fallback as used, otherwise rethrow the first failure (`ExceptionDispatchInfo`). Then decrypt with
-   `handler.DecryptObject(id, value)`. A different generation in the object header is tolerated: the table is
+   `handler.DecryptObject(id, value)`; without a handler because the encryption dictionary cannot be read, a stream
+   other than a cross-reference stream is refused with the code `encryption.unreadable` and any other value is returned
+   as stored. A different generation in the object header is tolerated: the table is
    authoritative.
 7. For a compressed entry, get the reader of the container (see `GetObjectStream`) and call
    `ReadObject(index, number)`. When the object is not in that stream and the stream has `/Extends`, leave the handler

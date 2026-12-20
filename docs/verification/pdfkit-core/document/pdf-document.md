@@ -120,9 +120,35 @@ reported when it is loaded. This scenario is tested by `PdfDocument_Version_Dama
 **PdfDocument_Open_JunkBeforeHeader_OpensDocument** (boundary): bytes before the header are tolerated. This scenario
 is tested by `PdfDocument_Open_JunkBeforeHeader_OpensDocument`.
 
-**PdfDocument_Open_MissingOrInvalidHeader_ThrowsPdfFormatException** (error path): empty data, another format, and
-headers without a valid version are refused. This scenario is tested by
-`PdfDocument_Open_MissingOrInvalidHeader_ThrowsPdfFormatException`.
+**PdfDocument_Open_NotAPdf_ThrowsPdfFormatException** (error path): empty data, one byte, a text file, another format's
+text, the start of a PNG file, and 4 KiB of random bytes are refused with the message "The data has no %PDF- header; it
+is not a PDF file.". This scenario is tested by `PdfDocument_Open_NotAPdf_ThrowsPdfFormatException`.
+
+**PdfDocument_Open_HeaderWithoutStructure_ThrowsPdfFormatException** (error path): a header with no objects (alone, with
+an end marker, or with an invalid version) is refused. This scenario is tested by
+`PdfDocument_Open_HeaderWithoutStructure_ThrowsPdfFormatException`.
+
+**PdfDocument_Open_NoHeaderWithoutCatalogAndPages_ThrowsNotAPdf** (error path): objects with no header that are no
+document (a string object, a catalog without pages, a font) are refused as not being a PDF file, so the acceptance of a
+missing header needs a catalog with a page tree. This scenario is tested by
+`PdfDocument_Open_NoHeaderWithoutCatalogAndPages_ThrowsNotAPdf`.
+
+**PdfDocument_Open_NoHeader_OpensWithHeaderMissingIssue** (boundary): a file whose first line is a comment of binary
+bytes and whose classic table is correct opens with one page, header version 1.4, no repair, and one
+`FileStructureRepaired` warning with the code `format.header-missing` and the context key `assumedVersion`. This
+scenario is tested by `PdfDocument_Open_NoHeader_OpensWithHeaderMissingIssue`.
+
+**PdfDocument_Open_NoHeaderAndNoXref_OpensThroughRepair** (boundary): a file with neither a header nor cross-reference
+data opens through the repair scan with its page and the header issue. This scenario is tested by
+`PdfDocument_Open_NoHeaderAndNoXref_OpensThroughRepair`.
+
+**PdfDocument_Open_HeaderWithoutValidVersion_OpensWithInvalidVersionIssue** (boundary): the headers `%PDF-1.`, `%PDF-1`,
+and `%PDF-x.y` open with one page, version 1.4, and one issue with the code `format.header-version-invalid` whose
+context `header` quotes the header text. This scenario is tested by
+`PdfDocument_Open_HeaderWithoutValidVersion_OpensWithInvalidVersionIssue`.
+
+**PdfDocument_Issues_ValidHeader_HasNoHeaderIssue**: a well-formed file has no `FileStructureRepaired` issue and keeps
+its header version. This scenario is tested by `PdfDocument_Issues_ValidHeader_HasNoHeaderIssue`.
 
 **PdfDocument_TrailerAndCatalog_Read_ReturnDictionaries**: the trailer names the catalog, which is the cached first
 object. This scenario is tested by `PdfDocument_TrailerAndCatalog_Read_ReturnDictionaries`.
@@ -174,6 +200,10 @@ trailer names an indirect information dictionary is disposed with its document; 
 **PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree**: a created document has version 1.7, the catalog as
 object 1 naming the page tree root as object 2 with a zero count, no pages, revisions, information, encryption, or
 repair. This scenario is tested by `PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree`.
+
+**PdfDocument_Create_NewDocument_HasValidHeaderAndNoHeaderIssue**: a created document has a valid header, with the
+created version 1.7, and reports no `format.header-missing` or `format.header-version-invalid` issue. This scenario is
+tested by `PdfDocument_Create_NewDocument_HasValidHeaderAndNoHeaderIssue`.
 
 **PdfDocument_Save_CreatedDocument_ReopensEmpty**: a created document saves to a file with one revision, no pages,
 and header version 1.7. This scenario is tested by `PdfDocument_Save_CreatedDocument_ReopensEmpty`.
@@ -431,6 +461,37 @@ by `PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject`.
 issues and one summary with count 49 and no object. This scenario is tested by
 `PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap`.
 
+**PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage**: the file of the pdf.js `poppler-85140-0.pdf` shape
+(a `/Count` of 213804087 and the generations 18446744073709551616 and 233245) has one page, keeps the declared count,
+has no `pages.none-recoverable` issue, and has one `FileStructureRepaired` warning with the code
+`format.generation-clamped` for each of objects 3 and 4, with the generation as written in the context. This scenario is
+tested by `PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage`.
+
+**PdfDocument_Issues_LazyClamp_InvalidatesSnapshot**: with a sound table, the issues read first hold the clamp of the
+page only; after the object that the tree does not reach is loaded, the next read holds both clamps, and a repeated
+read returns the same list. This scenario is tested by `PdfDocument_Issues_LazyClamp_InvalidatesSnapshot`.
+
+**PdfDocument_Pages_BadRootFile_ReportsCatalogFallbackAndOnePage**: the file whose root is an information-like
+dictionary (the shape of `issue9418.pdf`) has one page, object 2 as the root and the catalog, no page access failure,
+and one `FileStructureRepaired` warning with the code `format.root-fallback`, object 2 as its object, and the context
+`fallback` `catalog` and `declaredRoot` `1 0 R`. This scenario is tested by
+`PdfDocument_Pages_BadRootFile_ReportsCatalogFallbackAndOnePage`.
+
+**PdfDocument_Open_OnlyThePageTreeTop_ReadsPageWithMadeCatalogAndSavesIt**: a file with only the top of a page tree
+reads its page, names the made catalog in the trailer with an object number of its own so that `Catalog` is that object,
+reports the `page-tree-root` fallback with object 3, and a full save of it opens with the page and no fallback issue.
+This scenario is tested by `PdfDocument_Open_OnlyThePageTreeTop_ReadsPageWithMadeCatalogAndSavesIt`.
+
+**PdfDocument_Open_RootWithoutPagesAndNoAlternative_KeepsPageAccessFailure** (boundary): a file with a catalog without
+pages and nothing better opens with no page, not repaired, with the `page.access-failure` and `pages.none-recoverable`
+issues as before and no fallback issue. This scenario is tested by
+`PdfDocument_Open_RootWithoutPagesAndNoAlternative_KeepsPageAccessFailure`.
+
+**PdfDocument_Open_DirectRootDictionary_ReadsPageAndReportsOnlyTheHeader** (boundary): the file shaped like
+`issue9105_other.pdf` (a direct root dictionary, a page inside `/Kids`, and the header `%PDF-1.`) has its page and
+exactly one issue, the invalid header version. This scenario is tested by
+`PdfDocument_Open_DirectRootDictionary_ReadsPageAndReportsOnlyTheHeader`.
+
 **PdfDocument_Issues_TrailersDisagreeOnEncrypt_ReportsConflictingTrailers** (error path): a file without
 cross-reference data whose first trailer names `/Encrypt` and whose newest trailer for the same root does not is read as
 plain and reports one `ConflictingTrailers` warning whose context says the encryption was `ignored`. This scenario is
@@ -499,7 +560,9 @@ tree and are empty. This scenario is tested by `PdfDocument_Issues_AfterPageEdit
 disposal. This scenario is tested by `PdfDocument_Issues_Disposed_ThrowsObjectDisposedException`.
 
 **PdfIssueKind_DocumentKinds_HaveExplicitValues**: the five kinds added for document-level issues have the
-values 11 to 15. This scenario is tested by `PdfIssueKind_DocumentKinds_HaveExplicitValues`.
+values 11 to 15; the kinds added later keep their values, and `EncryptionUnreadable` is 29, has the code
+`encryption.unreadable`, and an issue of the kind has that code by default. This scenario is tested by
+`PdfIssueKind_DocumentKinds_HaveExplicitValues`.
 
 **PdfDocument_Save_TaggedPage_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
 tagged page with an identified paragraph, saved and opened again, has a parent tree whose key 0 holds one element, the
@@ -585,3 +648,32 @@ scenarios are tested by the tests of the same names, which belong to the *PdfOut
 **PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack** (boundary, error path): the typed XMP member gives a new object on
 each call from the stream of the XMP text member, reads metadata written with `SetXmpMetadata`, and throws
 `ObjectDisposedException` after disposal. These scenarios are tested by the tests of the same names.
+
+**PdfDocument_Open_BrotliStreams_ReadsPageAndContent**: a document made of a Brotli cross-reference stream, a Brotli
+object stream, and a Brotli content stream opens with one page and the decoded content, and the same document without
+its cross-reference stream opens through the repair scan (two cases). This scenario is tested by
+`PdfDocument_Open_BrotliStreams_ReadsPageAndContent`.
+
+**PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing** (error path): a content stream that is Brotli data
+cut in half yields a non-empty prefix of the original without an exception. This scenario is tested by
+`PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing`.
+
+**PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError** (boundary, error path): 4 MiB of zeros stored as a Brotli
+content stream are refused with the code `limit.decoded-size` when the content is read with a limit of 1 MiB. This
+scenario is tested by `PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError`.
+
+**PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIssue** (error path): a file with a dangling `/Encrypt` opens with
+its page and the page size; `Issues` has one `EncryptionUnreadable` issue with severity `Error`, the code
+`encryption.unreadable`, and a `reason`; the document is encrypted with no details; the content is refused with the same
+code, `ValidatePages` reports an `InvalidPageContents` issue, and a string of the information dictionary is as stored.
+This scenario is tested by `PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIssue`.
+
+**PdfDocument_Save_EncryptUnreadable_IsRefused** (error path): a full save, a full save with `RemoveEncryption`, and an
+incremental save of that document are all refused with `PdfUnsupportedFeatureException` and the code
+`encryption.unsupported-write`. This scenario is tested by `PdfDocument_Save_EncryptUnreadable_IsRefused`.
+
+**PdfDocument_Open_EfOpenWithoutPassword_OpensAndReportsNotAuthenticated**: a document that encrypts only its embedded
+file with a crypt filter whose `/AuthEvent` is `/EFOpen` (strings and streams in the clear) opens without a password
+with one page, readable content, the encryption details `StreamMethod` `None` and `EmbeddedFileMethod` `AesV3`, and the
+credential `NotAuthenticated`; opening it with a wrong password throws `PdfPasswordException`. This scenario is tested
+by `PdfDocument_Open_EfOpenWithoutPassword_OpensAndReportsNotAuthenticated`.

@@ -182,6 +182,61 @@ sections:
                   - ObjectStore_Open_RepairedFileWithObjectStream_FindsCompressedObjects
                   - ObjectStore_Open_NoCatalog_ThrowsPdfFormatException
 
+              - id: PdfKitCore-ObjectStore-GenerationClamp
+                title: >-
+                  The ObjectStore unit shall read an object whose header has a generation number that is out of range as
+                  generation 0, both in a rebuilt table and when it loads an object through a table read from the file
+                  or found by the per-object fallback, so that a reference to generation 0 resolves it, and shall expose
+                  the objects it did this for, each once, with the generation as written, together with a number that
+                  changes when one is added.
+                justification: |
+                  Without it a page whose header carries an out-of-range generation number is lost with its page tree
+                  (pdf.js poppler-85140-0.pdf); a clamp found when an object is loaded, after the issues were first
+                  read,
+                  must still reach the issues, which the changing number lets the document notice.
+                tests:
+                  - ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp
+                  - ObjectStore_GetObject_ClampedGenerationInSoundTable_NotesClampLazily
+
+              - id: PdfKitCore-ObjectStore-RootFallback
+                title: >-
+                  The ObjectStore unit shall, when the root a trailer names is a dictionary whose /Pages does not lead
+                  to a dictionary, use a catalog that has a page tree instead, found among the direct catalogs of a scan
+                  (newest first) and among the objects of object streams, else the top of a page tree (a /Type /Pages
+                  node without a /Parent) under a catalog made for it, making the chosen catalog the trailer's root, and
+                  shall record which fallback was used, the object chosen, and the root that was declared; a root that
+                  is a direct dictionary with a usable /Pages shall be kept as it is, and a root that cannot be loaded
+                  shall be reported as before.
+                justification: |
+                  Some real-world files name a dictionary that is no catalog as the root (the pdf.js file issue9418.pdf
+                  names an information-like dictionary) while the document is intact, and other readers recover by
+                  looking for the catalog; recording the choice lets the caller see that the root was not the one the
+                  file
+                  declares.
+                tests:
+                  - ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan
+                  - ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode
+                  - ObjectStore_Open_RootNamesOtherGenerationOfCatalog_RecordsFallback
+                  - ObjectStore_Open_RootInObjectStream_FallsBackToCompressedCatalog
+                  - ObjectStore_Open_RootInObjectStream_FallsBackToCompressedPageTreeTop
+                  - ObjectStore_Open_DirectRootDictionaryWithPages_IsKeptWithoutFallback
+
+              - id: PdfKitCore-ObjectStore-OpenSelection
+                title: >-
+                  The ObjectStore unit shall, when the table read from the file leads to a root without a usable page
+                  tree, return the store of a rebuilt table only when its root has a page tree, and otherwise keep the
+                  store of the file's own table (not repaired, with its sections and its root) and return it also when
+                  the rebuilt table cannot be built, so that a document whose catalog has no pages is opened as it
+                  always was.
+                justification: |
+                  A catalog without pages is legitimate input (an empty or damaged document), and its result, including
+                  the
+                  page access failure that is reported for it, must not change because a better root is looked for.
+                tests:
+                  - ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot
+                  - ObjectStore_Open_RepairedRootWithoutPagesAndNoAlternative_KeepsRoot
+                  - PdfDocument_Open_RootWithoutPagesAndNoAlternative_KeepsPageAccessFailure
+
               - id: PdfKitCore-ObjectStore-ObjectFallback
                 title: >-
                   The ObjectStore unit shall load an object whose cross-reference entry points at the wrong offset
@@ -254,3 +309,33 @@ sections:
                   and records offsets in the original's convention.
                 tests:
                   - ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering
+
+              - id: PdfKitCore-ObjectStore-BrotliObjectStream
+                title: >-
+                  The ObjectStore unit shall open a file that has no cross-reference data and whose catalog, page
+                  tree, and page are stored in an object stream compressed with the BrotliDecode filter, by decoding
+                  that object stream during the repair scan.
+                justification: |
+                  Files written with the Brotli extension store their structure in Brotli object streams; when their
+                  cross-reference data is damaged the file must still be read through the repair scan.
+                tests:
+                  - ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage
+
+              - id: PdfKitCore-ObjectStore-UnreadableEncryption
+                title: >-
+                  The ObjectStore unit shall open a document whose trailer names an encryption dictionary that cannot be
+                  read (not a dictionary, a dictionary without its required entries, or an object that cannot be
+                  parsed), reporting it as encrypted, with no encryption details and with the reason; return the strings
+                  of its objects as stored; refuse every stream except a cross-reference stream with the code
+                  encryption.unreadable instead of returning it as decrypted; give a rebuilt table the chance to find
+                  a readable dictionary; and still fail to open a document with a wrong password or an unsupported
+                  security handler.
+                justification: |
+                  Such files (for example the pdf.js file PDFBOX-4352-0.pdf) have a readable page tree and page boxes
+                  that applications want; the data that needs decryption must never be passed on as if it were
+                  decrypted, and a valid file that is merely locked or unsupported must not be confused with a damaged
+                  one.
+                tests:
+                  - ObjectStore_Open_EncryptNotReadable_OpensWithUnreadableEncryption
+                  - ObjectStore_GetObject_EncryptUnreadable_StreamThrowsAndStringsStayRaw
+                  - ObjectStore_Open_ReadableEncryptionProblems_StillThrow

@@ -441,6 +441,81 @@ sections:
           - PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions
           - PdfKitCore_MalformedInput_CyclicPageTree_ReturnsWithoutHanging
 
+      - id: PdfKitCore-LenientOpening
+        title: >-
+          The library shall open files with the defects that real-world documents have and that other readers
+          tolerate (a missing or partial %PDF- header, and further defects as they are tolerated), recording each
+          defect as a document issue with a stable code instead of failing, while still refusing data that is not a
+          PDF file.
+        tags: [system]
+        justification: |
+          Applications that read arbitrary PDF files, such as document converters and AI pipelines, need the text
+          and structure of a damaged but readable file, and need to know that it was repaired; data that is not a PDF
+          file must still be refused with a clear error.
+        children:
+          - PdfKitCore-Document-Version
+          - PdfKitCore-Parsing-Repair
+          - PdfKitCore-Document-Repair
+          - PdfKitCore-Document-Diagnostics
+        tests:
+          - PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues
+          - PdfKitCore_MalformedInput_NotADocument_ThrowsPdfFormatException
+
+      - id: PdfKitCore-BrotliStreams
+        title: >-
+          The library shall read documents whose streams use the BrotliDecode filter of the PDF Association's Brotli
+          extension (object streams, cross-reference streams, and page content), and the PDF/A check shall report the
+          filter, which PDF/A does not allow.
+        tags: [system]
+        justification: |
+          Newer producers write Brotli-compressed PDF files and other readers open them; a reader that refuses them
+          cannot read their pages, while a PDF/A check that passes them would certify content that PDF/A forbids.
+        children:
+          - PdfKitCore-FilterPipeline-BrotliDecode
+          - PdfKitCore-BrotliFilter-Decode
+          - PdfKitCore-PdfAChecker-BrotliFilter
+          - PdfKitCore-CrossReferenceReader-Streams
+          - PdfKitCore-ObjectStore-BrotliObjectStream
+          - PdfKitCore-PdfDocument-BrotliContent
+        tests:
+          - PdfKitCore_BrotliStreams_Document_ReadsPageContentAndFlagsPdfA
+
+      - id: PdfKitCore-UnreadableEncryption
+        title: >-
+          The library shall open a document whose encryption dictionary cannot be read, with the pages and page sizes
+          that are stored unencrypted, and report the problem as an error issue with a stable code instead of failing,
+          without ever passing on as decrypted any data that it could not decrypt, and without writing such a
+          document.
+        tags: [system]
+        justification: |
+          Files with a damaged encryption dictionary (for example the pdf.js file PDFBOX-4352-0.pdf) still have a
+          readable page tree, which converters and indexing pipelines use; the strings and streams that need
+          decryption must be flagged and refused, never presented as plain data.
+        children:
+          - PdfKitCore-ObjectStore-UnreadableEncryption
+          - PdfKitCore-PdfDocument-UnreadableEncryption
+        tests:
+          - PdfKitCore_UnreadableEncryption_Document_OpensWithIssue
+
+      - id: PdfKitCore-EmbeddedFileAuthentication
+        title: >-
+          The library shall open without a password a document that encrypts only its embedded files with a crypt
+          filter that asks for authorization when an embedded file is accessed (/AuthEvent /EFOpen), report that no
+          password was accepted, and report each locked embedded file as an issue with the code
+          encryption.password-required instead of returning its contents, while the same document opened with the
+          password reads the files.
+        tags: [system]
+        justification: |
+          Such documents (for example the pdf.js file auth-event-ef-open.pdf) have pages that anyone may read; a reader
+          that insists on a password for the pages refuses a document other readers show, and a reader that returned
+          the embedded file's ciphertext would hand out garbage.
+        children:
+          - PdfKitCore-Security-DeferredAuthentication
+          - PdfKitCore-PdfDocument-DeferredAuthentication
+          - PdfKitCore-PdfEmbeddedFiles-LockedFiles
+        tests:
+          - PdfKitCore_EmbeddedFileAuthentication_EfOpenDocument_OpensAndLocksFiles
+
       - id: PdfKitCore-DocumentIssues
         title: >-
           The library shall report the damage it tolerates when reading a document (a damaged page tree, page content

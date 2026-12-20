@@ -17,12 +17,14 @@ enumeration).
 
 - `CryptFilterMethod` — `None`, `Rc4`, `AesV2`, `AesV3`.
 - The handler instance, immutable after creation: `Version`, `Revision`, `Permissions` (signed 32-bit),
-  `EncryptMetadata`, `IsOwnerAuthenticated`, `EncryptDictionaryId`, the methods `StringMethod`, `StreamMethod`, and
-  `EmbeddedFileMethod`, the private file key, the crypt filters by name, and the optional resolver.
+  `EncryptMetadata`, `IsOwnerAuthenticated`, `IsAuthenticationDeferred`, `EncryptDictionaryId`, the methods
+  `StringMethod`, `StreamMethod`, and
+  `EmbeddedFileMethod`, the private file key (empty when authentication is deferred), the crypt filters by name, and
+  the optional resolver.
 - `Info` — the public `PdfEncryptionInfo` built once at the end of authentication from the validated settings, the
   authentication result, and whether the password tried was empty (see below).
 - `EncryptionSettings` — a private record holding the validated dictionary values while authenticating, including the
-  handler name and the optional `/SubFilter` name.
+  handler name, the optional `/SubFilter` name, and the `/AuthEvent` of the crypt filter that `/EFF` selects.
 - `MaxNestingDepth` = 128, twice the parser's limit, bounds the decryption walk; each level also makes the stack
   check `PdfFormatException.EnsureSufficientStack`, because decryption runs inside nested object loads.
 
@@ -48,9 +50,24 @@ resolves the entry (keeping its object identifier when it is a reference), requi
    filter is selected, otherwise the `/Length` of the stream or string filter definition (bytes when below 40,
    otherwise bits), the dictionary `/Length`, or 128 bits; 32 bytes for V 5. Lengths must be multiples of 8 from 40 to
    128 bits.
-4. *Authenticate*: owner password first (R 5 and 6 only when `/O` and `/OE` are long enough to have an owner path),
-   then user password, as described in the subsystem design. A document whose owner entries are damaged therefore opens
-   with its user password, and the owner password is refused like any wrong password.
+4. *Authenticate*: owner password first (R 5 and 6 only when `/O` and `/OE` are long enough to have an owner path), then
+   user password, as described in the subsystem design. A document whose owner entries are damaged therefore opens with
+   its user password, and the owner password is refused like any wrong password. A password failure is deferred instead
+   of reported (`CanDeferAuthentication`) when all of these hold: no password was given, `/V` is 4 or 5, strings
+   (`/StrF`) and streams (`/StmF`) are not encrypted (`/Identity` or `/None`), `/EFF` selects a crypt filter that
+   encrypts, and that filter's `/AuthEvent` is `/EFOpen` (ISO 32000-2 §7.6.5: the entry is ignored for the `/StmF` and
+   `/StrF` filters, so a document that encrypts them still needs the password; the table number of the entry is not
+   cited because it could not be verified). The handler is then created with an empty key and
+   `IsAuthenticationDeferred`, and its credential is `NotAuthenticated`. Any other failure, and every password that is
+   given and wrong, throws as before.
+5. *Pad a short V 4 key*: when `/V` is 4 and the authenticated file key is shorter than 16 bytes (RC4 with a crypt
+   filter key of 40 to 120 bits), the handler keeps a copy of the key padded with zero bytes to 16 bytes and uses that
+   for every object key, as Acrobat and pdf.js do (pdf.js keys the rule on `/V` 4, not on `/R`, and applies it after
+   authentication, which used the short key). The standard does not describe the padding; the pdf.js files
+   `issue19484_1.pdf` and `issue19484_2.pdf` (a 5-byte and a 6-byte crypt filter key) need it. Every other version
+   keeps its key as derived, AESV2 keys are always 16 bytes, and `Info.KeyLengthBits` still reports the declared
+   length. The padding is for reading only: `StandardEncryptionWriter` writes `/V` 4 with AESV2 only and never writes
+   a short `/V` 4 key.
 
 **Info** (built by the private constructor): `PdfEncryptionInfo` receives the handler name, `/SubFilter` (null when
 absent), `/V`, `/R`, the key length in bits (the key length in bytes times 8), the three methods converted to the

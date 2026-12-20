@@ -5,7 +5,8 @@
 #### Purpose
 
 The `DecodeOutput` unit is the bounded output buffer of the expanding decoding filters (`FlateFilter`, `LzwFilter`,
-`Ascii85Filter`, `RunLengthFilter`). Its single responsibility is to collect decoded bytes under the output limit
+`Ascii85Filter`, `RunLengthFilter`, `BrotliFilter`). Its single responsibility is to collect decoded bytes under the
+output limit
 while keeping the memory allocated near the number of bytes produced, so that a decompression bomb stopped by the
 limit costs about the limit once, not a multiple of it.
 
@@ -87,5 +88,6 @@ message names the filter and the limit. The caller validates the limit (between 
 
 #### Callers
 
-- **FlateFilter**, **LzwFilter**, **Ascii85Filter**, **RunLengthFilter** — each decodes into one `DecodeOutput` in a
+- **FlateFilter**, **LzwFilter**, **Ascii85Filter**, **RunLengthFilter**, **BrotliFilter** — each decodes into one
+  `DecodeOutput` in a
   `using` declaration.

@@ -53,11 +53,17 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
   hundred kilobytes could decode to hundreds of megabytes of `0 0 0 …` and expand into gigabytes of objects.
 - *Postconditions*: the lexer is after the object. A dictionary is never turned into a stream here.
 
-**ParseIndirectObject(expectedNumber)**: parses `n g obj … endobj` at the lexer position.
+**ParseIndirectObject(expectedNumber, lenientGeneration)**: parses `n g obj … endobj` at the lexer position.
 
 - *Algorithm*:
   1. Read the header: a non-negative object number, a generation from 0 to 65535, and `obj`. Check the number
-     against `expectedNumber` before parsing the body.
+     against `expectedNumber` before parsing the body. With `lenientGeneration` (default false, so the parser stays an
+     exact reader), a generation token that is above 65535 and whose bytes are only ASCII digits, at most
+     `MaxLenientGenerationDigits` (24) of them, is read as generation 0; the lexer reads an integer past the 64-bit
+     range as a real, so the token's own bytes are checked (a sign, a decimal point, or more digits still fail). The
+     result has `WrittenGeneration` (the digits as written, null when the generation was read as written), which
+     `IsGenerationClamped` reports. A generation in range is never touched. `IsObjectHeaderAt`, which decides whether
+     an `n g obj` header follows an `endstream`, accepts the same one to 24 digits.
   2. An `endobj` straight after the header makes the null object. Otherwise parse the body with `ParseObject`.
   3. A dictionary followed by `stream` becomes a stream. The data starts after the end-of-line marker; CR LF and
      LF are standard, while a lone CR and spaces before the marker are tolerated.

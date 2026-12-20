@@ -474,6 +474,11 @@ and a version 4 profile is reported as "not 2", while PDF/A-2 accepts version 4.
 saved as PDF 2.0 reports the unsupported version only. This scenario is tested by
 `PdfAChecker_Check_EncryptionAndVersion_Reported`.
 
+**PdfAChecker_Check_NoHeader_ReportsVersionNotSupported** (error path): a conforming PDF/A-3b file reports nothing, and
+the same file with the marker of its header spoiled (the offsets stay valid, so the file opens with an assumed version
+1.4) reports exactly the unsupported version. This scenario is tested by
+`PdfAChecker_Check_NoHeader_ReportsVersionNotSupported`.
+
 **PdfAChecker_Check_HeaderVersion_RangeOfThePart** (boundary): for PDF/A-1, PDF/A-2, and PDF/A-3 a header of PDF 1.4
 reports nothing and one of PDF 2.0 reports exactly the unsupported version with the text "The file header names PDF 2.0;
 PDF/A-{n} needs PDF 1.0 to 1.7.". This scenario is tested by `PdfAChecker_Check_HeaderVersion_RangeOfThePart`.
@@ -483,6 +488,11 @@ named actions `Print` (forbidden) and `NextPage` (allowed), a transfer function,
 actions, `/NeedAppearances`, XFA, and `/AS` give the documented issues, with six feature issues, one LZW and one
 external count of 1, and no issue for `NextPage` or for a `/TR2` of `Default`. This scenario is tested by
 `PdfAChecker_Check_ForbiddenContent_Reported`.
+
+**PdfAChecker_Check_BrotliStream_ReportsForbiddenFilterForEveryLevel** (error path): for PDF/A-1b, PDF/A-2b, PDF/A-3b,
+and PDF/A-4 a stream with `/Filter /BrotliDecode` reached from the catalog gives exactly one `ForbiddenFilter` issue
+whose message counts one stream that uses the BrotliDecode filter and does not mention LZWDecode. This scenario is
+tested by `PdfAChecker_Check_BrotliStream_ReportsForbiddenFilterForEveryLevel`.
 
 **PdfAChecker_Check_PageAdditionalActions_Reported** (error path): for PDF/A-2 and PDF/A-3, two pages with `/AA` give
 one `ForbiddenFeature` issue that counts them and names the part. This scenario is tested by

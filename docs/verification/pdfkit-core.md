@@ -414,6 +414,40 @@ Reads an information dictionary with every standard entry and asserts the six te
 Opens empty data, a text file, a header with only an end marker, and a truncated catalog, and asserts
 `PdfFormatException`.
 
+### Lenient Opening: Real-World Defects
+
+**Test**: `PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues`
+
+Opens files that have the defects found in real-world documents (a missing header, a header without a minor version,
+generation numbers out of range, a trailer root that is not the catalog, a file with only the top of a page tree, and a
+direct root dictionary)
+and asserts that each has at least one page and a `FileStructureRepaired` issue with the code of its defect.
+
+### Brotli Streams: Page Content and PDF/A
+
+**Test**: `PdfKitCore_BrotliStreams_Document_ReadsPageContentAndFlagsPdfA`
+
+Opens a document whose object stream, cross-reference stream, and page content use `/BrotliDecode`, asserts one page
+and the decoded content text, and asserts that the PDF/A check reports a `ForbiddenFilter` issue that names the filter.
+
+### Unreadable Encryption: Pages and Issue
+
+**Test**: `PdfKitCore_UnreadableEncryption_Document_OpensWithIssue`
+
+Opens a file with no cross-reference data whose `/Encrypt` names an object that cannot be parsed (the shape of the
+pdf.js file `PDFBOX-4352-0.pdf`) and asserts one page with its width, an `EncryptionUnreadable` error issue with the
+code `encryption.unreadable`, a document that is encrypted without details, a `PdfFormatException` when the page content
+is read, and a `PdfUnsupportedFeatureException` when the document is saved.
+
+### Embedded File Authentication: EFOpen
+
+**Test**: `PdfKitCore_EmbeddedFileAuthentication_EfOpenDocument_OpensAndLocksFiles`
+
+Opens a document that encrypts only its embedded file with a crypt filter whose `/AuthEvent` is `/EFOpen` (the shape of
+the pdf.js file `auth-event-ef-open.pdf`) without a password and asserts one page, the credential
+`NotAuthenticated`, no listed file, and an `EmbeddedFileDefect` issue with the code `encryption.password-required`;
+opened with the user password, the file is listed and its plain bytes are returned.
+
 ### Malformed Input: Truncated Files
 
 **Test**: `PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions`

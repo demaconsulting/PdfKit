@@ -9,7 +9,8 @@ namespace DemaConsulting.PdfKit.Core.Tests.TestSupport;
 /// <remarks>
 ///     The filter tests decode data produced here and compare the result with the original, so these encoders
 ///     must not share code with the production decoders. Flate data comes from the .NET compression library,
-///     an independent implementation; the LZW, ASCII base-85, and PNG predictor encoders are small, separate
+///     an independent implementation; Brotli data comes from the .NET encoder, which shares its native library
+///     with the .NET decoder the production filter uses; the LZW, ASCII base-85, and PNG predictor encoders are small, separate
 ///     implementations of the encoding side of each algorithm. All members are stateless and thread-safe.
 /// </remarks>
 internal static class TestEncoders
@@ -42,6 +43,23 @@ internal static class TestEncoders
         using (var deflate = new DeflateStream(output, CompressionLevel.Optimal, leaveOpen: true))
         {
             deflate.Write(data, 0, data.Length);
+        }
+
+        return output.ToArray();
+    }
+
+    /// <summary>
+    ///     Compresses data into a Brotli stream (RFC 7932) with the .NET compression library (the encoding side of
+    ///     the library whose decoder the production filter uses).
+    /// </summary>
+    /// <param name="data">The data to compress.</param>
+    /// <returns>The Brotli stream.</returns>
+    public static byte[] BrotliCompress(byte[] data)
+    {
+        using var output = new MemoryStream();
+        using (var brotli = new BrotliStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            brotli.Write(data, 0, data.Length);
         }
 
         return output.ToArray();

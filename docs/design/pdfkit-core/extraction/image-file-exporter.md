@@ -41,7 +41,7 @@ stream is `export.mask`. The filter names are made canonical (abbreviations expa
 `ASCII85Decode` filters are counted; no other filter is `export.needs-decode`; more than one other filter is
 `export.filter-chain`. `/SMaskInData` other than 0 on an image that is not JPEG 2000 is `export.soft-mask`. Then the
 last filter selects the container: `FlateDecode` (PNG), `DCTDecode` (JPEG), `JPXDecode` (JPEG 2000), `CCITTFaxDecode`
-(TIFF); LZW, run length, and JBIG2 are `export.needs-decode`; anything else is `export.filter-chain`.
+(TIFF); LZW, run length, Brotli, and JBIG2 are `export.needs-decode`; anything else is `export.filter-chain`.
 
 **GetPayload**: the stream data after the ASCII filters. The pipeline is given a dictionary that names only the leading
 ASCII filters, so no other filter is applied.

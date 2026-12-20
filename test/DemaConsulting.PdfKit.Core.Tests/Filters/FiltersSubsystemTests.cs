@@ -31,6 +31,7 @@ public class FiltersSubsystemTests
     [InlineData("ASCIIHexDecode")]
     [InlineData("ASCII85Decode")]
     [InlineData("RunLengthDecode")]
+    [InlineData("BrotliDecode")]
     public void FiltersSubsystem_StandardFilters_EachFilter_DecodesOriginalData(string filterName)
     {
         // Arrange: content encoded for the filter
@@ -40,6 +41,7 @@ public class FiltersSubsystemTests
             "LZWDecode" => TestEncoders.LzwEncode(Content),
             "ASCIIHexDecode" => Encoding.ASCII.GetBytes(Convert.ToHexString(Content) + ">"),
             "ASCII85Decode" => TestEncoders.Ascii85Encode(Content),
+            "BrotliDecode" => TestEncoders.BrotliCompress(Content),
             _ => [.. Content.Chunk(128).SelectMany(chunk => new[] { (byte)(chunk.Length - 1) }.Concat(chunk)), 128],
         };
         var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfName(filterName) } };
@@ -319,7 +321,7 @@ public class FiltersSubsystemTests
     {
         // Arrange / Act / Assert: a filter that is not defined
         Assert.Throws<PdfUnsupportedFeatureException>(
-            () => FilterPipeline.Decode(Dictionary("BrotliDecode"), Content, null));
+            () => FilterPipeline.Decode(Dictionary("FutureDecode"), Content, null));
     }
 
     /// <summary>
