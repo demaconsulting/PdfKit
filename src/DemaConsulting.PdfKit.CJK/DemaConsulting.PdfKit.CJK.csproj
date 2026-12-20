@@ -49,15 +49,9 @@
     <ApiMarkPackDocs>true</ApiMarkPackDocs>
   </PropertyGroup>
 
-  <!-- ApiMark writes the page of every type and member it finds but never deletes the pages of members that were
-       renamed or removed since an earlier build, and the packed api folder would then document an API that no
-       longer exists; each generation therefore starts from an empty folder (the folder is not tracked in git) -->
-  <Target Name="CleanApiMarkDocumentation" BeforeTargets="GenerateApiMarkDocumentation" Condition="'$(DisableApiMark)' != 'true' and ('$(TargetFrameworks)' == '' or '$(TargetFramework)' == '$(_ApiMarkPackDocsTargetFramework)')">
-    <RemoveDir Directories="$(ApiMarkOutputDir)" />
-  </Target>
   <!-- Build Tool Dependencies -->
   <ItemGroup>
-    <PackageReference Include="DemaConsulting.ApiMark.MSBuild" Version="0.6.2" PrivateAssets="All" />
+    <PackageReference Include="DemaConsulting.ApiMark.MSBuild" Version="0.7.0" PrivateAssets="All" />
     <PackageReference Include="DemaConsulting.SbomMark.MSBuild" Version="0.1.6" PrivateAssets="all" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="11.0.101" PrivateAssets="All" />
   </ItemGroup>
