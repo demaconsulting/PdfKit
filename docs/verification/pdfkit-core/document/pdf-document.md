@@ -201,6 +201,10 @@ trailer names an indirect information dictionary is disposed with its document; 
 object 1 naming the page tree root as object 2 with a zero count, no pages, revisions, information, encryption, or
 repair. This scenario is tested by `PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree`.
 
+**PdfDocument_Create_NewDocument_HasValidHeaderAndNoHeaderIssue**: a created document has a valid header, with the
+created version 1.7, and reports no `format.header-missing` or `format.header-version-invalid` issue. This scenario is
+tested by `PdfDocument_Create_NewDocument_HasValidHeaderAndNoHeaderIssue`.
+
 **PdfDocument_Save_CreatedDocument_ReopensEmpty**: a created document saves to a file with one revision, no pages,
 and header version 1.7. This scenario is tested by `PdfDocument_Save_CreatedDocument_ReopensEmpty`.
 

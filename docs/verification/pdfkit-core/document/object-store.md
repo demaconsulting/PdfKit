@@ -219,6 +219,12 @@ recorded fallback `catalog` that names the declared root `1 0 R` and the chosen 
 a `/Parent` (object 3), the store makes a catalog that names it, flags it as made, and records the fallback
 `page-tree-root`. This scenario is tested by `ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode`.
 
+**ObjectStore_Open_RootNamesOtherGenerationOfCatalog_RecordsFallback** (boundary): a file with no cross-reference data
+whose trailer names `1 1 R`, while the catalog is `1 0 obj`, uses the catalog `1 0` and records the fallback `catalog`
+with the declared root `1 1 R`: the declared root is compared with the chosen object by number and generation, so the
+repair is not hidden when only the generation differs. This scenario is tested by
+`ObjectStore_Open_RootNamesOtherGenerationOfCatalog_RecordsFallback`.
+
 **ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot** (boundary): a classic file whose only catalog has no
 `/Pages` is opened with the table of the file (not repaired, one section), with its root kept and no fallback, so the
 second scan changes nothing. This scenario is tested by `ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot`.

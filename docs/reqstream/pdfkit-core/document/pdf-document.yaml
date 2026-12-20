@@ -215,6 +215,7 @@ sections:
                   documents predictable.
                 tests:
                   - PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree
+                  - PdfDocument_Create_NewDocument_HasValidHeaderAndNoHeaderIssue
                   - PdfDocument_Save_CreatedDocument_ReopensEmpty
 
               - id: PdfKitCore-PdfDocument-AddObject

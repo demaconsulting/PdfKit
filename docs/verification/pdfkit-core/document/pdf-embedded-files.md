@@ -118,6 +118,12 @@ has one `EmbeddedFileDefect` issue with the code `encryption.password-required` 
 document was opened without a password; the credential is `NotAuthenticated`. This scenario is tested by
 `PdfEmbeddedFiles_Files_EfOpenWithoutPassword_ListsNoFilesAndReportsLocked`.
 
+**PdfEmbeddedFiles_Files_EfOpenWithDanglingEntry_ReportsLockedOnlyForTheEncryptedFile** (error path): in the same kind
+of document, a second file specification whose `/EF` entry names an object that does not exist is not reported as
+locked: only the specification whose stream raised the deferred password condition has the code
+`encryption.password-required`, and the other keeps the issue for an embedded file with no stream (external or broken).
+This scenario is tested by `PdfEmbeddedFiles_Files_EfOpenWithDanglingEntry_ReportsLockedOnlyForTheEncryptedFile`.
+
 **PdfEmbeddedFiles_Files_EfOpenWithPassword_ReadsPlainBytes**: the same document opened with the user password lists the
 file `note.txt` with no issue, returns its plain bytes, and reports the user password credential. This scenario is
 tested by `PdfEmbeddedFiles_Files_EfOpenWithPassword_ReadsPlainBytes`.

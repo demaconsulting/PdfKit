@@ -697,6 +697,44 @@ public class PdfEmbeddedFilesTests
     }
 
     /// <summary>
+    ///     Proves that a file specification of a locked document whose <c>/EF</c> entry is a dangling reference is not
+    ///     reported as locked: only a file whose stream needs the password asks for it, and the other keeps its own
+    ///     (general) issue.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFiles_Files_EfOpenWithDanglingEntry_ReportsLockedOnlyForTheEncryptedFile()
+    {
+        // Arrange: an EFOpen document with an encrypted file (object 8) and a specification whose /EF names no object
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", "EFOpen");
+        var bytes = new PdfTestFileBuilder("%PDF-2.0\n%\u00E2\u00E3\u00CF\u00D3\n")
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a.txt) 7 0 R (b.txt) 10 0 R] >> >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(7, "<< /Type /Filespec /F (a.txt) /UF (a.txt) /EF << /F 8 0 R >> >>")
+            .Stream(
+                8,
+                "/Type /EmbeddedFile /Filter [/Crypt] /DecodeParms [<< /Type /CryptFilterDecodeParms /Name /StdCF >>]",
+                encryptor.EncryptStream(8, 0, "secret"u8.ToArray(), "StdCF"))
+            .Object(9, encryptor.EncryptDictionaryText)
+            .Object(10, "<< /Type /Filespec /F (b.txt) /UF (b.txt) /EF << /F 99 0 R >> >>")
+            .ClassicXref("/Root 1 0 R /Encrypt 9 0 R " + PdfTestEncryptor.TrailerId)
+            .Build();
+        using var document = PdfDocument.Open(bytes);
+
+        // Act: read the embedded files
+        var files = document.EmbeddedFiles;
+
+        // Assert: nothing is listed, and only the encrypted file is reported as needing the password
+        Assert.Empty(files);
+        Assert.Equal(PdfEncryptionCredential.NotAuthenticated, document.Encryption!.Credential);
+        Assert.Equal(2, files.Issues.Count);
+        var locked = Assert.Single(files.Issues, issue => issue.Code == PdfErrorCodes.EncryptionPasswordRequired);
+        Assert.Contains("a.txt", locked.Message, StringComparison.Ordinal);
+        var other = Assert.Single(files.Issues, issue => issue.Code != PdfErrorCodes.EncryptionPasswordRequired);
+        Assert.Contains("b.txt", other.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that the same document opened with the password lists the file and returns its plain bytes.
     /// </summary>
     [Fact]

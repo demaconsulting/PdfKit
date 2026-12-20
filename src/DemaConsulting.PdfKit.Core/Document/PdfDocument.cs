@@ -289,6 +289,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         _trailer = trailer;
         _catalog = catalog;
         _tracker = tracker;
+        _header = new HeaderReading(CreatedVersion, HeaderProblem.None, string.Empty);
         _headerVersion = CreatedVersion;
         _version = CreatedVersion;
         _revisions = [];

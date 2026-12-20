@@ -133,6 +133,30 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that a trailer naming generation 1 of the catalog, when the file has only generation 0 of it, is reported
+    ///     as a fallback: the declared root is not the object chosen, although the object numbers agree.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RootNamesOtherGenerationOfCatalog_RecordsFallback()
+    {
+        // Arrange: no cross-reference data; the trailer says 1 1 R, while the catalog is 1 0 obj
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Raw("trailer\n<< /Root 1 1 R >>\n")
+            .Build();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the catalog is 1 0, and the declared 1 1 R is recorded as replaced
+        Assert.Equal(new PdfReference(1, 0), store.Trailer[PdfNames.Root]);
+        var fallback = Assert.IsType<ObjectStore.RootFallbackInfo>(store.RootFallback);
+        Assert.Equal(("catalog", "1 1 R", new PdfObjectId(1, 0)), (fallback.Fallback, fallback.DeclaredRoot, fallback.Chosen));
+    }
+
+    /// <summary>
     ///     Proves that a file with no catalog at all, only the top of a page tree, gets a catalog made for it.
     /// </summary>
     [Fact]

@@ -216,6 +216,7 @@ sections:
                 tests:
                   - ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan
                   - ObjectStore_Open_RootWithoutPages_UsesTopLevelPagesNode
+                  - ObjectStore_Open_RootNamesOtherGenerationOfCatalog_RecordsFallback
                   - ObjectStore_Open_RootInObjectStream_FallsBackToCompressedCatalog
                   - ObjectStore_Open_RootInObjectStream_FallsBackToCompressedPageTreeTop
                   - ObjectStore_Open_DirectRootDictionaryWithPages_IsKeptWithoutFallback

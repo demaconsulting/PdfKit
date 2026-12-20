@@ -1069,6 +1069,24 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a created document has a valid header (it is not a file with a missing or invalid header), so it
+    ///     reports no header issue.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Create_NewDocument_HasValidHeaderAndNoHeaderIssue()
+    {
+        // Act: create a document
+        using var document = PdfDocument.Create();
+
+        // Assert: the header is valid, the version is the created version, and no header issue is reported
+        Assert.True(document.HasValidHeader);
+        Assert.Equal(new Version(1, 7), document.HeaderVersion);
+        Assert.DoesNotContain(
+            document.Issues,
+            issue => issue.Code is PdfErrorCodes.FormatHeaderMissing or PdfErrorCodes.FormatHeaderVersionInvalid);
+    }
+
+    /// <summary>
     ///     Proves that a created document saves to a file that opens with the same structure.
     /// </summary>
     [Fact]

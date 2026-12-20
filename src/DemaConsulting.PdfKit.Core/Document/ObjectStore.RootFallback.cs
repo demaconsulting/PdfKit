@@ -218,7 +218,11 @@ internal sealed partial class ObjectStore
     private void NoteRootFallback(string fallback, PdfObjectId chosen)
     {
         var declared = _table.DeclaredRoot;
-        if (declared is null || (declared is PdfReference reference && reference.Id.Number == chosen.Number))
+
+        // The declared root is used when it is the very object chosen (the same number and generation); a catalog
+        // that stands in for a page tree top is never the declared root, which is no catalog
+        if (declared is null ||
+            (fallback == "catalog" && declared is PdfReference reference && reference.Id == chosen))
         {
             return;
         }

@@ -149,6 +149,7 @@ sections:
                   be told why the file is missing and what to do, not that it is broken.
                 tests:
                   - PdfEmbeddedFiles_Files_EfOpenWithoutPassword_ListsNoFilesAndReportsLocked
+                  - PdfEmbeddedFiles_Files_EfOpenWithDanglingEntry_ReportsLockedOnlyForTheEncryptedFile
                   - PdfEmbeddedFiles_Files_EfOpenWithPassword_ReadsPlainBytes
 
               - id: PdfKitCore-PdfEmbeddedFiles-Writing
