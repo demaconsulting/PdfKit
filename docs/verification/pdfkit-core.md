@@ -439,6 +439,15 @@ pdf.js file `PDFBOX-4352-0.pdf`) and asserts one page with its width, an `Encryp
 code `encryption.unreadable`, a document that is encrypted without details, a `PdfFormatException` when the page content
 is read, and a `PdfUnsupportedFeatureException` when the document is saved.
 
+### Embedded File Authentication: EFOpen
+
+**Test**: `PdfKitCore_EmbeddedFileAuthentication_EfOpenDocument_OpensAndLocksFiles`
+
+Opens a document that encrypts only its embedded file with a crypt filter whose `/AuthEvent` is `/EFOpen` (the shape of
+the pdf.js file `auth-event-ef-open.pdf`) without a password and asserts one page, the credential
+`NotAuthenticated`, no listed file, and an `EmbeddedFileDefect` issue with the code `encryption.password-required`;
+opened with the user password, the file is listed and its plain bytes are returned.
+
 ### Malformed Input: Truncated Files
 
 **Test**: `PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions`

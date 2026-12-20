@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Globalization;
+using System.Text;
 using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
@@ -653,6 +655,29 @@ public class InfoCommandTests
     }
 
     /// <summary>
+    ///     Test that a document that only encrypts its embedded files, with a crypt filter that asks for the password only
+    ///     when a file is accessed, opens without a password and the credential line says that none was needed.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_EfOpenDocument_ReportsNoCredential()
+    {
+        // Arrange: a document whose encryption dictionary has password values that no password matches, and whose
+        // embedded-file crypt filter has /AuthEvent /EFOpen; strings and streams use /Identity
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("ef-open.pdf", CreateEfOpenDocument());
+
+        // Act: run the command without a password
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: the document opened, is encrypted, and the credential is not the empty user password
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Pages: 1", output, StringComparison.Ordinal);
+        Assert.Contains("Encrypted: yes", output, StringComparison.Ordinal);
+        Assert.Contains("  Opened with: none (only the embedded files are encrypted; their contents need the password)", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("empty user password", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that a document that is not encrypted prints no encryption details.
     /// </summary>
     [Fact]
@@ -669,5 +694,44 @@ public class InfoCommandTests
         Assert.Contains($"Encrypted: no{Environment.NewLine}Revisions: 1", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Algorithm:", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Opened with:", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Creates a small document whose encryption dictionary has password values that no password matches, with strings
+    ///     and streams in the clear (<c>/Identity</c>) and an embedded-file crypt filter that asks for the password only
+    ///     when a file is accessed (<c>/AuthEvent /EFOpen</c>).
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] CreateEfOpenDocument()
+    {
+        // The values only need the lengths of an AES-256 (revision 6) dictionary: 48-byte /O and /U, 32-byte /OE and /UE
+        static string Zeros(int bytes) => new('0', bytes * 2);
+        string[] bodies =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Filter /Standard /V 5 /R 6 /Length 256 /O <{Zeros(48)}> /U <{Zeros(48)}> /OE <{Zeros(32)}> /UE <{Zeros(32)}> " +
+            $"/P -3904 /Perms <{Zeros(16)}> /CF << /StdCF << /CFM /AESV3 /Length 32 /AuthEvent /EFOpen >> >> /StmF /Identity /StrF /Identity /EFF /StdCF >>",
+        ];
+
+        // Write the objects, then a classic table that records their offsets
+        var text = new StringBuilder("%PDF-2.0\n");
+        var offsets = new List<int>();
+        for (var index = 0; index < bodies.Length; index++)
+        {
+            offsets.Add(text.Length);
+            text.Append(CultureInfo.InvariantCulture, $"{index + 1} 0 obj\n{bodies[index]}\nendobj\n");
+        }
+
+        var table = text.Length;
+        text.Append(CultureInfo.InvariantCulture, $"xref\n0 {bodies.Length + 1}\n0000000000 65535 f \n");
+        foreach (var offset in offsets)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {bodies.Length + 1} /Root 1 0 R /Encrypt 4 0 R /ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>] >>\nstartxref\n{table}\n%%EOF\n");
+        return Encoding.ASCII.GetBytes(text.ToString());
     }
 }

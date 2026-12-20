@@ -27,7 +27,8 @@ types are public and live in the `DemaConsulting.PdfKit` namespace, like `PdfSav
 - `PdfPermissions` — a `[Flags]` enumeration whose values are the `/P` bit masks of ISO 32000-2 Table 22: `Print`
   (bit 3), `Modify` (4), `Copy` (5), `Annotate` (6), `FillForms` (9), `AccessibilityExtract` (10), `Assemble` (11), and
   `HighQualityPrint` (12), plus `None`.
-- `PdfEncryptionCredential` — `EmptyUserPassword`, `UserPassword`, `OwnerPassword`.
+- `PdfEncryptionCredential` — `EmptyUserPassword`, `UserPassword`, `OwnerPassword`, `NotAuthenticated` (no password
+  was accepted: only the embedded files are encrypted, with a crypt filter whose `/AuthEvent` is `/EFOpen`).
 
 Invariants: `Permissions` equals `RawPermissions` masked to the eight known bits; `Algorithm` follows the three methods.
 No key or password data is held.

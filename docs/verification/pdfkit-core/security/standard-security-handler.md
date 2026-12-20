@@ -87,6 +87,28 @@ whose catalog, page tree, and page are in an encrypted object stream (the shape 
 and `issue19484_2.pdf`) opens with the user password with one page, the decrypted content, and the declared key length.
 This scenario is tested by `PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent`.
 
+**StandardSecurityHandler_Create_EfOpenEmptyPassword_DefersAuthentication**: a version 4 (AES-128) and a version 5
+(AES-256) document whose strings and streams use `/Identity` and whose embedded-file crypt filter has
+`/AuthEvent /EFOpen` open without a password with a deferred handler (credential `NotAuthenticated`, not
+owner-authenticated); a string and a plain stream pass through unchanged, and the data of an embedded file is refused
+with `PdfPasswordException` and the code `encryption.password-required` (two cases). This scenario is tested by
+`StandardSecurityHandler_Create_EfOpenEmptyPassword_DefersAuthentication`.
+
+**StandardSecurityHandler_Create_EfOpenDeferred_DecryptStreamThrowsPasswordException** (error path): a stream whose
+`/Filter [/Crypt]` names the filter of the embedded files is refused by a deferred handler in `DecryptObject` and
+`DecryptStreamData`, and `EncryptStreamData` of an embedded file is refused too, so no data is returned as garbage. This
+scenario is tested by `StandardSecurityHandler_Create_EfOpenDeferred_DecryptStreamThrowsPasswordException`.
+
+**StandardSecurityHandler_Create_EfOpenWithPassword_AuthenticatesAndDecryptsEmbeddedFile**: with the user password the
+same document is authenticated normally (the credential is the user password, not deferred) and decrypts the embedded
+file; a wrong password is refused with `encryption.password-incorrect` instead of being deferred. This scenario is
+tested by `StandardSecurityHandler_Create_EfOpenWithPassword_AuthenticatesAndDecryptsEmbeddedFile`.
+
+**StandardSecurityHandler_Create_EfOpenButNotOnlyEmbeddedFiles_StillRequiresPassword** (error path): when the event is
+the default `/DocOpen`, or the streams or the strings use the encrypting filter (for which the event is ignored),
+opening without a password throws `PdfPasswordException` with the code `encryption.password-required` (three cases).
+This scenario is tested by `StandardSecurityHandler_Create_EfOpenButNotOnlyEmbeddedFiles_StillRequiresPassword`.
+
 **StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams**: revision 5 and 6 documents decrypt a
 stream and its string with AES-256. This scenario is tested by
 `StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams`.

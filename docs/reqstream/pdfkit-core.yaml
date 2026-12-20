@@ -497,6 +497,25 @@ sections:
         tests:
           - PdfKitCore_UnreadableEncryption_Document_OpensWithIssue
 
+      - id: PdfKitCore-EmbeddedFileAuthentication
+        title: >-
+          The library shall open without a password a document that encrypts only its embedded files with a crypt
+          filter that asks for authorization when an embedded file is accessed (/AuthEvent /EFOpen), report that no
+          password was accepted, and report each locked embedded file as an issue with the code
+          encryption.password-required instead of returning its contents, while the same document opened with the
+          password reads the files.
+        tags: [system]
+        justification: |
+          Such documents (for example the pdf.js file auth-event-ef-open.pdf) have pages that anyone may read; a reader
+          that insists on a password for the pages refuses a document other readers show, and a reader that returned
+          the embedded file's ciphertext would hand out garbage.
+        children:
+          - PdfKitCore-Security-DeferredAuthentication
+          - PdfKitCore-PdfDocument-DeferredAuthentication
+          - PdfKitCore-PdfEmbeddedFiles-LockedFiles
+        tests:
+          - PdfKitCore_EmbeddedFileAuthentication_EfOpenDocument_OpensAndLocksFiles
+
       - id: PdfKitCore-DocumentIssues
         title: >-
           The library shall report the damage it tolerates when reading a document (a damaged page tree, page content

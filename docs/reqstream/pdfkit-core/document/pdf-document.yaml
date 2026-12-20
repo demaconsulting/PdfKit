@@ -858,3 +858,16 @@ sections:
                   - PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIssue
                   - PdfDocument_Save_EncryptUnreadable_IsRefused
                   - PdfIssueKind_DocumentKinds_HaveExplicitValues
+
+              - id: PdfKitCore-PdfDocument-DeferredAuthentication
+                title: >-
+                  The PdfDocument unit shall open without a password a document that encrypts only its embedded files
+                  with a crypt filter whose authorization event is /EFOpen, with its pages and their content readable
+                  and the credential of its encryption details reported as not authenticated, and shall still refuse a
+                  password that is given and wrong.
+                justification: |
+                  ISO 32000-2 §7.6.5 lets such a document be read without the password that only its embedded files
+                  need;
+                  a supplied wrong password is a caller mistake that must be reported, not hidden by the deferral.
+                tests:
+                  - PdfDocument_Open_EfOpenWithoutPassword_OpensAndReportsNotAuthenticated

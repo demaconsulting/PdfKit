@@ -85,6 +85,21 @@ sections:
               - SecuritySubsystem_AllRevisions_UserAndOwnerPasswords_DecryptStringsAndStreams
               - SecuritySubsystem_UnencryptedObjects_LeftInClear
 
+          - id: PdfKitCore-Security-DeferredAuthentication
+            title: >-
+              The Security subsystem shall open without a password a document that encrypts only its embedded files with
+              a crypt filter that asks for authorization when an embedded file is accessed (/AuthEvent /EFOpen),
+              reporting that no password was accepted, and shall refuse every string, stream, and embedded file that
+              needs the key with a password exception instead of returning garbage.
+            justification: |
+              ISO 32000-2 §7.6.5 defines the event; other readers open such a document, whose pages are in the clear,
+              and ask for the password only for the embedded files. Data that cannot be decrypted must never be
+              returned as if it had been.
+            children:
+              - PdfKitCore-StandardSecurityHandler-DeferredEmbeddedFileAuthentication
+            tests:
+              - SecuritySubsystem_EfOpenDocument_NoPassword_DefersAndRefusesEmbeddedFile
+
           - id: PdfKitCore-Security-UnencryptedObjects
             title: >-
               The Security subsystem shall leave in the clear the parts of an encrypted document that the standard

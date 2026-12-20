@@ -675,6 +675,46 @@ public class PdfEmbeddedFilesTests
     }
 
     /// <summary>
+    ///     Proves that a document whose embedded file is encrypted with a crypt filter of the authorization event
+    ///     <c>/EFOpen</c>, opened without a password, lists no file and reports it as locked with the code that asks for
+    ///     the password; the contents of the file are never returned as ciphertext or garbage.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFiles_Files_EfOpenWithoutPassword_ListsNoFilesAndReportsLocked()
+    {
+        // Arrange and act: open the document without a password, and read its embedded files
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", "EFOpen");
+        using var document = PdfDocument.Open(DecodingTestFiles.EmbeddedFileEncryptedDocument(encryptor, "secret contents"u8.ToArray()));
+        var files = document.EmbeddedFiles;
+
+        // Assert: the file is not listed, and the issue says that it is locked, with the code of the password
+        Assert.Empty(files);
+        var issue = Assert.Single(files.Issues);
+        Assert.Equal(PdfIssueKind.EmbeddedFileDefect, issue.Kind);
+        Assert.Equal(PdfErrorCodes.EncryptionPasswordRequired, issue.Code);
+        Assert.Contains("opened without a password", issue.Message, StringComparison.Ordinal);
+        Assert.Equal(PdfEncryptionCredential.NotAuthenticated, document.Encryption!.Credential);
+    }
+
+    /// <summary>
+    ///     Proves that the same document opened with the password lists the file and returns its plain bytes.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFiles_Files_EfOpenWithPassword_ReadsPlainBytes()
+    {
+        // Arrange and act: open the document with the user password
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", "EFOpen");
+        using var document = PdfDocument.Open(DecodingTestFiles.EmbeddedFileEncryptedDocument(encryptor, "secret contents"u8.ToArray()), "user");
+
+        // Assert: the file is listed with no issue and its bytes are the plain contents
+        var file = Assert.Single(document.EmbeddedFiles);
+        Assert.Equal("note.txt", file.Name);
+        Assert.Equal("secret contents", Encoding.ASCII.GetString(file.GetBytes()));
+        Assert.Empty(document.EmbeddedFiles.Issues);
+        Assert.Equal(PdfEncryptionCredential.UserPassword, document.Encryption!.Credential);
+    }
+
+    /// <summary>
     ///     Adds consecutive embedded file streams from a number.
     /// </summary>
     /// <param name="builder">The builder.</param>

@@ -126,11 +126,26 @@ public sealed partial class PdfEmbeddedFiles : IReadOnlyList<PdfEmbeddedFile>
     ///     Records a file specification or a place that could not be listed, as a defect, and counts it.
     /// </summary>
     /// <param name="message">The description of what was skipped.</param>
-    private void Skip(string message)
+    private void Skip(string message) => Skip(message, null);
+
+    /// <summary>
+    ///     Records a file specification or a place that could not be listed, as a defect with a finer code, and counts
+    ///     it.
+    /// </summary>
+    /// <param name="message">The description of what was skipped.</param>
+    /// <param name="code">The finer code of the defect, or <see langword="null"/> for the general code of the kind.</param>
+    private void Skip(string message, string? code)
     {
         SkippedCount++;
         FirstSkipped ??= message;
-        _log.AddDefect(message);
+        if (code is null)
+        {
+            _log.AddDefect(message);
+        }
+        else
+        {
+            _log.AddDefect(message, code);
+        }
     }
 
     /// <summary>

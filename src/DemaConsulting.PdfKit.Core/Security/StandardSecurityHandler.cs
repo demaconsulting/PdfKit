@@ -68,6 +68,18 @@ internal sealed class StandardSecurityHandler
     /// </summary>
     private const int AesBlockLength = 16;
 
+    /// <summary>
+    ///     The <c>/AuthEvent</c> value of a crypt filter that asks for authorization only when an embedded file is
+    ///     accessed (ISO 32000-2 §7.6.5).
+    /// </summary>
+    private const string EmbeddedFileOpenEvent = "EFOpen";
+
+    /// <summary>
+    ///     The <c>/AuthEvent</c> value of a crypt filter that asks for authorization when the document is opened, which
+    ///     is also the value of a filter that names none.
+    /// </summary>
+    private const string DocumentOpenEvent = "DocOpen";
+
     /// <summary>The <c>/Standard</c> security handler name.</summary>
     private static readonly PdfName StandardName = new("Standard");
 
@@ -100,6 +112,9 @@ internal sealed class StandardSecurityHandler
 
     /// <summary>The <c>/CFM</c> (crypt filter method) key.</summary>
     private static readonly PdfName CfmKey = new("CFM");
+
+    /// <summary>The <c>/AuthEvent</c> (when a crypt filter asks for authorization) key.</summary>
+    private static readonly PdfName AuthEventKey = new("AuthEvent");
 
     /// <summary>The <c>/StmF</c> (stream filter) key.</summary>
     private static readonly PdfName StmFKey = new("StmF");
@@ -154,18 +169,22 @@ internal sealed class StandardSecurityHandler
     ///     values.
     /// </summary>
     /// <param name="settings">The parsed encryption dictionary.</param>
-    /// <param name="fileKey">The authenticated file encryption key.</param>
+    /// <param name="fileKey">The authenticated file encryption key; empty when authentication is deferred.</param>
     /// <param name="isOwnerAuthenticated">True when the password was the owner password.</param>
     /// <param name="isPasswordEmpty">True when the password that was tried was null or empty.</param>
     /// <param name="resolver">The resolver for indirect references; may be null.</param>
     /// <param name="encryptDictionaryId">The identifier of the encryption dictionary; null when it is direct.</param>
+    /// <param name="isAuthenticationDeferred">
+    ///     True when no password was accepted and only the embedded files need one (<c>/AuthEvent /EFOpen</c>).
+    /// </param>
     private StandardSecurityHandler(
         EncryptionSettings settings,
         byte[] fileKey,
         bool isOwnerAuthenticated,
         bool isPasswordEmpty,
         IPdfObjectResolver? resolver,
-        PdfObjectId? encryptDictionaryId)
+        PdfObjectId? encryptDictionaryId,
+        bool isAuthenticationDeferred = false)
     {
         Version = settings.Version;
         Revision = settings.Revision;
@@ -175,6 +194,7 @@ internal sealed class StandardSecurityHandler
         StreamMethod = settings.StreamMethod;
         EmbeddedFileMethod = settings.EmbeddedFileMethod;
         IsOwnerAuthenticated = isOwnerAuthenticated;
+        IsAuthenticationDeferred = isAuthenticationDeferred;
         EncryptDictionaryId = encryptDictionaryId;
         _cryptFilters = settings.CryptFilters;
         Info = new PdfEncryptionInfo(
@@ -191,7 +211,7 @@ internal sealed class StandardSecurityHandler
                 EncryptMetadata = settings.EncryptMetadata,
                 RawPermissions = settings.Permissions,
             },
-            ToCredential(isOwnerAuthenticated, isPasswordEmpty));
+            isAuthenticationDeferred ? PdfEncryptionCredential.NotAuthenticated : ToCredential(isOwnerAuthenticated, isPasswordEmpty));
         _fileKey = fileKey;
         _resolver = resolver;
     }
@@ -222,6 +242,13 @@ internal sealed class StandardSecurityHandler
     ///     Gets a value indicating whether the password was the owner password rather than the user password.
     /// </summary>
     public bool IsOwnerAuthenticated { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the document was opened without a password because only its embedded files
+    ///     are encrypted, with a crypt filter whose <c>/AuthEvent</c> is <c>/EFOpen</c>: authentication is deferred to
+    ///     the access of an embedded file, and decrypting anything that needs the key fails with a password exception.
+    /// </summary>
+    public bool IsAuthenticationDeferred { get; }
 
     /// <summary>
     ///     Gets the public description of the encryption: the dictionary values and the credential that opened the
@@ -258,7 +285,12 @@ internal sealed class StandardSecurityHandler
     ///     derivation of revisions 2 to 4 uses. A missing or unusable <c>/ID</c> is tolerated as an empty
     ///     identifier, as other readers do. The resolver is used to load the encryption dictionary and any
     ///     indirect values in it; the caller must return those objects without decryption, because the handler
-    ///     does not exist yet, and should discard any other object it cached while doing so.
+    ///     does not exist yet, and should discard any other object it cached while doing so. When no password is given
+    ///     and the empty password is not accepted, a document that only encrypts its embedded files, with a crypt
+    ///     filter whose <c>/AuthEvent</c> is <c>/EFOpen</c> (ISO 32000-2 §7.6.5), still gets a handler: its
+    ///     <see cref="IsAuthenticationDeferred"/> is true, nothing is decrypted, and the data that needs the key fails
+    ///     with a <see cref="PdfPasswordException"/> when it is accessed. A password that is given and wrong is
+    ///     always refused.
     /// </remarks>
     /// <param name="trailer">The trailer dictionary (or cross-reference stream dictionary); must not be null.</param>
     /// <param name="password">The password; null or empty for the empty password.</param>
@@ -339,10 +371,22 @@ internal sealed class StandardSecurityHandler
         // Parse and validate the dictionary before any key derivation
         var settings = EncryptionSettings.Read(encryptDictionary, resolver);
 
-        // Authenticate, owner password first, with the algorithms of the revision
-        var (fileKey, isOwner) = settings.Revision <= 4
-            ? AuthenticateLegacy(settings, documentId, password)
-            : AuthenticateUnicode(settings, password);
+        // Authenticate, owner password first, with the algorithms of the revision. A document that only encrypts its
+        // embedded files, with a crypt filter whose /AuthEvent is /EFOpen, opens without a password: the password is
+        // asked for when an embedded file is accessed
+        byte[] fileKey;
+        bool isOwner;
+        try
+        {
+            (fileKey, isOwner) = settings.Revision <= 4
+                ? AuthenticateLegacy(settings, documentId, password)
+                : AuthenticateUnicode(settings, password);
+        }
+        catch (PdfPasswordException) when (CanDeferAuthentication(settings, password))
+        {
+            return new StandardSecurityHandler(
+                settings, [], isOwnerAuthenticated: false, isPasswordEmpty: true, resolver, encryptDictionaryId, isAuthenticationDeferred: true);
+        }
 
         // Acrobat and pdf.js zero-pad the file key of a /V 4 RC4 document to 16 bytes after authentication (the
         // authentication above used the short key, as the algorithms of the standard define it). The standard does
@@ -358,6 +402,29 @@ internal sealed class StandardSecurityHandler
         return new StandardSecurityHandler(
             settings, fileKey, isOwner, string.IsNullOrEmpty(password), resolver, encryptDictionaryId);
     }
+
+    /// <summary>
+    ///     Determines whether a document whose password was not accepted may open without one, with its authentication
+    ///     deferred to the access of an embedded file.
+    /// </summary>
+    /// <remarks>
+    ///     ISO 32000-2 §7.6.5 lets a crypt filter dictionary ask for authorization only when an embedded file is accessed
+    ///     (<c>/AuthEvent /EFOpen</c>); the entry is ignored for a filter that is the <c>/StmF</c> or <c>/StrF</c> of the
+    ///     document. The document therefore opens without a password only when no password was given, the version has crypt
+    ///     filters, the strings and the streams are not encrypted (<c>/Identity</c> or <c>/None</c>), and the filter that
+    ///     <c>/EFF</c> selects, which encrypts the embedded files, has that event. A wrong password is still refused: the
+    ///     caller asked for a particular document key.
+    /// </remarks>
+    /// <param name="settings">The parsed encryption dictionary.</param>
+    /// <param name="password">The password that was tried.</param>
+    /// <returns><see langword="true"/> when the failed authentication is deferred instead of reported.</returns>
+    private static bool CanDeferAuthentication(EncryptionSettings settings, string? password) =>
+        string.IsNullOrEmpty(password) &&
+        settings.Version >= 4 &&
+        settings.StringMethod == CryptFilterMethod.None &&
+        settings.StreamMethod == CryptFilterMethod.None &&
+        settings.EmbeddedFileMethod != CryptFilterMethod.None &&
+        settings.EmbeddedFileAuthEvent == EmbeddedFileOpenEvent;
 
     /// <summary>
     ///     Decrypts the strings and stream data of an indirect object loaded from the file body.
@@ -730,6 +797,8 @@ internal sealed class StandardSecurityHandler
     /// <returns>A new array holding the decrypted bytes.</returns>
     private byte[] Decrypt(CryptFilterMethod method, PdfObjectId id, ReadOnlySpan<byte> data) => method switch
     {
+        CryptFilterMethod.None => data.ToArray(),
+        _ when IsAuthenticationDeferred => throw CreateDeferredException(),
         CryptFilterMethod.Rc4 => Rc4.Transform(StandardKeyDerivation.ComputeObjectKey(_fileKey, id, aes: false), data),
         CryptFilterMethod.AesV2 => DecryptAes(StandardKeyDerivation.ComputeObjectKey(_fileKey, id, aes: true), data),
         CryptFilterMethod.AesV3 => DecryptAes(_fileKey, data),
@@ -745,11 +814,27 @@ internal sealed class StandardSecurityHandler
     /// <returns>A new array holding the encrypted bytes; for AES the initialization vector comes first.</returns>
     private byte[] Encrypt(CryptFilterMethod method, PdfObjectId id, ReadOnlySpan<byte> data) => method switch
     {
+        CryptFilterMethod.None => data.ToArray(),
+        _ when IsAuthenticationDeferred => throw CreateDeferredException(),
         CryptFilterMethod.Rc4 => Rc4.Transform(StandardKeyDerivation.ComputeObjectKey(_fileKey, id, aes: false), data),
         CryptFilterMethod.AesV2 => EncryptAes(StandardKeyDerivation.ComputeObjectKey(_fileKey, id, aes: true), data),
         CryptFilterMethod.AesV3 => EncryptAes(_fileKey, data),
         _ => data.ToArray(),
     };
+
+    /// <summary>
+    ///     Creates the exception for data that needs the key of a document that was opened without a password.
+    /// </summary>
+    /// <returns>A password exception with the code <see cref="PdfErrorCodes.EncryptionPasswordRequired"/>.</returns>
+    private PdfPasswordException CreateDeferredException() =>
+        new("The embedded file is encrypted and the document was opened without a password; its contents need the password.")
+        {
+            Code = PdfErrorCodes.EncryptionPasswordRequired,
+            Filter = Info.Filter,
+            SubFilter = Info.SubFilter,
+            Version = Info.Version,
+            Revision = Info.Revision,
+        };
 
     /// <summary>
     ///     Encrypts data with AES in CBC mode and PKCS #7 padding, with a new random initialization vector in front.
@@ -1056,6 +1141,10 @@ internal sealed class StandardSecurityHandler
     /// <param name="StreamMethod">The default cipher for streams.</param>
     /// <param name="EmbeddedFileMethod">The cipher for embedded file streams.</param>
     /// <param name="CryptFilters">The crypt filters by name.</param>
+    /// <param name="EmbeddedFileAuthEvent">
+    ///     The <c>/AuthEvent</c> of the crypt filter that <c>/EFF</c> selects (<c>DocOpen</c> or <c>EFOpen</c>);
+    ///     <c>DocOpen</c> when the filter names none, there is no <c>/EFF</c>, or the version has no crypt filters.
+    /// </param>
     private sealed record EncryptionSettings(
         string Filter,
         string? SubFilter,
@@ -1071,7 +1160,8 @@ internal sealed class StandardSecurityHandler
         CryptFilterMethod StringMethod,
         CryptFilterMethod StreamMethod,
         CryptFilterMethod EmbeddedFileMethod,
-        Dictionary<PdfName, CryptFilterMethod> CryptFilters)
+        Dictionary<PdfName, CryptFilterMethod> CryptFilters,
+        string EmbeddedFileAuthEvent)
     {
         /// <summary>
         ///     Reads and validates an encryption dictionary.
@@ -1121,7 +1211,7 @@ internal sealed class StandardSecurityHandler
                 return new EncryptionSettings(
                     filter.Value, subFilter, version, revision, GetLegacyKeyLength(dictionary, resolver, version, revision), owner, user,
                     ownerEncryptedKey, userEncryptedKey, permissions, encryptMetadata,
-                    CryptFilterMethod.Rc4, CryptFilterMethod.Rc4, CryptFilterMethod.Rc4, []);
+                    CryptFilterMethod.Rc4, CryptFilterMethod.Rc4, CryptFilterMethod.Rc4, [], DocumentOpenEvent);
             }
 
             var filters = ReadCryptFilters(dictionary, resolver, version);
@@ -1134,8 +1224,27 @@ internal sealed class StandardSecurityHandler
 
             return new EncryptionSettings(
                 filter.Value, subFilter, version, revision, keyLength, owner, user, ownerEncryptedKey, userEncryptedKey, permissions,
-                encryptMetadata, stringMethod, streamMethod, embeddedFileMethod, filters);
+                encryptMetadata, stringMethod, streamMethod, embeddedFileMethod, filters, ReadEmbeddedFileAuthEvent(dictionary, resolver));
         }
+
+        /// <summary>
+        ///     Reads the <c>/AuthEvent</c> of the crypt filter that <c>/EFF</c> selects.
+        /// </summary>
+        /// <param name="dictionary">The encryption dictionary.</param>
+        /// <param name="resolver">The resolver; may be null.</param>
+        /// <returns>
+        ///     The event name (<c>DocOpen</c> or <c>EFOpen</c>); <c>DocOpen</c>, the default of ISO 32000-2 §7.6.5, when
+        ///     there is no <c>/EFF</c>, it names <c>/Identity</c> or a filter that <c>/CF</c> does not define, or the
+        ///     filter has no <c>/AuthEvent</c>.
+        /// </returns>
+        private static string ReadEmbeddedFileAuthEvent(PdfDictionary dictionary, IPdfObjectResolver? resolver) =>
+            Resolve(dictionary.Get(EffKey), resolver) is PdfName name &&
+            name != IdentityName &&
+            Resolve(dictionary.Get(CFKey), resolver) is PdfDictionary filters &&
+            Resolve(filters.Get(name), resolver) is PdfDictionary definition &&
+            Resolve(definition.Get(AuthEventKey), resolver) is PdfName authEvent
+                ? authEvent.Value
+                : DocumentOpenEvent;
 
         /// <summary>
         ///     Checks that the algorithm version and the revision are a supported combination.

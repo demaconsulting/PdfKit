@@ -941,6 +941,27 @@ rule of reading only; the keys of the other versions are used as derived, `KeyLe
 file declares, and PdfKit's own `PdfEncryptionOptions` never write a `/V 4` RC4 document (the AES-128 scheme is the
 only one that writes `/V 4`).
 
+### Documents Whose Embedded Files Need the Password
+
+A crypt filter dictionary can carry an `/AuthEvent` (ISO 32000-2 §7.6.5, the entries of a crypt filter dictionary):
+`/DocOpen`, the default, asks for authorization when the document is opened, and `/EFOpen` asks for it only when an
+embedded file is accessed. PdfKit follows other readers for a document that encrypts nothing but its embedded files:
+when `/StmF` and `/StrF` are `/Identity` (the event is ignored for a filter that is the document's stream or string
+filter, so a document that encrypts them still needs the password), the version is 4 or 5, `/EFF` names a crypt filter
+with `/AuthEvent /EFOpen`, and **no password was given** (and the empty password is not accepted), `Open` succeeds
+without one:
+
+- `Encryption.Credential` is `NotAuthenticated`, and `IsEncrypted` is `true`; the pages, strings, and streams are in the
+  clear and read as usual.
+- A string, stream, or embedded file that needs the key is never decrypted with a wrong key and never returned as
+  garbage: the stream cannot be loaded and a read fails with a `PdfPasswordException` (code
+  `encryption.password-required`). `PdfEmbeddedFiles` skips such a file and reports it (see *Reading Embedded Files*).
+- A password that you give is used normally, for the embedded files too: the document opens with `UserPassword` or
+  `OwnerPassword` and the files are read. A wrong password is still refused with `PdfPasswordException`
+  (`encryption.password-incorrect`); it is never deferred.
+- Saving works as for any encrypted document (a decrypted or re-encrypted copy needs the password, because the locked
+  streams must be read); an incremental update is refused, as for every encrypted document.
+
 ### A Document Whose Encryption Dictionary Cannot Be Read
 
 When the trailer's `/Encrypt` names something that cannot be read (a dangling reference, a value that is not a
@@ -994,7 +1015,8 @@ if (!encryption.Permissions.HasFlag(PdfPermissions.Copy))
   The flags tell what the owner allows a user who opened the document with the user password; PdfKit reports them and
   does not enforce them, and a document opened with the owner password is not restricted by them.
 - `Credential` (`PdfEncryptionCredential`): `EmptyUserPassword`, `UserPassword`, or `OwnerPassword`, whichever
-  authenticated. No keys or password data are exposed.
+  authenticated, or `NotAuthenticated` for a document that opened without a password because only its embedded files
+  are encrypted (see *Documents Whose Embedded Files Need the Password*). No keys or password data are exposed.
 
 ### Encrypting Documents
 
@@ -3723,6 +3745,14 @@ and reported. Each defect is an issue of kind `EmbeddedFileDefect` in `Issues`, 
 list is a snapshot, read when first requested. A tree nested deeper than 32 levels is read down to that depth, and the
 deeper entries are reported as the limit `EmbeddedFileTreeDepth` (limit value 32) with `IsTruncated` set; the limit
 `EmbeddedFileEntries` (limit value 1,048,576) is reserved for a tree with too many entries.
+
+**Encrypted embedded files that need the password.** A document can encrypt only its embedded files, with a crypt filter
+whose `/AuthEvent` is `/EFOpen` (ISO 32000-2 §7.6.5; see *Encrypted Documents*). Opened without a password, such a
+document is readable, but `Files` does not list its locked files: each is reported in `Issues` as an
+`EmbeddedFileDefect` with the code `encryption.password-required` (the message says that the file is encrypted and that
+the document was opened without a password), and `PdfDocument.Encryption.Credential` is `NotAuthenticated`. The contents
+of a locked file are never returned as ciphertext. Open the document with the password
+(`PdfDocument.Open(path, password)`) to list the files and read them with `GetBytes()` as usual.
 
 ## Embedding Files
 
@@ -7991,7 +8021,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `limit.decoded-size` | exceptions, issues | The decoded size limit or decoding budget was spent. |
 | `limit.nesting-depth` | exceptions and issues | Nesting deeper than the limit or the stack allows. |
 | `limit.issues-exceeded` | issues | More issues than the limit allows; later ones are not reported. |
-| `encryption.password-required` | `PdfPasswordException` | The document is encrypted and no password was given. |
+| `encryption.password-required` | `PdfPasswordException`, `PdfIssue` | The document is encrypted and no password was given (as an issue of kind `EmbeddedFileDefect`: an embedded file is locked because the document was opened without a password and only its embedded files are encrypted). |
 | `encryption.password-incorrect` | `PdfPasswordException` | The password is neither the owner nor the user password. |
 | `encryption.invalid` | `PdfFormatException` | The encryption dictionary or the encrypted data is malformed. |
 | `encryption.unreadable` | `PdfFormatException`, `PdfIssue` | The trailer's `/Encrypt` cannot be read, so the document was opened without decryption (the general code of `EncryptionUnreadable`); a stream that needs decryption fails with this code. |
@@ -8524,7 +8554,8 @@ new.
 `StreamMethod`, `EmbeddedFileMethod`, `EncryptMetadata`, `Permissions`, `RawPermissions`, and `Credential`. The
 enumerations are `PdfEncryptionAlgorithm` (`None`, `Rc4`, `Aes128`, `Aes256`), `PdfCryptMethod` (`None`, `Rc4`,
 `AesV2`, `AesV3`), `PdfPermissions` (flags: `Print`, `Modify`, `Copy`, `Annotate`, `FillForms`, `AccessibilityExtract`,
-`Assemble`, `HighQualityPrint`), and `PdfEncryptionCredential` (`EmptyUserPassword`, `UserPassword`, `OwnerPassword`).
+`Assemble`, `HighQualityPrint`), and `PdfEncryptionCredential` (`EmptyUserPassword`, `UserPassword`, `OwnerPassword`,
+`NotAuthenticated`).
 Instances are immutable.
 
 ### PdfSaveOptions and PdfSaveResult

@@ -138,6 +138,19 @@ sections:
                   - PdfEmbeddedFiles_TooManyEntries_Truncated_LimitIssue
                   - PdfEmbeddedFiles_DamagedParams_WarnsAndNull
 
+              - id: PdfKitCore-PdfEmbeddedFiles-LockedFiles
+                title: >-
+                  The PdfEmbeddedFiles unit shall, for a document opened without a password because only its embedded
+                  files are encrypted (/AuthEvent /EFOpen), not list the locked files but report each as an embedded
+                  file defect issue with the code encryption.password-required saying that the file needs the password,
+                  and shall list the files of the same document opened with the password and return their plain bytes.
+                justification: |
+                  The contents of a locked file must never be returned as ciphertext or garbage, and the caller must
+                  be told why the file is missing and what to do, not that it is broken.
+                tests:
+                  - PdfEmbeddedFiles_Files_EfOpenWithoutPassword_ListsNoFilesAndReportsLocked
+                  - PdfEmbeddedFiles_Files_EfOpenWithPassword_ReadsPlainBytes
+
               - id: PdfKitCore-PdfEmbeddedFiles-Writing
                 title: >-
                   The PdfEmbeddedFiles unit shall embed a file given to the document's embedded file builder as an

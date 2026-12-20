@@ -36,6 +36,30 @@ internal static class DecodingTestFiles
             .Build();
 
     /// <summary>
+    ///     Builds a file shaped like the pdf.js file <c>auth-event-ef-open.pdf</c>: the strings and the streams are in the
+    ///     clear (<c>/StmF /Identity</c> and <c>/StrF /Identity</c>), only the embedded file is encrypted, with the crypt
+    ///     filter that <c>/EFF</c> names, whose <c>/AuthEvent</c> the encryptor sets; the embedded file stream names that
+    ///     filter in a <c>/Crypt</c> filter.
+    /// </summary>
+    /// <param name="encryptor">The independent test encryptor, created with the filters and event to test.</param>
+    /// <param name="fileData">The plain contents of the embedded file <c>note.txt</c>.</param>
+    /// <returns>The file bytes.</returns>
+    public static byte[] EmbeddedFileEncryptedDocument(PdfTestEncryptor encryptor, byte[] fileData) =>
+        new PdfTestFileBuilder("%PDF-2.0\n%\u00E2\u00E3\u00CF\u00D3\n")
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(note.txt) 7 0 R] >> >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Stream(4, string.Empty, PdfTestFileBuilder.Latin1(ContentText))
+            .Object(7, "<< /Type /Filespec /F (note.txt) /UF (note.txt) /EF << /F 8 0 R /UF 8 0 R >> >>")
+            .Stream(
+                8,
+                "/Type /EmbeddedFile /Filter [/Crypt] /DecodeParms [<< /Type /CryptFilterDecodeParms /Name /StdCF >>]",
+                encryptor.EncryptStream(8, 0, fileData, "StdCF"))
+            .Object(9, encryptor.EncryptDictionaryText)
+            .ClassicXref("/Root 1 0 R /Encrypt 9 0 R " + PdfTestEncryptor.TrailerId)
+            .Build();
+
+    /// <summary>
     ///     Builds a file shaped like the pdf.js file <c>Brotli-Prototype-FileA.pdf</c>: the catalog, page tree, and page
     ///     are in a Brotli object stream, the page content is a Brotli stream, and the cross-reference stream is a
     ///     Brotli stream, all without <c>/DecodeParms</c>.

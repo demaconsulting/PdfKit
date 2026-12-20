@@ -5,5 +5,6 @@ const DemaConsulting.PdfKit.PdfErrorCodes.FormatHeaderMissing = "format.header-m
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatHeaderVersionInvalid = "format.header-version-invalid" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatRootFallback = "format.root-fallback" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatStructureRepaired = "format.structure-repaired" -> string!
+DemaConsulting.PdfKit.PdfEncryptionCredential.NotAuthenticated = 3 -> DemaConsulting.PdfKit.PdfEncryptionCredential
 DemaConsulting.PdfKit.PdfIssueKind.EncryptionUnreadable = 29 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.FileStructureRepaired = 28 -> DemaConsulting.PdfKit.PdfIssueKind

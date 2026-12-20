@@ -1097,6 +1097,33 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a document that encrypts only its embedded files with an <c>/EFOpen</c> crypt filter (the shape of the
+    ///     pdf.js file <c>auth-event-ef-open.pdf</c>) opens through the public API without a password, lists no locked file
+    ///     but reports it with the code that asks for the password, and gives the file's plain bytes when opened with the
+    ///     password.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EmbeddedFileAuthentication_EfOpenDocument_OpensAndLocksFiles()
+    {
+        // Arrange: the document, built with an independent encryptor
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", "EFOpen");
+        var data = DecodingTestFiles.EmbeddedFileEncryptedDocument(encryptor, "attachment text"u8.ToArray());
+
+        // Act: open without and with the password
+        using var locked = PdfDocument.Open(data);
+        using var unlocked = PdfDocument.Open(data, "user");
+
+        // Assert: without a password the page is read, the file is reported as locked, and nothing is returned as its contents
+        Assert.Equal(1, locked.PageCount);
+        Assert.Equal(PdfEncryptionCredential.NotAuthenticated, locked.Encryption!.Credential);
+        Assert.Empty(locked.EmbeddedFiles);
+        Assert.Contains(locked.EmbeddedFiles.Issues, issue => issue.Kind == PdfIssueKind.EmbeddedFileDefect && issue.Code == "encryption.password-required");
+
+        // Assert: with the password the file is listed and read
+        Assert.Equal("attachment text", Encoding.ASCII.GetString(Assert.Single(unlocked.EmbeddedFiles).GetBytes()));
+    }
+
+    /// <summary>
     ///     Proves that truncating a document anywhere yields either a readable document or a PDF exception, and
     ///     never another exception or a hang.
     /// </summary>

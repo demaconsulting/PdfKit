@@ -297,6 +297,16 @@ public sealed partial class PdfEmbeddedFiles
         var name = ReadName(specification);
         if (!TryFindStream(specification, out var stream, out var id))
         {
+            if (IsLocked(specification))
+            {
+                // The document was opened without a password and only its embedded files are encrypted (/AuthEvent
+                // /EFOpen), so the file's stream cannot be loaded; say so, with the code that asks for the password
+                Skip(
+                    $"{where}: file '{Shorten(name ?? treeName ?? string.Empty)}' is encrypted and the document was opened without a password; open it with the password to read the file",
+                    PdfErrorCodes.EncryptionPasswordRequired);
+                return;
+            }
+
             Skip($"{where}: file specification '{Shorten(name ?? treeName ?? string.Empty)}' has no embedded file stream (external or broken)");
             return;
         }
@@ -363,6 +373,18 @@ public sealed partial class PdfEmbeddedFiles
 
         return null;
     }
+
+    /// <summary>
+    ///     Determines whether a file specification embeds a file that is locked: the document was opened without a
+    ///     password because only its embedded files are encrypted, and the specification has an <c>/EF</c> dictionary
+    ///     with entries whose streams therefore could not be loaded.
+    /// </summary>
+    /// <param name="specification">The file specification.</param>
+    /// <returns><see langword="true"/> when the file needs the password to be read.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private bool IsLocked(PdfDictionary specification) =>
+        _document?.Encryption is { Credential: PdfEncryptionCredential.NotAuthenticated } &&
+        PdfForm.ReadEntry(specification, "EF", Resolver) is PdfDictionary { Count: > 0 };
 
     /// <summary>
     ///     Finds the embedded file stream of a file specification: the <c>/UF</c> entry of its <c>/EF</c> dictionary,

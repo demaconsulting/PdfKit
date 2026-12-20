@@ -3357,6 +3357,33 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a document that only encrypts its embedded files with the authorization event <c>/EFOpen</c> (the
+    ///     shape of the pdf.js file <c>auth-event-ef-open.pdf</c>) opens without a password, with its page and content
+    ///     readable and the credential reported as not authenticated, while a wrong password is still refused.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_EfOpenWithoutPassword_OpensAndReportsNotAuthenticated()
+    {
+        // Arrange: the document with an EFOpen crypt filter, strings and streams in the clear
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", "EFOpen");
+        var data = DecodingTestFiles.EmbeddedFileEncryptedDocument(encryptor, "secret contents"u8.ToArray());
+
+        // Act: open without a password
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page and its content are readable, and the document says that nothing was authenticated
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(DecodingTestFiles.ContentText, Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.True(document.IsEncrypted);
+        Assert.Equal(PdfEncryptionCredential.NotAuthenticated, document.Encryption!.Credential);
+        Assert.Equal(PdfCryptMethod.None, document.Encryption.StreamMethod);
+        Assert.Equal(PdfCryptMethod.AesV3, document.Encryption.EmbeddedFileMethod);
+
+        // Assert: a password that is given and wrong is an error, not a deferral
+        Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(data, "wrong"));
+    }
+
+    /// <summary>
     ///     Proves that a version 4 RC4 document with a 40-bit key whose catalog and page tree are in an encrypted object
     ///     stream (the shape of the pdf.js files <c>issue19484_1.pdf</c> and <c>issue19484_2.pdf</c>) opens with the user
     ///     password, with one page and readable content. It fails when the short file key is not padded to 16 bytes.

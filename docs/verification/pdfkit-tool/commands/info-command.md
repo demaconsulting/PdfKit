@@ -172,6 +172,12 @@ AES-128 fixture opened with its owner password, and an AES-256 fixture with an e
 the crypt filters, the metadata flag, the permissions with the raw value, and the credential, and the revision count
 follows. This scenario is tested by `InfoCommand_Run_EncryptedDocument_PrintsEncryptionDetails`.
 
+**InfoCommand_Run_EfOpenDocument_ReportsNoCredential**: a small document whose encryption dictionary has password
+values that no password matches, whose strings and streams use `/Identity`, and whose embedded-file crypt filter has
+`/AuthEvent /EFOpen`, is summarized without a password; the output has one page, `Encrypted: yes`, the credential line
+`none (only the embedded files are encrypted; their contents need the password)`, and not `empty user password`. This
+scenario is tested by `InfoCommand_Run_EfOpenDocument_ReportsNoCredential`.
+
 **InfoCommand_Run_PlainDocument_PrintsNoEncryptionDetails**: a plain document is summarized; `Encrypted: no` is
 followed directly by `Revisions: 1`, with no algorithm or credential lines. This scenario is tested by
 `InfoCommand_Run_PlainDocument_PrintsNoEncryptionDetails`.

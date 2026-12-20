@@ -157,6 +157,7 @@ internal sealed class PdfTestEncryptor
     ///     Acrobat does for an RC4 <c>/V 4</c> document (the key the objects are encrypted with); the passwords
     ///     themselves always use the short key.
     /// </param>
+    /// <param name="authEvent">The <c>/AuthEvent</c> of the defined crypt filter, <c>DocOpen</c> or <c>EFOpen</c>.</param>
     /// <returns>The encryptor.</returns>
     public static PdfTestEncryptor CreateVersion4(
         string method,
@@ -168,7 +169,8 @@ internal sealed class PdfTestEncryptor
         string? streamFilter = null,
         string? embeddedFileFilter = null,
         int keyBits = 128,
-        bool padShortKey = true)
+        bool padShortKey = true,
+        string authEvent = "DocOpen")
     {
         const int permissions = DefaultPermissions;
         var (owner, user, fileKey) = ComputeLegacyValues(4, keyBits / 8, userPassword, ownerPassword, permissions, encryptMetadata);
@@ -198,7 +200,7 @@ internal sealed class PdfTestEncryptor
                         filterName, new PdfDictionary
                         {
                             { "CFM", new PdfName(method) },
-                            { "AuthEvent", new PdfName("DocOpen") },
+                            { "AuthEvent", new PdfName(authEvent) },
                             { "Length", new PdfInteger(keyBits / 8) },
                         }
                     },
@@ -227,8 +229,22 @@ internal sealed class PdfTestEncryptor
     /// <param name="revision">The revision, 5 or 6.</param>
     /// <param name="userPassword">The user password (UTF-8 encoded as given).</param>
     /// <param name="ownerPassword">The owner password (UTF-8 encoded as given).</param>
+    /// <param name="stringFilter">The <c>/StrF</c> filter name, <c>StdCF</c> or <c>Identity</c>; defaults to <c>StdCF</c>.</param>
+    /// <param name="streamFilter">The <c>/StmF</c> filter name, <c>StdCF</c> or <c>Identity</c>; defaults to <c>StdCF</c>.</param>
+    /// <param name="embeddedFileFilter">The <c>/EFF</c> filter name; omitted when null.</param>
+    /// <param name="authEvent">
+    ///     The <c>/AuthEvent</c> of the crypt filter, <c>DocOpen</c> or <c>EFOpen</c>; written only when it is not the
+    ///     default <c>DocOpen</c>.
+    /// </param>
     /// <returns>The encryptor.</returns>
-    public static PdfTestEncryptor CreateAes256(int revision, string userPassword, string ownerPassword)
+    public static PdfTestEncryptor CreateAes256(
+        int revision,
+        string userPassword,
+        string ownerPassword,
+        string? stringFilter = null,
+        string? streamFilter = null,
+        string? embeddedFileFilter = null,
+        string authEvent = "DocOpen")
     {
         const int permissions = DefaultPermissions;
         byte[] fileKey = [.. Enumerable.Range(0, 32).Select(i => (byte)(0x40 + i))];
@@ -253,6 +269,14 @@ internal sealed class PdfTestEncryptor
         aes.Key = fileKey;
         var encryptedPerms = aes.EncryptEcb(perms, PaddingMode.None);
 
+        stringFilter ??= "StdCF";
+        streamFilter ??= "StdCF";
+        var cryptFilter = new PdfDictionary { { "CFM", new PdfName("AESV3") }, { "Length", new PdfInteger(32) } };
+        if (authEvent != "DocOpen")
+        {
+            cryptFilter.Add("AuthEvent", new PdfName(authEvent));
+        }
+
         var dictionary = new PdfDictionary
         {
             { "Filter", new PdfName("Standard") },
@@ -265,18 +289,17 @@ internal sealed class PdfTestEncryptor
             { "UE", HexString(userEncrypted) },
             { "P", new PdfInteger(permissions) },
             { "Perms", HexString(encryptedPerms) },
-            {
-                "CF", new PdfDictionary
-                {
-                    { "StdCF", new PdfDictionary { { "CFM", new PdfName("AESV3") }, { "Length", new PdfInteger(32) } } },
-                }
-            },
-            { "StmF", new PdfName("StdCF") },
-            { "StrF", new PdfName("StdCF") },
+            { "CF", new PdfDictionary { { "StdCF", cryptFilter } } },
+            { "StmF", new PdfName(streamFilter) },
+            { "StrF", new PdfName(stringFilter) },
         };
+        if (embeddedFileFilter is not null)
+        {
+            dictionary.Add("EFF", new PdfName(embeddedFileFilter));
+        }
 
         var methods = new Dictionary<string, string> { ["Identity"] = "None", ["StdCF"] = "AESV3" };
-        return new PdfTestEncryptor(dictionary, fileKey, methods, "StdCF", "StdCF");
+        return new PdfTestEncryptor(dictionary, fileKey, methods, stringFilter, streamFilter);
     }
 
     /// <summary>

@@ -71,6 +71,17 @@ internal sealed class IssueLog(Func<string, PdfIssue> createDefect, string subje
     public void AddDefect(string message) => Add(createDefect(message));
 
     /// <summary>
+    ///     Records a defect that has a finer code than the general one of its kind.
+    /// </summary>
+    /// <param name="message">The description; a message already recorded is not recorded again.</param>
+    /// <param name="code">The finer code, one of the constants of <see cref="PdfErrorCodes"/>.</param>
+    public void AddDefect(string message, string code)
+    {
+        var defect = createDefect(message);
+        Add(new PdfIssue(defect.Kind, defect.Severity, defect.Message) { Code = code });
+    }
+
+    /// <summary>
     ///     Records that a limit cut the reading short.
     /// </summary>
     /// <param name="message">The description; a message already recorded is not recorded again.</param>

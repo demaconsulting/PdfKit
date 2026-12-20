@@ -1075,13 +1075,26 @@ internal sealed partial class ObjectStore : IPdfObjectResolver
     /// <param name="message">The message describing the repeated request.</param>
     /// <param name="failure">The error the first attempt reported, kept as the cause.</param>
     /// <returns>
-    ///     A <see cref="PdfUnsupportedFeatureException"/> when the first attempt reported one; otherwise a
-    ///     <see cref="PdfFormatException"/>.
+    ///     A <see cref="PdfUnsupportedFeatureException"/> when the first attempt reported one, a
+    ///     <see cref="PdfPasswordException"/> when it reported one (an object that needs the password of a document opened
+    ///     without it); otherwise a <see cref="PdfFormatException"/>.
     /// </returns>
     private static PdfException Repeat(string message, PdfException failure) =>
-        failure is PdfUnsupportedFeatureException unsupported
-            ? new PdfUnsupportedFeatureException(message, failure) { Code = failure.Code, Feature = unsupported.Feature }
-            : new PdfFormatException(message, failure) { Code = failure.Code };
+        failure switch
+        {
+            PdfUnsupportedFeatureException unsupported =>
+                new PdfUnsupportedFeatureException(message, failure) { Code = failure.Code, Feature = unsupported.Feature },
+            PdfPasswordException password =>
+                new PdfPasswordException(message, failure)
+                {
+                    Code = failure.Code,
+                    Filter = password.Filter,
+                    SubFilter = password.SubFilter,
+                    Version = password.Version,
+                    Revision = password.Revision,
+                },
+            _ => new PdfFormatException(message, failure) { Code = failure.Code },
+        };
 
     /// <summary>
     ///     Loads and decrypts an object stored in the file body.

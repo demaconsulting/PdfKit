@@ -352,6 +352,32 @@ public class SecuritySubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the subsystem opens a document that encrypts only its embedded files with an <c>/EFOpen</c> crypt
+    ///     filter without a password (the credential is not authenticated, the strings and streams are in the clear), refuses
+    ///     the data of the embedded file with a password exception rather than returning garbage, and decrypts it with the
+    ///     password.
+    /// </summary>
+    [Fact]
+    public void SecuritySubsystem_EfOpenDocument_NoPassword_DefersAndRefusesEmbeddedFile()
+    {
+        // Arrange: an AES-256 trailer with an EFOpen filter for the embedded files only, and an encrypted embedded file
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner", "Identity", "Identity", "StdCF", "EFOpen");
+        var (trailer, resolver) = CreateTrailer(encryptor);
+        var dictionary = new PdfDictionary { { "Type", new PdfName("EmbeddedFile") } };
+        var cipher = encryptor.EncryptStream(8, 0, PlainText, "StdCF");
+
+        // Act: open without a password and with the user password
+        var deferred = StandardSecurityHandler.FromTrailer(trailer, null, resolver)!;
+        var opened = StandardSecurityHandler.FromTrailer(trailer, "user", resolver)!;
+
+        // Assert: the deferred handler refuses the data with the password code; the opened one decrypts it
+        Assert.True(deferred.IsAuthenticationDeferred);
+        Assert.Equal(PdfEncryptionCredential.NotAuthenticated, deferred.Info.Credential);
+        Assert.Equal(PdfErrorCodes.EncryptionPasswordRequired, Assert.Throws<PdfPasswordException>(() => deferred.DecryptStreamData(new PdfObjectId(8, 0), dictionary, cipher)).Code);
+        Assert.Equal(PlainText, opened.DecryptStreamData(new PdfObjectId(8, 0), dictionary, cipher).ToArray());
+    }
+
+    /// <summary>
     ///     Builds a trailer whose <c>/Encrypt</c> refers to the encryptor's dictionary as object 50.
     /// </summary>
     /// <param name="encryptor">The encryptor.</param>

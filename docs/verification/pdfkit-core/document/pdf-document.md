@@ -667,3 +667,9 @@ This scenario is tested by `PdfDocument_Open_EncryptUnreadable_ReportsPagesAndIs
 **PdfDocument_Save_EncryptUnreadable_IsRefused** (error path): a full save, a full save with `RemoveEncryption`, and an
 incremental save of that document are all refused with `PdfUnsupportedFeatureException` and the code
 `encryption.unsupported-write`. This scenario is tested by `PdfDocument_Save_EncryptUnreadable_IsRefused`.
+
+**PdfDocument_Open_EfOpenWithoutPassword_OpensAndReportsNotAuthenticated**: a document that encrypts only its embedded
+file with a crypt filter whose `/AuthEvent` is `/EFOpen` (strings and streams in the clear) opens without a password
+with one page, readable content, the encryption details `StreamMethod` `None` and `EmbeddedFileMethod` `AesV3`, and the
+credential `NotAuthenticated`; opening it with a wrong password throws `PdfPasswordException`. This scenario is tested
+by `PdfDocument_Open_EfOpenWithoutPassword_OpensAndReportsNotAuthenticated`.

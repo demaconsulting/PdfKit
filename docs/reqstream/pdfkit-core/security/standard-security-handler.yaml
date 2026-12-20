@@ -43,6 +43,26 @@ sections:
                   - StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad
                   - PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent
 
+              - id: PdfKitCore-StandardSecurityHandler-DeferredEmbeddedFileAuthentication
+                title: >-
+                  The StandardSecurityHandler unit shall, when no password is given, the empty password is not accepted,
+                  the version is 4 or 5, the strings and the streams are not encrypted, and the crypt filter that the
+                  embedded files use has the authorization event /EFOpen, create a handler whose authentication is
+                  deferred (the credential reports that no password was accepted), decrypt nothing and refuse every
+                  string, stream, or embedded file that needs the key with a password exception, while a password that
+                  is given is used normally (a wrong one is refused), and the missing password is still an error when
+                  the event is /DocOpen or the strings or the streams are encrypted.
+                justification: |
+                  ISO 32000-2 §7.6.5 lets a crypt filter ask for authorization only when an embedded file is accessed,
+                  so a document that encrypts only its embedded files must open without a password (the pdf.js file
+                  auth-event-ef-open.pdf); the data that needs the key must never come back as ciphertext or garbage,
+                  and the event is ignored for a filter that is the document's stream or string filter.
+                tests:
+                  - StandardSecurityHandler_Create_EfOpenEmptyPassword_DefersAuthentication
+                  - StandardSecurityHandler_Create_EfOpenDeferred_DecryptStreamThrowsPasswordException
+                  - StandardSecurityHandler_Create_EfOpenWithPassword_AuthenticatesAndDecryptsEmbeddedFile
+                  - StandardSecurityHandler_Create_EfOpenButNotOnlyEmbeddedFiles_StillRequiresPassword
+
               - id: PdfKitCore-StandardSecurityHandler-Authentication
                 title: >-
                   The StandardSecurityHandler unit shall try a password first as the owner password and then as the

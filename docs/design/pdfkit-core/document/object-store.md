@@ -177,7 +177,9 @@ covers all the decoding done for the document.
 2. Return the null object for a free or unknown number, or when the requested generation differs from the entry's
    (always 0 for compressed objects).
 3. When an earlier load of the number failed, throw at once: a new exception of the same kind
-   (`PdfUnsupportedFeatureException`, otherwise `PdfFormatException`) with the first error as its cause.
+   (`PdfUnsupportedFeatureException`, `PdfPasswordException` for an object that needs the password of a document that
+   was opened without one because only its embedded files are encrypted, otherwise `PdfFormatException`) with the first
+   error as its cause and its code.
 4. Refuse the load with a `PdfFormatException` marked as a refusal (`PdfFormatException.Refusal`) when the number is
    in the loading set (a cycle), when the loading set already holds `MaxLoadDepth` numbers (too deep), or when
    `PdfFormatException.EnsureSufficientStack` finds the stack running low. The parser treats a refusal like any
