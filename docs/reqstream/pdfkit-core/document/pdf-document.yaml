@@ -524,7 +524,8 @@ sections:
                   next time they are read.
                 justification: |
                   A file whose page is written with a generation number past the range of the format (pdf.js
-                  poppler-85140-0.pdf) has its page; the caller must still be told that the number was read as 0, also for
+                  poppler-85140-0.pdf) has its page; the caller must still be told that the number was read as 0, also
+                  for
                   objects that are only loaded later, when the table of the file is sound.
                 tests:
                   - PdfDocument_Open_BadCountAndOverflowingGeneration_ReadsOnePage

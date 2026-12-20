@@ -55,6 +55,34 @@ public class StandardEncryptionWriterTests
     }
 
     /// <summary>
+    ///     Proves that the writer never writes a <c>/V 4</c> document with RC4 (the padded short key is a rule of the
+    ///     reader only): every scheme gives the version and crypt filter method that needs no padding.
+    /// </summary>
+    /// <param name="scheme">The scheme.</param>
+    [Theory]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key40)]
+    [InlineData(PdfEncryptionScheme.LegacyRc4Key128)]
+    [InlineData(PdfEncryptionScheme.Aes128)]
+    [InlineData(PdfEncryptionScheme.Aes256)]
+    public void StandardEncryptionWriter_CreateDictionary_NeverWritesVersion4Rc4(PdfEncryptionScheme scheme)
+    {
+        // Act: the dictionary of each scheme
+        var dictionary = StandardEncryptionWriter.CreateDictionary(
+            new PdfEncryptionOptions { Scheme = scheme, UserPassword = "user", OwnerPassword = "owner", Permissions = PdfPermissions.None },
+            DocumentId);
+
+        // Assert: version 4 is written only with AESV2, whose key is always 16 bytes
+        var version = ((PdfInteger)dictionary["V"]).Value;
+        if (version == 4)
+        {
+            var filters = (PdfDictionary)dictionary["CF"];
+            var methods = filters.Select(pair => ((PdfName)((PdfDictionary)pair.Value)["CFM"]).Value).ToList();
+            Assert.NotEmpty(methods);
+            Assert.All(methods, method => Assert.Equal("AESV2", method));
+        }
+    }
+
+    /// <summary>
     ///     Proves that leaving the metadata in the clear changes the key exactly as the standard says (four 0xFF bytes
     ///     in Algorithm 2), by comparing <c>/U</c> with the independent encryptor, and that the dictionary says so.
     /// </summary>

@@ -231,6 +231,19 @@ internal sealed class PdfTestFileBuilder
         WriteObjectStream(number, extraEntries, brotli: false, objects);
 
     /// <summary>
+    ///     Appends a Flate-compressed object stream whose compressed data is then transformed (encrypted) by the caller.
+    /// </summary>
+    /// <param name="number">The object number of the object stream.</param>
+    /// <param name="transform">Turns the compressed data into the bytes stored, for example by encrypting it.</param>
+    /// <param name="objects">The compressed objects: object number and body.</param>
+    /// <returns>This builder.</returns>
+    public PdfTestFileBuilder ObjectStream(
+        int number,
+        Func<byte[], byte[]> transform,
+        params (int Number, string Body)[] objects) =>
+        WriteObjectStream(number, string.Empty, brotli: false, objects, transform);
+
+    /// <summary>
     ///     Appends a Brotli-compressed object stream (<c>/Filter /BrotliDecode</c>) holding the given objects.
     /// </summary>
     /// <param name="number">The object number of the object stream.</param>
@@ -246,12 +259,14 @@ internal sealed class PdfTestFileBuilder
     /// <param name="extraEntries">Extra dictionary entries such as <c>/Extends 9 0 R</c>.</param>
     /// <param name="brotli">Whether to compress with Brotli instead of Flate.</param>
     /// <param name="objects">The compressed objects: object number and body.</param>
+    /// <param name="transform">Turns the compressed data into the bytes stored; null stores it as it is.</param>
     /// <returns>This builder.</returns>
     private PdfTestFileBuilder WriteObjectStream(
         int number,
         string extraEntries,
         bool brotli,
-        (int Number, string Body)[] objects)
+        (int Number, string Body)[] objects,
+        Func<byte[], byte[]>? transform = null)
     {
         // Lay out the bodies and the header of number and relative offset pairs
         var header = new StringBuilder();
@@ -267,6 +282,10 @@ internal sealed class PdfTestFileBuilder
         var first = header.Length;
         var raw = Latin1(header.ToString() + bodies);
         var data = brotli ? TestEncoders.BrotliCompress(raw) : TestEncoders.ZlibCompress(raw);
+        if (transform is not null)
+        {
+            data = transform(data);
+        }
         var filter = brotli ? "BrotliDecode" : "FlateDecode";
         return Stream(
             number,

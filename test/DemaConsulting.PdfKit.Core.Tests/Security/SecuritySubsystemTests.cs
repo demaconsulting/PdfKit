@@ -124,6 +124,8 @@ public class SecuritySubsystemTests
     [InlineData("R3-RC4-64")]
     [InlineData("R3-RC4-128")]
     [InlineData("R4-RC4-128")]
+    [InlineData("R4-RC4-40")]
+    [InlineData("R4-RC4-48")]
     [InlineData("R4-AESV2")]
     [InlineData("R4-AESV2-NamedFilter")]
     [InlineData("R5-AESV3")]
@@ -137,6 +139,8 @@ public class SecuritySubsystemTests
             "R3-RC4-64" => PdfTestEncryptor.CreateRc4(3, 64, "user", "owner"),
             "R3-RC4-128" => PdfTestEncryptor.CreateRc4(3, 128, "user", "owner"),
             "R4-RC4-128" => PdfTestEncryptor.CreateVersion4("V2", "user", "owner"),
+            "R4-RC4-40" => PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: 40),
+            "R4-RC4-48" => PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: 48),
             "R4-AESV2" => PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner"),
             "R4-AESV2-NamedFilter" => PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", filterName: "DocFilter"),
             "R5-AESV3" => PdfTestEncryptor.CreateAes256(5, "user", "owner"),

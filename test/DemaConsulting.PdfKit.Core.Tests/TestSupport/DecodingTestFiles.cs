@@ -16,6 +16,26 @@ internal static class DecodingTestFiles
     public const string ContentText = "0 0 m 100 50 l S";
 
     /// <summary>
+    ///     Builds a file shaped like the pdf.js files <c>issue19484_1.pdf</c> and <c>issue19484_2.pdf</c>: the catalog,
+    ///     the page tree, and the page are in an encrypted object stream, the page content is an encrypted stream, and the
+    ///     cross-reference stream is in the clear.
+    /// </summary>
+    /// <param name="encryptor">The independent test encryptor that encrypts the objects and describes the encryption.</param>
+    /// <returns>The file bytes.</returns>
+    public static byte[] EncryptedObjectStreamDocument(PdfTestEncryptor encryptor) =>
+        new PdfTestFileBuilder()
+            .Stream(4, string.Empty, encryptor.EncryptStream(4, 0, PdfTestFileBuilder.Latin1(ContentText)))
+            .Object(6, encryptor.EncryptDictionaryText)
+            .ObjectStream(
+                5,
+                data => encryptor.EncryptStream(5, 0, data),
+                (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+                (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 50] >>"),
+                (3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>"))
+            .StreamXref(7, "/Root 1 0 R /Encrypt 6 0 R " + PdfTestEncryptor.TrailerId)
+            .Build();
+
+    /// <summary>
     ///     Builds a file shaped like the pdf.js file <c>Brotli-Prototype-FileA.pdf</c>: the catalog, page tree, and page
     ///     are in a Brotli object stream, the page content is a Brotli stream, and the cross-reference stream is a
     ///     Brotli stream, all without <c>/DecodeParms</c>.

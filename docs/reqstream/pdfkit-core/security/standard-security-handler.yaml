@@ -26,6 +26,23 @@ sections:
                   - StandardSecurityHandler_DecryptObject_Version4CryptFilters_DecryptsStringsAndStreams
                   - StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams
 
+              - id: PdfKitCore-StandardSecurityHandler-ShortKeyPadding
+                title: >-
+                  The StandardSecurityHandler unit shall, for a version 4 document whose file key is shorter than
+                  16 bytes (RC4 with a crypt filter key of 40 to 120 bits), authenticate the passwords with the key as
+                  derived and then decrypt with the file key padded with zero bytes to 16 bytes, leaving the key of the
+                  other versions as derived and reporting the declared key length.
+                justification: |
+                  Acrobat and pdf.js read such a document with the padded key, which the standard does not describe
+                  (PdfKit's own writer never writes a version 4 RC4 document, so the padding is for reading only);
+                  without it every string and stream of a file such as the pdf.js regression files issue19484_1.pdf
+                  and issue19484_2.pdf decrypts to garbage.
+                tests:
+                  - StandardSecurityHandler_Create_Version4Rc4ShortKey_PadsKeyToSixteenBytes
+                  - StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithUnpaddedKey
+                  - StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad
+                  - PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent
+
               - id: PdfKitCore-StandardSecurityHandler-Authentication
                 title: >-
                   The StandardSecurityHandler unit shall try a password first as the owner password and then as the

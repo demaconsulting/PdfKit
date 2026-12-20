@@ -152,6 +152,11 @@ internal sealed class PdfTestEncryptor
     /// <param name="streamFilter">The <c>/StmF</c> filter name; defaults to <paramref name="filterName"/>.</param>
     /// <param name="embeddedFileFilter">The <c>/EFF</c> filter name; omitted when null.</param>
     /// <param name="keyBits">The key length in bits; 128 for AESV2.</param>
+    /// <param name="padShortKey">
+    ///     Whether a file key shorter than 16 bytes is zero-padded to 16 bytes after the passwords are computed, as
+    ///     Acrobat does for an RC4 <c>/V 4</c> document (the key the objects are encrypted with); the passwords
+    ///     themselves always use the short key.
+    /// </param>
     /// <returns>The encryptor.</returns>
     public static PdfTestEncryptor CreateVersion4(
         string method,
@@ -162,10 +167,17 @@ internal sealed class PdfTestEncryptor
         string? stringFilter = null,
         string? streamFilter = null,
         string? embeddedFileFilter = null,
-        int keyBits = 128)
+        int keyBits = 128,
+        bool padShortKey = true)
     {
         const int permissions = DefaultPermissions;
         var (owner, user, fileKey) = ComputeLegacyValues(4, keyBits / 8, userPassword, ownerPassword, permissions, encryptMetadata);
+        if (padShortKey && fileKey.Length < 16)
+        {
+            // The authentication values above used the short key; the object keys use the padded one
+            fileKey = [.. fileKey, .. new byte[16 - fileKey.Length]];
+        }
+
         stringFilter ??= filterName;
         streamFilter ??= filterName;
 

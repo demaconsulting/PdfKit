@@ -80,6 +80,7 @@ sections:
             children:
               - PdfKitCore-StandardSecurityHandler-CryptFilters
               - PdfKitCore-StandardSecurityHandler-StreamCryptFilter
+              - PdfKitCore-StandardSecurityHandler-ShortKeyPadding
             tests:
               - SecuritySubsystem_AllRevisions_UserAndOwnerPasswords_DecryptStringsAndStreams
               - SecuritySubsystem_UnencryptedObjects_LeftInClear

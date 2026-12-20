@@ -69,7 +69,8 @@ sections:
                   records and counting the rest, while not taking a header whose generation is not a run of digits for
                   an object.
                 justification: |
-                  A generation number past the range of the format makes the scan skip the object, and the page tree that
+                  A generation number past the range of the format makes the scan skip the object, and the page tree
+                  that
                   names it loses its page, although every reference names generation 0; the records let the document
                   report that the number was read as 0.
                 tests:
@@ -84,8 +85,10 @@ sections:
                   newest trailer naming one declares, as written, and shall record no declared root when no trailer
                   names one.
                 justification: |
-                  When the root a trailer names is no catalog, the object store looks for a catalog or a page tree to use,
-                  and must tell whether the root it ends with is the one the file declared; the scan is the only place that
+                  When the root a trailer names is no catalog, the object store looks for a catalog or a page tree to
+                  use,
+                  and must tell whether the root it ends with is the one the file declared; the scan is the only place
+                  that
                   sees the direct objects and trailers.
                 tests:
                   - CrossReferenceRepair_Scan_PageTreeTopsAndDeclaredRoot_AreRecorded

@@ -344,6 +344,17 @@ internal sealed class StandardSecurityHandler
             ? AuthenticateLegacy(settings, documentId, password)
             : AuthenticateUnicode(settings, password);
 
+        // Acrobat and pdf.js zero-pad the file key of a /V 4 RC4 document to 16 bytes after authentication (the
+        // authentication above used the short key, as the algorithms of the standard define it). The standard does
+        // not describe this, but documents with a crypt filter /Length of 40 or 48 bits (an RC4 /V 4 file) are only
+        // readable with the padded key. The key of every other version is used as derived, and AESV2 keys are
+        // already 16 bytes
+        if (settings.Version == 4 && fileKey.Length < 16)
+        {
+            var padded = new byte[16];
+            fileKey.CopyTo(padded, 0);
+            fileKey = padded;
+        }
         return new StandardSecurityHandler(
             settings, fileKey, isOwner, string.IsNullOrEmpty(password), resolver, encryptDictionaryId);
     }

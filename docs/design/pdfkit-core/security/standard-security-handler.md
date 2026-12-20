@@ -51,6 +51,14 @@ resolves the entry (keeping its object identifier when it is a reference), requi
 4. *Authenticate*: owner password first (R 5 and 6 only when `/O` and `/OE` are long enough to have an owner path),
    then user password, as described in the subsystem design. A document whose owner entries are damaged therefore opens
    with its user password, and the owner password is refused like any wrong password.
+5. *Pad a short V 4 key*: when `/V` is 4 and the authenticated file key is shorter than 16 bytes (RC4 with a crypt
+   filter key of 40 to 120 bits), the handler keeps a copy of the key padded with zero bytes to 16 bytes and uses that
+   for every object key, as Acrobat and pdf.js do (pdf.js keys the rule on `/V` 4, not on `/R`, and applies it after
+   authentication, which used the short key). The standard does not describe the padding; the pdf.js files
+   `issue19484_1.pdf` and `issue19484_2.pdf` (a 5-byte and a 6-byte crypt filter key) need it. Every other version
+   keeps its key as derived, AESV2 keys are always 16 bytes, and `Info.KeyLengthBits` still reports the declared
+   length. The padding is for reading only: `StandardEncryptionWriter` writes `/V` 4 with AESV2 only and never writes
+   a short `/V` 4 key.
 
 **Info** (built by the private constructor): `PdfEncryptionInfo` receives the handler name, `/SubFilter` (null when
 absent), `/V`, `/R`, the key length in bits (the key length in bytes times 8), the three methods converted to the

@@ -3304,6 +3304,31 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a version 4 RC4 document with a 40-bit key whose catalog and page tree are in an encrypted object
+    ///     stream (the shape of the pdf.js files <c>issue19484_1.pdf</c> and <c>issue19484_2.pdf</c>) opens with the user
+    ///     password, with one page and readable content. It fails when the short file key is not padded to 16 bytes.
+    /// </summary>
+    /// <param name="keyBits">The crypt filter key length in bits.</param>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(48)]
+    public void PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent(int keyBits)
+    {
+        // Arrange: the encrypted object stream document of a short-key V4 RC4 encryption
+        var encryptor = PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: keyBits);
+        var data = DecodingTestFiles.EncryptedObjectStreamDocument(encryptor);
+
+        // Act: open it with the user password
+        using var document = PdfDocument.Open(data, "user");
+
+        // Assert: the page tree in the encrypted object stream and the encrypted content are read
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(DecodingTestFiles.ContentText, Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.True(document.IsEncrypted);
+        Assert.Equal(keyBits, document.Encryption!.KeyLengthBits);
+    }
+
+    /// <summary>
     ///     Proves that a document whose cross-reference stream, object stream, and page content use the Brotli filter
     ///     opens, and the page content decodes (the shape of the pdf.js file <c>Brotli-Prototype-FileA.pdf</c>).
     /// </summary>

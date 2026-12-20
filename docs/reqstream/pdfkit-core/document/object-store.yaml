@@ -191,7 +191,8 @@ sections:
                   changes when one is added.
                 justification: |
                   Without it a page whose header carries an out-of-range generation number is lost with its page tree
-                  (pdf.js poppler-85140-0.pdf); a clamp found when an object is loaded, after the issues were first read,
+                  (pdf.js poppler-85140-0.pdf); a clamp found when an object is loaded, after the issues were first
+                  read,
                   must still reach the issues, which the changing number lets the document notice.
                 tests:
                   - ObjectStore_Open_OverflowingGenerationWithBadCount_ResolvesKidAndReportsClamp
@@ -209,7 +210,8 @@ sections:
                 justification: |
                   Some real-world files name a dictionary that is no catalog as the root (the pdf.js file issue9418.pdf
                   names an information-like dictionary) while the document is intact, and other readers recover by
-                  looking for the catalog; recording the choice lets the caller see that the root was not the one the file
+                  looking for the catalog; recording the choice lets the caller see that the root was not the one the
+                  file
                   declares.
                 tests:
                   - ObjectStore_Open_RootWithoutPages_UsesCatalogWithPagesFromScan
@@ -226,7 +228,8 @@ sections:
                   the rebuilt table cannot be built, so that a document whose catalog has no pages is opened as it
                   always was.
                 justification: |
-                  A catalog without pages is legitimate input (an empty or damaged document), and its result, including the
+                  A catalog without pages is legitimate input (an empty or damaged document), and its result, including
+                  the
                   page access failure that is reported for it, must not change because a better root is looked for.
                 tests:
                   - ObjectStore_Open_RootWithoutPagesAndNoAlternative_KeepsRoot

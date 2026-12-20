@@ -69,6 +69,24 @@ password for a revision 3 document is refused. This scenario is tested by
 filters, including one with a custom name, decrypt a stream and the string in its dictionary. This scenario is tested
 by `StandardSecurityHandler_DecryptObject_Version4CryptFilters_DecryptsStringsAndStreams`.
 
+**StandardSecurityHandler_Create_Version4Rc4ShortKey_PadsKeyToSixteenBytes**: a `/V 4` RC4 document with a crypt filter
+key of 40 or 48 bits, whose objects the independent encryptor encrypted with the key zero-padded to 16 bytes, decrypts a
+stream and its string, and `Info.KeyLengthBits` is still the declared length (two cases). The test fails when the key is
+not padded. This scenario is tested by `StandardSecurityHandler_Create_Version4Rc4ShortKey_PadsKeyToSixteenBytes`.
+
+**StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithUnpaddedKey**: the user and the owner password of
+a 40-bit `/V 4` document are told apart, and a wrong password is refused, so authentication uses the short key. This
+scenario is tested by `StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithUnpaddedKey`.
+
+**StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad** (boundary): `/V 2` documents with 40-, 56-, and 96-bit
+keys decrypt with the key as derived, so the padding is keyed on `/V 4` only. This scenario is tested by
+`StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad`.
+
+**PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent**: a `/V 4` RC4 document with 40- and 48-bit keys
+whose catalog, page tree, and page are in an encrypted object stream (the shape of the pdf.js files `issue19484_1.pdf`
+and `issue19484_2.pdf`) opens with the user password with one page, the decrypted content, and the declared key length.
+This scenario is tested by `PdfDocument_Open_Version4Rc4ShortKeyObjectStream_ReadsPageAndContent`.
+
 **StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams**: revision 5 and 6 documents decrypt a
 stream and its string with AES-256. This scenario is tested by
 `StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams`.

@@ -934,6 +934,13 @@ needs those entries); earlier versions rejected such a document as malformed. Pd
 `/P`; `document.Encryption` reports them, with the rest of the encryption details, so that an application that must
 honor them can decide what to allow (see *Encryption Details* below).
 
+PdfKit reads the RC4 documents that Acrobat writes with `/V 4` (a crypt filter with `/CFM /V2` and a `/Length` of 40 to
+120 bits, which the standard does not describe) the way Acrobat does: the passwords are checked with the key as the
+standard derives it, and the objects are then decrypted with the file key padded with zero bytes to 16 bytes. This is a
+rule of reading only; the keys of the other versions are used as derived, `KeyLengthBits` still reports the length the
+file declares, and PdfKit's own `PdfEncryptionOptions` never write a `/V 4` RC4 document (the AES-128 scheme is the
+only one that writes `/V 4`).
+
 ### Encryption Details
 
 `PdfDocument.Encryption` is `null` for a document that is not encrypted and for a created document. For an opened,

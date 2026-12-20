@@ -236,6 +236,78 @@ public class StandardSecurityHandlerTests
     }
 
     /// <summary>
+    ///     Proves that a version 4 document with RC4 and a crypt filter key shorter than 128 bits (as Acrobat writes it)
+    ///     decrypts: the object keys are made from the file key zero-padded to 16 bytes, while the reported key length
+    ///     stays the declared one. The test fails when the key is not padded.
+    /// </summary>
+    /// <param name="keyBits">The key length in bits.</param>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(48)]
+    public void StandardSecurityHandler_Create_Version4Rc4ShortKey_PadsKeyToSixteenBytes(int keyBits)
+    {
+        // Arrange: a V4 RC4 document whose objects are encrypted with the padded key, and a stream with a string
+        var encryptor = PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: keyBits);
+        var dictionary = new PdfDictionary { { "Title", Encrypted(encryptor, 5) } };
+        var stream = new PdfStream(dictionary, encryptor.EncryptStream(5, 0, PlainText));
+
+        // Act: open with the user password and decrypt
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var result = (PdfStream)handler.DecryptObject(new PdfObjectId(5, 0), stream);
+
+        // Assert: the independent encryptor padded its key, the data and the string decrypt, and the declared length is reported
+        Assert.Equal(16, encryptor.FileKey.Length);
+        Assert.Equal(PlainText, result.EncodedData.ToArray());
+        Assert.Equal(PlainText, ((PdfString)result.Dictionary["Title"]).Bytes.ToArray());
+        Assert.Equal(CryptFilterMethod.Rc4, handler.StreamMethod);
+        Assert.Equal(keyBits, handler.Info.KeyLengthBits);
+    }
+
+    /// <summary>
+    ///     Proves that a short <c>/V 4</c> key authenticates with the short key: the user and the owner password both open
+    ///     the document, and a wrong password is refused.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Create_Version4Rc4ShortKey_AuthenticatesWithUnpaddedKey()
+    {
+        // Arrange: a V4 RC4 document with a 40-bit key
+        var encryptor = PdfTestEncryptor.CreateVersion4("V2", "user", "owner", keyBits: 40);
+
+        // Act: open with each password
+        var asUser = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var asOwner = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "owner");
+
+        // Assert: the credentials are told apart, and a wrong password is refused
+        Assert.False(asUser.IsOwnerAuthenticated);
+        Assert.True(asOwner.IsOwnerAuthenticated);
+        Assert.Throws<PdfPasswordException>(
+            () => StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "wrong"));
+    }
+
+    /// <summary>
+    ///     Proves that the padding is keyed on <c>/V 4</c> only: a <c>/V 2</c> document with a short key is decrypted with
+    ///     its short key, not a padded one.
+    /// </summary>
+    /// <param name="keyBits">The key length in bits.</param>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(56)]
+    [InlineData(96)]
+    public void StandardSecurityHandler_Create_Version2Rc4ShortKey_DoesNotPad(int keyBits)
+    {
+        // Arrange: a V2 RC4 document, whose object keys use the short key as derived
+        var encryptor = PdfTestEncryptor.CreateRc4(3, keyBits, "user", "owner");
+
+        // Act: open with the user password and decrypt a string
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var plain = handler.DecryptString(new PdfObjectId(4, 0), encryptor.EncryptString(4, 0, PlainText));
+
+        // Assert: the text is restored with the unpadded key
+        Assert.Equal(keyBits / 8, encryptor.FileKey.Length);
+        Assert.Equal(PlainText, plain);
+    }
+
+    /// <summary>
     ///     Proves that AES-256 documents of revisions 5 and 6 decrypt strings and streams with the file key.
     /// </summary>
     /// <param name="revision">The revision.</param>
