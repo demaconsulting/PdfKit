@@ -204,6 +204,11 @@ program. This scenario is tested by
 descriptor's `/FontName` is used; an empty string with no descriptor leaves the name empty; each is reported as a font
 defect. This scenario is tested by `PdfDocumentFont_Load_BaseFontString_DecodedWithFallback`.
 
+**PdfDocumentFont_Load_BaseFontStringDescriptorNameIsStandardFont_UsesAfmWidths**: a Type 1 font without `/Widths`
+whose `/BaseFont` string is empty and whose descriptor `/FontName` is `Helvetica` takes that name, identifies the
+standard font Helvetica, and gives the Helvetica AFM width 0.667 for `A`. This scenario is tested by
+`PdfDocumentFont_Load_BaseFontStringDescriptorNameIsStandardFont_UsesAfmWidths`.
+
 **PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero**: a nonsymbolic font whose only subtable is (3, 1)
 mapping U+00E0 (glyph A) and U+0041 (glyph B) gives glyph 0 for code 0xE0 under MacRomanEncoding (the encoding says
 U+2021, the font lacks it, and the code's own value must not select U+00E0) and B for 0x41; under WinAnsiEncoding and
@@ -260,6 +265,10 @@ a character map and `post` names says that the encoding, and the character map a
 give no text; one whose program has a character map but a version 3.0 `post` table says only that the encoding and the
 character map of the font program give no text. This scenario is tested by
 `PdfDocumentFont_GetUnmappedReason_TrueTypeProgram_NamesConsultedSources`.
+
+**PdfDocumentFont_GetUnmappedReason_PostNamesWithoutCmap_NamesNoProgramSources** (boundary): a program with `post` names
+but no `cmap` table selects no glyphs, so its codes have no text or glyph name and the reason names only the encoding.
+This scenario is tested by `PdfDocumentFont_GetUnmappedReason_PostNamesWithoutCmap_NamesNoProgramSources`.
 
 **PredefinedCMaps_GetUnmappedReason_SuggestsPackageOnlyWithoutProviders**: without a provider, an unavailable encoding
 CMap (`GBK-EUC-H` of Adobe-GB1) and an unavailable collection map (`Adobe-Korea1-UCS2` for an Identity-H font) are named

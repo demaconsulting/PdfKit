@@ -1430,4 +1430,51 @@ public class PdfDocumentFontTests
         Assert.Equal(string.Empty, emptyFont.BaseFontName);
         Assert.Contains(emptyFont.Issues, issue => issue.Message.StartsWith("The /BaseFont entry is a string that holds no usable text", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    ///     Proves that a descriptor name that replaces an unusable /BaseFont string identifies the standard font too, so
+    ///     that the widths come from its AFM metrics.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_Load_BaseFontStringDescriptorNameIsStandardFont_UsesAfmWidths()
+    {
+        // Arrange: a Type 1 font without widths whose /BaseFont string is empty and whose descriptor names Helvetica
+        var dictionary = SimpleFont("Type1", null);
+        dictionary["BaseFont"] = new PdfString(Array.Empty<byte>());
+        dictionary["FontDescriptor"] = new PdfDictionary
+        {
+            ["Type"] = new PdfName("FontDescriptor"),
+            ["FontName"] = new PdfName("Helvetica"),
+            ["Flags"] = new PdfInteger(NonsymbolicFlags),
+        };
+
+        // Act
+        var font = PdfDocumentFont.Load(dictionary, new TestObjectResolver());
+
+        // Assert: the name, the standard font, and the Helvetica AFM width of A (667)
+        Assert.Equal(("Helvetica", PdfStandardFontName.Helvetica), (font.BaseFontName, font.StandardFont));
+        Assert.Equal(0.667, font.GetWidth(0x41), 10);
+    }
+
+    /// <summary>
+    ///     Proves that the reason for unmapped codes does not claim the glyph names of a program were consulted when the
+    ///     program has no character map to select glyphs with.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnmappedReason_PostNamesWithoutCmap_NamesNoProgramSources()
+    {
+        // Arrange: a program with post names but no cmap table
+        var program = SyntheticFontBuilder.Font()
+            .RemoveTable("cmap")
+            .AddTable("post", SyntheticFontBuilder.PostFormat2([0, 36, 37, 57]))
+            .Build();
+
+        // Act
+        var font = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", program, flags: SymbolicFlags), new TestObjectResolver());
+
+        // Assert: no code selects a glyph, no name is given, and the reason names only the encoding
+        Assert.Null(font.GetUnicode(0x41));
+        Assert.Null(font.GetGlyphName(0x41));
+        Assert.Equal("no ToUnicode map, and the encoding gives no text for these codes", font.GetUnmappedReason());
+    }
 }

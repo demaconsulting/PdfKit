@@ -274,6 +274,7 @@ sections:
                 tests:
                   - PdfDocumentFont_GetUnmappedReason_Variants
                   - PdfDocumentFont_GetUnmappedReason_TrueTypeProgram_NamesConsultedSources
+                  - PdfDocumentFont_GetUnmappedReason_PostNamesWithoutCmap_NamesNoProgramSources
                   - PredefinedCMaps_GetUnmappedReason_SuggestsPackageOnlyWithoutProviders
 
               - id: PdfKitCore-PdfDocumentFont-BaseFontString
@@ -287,6 +288,7 @@ sections:
                   from reports and from standard font detection, while the string carries the name.
                 tests:
                   - PdfDocumentFont_Load_BaseFontString_DecodedWithFallback
+                  - PdfDocumentFont_Load_BaseFontStringDescriptorNameIsStandardFont_UsesAfmWidths
                   - PdfDocumentFont_GetUnicode_SymbolicTrueTypeWithoutEncoding_PostNamesThroughMacRomanCmap
 
               - id: PdfKitCore-PdfDocumentFont-PredefinedCjk

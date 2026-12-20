@@ -537,7 +537,7 @@ public sealed partial class PdfDocumentFont
     /// <returns>A clause such as <c>the encoding gives no text</c>.</returns>
     private string DescribeSimpleSources()
     {
-        if (_postNames is not null)
+        if (_postNames is not null && HasProgramCmap)
         {
             return "the encoding, and the character map and glyph names of the font program, give no text";
         }
@@ -612,10 +612,34 @@ public sealed partial class PdfDocumentFont
             LoadSimple();
         }
 
-        // A /BaseFont string with no usable text leaves the font descriptor's name (the descriptor is read by now)
+        // A /BaseFont string with no usable text leaves the font descriptor's name (a composite font's descriptor is
+        // read by now; a simple font applied it right after reading its descriptor, before the standard font mattered)
+        ApplyDescriptorName();
+    }
+
+    /// <summary>
+    ///     Takes the font descriptor's <c>/FontName</c> as the font's name when the <c>/BaseFont</c> was a string with
+    ///     no usable text, and looks up the standard font the new name refers to, which must happen before the widths
+    ///     and the default encoding are chosen. Does nothing otherwise, and when called again.
+    /// </summary>
+    private void ApplyDescriptorName()
+    {
         if (_baseFontIsString && BaseFontName.Length == 0 && Descriptor?.FontName is { Length: > 0 } descriptorName)
         {
             BaseFontName = descriptorName;
+            FindStandardFont();
+        }
+    }
+
+    /// <summary>
+    ///     Finds the standard font the font's name refers to, for Type 1, MMType1, and TrueType fonts.
+    /// </summary>
+    private void FindStandardFont()
+    {
+        if (Kind is PdfDocumentFontKind.Type1 or PdfDocumentFontKind.MMType1 or PdfDocumentFontKind.TrueType &&
+            PdfStandardFont.TryGetByName(StripSubsetTag(BaseFontName), out var standard))
+        {
+            StandardFont = standard.Name;
         }
     }
 
@@ -640,11 +664,7 @@ public sealed partial class PdfDocumentFont
         }
 
         BaseFontName = ReadBaseFontName();
-        if (Kind is PdfDocumentFontKind.Type1 or PdfDocumentFontKind.MMType1 or PdfDocumentFontKind.TrueType &&
-            PdfStandardFont.TryGetByName(StripSubsetTag(BaseFontName), out var standard))
-        {
-            StandardFont = standard.Name;
-        }
+        FindStandardFont();
     }
 
     /// <summary>

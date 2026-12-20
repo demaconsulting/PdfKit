@@ -83,11 +83,12 @@ composite; the name without its subset tag is looked up with `PdfStandardFont.Tr
 TrueType fonts; a `/BaseFont` that is a string rather than a name is decoded by `ReadBaseFontName` as a text string,
 `PdfString.ToText` (UTF-16BE with a byte order mark, UTF-8 with one, else PDFDocEncoding), with NUL characters removed
 and the result trimmed, and a warning `The /BaseFont entry is a string, not a name; ...` is added; a string with no
-usable text leaves the name empty with a warning, and once the descriptor is read the descriptor's `/FontName` becomes
-the `BaseFontName`); the ToUnicode CMap; then the composite or simple entries. A CMap stream the font names (`LoadCMap`)
-is read once per cache: it is decoded within `MaxCMapBytes` and parsed by `CMapParser`, its warnings copied with a
-`CMap:` prefix, and its parent taken from the stream's `/UseCMap` (a stream, read recursively at most 4 levels deep
-within the same limit and never a stream already on the chain, or a name) or the `usecmap` operand; Identity-H and
+usable text leaves the name empty with a warning, and once the descriptor is read (for simple fonts before the standard
+font, the widths, and the encoding are used) the descriptor's `/FontName` becomes the `BaseFontName` and the standard
+font lookup is repeated for it); the ToUnicode CMap; then the composite or simple entries. A CMap stream the font names
+(`LoadCMap`) is read once per cache: it is decoded within `MaxCMapBytes` and parsed by `CMapParser`, its warnings copied
+with a `CMap:` prefix, and its parent taken from the stream's `/UseCMap` (a stream, read recursively at most 4 levels
+deep within the same limit and never a stream already on the chain, or a name) or the `usecmap` operand; Identity-H and
 Identity-V are created directly and other names become `CMap.CreateUnknownPredefined` stand-ins. The loaded CMap and its
 warnings are kept by the cache; a later font naming the same stream takes them without decoding.
 
@@ -204,20 +205,22 @@ space values are multiplied by 0.001, or by the font matrix's `A` for Type 3 fon
 
 **GetUnmappedReason()**: a short explanation, for diagnostics, of why codes of this font have no Unicode text; never
 null or empty, never throws. It answers by inspecting the font, not a code, and names only the sources the font has
-(`DescribeSimpleSources`): for a simple font with a ToUnicode map `the ToUnicode map has no entry for these codes, and
-{sources} for them`, without one `no ToUnicode map, and {sources} for these codes`, where the sources are `the encoding
-gives no text` (no `cmap` table in an embedded program, or no program), `the encoding and the character map of the font
-program give no text` (a program with a `cmap` table), or `the encoding, and the character map and glyph names of the
-font program, give no text` (a program that also has `post` names); for a composite font with a ToUnicode map `the
-ToUnicode map has no entry for these codes`, without one `CID font without ToUnicode`, or, when the encoding CMap is a
-predefined CMap
-no provider has, `CID font without ToUnicode; predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not
-available` (naming the CMap and, when its descendant font's `/CIDSystemInfo` gives both `/Registry` and `/Ordering`,
-the character collection, read lazily by the private `DescribeCharacterCollection` through `ResolveDescendant`; a
-`PdfException` from a damaged entry only drops the collection from the text), or, when the collection's CID to Unicode
-map is not available, `CID font without ToUnicode; the CID to Unicode map Adobe-Japan1-UCS2 is not available`. Both
-unavailable forms end with `; reference DemaConsulting.PdfKit.CJK` while `PdfPredefinedCMaps.HasProvider()` is false,
-that is while no provider (which includes the CJK package that discovery would have registered) is registered.
+(`DescribeSimpleSources`): for a simple font with a ToUnicode map
+`the ToUnicode map has no entry for these codes, and {sources} for them`, without one
+`no ToUnicode map, and {sources} for these codes`, where the sources are `the encoding gives no text` (no `cmap` table
+in an embedded program, or no program), `the encoding and the character map of the font program give no text` (a program
+with a `cmap` table), or `the encoding, and the character map and glyph names of the font program` (a program with a
+`cmap` table), or `the encoding, and the character map and glyph names of the font program, give no text` (a program
+that has a `cmap` table and `post` names; `post` names without a `cmap` table are never consulted, since no code selects
+a glyph); for a composite font with a ToUnicode map `the ToUnicode map has no entry for these codes`, without one
+`CID font without ToUnicode`, or, when the encoding CMap is a predefined CMap no provider has,
+`CID font without ToUnicode; predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available` (naming
+the CMap and, when its descendant font's `/CIDSystemInfo` gives both `/Registry` and `/Ordering`, the character
+collection, read lazily by the private `DescribeCharacterCollection` through `ResolveDescendant`; a `PdfException` from
+a damaged entry only drops the collection from the text), or, when the collection's CID to Unicode map is not available,
+`CID font without ToUnicode; the CID to Unicode map Adobe-Japan1-UCS2 is not available`. Both unavailable forms end with
+`; reference DemaConsulting.PdfKit.CJK` while `PdfPredefinedCMaps.HasProvider()` is false, that is while no provider
+(which includes the CJK package that discovery would have registered) is registered.
 
 **GetType3CharProc(code)**: the `/CharProcs` stream named by the code's glyph name; null when absent or unreadable.
 
