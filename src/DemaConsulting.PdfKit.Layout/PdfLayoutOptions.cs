@@ -182,9 +182,11 @@ public sealed record PdfLayoutOptions
     ///         a missed heading is better than a false one. A pass over all analyzed pages (just the page for
     ///         <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/> and
     ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>)
-    ///         takes the body text size of the analyzed pages (the size most visible letters of their blocks have, the
-    ///         same as <see cref="PdfLayoutDocument.BodyFontSize"/>; hidden letters, such as tiny or white filler text,
-    ///         do not count, unless no analyzed page has a visible letter), picks the blocks that are headings, and
+    ///         takes the body text size of the analyzed pages (the size most certainly visible letters of their blocks
+    ///         have, the same as <see cref="PdfLayoutDocument.BodyFontSize"/>; hidden letters, such as tiny or white
+    ///         filler text, and letters whose visibility is undetermined, such as soft-masked text, do not count, unless
+    ///         no analyzed page has a certainly visible letter: then the visible or undetermined letters count, then
+    ///         all), picks the blocks that are headings, and
     ///         ranks them, so
     ///         the levels are the same on every page of one analysis. Pages laid out from the tagged structure are
     ///         never changed (the structure wins) but count for the body size.

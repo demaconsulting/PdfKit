@@ -119,17 +119,17 @@ internal static class HeadingInference
 
     /// <summary>
     ///     Finds the body text of the pages: the size most visible letters have and the fraction of bold letters among
-    ///     the letters of that size. Hidden letters do not count; only when no page has a visible letter, all letters do.
+    ///     the letters of that size. Hidden letters and letters whose visibility is undetermined do not count; only
+    ///     when no page has a certainly visible letter do the visible or undetermined letters count, and only when
+    ///     there are none either, all letters (see <see cref="LayoutGeometry.StatisticsOf"/>).
     /// </summary>
     /// <param name="pages">The analyzed pages.</param>
     /// <returns>The body text size and bold fraction; the size is 0 without text.</returns>
     private static BodyText BodyOf(IReadOnlyList<PdfLayoutPage> pages)
     {
-        // The statistics of the visible letters, or of all letters when none is visible
+        // The statistics of the certainly visible letters, falling back as LayoutGeometry.StatisticsOf says
         var all = pages.SelectMany(page => page.Blocks).ToList();
-        Func<PdfLayoutBlock, PdfFontStatistics> fontOf = all.Any(block => block.VisibleFont.LetterCount > 0)
-            ? block => block.VisibleFont
-            : block => block.Font;
+        var fontOf = LayoutGeometry.StatisticsOf(all);
         var blocks = all.Where(block => fontOf(block).LetterCount > 0).ToList();
         var size = LayoutGeometry.WeightedMode(blocks.Select(block => (fontOf(block).FontSize, (double)fontOf(block).LetterCount)));
         if (size <= 0.0)

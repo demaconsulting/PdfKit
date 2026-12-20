@@ -101,16 +101,18 @@ linear.
 **LayoutGeometry.Median(values)**: sorts a copy of the finite values; the middle value or the mean of the two middle
 values; 0 for none. **WeightedMode(samples)**: rounds each finite value to 0.1, sums positive finite weights per value
 in ascending order, and returns the heaviest value, the smaller on a tie; 0 for none. **BodySize(blocks)** (internal):
-the body font size of a set of blocks, the `WeightedMode` of each block's `VisibleFont` dominant size weighted by its
-visible letter count, so hidden letters never count; only when no block has a visible counted letter (for example a page
-of hidden text only) it falls back to the `WeightedMode` of the all-letter `Font` of the blocks; 0 for no letters; it
-throws `ArgumentNullException` for null. The page, the document, the heading inference, and the figure detection take
-their body size from it (the last adds the default of 10 points without text). **TwoMeans(values)**: the exact
-one-dimensional two-means (k = 2) split: sorts a copy of the finite values, builds prefix sums of values and squares,
-and evaluates every cut in O(1) as the sum of both sides' squared errors, keeping the first cut with the smallest error;
-returns both cluster means (the single value twice for fewer than two values). **Overlap** is the length of the
-intersection of two intervals; **Union** is the bounding display rectangle of a set (an empty rectangle at the origin
-for none); **RequirePositive** and **RequireOption** throw `ArgumentOutOfRangeException` naming the option.
+the body font size of a set of blocks, the `WeightedMode` of the dominant size of the letters chosen by
+**StatisticsOf(blocks)** (internal), weighted by their letter count: the `CertainFont` of the blocks (letters with no
+hidden and no undetermined reason) when any block has such a letter; else their `VisibleFont` (visible or undetermined
+letters); else the all-letter `Font` (a page of hidden text only); chosen once for the whole set, so tiers never mix; 0
+for no letters; it throws `ArgumentNullException` for null. The page, the document, the heading inference, and the
+figure detection take their body size from it (the last adds the default of 10 points without text).
+**TwoMeans(values)**: the exact one-dimensional two-means (k = 2) split: sorts a copy of the finite values, builds
+prefix sums of values and squares, and evaluates every cut in O(1) as the sum of both sides' squared errors, keeping the
+first cut with the smallest error; returns both cluster means (the single value twice for fewer than two values).
+**Overlap** is the length of the intersection of two intervals; **Union** is the bounding display rectangle of a set (an
+empty rectangle at the origin for none); **RequirePositive** and **RequireOption** throw `ArgumentOutOfRangeException`
+naming the option.
 
 **PdfFontStatistics.From(glyphs)**: counts the non-whitespace glyphs (all glyphs when there are only spaces); the font
 name with the highest count (the first in ordinal order on a tie), the weighted mode of the sizes with weight 1, the

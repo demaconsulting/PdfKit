@@ -61,6 +61,25 @@ internal readonly record struct PaintBox(double Left, double Bottom, double Righ
 }
 
 /// <summary>
+///     What the enclosing transparency groups do to the glyphs inside them: the blend mode and constant alphas they
+///     were painted with, which the glyphs do not carry themselves because a group starts with them reset.
+/// </summary>
+/// <param name="Mode">The blend mode the group result is composited with; Normal for none.</param>
+/// <param name="FillAlpha">The product of the fill alphas the enclosing groups were painted with.</param>
+/// <param name="StrokeAlpha">The product of the stroke alphas the enclosing groups were painted with.</param>
+/// <param name="Unevaluated">
+///     Whether the blend of the groups cannot be evaluated: a mode that is not recognized, several non-Normal blends
+///     nested, or a non-Normal blend inside an isolated or knockout group.
+/// </param>
+internal readonly record struct GroupEffect(PdfBlendMode Mode, double FillAlpha, double StrokeAlpha, bool Unevaluated)
+{
+    /// <summary>
+    ///     Gets the effect of no group: Normal blend, alpha 1.
+    /// </summary>
+    internal static GroupEffect None => new(PdfBlendMode.Normal, 1.0, 1.0, false);
+}
+
+/// <summary>
 ///     What lies behind a glyph, as far as the recorded paint tells.
 /// </summary>
 internal enum BackdropKind
@@ -233,7 +252,9 @@ internal sealed partial class PaintTracker
     /// <param name="Translucent">Whether an enclosing group was drawn with alpha below 1 or a blend mode other than Normal.</param>
     /// <param name="SoftMasked">Whether an enclosing group was drawn with a soft mask.</param>
     /// <param name="InType3">Whether the content is a Type 3 glyph procedure.</param>
-    private readonly record struct Frame(bool ClipInexact, bool Translucent, bool SoftMasked, bool InType3);
+    /// <param name="Group">The effect of the enclosing transparency groups on the glyphs.</param>
+    /// <param name="InIsolatedGroup">Whether an enclosing form is an isolated or a knockout transparency group.</param>
+    private readonly record struct Frame(bool ClipInexact, bool Translucent, bool SoftMasked, bool InType3, GroupEffect Group, bool InIsolatedGroup);
 
     /// <summary>
     ///     The page's crop box, which the grid covers.
@@ -296,6 +317,15 @@ internal sealed partial class PaintTracker
     private bool _softMasked;
 
     /// <summary>
+    ///     What the enclosing transparency groups do to the glyphs inside them.
+    /// </summary>
+    private GroupEffect _group = GroupEffect.None;
+
+    /// <summary>
+    ///     Whether an enclosing form is an isolated or a knockout transparency group.
+    /// </summary>
+    private bool _inIsolatedGroup;
+    /// <summary>
     ///     The number of open Type 3 glyph procedures.
     /// </summary>
     private int _type3Depth;
@@ -334,6 +364,13 @@ internal sealed partial class PaintTracker
     internal bool InSoftMaskedGroup => _softMasked;
 
     /// <summary>
+    ///     Gets what the enclosing transparency groups do to a glyph shown now: the blend mode and the alphas they were
+    ///     painted with, which the glyph's own graphics state does not carry (see
+    ///     <see cref="PdfInterpreterOptions.ResetGroupTransparency"/>).
+    /// </summary>
+    internal GroupEffect Group => _group;
+
+    /// <summary>
     ///     Gets the color reducer.
     /// </summary>
     internal ExtractionColors Colors => _colors;
@@ -341,20 +378,67 @@ internal sealed partial class PaintTracker
     /// <summary>
     ///     Notes that a content run begins: a form or glyph procedure, with the transparency it was drawn with.
     /// </summary>
+    /// <remarks>
+    ///     A transparency group whose state was reset (the glyphs inside do not carry the invoking blend mode and
+    ///     alphas) passes its invoking blend mode and alphas on to <see cref="Group"/>. A group is composited as a
+    ///     whole, so a glyph inside an isolated group painted with blend mode M and alpha a shows what the glyph would
+    ///     show painted directly with M and the product of a and its own alpha; that holds for a non-isolated group
+    ///     too, because the group's backdrop is removed from its result. It does not hold where a second non-Normal
+    ///     blend takes part (another group, or the glyph's own mode), where the group is a knockout group, or where an
+    ///     enclosing group is isolated or a knockout group (the blend is then against that group's content, not the
+    ///     page's): those make <see cref="GroupEffect.Unevaluated"/>. A group with no non-Normal blend only multiplies
+    ///     the alphas.
+    /// </remarks>
     /// <param name="e">The event.</param>
     internal void BeginContent(in PdfContentScopeEvent e)
     {
-        _frames.Push(new Frame(_clipInexact, _translucent, _softMasked, _type3Depth > 0));
+        _frames.Push(new Frame(_clipInexact, _translucent, _softMasked, _type3Depth > 0, _group, _inIsolatedGroup));
         if (e.InvokingState is { } invoking)
         {
             _translucent |= invoking.FillAlpha < 1 || invoking.StrokeAlpha < 1 || !IsNormalBlend(invoking);
             _softMasked |= HasSoftMask(invoking);
+            if (e.Scope is { Kind: PdfContentScopeKind.Form, IsTransparencyGroup: true })
+            {
+                BeginGroup(e.Scope, e.State, invoking);
+            }
         }
 
         if (e.Scope.Kind == PdfContentScopeKind.Type3Glyph)
         {
             _type3Depth++;
         }
+    }
+
+    /// <summary>
+    ///     Notes that a transparency group begins, and passes on the blend mode and alphas it was painted with.
+    /// </summary>
+    /// <param name="scope">The group.</param>
+    /// <param name="inside">The graphics state its content starts with.</param>
+    /// <param name="invoking">The graphics state it was painted with.</param>
+    private void BeginGroup(PdfContentScope scope, PdfGraphicsState inside, PdfGraphicsState invoking)
+    {
+        // Glyphs that start with the invoking values (the state was not reset) carry them themselves
+        var mode = _group.Mode;
+        var unevaluated = _group.Unevaluated;
+        if (IsNormalBlend(inside) && !IsNormalBlend(invoking))
+        {
+            // Unknown mode; a second non-Normal blend (an enclosing group's), or one inside a group whose own content or
+            // backdrop decides what it blends with
+            if (!BlendModes.TryResolve(invoking.RawBlendMode, out var resolved) ||
+                _group.Mode != PdfBlendMode.Normal || _group.Unevaluated || _inIsolatedGroup || scope.IsKnockout)
+            {
+                unevaluated = true;
+            }
+            else
+            {
+                mode = resolved;
+            }
+        }
+
+        var fill = inside.FillAlpha >= 1 ? _group.FillAlpha * Math.Clamp(invoking.FillAlpha, 0.0, 1.0) : _group.FillAlpha;
+        var stroke = inside.StrokeAlpha >= 1 ? _group.StrokeAlpha * Math.Clamp(invoking.StrokeAlpha, 0.0, 1.0) : _group.StrokeAlpha;
+        _group = new GroupEffect(mode, fill, stroke, unevaluated);
+        _inIsolatedGroup |= scope.IsIsolated || scope.IsKnockout;
     }
 
     /// <summary>
@@ -372,6 +456,8 @@ internal sealed partial class PaintTracker
         _clipInexact = frame.ClipInexact;
         _translucent = frame.Translucent;
         _softMasked = frame.SoftMasked;
+        _group = frame.Group;
+        _inIsolatedGroup = frame.InIsolatedGroup;
         if (e.Scope.Kind == PdfContentScopeKind.Type3Glyph && _type3Depth > 0)
         {
             _type3Depth--;

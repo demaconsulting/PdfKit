@@ -237,8 +237,27 @@ replaces the glyph color in the checks, so white text under Multiply and black t
 Exclusion, or ColorDodge on white are the color of the page. A mode whose name is not recognized, or any mode other than
 Normal over a background that is not known, gives `BlendModeUnevaluated` (undetermined: the glyph may be visible, so it
 is not hidden, is kept by `Exclude`, and is counted as undetermined; it is not given to a glyph that has a definite
-reason). Soft masks (`SoftMasked`, also undetermined), transparency
-groups drawn with a blend mode (only a cover's opacity is affected), and text in a Type 3 procedure are not evaluated.
+reason). Soft masks (`SoftMasked`, also undetermined) and text in a Type 3 procedure are not evaluated.
+
+*Transparency groups.* A form with `/Group << /S /Transparency >>` is composited as a whole, and the interpreter starts
+its content with alpha 1, Normal, and no soft mask (`ResetGroupTransparency`), so the glyphs inside carry none of what
+the group was painted with. `PaintTracker.BeginContent` therefore reads the invoking state of the scope event and keeps
+a `GroupEffect` (`Group`: blend mode, fill and stroke alpha, an unevaluated flag) that `ClassifyBackground` applies to
+the glyph as if it were painted directly: the alphas multiply (`ca` and `CA` of the group times the glyph's own), and a
+non-Normal group mode is the glyph's mode. That is exact for a glyph in a group of any kind, because the group result
+is the glyph's color with the product alpha, composited with the group's mode over the backdrop outside the group (a
+non-isolated group removes its backdrop from its result). A group alpha of 0 shows nothing of what is inside, so it is
+`SameColorAsBackground` whatever lies behind. It is marked `Unevaluated` (so the glyph gets `BlendModeUnevaluated`,
+undetermined) when the group's mode name is not recognized; when a second non-Normal blend takes part (an enclosing
+non-Normal group, or a mode the glyph sets itself, which cannot be combined without the group's content); when the group
+is a knockout group; and when an enclosing form is an isolated or knockout group (the blend is then against that
+group's content, not against what the tracker records). A Normal group only multiplies the alphas, and a Normal group
+inside a non-Normal one, or a non-Normal group inside a Normal one that is neither isolated nor knockout, is evaluated.
+A backdrop that is not known gives `BlendModeUnevaluated` for a group mode as for a glyph's own. The soft mask of a
+group is `SoftMasked` through `InSoftMaskedGroup`, as before. If `ResetGroupTransparency` is off, the glyphs carry
+the invoking values themselves and the group adds nothing (the tracker checks that the state inside was reset). The
+cost is a constant per form: one frame field saved and restored, no per-glyph work beyond two multiplications.
+Text in a Type 3 procedure is not evaluated.
 
 `LowContrast` (text only) covers the band beyond that tolerance: when the background is known under the same rules and
 the colors (the composite of the glyph color over the background under the blend mode) are not within the tolerance,
@@ -321,23 +340,24 @@ procedure; paths in hidden optional content or outside the clip are not recorded
 unrecorded color that is never a cover (one ring or strip per part of axis-aligned lines and rectangles, at most 32
 parts, with its exact painted area, else one record over its bounds widened by half the line width times the miter limit
 with the estimate described above). It mirrors the state stack (`SaveState`, `RestoreState`, `BeginContent`,
-`EndContent`) to know whether the clip in effect is exactly rectangular and whether an enclosing group was drawn
-translucent or soft masked. Records are indexed by a 16 × 16 grid over the crop box; a record over more than 16 cells
-goes to a list of at most 64 large records; a query reads the large list and the cells of the glyph box (at most 16
-cells, else unknown), newest first, and examines at most 64 records of each list, answering "unknown" or "not occluded"
-when that does not decide it (a backdrop query stops a list at a fill that contains the whole box). The work of a query
-is therefore bounded by a constant (`Probes` counts it), recording costs the cells a record covers, and memory is
-bounded by the cap. When the 4,096th record is exceeded, later paint is dropped and every later background query answers
-unknown, also where an earlier solid fill lies (a dropped paint may cover it, so that a dropped fill never turns into a
-false white-on-white or a stale same color); occlusion by dropped paint is missed, which can only leave a glyph visible,
-never hide one. The `/BM` entry is read in one place, `BlendModes.TryResolve` (a name, or the first recognized name of
-an array); the tracker's opacity test (`IsNormalBlend`) uses it, so an opaque fill or image painted under `[/Normal]` or
-`[/Unknown /Normal]` is a cover and a known background like one painted under `/Normal`, and a mode that is not
-recognized is not Normal. The
-coverage query of an image (`GetUncoveredFraction`) collects the later opaque records that overlap the image's visible
-part, newest first, from the large list and the cells it spans, examining at most 512 records and combining at most 64
-rectangles, and computes the exact area of their union by a sweep over the distinct x edges (`RectangleUnion`); what is
-not examined is not counted, so the visible fraction is too large, never too small.
+`EndContent`) to know whether the clip in effect is exactly rectangular, whether an enclosing group was drawn
+translucent or soft masked, and the `GroupEffect` of the enclosing transparency groups (blend mode and alphas, see
+*Transparency groups* above; one small struct per frame, restored at the end of the form). Records are indexed by a 16 ×
+16 grid over the crop box; a record over more than 16 cells goes to a list of at most 64 large records; a query reads
+the large list and the cells of the glyph box (at most 16 cells, else unknown), newest first, and examines at most 64
+records of each list, answering "unknown" or "not occluded" when that does not decide it (a backdrop query stops a list
+at a fill that contains the whole box). The work of a query is therefore bounded by a constant (`Probes` counts it),
+recording costs the cells a record covers, and memory is bounded by the cap. When the 4,096th record is exceeded, later
+paint is dropped and every later background query answers unknown, also where an earlier solid fill lies (a dropped
+paint may cover it, so that a dropped fill never turns into a false white-on-white or a stale same color); occlusion by
+dropped paint is missed, which can only leave a glyph visible, never hide one. The `/BM` entry is read in one place,
+`BlendModes.TryResolve` (a name, or the first recognized name of an array); the tracker's opacity test (`IsNormalBlend`)
+uses it, so an opaque fill or image painted under `[/Normal]` or `[/Unknown /Normal]` is a cover and a known background
+like one painted under `/Normal`, and a mode that is not recognized is not Normal. The coverage query of an image
+(`GetUncoveredFraction`) collects the later opaque records that overlap the image's visible part, newest first, from the
+large list and the cells it spans, examining at most 512 records and combining at most 64 rectangles, and computes the
+exact area of their union by a sweep over the distinct x edges (`RectangleUnion`); what is not examined is not counted,
+so the visible fraction is too large, never too small.
 
 The `PdfTextExtractionOptions.OptionalContent` context is passed to
 the interpreter the static `Extract` methods create (a caller with its own interpreter sets it in the interpreter's

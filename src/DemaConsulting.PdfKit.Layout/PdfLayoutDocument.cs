@@ -48,8 +48,10 @@ public sealed class PdfLayoutDocument
     public bool UsedStructure { get; }
 
     /// <summary>
-    ///     Gets the body font size of the document: the size most visible letters of the blocks of all pages have, in
-    ///     points (hidden letters do not count unless no page has a visible letter); 0 when no page has text.
+    ///     Gets the body font size of the document: the size most certainly visible letters of the blocks of all pages
+    ///     have, in points. Letters hidden for a definite reason and letters whose visibility is undetermined do not
+    ///     count, unless no page has a certainly visible letter (then the visible or undetermined letters count, then
+    ///     all letters); 0 when no page has text.
     /// </summary>
     public double BodyFontSize { get; }
 

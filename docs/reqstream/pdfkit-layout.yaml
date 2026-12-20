@@ -478,10 +478,11 @@ sections:
           draws nothing) on both analysis paths and for
           caller-extracted letters, report the hidden glyphs of each page and document by reason and the hidden words
           and blocks, and report a page with hidden glyphs by an issue when the text is marked or left out, keeping the
-          results and issues unchanged by default, never let that text change the body font size or the inferred
-          headings of the visible text, and keep text of undetermined visibility (soft masked, drawn under a blend
-          mode that is not evaluated, or white or black over a background that is not known) as visible, flag it on
-          its words and blocks, and count it for each page and document apart from the hidden glyphs.
+          results and issues unchanged by default, never let that text, or text of undetermined visibility, change the
+          body font size or the inferred headings of the visible text, and keep text of undetermined visibility (soft
+          masked, drawn under a blend mode that is not evaluated, or white or black over a background that is not
+          known) as visible, flag it on its words and blocks, and count it for each page and document apart from the
+          hidden glyphs.
         tags: [system]
         justification: |
           Consumers feeding extracted text to language models need to defend against text a person never sees (an

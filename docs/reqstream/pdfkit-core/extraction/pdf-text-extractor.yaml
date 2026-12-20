@@ -384,10 +384,15 @@ sections:
                   reason BlendModeUnevaluated, which is undetermined (the letter is not hidden, is kept by the exclusion
                   of hidden text, and is flagged as of undetermined visibility), for a glyph that paints under a
                   mode whose name is not recognized, or under a mode other than Normal over a background that is not
-                  known, but never for a glyph that has a definite hidden reason.
+                  known, but never for a glyph that has a definite hidden reason; and apply to the letters of a
+                  transparency group form the blend mode and the constant alphas the group was painted with (the
+                  alphas multiply, and a non-Normal group mode is the letter's mode), giving BlendModeUnevaluated
+                  where they cannot be combined (nested non-Normal blends, a non-Normal blend in a knockout or
+                  isolated context, or a letter's own mode inside a non-Normal group).
                 justification: |
                   A blend mode can make text invisible exactly as white on white does (white text under Multiply, black
-                  text under Screen), so the checks must be made on what the mode leaves; when it cannot be
+                  text under Screen), also when it is the mode of the transparency group that holds the text, so the
+                  checks must be made on what the mode leaves; when it cannot be
                   evaluated PdfKit cannot decide from the content alone, so the text is reported as undetermined, not
                   as hidden, and a caller can render the page to check.
                 tests:
@@ -402,6 +407,13 @@ sections:
                   - PdfTextExtractor_Extract_BlendModeOverUnknownBackdrop_BlendModeUnevaluated
                   - PdfTextExtractor_Extract_MultiplyOverImage_UndeterminedAndKeptByExclude
                   - PdfTextExtractor_Extract_PatternColorUnderBlendMode_NoReason
+                  - PdfTextExtractor_Extract_WhiteTextInMultiplyGroupOnWhite_SameColorAsBackground
+                  - PdfTextExtractor_Extract_GroupUnderBlendMode_CompositeComparedWithBackdrop
+                  - PdfTextExtractor_Extract_GroupUnderNormalOrNoGroup_Unchanged
+                  - PdfTextExtractor_Extract_GroupUnderConstantAlpha_AlphaAppliedToLetters
+                  - PdfTextExtractor_Extract_NestedAndSpecialGroups_EvaluatedOrUnevaluated
+                  - PdfTextExtractor_Extract_GroupBlendModeUnknownBackdropOrName_BlendModeUnevaluated
+                  - PdfTextExtractor_Extract_TextAfterGroup_NotAffectedByGroup
                   - BlendModes_BlendChannel_SeparableModes_FollowTheStandard
                   - BlendModes_NonSeparableHelpers_FollowTheStandard
                   - BlendModes_Blend_NonSeparableModes_FollowTheStandard

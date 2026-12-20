@@ -142,14 +142,15 @@ internal static class LayoutGeometry
 
     /// <summary>
     ///     Returns the body font size of a set of blocks: the letter-weighted mode of the dominant font sizes of their
-    ///     visible letters.
+    ///     certainly visible letters.
     /// </summary>
     /// <remarks>
-    ///     Hidden letters (see <see cref="PdfLetter.IsHidden"/>) do not count, so text a reader cannot see (white,
-    ///     tiny, clipped, or covered) cannot shift the body size or the heading inference built on it. Letters whose
-    ///     visibility is only undetermined (<see cref="PdfLetter.IsVisibilityUndetermined"/>) count as visible. Only when no
-    ///     block has a visible letter, for example a page that holds nothing but hidden text, does the size fall back
-    ///     to the letter-weighted mode over all letters, hidden ones included.
+    ///     Only letters with no hidden reason and no undetermined one count (see <see cref="StatisticsOf"/>), so text a
+    ///     reader cannot see (white, tiny, clipped, or covered) and text whose visibility PdfKit cannot decide
+    ///     (soft-masked, or under a blend mode or over a backdrop that cannot be evaluated) cannot shift the body size
+    ///     or the heading inference built on it. When no block has such a letter, the letters that are visible or
+    ///     undetermined decide, and only when there are none either, for example a page that holds nothing but hidden
+    ///     text, all letters, hidden ones included.
     /// </remarks>
     /// <param name="blocks">The blocks; must not be null.</param>
     /// <returns>The body font size in points, or 0 when the blocks have no letters.</returns>
@@ -158,12 +159,34 @@ internal static class LayoutGeometry
     {
         ArgumentNullException.ThrowIfNull(blocks);
 
-        // The visible letters decide; all letters only when none is visible
         var list = blocks as IReadOnlyCollection<PdfLayoutBlock> ?? [.. blocks];
-        var visible = WeightedMode(list.Select(block => (block.VisibleFont.FontSize, (double)block.VisibleFont.LetterCount)));
-        return visible > 0.0
-            ? visible
-            : WeightedMode(list.Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
+        var fontOf = StatisticsOf(list);
+        return WeightedMode(list.Select(block => (fontOf(block).FontSize, (double)fontOf(block).LetterCount)));
+    }
+
+    /// <summary>
+    ///     Chooses which letters of a set of blocks the body size and the heading statistics are computed from: the
+    ///     first of three tiers that has a letter in any block.
+    /// </summary>
+    /// <remarks>
+    ///     The tiers, in order: the certainly visible letters (no hidden reason and no undetermined one,
+    ///     <see cref="PdfLayoutBlock.CertainFont"/>); the visible or undetermined letters (no definite hidden reason,
+    ///     <see cref="PdfLayoutBlock.VisibleFont"/>); all letters (<see cref="PdfLayoutBlock.Font"/>). The choice is
+    ///     made once for the whole set, so a page's statistics never mix tiers.
+    /// </remarks>
+    /// <param name="blocks">The blocks; must not be null.</param>
+    /// <returns>The function that gives the statistics of a block in the chosen tier.</returns>
+    internal static Func<PdfLayoutBlock, PdfFontStatistics> StatisticsOf(IReadOnlyCollection<PdfLayoutBlock> blocks)
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+        if (blocks.Any(block => block.CertainFont.LetterCount > 0))
+        {
+            return block => block.CertainFont;
+        }
+
+        return blocks.Any(block => block.VisibleFont.LetterCount > 0)
+            ? block => block.VisibleFont
+            : block => block.Font;
     }
 
     /// <summary>
