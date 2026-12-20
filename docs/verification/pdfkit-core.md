@@ -423,6 +423,13 @@ generation numbers out of range, a trailer root that is not the catalog, a file 
 direct root dictionary)
 and asserts that each has at least one page and a `FileStructureRepaired` issue with the code of its defect.
 
+### Brotli Streams: Page Content and PDF/A
+
+**Test**: `PdfKitCore_BrotliStreams_Document_ReadsPageContentAndFlagsPdfA`
+
+Opens a document whose object stream, cross-reference stream, and page content use `/BrotliDecode`, asserts one page
+and the decoded content text, and asserts that the PDF/A check reports a `ForbiddenFilter` issue that names the filter.
+
 ### Malformed Input: Truncated Files
 
 **Test**: `PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions`

@@ -47,6 +47,10 @@ streams locate direct objects, two compressed objects, and the stream itself (tw
 **CrossReferenceReader_Read_StreamFixture_LocatesObjects**: the cross-reference stream fixture's four objects are
 located. This scenario is tested by `CrossReferenceReader_Read_StreamFixture_LocatesObjects`.
 
+**CrossReferenceReader_Read_BrotliXrefStream_ReadsEntries**: a cross-reference stream and an object stream compressed
+with `/BrotliDecode` locate the direct objects, two compressed objects, and the stream itself. This scenario is tested
+by `CrossReferenceReader_Read_BrotliXrefStream_ReadsEntries`.
+
 **CrossReferenceReader_Read_HybridFile_MergesStreamEntries**: an object the classic table marks free is filled in as
 compressed from the hybrid stream, whose offset is recorded. This scenario is tested by
 `CrossReferenceReader_Read_HybridFile_MergesStreamEntries`.

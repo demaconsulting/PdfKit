@@ -160,6 +160,17 @@ sections:
                 tests:
                   - PdfAChecker_Check_NoHeader_ReportsVersionNotSupported
 
+              - id: PdfKitCore-PdfAChecker-BrotliFilter
+                title: >-
+                  The PdfAChecker unit shall report the streams that use the BrotliDecode filter as a forbidden filter,
+                  with a message of its own that counts them, for every level of every part.
+                justification: |
+                  BrotliDecode is not part of ISO 32000, so no part of PDF/A allows it; a reader that opens such a
+                  file (PdfKit does) must not let a PDF/A check pass it. The message is separate from the one about
+                  the LZWDecode and Crypt filters so that each keeps its meaning.
+                tests:
+                  - PdfAChecker_Check_BrotliStream_ReportsForbiddenFilterForEveryLevel
+
               - id: PdfKitCore-PdfAChecker-Part4Basis
                 title: >-
                   The PdfAChecker unit shall apply for PDF/A-4, PDF/A-4e, and PDF/A-4f what ISO 19005-4 changes in the

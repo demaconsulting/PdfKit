@@ -127,7 +127,8 @@ sections:
                 title: >-
                   The ImageFileExporter unit shall refuse with a stable export.* code, and never throw for malformed
                   data, an image that needs decoding (unfiltered data, Flate without a PNG predictor, LZW, run length,
-                  and JBIG2), a stencil mask, a soft mask or /SMaskInData (except for JPEG 2000), an explicit mask or a
+                  Brotli, and JBIG2), a stencil mask, a soft mask or /SMaskInData (except for JPEG 2000), an explicit
+                  mask or a
                   color key mask the file cannot carry, a non-default /Decode array, an unsupported color space or bit
                   depth, mismatching decode parameters, and malformed data.
                 justification: |

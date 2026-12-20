@@ -127,6 +127,31 @@ public class CrossReferenceReaderTests
     }
 
     /// <summary>
+    ///     Proves that a cross-reference stream compressed with Brotli (the shape of a Brotli-Prototype file) locates its
+    ///     objects, including those in a Brotli object stream.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceReader_Read_BrotliXrefStream_ReadsEntries()
+    {
+        // Arrange: direct objects, a Brotli object stream, and a Brotli cross-reference stream
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .BrotliObjectStream(3, (4, "<< /Type /Page >>"), (5, "42"))
+            .StreamXref(6, "/Root 1 0 R", new PdfTestXrefOptions { Brotli = true });
+
+        // Act: read the cross-reference data
+        var table = CrossReferenceReader.Read(builder.Build());
+
+        // Assert: direct, compressed, and self entries are located
+        Assert.Equal(CrossReferenceEntry.InUse(builder.ObjectOffsets[1], 0), table.Entries[1]);
+        Assert.Equal(CrossReferenceEntry.Compressed(3, 0), table.Entries[4]);
+        Assert.Equal(CrossReferenceEntry.Compressed(3, 1), table.Entries[5]);
+        Assert.Equal(CrossReferenceEntry.InUse(builder.ObjectOffsets[6], 0), table.Entries[6]);
+        Assert.True(Assert.Single(table.Sections).IsStream);
+    }
+
+    /// <summary>
     ///     Proves that the cross-reference-stream fixture is read.
     /// </summary>
     [Fact]

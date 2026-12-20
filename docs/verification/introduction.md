@@ -102,6 +102,7 @@ not software items, and have no verification design here.
     - **AsciiHexFilter (Unit)** — `ASCIIHexDecode` decoding and encoding
     - **Ascii85Filter (Unit)** — `ASCII85Decode` decoding and encoding
     - **RunLengthFilter (Unit)** — `RunLengthDecode`
+    - **BrotliFilter (Unit)** — `BrotliDecode` (decode only)
     - **DecodeOutput (Unit)** — bounded, pooled, chunked output buffer of the expanding decoders
   - **Parsing (Subsystem)** — PDF syntax and file structure
     - **Lexer (Unit)** — tokenizer

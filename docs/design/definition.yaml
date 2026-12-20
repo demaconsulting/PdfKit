@@ -55,6 +55,7 @@ input-files:
   - docs/design/pdfkit-core/filters/ascii-hex-filter.md
   - docs/design/pdfkit-core/filters/ascii85-filter.md
   - docs/design/pdfkit-core/filters/run-length-filter.md
+  - docs/design/pdfkit-core/filters/brotli-filter.md
   - docs/design/pdfkit-core/filters/decode-output.md
   - docs/design/pdfkit-core/parsing.md
   - docs/design/pdfkit-core/parsing/lexer.md

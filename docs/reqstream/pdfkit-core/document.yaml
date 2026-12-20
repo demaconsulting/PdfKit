@@ -1160,6 +1160,7 @@ sections:
               - PdfKitCore-PdfAChecker-FileStructure
               - PdfKitCore-PdfAChecker-MissingHeader
               - PdfKitCore-PdfAChecker-ForbiddenContent
+              - PdfKitCore-PdfAChecker-BrotliFilter
               - PdfKitCore-PdfAChecker-ActionAllowList
               - PdfKitCore-PdfAChecker-ActionsAndAnnotations
               - PdfKitCore-PdfAChecker-EmbeddedFiles

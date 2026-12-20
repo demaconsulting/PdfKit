@@ -5,27 +5,29 @@
 ### Overview
 
 The `Filters` subsystem decodes stream data. PDF streams are usually stored encoded by one or more filters named in
-the stream dictionary (ISO 32000-2 §7.4): compression (`FlateDecode`, `LZWDecode`, `RunLengthDecode`), ASCII
+the stream dictionary (ISO 32000-2 §7.4): compression (`FlateDecode`, `LZWDecode`, `RunLengthDecode`, and the PDF
+Association's `BrotliDecode` extension), ASCII
 encodings (`ASCIIHexDecode`, `ASCII85Decode`), the image compression filters, and `Crypt`. The subsystem turns the
 filter entries of a stream dictionary into decoded bytes, and, for writing, encodes data for the `FlateDecode`,
 `ASCIIHexDecode`, and `ASCII85Decode` filters and removes `Crypt` filters from the filter entries of streams that
 leave PdfKit.
 
 The subsystem lives in the internal `DemaConsulting.PdfKit.Filters` namespace and the `Filters/` source folder. It
-contains eight units:
+contains nine units:
 
 - **FilterPipeline** — interprets `/Filter` and `/DecodeParms`, applies the filters in order, stops before image
   filters, and enforces the output limit; it also encodes data for a list of filters and removes crypt filters with
   their aligned parameters. It is the subsystem's entry point.
 - **FlateFilter** — a tolerant zlib/deflate decoder, a strict inspection of a zlib stream into a sink that keeps no
   output (`Inspect`, which validates data that is exported unchanged), and a zlib encoder.
-- **Predictor** — reverses the PNG and TIFF predictors that may follow `FlateDecode` and `LZWDecode`.
+- **Predictor** — reverses the PNG and TIFF predictors that may follow `FlateDecode`, `LZWDecode`, and `BrotliDecode`.
 - **LzwFilter** — a tolerant LZW decoder with both code-width timings.
 - **AsciiHexFilter** — the hexadecimal decoder and encoder.
 - **Ascii85Filter** — the ASCII base-85 decoder and encoder.
 - **RunLengthFilter** — the run-length (PackBits) decoder.
-- **DecodeOutput** — the bounded, pooled, chunked output buffer that `FlateFilter`, `LzwFilter`, `Ascii85Filter`, and
-  `RunLengthFilter` write into.
+- **BrotliFilter** — the decoder of `BrotliDecode` data (the .NET `BrotliDecoder` under the decode limit); decode only.
+- **DecodeOutput** — the bounded, pooled, chunked output buffer that `FlateFilter`, `LzwFilter`, `Ascii85Filter`,
+  `RunLengthFilter`, and `BrotliFilter` write into.
 
 The subsystem does not decode the image compression filters (`DCTDecode`, `JPXDecode`, `CCITTFaxDecode`,
 `JBIG2Decode`), whose output is pixels for an image library, and it does not decrypt: streams are decrypted when they
@@ -113,10 +115,12 @@ Damage handling is a deliberate, uniform policy so that the subsystem reads what
 - **Reported as malformed input** — data that cannot belong to its filter at all (a character outside the ASCII
   alphabets), undefined or hostile predictor parameters, and filter entries of the wrong type.
 
-Every decoding filter (`FlateFilter`, `LzwFilter`, `AsciiHexFilter`, `Ascii85Filter`, `RunLengthFilter`) takes an output
+Every decoding filter (`FlateFilter`, `LzwFilter`, `AsciiHexFilter`, `Ascii85Filter`, `RunLengthFilter`,
+`BrotliFilter`) takes an output
 limit and checks it before writing beyond it, never allocating more than the limit. `AsciiHexFilter` cannot expand its
 input, but it still honors the limit so that a caller bounding the decoded size never sees a larger buffer allocated
-first. The expanding filters (`FlateFilter`, `LzwFilter`, `Ascii85Filter`, `RunLengthFilter`) collect their output in a
+first. The expanding filters (`FlateFilter`, `LzwFilter`, `Ascii85Filter`, `RunLengthFilter`, `BrotliFilter`) collect
+their output in a
 `DecodeOutput`, which rents arrays from a private bounded pool (about 16 MiB retained between decodes at most) instead
 of doubling a `byte[]`: a decompression bomb refused at the limit
 allocates about the limit once (it allocated two to three times the limit before; a 64 MiB limit cost 163 MiB), and a

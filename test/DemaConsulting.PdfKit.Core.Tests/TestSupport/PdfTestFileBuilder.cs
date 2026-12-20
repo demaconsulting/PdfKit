@@ -55,6 +55,11 @@ internal sealed record PdfTestXrefOptions
     public bool Uncompressed { get; init; }
 
     /// <summary>
+    ///     Gets a value indicating whether a cross-reference stream is compressed with <c>/BrotliDecode</c>
+    ///     instead of <c>/FlateDecode</c>.
+    /// </summary>
+    public bool Brotli { get; init; }
+    /// <summary>
     ///     Gets the text written for a cross-reference stream's <c>/Length</c> instead of the real length (for
     ///     example <c>9 0 R</c> or <c>1</c>), or <see langword="null"/> for the real length.
     /// </summary>
@@ -222,7 +227,31 @@ internal sealed class PdfTestFileBuilder
     /// <param name="extraEntries">Extra dictionary entries such as <c>/Extends 9 0 R</c>.</param>
     /// <param name="objects">The compressed objects: object number and body.</param>
     /// <returns>This builder.</returns>
-    public PdfTestFileBuilder ObjectStream(int number, string extraEntries, params (int Number, string Body)[] objects)
+    public PdfTestFileBuilder ObjectStream(int number, string extraEntries, params (int Number, string Body)[] objects) =>
+        WriteObjectStream(number, extraEntries, brotli: false, objects);
+
+    /// <summary>
+    ///     Appends a Brotli-compressed object stream (<c>/Filter /BrotliDecode</c>) holding the given objects.
+    /// </summary>
+    /// <param name="number">The object number of the object stream.</param>
+    /// <param name="objects">The compressed objects: object number and body.</param>
+    /// <returns>This builder.</returns>
+    public PdfTestFileBuilder BrotliObjectStream(int number, params (int Number, string Body)[] objects) =>
+        WriteObjectStream(number, string.Empty, brotli: true, objects);
+
+    /// <summary>
+    ///     Appends an object stream holding the given objects, compressed with Flate or Brotli.
+    /// </summary>
+    /// <param name="number">The object number of the object stream.</param>
+    /// <param name="extraEntries">Extra dictionary entries such as <c>/Extends 9 0 R</c>.</param>
+    /// <param name="brotli">Whether to compress with Brotli instead of Flate.</param>
+    /// <param name="objects">The compressed objects: object number and body.</param>
+    /// <returns>This builder.</returns>
+    private PdfTestFileBuilder WriteObjectStream(
+        int number,
+        string extraEntries,
+        bool brotli,
+        (int Number, string Body)[] objects)
     {
         // Lay out the bodies and the header of number and relative offset pairs
         var header = new StringBuilder();
@@ -236,10 +265,12 @@ internal sealed class PdfTestFileBuilder
         }
 
         var first = header.Length;
-        var data = TestEncoders.ZlibCompress(Latin1(header.ToString() + bodies));
+        var raw = Latin1(header.ToString() + bodies);
+        var data = brotli ? TestEncoders.BrotliCompress(raw) : TestEncoders.ZlibCompress(raw);
+        var filter = brotli ? "BrotliDecode" : "FlateDecode";
         return Stream(
             number,
-            $"/Type /ObjStm /N {objects.Length} /First {first} /Filter /FlateDecode {extraEntries}".TrimEnd(),
+            $"/Type /ObjStm /N {objects.Length} /First {first} /Filter /{filter} {extraEntries}".TrimEnd(),
             data);
     }
 
@@ -458,8 +489,23 @@ internal sealed class PdfTestFileBuilder
 
         var index = string.Join(' ', SplitRuns([.. sorted.Select(r => r.Number)]).Select(run => $"{run[0]} {run.Count}"));
         byte[] raw = [.. data];
-        var encoded = options.Uncompressed ? raw : TestEncoders.ZlibCompress(raw);
-        var filter = options.Uncompressed ? string.Empty : " /Filter /FlateDecode";
+        byte[] encoded;
+        string filter;
+        if (options.Brotli)
+        {
+            encoded = TestEncoders.BrotliCompress(raw);
+            filter = " /Filter /BrotliDecode";
+        }
+        else if (options.Uncompressed)
+        {
+            encoded = raw;
+            filter = string.Empty;
+        }
+        else
+        {
+            encoded = TestEncoders.ZlibCompress(raw);
+            filter = " /Filter /FlateDecode";
+        }
         Raw($"<< /Type /XRef /W [1 4 2] /Index [{index}] {entries}{filter} /Length {options.StreamLength ?? encoded.Length.ToString(CultureInfo.InvariantCulture)} >>\nstream\n");
         Raw(encoded);
         Raw("\nendstream\nendobj\n");

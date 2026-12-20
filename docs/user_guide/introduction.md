@@ -864,6 +864,18 @@ and TIFF predictors), `LZWDecode`, `ASCIIHexDecode`, `ASCII85Decode`, and `RunLe
 abbreviated names included. Pass the document as the resolver, because `/Filter` and `/DecodeParms` may be indirect
 references.
 
+`BrotliDecode` (the filter of the PDF Association's Brotli extension, a plain Brotli stream as defined by RFC 7932) is
+supported for decoding, under its full name only: the extension defines no abbreviation. It takes the same predictor
+parameters as `FlateDecode` (`/Predictor`, `/Colors`, `/BitsPerComponent`, `/Columns`), is bounded by the same output
+limit, and, like the other expanding filters, returns what it could decode when the data is damaged. Brotli streams can
+hold object streams, cross-reference streams, fonts, images, and page content, and PdfKit reads all of them. The filter
+is decode-only: PdfKit never creates a Brotli stream, and encoding data with it is refused as an unsupported feature
+(`filter.unsupported`). The decoder is
+the Brotli decoder of the .NET base class library, which has no switch for large-window Brotli (windows above 16 MiB,
+which the extension also allows), so a stream that needs a large window is decoded as far as the decoder gets, like
+damaged data. PDF/A forbids the filter (see *Checking PDF/A Files*), and an image with the filter cannot be exported
+as a file without decoding (`export.needs-decode`).
+
 The image compression filters `DCTDecode` (JPEG), `JPXDecode` (JPEG 2000), `CCITTFaxDecode`, and `JBIG2Decode`
 produce pixels, which PdfKit does not interpret. `Decode(document)` stops before the first of them and reports the
 data that filter expects, together with the filters still to be applied and their parameters, so the data can be
@@ -2460,11 +2472,11 @@ data). An unusable `/Decode` array is not hidden silently: the image is still li
 yourself has one `ImageDefect` warning in `Issues` for each such image dictionary, with the page and the image object;
 the static `Extract` returns only the images.
 
-`EncodedData` is the data as stored. `Decode()` undoes the general-purpose filters (Flate, LZW, ASCII hex, ASCII 85,
-and run length, with predictors) and stops before an image compression filter, like `PdfStream.Decode` (see *Streams
+`EncodedData` is the data as stored. `Decode()` undoes the general-purpose filters (Flate, LZW, Brotli, ASCII hex, ASCII
+85, and run length, with predictors) and stops before an image compression filter, like `PdfStream.Decode` (see *Streams
 and Filters*): JPEG data comes back as the bytes of a JPEG file, and JPEG 2000, CCITT fax, and JBIG2 data stay encoded
-with the filters left to apply. PdfKit never decodes pixels or converts colors; pass the data to an imaging library
-such as CanvasNet.
+with the filters left to apply. PdfKit never decodes pixels or converts colors; pass the data to an imaging library such
+as CanvasNet.
 
 `new PdfImageExtractionOptions { IncludeUndrawnImages = true }` also lists, after the drawn images, the image XObjects
 in the resources of the page (and of the forms it draws) that the content never draws, with `IsDrawn` `false` and no
@@ -3063,8 +3075,8 @@ run limit: the same `OperationLimitReached`, `UnreadableContent`, and `FontError
 A font is charged once, to the run that loads it into the `PdfInterpreterCache`, with the exact bytes its streams
 decoded to; a font that is already in the cache costs nothing again, so interpreters that share a budget should share
 the cache. A font stream that does not fit what is left of the budget is skipped, and is charged only what its decode
-produced before it stopped (a failed Flate, LZW, or run-length decode is charged what was left, since it fails only when
-its output does not fit).
+produced before it stopped (a failed Flate, LZW, Brotli, or run-length decode is charged what was left, since it fails
+only when its output does not fit).
 
 A budget is thread-safe: interpreters on different threads may share one (each interpreter, and each cache, still
 belongs to one thread at a time). Every counter is reserved with a compare-and-swap loop, so the budget never lets the
@@ -3783,8 +3795,8 @@ embedded without a relationship become associated files with the relationship `U
 
 **What you must take care of.** `EnablePdfA` writes the entries; it does not make a document conform. Embed every font
 (`PdfEmbeddedFont`; the standard 14 fonts are not embedded and are not allowed), tag the content for level A, do not use
-what PDF/A-3 forbids (encryption, JavaScript, LZW streams, external content, and others; transparency is allowed in
-PDF/A-3), and let the checker find what you missed. An encrypted document cannot be saved as it is
+what PDF/A-3 forbids (encryption, JavaScript, LZW and Brotli streams, external content, and others; transparency is
+allowed in PDF/A-3), and let the checker find what you missed. An encrypted document cannot be saved as it is
 (`PdfSaveOptions.RemoveEncryption` writes a decrypted copy), and saving with `PdfSaveOptions.Encryption` is refused
 after `EnablePdfA` (`encryption.pdfa-forbidden`).
 
@@ -3937,13 +3949,15 @@ file from a PdfKit-written PDF/A-3 file needs one added before veraPDF accepts i
 repository does so).
 
 Shared by the parts: an identification that matches, no encryption, a file identifier in an opened file, embedded fonts,
-no LZW or Crypt filter, no external content or transfer functions, no `/NeedAppearances true`, no XFA, no automatic
-optional content states, a valid `%PDF-` header (a file opened without one, or with an invalid version, has the version
-1.4 assumed for it and is reported as `VersionNotSupported`, so the assumed version never passes the header check), and,
-in PDF/A-1 to PDF/A-3, XMP extension schemas for the properties PDF/A does not predefine.
-The information dictionary and the XMP metadata are required to be equal in PDF/A-1 only (title, author with exactly one
-`dc:creator`, subject, keywords, creator, producer, and both dates, each when the information entry is present);
-PDF/A-2 and PDF/A-3 do not require it, and PDF/A-4 forbids the information dictionary instead.
+no LZW or Crypt filter, no `BrotliDecode` filter (not part of ISO 32000, so no level allows it; the streams reachable
+from the catalog are counted in one `ForbiddenFilter` issue of its own), no external content or transfer functions, no
+`/NeedAppearances true`, no XFA, no automatic optional content states, a valid `%PDF-` header (a file opened without
+one, or with an invalid version, has the version 1.4 assumed for it and is reported as `VersionNotSupported`, so the
+assumed version never passes the header check), and, in PDF/A-1 to PDF/A-3, XMP extension schemas for the properties
+PDF/A does not predefine. The information dictionary and the XMP metadata are required to be equal in PDF/A-1 only
+(title, author with exactly one `dc:creator`, subject, keywords, creator, producer, and both dates, each when the
+information entry is present); PDF/A-2 and PDF/A-3 do not require it, and PDF/A-4 forbids the information dictionary
+instead.
 
 For PDF/A-4 (ISO 19005-4, based on PDF 2.0) the checker reports a header other than `%PDF-2.n` (6.1.2-1), a missing or
 other `pdfaid:rev` than 2020 (6.7.3-5) and a conformance letter other than none, `E`, or `F` (6.7.3-3), a trailer with
@@ -5973,12 +5987,13 @@ The container mapping (the same one the import factories use; see *Container Map
   otherwise). Group 4 with byte-aligned rows and Group 3 without end-of-line codes cannot be described by a TIFF and are
   refused.
 
-Everything else needs a decoder and returns `false`: Flate without a predictor, LZW, run length, JBIG2, CMYK (as PNG),
-Lab, Separation, DeviceN, soft masks, and non-default `/Decode` arrays. The reason is a stable code of `PdfErrorCodes`:
-`export.image-mask`, `export.soft-mask`, `export.mask`, `export.decode-array`, `export.unsupported-color-space`,
-`export.unsupported-bit-depth`, `export.filter-chain`, `export.needs-decode`, `export.parameter-mismatch`,
-`export.unknown-size`, `export.unsupported-ccitt`, `export.invalid-data`, `export.corrupt-data`, and
-`export.length-mismatch` (see the error-code catalog). `TryExportFile` never throws for malformed data.
+Everything else needs a decoder and returns `false`: Flate without a predictor, LZW, run length, Brotli, JBIG2, CMYK (as
+PNG), Lab, Separation, DeviceN, soft masks, and non-default `/Decode` arrays. The reason is a stable code of
+`PdfErrorCodes`: `export.image-mask`, `export.soft-mask`, `export.mask`, `export.decode-array`,
+`export.unsupported-color-space`, `export.unsupported-bit-depth`, `export.filter-chain`, `export.needs-decode`,
+`export.parameter-mismatch`, `export.unknown-size`, `export.unsupported-ccitt`, `export.invalid-data`,
+`export.corrupt-data`, and `export.length-mismatch` (see the error-code catalog). `TryExportFile` never throws for
+malformed data.
 
 **Damaged Flate data is detected.** A file that `TryExportFile` returns for a Flate image is one a PNG decoder can read
 to the end. Before it returns a PNG, the method inflates the Flate data once, in memory-bounded pieces and without

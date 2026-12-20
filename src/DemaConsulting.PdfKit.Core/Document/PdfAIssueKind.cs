@@ -44,7 +44,7 @@ public enum PdfAIssueKind
     /// <summary>A font has no Unicode mapping (<c>/ToUnicode</c> or a standard encoding), which levels A and U require.</summary>
     MissingUnicodeMapping,
 
-    /// <summary>A stream uses the <c>LZWDecode</c> or <c>Crypt</c> filter, which PDF/A forbids.</summary>
+    /// <summary>A stream uses the <c>LZWDecode</c>, <c>Crypt</c>, or <c>BrotliDecode</c> filter (or, in the parts that forbid it, <c>JPXDecode</c>), which PDF/A forbids.</summary>
     ForbiddenFilter,
 
     /// <summary>An action that the checked part does not allow: the action types of a part are an allow-list, so this is JavaScript (in the parts that forbid it), Launch, an action type that ISO 32000 does not define, an action dictionary without <c>/S</c>, or a named action other than the page navigation ones.</summary>

@@ -642,3 +642,16 @@ scenarios are tested by the tests of the same names, which belong to the *PdfOut
 **PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack** (boundary, error path): the typed XMP member gives a new object on
 each call from the stream of the XMP text member, reads metadata written with `SetXmpMetadata`, and throws
 `ObjectDisposedException` after disposal. These scenarios are tested by the tests of the same names.
+
+**PdfDocument_Open_BrotliStreams_ReadsPageAndContent**: a document made of a Brotli cross-reference stream, a Brotli
+object stream, and a Brotli content stream opens with one page and the decoded content, and the same document without
+its cross-reference stream opens through the repair scan (two cases). This scenario is tested by
+PdfDocument_Open_BrotliStreams_ReadsPageAndContent.
+
+**PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing** (error path): a content stream that is Brotli data
+cut in half yields a non-empty prefix of the original without an exception. This scenario is tested by
+PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing.
+
+**PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError** (boundary, error path): 4 MiB of zeros stored as a Brotli
+content stream are refused with the code limit.decoded-size when the content is read with a limit of 1 MiB. This
+scenario is tested by PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError.

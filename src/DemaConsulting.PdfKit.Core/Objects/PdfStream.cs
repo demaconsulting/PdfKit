@@ -149,7 +149,8 @@ public sealed class PdfStream : PdfObject
     ///     <para>
     ///         The <c>/Filter</c> entry names the filters to apply in order and <c>/DecodeParms</c> their
     ///         parameters. <c>FlateDecode</c> (with PNG or TIFF predictors), <c>LZWDecode</c>,
-    ///         <c>ASCIIHexDecode</c>, <c>ASCII85Decode</c>, and <c>RunLengthDecode</c> are applied, abbreviated
+    ///         <c>ASCIIHexDecode</c>, <c>ASCII85Decode</c>, <c>RunLengthDecode</c>, and <c>BrotliDecode</c> (with the
+    ///         same predictors as <c>FlateDecode</c>) are applied, abbreviated
     ///         names included; <c>Crypt</c> passes the data through because it is already decrypted. Decoding
     ///         stops before <c>DCTDecode</c>, <c>JPXDecode</c>, <c>CCITTFaxDecode</c>, or <c>JBIG2Decode</c>,
     ///         whose output is pixels: the result then holds the data that filter expects together with the

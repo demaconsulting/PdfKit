@@ -112,6 +112,11 @@ internal sealed class PdfAObjectScan
     private int _forbiddenFilters;
 
     /// <summary>
+    ///     The number of streams that use the <c>BrotliDecode</c> filter, which no PDF/A level allows.
+    /// </summary>
+    private int _brotliStreams;
+
+    /// <summary>
     ///     The number of streams with external content.
     /// </summary>
     private int _externalStreams;
@@ -451,6 +456,11 @@ internal sealed class PdfAObjectScan
             _forbiddenFilters++;
         }
 
+        if (names.Contains("BrotliDecode"))
+        {
+            _brotliStreams++;
+        }
+
         if (_profile.ForbidsJpx && names.Contains("JPXDecode"))
         {
             _jpxStreams++;
@@ -730,6 +740,11 @@ internal sealed class PdfAObjectScan
         if (_forbiddenFilters > 0)
         {
             _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFilter, $"{_forbiddenFilters} stream(s) use the LZWDecode or Crypt filter, which PDF/A forbids."));
+        }
+
+        if (_brotliStreams > 0)
+        {
+            _issues.Add(new PdfAIssue(PdfAIssueKind.ForbiddenFilter, $"{_brotliStreams} stream(s) use the BrotliDecode filter, which is not part of ISO 32000 and which {_profile.PartName} forbids."));
         }
 
         if (_jpxStreams > 0)

@@ -3302,4 +3302,63 @@ public class PdfDocumentTests
         document.Dispose();
         Assert.Throws<ObjectDisposedException>(() => document.Language = "en");
     }
+
+    /// <summary>
+    ///     Proves that a document whose cross-reference stream, object stream, and page content use the Brotli filter
+    ///     opens, and the page content decodes (the shape of the pdf.js file <c>Brotli-Prototype-FileA.pdf</c>).
+    /// </summary>
+    /// <param name="withCrossReference">Whether the file has its cross-reference stream (otherwise it is repaired).</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PdfDocument_Open_BrotliStreams_ReadsPageAndContent(bool withCrossReference)
+    {
+        // Arrange: a document made of Brotli streams only
+        var data = withCrossReference ? DecodingTestFiles.BrotliDocument() : DecodingTestFiles.BrotliDocumentWithoutXref();
+
+        // Act: open it and read the page content
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the page and its decoded content are available, and the file is as sound as a Flate one
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(DecodingTestFiles.ContentText, Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.Equal(withCrossReference, !document.IsRepaired);
+    }
+
+    /// <summary>
+    ///     Proves that a page content stream that is damaged Brotli data yields the part decoded, as damaged Flate data
+    ///     does, without failing the document.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing()
+    {
+        // Arrange: the content stream is a Brotli stream cut in half
+        var original = new byte[20_000];
+        new Random(3).NextBytes(original);
+        var encoded = TestEncoders.BrotliCompress(original);
+        using var document = PdfDocument.Open(DecodingTestFiles.BrotliContentPage(encoded[..(encoded.Length / 2)]));
+
+        // Act: read the content
+        var content = document.Pages[0].GetContentData();
+
+        // Assert: a prefix of the original is returned
+        Assert.NotEmpty(content);
+        Assert.True(content.Length < original.Length);
+        Assert.Equal(original[..content.Length], content);
+    }
+
+    /// <summary>
+    ///     Proves that a Brotli page content stream that expands beyond the limit of the read is refused with the
+    ///     decoded-size code, as a Flate one is.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError()
+    {
+        // Arrange: 4 MiB of zeros compress to a few bytes
+        using var document = PdfDocument.Open(DecodingTestFiles.BrotliContentPage(TestEncoders.BrotliCompress(new byte[4 * 1024 * 1024])));
+
+        // Act / Assert: reading the content with a 1 MiB limit is refused
+        var exception = Assert.Throws<PdfFormatException>(() => document.Pages[0].GetContentData(1024 * 1024));
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, exception.Code);
+    }
 }

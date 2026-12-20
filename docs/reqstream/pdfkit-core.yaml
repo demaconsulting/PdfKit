@@ -461,6 +461,25 @@ sections:
           - PdfKitCore_LenientOpening_RealWorldDefects_OpenWithIssues
           - PdfKitCore_MalformedInput_NotADocument_ThrowsPdfFormatException
 
+      - id: PdfKitCore-BrotliStreams
+        title: >-
+          The library shall read documents whose streams use the BrotliDecode filter of the PDF Association's Brotli
+          extension (object streams, cross-reference streams, and page content), and the PDF/A check shall report the
+          filter, which PDF/A does not allow.
+        tags: [system]
+        justification: |
+          Newer producers write Brotli-compressed PDF files and other readers open them; a reader that refuses them
+          cannot read their pages, while a PDF/A check that passes them would certify content that PDF/A forbids.
+        children:
+          - PdfKitCore-FilterPipeline-BrotliDecode
+          - PdfKitCore-BrotliFilter-Decode
+          - PdfKitCore-PdfAChecker-BrotliFilter
+          - PdfKitCore-CrossReferenceReader-Streams
+          - PdfKitCore-ObjectStore-BrotliObjectStream
+          - PdfKitCore-PdfDocument-BrotliContent
+        tests:
+          - PdfKitCore_BrotliStreams_Document_ReadsPageContentAndFlagsPdfA
+
       - id: PdfKitCore-DocumentIssues
         title: >-
           The library shall report the damage it tolerates when reading a document (a damaged page tree, page content

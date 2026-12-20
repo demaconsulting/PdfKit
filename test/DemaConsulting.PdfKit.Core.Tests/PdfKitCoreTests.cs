@@ -1054,6 +1054,24 @@ public partial class PdfKitCoreTests
         };
 
     /// <summary>
+    ///     Proves that a document stored with the Brotli filter (object stream, cross-reference stream, and page content)
+    ///     is read through the public API, and that the PDF/A check flags the filter.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_BrotliStreams_Document_ReadsPageContentAndFlagsPdfA()
+    {
+        // Arrange and act: open a document made of Brotli streams
+        using var document = PdfDocument.Open(DecodingTestFiles.BrotliDocument());
+
+        // Assert: the page and its content are read, and PDF/A reports the filter
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal(DecodingTestFiles.ContentText, Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.Contains(
+            PdfAChecker.Check(document),
+            issue => issue.Kind == PdfAIssueKind.ForbiddenFilter && issue.Message.Contains("BrotliDecode", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     ///     Proves that truncating a document anywhere yields either a readable document or a PDF exception, and
     ///     never another exception or a hang.
     /// </summary>

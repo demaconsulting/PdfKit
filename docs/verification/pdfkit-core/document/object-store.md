@@ -268,3 +268,8 @@ tested by `ObjectStore_LoadedObjects_DecryptedObjects_ReportedUnmodified`.
 **ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering**: a file with objects 1, 2, and 7 reports its bytes,
 7 as the highest number, and an offset base of 0. This scenario is tested by
 `ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering`.
+
+**ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage**: a file with no cross-reference data whose catalog,
+page tree, and page are in an object stream compressed with /BrotliDecode is rebuilt by the repair scan (IsRepaired),
+and the catalog and the page tree of the Brotli object stream are readable. This scenario is tested by
+ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage.

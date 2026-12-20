@@ -525,6 +525,35 @@ public class PdfACheckerTests
     }
 
     /// <summary>
+    ///     Proves that a stream that uses the Brotli filter is reported for every PDF/A level, with its own message, and
+    ///     that the message about the LZW and crypt filters is not affected.
+    /// </summary>
+    /// <param name="conformance">The conformance level.</param>
+    [Theory]
+    [InlineData(PdfAConformance.A1b)]
+    [InlineData(PdfAConformance.A2b)]
+    [InlineData(PdfAConformance.A3b)]
+    [InlineData(PdfAConformance.A4)]
+    public void PdfAChecker_Check_BrotliStream_ReportsForbiddenFilterForEveryLevel(PdfAConformance conformance)
+    {
+        // Arrange: a document with a Brotli stream reached from the catalog
+        using var document = Build(PdfAConformance.A3b, built =>
+        {
+            var brotli = new PdfStream(new PdfDictionary { [PdfNames.Filter] = new PdfName("BrotliDecode") }, new byte[] { 1 });
+            AddToCatalog(built, "Probe", new PdfArray { built.AddObject(brotli) });
+        });
+
+        // Act: check the rules of the level (only part 3 can be written, so the others are checked by their profile)
+        var forbidden = PdfAChecker.CheckRules(document, PdfAProfile.For(conformance))
+            .Where(issue => issue.Kind == PdfAIssueKind.ForbiddenFilter).ToList();
+
+        // Assert: one finding names the Brotli filter, and none names LZW
+        var finding = Assert.Single(forbidden);
+        Assert.Contains("1 stream(s) use the BrotliDecode filter", finding.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("LZWDecode", finding.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that embedded files without a relationship, a media type, or a place in the associated files are
     ///     reported, and that PDF/A-3 transparency is not.
     /// </summary>

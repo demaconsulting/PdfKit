@@ -489,6 +489,11 @@ actions, `/NeedAppearances`, XFA, and `/AS` give the documented issues, with six
 external count of 1, and no issue for `NextPage` or for a `/TR2` of `Default`. This scenario is tested by
 `PdfAChecker_Check_ForbiddenContent_Reported`.
 
+**PdfAChecker_Check_BrotliStream_ReportsForbiddenFilterForEveryLevel** (error path): for PDF/A-1b, PDF/A-2b, PDF/A-3b,
+and PDF/A-4 a stream with `/Filter /BrotliDecode` reached from the catalog gives exactly one `ForbiddenFilter` issue
+whose message counts one stream that uses the BrotliDecode filter and does not mention LZWDecode. This scenario is
+tested by `PdfAChecker_Check_BrotliStream_ReportsForbiddenFilterForEveryLevel`.
+
 **PdfAChecker_Check_PageAdditionalActions_Reported** (error path): for PDF/A-2 and PDF/A-3, two pages with `/AA` give
 one `ForbiddenFeature` issue that counts them and names the part. This scenario is tested by
 `PdfAChecker_Check_PageAdditionalActions_Reported`.

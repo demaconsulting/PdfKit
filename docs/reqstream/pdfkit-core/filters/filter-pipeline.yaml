@@ -145,13 +145,31 @@ sections:
                 title: >-
                   The FilterPipeline unit shall decode with a budget shared by several decodes, limiting each filter's
                   output to what the budget has left, charging every filter's output (and the length of data no filter
-                  changes), spending what is left when a Flate, LZW, or run-length filter fails, and charging another
-                  failing filter its input.
+                  changes), spending what is left when a Flate, LZW, Brotli, or run-length filter fails, and charging
+                  another failing filter its input.
                 justification: |
                   A caller that decodes many streams for one task must bound the work of all of them together,
                   including the intermediate outputs of filter chains and the work of decodes that fail.
                 tests:
                   - FilterPipeline_Decode_Budget_ChargesEveryFilterOutput
+                  - FilterPipeline_Decode_BrotliCharged_ToBudget
+
+              - id: PdfKitCore-FilterPipeline-BrotliDecode
+                title: >-
+                  The FilterPipeline unit shall decode a stream's data through the BrotliDecode filter, named in full
+                  (it has no abbreviation), reversing a PNG or TIFF predictor named in the decode parameters as it
+                  does after FlateDecode, within the same output limit, and shall report encoding with that filter as
+                  an unsupported feature.
+                justification: |
+                  Files that follow the PDF Association's Brotli extension compress object streams, cross-reference
+                  streams, fonts, and images with BrotliDecode, with the same predictor parameters as FlateDecode
+                  (their images are predicted). PdfKit only reads Brotli data, so asking it to write the filter is a
+                  caller error that must be reported rather than written wrongly.
+                tests:
+                  - FilterPipeline_Decode_StandardFilterNames_DecodeData
+                  - FilterPipeline_Decode_BrotliDecodeWithPredictors_ReturnsOriginal
+                  - FilterPipeline_Decode_BrotliInChainAndAbbreviation_ChainsAndRejectsAbbreviation
+                  - FilterPipeline_Encode_BrotliDecode_ThrowsPdfUnsupportedFeatureException
 
               - id: PdfKitCore-FilterPipeline-Encode
                 title: >-

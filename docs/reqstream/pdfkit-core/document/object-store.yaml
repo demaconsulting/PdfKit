@@ -305,3 +305,14 @@ sections:
                   and records offsets in the original's convention.
                 tests:
                   - ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering
+
+              - id: PdfKitCore-ObjectStore-BrotliObjectStream
+                title: >-
+                  The ObjectStore unit shall open a file that has no cross-reference data and whose catalog, page
+                  tree, and page are stored in an object stream compressed with the BrotliDecode filter, by decoding
+                  that object stream during the repair scan.
+                justification: |
+                  Files written with the Brotli extension store their structure in Brotli object streams; when their
+                  cross-reference data is damaged the file must still be read through the repair scan.
+                tests:
+                  - ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage

@@ -6,6 +6,7 @@ package PdfKitCore_FiltersSubsystem {
     public import PdfKitCore_AsciiHexFilter::*;
     public import PdfKitCore_Ascii85Filter::*;
     public import PdfKitCore_RunLengthFilter::*;
+    public import PdfKitCore_BrotliFilter::*;
     public import PdfKitCore_DecodeOutput::*;
     private import SoftwareItemMetadata::*;
 
@@ -26,6 +27,7 @@ package PdfKitCore_FiltersSubsystem {
         part asciiHexFilter : AsciiHexFilter;
         part ascii85Filter : Ascii85Filter;
         part runLengthFilter : RunLengthFilter;
+        part brotliFilter : BrotliFilter;
         part decodeOutput : DecodeOutput;
     }
 }

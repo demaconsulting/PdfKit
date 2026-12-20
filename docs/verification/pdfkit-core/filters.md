@@ -38,8 +38,8 @@ N/A - standard test environment.
 
 ### Test Scenarios
 
-**FiltersSubsystem_StandardFilters_EachFilter_DecodesOriginalData**: a content stream encoded with each of the five
-standard filters decodes to the original text. This scenario is tested by
+**FiltersSubsystem_StandardFilters_EachFilter_DecodesOriginalData**: a content stream encoded with each of the six
+standard filters (the Brotli one included) decodes to the original text. This scenario is tested by
 `FiltersSubsystem_StandardFilters_EachFilter_DecodesOriginalData`.
 
 **FiltersSubsystem_FilterChain_Ascii85ThenFlateWithPngPredictor_DecodesOriginalData**: cross-reference-like rows,

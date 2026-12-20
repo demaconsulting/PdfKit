@@ -236,6 +236,25 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that a file with no cross-reference data and a Brotli object stream opens through the repair scan, which
+    ///     decodes the object stream to find the catalog, the page tree, and the page.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_BrotliObjectStream_RepairedFile_OpensOnePage()
+    {
+        // Arrange: no cross-reference table; the catalog, page tree, and page are in a Brotli object stream
+        var data = DecodingTestFiles.BrotliDocumentWithoutXref();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the store was rebuilt and the objects of the Brotli stream are readable
+        Assert.True(store.IsRepaired);
+        Assert.Equal(PdfNames.Catalog, store.Catalog[PdfNames.Type]);
+        Assert.Equal(PdfNames.Pages, Assert.IsType<PdfDictionary>(store.GetObject(new PdfObjectId(2, 0)))[PdfNames.Type]);
+    }
+
+    /// <summary>
     ///     Proves that a trailer root that is a direct dictionary naming a page tree is usable as it is, with no fallback
     ///     (the shape of the pdf.js file <c>issue9105_other.pdf</c>).
     /// </summary>

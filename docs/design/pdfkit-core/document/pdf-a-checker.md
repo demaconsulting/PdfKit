@@ -128,7 +128,10 @@ rules, compared by reference), and for each device space the places found, of wh
       (`AllowedAdditionalActionKeys`, PDF/A-4: only `E`, `X`, `D`, `U`, `Fo`, and `Bl`; one issue that names the keys
       found, `ForbiddenFeature`), and graphics states
       with `/TR` other than `Identity` or `Default` or `/TR2` other than `Default` (`ForbiddenFeature`), the count of
-      streams with the `LZWDecode` or `Crypt` filter (`ForbiddenFilter`), and the count of streams with `/F`,
+      streams with the `LZWDecode` or `Crypt` filter (`ForbiddenFilter`), the count of streams with the `BrotliDecode`
+      filter, which no part of PDF/A allows (a `ForbiddenFilter` issue of its own, for every level, so that the message
+      above is unchanged; the scan walks the objects reachable from the catalog, so a Brotli object stream or
+      cross-reference stream, which is not reachable, is not counted), and the count of streams with `/F`,
       `/FFilter`, or `/FDecodeParms` (`ExternalContent`). The scan also applies the rules that a profile switches on
       (PDF/A-1): the count of streams with the `JPXDecode` filter (`ForbidsJpx`, `ForbiddenFilter`); each kind of
       transparency found, one issue per kind (`ForbidsTransparency`, `ForbiddenFeature`): an image dictionary with a

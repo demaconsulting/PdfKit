@@ -827,3 +827,17 @@ sections:
                 tests:
                   - PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed
                   - PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack
+
+              - id: PdfKitCore-PdfDocument-BrotliContent
+                title: >-
+                  The PdfDocument unit shall open a document whose cross-reference stream, object stream, and page
+                  content use the BrotliDecode filter, return the decoded page content, return the part decoded of
+                  damaged Brotli content, and refuse Brotli content that expands beyond the limit of the read with the
+                  decoded-size code.
+                justification: |
+                  Brotli streams must behave like Flate streams for the reader of a document: content that decodes,
+                  damage that is tolerated, and a decompression bomb that is refused.
+                tests:
+                  - PdfDocument_Open_BrotliStreams_ReadsPageAndContent
+                  - PdfDocument_Open_BrotliContentDamaged_ReadsPrefixWithoutFailing
+                  - PdfDocument_Open_BrotliContentBeyondLimit_ThrowsLimitError
