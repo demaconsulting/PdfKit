@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Images;
 
@@ -117,6 +118,32 @@ public class Jpeg2000ReaderTests
         // Act and assert
         Assert.Equal(1, Jpeg2000Reader.Read(extended).ColorChannels);
         Assert.Equal(1, Jpeg2000Reader.Read(open).ColorChannels);
+    }
+
+    /// <summary>
+    ///     Proves that a box with a 64-bit length larger than <see cref="int.MaxValue"/>, and one that is longer than the
+    ///     data that remains, are rejected with <see cref="PdfFormatException"/> and the invalid-image code.
+    /// </summary>
+    /// <param name="length">The 64-bit length of the codestream box.</param>
+    [Theory]
+    [InlineData(0x80000000UL)]
+    [InlineData(ulong.MaxValue)]
+    [InlineData(1000UL)]
+    public void Jpeg2000Reader_Read_ExtendedLengthTooLong_ThrowsPdfFormatException(ulong length)
+    {
+        // Arrange: the codestream box written with the given 64-bit length
+        var jp2 = TestJpeg2000Builder.Jp2(8, 8, 1, 17);
+        var codestream = TestJpeg2000Builder.Codestream(8, 8, 1);
+        var prefix = jp2[..^(codestream.Length + 8)];
+        var lengthBytes = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(lengthBytes, length);
+        byte[] data = [.. prefix, 0, 0, 0, 1, (byte)'j', (byte)'p', (byte)'2', (byte)'c', .. lengthBytes, .. codestream];
+
+        // Act
+        var error = Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(data));
+
+        // Assert
+        Assert.Equal(PdfErrorCodes.FormatImageInvalid, error.Code);
     }
 
     /// <summary>

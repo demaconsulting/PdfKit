@@ -249,7 +249,13 @@ internal static class Jpeg2000Reader
             }
 
             var extended = BinaryPrimitives.ReadUInt64BigEndian(data[(position + 8)..]);
-            length = extended > int.MaxValue ? long.MaxValue : (long)extended;
+            if (extended > int.MaxValue)
+            {
+                // No box in an array can be this long
+                throw Malformed($"The JP2 box length {extended} is invalid or runs past the end of the data.", position);
+            }
+
+            length = (long)extended;
             headerLength = ExtendedBoxHeaderLength;
         }
         else if (length == 0)
@@ -263,7 +269,9 @@ internal static class Jpeg2000Reader
             throw Malformed($"The JP2 box length {length} is invalid or runs past the end of the data.", position);
         }
 
-        return new Box(type, position + headerLength, (int)length - headerLength);
+        // The range check above guarantees headerLength <= length <= end - position, so the body length fits in an int
+        var bodyLength = (int)(length - headerLength);
+        return new Box(type, position + headerLength, bodyLength);
     }
 
     /// <summary>
