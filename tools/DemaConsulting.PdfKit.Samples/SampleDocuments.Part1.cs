@@ -228,43 +228,80 @@ internal static partial class SampleDocuments
     {
         const int clearCode = 256;
         const int endCode = 257;
-        var output = new List<byte>();
-        var accumulator = 0;
-        var bits = 0;
+        var writer = new LzwBitWriter();
         var run = 0;
 
-        void Write(int code)
-        {
-            accumulator = (accumulator << 9) | code;
-            bits += 9;
-            while (bits >= 8)
-            {
-                output.Add((byte)((accumulator >> (bits - 8)) & 0xFF));
-                bits -= 8;
-            }
-
-            accumulator &= (1 << bits) - 1;
-        }
-
-        Write(clearCode);
+        writer.Write(clearCode);
         foreach (var value in data)
         {
             if (run == LzwRunLength)
             {
-                Write(clearCode);
+                writer.Write(clearCode);
                 run = 0;
             }
 
-            Write(value);
+            writer.Write(value);
             run++;
         }
 
-        Write(endCode);
-        if (bits > 0)
+        writer.Write(endCode);
+        return writer.Flush();
+    }
+
+    /// <summary>
+    ///     Packs nine-bit codes into bytes, most significant bit first.
+    /// </summary>
+    private sealed class LzwBitWriter
+    {
+        /// <summary>
+        ///     The width of every code in bits.
+        /// </summary>
+        private const int CodeWidth = 9;
+
+        /// <summary>
+        ///     The bytes that are complete.
+        /// </summary>
+        private readonly List<byte> _bytes = [];
+
+        /// <summary>
+        ///     The bits that do not fill a byte yet, in the low bits.
+        /// </summary>
+        private int _accumulator;
+
+        /// <summary>
+        ///     The number of bits in the accumulator.
+        /// </summary>
+        private int _bits;
+
+        /// <summary>
+        ///     Appends a code.
+        /// </summary>
+        /// <param name="code">The code, of at most nine bits.</param>
+        public void Write(int code)
         {
-            output.Add((byte)((accumulator << (8 - bits)) & 0xFF));
+            _accumulator = (_accumulator << CodeWidth) | code;
+            _bits += CodeWidth;
+            while (_bits >= 8)
+            {
+                _bytes.Add((byte)((_accumulator >> (_bits - 8)) & 0xFF));
+                _bits -= 8;
+            }
+
+            _accumulator &= (1 << _bits) - 1;
         }
 
-        return [.. output];
+        /// <summary>
+        ///     Pads the last byte with zero bits and returns all bytes.
+        /// </summary>
+        /// <returns>The packed bytes.</returns>
+        public byte[] Flush()
+        {
+            if (_bits > 0)
+            {
+                _bytes.Add((byte)((_accumulator << (8 - _bits)) & 0xFF));
+            }
+
+            return [.. _bytes];
+        }
     }
 }

@@ -298,25 +298,10 @@ internal static class FilterEncoders
     /// <returns>The encoded data.</returns>
     public static byte[] Lzw(byte[] data, int earlyChange)
     {
-        var bits = new List<byte>();
-        var accumulator = 0;
-        var accumulated = 0;
-
-        void Write(int code, int width)
-        {
-            accumulator = (accumulator << width) | code;
-            accumulated += width;
-            while (accumulated >= 8)
-            {
-                bits.Add((byte)(accumulator >> (accumulated - 8)));
-                accumulated -= 8;
-                accumulator &= (1 << accumulated) - 1;
-            }
-        }
-
+        var writer = new LzwBitWriter();
         var table = new Dictionary<string, int>(StringComparer.Ordinal);
         int next = 258, width = 9;
-        Write(256, width);
+        writer.Write(256, width);
         var current = string.Empty;
         foreach (var b in data)
         {
@@ -327,7 +312,7 @@ internal static class FilterEncoders
                 continue;
             }
 
-            Write(current.Length == 1 ? current[0] : table[current], width);
+            writer.Write(current.Length == 1 ? current[0] : table[current], width);
             table[extended] = next++;
             if (next + earlyChange > (1 << width) && width < 12)
             {
@@ -336,7 +321,7 @@ internal static class FilterEncoders
 
             if (next >= 4094)
             {
-                Write(256, width);
+                writer.Write(256, width);
                 table.Clear();
                 next = 258;
                 width = 9;
@@ -347,15 +332,62 @@ internal static class FilterEncoders
 
         if (current.Length > 0)
         {
-            Write(current.Length == 1 ? current[0] : table[current], width);
+            writer.Write(current.Length == 1 ? current[0] : table[current], width);
         }
 
-        Write(257, width);
-        if (accumulated > 0)
+        writer.Write(257, width);
+        return writer.Flush();
+    }
+
+    /// <summary>
+    ///     Packs variable-width codes into bytes, most significant bit first.
+    /// </summary>
+    private sealed class LzwBitWriter
+    {
+        /// <summary>
+        ///     The bytes that are complete.
+        /// </summary>
+        private readonly List<byte> _bytes = [];
+
+        /// <summary>
+        ///     The bits that do not fill a byte yet, in the low bits.
+        /// </summary>
+        private int _accumulator;
+
+        /// <summary>
+        ///     The number of bits in the accumulator.
+        /// </summary>
+        private int _accumulated;
+
+        /// <summary>
+        ///     Appends a code.
+        /// </summary>
+        /// <param name="code">The code.</param>
+        /// <param name="width">The width of the code in bits.</param>
+        public void Write(int code, int width)
         {
-            bits.Add((byte)(accumulator << (8 - accumulated)));
+            _accumulator = (_accumulator << width) | code;
+            _accumulated += width;
+            while (_accumulated >= 8)
+            {
+                _bytes.Add((byte)(_accumulator >> (_accumulated - 8)));
+                _accumulated -= 8;
+                _accumulator &= (1 << _accumulated) - 1;
+            }
         }
 
-        return [.. bits];
+        /// <summary>
+        ///     Pads the last byte with zero bits and returns all bytes.
+        /// </summary>
+        /// <returns>The packed bytes.</returns>
+        public byte[] Flush()
+        {
+            if (_accumulated > 0)
+            {
+                _bytes.Add((byte)(_accumulator << (8 - _accumulated)));
+            }
+
+            return [.. _bytes];
+        }
     }
 }
