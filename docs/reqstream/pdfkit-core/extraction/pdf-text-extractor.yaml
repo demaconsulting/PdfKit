@@ -616,8 +616,8 @@ sections:
                   seen and otherwise lists the reasons; with the handling Include (the default) it shall add no issue;
                   it shall add no issue for a page whose only flagged glyphs are of undetermined visibility.
                 justification: |
-                  The issue lets a caller find pages with hidden text without reading the letters, and the default keeps
-                  the issues of 0.1.0-beta.1; undetermined text is not a defect of the file, so the signal for it is
+                  The issue lets a caller find pages with hidden text without reading the letters, and the default adds
+                  none; undetermined text is not a defect of the file, so the signal for it is
                   the statistics.
                 tests:
                   - PdfTextExtractor_Extract_MarkWithTextLayer_IssueNamesOcrLayer
@@ -733,7 +733,7 @@ sections:
               - id: PdfKitCore-PdfTextExtractor-AnnotationDefaultOff
                 title: >-
                   The PdfTextExtractor unit shall, with the annotation option at its default (none), return exactly what
-                  the page's own content gives, as 0.1.0-beta.1 did: the same text, letters, and issues, no annotation
+                  the page's own content gives: the same text, letters, and issues, no annotation
                   texts, and no letter tagged with an annotation.
                 justification: |
                   The feature is additive; existing callers must see no change.

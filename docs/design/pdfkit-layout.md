@@ -337,7 +337,7 @@ detector adds regions of the same types.
 **Geometric regions (decision).** The GeometricRegions unit finds ruled tables, whitespace-aligned tables, and bullet
 and numbered lists on pages laid out by geometry and reports them as the same `PdfLayoutTable` and `PdfLayoutList`
 regions, with `Source` (`Tagged` or `Geometric`) and `Confidence` (1 for tagged, below 1 for geometric) on every region.
-It is opt-in (`PdfLayoutOptions.RegionDetection`, default `Tagged`, which is exactly the beta.1 behavior) because it is
+It is opt-in (`PdfLayoutOptions.RegionDetection`, default `Tagged`, which uses only the tagged structure) because it is
 heuristic and, unlike the tagged regions, it cannot only group items that are there: a table cell's words must be
 grouped per cell (a row of cells with small gaps would otherwise be one block, and the rows of a table with tight
 leading would chain into one paragraph), and a list item's label and body must be blocks of their own, as the tagged
@@ -366,10 +366,10 @@ caller decides about them with `IsHidden` (or excludes them with the hidden text
 
 **Scripts and monospace text (decision).** A word's `BaselineShift` (superscript, subscript, or none) and its
 `IsMonospace` are properties of the existing words, not new items or text markup: `PdfLayoutLine.Text`, `GetText`, and
-every result of 0.1.0-beta.1 stay unchanged, and a converter marks the text up from the word properties. Scripts are
-classified by `LineGrouper` because a script is defined against the other words of its line (smaller than the line's
-dominant size, and clearly above or below its reference baseline: at most 0.85 and at least 0.15 of that size by
-default, adjustable in `PdfLineOptions`), and both analysis paths end in `LineGrouper`, so the tagged-structure path,
+every result without the word properties stay unchanged, and a converter marks the text up from the word properties.
+Scripts are classified by `LineGrouper` because a script is defined against the other words of its line (smaller than
+the line's dominant size, and clearly above or below its reference baseline: at most 0.85 and at least 0.15 of that size
+by default, adjustable in `PdfLineOptions`), and both analysis paths end in `LineGrouper`, so the tagged-structure path,
 the geometry path, and caller-extracted letters are covered by one rule. There is no text-rise property: the rise
 already moves the letter's origin and so the glyph baseline, and a rise alone cannot tell a script from a same-size
 raised word. Monospace is decided per glyph from the font (descriptor FixedPitch flag, Courier standard fonts, name

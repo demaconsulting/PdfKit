@@ -20,9 +20,9 @@ The checker has one rule set and the level selects how the rules apply: each lev
 part. This version checks PDF/A-1 (levels A and B), PDF/A-2 (levels A, B, and U), PDF/A-3 (levels A, B, and U), and
 PDF/A-4 (the base level, E, and F). Every member of `PdfAConformance` is checked; for a claim of a part that does not
 exist (not 1 to 4) the checker reports one `UnsupportedConformance` issue and applies no rule. That is the
-contract against a silent pass: an empty result is returned only for a level that was resolved and checked. The unit is
-additive, except that `Check(document)` became `Check(document, conformance = null)` (see the migration chapter of the
-user guide).
+contract against a silent pass: an empty result is returned only for a level that was resolved and checked. The unit's
+`Check(document, conformance = null)` takes an optional conformance level, and without one the checker resolves the
+level the document claims.
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAChecker.cs` (the public method, the identification
 resolution, and the order of the rules), `PdfAChecker.Parts.cs` (the level A, file, output intent, metadata, and catalog

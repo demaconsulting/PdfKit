@@ -189,7 +189,7 @@ meaningful, `ClassifyHeuristic` adds neither `BackdropUnknown` nor `BlendModeUne
 definite reason (`SoftMasked` is an independent state flag and is always computed). No new `PdfIssueKind` exists:
 undetermined text is not a defect of the file, so the page-level signal is the statistics, not an issue.
 
-Eight **heuristic** reasons were added after `0.1.0-beta.2` (new members appended to the flags, values 64 to 8192). They
+Eight **heuristic** reasons complete the flags (values 64 to 8192). They
 are documented heuristics, never certain, and they favor misses over false positives.
 
 *Background colors.* `SameColorAsBackground` (text only) compares the color the glyph shows with its background. The
@@ -346,16 +346,15 @@ options).
 The text extractor tallies each definitely hidden glyph (`Statistics.HiddenGlyphCount`, and once per single flag of the
 glyph, undetermined co-flags included, in `Statistics.HiddenGlyphReasonCounts`) and each glyph of undetermined
 visibility (`Statistics.UndeterminedGlyphCount`, and once per undetermined flag in
-`Statistics.UndeterminedGlyphReasonCounts`; a glyph is in exactly one of hidden, undetermined, or clean)
-after the glyphs that `IncludeInvisibleText` dropped and after the text limit truncated the page are left out, and
-applies `HiddenText`: `Include` (the default) keeps the letters and adds nothing, so that the text, letters, and issues
-are those of `0.1.0-beta.1`; `Mark` also adds one `HiddenText` warning per page that has hidden glyphs (never for
-undetermined ones only), with the number
-of glyphs, the count per reason in `Context`, and the page index, worded "page N contains K invisible characters (likely
-an OCR text layer)" when glyphs hidden by rendering mode are at least half of the glyphs seen (a heuristic, since a
-scanned page's text layer is invisible by rendering mode while ordinary pages rarely hide most of their text that way),
-and otherwise by listing the reasons; `Exclude` also leaves the hidden letters (definite reasons only; letters of
-undetermined visibility are always kept) out of the letters and the text, does not
+`Statistics.UndeterminedGlyphReasonCounts`; a glyph is in exactly one of hidden, undetermined, or clean) after the
+glyphs that `IncludeInvisibleText` dropped and after the text limit truncated the page are left out, and applies
+`HiddenText`: `Include` (the default) keeps the letters and adds nothing, so that the text, letters, and issues are
+those of the page's content alone; `Mark` also adds one `HiddenText` warning per page that has hidden glyphs (never for
+undetermined ones only), with the number of glyphs, the count per reason in `Context`, and the page index, worded "page
+N contains K invisible characters (likely an OCR text layer)" when glyphs hidden by rendering mode are at least half of
+the glyphs seen (a heuristic, since a scanned page's text layer is invisible by rendering mode while ordinary pages
+rarely hide most of their text that way), and otherwise by listing the reasons; `Exclude` also leaves the hidden letters
+(definite reasons only; letters of undetermined visibility are always kept) out of the letters and the text, does not
 charge them to `MaxTextLength`, still counts them, and says in the issue that they were excluded. Excluding must not
 bring the text back through replacement text: a replacement-text span is not opened inside optional content that is off,
 and a span from which a hidden letter was excluded is not written at its end. The summary issue counts against the issue
@@ -373,9 +372,9 @@ options' context) are skipped and counted in one `AnnotationAppearance` informat
 appearance, or whose form says its appearances are stale (`NeedAppearances`), reports the value of its text or choice
 field instead (source `FormValue`, no letters, never for a password field). The pass shares `MaxTextLength` and
 `MaxIssues` with the page, examines at most 10,000 annotations, and isolates a defect of one appearance. The default
-(`None`) runs nothing, so default results are those of `0.1.0-beta.1`. Letters from appearances are an opt-in addition
-after the page's letters, so consumers that map letters to the page's structure tree (marked-content identifiers) must
-ignore letters that have a `SourceAnnotation`.
+(`None`) runs nothing, so default results are those of the page's content alone. Letters from appearances are an opt-in
+addition after the page's letters, so consumers that map letters to the page's structure tree (marked-content
+identifiers) must ignore letters that have a `SourceAnnotation`.
 
 **Text under a region.** Quoting what a highlight marks and labeling what a link covers needs the letters inside
 quadrilaterals that may be rotated. `PdfPageText.GetLettersIn`/`GetTextIn` and `PdfLetter.IsIn` test each letter's glyph

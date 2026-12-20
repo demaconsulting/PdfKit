@@ -166,7 +166,7 @@ and the one `IssueLimitReached` issue.
 **Extract(page, options = null, cancellationToken = default)**: null options mean the defaults; creates an extractor,
 runs the page with a new `PdfContentInterpreter` (default options, the optional content context of the options) with
 the token (`Run(page, null, cancellationToken)`), then calls `AddAnnotationAppearances` with the same interpreter
-(a no-op for the default `None`, so the default result is the page's content alone, as in `0.1.0-beta.1`), and returns
+(a no-op for the default `None`, so the default result is the page's content alone), and returns
 `GetResult()`; the interpreter polls the token (see *PdfContentInterpreter*) and a cancelled extraction throws
 `OperationCanceledException` and returns no result. The options refuse a negative `MaxIssues` when it is set.
 

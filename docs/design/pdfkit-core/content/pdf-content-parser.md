@@ -70,7 +70,7 @@ refused when it starts.
 
 **ReadAll()** (internal) and the static **Parse** overloads: enumerate with `retain: true` into a new list, so the
 budget bounds the whole list. `Parse(PdfStream, resolver)` first decodes the stream with
-`PdfStream.DecodeCompletely(resolver, PdfStream.DefaultMaxDecodedBytes)` (64 MiB; it was 512 MiB in 0.1.0-beta.2), and
+`PdfStream.DecodeCompletely(resolver, PdfStream.DefaultMaxDecodedBytes)` (64 MiB), and
 `Parse(PdfStream, resolver, maxBytes)` does the same with a limit the caller chooses, refused with
 `ArgumentOutOfRangeException` when negative or larger than `Array.MaxLength`.
 

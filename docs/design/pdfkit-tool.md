@@ -182,11 +182,7 @@ and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate fi
   package (see *FileScope*, the Shared Package
   integration design). The tool project references it directly and enables the banned-API list that FileScope ships (see
   Design Constraints). FileScope targets `net10.0` and `net11.0` only, like the tool; the shipped libraries PdfKitCore,
-  PdfKitLayout, and PdfKitSigning do not use it. **Prerelease note**: FileScope is a prerelease package,
-  so a stable `DemaConsulting.PdfKit.Tool` package version would fail packing with NU5104 ("A stable release of a
-  package should not have a prerelease dependency"). Releases of the tool must remain prerelease until FileScope ships a
-  stable version; the release guidance in `CONTRIBUTING.md` (*Release Process*) records this, and the README and the
-  user guide install commands use `--prerelease`.
+  PdfKitLayout, and PdfKitSigning do not use it.
 - **PdfKitCore**: the tool project references the `DemaConsulting.PdfKit.Core` project (the SysML2 model has the
   dependency). The Commands units use its public API: `PdfDocument` (open, save with `RemoveEncryption`,
   `ImportPages`, `RemovePage`, `Info`, XMP methods), `PdfPage`, `PdfLogicalStructure`, `PdfStructureTree`,

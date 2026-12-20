@@ -475,18 +475,18 @@ PdfKit uses [DemaConsulting.ReqStream][reqstream] for requirements traceability:
 Releases are managed by project maintainers. The process includes:
 
 1. Version bump in project files
-2. Tag the release in Git
-3. Build and test across all supported platforms
-4. Publish NuGet package
-5. Create GitHub release with artifacts and release notes
+2. Move the public API baseline: in each library (Core, Layout, Signing, CJK) move every entry of
+   `PublicAPI.Unshipped.txt` into `PublicAPI.Shipped.txt` (a `*REMOVED*` entry deletes the member it names from the
+   Shipped file and is not copied), keep the Shipped file sorted the way the analyzer writes it (ignoring case), and
+   reset `PublicAPI.Unshipped.txt` to the `#nullable enable` header line; the build must then pass with no RS00xx
+   diagnostics
+3. Tag the release in Git
+4. Build and test across all supported platforms
+5. Publish NuGet package
+6. Create GitHub release with artifacts and release notes
 
-**Prerelease note**: the `DemaConsulting.PdfKit.Tool` package depends on `DemaConsulting.FileScope`, which is a
-prerelease package. NuGet refuses to pack a stable package that has a prerelease dependency
-(warning
-NU5104, "A stable release of a package should not have a prerelease dependency"), so releases of the tool must use a
-prerelease version (for example `1.0.0-beta.1`, which the release workflow marks as a GitHub prerelease because it
-contains a `-`) until FileScope ships a stable version. The Core, Layout, and Signing libraries do not depend on
-FileScope.
+The release workflow marks a version that contains a `-` (for example `0.2.0-beta.1`) as a GitHub prerelease; a plain
+version such as `0.1.0` is a stable release. Breaking changes of the 0.x versions go with a minor version bump.
 
 ## Getting Help
 

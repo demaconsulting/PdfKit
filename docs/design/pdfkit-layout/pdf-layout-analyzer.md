@@ -40,8 +40,8 @@ the text and image extraction) to null, and its `AnnotationAppearances` (the `Pd
 is reported apart) to `None`.
 
 `Validate()` checks every step record (not null, valid), `Mode`, `RegionDetection`, and `MaxLettersPerPage`,
-naming the option, and returns the `LayoutSettings` of the StructureLayout unit. `Include` lays out every letter as in
-0.1.0-beta.1 (flags and counts only, no issue); `Mark` keeps the hidden letters, splits words at the hidden/visible
+naming the option, and returns the `LayoutSettings` of the StructureLayout unit. `Include` lays out every letter
+(flags and counts only, no issue); `Mark` keeps the hidden letters, splits words at the hidden/visible
 boundary, and adds the hidden text issue; `Exclude` leaves hidden letters out and adds the issue. `OptionalContent` is
 the text options' (`Text.OptionalContent`) and is applied to the image extraction when its options set none. The text
 options of the layout (`Text`, the PdfKitCore defaults when null) are the only source of the hidden text handling
@@ -326,33 +326,31 @@ content or font issues: its issues are the unmapped-glyph issues, the hidden tex
 and `PageIndexes` are ignored.
 
 **Hidden text.** Hidden state is computed once, by PdfKitCore's extraction (`PdfLetter.HiddenReasons`), and copied to
-`LayoutGlyph.HiddenReasons`. `Include` changes nothing about grouping, so default results equal 0.1.0-beta.1's. `Mark`
-passes `splitHidden` to every `WordGrouper.Group` call (the geometry path, both structure-path calls, and the artifact
-decorations), so a word is hidden or visible as a whole; hidden and visible words on one baseline can still share a line
-and a block, which the block's `HiddenLetterCount`, `IsHidden`, and `IsEntirelyHidden` (hidden letters and no visible
-non-space letter) and each word's `IsHidden` and `HiddenReasons` make visible. `Exclude` is applied once, at the
-extraction (Core's `PdfTextExtractionOptions.HiddenText`, forwarded to both paths), so no layout stage sees hidden
-letters; only `AnalyzeLetters` filters itself. Images are not removed (they carry `PdfPageImage.IsHidden`).
-**Definite and undetermined.** `LayoutGlyph.IsHidden` is PdfKitCore's `PdfLetter.IsHidden`, a definite reason only, so
-everything keyed on it (the `Exclude` filtering, `splitHidden`, `ExcludeHiddenText`, the `[hidden: ...]` marking, the
-visible-only body size, and the heading inference) acts on definitely hidden text only and treats text of undetermined
-visibility as visible, with no further change. `LayoutGlyph.IsVisibilityUndetermined` (internal) feeds
+`LayoutGlyph.HiddenReasons`. `Include` changes nothing about grouping, so default results group every letter alike.
+`Mark` passes `splitHidden` to every `WordGrouper.Group` call (the geometry path, both structure-path calls, and the
+artifact decorations), so a word is hidden or visible as a whole; hidden and visible words on one baseline can still
+share a line and a block, which the block's `HiddenLetterCount`, `IsHidden`, and `IsEntirelyHidden` (hidden letters and
+no visible non-space letter) and each word's `IsHidden` and `HiddenReasons` make visible. `Exclude` is applied once, at
+the extraction (Core's `PdfTextExtractionOptions.HiddenText`, forwarded to both paths), so no layout stage sees hidden
+letters; only `AnalyzeLetters` filters itself. Images are not removed (they carry `PdfPageImage.IsHidden`). **Definite
+and undetermined.** `LayoutGlyph.IsHidden` is PdfKitCore's `PdfLetter.IsHidden`, a definite reason only, so everything
+keyed on it (the `Exclude` filtering, `splitHidden`, `ExcludeHiddenText`, the `[hidden: ...]` marking, the visible-only
+body size, and the heading inference) acts on definitely hidden text only and treats text of undetermined visibility as
+visible, with no further change. `LayoutGlyph.IsVisibilityUndetermined` (internal) feeds
 `PdfLayoutWord.IsVisibilityUndetermined` (some measured letter is undetermined; independent of `IsHidden`: a `Mark` word
 cannot mix hidden and visible letters, but it can hold undetermined letters next to either, and the flag is not derived
 from the union of reasons, which cannot tell a hidden letter plus an undetermined one from one letter with both) and
 `PdfLayoutBlock.IsVisibilityUndetermined` (an internal `UndeterminedLetterCount`, computed next to `HiddenLetterCount`,
-above zero). `HiddenReasons` of words and blocks is the union of all reasons, undetermined ones included. A word
-grouper never splits at the undetermined state. Undetermined means PdfKit cannot decide from the content alone; render
-the page to check, and the page-level signal is `Statistics.UndeterminedGlyphCount` (the `HiddenText` issue stays
-definite-only and no issue kind was added).
-Hidden reasons are Core's, including its documented heuristics (same color as the background, low contrast, occluded,
-below the minimum size, glyph draws nothing, and the undetermined soft masked, blend mode not evaluated, and backdrop
-not known); `LayoutIssues` names them in the
-page issue (its
-`SingleReasons` list and `DescribeReason` carry the new ones: nothing else in the layout changes, since word, block,
-and page hiding derive from `LayoutGlyph.HiddenReasons`), and `PdfLayoutOptions.Text` carries `MinimumVisibleFontSize`
-and `MinimumContrast` to the extraction. Not detected, by design: what Core's heuristics do not cover (colored text over
-images or curved shapes, contrast above the minimum).
+above zero). `HiddenReasons` of words and blocks is the union of all reasons, undetermined ones included. A word grouper
+never splits at the undetermined state. Undetermined means PdfKit cannot decide from the content alone; render the page
+to check, and the page-level signal is `Statistics.UndeterminedGlyphCount` (the `HiddenText` issue stays definite-only
+and no issue kind was added). Hidden reasons are Core's, including its documented heuristics (same color as the
+background, low contrast, occluded, below the minimum size, glyph draws nothing, and the undetermined soft masked, blend
+mode not evaluated, and backdrop not known); `LayoutIssues` names them in the page issue (its `SingleReasons` list and
+`DescribeReason` carry the new ones: nothing else in the layout changes, since word, block, and page hiding derive from
+`LayoutGlyph.HiddenReasons`), and `PdfLayoutOptions.Text` carries `MinimumVisibleFontSize` and `MinimumContrast` to the
+extraction. Not detected, by design: what Core's heuristics do not cover (colored text over images or curved shapes,
+contrast above the minimum).
 
 **Annotation text.** Reported apart from the body, never in reading order (the decision and its rationale are in the
 system design). Two extractions per page when a kind is selected, none otherwise: the page's own (always with no

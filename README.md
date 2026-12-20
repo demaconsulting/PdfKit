@@ -90,10 +90,8 @@ dotnet add package DemaConsulting.PdfKit.Core       # read, write, draw, extract
 dotnet add package DemaConsulting.PdfKit.Layout     # optional: words, lines, blocks, and reading order
 dotnet add package DemaConsulting.PdfKit.Signing    # optional: sign documents and verify signatures
 dotnet add package DemaConsulting.PdfKit.CJK        # optional: CMaps to extract the text of CJK fonts
-dotnet tool install -g DemaConsulting.PdfKit.Tool --prerelease   # the pdfkit command
+dotnet tool install -g DemaConsulting.PdfKit.Tool   # the pdfkit command
 ```
-
-The tool is a prerelease for now because it depends on the prerelease package DemaConsulting.FileScope.
 
 ## Getting Started
 

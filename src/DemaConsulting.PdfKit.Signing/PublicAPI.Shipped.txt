@@ -36,7 +36,6 @@ DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions.DigestAlgorithm.get ->
 DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions.DigestAlgorithm.init -> void
 DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions.FieldName.get -> string?
 DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions.FieldName.init -> void
-DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions.PdfDocumentTimestampOptions() -> void
 DemaConsulting.PdfKit.Signing.PdfFieldLock
 DemaConsulting.PdfKit.Signing.PdfFieldLock.Action.get -> DemaConsulting.PdfKit.Signing.PdfFieldLockAction
 DemaConsulting.PdfKit.Signing.PdfFieldLock.Action.init -> void
@@ -102,7 +101,7 @@ DemaConsulting.PdfKit.Signing.PdfSignatureAppearanceContext.SigningTime.get -> S
 DemaConsulting.PdfKit.Signing.PdfSignatureAppearanceContext.Width.get -> double
 DemaConsulting.PdfKit.Signing.PdfSignatureInfo
 DemaConsulting.PdfKit.Signing.PdfSignatureInfo.AreChangesPermitted.get -> bool
-DemaConsulting.PdfKit.Signing.PdfSignatureInfo.ByteRange.get -> System.Collections.Generic.IReadOnlyList<long>!
+DemaConsulting.PdfKit.Signing.PdfSignatureInfo.ByteRange.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfByteRange>!
 DemaConsulting.PdfKit.Signing.PdfSignatureInfo.Certificates.get -> System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2!>!
 DemaConsulting.PdfKit.Signing.PdfSignatureInfo.CertificationLevel.get -> DemaConsulting.PdfKit.Signing.PdfCertificationLevel?
 DemaConsulting.PdfKit.Signing.PdfSignatureInfo.Chain.get -> DemaConsulting.PdfKit.Signing.PdfChainValidation?
@@ -134,11 +133,13 @@ DemaConsulting.PdfKit.Signing.PdfSignatureInfo.SigningTime.get -> System.DateTim
 DemaConsulting.PdfKit.Signing.PdfSignatureInfo.SubFilter.get -> string?
 DemaConsulting.PdfKit.Signing.PdfSignatureInfo.Timestamp.get -> DemaConsulting.PdfKit.Signing.PdfTimestampInfo?
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue
+DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Code.get -> string!
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Kind.get -> DemaConsulting.PdfKit.Signing.PdfSignatureIssueKind
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Kind.init -> void
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Message.get -> string!
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Message.init -> void
 DemaConsulting.PdfKit.Signing.PdfSignatureIssue.PdfSignatureIssue(DemaConsulting.PdfKit.Signing.PdfSignatureIssueKind Kind, string! Message) -> void
+DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
 DemaConsulting.PdfKit.Signing.PdfSignatureIssueKind
 DemaConsulting.PdfKit.Signing.PdfSignatureIssueKind.ChangeAnalysisIncomplete = 12 -> DemaConsulting.PdfKit.Signing.PdfSignatureIssueKind
 DemaConsulting.PdfKit.Signing.PdfSignatureIssueKind.ContentsMismatch = 2 -> DemaConsulting.PdfKit.Signing.PdfSignatureIssueKind
@@ -180,7 +181,6 @@ DemaConsulting.PdfKit.Signing.PdfSignatureOptions.Location.get -> string?
 DemaConsulting.PdfKit.Signing.PdfSignatureOptions.Location.init -> void
 DemaConsulting.PdfKit.Signing.PdfSignatureOptions.PageIndex.get -> int
 DemaConsulting.PdfKit.Signing.PdfSignatureOptions.PageIndex.init -> void
-DemaConsulting.PdfKit.Signing.PdfSignatureOptions.PdfSignatureOptions() -> void
 DemaConsulting.PdfKit.Signing.PdfSignatureOptions.Reason.get -> string?
 DemaConsulting.PdfKit.Signing.PdfSignatureOptions.Reason.init -> void
 DemaConsulting.PdfKit.Signing.PdfSignatureOptions.SignerName.get -> string?
@@ -205,7 +205,7 @@ DemaConsulting.PdfKit.Signing.PdfSigningException.PdfSigningException() -> void
 DemaConsulting.PdfKit.Signing.PdfSigningException.PdfSigningException(string? message) -> void
 DemaConsulting.PdfKit.Signing.PdfSigningException.PdfSigningException(string? message, System.Exception? innerException) -> void
 DemaConsulting.PdfKit.Signing.PdfSigningResult
-DemaConsulting.PdfKit.Signing.PdfSigningResult.ByteRange.get -> System.Collections.Generic.IReadOnlyList<long>!
+DemaConsulting.PdfKit.Signing.PdfSigningResult.ByteRange.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfByteRange>!
 DemaConsulting.PdfKit.Signing.PdfSigningResult.ContentsSize.get -> int
 DemaConsulting.PdfKit.Signing.PdfSigningResult.FieldName.get -> string!
 DemaConsulting.PdfKit.Signing.PdfSigningResult.Length.get -> long
@@ -234,6 +234,8 @@ DemaConsulting.PdfKit.Signing.PdfVerificationOptions.ChainPolicy.get -> System.S
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.ChainPolicy.init -> void
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxChangedObjects.get -> int
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxChangedObjects.init -> void
+DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxInputSize.get -> int
+DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxInputSize.init -> void
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxRevisionsAnalyzed.get -> int
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxRevisionsAnalyzed.init -> void
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxSignatureContentsSize.get -> int
@@ -242,7 +244,6 @@ DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxSignatures.get -> int
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.MaxSignatures.init -> void
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.Password.get -> string?
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.Password.init -> void
-DemaConsulting.PdfKit.Signing.PdfVerificationOptions.PdfVerificationOptions() -> void
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.TimestampChainPolicy.get -> System.Security.Cryptography.X509Certificates.X509ChainPolicy?
 DemaConsulting.PdfKit.Signing.PdfVerificationOptions.TimestampChainPolicy.init -> void
 override DemaConsulting.PdfKit.Signing.PdfSigningException.DefaultCode.get -> string!
@@ -251,5 +252,8 @@ static DemaConsulting.PdfKit.Signing.PdfDocumentSigner.AddDocumentTimestampAsync
 static DemaConsulting.PdfKit.Signing.PdfDocumentSigner.AddEmptySignatureField(DemaConsulting.PdfKit.PdfDocument! document, string! fieldName, int pageIndex = 0, DemaConsulting.PdfKit.PdfRectangle? rectangle = null, DemaConsulting.PdfKit.Signing.PdfFieldLock? fieldLock = null) -> void
 static DemaConsulting.PdfKit.Signing.PdfDocumentSigner.SignAsync(DemaConsulting.PdfKit.PdfDocument! document, System.IO.Stream! output, DemaConsulting.PdfKit.Signing.IPdfSigner! signer, DemaConsulting.PdfKit.Signing.PdfSignatureOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<DemaConsulting.PdfKit.Signing.PdfSigningResult!>!
 static DemaConsulting.PdfKit.Signing.PdfDocumentSigner.SignAsync(System.ReadOnlyMemory<byte> pdf, DemaConsulting.PdfKit.Signing.IPdfSigner! signer, DemaConsulting.PdfKit.Signing.PdfSignatureOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]!>!
+static DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions.Default.get -> DemaConsulting.PdfKit.Signing.PdfDocumentTimestampOptions!
+static DemaConsulting.PdfKit.Signing.PdfSignatureOptions.Default.get -> DemaConsulting.PdfKit.Signing.PdfSignatureOptions!
 static DemaConsulting.PdfKit.Signing.PdfSignatureVerifier.Verify(System.IO.Stream! stream, DemaConsulting.PdfKit.Signing.PdfVerificationOptions? options = null) -> DemaConsulting.PdfKit.Signing.PdfSignatureVerification!
 static DemaConsulting.PdfKit.Signing.PdfSignatureVerifier.Verify(System.ReadOnlyMemory<byte> pdf, DemaConsulting.PdfKit.Signing.PdfVerificationOptions? options = null) -> DemaConsulting.PdfKit.Signing.PdfSignatureVerification!
+static DemaConsulting.PdfKit.Signing.PdfVerificationOptions.Default.get -> DemaConsulting.PdfKit.Signing.PdfVerificationOptions!

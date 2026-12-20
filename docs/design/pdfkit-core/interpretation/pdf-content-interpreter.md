@@ -296,7 +296,7 @@ group and `ResetGroupTransparency` is set, the state the content starts from has
 initial one anyway) and is what is restored when the content ends. The alpha source flag (`/AIS`) and text knockout
 (`/TK`) are not reset: §11.6.6 lists only the blend mode, the alpha constants, and the soft mask as initialized at the
 start of a group, and `/AIS` only qualifies how those constants are read. With the option off the content starts from
-the invoking state unchanged, as `0.1.0-beta.1` did, and the scope still identifies the group.
+the invoking state unchanged, and the scope still identifies the group.
 
 **Marked content**: `BMC`/`BDC` push a `PdfMarkedContent` node (property lists named by `BDC` resolved through
 `/Properties`; beyond `MaxStateDepth` counted and reported once); `EMC` ends the innermost node of the frame or
