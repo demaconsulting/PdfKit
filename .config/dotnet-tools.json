@@ -57,7 +57,7 @@
       ]
     },
     "demaconsulting.fileassert": {
-      "version": "0.6.1",
+      "version": "0.7.0",
       "commands": [
         "fileassert"
       ]
@@ -90,14 +90,14 @@
       "rollForward": false
     },
     "demaconsulting.sbommark.tool": {
-      "version": "0.1.6",
+      "version": "0.2.0",
       "commands": [
         "sbommark"
       ],
       "rollForward": false
     },
     "demaconsulting.canvasnet.tool": {
-      "version": "0.3.0-beta.6",
+      "version": "0.3.0",
       "commands": [
         "canvasnet"
       ],
