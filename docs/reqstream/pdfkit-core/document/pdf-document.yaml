@@ -609,7 +609,7 @@ sections:
                 tests:
                   - PdfDocument_Open_ValidatePagesOption_IssuesAvailable
                   - PdfDocument_Open_DefaultOptionsOrNull_NoValidation
-                  - PdfDocument_Open_PasswordOnlyCallShapes_StillBind
+                  - PdfDocument_Open_PreOptionsCallShapes_StillBind
 
               - id: PdfKitCore-PdfDocument-OpenLimits
                 title: >-
