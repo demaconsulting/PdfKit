@@ -417,7 +417,7 @@ public partial class PdfKitLayoutTests
             (320, 720, "NEXT " + LayoutTestDocuments.Filler(72, 70)),
             (320, 580, "LAST " + LayoutTestDocuments.Filler(73, 30)),
         ];
-        PdfDocument Draw(IEnumerable<(double X, double Y, string Text)> order) => LayoutTestDocuments.Build(content =>
+        static PdfDocument Draw(IEnumerable<(double X, double Y, string Text)> order) => LayoutTestDocuments.Build(content =>
         {
             foreach (var (x, y, text) in order)
             {

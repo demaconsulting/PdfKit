@@ -272,7 +272,7 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
-    ///     Test that through the built tool, soft-masked text (hidden in 0.1.0-beta.11) is undetermined: it is printed by
+    ///     Test that through the built tool, soft-masked text (undetermined, not hidden) is printed by
     ///     every handling without a hidden mark, and the page gets the undetermined line when marked or excluded.
     /// </summary>
     [Fact]

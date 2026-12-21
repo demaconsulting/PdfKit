@@ -289,7 +289,7 @@ public class StructureWritingSubsystemTests
     public void StructureWritingSubsystem_PdfUa_IdentificationWrittenAndCheckerReportsProblems()
     {
         // Arrange: a complete PDF/UA document, and the same document without the identification
-        byte[] Build(bool enable)
+        static byte[] Build(bool enable)
         {
             using var built = PdfDocument.Create();
             built.Language = "en";

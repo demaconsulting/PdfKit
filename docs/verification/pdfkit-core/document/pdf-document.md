@@ -517,10 +517,11 @@ issues and an `IssueLimitReached` issue naming `PageContentIssues`. This scenari
 defaults) leave the content check to the caller. This scenario is tested by
 `PdfDocument_Open_DefaultOptionsOrNull_NoValidation`.
 
-**PdfDocument_Open_BetaOneCallShapes_StillBind** (boundary): `Open(path)`, `Open(path, null)`, `Open(path, password:
-null)`, `Open(array, null)`, `Open(memory, null)`, `Open(stream)`, `Open(stream, null)`, `Open(stream, password: null)`,
-and the method groups converted to `Func<Stream, string?, PdfDocument>` and `Func<string, string?, PdfDocument>` compile
-unambiguously and open the document. This scenario is tested by `PdfDocument_Open_BetaOneCallShapes_StillBind`.
+**PdfDocument_Open_PreOptionsCallShapes_StillBind** (boundary): `Open(path)`, `Open(path, null)`,
+`Open(path, password: null)`, `Open(array, null)`, `Open(memory, null)`, `Open(stream)`, `Open(stream, null)`,
+`Open(stream, password: null)`, and the method groups converted to `Func<Stream, string?, PdfDocument>` and
+`Func<string, string?, PdfDocument>` compile unambiguously and open the document. This scenario is tested by
+`PdfDocument_Open_PreOptionsCallShapes_StillBind`.
 
 **PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet**: with `ShareMemoryStreamBuffer` set (and
 `ValidatePages`), a growable memory stream is read in place (a change in its buffer is seen), with default options it

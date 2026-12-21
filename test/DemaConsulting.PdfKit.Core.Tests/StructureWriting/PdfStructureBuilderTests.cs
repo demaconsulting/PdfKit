@@ -432,7 +432,7 @@ public class PdfStructureBuilderTests
     public void PdfStructureBuilder_Complete_OldVersion_RaisedToTaggedPdfVersion()
     {
         // Arrange and act: tagged documents of version 1.3 and 2.0, saved in full
-        byte[] Save(Version version)
+        static byte[] Save(Version version)
         {
             using var document = PdfDocument.Create();
             document.Version = version;

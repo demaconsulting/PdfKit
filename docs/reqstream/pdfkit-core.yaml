@@ -1658,7 +1658,7 @@ sections:
           - PdfKitCore-Structure-Cancellation
         tests:
           - PdfKitCore_Cancellation_ExtractText_Honored
-          - PdfKitCore_Cancellation_Beta1Calls_StillBind
+          - PdfKitCore_Cancellation_CallsWithoutToken_StillBind
 
       - id: PdfKitCore-ExtractText
         title: >-

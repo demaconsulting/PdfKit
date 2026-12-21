@@ -728,7 +728,7 @@ public class PdfFunctionTests
             .Object(13, "[11 0 R 99 0 R]")
             .Object(14, "[]")
             .Object(15, $"[{tooMany}]"));
-        PdfObject Reference(int number) => new PdfReference(new PdfObjectId(number, 0));
+        static PdfObject Reference(int number) => new PdfReference(new PdfObjectId(number, 0));
 
         // Act
         var loaded = PdfFunction.TryLoadAll(document, Reference(10), out var functions, out var none);
@@ -846,7 +846,7 @@ public class PdfFunctionTests
             .Stream(12, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1(deep))
             .Object(13, "[]")
             .Object(14, "[11 0 R]"));
-        PdfReference Reference(int number) => new(new PdfObjectId(number, 0));
+        static PdfReference Reference(int number) => new(new PdfObjectId(number, 0));
 
         // Act
         var malformed = Assert.Throws<PdfFormatException>(() => PdfFunction.Load(document, Reference(10)));

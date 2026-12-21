@@ -309,7 +309,7 @@ public class PdfACheckerPartsTests
         // Arrange: annotations of allowed, undefined, and forbidden types, listed by a page and found by their type entry
         using var document = PdfATestDocuments.Claiming(2, "B", configure: built =>
         {
-            PdfDictionary Annotation(string subtype, bool typed = true)
+            static PdfDictionary Annotation(string subtype, bool typed = true)
             {
                 var annotation = new PdfDictionary { [PdfNames.Subtype] = new PdfName(subtype) };
                 if (typed)

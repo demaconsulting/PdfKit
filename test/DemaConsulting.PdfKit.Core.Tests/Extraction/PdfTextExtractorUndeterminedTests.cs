@@ -70,7 +70,7 @@ public class PdfTextExtractorUndeterminedTests
     }
 
     /// <summary>
-    ///     Proves that a soft mask makes text undetermined (it was hidden in 0.1.0-beta.11): the glyph is kept by
+    ///     Proves that a soft mask makes text undetermined and not hidden: the glyph is kept by
     ///     excluding hidden text, is not reported as an issue, and is counted by the undetermined statistics.
     /// </summary>
     [Fact]

@@ -82,7 +82,7 @@ internal static class ImportFeatureFixture
                 ["Subtype"] = new PdfName("Form"),
                 ["BBox"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(100), new PdfInteger(20)]),
             }));
-        PdfArray Rect(int y) => [new PdfInteger(50), new PdfInteger(y), new PdfInteger(150), new PdfInteger(y + 20)];
+        static PdfArray Rect(int y) => [new PdfInteger(50), new PdfInteger(y), new PdfInteger(150), new PdfInteger(y + 20)];
         var signature = document.AddObject(new PdfDictionary
         {
             ["Type"] = new PdfName("Annot"),

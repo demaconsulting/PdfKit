@@ -1026,13 +1026,13 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
-    ///     Proves that the cancellation overloads did not break any call that compiled against 0.1.0-beta.1: each
+    ///     Proves that the cancellation overloads did not break any call that compiled without a token: each
     ///     method that gained a token overload still binds a <c>default</c> or <c>null</c> argument to its trailing
     ///     optional parameter, which would fail to compile if a token overload made the call ambiguous. The calls are
     ///     compiled; only those that are safe to run on a one-page document are run.
     /// </summary>
     [Fact]
-    public void PdfKitCore_Cancellation_Beta1Calls_StillBind()
+    public void PdfKitCore_Cancellation_CallsWithoutToken_StillBind()
     {
         // Arrange: a one-page document and a text extractor to use as a device
         using var document = ExtractionTestFile.Open(
@@ -1043,9 +1043,10 @@ public partial class PdfKitCoreTests
         var interpreter = new PdfContentInterpreter(new PdfTextExtractor(page));
         IReadOnlyList<PdfContentOperation> operations = [];
 
-        // Act: bind every beta.1 signature with default and null for the trailing optional parameter. The analyzer that
-        // asks for a cancellation token is switched off because passing none is exactly what is being proven.
-#pragma warning disable xUnit1051 // Calls without a token are the point: they are the 0.1.0-beta.1 call shapes
+        // Act: bind every signature without a token with default and null for the trailing optional parameter. The
+        // analyzer that asks for a cancellation token is switched off because passing none is exactly what is being
+        // proven.
+#pragma warning disable xUnit1051 // Calls without a token are the point: they are the call shapes without a token
         var runnable = new Action[]
         {
             () => PdfTextExtractor.Extract(page),

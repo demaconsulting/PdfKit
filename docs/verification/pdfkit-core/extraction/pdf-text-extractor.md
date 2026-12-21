@@ -847,10 +847,10 @@ from the `AppearanceTestFile` helper (the test font as object 5; annotations and
 10, each appearance a 100 by 12 box that shows its text at the lower left, so the glyph boxes are 5 wide and 10 high at
 computable places in the annotation's rectangle).
 
-**PdfTextExtractor_AnnotationAppearances_DefaultNone_ByteIdenticalToBeta1**: a page with text and a filled widget,
-extracted with no options, the default instance, and None chosen, gives the text, letters (text, bounds, origin), and
-issues of the same page without annotations, no annotation texts, and no tag on any letter. This scenario is tested by
-`PdfTextExtractor_AnnotationAppearances_DefaultNone_ByteIdenticalToBeta1`.
+**PdfTextExtractor_AnnotationAppearances_DefaultNone_MatchesPageWithoutAnnotations**: a page with text and a filled
+widget, extracted with no options, the default instance, and None chosen, gives the text, letters (text, bounds,
+origin), and issues of the same page without annotations, no annotation texts, and no tag on any letter. This scenario
+is tested by `PdfTextExtractor_AnnotationAppearances_DefaultNone_MatchesPageWithoutAnnotations`.
 
 **PdfTextExtractor_AnnotationAppearances_Widgets_TextFieldAppearance_LettersTaggedWithAnnotationAndField**: with widgets
 selected, "Page" is followed by a line break and "Hello", the nine letters' last five are tagged with the annotation,

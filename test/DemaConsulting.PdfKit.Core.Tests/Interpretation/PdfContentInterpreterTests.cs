@@ -2634,7 +2634,7 @@ public class PdfContentInterpreterTests
 
     /// <summary>
     ///     Proves that <see cref="PdfInterpreterOptions.ResetGroupTransparency"/> set to false gives a group form the
-    ///     invoking values unchanged, as <c>0.1.0-beta.1</c> did, while the scope still identifies the group.
+    ///     invoking values unchanged, as before the option existed, while the scope still identifies the group.
     /// </summary>
     [Fact]
     public void PdfContentInterpreter_Run_ResetGroupTransparencyOff_KeepsOuterValues()
@@ -3287,8 +3287,8 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
-    ///     Proves that the constructor shapes of 0.1.0-beta.1 still compile and select the constructor with a cache of
-    ///     its own: a device alone, and a device with null options.
+    ///     Proves that the constructor shapes that predate the cache parameter still compile and select the constructor
+    ///     with a cache of its own: a device alone, and a device with null options.
     /// </summary>
     [Fact]
     public void PdfContentInterpreter_Cache_ExistingConstructorShapes_StillBind()
@@ -3297,7 +3297,7 @@ public class PdfContentInterpreterTests
         var world = WorldWithFont();
         var operations = PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET"u8.ToArray());
 
-        // Act: create interpreters the way 0.1.0-beta.1 callers do
+        // Act: create interpreters the way callers did before the cache parameter existed
         var alone = new PdfContentInterpreter(new RecordingContentDevice());
         var nullOptions = new PdfContentInterpreter(new RecordingContentDevice(), null);
         var withOptions = new PdfContentInterpreter(new RecordingContentDevice(), new PdfInterpreterOptions { SkipInvisibleText = true });

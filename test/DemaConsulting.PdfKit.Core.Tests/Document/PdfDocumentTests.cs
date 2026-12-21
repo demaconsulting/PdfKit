@@ -2533,13 +2533,14 @@ public class PdfDocumentTests
     }
 
     /// <summary>
-    ///     Proves that the call shapes of the first beta release still compile and bind after the options became an
-    ///     optional parameter of the same methods; the test is as much about compiling as about running.
+    ///     Proves that the call shapes from before the options record (a path, bytes, memory, or stream, with or without
+    ///     a null password, and the method groups) still compile and bind after the options became an optional
+    ///     parameter of the same methods; the test is as much about compiling as about running.
     /// </summary>
     [Fact]
-    public void PdfDocument_Open_BetaOneCallShapes_StillBind()
+    public void PdfDocument_Open_PreOptionsCallShapes_StillBind()
     {
-        // Arrange: a document and the argument shapes of the first release
+        // Arrange: a document and the argument shapes that predate the options
         var data = SimpleFile();
         using var workspace = ScratchDirectory.Create("pdfkit-test-");
         workspace.Scope.WriteFile("document.pdf", data);

@@ -401,7 +401,7 @@ public class PdfOptionalContentTests
         // and an Or of 1,100 off groups (false, but too many nodes)
         using var document = OptionalContentTestFile.OpenModel(OptionalContentTestFile.StandardProperties, OptionalContentTestFile.StandardObjects);
         var optionalContent = document.OptionalContent;
-        string Nested(int depth) => string.Concat(Enumerable.Repeat("[/Not ", depth)) + "10 0 R" + new string(']', depth);
+        static string Nested(int depth) => string.Concat(Enumerable.Repeat("[/Not ", depth)) + "10 0 R" + new string(']', depth);
         var atLimit = ContentTestWorld.Parse($"<< /Type /OCMD /VE {Nested(15)} >>");
         var tooDeep = ContentTestWorld.Parse($"<< /Type /OCMD /VE {Nested(16)} >>");
         var tooWide = ContentTestWorld.Parse($"<< /Type /OCMD /VE [/Or {string.Concat(Enumerable.Repeat("11 0 R ", 1100))}] >>");
@@ -428,7 +428,7 @@ public class PdfOptionalContentTests
         // Arrange: an AllOn membership over 1,024 references to the off group (false) and one over 1,025 (too many)
         using var document = OptionalContentTestFile.OpenModel(OptionalContentTestFile.StandardProperties, OptionalContentTestFile.StandardObjects);
         var optionalContent = document.OptionalContent;
-        PdfObject Membership(int count) =>
+        static PdfObject Membership(int count) =>
             ContentTestWorld.Parse($"<< /Type /OCMD /P /AllOn /OCGs [{string.Concat(Enumerable.Repeat("11 0 R ", count))}] >>");
 
         // Act / Assert: the bound is evaluated (the off group hides the content), over it the content is visible and reported

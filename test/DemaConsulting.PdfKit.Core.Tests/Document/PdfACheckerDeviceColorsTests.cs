@@ -402,7 +402,7 @@ public class PdfACheckerDeviceColorsTests
         // Arrange: RGB colors set with the abbreviation and with the full name, under a CMYK output intent
         static void Abbreviated(PdfDocument document) => SetContent(document, "/RGB cs 1 0 0 sc " + Rectangle);
         static void FullName(PdfDocument document) => SetContent(document, "/DeviceRGB cs 1 0 0 sc " + Rectangle);
-        void CmykIntent(PdfDocument document) => PdfATestDocuments.SetOutputIntent(document, CmykProfile);
+        static void CmykIntent(PdfDocument document) => PdfATestDocuments.SetOutputIntent(document, CmykProfile);
         using var abbreviated = PdfATestDocuments.Claiming(3, "B", configure: Abbreviated, reopened: CmykIntent);
         using var fullName = PdfATestDocuments.Claiming(3, "B", configure: FullName, reopened: CmykIntent);
 
@@ -1425,7 +1425,7 @@ public class PdfACheckerDeviceColorsTests
     internal static void ApplyDefault(PdfDocument document, string scenario)
     {
         PdfObject DefaultCmyk() => new PdfArray([new PdfName("ICCBased"), Profile(document, CmykProfile, 4)]);
-        PdfDictionary WithDefault(string key, PdfObject value) => new() { ["ColorSpace"] = new PdfDictionary { [key] = value } };
+        static PdfDictionary WithDefault(string key, PdfObject value) => new() { ["ColorSpace"] = new PdfDictionary { [key] = value } };
         switch (scenario)
         {
             case "page-default":
@@ -1516,7 +1516,7 @@ public class PdfACheckerDeviceColorsTests
     internal static void ApplyPart4Scenario(PdfDocument document, string scenario)
     {
         var page = document.Pages[0];
-        PdfDictionary Group(PdfObject space) => new() { ["S"] = new PdfName("Transparency"), ["CS"] = space };
+        static PdfDictionary Group(PdfObject space) => new() { ["S"] = new PdfName("Transparency"), ["CS"] = space };
         PdfObject IccGroup(string signature, int components) => new PdfArray([new PdfName("ICCBased"), Profile(document, signature, components)]);
         switch (scenario)
         {

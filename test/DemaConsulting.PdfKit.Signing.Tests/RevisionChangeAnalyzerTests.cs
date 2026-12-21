@@ -417,7 +417,7 @@ public class RevisionChangeAnalyzerTests
     public void RevisionChangeAnalyzer_DeepEquals_Values_ComparedStructurally()
     {
         // Arrange: pairs of equal and different values
-        PdfDictionary Make(string text, long number) => new()
+        static PdfDictionary Make(string text, long number) => new()
         {
             ["A"] = new PdfArray([new PdfInteger(number), new PdfReal(1.5), PdfString.FromText(text), new PdfReference(4, 0)]),
             ["B"] = PdfBoolean.True,

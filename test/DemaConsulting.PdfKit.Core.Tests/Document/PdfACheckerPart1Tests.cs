@@ -416,7 +416,7 @@ public class PdfACheckerPart1Tests
         // Arrange
         static void Add(PdfDocument document)
         {
-            PdfDictionary Annotation(string subtype) => new() { ["Type"] = new PdfName("Annot"), ["Subtype"] = new PdfName(subtype) };
+            static PdfDictionary Annotation(string subtype) => new() { ["Type"] = new PdfName("Annot"), ["Subtype"] = new PdfName(subtype) };
             document.Pages[0].Dictionary["Annots"] = new PdfArray
             {
                 Annotation("Text"), Annotation("Link"), Annotation("FreeText"), Annotation("Stamp"), Annotation("Ink"), Annotation("Popup"),
