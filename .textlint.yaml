@@ -271,6 +271,8 @@ words:
   # PDF/A and PDF/UA namespace and identifier fragments (pdfaExtension, GTS_PDFA1, the pdfua namespace path, GTS_PDFX)
   # and the four-character ICC profile signatures that the generated sRGB profile and its header check name
   - pdfa
+  - printmark
+  - Visio
   - PDFA
   - pdfua
   - PDFX

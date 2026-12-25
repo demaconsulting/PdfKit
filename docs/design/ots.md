@@ -49,10 +49,10 @@ and `docs/verification/ots/{ots-name}.md` respectively.
 | OTS Tool | Purpose |
 | --- | --- |
 | BuildMark | Generates build-notes documentation from GitHub Actions metadata |
-| CanvasNet | Renders the diagrams and pictures of the documents through its Pandoc filter |
-| FileAssert | Validates generated documents (HTML/PDF) against acceptance criteria |
+| CanvasNet | Draws and compares the README banner picture at authoring time |
+| FileAssert | Validates generated documents (PDF) against acceptance criteria |
 | LintMark | Lints and auto-fixes Markdown files |
-| Pandoc | Converts Markdown documentation to HTML |
+| PrintMark | Compiles Markdown documentation directly to PDF/A-3u, drawing its diagrams |
 | ReqStream | Enforces requirements-to-test traceability |
 | ReviewMark | Plans and reports file review coverage and currency (enforcement is not enabled in CI) |
 | SarifMark | Converts CodeQL SARIF results into a markdown report |
@@ -63,7 +63,6 @@ and `docs/verification/ots/{ots-name}.md` respectively.
 | TextLint | Spell-checks documentation, configuration, and source files |
 | veraPDF | Validates the PDF/A and PDF/UA sample documents that PdfKit writes (Docker image; Ubuntu build leg only) |
 | VersionMark | Captures and publishes tool-version information |
-| WeasyPrint | Converts HTML documentation to PDF |
 | xUnit | Discovers and executes unit and integration tests |
 | YamlLint | Lints and auto-fixes YAML files |
 

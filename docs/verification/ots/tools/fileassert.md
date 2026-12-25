@@ -5,9 +5,9 @@ for this OTS item are defined in the FileAssert OTS Software Requirements docume
 
 ### Required Functionality
 
-DemaConsulting.FileAssert validates HTML and PDF documents produced during the build, asserting
-that each document exists and contains expected content. It provides OTS evidence for Pandoc
-and WeasyPrint and independently confirms file assertion is functioning. Self-validation proves
+DemaConsulting.FileAssert validates PDF documents produced during the build, asserting
+that each document exists and contains expected content. It provides OTS evidence for PrintMark
+and independently confirms file assertion is functioning. Self-validation proves
 the tool itself is operational before ReqStream consumes the results.
 
 ### Verification Approach
@@ -55,8 +55,7 @@ file content.
 
 #### FileAssert_Html
 
-**Scenario**: FileAssert self-validation exercises HTML assertions against an HTML document, the
-format Pandoc produces for the generated documents.
+**Scenario**: FileAssert self-validation exercises HTML assertions against an HTML document.
 
 **Expected**: Passes when the HTML document satisfies the stated assertions.
 
@@ -65,7 +64,7 @@ format Pandoc produces for the generated documents.
 #### FileAssert_Pdf
 
 **Scenario**: FileAssert self-validation exercises PDF assertions against a PDF document, the format
-WeasyPrint produces for the generated documents.
+PrintMark produces for the generated documents.
 
 **Expected**: Passes when the PDF document satisfies the stated assertions.
 
