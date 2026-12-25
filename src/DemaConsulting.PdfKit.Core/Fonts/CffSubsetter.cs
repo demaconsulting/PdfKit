@@ -170,7 +170,8 @@ internal static class CffSubsetter
 
             // The base and accent are Standard encoding codes, resolved through the glyph names of the charset
             reader ??= CffFontReader.Read(source.Data, new List<string>());
-            foreach (var code in (ReadOnlySpan<int>)[composition.Base, composition.Accent])
+            ReadOnlySpan<int> codes = [composition.Base, composition.Accent];
+            foreach (var code in codes)
             {
                 var component = ResolveStandardGlyph(reader, code);
                 if (kept.Add(component))
