@@ -71,7 +71,7 @@ sections:
               - id: PdfKitCore-SfntReader-PostScriptName
                 title: >-
                   The SfntReader unit shall report a face's PostScript name (name ID 6, preferring the Windows English
-                  record), reduced to printable ASCII without spaces or the delimiters [](){}<>/% and truncated to 120
+                  record), reduced to printable ASCII without spaces or the delimiters `[](){}<>/%` and truncated to 120
                   characters, falling back to the full name (name ID 4) and then to 'EmbeddedFont'.
                 justification: |
                   PDF names the font by its PostScript name (ISO 32000-2 §9.6.2); the name is written as a PDF name

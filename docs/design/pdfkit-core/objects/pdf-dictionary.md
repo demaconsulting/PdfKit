@@ -51,7 +51,7 @@ then replaces the value of an existing key in place, or appends a new key to the
 
 **Get(key)**: returns the stored value or `null` when absent; references are not followed.
 
-**Get<T>(key, IPdfObjectResolver? resolver = null)**: returns the value as `T`.
+**`Get<T>`(key, IPdfObjectResolver? resolver = null)**: returns the value as `T`.
 
 - *Algorithm*: Return `null` for an absent key without consulting the resolver. Otherwise take the value, replace it
   with `resolver.Resolve(value)` when a resolver is given, and return it when it is a `T`, otherwise `null`.

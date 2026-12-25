@@ -17,7 +17,7 @@ when repeat runs need more, never past the limit).
 
 #### Key Methods
 
-**Decode(ReadOnlySpan<byte> data, long maxOutputBytes)**: decodes the data.
+**Decode(`ReadOnlySpan<byte>` data, long maxOutputBytes)**: decodes the data.
 
 - *Algorithm*: Read a length byte. 128 ends the data. 0 to 127 copies the next `length + 1` bytes (or as many as
   remain). 129 to 255 repeats the next byte `257 - length` times (nothing when no byte remains). Repeat until the end

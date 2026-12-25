@@ -89,7 +89,7 @@ the limited radius is exactly half a side, the comparison is exact.
 `SetFont` gets the font's resource from the document cache, names it with prefix `F`, writes `Tf`, and records the
 font state. `SetTextRise` writes `Ts` and records the rise.
 
-**ShowText(text, kerning)**, **ShowText(params ReadOnlySpan<PdfTextItem>)**, **NextLineShowText(text)**, and
+**ShowText(text, kerning)**, **ShowText(params `ReadOnlySpan<PdfTextItem>`)**, **NextLineShowText(text)**, and
 **NextLineShowText(wordSpacing, characterSpacing, text)**: require a text object and a font, map the text with
 `PdfFont.MapText`, record the glyphs with `PdfFontResource.RecordUse`, and write the codes from `PdfFont.GetCodeBytes`
 with `Tj`, `TJ`, `'`, or `"`. With kerning, the glyph indexes where `GetKerning` is non-zero split the text into runs

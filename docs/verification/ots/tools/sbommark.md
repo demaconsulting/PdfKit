@@ -22,8 +22,8 @@ package whose SBOMs do not match its files, or that lacks an NTIA 2021 minimum e
 Third, the CI build job runs `dotnet fileassert --results artifacts/fileassert-sbommark-{os}.trx sbommark`,
 which asserts that each of the five packages contains exactly one CycloneDX 1.6 and one SPDX 2.3 SBOM at their
 standard paths. The build-docs job then reports the shipped components of each package with
-`dotnet sbommark report`, and the FileAssert checks of the build notes (`Pandoc_BuildNotesHtml` and
-`WeasyPrint_BuildNotesPdf`) assert that the reports are present and list a shipped component.
+`dotnet sbommark report`, and the FileAssert check of the build notes (`PrintMark_BuildNotesPdf`) asserts that the
+reports are present and list a shipped component.
 
 ### Test Scenarios
 

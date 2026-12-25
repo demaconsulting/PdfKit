@@ -36,12 +36,12 @@ The stream is not synchronized: concurrent reads are safe, modifying its diction
 
 #### Key Methods
 
-**PdfStream(PdfDictionary dictionary, ReadOnlyMemory<byte> encodedData)**: stores both as given.
+**PdfStream(PdfDictionary dictionary, `ReadOnlyMemory<byte>` encodedData)**: stores both as given.
 
 - *Preconditions*: `dictionary` is not null; `encodedData` may be empty.
 - *Postconditions*: `Dictionary` is the same instance; `EncodedData` is the same memory.
 
-**Create(ReadOnlySpan<byte> data, IReadOnlyList<PdfName>? filters = null, PdfDictionary? dictionary = null)**
+**Create(`ReadOnlySpan<byte>` data, `IReadOnlyList<PdfName>`? filters = null, PdfDictionary? dictionary = null)**
 (static): creates a stream holding `data` encoded with `filters`.
 
 - *Algorithm*:

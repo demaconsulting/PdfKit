@@ -20,7 +20,7 @@ arrays.
 
 #### Key Methods
 
-**Decode(ReadOnlySpan<byte> data, bool earlyChange, long maxOutputBytes)**: decodes the data.
+**Decode(`ReadOnlySpan<byte>` data, bool earlyChange, long maxOutputBytes)**: decodes the data.
 
 - *Algorithm*:
   1. Read codes most significant bit first, starting at 9 bits.

@@ -31,7 +31,7 @@ static, read-only arrays.
 
 #### Key Methods
 
-**Decode(ReadOnlySpan<byte> data, long maxOutputBytes)**: decodes the data.
+**Decode(`ReadOnlySpan<byte>` data, long maxOutputBytes)**: decodes the data.
 
 - *Algorithm*:
   1. Detect a zlib header: compression method 8, window exponent at most 7, and the two header bytes forming a
@@ -54,7 +54,7 @@ platform decoder discards the output of a read call that hits corrupt data, and 
 between target frameworks. A local decoder gives exact, framework-independent partial output. The bit-by-bit
 Huffman decode is simpler to review than table-driven decoding and is fast enough for PDF stream sizes.
 
-**Inspect(ReadOnlySpan<byte> data, long maxOutputBytes, IDecodeSink sink)**: the strict reading of a zlib stream, used
+**Inspect(`ReadOnlySpan<byte>` data, long maxOutputBytes, IDecodeSink sink)**: the strict reading of a zlib stream, used
 to validate data that is exported unchanged (the PNG export of `ImageFileExporter`).
 
 - *Algorithm*: the data must start with a valid two-byte zlib header without a preset dictionary (otherwise the result
@@ -67,7 +67,7 @@ to validate data that is exported unchanged (the PNG export of `ImageFileExporte
   trailing bytes, inflated length). The checksum is only reported: the sink computes the Adler-32 of the inflated bytes
   itself, because platform decoders differ in whether they verify it. The caller compares them.
 
-**Encode(ReadOnlySpan<byte> data)**: compresses data into a complete zlib stream.
+**Encode(`ReadOnlySpan<byte>` data)**: compresses data into a complete zlib stream.
 
 - *Algorithm*: write the data through `System.IO.Compression.ZLibStream` at `CompressionLevel.Optimal` into a memory
   stream; disposing the compressor flushes the final block and the Adler-32 checksum.

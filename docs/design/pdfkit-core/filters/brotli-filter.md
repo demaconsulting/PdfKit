@@ -19,7 +19,7 @@ limit).
 
 #### Key Methods
 
-**Decode(ReadOnlySpan<byte> data, long maxOutputBytes)**: decodes the data.
+**Decode(`ReadOnlySpan<byte>` data, long maxOutputBytes)**: decodes the data.
 
 - *Algorithm*: Call the decoder in a loop. Each call is given room for at most 64 KiB of output, reserved in the
   `DecodeOutput` first, and never more than the limit leaves. Stop when the decoder reports the end of the stream. When

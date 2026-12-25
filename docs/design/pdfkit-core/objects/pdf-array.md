@@ -30,14 +30,14 @@ It is mutable and not synchronized: concurrent reads are safe, modification need
 
 #### Key Methods
 
-**PdfArray()** and **PdfArray(IEnumerable<PdfObject> items)**: create an empty array or copy a sequence.
+**PdfArray()** and **PdfArray(`IEnumerable<PdfObject>` items)**: create an empty array or copy a sequence.
 
 **Add**, **Insert**, **this[int] (set)**: store an element after checking it is not null.
 
 **Remove**, **RemoveAt**, **Clear**, **Contains**, **IndexOf**, **CopyTo**, **GetEnumerator**: delegate to the list;
 element comparison uses `Equals`, so names and references compare by value.
 
-**Get<T>(int index, IPdfObjectResolver? resolver = null)**: returns the element as `T`.
+**`Get<T>`(int index, IPdfObjectResolver? resolver = null)**: returns the element as `T`.
 
 - *Algorithm*: Return `null` for an index out of range. Otherwise take the element, replace it with
   `resolver.Resolve(element)` when a resolver is given, and return it when it is a `T`, otherwise `null`.

@@ -42,7 +42,7 @@ All types are immutable except `PdfFontResource`, whose derived classes may coll
 
 **Encode(string text, PdfUnmappableCharacterHandling handling = Substitute)**: `GetCodeBytes(MapText(...))`.
 
-**GetCodeBytes(ReadOnlySpan<PdfGlyph> glyphs)** (internal static): sums the code lengths, then writes each code most
+**GetCodeBytes(`ReadOnlySpan<PdfGlyph>` glyphs)** (internal static): sums the code lengths, then writes each code most
 significant byte first.
 
 **CanEncode(string text)**: walks the text like `MapText` and returns `false` at the first scalar value the font
@@ -51,7 +51,7 @@ cannot map; the empty text returns `true`.
 **MeasureWidth(string text, double fontSize, bool kerning = false)**: validates the size is finite, maps with
 `Substitute`, and returns `MeasureGlyphs(glyphs, kerning) × fontSize / 1000`.
 
-**MeasureGlyphs(ReadOnlySpan<PdfGlyph> glyphs, bool kerning)** (internal): sums the widths and, when kerning, adds
+**MeasureGlyphs(`ReadOnlySpan<PdfGlyph>` glyphs, bool kerning)** (internal): sums the widths and, when kerning, adds
 `GetKerning(previous, current)` for each neighbor pair.
 
 **GetKerning(int leftCodePoint, int rightCodePoint, double fontSize)**: validates the size is finite, maps each

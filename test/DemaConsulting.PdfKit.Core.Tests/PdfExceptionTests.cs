@@ -278,7 +278,7 @@ public class PdfExceptionTests
         Assert.Equal(PdfIssueSeverity.Error, issues[1].Severity);
         Assert.Null(issues[1].PageIndex);
         Assert.Equal(3, issues[2].PageIndex);
-        Assert.Equal((PdfErrorCodes.PdfAEncrypted, PdfIssueSeverity.Error, (int?)null), (issues[3].Code, issues[3].Severity, issues[3].PageIndex));
+        Assert.Equal((PdfErrorCodes.PdfAEncrypted, PdfIssueSeverity.Error, null), (issues[3].Code, issues[3].Severity, issues[3].PageIndex));
     }
 
     /// <summary>

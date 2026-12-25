@@ -41,7 +41,7 @@ Instances are immutable and thread-safe.
 - *Preconditions*: `value` is not null; an empty name is allowed, as PDF allows it.
 - *Postconditions*: `Bytes` holds the UTF-8 bytes.
 
-**FromBytes(ReadOnlySpan<byte> bytes)**: creates a name from raw bytes, as a parser reads them, copying the bytes.
+**FromBytes(`ReadOnlySpan<byte>` bytes)**: creates a name from raw bytes, as a parser reads them, copying the bytes.
 
 **Of(string value)**: creates the name of `value` like the constructor, and returns the shared instance when the text
 is one of the predefined names (`PdfNames.Find`); any other text gives a new name and nothing is cached, so hostile

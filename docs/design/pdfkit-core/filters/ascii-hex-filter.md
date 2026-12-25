@@ -20,7 +20,7 @@ ISO 32000-2 §7.2.3 recommends.
 
 #### Key Methods
 
-**Decode(ReadOnlySpan<byte> data, long maxOutputBytes)**: decodes the data, producing at most `maxOutputBytes` bytes.
+**Decode(`ReadOnlySpan<byte>` data, long maxOutputBytes)**: decodes the data, producing at most `maxOutputBytes` bytes.
 
 - *Preconditions*: `maxOutputBytes` is not negative.
 - *Algorithm*: Scan the input. `>` ends the data; the six PDF white-space characters are skipped; every other
@@ -30,7 +30,7 @@ ISO 32000-2 §7.2.3 recommends.
 - *Postconditions*: Returns a new array holding the decoded bytes, at most `maxOutputBytes` long. Data after the
   marker is ignored; data without the marker is decoded to its end.
 
-**Encode(ReadOnlySpan<byte> data)**: encodes data as hexadecimal digits.
+**Encode(`ReadOnlySpan<byte>` data)**: encodes data as hexadecimal digits.
 
 - *Algorithm*: size the output exactly (two digits per byte, a line feed before every digit that would start a new
   line of more than 64 digits, and the marker), write each byte as two uppercase digits, high nibble first, and end

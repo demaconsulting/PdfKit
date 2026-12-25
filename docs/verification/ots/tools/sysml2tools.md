@@ -23,10 +23,9 @@ produce one SVG file per declared view under `docs/design/generated/`. FileAsser
 declared view's SVG file exists and is well-formed XML with an `<svg>` root element
 (`SysML2Tools_SoftwareStructureViewSvg`, `SysML2Tools_PdfKitCoreViewSvg`, `SysML2Tools_PdfKitLayoutViewSvg`,
 `SysML2Tools_PdfKitSigningViewSvg`, `SysML2Tools_PdfKitToolViewSvg`, `SysML2Tools_CliViewSvg`,
-`SysML2Tools_SelfTestViewSvg`, `SysML2Tools_CommandsViewSvg`,
-`SysML2Tools_ToolchainViewSvg`), before Pandoc compiles `docs/design/*.md`, which embed those SVG files by filename. A
-CI build failure at any of these steps is evidence that SysML2Tools did not produce the required model validation or
-diagrams against the real model.
+`SysML2Tools_SelfTestViewSvg`, `SysML2Tools_CommandsViewSvg`, `SysML2Tools_ToolchainViewSvg`), before PrintMark compiles
+`docs/design/*.md`, which embed those SVG files by filename. A CI build failure at any of these steps is evidence that
+SysML2Tools did not produce the required model validation or diagrams against the real model.
 
 ### Test Scenarios
 

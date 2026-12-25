@@ -34,22 +34,22 @@ Source files: `src/DemaConsulting.PdfKit.Core/Images/PdfImage.cs`, `PdfPixelForm
 
 #### Key Methods
 
-**FromJpeg(ReadOnlySpan<byte> data)** (the stream overload delegates to it; a `byte[]` converts implicitly): reads the
+**FromJpeg(`ReadOnlySpan<byte>` data)** (the stream overload delegates to it; a `byte[]` converts implicitly): reads the
 frame with `JpegReader.Read`, maps 1, 3, and 4 components to DeviceGray, DeviceRGB, and DeviceCMYK, sets the decode
 array when four components come with an Adobe marker, sets `/DecodeParms << /ColorTransform t >>` (1 for a non-zero
 Adobe transform byte, 0 for zero) for three or four components with an Adobe marker, and copies the data.
 
-**FromJpeg2000(ReadOnlySpan<byte> data)** (the stream overload delegates to it): reads the headers with
+**FromJpeg2000(`ReadOnlySpan<byte>` data)** (the stream overload delegates to it): reads the headers with
 `Jpeg2000Reader.Read`, maps the 1, 3, or 4 color channels to DeviceGray, DeviceRGB, or DeviceCMYK, sets `SMaskInData`
 from the alpha mode, sets `UsesColorSpaceOfData` for a JP2 file with a color specification box, and copies the data. The
 image dictionary has no `/BitsPerComponent`, and no `/ColorSpace` when the data states its own (ISO 32000-2 §8.9.5.1).
 
-**FromTiff(ReadOnlySpan<byte> data)** (the stream overload delegates to it): reads the tags with `TiffReader.Read`, maps
-them to CCITT parameters with `ImageContainerMap.FromTiff`, and creates a 1-bit DeviceGray image over the joined strips
-with `FilterParameters` `K`, `Columns`, `Rows`, `BlackIs1`, `EncodedByteAlign`, and `EndOfLine` (the flags only when
-true) and `EndOfBlock false`.
+**FromTiff(`ReadOnlySpan<byte>` data)** (the stream overload delegates to it): reads the tags with `TiffReader.Read`,
+maps them to CCITT parameters with `ImageContainerMap.FromTiff`, and creates a 1-bit DeviceGray image over the joined
+strips with `FilterParameters` `K`, `Columns`, `Rows`, `BlackIs1`, `EncodedByteAlign`, and `EndOfLine` (the flags only
+when true) and `EndOfBlock false`.
 
-**FromPng(ReadOnlySpan<byte> data)** (the stream overload delegates to it; a `byte[]` converts implicitly): reads the
+**FromPng(`ReadOnlySpan<byte>` data)** (the stream overload delegates to it; a `byte[]` converts implicitly): reads the
 container with `PngReader.Read`, which rejects every PNG that would need its pixels decoded, and maps the result without
 decoding:
 
@@ -72,8 +72,8 @@ decoding:
 The indexed color space is `[/Indexed /DeviceRGB n <palette>]` with n = 2^depth − 1, and each mask is present only
 when the PNG has a usable `tRNS` chunk.
 
-**FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)** and
-**FromPixels(..., ReadOnlySpan<byte> alpha)**: check and arrange with the matching `RawImageEncoder.SplitPixels`
+**FromPixels(`ReadOnlySpan<byte>` pixels, int width, int height, PdfPixelFormat format)** and
+**FromPixels(..., `ReadOnlySpan<byte>` alpha)**: check and arrange with the matching `RawImageEncoder.SplitPixels`
 overload; 8-bit DeviceGray for `Gray8`, DeviceRGB otherwise, with the RGBA alpha or the separate alpha as an 8-bit
 soft mask (PDF 1.4) unless every pixel is fully opaque.
 

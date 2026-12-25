@@ -15,7 +15,7 @@ sections:
               - id: PdfKitCore-ToUnicodeCMapWriter-CMap
                 title: >-
                   The ToUnicodeCMapWriter unit shall write a ToUnicode CMap named Adobe-Identity-UCS with the codespace
-                  <0000> to <FFFF> and one bfchar entry per code in ascending code order, in blocks of at most 100
+                  `<0000>` to `<FFFF>` and one bfchar entry per code in ascending code order, in blocks of at most 100
                   entries, producing the same bytes for the same mappings.
                 justification: |
                   ISO 32000-2 §9.10.3 and Adobe Technical Note 5411 define this form, which every reader understands;

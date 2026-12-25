@@ -35,7 +35,7 @@ back-reference always reads one contiguous array.
 
 #### Key Methods
 
-**Write(byte)**, **Write(ReadOnlySpan<byte>)**, **GetSpan(int)** with **Advance(int)**, and **Copy(int, int)**: append
+**Write(byte)**, **Write(`ReadOnlySpan<byte>`)**, **GetSpan(int)** with **Advance(int)**, and **Copy(int, int)**: append
 one byte, a span, bytes written in place (the span is valid until the next call), or an earlier part of the output. A
 copy whose source and destination overlap repeats the most recent bytes, byte by byte; any other copy is one block
 copy. Every method checks the limit first.

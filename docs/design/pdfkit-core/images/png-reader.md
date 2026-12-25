@@ -28,7 +28,7 @@ Source file: `src/DemaConsulting.PdfKit.Core/Images/PngReader.cs`.
 
 #### Key Methods
 
-**Read(ReadOnlySpan<byte> data)**: reads a file.
+**Read(`ReadOnlySpan<byte>` data)**: reads a file.
 
 - *Algorithm*:
   1. Require the 8-byte PNG signature.
@@ -62,7 +62,7 @@ Source file: `src/DemaConsulting.PdfKit.Core/Images/PngReader.cs`.
   decoded again within the library's own limit. The copy of the image data is bounded by the input length.
 - *Postconditions*: the returned data is exactly the bytes of the `IDAT` chunks.
 
-**ComputeCrc(ReadOnlySpan<byte> data)** (internal): the PNG CRC-32 with the lookup table.
+**ComputeCrc(`ReadOnlySpan<byte>` data)** (internal): the PNG CRC-32 with the lookup table.
 
 #### Error Handling
 

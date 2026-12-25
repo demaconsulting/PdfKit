@@ -280,12 +280,12 @@ the others are OTS tools that build,
 test, and document the libraries and the tool but never ship (PdfKitCore and PdfKitLayout have no runtime OTS items):
 
 - **BuildMark** — build-notes documentation tool
-- **CanvasNet** — Pandoc-filter diagram rendering tool
+- **CanvasNet** — README banner drawing and image comparison tool
 - **CryptographyPkcs** — CMS and RFC 3161 timestamp library (runtime, PdfKitSigning)
 - **FileAssert** — document assertion tool
 - **HelpCards** — built-in help library (runtime, PdfKitTool)
 - **LintMark** — Markdown lint and auto-fix tool
-- **Pandoc** — Markdown-to-HTML conversion tool
+- **PrintMark** — Markdown-to-PDF document compilation tool
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review planning and reporting tool
 - **SarifMark** — SARIF report conversion tool
@@ -297,7 +297,6 @@ test, and document the libraries and the tool but never ship (PdfKitCore and Pdf
 - **TextLint** — spell-checking tool
 - **veraPDF** — PDF/A and PDF/UA validator for the sample documents
 - **VersionMark** — tool-version documentation tool
-- **WeasyPrint** — HTML-to-PDF conversion tool
 - **xUnit** — unit-testing framework
 - **YamlLint** — YAML lint and auto-fix tool
 
