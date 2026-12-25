@@ -272,6 +272,7 @@ words:
   # and the four-character ICC profile signatures that the generated sRGB profile and its header check name
   - pdfa
   - printmark
+  - newpage
   - Visio
   - PDFA
   - pdfua

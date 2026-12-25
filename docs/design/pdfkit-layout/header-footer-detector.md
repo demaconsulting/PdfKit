@@ -18,7 +18,7 @@ Source files: `src/DemaConsulting.PdfKit.Layout/HeaderFooterDetector.cs`, `Heade
 | Option | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | `CandidatesPerEdge` | 5 | [1, 100] | Blocks taken from each page edge as candidates |
-| `Threshold` | 0.5 | [0, 1) | Score a candidate must exceed to be a decoration |
+| `Threshold` | 0.5 | `[0, 1)` | Score a candidate must exceed to be a decoration |
 | `UseParity` | true | — | Also compare pages two apart in documents of more than three pages |
 | `MaxCompareLength` | 64 | [1, 4096] | Leading characters of two texts compared |
 

@@ -12,7 +12,7 @@ sections:
           - id: PdfKit-OTS-TestResults-Trx
             title: TestResults shall serialize a collection of test results to TRX format.
             justification: |
-              Self-validation results written with '--validate --results <file>.trx' are consumed by
+              Self-validation results written with `--validate --results <file>.trx` are consumed by
               ReqStream and Microsoft test tooling as evidence, so the serializer must produce a
               valid TRX test run with the outcome of each test.
             tags: [ots]
@@ -22,7 +22,7 @@ sections:
           - id: PdfKit-OTS-TestResults-JUnit
             title: TestResults shall serialize a collection of test results to JUnit XML format.
             justification: |
-              Self-validation results written with '--validate --results <file>.xml' are consumed by
+              Self-validation results written with `--validate --results <file>.xml` are consumed by
               CI systems outside the Microsoft ecosystem, so the serializer must produce a valid
               JUnit document with the outcome of each test.
             tags: [ots]

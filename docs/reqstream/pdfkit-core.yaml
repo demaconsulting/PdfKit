@@ -2119,7 +2119,7 @@ sections:
           text, rotated regions, and rotated pages, with conveniences on text markup annotations and links.
         tags: [system]
         justification: |
-          A consumer that converts a document to Markdown quotes highlighted text and writes links as [text](uri);
+          A consumer that converts a document to Markdown quotes highlighted text and writes links as `[text](uri)`;
           without the helpers each one repeats the geometry and chooses its own overlap rule.
         children:
           - PdfKitCore-Extraction-RegionText

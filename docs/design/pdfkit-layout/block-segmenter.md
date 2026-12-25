@@ -22,7 +22,7 @@ Source files: `src/DemaConsulting.PdfKit.Layout/BlockSegmenter.cs`, `BlockSegmen
 | --- | --- | --- | --- |
 | `MaxLineGap` | 1.0 | > 0 | Largest empty space between two lines of a block, of the larger size |
 | `MinHorizontalOverlap` | 0.3 | (0, 1] | Smallest horizontal overlap of consecutive lines, of the narrower line |
-| `FontSizeTolerance` | 0.2 | [0, 1) | Largest size difference of consecutive lines, of the larger size |
+| `FontSizeTolerance` | 0.2 | `[0, 1)` | Largest size difference of consecutive lines, of the larger size |
 | `ParagraphSpacing` | 0.5 | > 0 | Extra baseline distance, beyond the ordinary one, that separates paragraphs |
 | `SplitAtIndent` | true | — | Split before an indented line after a short line |
 | `IndentRatio` | 1.0 | > 0 | Smallest indent and shortfall for the indent split |

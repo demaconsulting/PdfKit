@@ -14,10 +14,10 @@ Source files: `src/DemaConsulting.PdfKit.Layout/LayoutGeometry.cs`, `LayoutGlyph
 
 ### Data Model
 
-`TextFrame` (internal readonly record struct): `Angle` (display degrees clockwise, in [0, 360)), `Cos`, and `Sin`. In a
-frame, `u` runs along the baseline in the writing direction and `v` across it towards the next line:
-`u = x·cos + y·sin`, `v = y·cos − x·sin`, and back `x = u·cos − v·sin`, `y = u·sin + v·cos`. Frames of multiples of
-90 degrees use exact cosine and sine values; angles are rounded to 9 decimal digits and wrapped, so 359.9999999999
+`TextFrame` (internal readonly record struct): `Angle` (display degrees clockwise, in `[0, 360)`), `Cos`, and `Sin`. In
+a frame, `u` runs along the baseline in the writing direction and `v` across it towards the next line:
+`u = x·cos + y·sin`, `v = y·cos − x·sin`, and back `x = u·cos − v·sin`, `y = u·sin + v·cos`. Frames of multiples of 90
+degrees use exact cosine and sine values; angles are rounded to 9 decimal digits and wrapped, so 359.9999999999
 becomes 0. `Horizontal` is the frame of angle 0, whose coordinates are display coordinates.
 
 `LayoutGlyph` (internal sealed class, immutable): `Letter` (the source `PdfLetter`, or null for a glyph built from

@@ -940,7 +940,9 @@ jobs:
 
       # === COMPILE DESIGN DOCUMENT ===
       # This section generates the Design document using PrintMark, which draws the rendered
-      # SysML2 SVG views itself. FileAssert validates that the PDF output contains expected content.
+      # SysML2 SVG views itself. The layout analysis text of the document quotes CJK characters that no bundled font
+      # has, so --system-fonts lets an installed font on the Windows runner draw them (PM0046, information).
+      # FileAssert validates that the PDF output contains expected content.
       # Downstream projects: Add any additional design document steps here.
 
       - name: Create design output directory
@@ -972,6 +974,7 @@ jobs:
           --meta version="$VERSION"
           --meta date="$(date +'%Y-%m-%d')"
           --strict
+          --system-fonts
           --output "docs/generated/PdfKit Software Design.pdf"
 
       - name: Assert Design Documents with FileAssert
@@ -999,6 +1002,7 @@ jobs:
           --meta version="$VERSION"
           --meta date="$(date +'%Y-%m-%d')"
           --strict
+          --system-fonts
           --output "docs/generated/PdfKit Verification Design.pdf"
 
       - name: Assert Verification Documents with FileAssert
@@ -1026,6 +1030,7 @@ jobs:
           --meta version="$VERSION"
           --meta date="$(date +'%Y-%m-%d')"
           --strict
+          --system-fonts
           --output "docs/generated/PdfKit User Guide.pdf"
 
       - name: Assert User Guide Documents with FileAssert
