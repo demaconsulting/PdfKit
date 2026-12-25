@@ -18,7 +18,7 @@ indexes. Constants: `MinKeyLength` (1) and `MaxKeyLength` (256).
 
 #### Key Methods
 
-**Transform(ReadOnlySpan<byte> key, ReadOnlySpan<byte> data)**: encrypts or decrypts data.
+**Transform(`ReadOnlySpan<byte>` key, `ReadOnlySpan<byte>` data)**: encrypts or decrypts data.
 
 - *Algorithm*:
   1. Key scheduling: start from the identity permutation and swap entries under control of the key bytes, cycled.

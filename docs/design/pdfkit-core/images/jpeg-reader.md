@@ -20,7 +20,7 @@ The reader is a stateless static class; the marker codes and segment layouts are
 
 #### Key Methods
 
-**Read(ReadOnlySpan<byte> data)**: reads the markers up to the first scan, then checks that the data ends properly.
+**Read(`ReadOnlySpan<byte>` data)**: reads the markers up to the first scan, then checks that the data ends properly.
 
 - *Algorithm*:
   1. Require the start-of-image marker `FF D8` at offset 0.

@@ -43,7 +43,7 @@ once and only read afterwards, so concurrent lookups are safe.
 
 #### Key Methods
 
-**Decode(PdfDictionary dictionary, ReadOnlyMemory<byte> data, IPdfObjectResolver? resolver, long maxOutputBytes =
+**Decode(PdfDictionary dictionary, `ReadOnlyMemory<byte>` data, IPdfObjectResolver? resolver, long maxOutputBytes =
 DefaultMaxOutputBytes)**: decodes the data.
 
 - *Algorithm*:
@@ -67,7 +67,7 @@ DefaultMaxOutputBytes)**: decodes the data.
   caller that bounds the final size checks the result's length. `IsComplete` is `true` exactly when no image filter
   was reached.
 
-**Decode(PdfDictionary dictionary, ReadOnlyMemory<byte> data, IPdfObjectResolver? resolver, DecodeBudget budget)**:
+**Decode(PdfDictionary dictionary, `ReadOnlyMemory<byte>` data, IPdfObjectResolver? resolver, DecodeBudget budget)**:
 decodes the data as above, charging a shared budget (`DecodeCore` implements both overloads).
 
 - *Algorithm*: each decoding filter (`Crypt` excepted) receives as its limit what the budget has left (at most
@@ -80,7 +80,7 @@ decodes the data as above, charging a shared budget (`DecodeCore` implements bot
 - *Postconditions*: `budget.Used` has grown by every filter output of the decode (intermediate outputs of a chain
   included), or by what the failure was charged; the budget never exceeds its limit.
 
-**Encode(ReadOnlySpan<byte> data, IReadOnlyList<PdfName> filters)**: encodes data for a `/Filter` list.
+**Encode(`ReadOnlySpan<byte>` data, `IReadOnlyList<PdfName>` filters)**: encodes data for a `/Filter` list.
 
 - *Algorithm*:
   1. Look up every name in `KnownFilters` before encoding; a name that is unknown or whose kind is not `Flate`,

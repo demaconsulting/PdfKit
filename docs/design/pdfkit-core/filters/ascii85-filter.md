@@ -21,7 +21,7 @@ recommends.
 
 #### Key Methods
 
-**Decode(ReadOnlySpan<byte> data, long maxOutputBytes)**: decodes the data.
+**Decode(`ReadOnlySpan<byte>` data, long maxOutputBytes)**: decodes the data.
 
 - *Algorithm*:
   1. Skip a leading `<~` (the PostScript start marker some producers copy into PDF files).
@@ -33,7 +33,7 @@ recommends.
 - *Preconditions*: `maxOutputBytes` is not negative.
 - *Postconditions*: Returns a new array of at most `maxOutputBytes` bytes.
 
-**Encode(ReadOnlySpan<byte> data)**: encodes data as base-85 digits.
+**Encode(`ReadOnlySpan<byte>` data)**: encodes data as base-85 digits.
 
 - *Algorithm*: Take the data four bytes at a time as a big-endian 32-bit value (a final partial group is padded with
   zero bytes). A full group of zero bytes is written as `z`; any other group is split into five base-85 digits, most

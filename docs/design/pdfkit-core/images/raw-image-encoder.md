@@ -24,18 +24,18 @@ The encoder is a stateless static class.
 
 **GetBytesPerPixel(PdfPixelFormat format)**: 1, 3, or 4.
 
-**SplitPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)**: checks that width and height
+**SplitPixels(`ReadOnlySpan<byte>` pixels, int width, int height, PdfPixelFormat format)**: checks that width and height
 are positive and the buffer length equals width × height × bytes per pixel (computed in `Int128`), then returns a copy
 of gray or RGB buffers, or splits an RGBA buffer with the private `SplitAlpha`, which copies each pixel's three color
 bytes and its alpha byte into separate arrays and returns null alpha when `IsOpaque` holds.
 
-**SplitPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format, ReadOnlySpan<byte> alpha)**:
+**SplitPixels(`ReadOnlySpan<byte>` pixels, int width, int height, PdfPixelFormat format, `ReadOnlySpan<byte>` alpha)**:
 performs the same checks on the pixels, then rejects `Rgba32` (which already carries alpha) and an alpha length other
 than width × height, and returns copies of the pixels and the alpha (null alpha when `IsOpaque` holds).
 
-**IsOpaque(ReadOnlySpan<byte> alpha)**: true when every byte is 255.
+**IsOpaque(`ReadOnlySpan<byte>` alpha)**: true when every byte is 255.
 
-**Compress(ReadOnlySpan<byte> samples)**: `FlateFilter.Encode`, a zlib stream.
+**Compress(`ReadOnlySpan<byte>` samples)**: `FlateFilter.Encode`, a zlib stream.
 
 #### Error Handling
 

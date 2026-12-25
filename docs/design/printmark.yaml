@@ -26,6 +26,8 @@ parts:
       - pdfkit-core/document/change-tracker.md
       - pdfkit-core/document/page-editor.md
       - pdfkit-core/document/object-importer.md
+      - pdfkit-core/document/page-feature-editor.md
+      - pdfkit-core/document/pdf-import-options.md
       - pdfkit-core/document/pdf-annotation.md
       - pdfkit-core/document/pdf-optional-content.md
       - pdfkit-core/document/pdf-form.md
@@ -75,6 +77,9 @@ parts:
       - pdfkit-core/security/standard-key-derivation.md
       - pdfkit-core/security/standard-encryption-writer.md
       - pdfkit-core/security/rc4.md
+      - pdfkit-core/functions.md
+      - pdfkit-core/functions/pdf-function.md
+      - pdfkit-core/functions/post-script-function.md
       - pdfkit-core/writing.md
       - pdfkit-core/writing/object-serializer.md
       - pdfkit-core/writing/cross-reference-writer.md
@@ -150,6 +155,7 @@ parts:
       - pdfkit-layout/reading-order-detector.md
       - pdfkit-layout/header-footer-detector.md
       - pdfkit-layout/structure-layout.md
+      - pdfkit-layout/geometric-regions.md
       - pdfkit-layout/pdf-layout-analyzer.md
       - pdfkit-signing.md
       - pdfkit-signing/pdf-signing-types.md

@@ -28,7 +28,7 @@ Instances are immutable and thread-safe, provided the caller does not modify the
 
 #### Key Methods
 
-**PdfString(ReadOnlyMemory<byte> bytes, PdfStringFormat format = Literal)**: stores the bytes and the form.
+**PdfString(`ReadOnlyMemory<byte>` bytes, PdfStringFormat format = Literal)**: stores the bytes and the form.
 
 **FromText(string text)** (static): creates a text string for writing.
 
@@ -51,7 +51,7 @@ Instances are immutable and thread-safe, provided the caller does not modify the
   3. All other bytes are PDFDocEncoding, decoded one byte to one character by `PdfDocEncoding.Decode`.
 - *Postconditions*: Never throws; an empty string or a bare byte order mark yields empty text.
 
-**PdfDocEncoding.Decode(ReadOnlySpan<byte>)**: maps each byte: `0x18`–`0x1F` to the diacritics, `0x80`–`0xA0` to the
+**PdfDocEncoding.Decode(`ReadOnlySpan<byte>`)**: maps each byte: `0x18`–`0x1F` to the diacritics, `0x80`–`0xA0` to the
 symbol table, `0x7F` and `0xAD` (and `0x9F`, through the symbol table) to U+FFFD, and every other byte to the
 character with the same code. Control codes keep their values so that tab and line breaks survive. Strings of up to
 256 bytes decode through a stack buffer.

@@ -24,7 +24,7 @@ and 32 (AES-256 key, `/OE`, `/UE`).
 #### Key Methods
 
 **TryEncodeLegacyPassword(string? password, out byte[]? bytes)**: encodes a revision 2 to 4 password in
-PDFDocEncoding; returns false when a character has no code. **PadPassword(ReadOnlySpan<byte>)** then pads or
+PDFDocEncoding; returns false when a character has no code. **PadPassword(`ReadOnlySpan<byte>`)** then pads or
 truncates it to 32 bytes with the padding string (Algorithm 2 step a).
 
 **EncodeUnicodePassword(string? password)**: prepares a revision 5 or 6 password with the mapping and normalization
