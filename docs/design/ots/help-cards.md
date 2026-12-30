@@ -33,9 +33,9 @@ before `Context.Create`, and the package builds the catalog only when the first 
 The tool project references the package directly, because only a project with its own package
 reference embeds cards; the tool test project receives the test helpers through its project
 reference to the tool. The OTS integration tests (`test/OtsSoftwareTests/`) reference the package
-directly at the same version and embed their own sample cards. The package is stable, so the
-project files pin its exact version; upgrading it requires updating both references, re-running
-the help and OTS tests, and a review of this design.
+directly at the same version and embed their own sample cards. The project files reference the package as a
+plain (minimum) version, not an exact pin; upgrading it keeps both references at the same version, re-runs
+the help and OTS tests, and needs a review of this design.
 
 The root topic index prints the header `Help topics (pdfkit help <topic>):` followed by one
 `id  description` row per root topic, so the help tests assert the header and match each root

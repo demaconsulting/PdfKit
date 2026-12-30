@@ -37,6 +37,6 @@ of the Core library also use it, for their scratch folders; the shipped librarie
 - **Stable dependencies.** A stable package version needs stable dependencies: packing a stable
   `DemaConsulting.PdfKit.Tool` that depends on a prerelease package fails with NU5104. The Shared Packages of the tool
   are stable releases, so every package of the repository can be released as a stable version.
-- **Upgrades.** The package version is pinned in the project files of the tool, of the tool tests, and of the Core
-  tests. Upgrading it requires updating all three, re-running the tests, and a review of the design document of the
-  package.
+- **Upgrades.** The package is a plain (minimum) version in the project files of the tool, of the tool tests, and of
+  the Core tests, and Dependabot raises it. An upgrade keeps all three at the same version, is accepted only when the
+  tests pass, and needs a review of the design document of the package.

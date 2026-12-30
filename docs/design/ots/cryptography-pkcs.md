@@ -32,10 +32,10 @@ external signers. The SignedData is encoded by the CmsSignatureBuilder unit and 
 
 ### Integration Pattern
 
-The Signing library references the package with a version pinned per target framework: the package's newest line
-builds only for the newest target frameworks, so the older target frameworks use the previous servicing line. NuGet
-resolves a consumer to the highest version required in its dependency graph. The classes are used per call and hold
-no global state; `SignedCms` and token objects need no disposal, and certificates returned from decoded structures
-belong to their collections. The OTS integration tests (`test/OtsSoftwareTests/`) reference the package directly with
-the same pins. Upgrading the package requires updating both project files, re-running the Signing and OTS tests, and a
-review of this design.
+The Signing library references the package with a plain (minimum) version per target framework: the package's newest
+line builds only for the newest target frameworks, so the older target frameworks use the previous servicing line. NuGet
+resolves a consumer to the highest version required in its dependency graph. The classes are used per call and hold no
+global state; `SignedCms` and token objects need no disposal, and certificates returned from decoded structures belong
+to their collections. The OTS integration tests (`test/OtsSoftwareTests/`) reference the package directly with the same
+versions. Upgrading the package keeps both project files at the same version, re-runs the Signing and OTS tests, and
+needs a review of this design.
