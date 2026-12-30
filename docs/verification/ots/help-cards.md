@@ -13,7 +13,7 @@ example results to the tests of the tool.
 
 HelpCards is a runtime library with no self-validation mode, so it is verified by integration tests
 in `test/OtsSoftwareTests/HelpCardsTests.cs`, the repository-level project for runtime OTS evidence.
-The project references the package directly, at the version that the tool pins, and not through
+The project references the package directly, at the version that the tool references, and not through
 the tool, so the evidence stays separate from the tests of PdfKitTool. The package build targets
 embed a small set of sample cards (`test/OtsSoftwareTests/Help/`) in the test assembly, and the
 tests compose them with the same options that the tool uses: a tool name and version, a closed tag

@@ -70,17 +70,15 @@
        nuspec of the package declares; Polyfill is source-only and compiled in. The conclusion applies only while the
        package still declares that license. -->
   <ItemGroup Label="License conclusions of shipped packages">
-    <SbomMarkConclude Include="DemaConsulting.FileScope" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.FileScope" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression (licenses.nuget.org/MIT)" />
-    <SbomMarkConclude Include="DemaConsulting.HelpCards" Version="[0.1.0, 0.2.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.HelpCards" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression (licenses.nuget.org/MIT)" />
-    <SbomMarkConclude Include="DemaConsulting.TestResults" Version="[1.10.0, 2.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.TestResults" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression (licenses.nuget.org/MIT)" />
-    <SbomMarkConclude Include="Polyfill" Version="[12.0.0, 13.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Polyfill" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression (licenses.nuget.org/MIT); source-only package compiled into the assembly" />
-    <SbomMarkConclude Include="System.Security.Cryptography.Pkcs" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression (licenses.nuget.org/MIT)" />
-    <SbomMarkConclude Include="System.Security.Cryptography.Pkcs" Version="[11.0.0, 12.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="System.Security.Cryptography.Pkcs" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression (licenses.nuget.org/MIT)" />
   </ItemGroup>
 

@@ -103,9 +103,7 @@
   <!-- License conclusion of the shipped System.Security.Cryptography.Pkcs package, grounded in the license expression
        (MIT) that its nuspec declares; the conclusion applies only while the package still declares that license. -->
   <ItemGroup Label="License conclusions of shipped packages">
-    <SbomMarkConclude Include="System.Security.Cryptography.Pkcs" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression (licenses.nuget.org/MIT)" />
-    <SbomMarkConclude Include="System.Security.Cryptography.Pkcs" Version="[11.0.0, 12.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="System.Security.Cryptography.Pkcs" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression (licenses.nuget.org/MIT)" />
   </ItemGroup>
 

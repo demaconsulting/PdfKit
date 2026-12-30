@@ -14,10 +14,10 @@ timestamp requests and tokens.
 
 CryptographyPkcs is a runtime library with no self-validation mode, so it is verified by integration tests in
 `test/OtsSoftwareTests/CryptographyPkcsTests.cs`, the repository-level project for runtime OTS evidence. The project
-references the package directly with the versions the Signing library pins, not through the library, so the evidence
-stays separate from the tests of PdfKitSigning. Certificates and keys are created in memory for each run (RSA 2048 and
-ECDSA P-256, and a time-stamping authority certificate with the critical timeStamping usage); responses of an authority
-are built in the tests, so nothing uses the network. The package is not mocked.
+references the package directly with the versions the Signing library references, not through the library, so the
+evidence stays separate from the tests of PdfKitSigning. Certificates and keys are created in memory for each run (RSA
+2048 and ECDSA P-256, and a time-stamping authority certificate with the critical timeStamping usage); responses of an
+authority are built in the tests, so nothing uses the network. The package is not mocked.
 
 The tests of PdfKitSigning separately verify the signatures and timestamps the library builds and checks; they are
 evidence for the PdfKitSigning requirements, not for this item.

@@ -12,7 +12,7 @@ the self-validation results of the tool to TRX and JUnit XML files.
 
 TestResults is a runtime library with no self-validation mode, so it is verified by integration tests
 in `test/OtsSoftwareTests/TestResultsTests.cs`, the repository-level project for runtime OTS
-evidence. The project references the package directly, at the version that the tool pins, and not
+evidence. The project references the package directly, at the version that the tool references, and not
 through the tool, so the evidence stays separate from the tests of PdfKitTool. The tests fill a
 result collection the way the self-validation of the tool does (a name, class name, code base,
 outcome, duration, and error message per test), serialize it with the real package, and check the

@@ -34,12 +34,12 @@ sets `SbomMarkConformance` to `ntia-2021`, so that `dotnet pack` evaluates the s
 the CI gate. A project that references a sibling project needs no further setting: the sibling is a
 first-party component of the package, with the version of the release.
 
-The projects that ship third-party packages also conclude their licenses with `SbomMarkConclude`, each
-grounded in the MIT expression that the nuspec of the package declares and valid only while the package
-still declares it: PdfKitSigning concludes System.Security.Cryptography.Pkcs, and PdfKitTool concludes that
-package, the DEMA Consulting packages FileScope, HelpCards, and TestResults, and the source-only Polyfill
-package. The warnings of a stale conclusion (SBM3046 and SBM3049) stay visible warnings, so that a
-dependency bump does not fail the build.
+The projects that ship third-party packages also conclude their licenses with `SbomMarkConclude`, each grounded in the
+MIT expression that the nuspec of the package declares (`Declared`) and valid only while the package still declares it;
+an item has no `Version`, so it covers every resolved version of the package, and a version that stops declaring MIT is
+reviewed again. PdfKitSigning concludes System.Security.Cryptography.Pkcs, and PdfKitTool concludes that package, the
+DEMA Consulting packages FileScope, HelpCards, and TestResults, and the source-only Polyfill package. The warnings of a
+stale conclusion (SBM3046 and SBM3049) stay visible warnings, so that a dependency bump does not fail the build.
 
 The third-party content that no package of the restore graph describes is recorded in decoration files
 that sit next to the projects (`sbom-decoration.yaml`, named by `SbomMarkDecorationFile`):
