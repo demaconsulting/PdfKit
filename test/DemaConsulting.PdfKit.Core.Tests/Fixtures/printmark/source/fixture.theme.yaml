@@ -1,0 +1,22 @@
+---
+printmark-theme: 1
+page-templates:
+  default:
+    header:
+      all: {left: "Fixture Header", center: none, right: none}
+      odd: {left: "Fixture Header", center: none, right: none}
+      even: {left: "Fixture Header", center: none, right: none}
+      first: {left: "Fixture Header", center: none, right: none}
+    footer:
+      all: {left: "Fixture Footer", center: none, right: "Sheet {page}"}
+      odd: {left: "Fixture Footer", center: none, right: "Sheet {page}"}
+      even: {left: "Fixture Footer", center: none, right: "Sheet {page}"}
+      first: {left: "Fixture Footer", center: none, right: "Sheet {page}"}
+    layers:
+      - id: decoration
+        kind: text
+        text: Side Decoration
+        artifact: true
+        box: {anchor: top-right, x: 0.5in, y: 1.2in, width: 2in, height: 0.3in}
+        align: right
+      - {id: draft, kind: watermark, text: DRAFT}

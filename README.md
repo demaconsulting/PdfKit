@@ -48,6 +48,10 @@ The diagram below shows how an application calls the libraries and how a user or
   as regions, superscript and subscript words, and monospace (code) text
 - 🔎 **Text Under Regions**: The letters and words under a highlight, underline, or link (or any region, rotated or
   not), with a documented overlap rule, to quote highlights and label links
+- 🧹 **Body Text Without Page Furniture**: Every letter reports whether it is body text or a header, footer, watermark,
+  or other artifact the file marks, and extraction can keep only the kinds you choose (for example the body alone, for
+  search or a language model); untagged files degrade to all body text, and a region of the page picks their headers
+  and footers by position
 - 🕵️ **Hidden Text and Layers**: Optional content (layers), clip tracking, and detection of invisible, clipped, and
   off-layer text, with options to mark or exclude it before the text reaches a language model; text PdfKit cannot judge
   is reported as undetermined, not hidden, so a renderer is asked only where needed
@@ -63,7 +67,9 @@ The diagram below shows how an application calls the libraries and how a user or
   limits
 - 🏷️ **Page Labels and Typed Metadata**: Give each page its label (`iv`, `A-12`) and find pages by label, read
   the document language, and read the XMP title, creators, dates, and PDF/A and PDF/UA identification as typed values
-  without parsing RDF, tolerant of damaged metadata, and read the decode array, component count, and intent of images
+  without parsing RDF, tolerant of damaged metadata, read and write custom document properties (information entries and
+  XMP properties in a namespace you name, declared for PDF/A as they are written), and read the decode array, component
+  count, and intent of images
 - 🔎 **Document Inspection**: List the fonts a document uses and whether each is embedded, list the JavaScript it
   carries and where, check whether it is a valid linearized fast web view, and read and set its viewer preferences
   (such as showing the title), page layout, and page mode, as typed values that never throw for damaged files (see

@@ -234,6 +234,14 @@ public static partial class PdfAChecker
                 {
                     issues.Add(new PdfAIssue(PdfAIssueKind.MissingExtensionSchema, $"The XMP metadata uses the schema {space}, which PDF/A does not predefine, without an extension schema description."));
                 }
+
+                // Every property of a described schema must be declared in its description as well (ISO 19005-2, 6.6.2.3.1)
+                var properties = profile.RequiresExtensionSchemas ? PdfAMetadata.FindUndeclaredProperties(xmp) : [];
+                foreach (var (prefix, space, name) in properties)
+                {
+                    var label = prefix.Length > 0 ? $"{prefix}:{name}" : name;
+                    issues.Add(new PdfAIssue(PdfAIssueKind.MissingExtensionSchema, $"The XMP property {label} is not declared in the extension schema of {space}."));
+                }
             }
         }
         catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException)

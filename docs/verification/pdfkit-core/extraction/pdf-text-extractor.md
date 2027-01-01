@@ -6,17 +6,20 @@ The `PdfTextExtractor` unit is verified with unit tests in `Extraction/PdfTextEx
 normalization and the private use glyphs, `Extraction/PdfTextNormalizationTests.cs`, which opens a page whose font has a
 ToUnicode map giving the codes A, B, and C a ligature, a private use character, and a decomposed letter). The glyph
 counts (`PdfTextStatistics`) are verified directly, with a page built by the document API, in
-`Extraction/PdfTextStatisticsTests.cs`. Every other test
-opens a hand-written one-page document from the `ExtractionTestFile` helper (written with the independent
-`PdfTestFileBuilder`) whose content states the case directly, with a test font of WinAnsiEncoding, width 500 for every
-code, and descent and ascent of −200 and 800, so every expected position is computed by hand. The extractor runs with
-its documented dependencies, the content interpreter and the page; nothing is mocked. Damaged content, broken fonts, and
-CID fonts without a ToUnicode map are written directly in the content and resources of the test document. Tests that run
-one interpreter over several pages use the `ForwardingContentDevice` test double, which forwards the interpreter's
-events to a `PdfTextExtractor` that the test can replace between runs. Cancellation tests never depend on timing: they
-use a token that is cancelled before the call, or the `CancelAfterContentDevice` test double, which cancels a
-`CancellationTokenSource` after it has been shown a given number of operations or glyphs and counts the operations,
-glyphs, and content runs it was shown, so the tests assert counts within the polling interval of the interpreter.
+`Extraction/PdfTextStatisticsTests.cs`. The content kinds are verified in
+`Extraction/PdfTextExtractorContentKindsTests.cs` with hand-written pages whose content states each artifact directly
+(the independent `PdfTestFileBuilder`), plus the untagged `canvasnet` fixture and a document written by PdfKit's
+structure writer. Every other test opens a hand-written one-page document from the `ExtractionTestFile` helper (written
+with the independent `PdfTestFileBuilder`) whose content states the case directly, with a test font of WinAnsiEncoding,
+width 500 for every code, and descent and ascent of −200 and 800, so every expected position is computed by hand. The
+extractor runs with its documented dependencies, the content interpreter and the page; nothing is mocked. Damaged
+content, broken fonts, and CID fonts without a ToUnicode map are written directly in the content and resources of the
+test document. Tests that run one interpreter over several pages use the `ForwardingContentDevice` test double, which
+forwards the interpreter's events to a `PdfTextExtractor` that the test can replace between runs. Cancellation tests
+never depend on timing: they use a token that is cancelled before the call, or the `CancelAfterContentDevice` test
+double, which cancels a `CancellationTokenSource` after it has been shown a given number of operations or glyphs and
+counts the operations, glyphs, and content runs it was shown, so the tests assert counts within the polling interval of
+the interpreter.
 
 #### Test Environment
 
@@ -92,6 +95,16 @@ N/A - standard test environment; all inputs are created in memory.
 - The embedded file, metadata, and image defect kinds have the values 20, 21, and 22 and are created as warnings; the
   shared issue log of the snapshots of document data keeps each message once in order, at most 100 defects followed by
   the one that says so, always keeps the limit issues and marks itself truncated by them, and returns copies.
+- Every letter has a content kind (`PdfLetter.ContentKind`, one single defined value) from the innermost `/Artifact`
+  sequence that encloses it (body when there is none; header, footer, watermark, other pagination, layout, background,
+  or other artifact by `/Type` and `/Subtype`, a subtype alone accepted), across forms and for indirect entries of a
+  named property list, independent of MCIDs and the structure tree. The default options (`ContentKinds` all) give the
+  same letters and text as before; a restricted choice drops the other kinds from the letters, the text, the text length
+  limit, the statistics, and the issues, does not apply their replacement text or bring them back through an enclosing
+  replacement, and still lets their paint cover earlier text; `None` and undefined bits are refused.
+  `PdfPageText.GetLetters` and `GetText` view one extraction by kind and combine with region selection. A file without
+  artifacts has only body letters, with no issue. These are verified in
+  `Extraction/PdfTextExtractorContentKindsTests.cs`.
 
 #### Test Scenarios
 
@@ -993,6 +1006,94 @@ page-space bounds and quadrilaterals of the letters give the same text. This sce
 **PdfPageText_GetTextIn_GapsAndLineBreaks_InsertSpaces**: "Hel" and "lo" shown separately but adjacent, "World" after a
 gap of 5 points, and "Next" on the next line give "Hello World Next" for the whole page, and a region over the end of
 "World" gives "rld". This scenario is tested by `PdfPageText_GetTextIn_GapsAndLineBreaks_InsertSpaces`.
+
+**PdfTextExtractor_Extract_EveryArtifactKind_ClassifiedByTypeAndSubtype**: one page with body text and one piece for
+each way of writing an artifact (header, footer, watermark, page number, pagination without subtype, layout,
+background, page, an artifact without properties, and an unknown type) gives each letter exactly the kind of its piece,
+always a single defined value that is one flag and never `None`, and no issue. This scenario is tested by
+`PdfTextExtractor_Extract_EveryArtifactKind_ClassifiedByTypeAndSubtype`.
+
+**PdfTextExtractor_Extract_OutsideEveryArtifact_LetterIsBody**: plain text, text in tagged content, and text in another
+marked-content sequence are all body. This scenario is tested by
+`PdfTextExtractor_Extract_OutsideEveryArtifact_LetterIsBody`.
+
+**PdfTextExtractor_Extract_PaginationArtifacts_ClassifiedBySubtype**,
+**PdfTextExtractor_Extract_LayoutAndBackgroundArtifacts_ClassifiedByType**,
+**PdfTextExtractor_Extract_OtherArtifacts_ClassifiedAsOtherArtifact** (boundary): pagination artifacts with the
+subtypes header, footer, and watermark, an unknown subtype, and none give header, footer, watermark, and other
+pagination twice; layout and background types give layout and background; an artifact marked by a tag alone, with an
+empty property list, of type page, inline, or an unknown type, or with an unknown subtype and no type is another
+artifact. These scenarios are tested by the tests of the same names.
+
+**PdfTextExtractor_Extract_SubtypeWithoutType_Accepted**,
+**PdfTextExtractor_Extract_TypeOtherThanPagination_WinsOverSubtype** (boundary): a header, footer, and watermark subtype
+without a type give those kinds; a layout type with a header subtype, a background type with a footer subtype, and an
+unknown type with a footer subtype give layout, background, and another artifact. These scenarios are tested by the
+tests of the same names.
+
+**PdfTextExtractor_Extract_NestedArtifacts_InnermostDecides**,
+**PdfTextExtractor_Extract_NamedPropertyListWithIndirectType_Classified**,
+**PdfTextExtractor_Extract_FormXObjects_ArtifactKindSpansForms**,
+**PdfTextExtractor_Extract_DocumentWithoutStructureTree_ArtifactsClassified**,
+**PdfTextExtractor_Extract_ArtifactMixedWithMcidAndOtherTags_StaysArtifact** (boundary): a layout artifact inside a
+header artifact gives its own kind and the outer text keeps the header kind; a property list named as a page resource
+with an indirect type and a direct subtype is a footer; an artifact inside a form drawn by body content and a form drawn
+inside an artifact both carry their kinds; a document whose catalog has no structure tree classifies the all-kinds
+page; an artifact with an MCID, body marked content inside an artifact, and an artifact inside tagged content are
+artifacts, and tagged content with no artifact is body. These scenarios are tested by the tests of the same names.
+
+**PdfTextExtractor_Extract_DefaultOptions_AllTextAsBefore** (golden): the all-kinds page extracted with the default
+options and with `All` chosen gives the same 41 letters and the text of the eleven pieces one after the other, and
+the default is `All`. This scenario is tested by `PdfTextExtractor_Extract_DefaultOptions_AllTextAsBefore`.
+
+**PdfTextExtractor_Extract_ChosenKinds_OnlyThoseLettersAndText** (theory): choosing the body, the header and footer,
+one kind, a combination, all artifacts, and everything but watermarks gives exactly the letters and text of those
+pieces in content order, with no issue. This scenario is tested by
+`PdfTextExtractor_Extract_ChosenKinds_OnlyThoseLettersAndText`.
+
+**PdfTextExtractionOptions_ContentKinds_InvalidValues_Throw** (error path): `None`, a bit that no kind has, and a
+combination with such a bit are refused with `ArgumentOutOfRangeException`; the default is `All`, and a copy made with
+`with` keeps the choice. This scenario is tested by `PdfTextExtractionOptions_ContentKinds_InvalidValues_Throw`.
+
+**PdfTextExtractor_Extract_ActualText_ExcludedArtifactWritesNoReplacement**,
+**PdfTextExtractor_Extract_ActualText_EnclosingSpanDoesNotRestoreExcludedText**: a footer with replacement text writes
+it only when the footer is extracted, and a body span keeps its replacement; a body span that holds an excluded footer
+letter writes its replacement once at its first body letter and nothing of the footer; a body span that holds only an
+excluded footer writes nothing. These scenarios are tested by the tests of the same names.
+
+**PdfTextExtractor_Extract_ExcludedKinds_NotChargedAgainstTextLimit**,
+**PdfTextExtractor_Extract_ExcludedKinds_NotCountedAsHidden**,
+**PdfTextExtractor_Extract_ExcludedKinds_ReportNoIssue**,
+**PdfTextExtractor_Extract_ExcludedArtifactPaint_StillCoversBodyText** (boundary): a 50-letter invisible footer does not
+count against a text limit of 5 when only the body (3 letters) is extracted, while the whole page is truncated; it is
+not counted as hidden when the body is extracted and counts 50 hidden glyphs when the footer alone is chosen; it gives
+no issue for the body alone while the whole page reports the limit; and an opaque rectangle in a background artifact
+still hides the body text under it as occluded whether the artifact is extracted or not. These scenarios are tested by
+the tests of the same names.
+
+**PdfTextExtractor_Extract_UntaggedFixture_EveryLetterIsBody**,
+**PdfTextExtractor_Extract_UntaggedFixture_ArtifactChoiceGivesNothing**: a file from another producer without marked
+content (`canvasnet.text-embedded-truetype-font.pdf`) has only body letters and the body choice gives the text and
+letters of the default; the footer choice and the artifact choice give no text, no letter, and no issue. These
+scenarios are tested by the tests of the same names.
+
+**PdfPageText_GetLetters_ByKind_AgreeWithExtractionTimeChoice**,
+**PdfPageText_GetText_ByKind_JoinedLikeRegionText**,
+**PdfPageText_GetLettersAndGetText_NoKind_SelectsNothing**,
+**PdfPageText_GetLettersAndGetText_UndefinedFlag_Throws**,
+**PdfPageText_GetTextIn_HeaderBand_ComposesWithContentKinds**: the letters of the complete extraction by kind are those
+of the extraction-time choice and a view of a restricted extraction has only its letters; the text joins like the text
+of a region; `None` selects nothing and gives empty text; an undefined bit is refused with
+`ArgumentOutOfRangeException`; the top band of the displayed page gives the header text with everything extracted and
+nothing with the body only, and the body region gives the body. These scenarios are tested by the tests of the same
+names.
+
+**PdfStructureContent_Link_ContentKinds_ArtifactsAgreeWithLetterKinds**: a document written by the structure writer
+with a header, a layout, and a footer artifact and a tagged paragraph is linked with everything extracted (three
+artifacts whose type and subtype agree with the kind of their letters, an independent check of the classifier) and with
+the body only (no artifact, the paragraph's text linked). This scenario is a regression check of the
+`PdfStructureContent` unit and the classifier together and is tested by
+`PdfStructureContent_Link_ContentKinds_ArtifactsAgreeWithLetterKinds`.
 
 **IssueLog_Add_DuplicateMessages_KeptOnceInOrder**,
 **IssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept**,

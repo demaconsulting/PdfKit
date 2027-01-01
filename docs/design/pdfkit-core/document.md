@@ -101,6 +101,10 @@ consumer needs a single `using` directive for the common types. It contains twen
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
+- **PdfXmpProperties** — custom text properties of the XMP metadata in a namespace the caller names
+  (`PdfDocument.FindXmpProperty`, `GetXmpProperties`, and `SetXmpProperty`): read exactly, set as one simple text
+  element, and removed, each written property declared in a PDF/A extension schema description so that the packet stays
+  valid in either order with the PDF/A output and the PDF/UA schema.
 - **PdfAOutput** — PDF/A-3 output (`PdfAConformance`, `PdfIccProfiles`, and `PdfDocument.EnablePdfA`,
   `PdfDocument.PdfA`): the identification, the extension schema description of the PDF/UA identification, the XMP
   properties kept equal to the information dictionary, a `GTS_PDFA1` output intent with an sRGB profile generated in
@@ -435,6 +439,22 @@ the values the document reports.
   member throws `ObjectDisposedException` once the document is disposed; not thread-safe; the caller owns the document's
   version for an entry that a later PDF version introduced.
 
+**PdfXmpProperties**: custom XMP properties of a document.
+
+- *Type*: The members `FindXmpProperty`, `GetXmpProperties`, and `SetXmpProperty` of the sealed public class
+  `PdfDocument` (the part `PdfDocument.XmpProperties.cs`) and the internal static `XmpPropertyEditor`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: A property of a namespace is read as the exact text stored (attribute, simple element, or the default or
+  first item of an `rdf:Alt`, `rdf:Seq`, or `rdf:Bag`); `SetXmpProperty` writes it as one simple text element and
+  declares it (value type `Text`, category `external`, a description) in the extension schema description of its
+  namespace, whether or not the document is PDF/A, and a null value removes both; equal writes change nothing.
+- *Constraints*: Reading never throws for the content of a document (missing, unreadable, or hostile metadata gives null
+  or empty; at most 1,000 descriptions are read); writing to a packet that cannot be read throws `PdfFormatException`
+  and changes nothing; reserved namespaces and prefixes, names that are not XML names, and values XML cannot hold
+  exactly (including a carriage return) are refused; a namespace name is an identifier that is never fetched or used
+  for a security decision. Properties are written before signing: a later write is a later revision that the signature
+  does not cover.
+
 **PdfXmpInfo and its companions**: the typed XMP metadata of a document.
 
 - *Type*: The sealed public class `PdfXmpInfo` (created only by `PdfDocument.GetXmpInfo`) and the record
@@ -661,7 +681,9 @@ Metadata and annotations work as follows:
    built lazily over the page count. `PdfDocument.Language` reads the catalog's `/Lang` on each call and writes it when
    set (null removes it). `PdfDocument.GetXmpInfo` decodes and parses the metadata stream with the same safe XML parser
    as the XMP text and document members and gives the result to `PdfXmpInfo.Read`, which never throws for the metadata.
-   The rules and the bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`. PDF/A-3 output
+   The rules and the bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`. The custom XMP properties
+   (`FindXmpProperty`, `GetXmpProperties`, and `SetXmpProperty`) read and write the same packet through
+   `GetXmpMetadataDocument` and `SetXmpMetadata(XDocument)`, as the `PdfXmpProperties` unit designs. PDF/A-3 output
    (`PdfDocument.EnablePdfA`) is written by the `PdfAOutput` unit: it stores the level, and `CompleteCatalogWriters`
    completes it (the information defaults, the synchronized XMP metadata, the output intent, and the associated files)
    before every save, so that information set after enabling is synchronized; `PdfAChecker` reads the saved document

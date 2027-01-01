@@ -34,7 +34,10 @@ associated-file completion is a member of `PdfEmbeddedFileBuilder` (`EnsureAssoc
   that the checker uses.
 - **SRgbProfileBuilder** (internal static class): builds the profile bytes. The layout follows ICC.1:2001-04 and is
   described under *Key Methods*.
-- **PdfAMetadata** (internal static class): the XMP writer and the finder of schemas without a description.
+- **PdfAMetadata** (internal static class): the XMP writer, the finders of schemas without a description and of
+  properties without a declaration, and the packet helpers (the namespaces, `GetOrAddRdf`, `AddDescription`,
+  `NewPacket`, the schema description readers, and `IsManagedNamespace`) that the custom property editor of the
+  `PdfXmpProperties` unit shares.
 
 #### Key Methods
 
@@ -63,7 +66,11 @@ a disposed document, stores the level, and completes at once. **CompletePdfA** (
    `pdfaid` but not `pdfuaid`, so PDF/A-3 with PDF/UA-1 needs the description. The extension schema is added before the
    properties, which are always appended last, so a rewrite of unchanged information produces an equal tree; the packet
    is written (`SetXmpMetadata`) only when the tree differs from what was read, so saving twice reuses the metadata
-   stream.
+   stream. Every other property of the packet is kept, the custom properties written by `SetXmpProperty` and their
+   extension schema descriptions among them (they are not managed properties, and the PDF/UA description is added to the
+   first bag, which those descriptions share), so the order of `SetXmpProperty` and `EnablePdfA` does not matter. Custom
+   entries of the information dictionary are not mirrored: ISO 19005-1 requires the equivalence of the standard entries
+   only, ISO 19005-2 and 19005-3 have no such rule, and ISO 19005-4 allows only `/ModDate` in the dictionary.
 3. Adds the output intent when the catalog has no `/OutputIntents` entry of the subtype `GTS_PDFA1`: a dictionary
    `/Type /OutputIntent /S /GTS_PDFA1` with `/OutputConditionIdentifier`, `/OutputCondition`, and `/Info` set to
    `sRGB IEC61966-2.1`, `/RegistryName` `http://www.color.org`, and `/DestOutputProfile`, a Flate-compressed stream of

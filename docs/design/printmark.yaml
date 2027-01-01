@@ -42,6 +42,7 @@ parts:
       - pdfkit-core/document/pdf-linearization.md
       - pdfkit-core/document/pdf-viewer-preferences.md
       - pdfkit-core/document/pdf-xmp-info.md
+      - pdfkit-core/document/pdf-xmp-properties.md
       - pdfkit-core/document/pdf-action.md
       - pdfkit-core/document/pdf-named-destination-builder.md
       - pdfkit-core/document/review-annotation-writer.md

@@ -783,9 +783,14 @@ info.SetCustomEntry("Department", "Legal");
 info.SetCustomEntry("Reviewed", null); // removes the entry
 ```
 
-`PdfDate.TryParse` parses a PDF date found elsewhere, for example in an annotation. It accepts the common variants
-writers produce: a missing `D:` prefix, missing trailing fields, and the PDF 1.7 offset form with a trailing
-apostrophe. A date without an offset is taken as universal time:
+Which store should a custom fact go in? A custom entry of the information dictionary is read by every PDF tool, but it
+is the legacy store: PDF/A-1 to PDF/A-3 allow custom keys and do **not** require them to be repeated in the XMP metadata
+(only the standard entries must agree, and only in PDF/A-1), PdfKit does not copy them into XMP, and PDF/A-4 allows only
+`/ModDate` in the information dictionary. For a fact that machines read (a digest, an identifier, an approver) use a
+custom XMP property (see *Custom XMP Properties*), and keep a custom entry only for legacy readers. Write both before
+signing the document (see *Digital Signatures*). `PdfDate.TryParse` parses a PDF date found elsewhere, for example in an
+annotation. It accepts the common variants writers produce: a missing `D:` prefix, missing trailing fields, and the PDF
+1.7 offset form with a trailing apostrophe. A date without an offset is taken as universal time:
 
 ```csharp
 if (PdfDate.TryParse("D:20240131154500+01'00'", out var date))
@@ -2025,6 +2030,80 @@ bow tie) is replaced by its bounds, a region without area contains no letter, an
 glyph) is judged by its center. `PdfLetter.IsIn(region, rule)` tests one letter. A display-space region is mapped back
 to page space with the inverse of `PdfPage.DisplayTransform` (`PdfMatrix.TryInvert`), so it is exact on rotated pages.
 
+### Body Text, Headers, Footers, and Watermarks
+
+Running headers, footers, page numbers, and watermarks repeat on every page, which makes them noise for a search index
+or a language model. A producer that tags its output marks them as artifacts (`/Artifact` marked content, see
+*Artifacts*), and text extraction tells them apart from the body by that marked content alone: it needs no structure
+tree and no `/MarkInfo`. Every `PdfLetter` has a `ContentKind`, one value of the `PdfContentKinds` flags enumeration,
+and `PdfTextExtractionOptions.ContentKinds` chooses the kinds that an extraction keeps (`All` by default, which is the
+extraction you always had):
+
+| Kind | The letter is in |
+| --- | --- |
+| `Body` | no `/Artifact` sequence |
+| `Header`, `Footer`, `Watermark` | an artifact of type `Pagination` with that subtype (a subtype alone is accepted) |
+| `OtherPagination` | a pagination artifact with another subtype (`PageNum`, `Bates`) or none |
+| `Layout`, `Background` | an artifact of that type (a type other than `Pagination` wins over the subtype) |
+| `OtherArtifact` | any other artifact: no type, `Page`, `Inline`, or an unknown type |
+
+`Artifacts` combines every artifact kind, and `All` is `Body | Artifacts`. The innermost `/Artifact` sequence that
+encloses a glyph decides, also in a form XObject that the page draws. This works on files that PrintMark compiles, on
+pages you write with `PdfContentBuilder.Artifact`, and on any other tagged file:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+var page = document.Pages[0];
+
+// The body alone: no header, footer, or watermark, and nothing of them in Letters, Text, or the text length limit
+var body = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Body });
+Console.WriteLine(body.Text);
+
+// Everything but watermarks
+var withoutMarks = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.All & ~PdfContentKinds.Watermark });
+
+// One extraction, several views: the body, the footer, and the letters of a kind
+var all = PdfTextExtractor.Extract(page);
+Console.WriteLine(all.GetText(PdfContentKinds.Body));
+Console.WriteLine(all.GetText(PdfContentKinds.Header | PdfContentKinds.Footer));
+foreach (var letter in all.GetLetters(PdfContentKinds.Watermark))
+{
+    Console.WriteLine($"'{letter.Text}' is {letter.ContentKind}");
+}
+```
+
+A letter of a kind that the options leave out is dropped like hidden text that is excluded: it is not in `Letters` or
+`Text`, is not charged to `MaxTextLength`, is not counted in `Statistics`, gives no issue, and its replacement text
+(`/ActualText`) is not applied. Its paint still counts, so an artifact that covers body text still makes that text
+`Occluded`. `PdfPageText.GetLetters(kinds)` and `GetText(kinds)` are views of an extraction that kept the kinds; the
+text is joined like `GetTextIn` (with a space at a gap or a line change, and without replacement text).
+`PdfContentKinds.None` is refused by the options, since extracting nothing is a mistake, and gives no letters in the
+views. Linking a structure tree with `PdfStructureContent.Link` uses the same options
+(`PdfStructureContentOptions.Text`): the letters of a kind that is left out are in no element and in no `PdfArtifact`.
+
+**Untagged files.** Most files have no artifact marks. Every letter of such a file is `Body`, so `ContentKinds = Body`
+gives the same text as the default, an artifact kind gives an empty text, and nothing is reported or thrown. The same
+holds for a tagged file that marks no artifacts. To take the header or footer out of such a file, select it by position
+with the region overloads of *Text Under a Region*: the bands of the displayed page that hold them. Region extraction
+composes with the kinds (extract the kinds you want, then ask for a region):
+
+```csharp
+// Page furniture of an untagged file, by position: the top and bottom 50 points of the displayed page
+var text = PdfTextExtractor.Extract(page);
+var header = text.GetTextIn(new PdfDisplayRectangle(0, 0, page.DisplayWidth, 50));
+var footer = text.GetTextIn(new PdfDisplayRectangle(0, page.DisplayHeight - 50, page.DisplayWidth, 50));
+
+// Tagged files: the same band, restricted to what the file marks as a header
+var taggedHeader = text.GetLettersIn(new PdfDisplayRectangle(0, 0, page.DisplayWidth, 50))
+    .Where(letter => letter.ContentKind == PdfContentKinds.Header);
+```
+
+For a better guess than a fixed band, the Layout package finds headers, footers, and page numbers that repeat from page
+to page (see *Headers, Footers, and Page Numbers* under *Layout Analysis*); it also honors the artifact marks of a
+tagged file.
+
 ### Cancellation
 
 Extraction of a hostile or very large page can take long even within its limits. The extraction and reading methods
@@ -3261,6 +3340,73 @@ writes it as a new, uncompressed UTF-8 metadata stream named by the catalog; sav
 that scan files for XMP packets find it. `RemoveXmpMetadata` removes the catalog's entry. PdfKit does not keep the XMP
 metadata and the document information (`Info`) in step: update both when both should change.
 
+### Custom XMP Properties
+
+`SetXmpProperty`, `FindXmpProperty`, and `GetXmpProperties` read and write named text facts in the XMP metadata, in a
+namespace that you choose (the URI of your own schema) with a prefix of your choice, without writing RDF:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+const string Report = "https://example.com/ns/report/1.0/";
+using var document = PdfDocument.Create();
+document.AddPage(PdfPageSize.A4);
+
+document.SetXmpProperty(Report, "rep", "Digest", "sha256:9f2c5a", "The digest of the text the report was made from");
+document.SetXmpProperty(Report, "rep", "Approver", "Jane Doe");
+
+Console.WriteLine(document.FindXmpProperty(Report, "Digest")); // sha256:9f2c5a
+foreach (var (name, text) in document.GetXmpProperties(Report))
+{
+    Console.WriteLine($"{name} = {text}");                      // Digest = sha256:9f2c5a, then Approver = Jane Doe
+}
+
+document.SetXmpProperty(Report, "rep", "Approver", null);       // removes the property and its declaration
+```
+
+A value is text and is read back exactly (Unicode, `&`, `<`, leading and trailing spaces, tabs, line feeds, and the
+empty string all survive a save). Numbers and dates are yours to format; structured values are not written. The
+arguments are checked before anything changes, with `ArgumentException`: the namespace must be an absolute URI without
+white space and must not be one that PDF/A or PdfKit manages (the Dublin Core, XMP Basic, PDF, and other standard
+schemas, RDF, XML, the XMP wrapper, and the PDF/UA identification, for which PdfKit has its own members); the prefix and
+the name must be XML names without a colon, the prefix must not start with `xml` and must not be one that PDF/A or XMP
+reserves (`dc`, `xmp`, `pdf`, `pdfaid`, `pdfaExtension`, and so on); and the value must not contain a character that XML
+cannot hold or a carriage return, which XML readers turn into a line feed and which could therefore not be read back
+exactly. If the packet already binds the namespace to a prefix, that prefix is used and the one you pass is ignored; a
+prefix that the packet binds to another namespace is refused.
+
+The optional `description` is the human-readable description that PDF/A requires for each property. Each written
+property is declared in the extension schema description of its namespace (the `pdfaExtension:schemas` markup, with the
+value type `Text` and the category `external`), **whether or not the document is a PDF/A document**, in the same place
+where PdfKit describes the PDF/UA identification. A valid existing description is kept when you give none, a given one
+replaces it, and one is generated (`Custom property Digest`) for a new property. Because the declaration is written with
+the property, the order does not matter: you can set properties before or after `EnablePdfA`, with or without PDF/UA
+(`EnablePdfA` only rewrites its own properties), and the result passes `PdfAChecker`, which reports an XMP property
+that its schema description does not declare (the individual properties of the schemas PDF/A defines are not checked).
+Setting an equal value again changes nothing and adds no revision to an incremental save; removing a property that is
+absent creates no metadata.
+
+| Store | PDF/A-1 to PDF/A-3 | PDF/A-4 |
+| --- | --- | --- |
+| XMP property (`SetXmpProperty`) | Declaration required (written for you) | Declaration not required |
+| Info entry (`SetCustomEntry`) | Allowed; no XMP copy required | Forbidden (only `/ModDate`) |
+
+Reading is tolerant: a document without metadata, or with metadata that is damaged or has a document type definition,
+gives `null` or an empty result and never throws, and the same property is found in the attribute form or in the first
+(or `x-default`) item of an `rdf:Alt`, `rdf:Seq`, or `rdf:Bag` that another tool wrote. Writing to a packet that cannot
+be read throws `PdfFormatException` and leaves it as it was, instead of replacing it. The read is bounded at 1,000
+descriptions. `SetXmpMetadata` and `RemoveXmpMetadata` replace or drop the whole packet, custom properties included, so
+set the raw XMP first and the properties after it. For a PDF/A document, build it first and check it with
+`PdfAChecker` (see *Checking PDF/A Files*); the samples that the build validates with veraPDF include a document with
+custom properties.
+
+Write the properties before you sign the document. A property written before signing is inside the bytes the signature
+covers, whether the document was saved, is created in memory, or is an opened document with pending edits (which the
+signer saves as their own revision first). A property written after signing is a later revision: the digest and the
+signature value still verify for what the signature covered, but it no longer covers the whole file, and the
+verification classifies the later change as one that no signature permits, so the signature is no longer reported as
+intact (see *Digital Signatures*).
+
 ### Typed XMP Properties
 
 `GetXmpInfo` reads the properties applications ask for most and gives them typed, so you do not have to walk the RDF
@@ -3863,11 +4009,13 @@ foreach (var issue in PdfAChecker.Check(reopened))
 
 **What is written.** The XMP metadata gets `pdfaid:part` 3 and `pdfaid:conformance` (`A`, `B`, or `U`), and, when the
 metadata uses the PDF/UA identification, the extension schema description for `pdfuaid` that PDF/A requires (an
-incomplete description of it is replaced, and it uses the prefix the metadata binds). The XMP
-properties are kept equal to the information dictionary (`Title`, `Author`, `Subject`, `Keywords`, `Creator`,
-`Producer`, and both dates) at every save, also for values you set after calling `EnablePdfA`; a producer
-(`DemaConsulting.PdfKit`) and the two dates are set when they are missing. The catalog gets a `GTS_PDFA1` output intent
-with `sRGB IEC61966-2.1` and an embedded ICC profile. The profile is generated in code from the published sRGB
+incomplete description of it is replaced, and it uses the prefix the metadata binds). The XMP properties are kept equal
+to the information dictionary (`Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, and both dates) at every
+save, also for values you set after calling `EnablePdfA`; a producer (`DemaConsulting.PdfKit`) and the two dates are set
+when they are missing. Other XMP properties are kept, the custom properties of *Custom XMP Properties* and their
+extension schema descriptions among them, in whichever order you call `SetXmpProperty` and `EnablePdfA`; custom
+information entries are not copied into XMP, which PDF/A-3 does not require. The catalog gets a `GTS_PDFA1` output
+intent with `sRGB IEC61966-2.1` and an embedded ICC profile. The profile is generated in code from the published sRGB
 parameters (no profile file is shipped, so there is no license to carry); `PdfIccProfiles.SRgb` gives its bytes. Files
 embedded without a relationship become associated files with the relationship `Unspecified`, a media type
 (`application/octet-stream` when you gave none), and a modification date. Every full save writes the file identifier
@@ -3958,10 +4106,11 @@ check, such as the `/CIDSet` of a subset CID font; run veraPDF for the verdict t
 **How do I check a file against PDF/A-4?** Run `pdfkit check-pdfa file.pdf --level 4` (or `4e`, `4f`), call
 `PdfAChecker.Check` with `PdfAConformance.A4`, `A4e`, or `A4f`, or leave the level out for a file whose XMP metadata
 claims PDF/A-4 (`pdfaid:part` 4, `pdfaid:rev` 2020, and for the engineering and file levels `pdfaid:conformance` `E` or
-`F`). A PDF/A-4 file has a `%PDF-2.n` header, no information dictionary (the metadata lives in the XMP packet), and for
-level F an `/EmbeddedFiles` entry in the name dictionary of the catalog (veraPDF rule 6.9-5; the name tree may be empty,
-and a file that is only associated or attached by an annotation does not count); the checker reports each of these.
-Unlike the earlier parts, a file of one level of PDF/A-4 does not satisfy a request for another level of the part.
+`F`). A PDF/A-4 file has a `%PDF-2.n` header, no information dictionary unless the catalog has `/PieceInfo`; when
+present, it may contain only `/ModDate` (the metadata lives in the XMP packet), and for level F an `/EmbeddedFiles`
+entry in the name dictionary of the catalog (veraPDF rule 6.9-5; the name tree may be empty, and a file that is only
+associated or attached by an annotation does not count); the checker reports each of these. Unlike the earlier parts, a
+file of one level of PDF/A-4 does not satisfy a request for another level of the part.
 
 **What differs per part.** The four parts share one rule set; a level only changes how it is applied:
 
@@ -3976,7 +4125,7 @@ Unlike the earlier parts, a file of one level of PDF/A-4 does not satisfy a requ
 | Cross-reference streams, object streams | forbidden | allowed | allowed |
 | JPEG 2000 (`JPXDecode`) | forbidden | allowed | allowed |
 | Information dictionary and XMP | must agree, one `dc:creator` | not required | not required |
-| XMP extension schemas | required | required | required |
+| XMP extension schemas | required, also per property | required, also per property | required, also per property |
 | Attachments | none | PDF/A-1 or PDF/A-2 files only | any format, associated |
 | Names of attachments | n/a | `/F` and `/UF` | `/F` and `/UF` |
 | Action types | GoTo, GoToR, Thread, URI, Named, SubmitForm | those and GoToE (allow-list) | the same |
@@ -4034,10 +4183,11 @@ from the catalog are counted in one `ForbiddenFilter` issue of its own), no exte
 `/NeedAppearances true`, no XFA, no automatic optional content states, a valid `%PDF-` header (a file opened without
 one, or with an invalid version, has the version 1.4 assumed for it and is reported as `VersionNotSupported`, so the
 assumed version never passes the header check), and, in PDF/A-1 to PDF/A-3, XMP extension schemas for the properties
-PDF/A does not predefine. The information dictionary and the XMP metadata are required to be equal in PDF/A-1 only
-(title, author with exactly one `dc:creator`, subject, keywords, creator, producer, and both dates, each when the
-information entry is present); PDF/A-2 and PDF/A-3 do not require it, and PDF/A-4 forbids the information dictionary
-instead.
+PDF/A does not predefine (a namespace without a description is reported, and so is a property that the description of
+its schema does not declare; custom properties written with `SetXmpProperty` are declared as they are written). The
+information dictionary and the XMP metadata are required to be equal in PDF/A-1 only (title, author with exactly one
+`dc:creator`, subject, keywords, creator, producer, and both dates, each when the information entry is present); PDF/A-2
+and PDF/A-3 do not require it, and PDF/A-4 allows only `/ModDate` in the information dictionary instead.
 
 For PDF/A-4 (ISO 19005-4, based on PDF 2.0) the checker reports a header other than `%PDF-2.n` (6.1.2-1), a missing or
 other `pdfaid:rev` than 2020 (6.7.3-5) and a conformance letter other than none, `E`, or `F` (6.7.3-3), a trailer with
@@ -4087,7 +4237,7 @@ rest is left to veraPDF:
 | Header, file identifier, encryption | Checked | Checked | Checked | Checked |
 | Output intent and ICC header | Checked | Checked | Checked | Checked |
 | Device colors against the output intent | Checked | Checked | Checked | Checked, with page intent and blending space |
-| XMP extension schemas | Checked | Checked | Checked | Not needed |
+| XMP extension schemas (namespaces and properties) | Checked | Checked | Checked | Not needed |
 | Information dictionary | Matches XMP | Not checked | Not checked | Absence rules |
 | Fonts embedded, Unicode (A, U) | Checked | Checked | Checked | Embedded only |
 | Filters, external streams | Checked | Checked | Checked | Checked |
@@ -4256,7 +4406,9 @@ marked as an artifact. `Artifacts` lists them in content order, each a `PdfArtif
 `Letters`, `Images`, and `Text`. `Attached` holds each of `/Top`, `/Bottom`, `/Left`, and `/Right` at most once, as
 found among the first 16 entries of the artifact's `/Attached` array; other entries are ignored. Content that is
 neither linked nor an artifact is reported in `UnreferencedLetters`, `UnreferencedImages`, and
-`UnreferencedAnnotations`.
+`UnreferencedAnnotations`. To extract the text without the artifacts, or only some kinds of them, without a structure
+tree, use `PdfTextExtractionOptions.ContentKinds` (see *Body Text, Headers, Footers, and Watermarks* under *Extracting
+Text*).
 
 ### Logical Reading Order
 
@@ -7466,6 +7618,15 @@ supported for encrypted documents; they throw `PdfUnsupportedFeatureException`. 
 `InvalidOperationException`, because its byte offsets are not reliable: save it in full, open the saved file, and sign
 that.
 
+**Write document properties before signing.** The custom properties of a document (entries of the information
+dictionary, see *Document Information*, and XMP properties, see *Custom XMP Properties*) that were written before
+signing are inside the signed bytes: a saved file, a document created in memory, and the pending edits of an opened
+document (which become their own revision before the signature's) all give a signed file that reads the same values and
+a signature that covers the whole file. A property written after signing is a later revision that the signature does not
+cover: the digest and the signature value still verify, `CoversWholeFile` is `false`, the later revision is classified
+as `PdfModificationLevel.Other` (a change that no signature permits), and the signature is therefore not reported as
+intact (`IsIntact`) unless the analysis of later changes is switched off (`PdfVerificationOptions.AnalyzeChanges`).
+
 ### Signature Options
 
 `PdfSignatureOptions` holds the choices of a signature; every one has a default:
@@ -8143,7 +8304,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `pdfa.missing-language` | `PdfAIssue` | The catalog has no `/Lang` entry, which the conformance level requires. |
 | `pdfa.missing-output-intent` | `PdfAIssue` | The document has no output intent. |
 | `pdfa.invalid-output-intent` | `PdfAIssue` | An output intent is not valid. |
-| `pdfa.missing-extension-schema` | `PdfAIssue` | A property the XMP metadata uses has no extension schema. |
+| `pdfa.missing-extension-schema` | `PdfAIssue` | An XMP property has no extension schema or is not declared in it. |
 | `pdfa.information-mismatch` | `PdfAIssue` | The information dictionary and the XMP metadata disagree. |
 | `pdfa.missing-file-identifier` | `PdfAIssue` | The trailer has no file identifier. |
 | `pdfa.version-not-supported` | `PdfAIssue` | The PDF version is not supported by the conformance level. |
@@ -8448,6 +8609,12 @@ new.
 - `void RemoveXmpMetadata()`: removes the catalog's `/Metadata` entry.
 - `PdfXmpInfo? GetXmpInfo()`: the typed view of the XMP metadata; `null` when there is none; never throws for metadata
   it cannot read (see *Typed XMP Properties*).
+- `string? FindXmpProperty(string namespaceUri, string name)`, `IReadOnlyDictionary<string, string>
+  GetXmpProperties(string namespaceUri)`, and `void SetXmpProperty(string namespaceUri, string prefix, string name,
+  string? value, string? description = null)`: read, list, and set (`null` removes) custom text properties in a
+  namespace you name; a written property is declared in a PDF/A extension schema description; reading never throws for
+  damaged metadata, and writing to a packet that cannot be read throws `PdfFormatException` (see *Custom XMP
+  Properties*).
 - `string? Language`: the catalog's `/Lang` text, or `null`.
 - `PdfLinearization? Linearization`: the linearization (fast web view) of the file as it was opened, or `null` when the
   file is not linearized; cached (see *Linearization*).
@@ -9008,7 +9175,9 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 `double MinimumContrast` (1.1), and
 `PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
 `bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`; the enum is `None`, `NFC`,
-and `NFKC`).
+and `NFKC`), and `PdfContentKinds ContentKinds` (`All`; see *Body Text, Headers, Footers, and Watermarks*).
+`public enum PdfContentKinds` is the flags enum `None`, `Body`, `Header`, `Footer`, `Watermark`, `OtherPagination`,
+`Layout`, `Background`, `OtherArtifact`, `Artifacts` (every artifact kind), and `All` (`Body | Artifacts`).
 `public static class PdfTextNormalizer`: `string Normalize(string text, bool expandLigatures, PdfUnicodeNormalization
 normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivateUse(string text)`.
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
@@ -9044,10 +9213,13 @@ which extracts only the annotations selected by the options (see *Annotation Tex
 `public enum PdfOverlapRule` (`Center`, `HalfArea`, `Any`, `Contained`) decides when a letter is in a region (see *Text
 Under a Region*). `PdfPageText` has `IReadOnlyList<PdfLetter> GetLettersIn(region, PdfOverlapRule rule = Center)` and
 `string GetTextIn(region, PdfOverlapRule rule = Center)` for a `PdfQuadrilateral`, an `IReadOnlyList<PdfQuadrilateral>`,
-a `PdfRectangle` (page space), and a `PdfDisplayRectangle` (display space); `PdfLetter` has `bool IsIn(region,
-PdfOverlapRule rule = Center)` for a quadrilateral, a rectangle, and a list; `PdfMatrix` has `bool TryInvert(out
-PdfMatrix inverse)`. `PdfTextMarkupAnnotation` has `GetMarkedLetters(PdfPageText, rule)` and `GetMarkedText`, and
-`PdfLinkAnnotation` has `GetLinkLetters(PdfPageText, rule)` and `GetLinkText`.
+a `PdfRectangle` (page space), and a `PdfDisplayRectangle` (display space); `PdfLetter` has
+`bool IsIn(region, PdfOverlapRule rule = Center)` for a quadrilateral, a rectangle, and a list; `PdfMatrix` has
+`bool TryInvert(out PdfMatrix inverse)`. `PdfPageText` also has
+`IReadOnlyList<PdfLetter> GetLetters(PdfContentKinds kinds)` and `string GetText(PdfContentKinds kinds)`, the views of
+an extraction by kind, and `PdfLetter` has `PdfContentKinds ContentKind`. `PdfTextMarkupAnnotation` has
+`GetMarkedLetters(PdfPageText, rule)` and `GetMarkedText`, and `PdfLinkAnnotation` has
+`GetLinkLetters(PdfPageText, rule)` and `GetLinkText`.
 
 `public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, string Message) : IPdfIssue`: a problem
 found while reading or extracting, with `string Code` (the stable code of the reason; for an issue made from a content
@@ -9063,11 +9235,11 @@ annotation, embedded file, metadata, image, and trailer kinds listed under *The 
 `public enum PdfIssueSeverity` (not exhaustive): `Information`, `Warning`, and `Error`.
 
 `public sealed record PdfLetter`: one glyph; `Text` (`null` when the font gives none), `bool HasUnicode`, `Code`, `Cid`,
-`GlyphId`, `GlyphName`, `Font`, `FontName`,
-`FontSize`, `PointSize`, `Origin`, `EndPoint`, `Quad`, `Bounds`, `DisplayBounds`, `Rotation`, `RenderingMode`,
-`IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent`, `Mcid`, `MarkedContentTags`, `ActualText`,
-`ActualTextSpan`, `Location`, `IndexInOperation`, `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`
-(the annotation and form field whose appearance drew the glyph; `null` for the page's own letters).
+`GlyphId`, `GlyphName`, `Font`, `FontName`, `FontSize`, `PointSize`, `Origin`, `EndPoint`, `Quad`, `Bounds`,
+`DisplayBounds`, `Rotation`, `RenderingMode`, `IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent`,
+`Mcid`, `MarkedContentTags`, `ContentKind`, `ActualText`, `ActualTextSpan`, `Location`, `IndexInOperation`,
+`SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName` (the annotation and form field whose appearance drew
+the glyph; `null` for the page's own letters).
 
 ### PdfImageExtractor and PdfPageImage
 

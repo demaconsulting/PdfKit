@@ -79,6 +79,10 @@ internal static class Program
         ("pdfa-1b-paint.pdf", SampleDocuments.CreatePdfA1Paint),
         ("pdfa-1b-paint-soft-mask.pdf", SampleDocuments.CreatePdfA1WithPaintSoftMask),
         ("pdfa-3b-paint-cmyk-shading.pdf", SampleDocuments.CreatePdfA3WithPaintCmykShading),
+        ("pdfa-3b-properties.pdf", SampleDocuments.CreatePdfA3Properties),
+        ("pdfa-2b-properties.pdf", SampleDocuments.CreatePdfA2Properties),
+        ("pdfa-1b-properties.pdf", SampleDocuments.CreatePdfA1Properties),
+        ("pdfa-3b-undeclared-property.pdf", SampleDocuments.CreatePdfA3UndeclaredProperty),
     ];
 
     /// <summary>

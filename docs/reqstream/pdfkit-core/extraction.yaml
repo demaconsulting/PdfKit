@@ -418,6 +418,49 @@ sections:
               - ExtractionSubsystem_RegionText_TiltedAndRotated_SelectedByRule
               - ExtractionSubsystem_RegionText_HiddenLetters_StillSelected
 
+          - id: PdfKitCore-Extraction-ContentKinds
+            title: >-
+              The Extraction subsystem shall tell each letter's kind of content — body, or the kind of artifact
+              (running header, footer, watermark, other pagination, layout, background, other) — from the marked
+              content of its glyph, extract only the kinds the options choose (all by default, with the output of the
+              page unchanged), give views of one extraction by kind that combine with region selection, treat a file
+              without artifacts as all body, and work on pages written by the library's own content builder.
+            justification: |
+              Headers, footers, and watermarks repeat on every page and pollute search and language-model input; the
+              tagging that separates them is already in the files, and the region selection covers the untagged ones.
+            children:
+              - PdfKitCore-PdfTextExtractor-ContentKindBody
+              - PdfKitCore-PdfTextExtractor-ContentKindSingleValue
+              - PdfKitCore-PdfTextExtractor-ContentKindPagination
+              - PdfKitCore-PdfTextExtractor-ContentKindLayoutBackground
+              - PdfKitCore-PdfTextExtractor-ContentKindOtherArtifact
+              - PdfKitCore-PdfTextExtractor-ContentKindSubtypeOnly
+              - PdfKitCore-PdfTextExtractor-ContentKindTypeOverSubtype
+              - PdfKitCore-PdfTextExtractor-ContentKindNesting
+              - PdfKitCore-PdfTextExtractor-ContentKindForms
+              - PdfKitCore-PdfTextExtractor-ContentKindIndirectResources
+              - PdfKitCore-PdfTextExtractor-ContentKindStructureIndependent
+              - PdfKitCore-PdfTextExtractor-ContentKindMcidIndependent
+              - PdfKitCore-PdfTextExtractor-ContentKindsDefault
+              - PdfKitCore-PdfTextExtractor-ContentKindsChoice
+              - PdfKitCore-PdfTextExtractor-ContentKindsInvalidChoice
+              - PdfKitCore-PdfTextExtractor-ContentKindsTextLimit
+              - PdfKitCore-PdfTextExtractor-ContentKindsNotHidden
+              - PdfKitCore-PdfTextExtractor-ContentKindsNoIssues
+              - PdfKitCore-PdfTextExtractor-ContentKindsPaintCovers
+              - PdfKitCore-PdfTextExtractor-ContentKindsActualTextDropped
+              - PdfKitCore-PdfTextExtractor-ContentKindsActualTextNotRestored
+              - PdfKitCore-PdfTextExtractor-ContentKindsUntagged
+              - PdfKitCore-PdfTextExtractor-ContentKindsUntaggedArtifactChoice
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewLetters
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewText
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewNone
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewInvalid
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewRegion
+              - PdfKitCore-Extraction-RegionText
+            tests:
+              - ExtractionSubsystem_ContentKinds_HeaderFooterWatermarkPage_SeparatedByKind
+
           - id: PdfKitCore-Extraction-ImageExport
             title: >-
               The Extraction subsystem shall make a complete JPEG, JPEG 2000, PNG, or TIFF file from an extracted image

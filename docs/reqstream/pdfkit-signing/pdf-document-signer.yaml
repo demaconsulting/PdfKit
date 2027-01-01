@@ -45,6 +45,22 @@ sections:
             tests:
               - PdfDocumentSigner_SignAsync_PendingEdits_SavedAsOwnRevisionWithResult
 
+          - id: PdfKitSigning-PdfDocumentSigner-Properties
+            title: >-
+              The PdfDocumentSigner unit shall keep the custom entries of the information dictionary and the custom XMP
+              properties of a document written before signing (of a saved file, of a created document, and pending
+              edits of an opened one, which become their own revision before the signature's) inside the signed bytes,
+              so that the signature covers the whole file and the values read back exactly from the signed file; and a
+              property written after signing shall be a later revision that the signature does not cover and that the
+              verification classifies as another change.
+            justification: |
+              Regulated workflows record facts (digests, identifiers, approvers) as document properties and sign the
+              document afterwards; a property must therefore survive signing unchanged, and the rule "write before
+              signing" must be a verified behavior rather than an assumption.
+            tests:
+              - PdfDocumentSigner_SignAsync_CustomInfoAndXmpProperties_ReadBackAndSignatureIntact
+              - PdfDocumentSigner_SignAsync_PendingPropertyEditsOnOpenedDocument_BecomeOwnRevisionBeforeSignature
+              - PdfDocumentSigner_SignAsync_PropertyWrittenAfterSigning_IsLaterRevisionNotPermittedAndNotWholeFile
           - id: PdfKitSigning-PdfDocumentSigner-Permissions
             title: >-
               The PdfDocumentSigner unit shall refuse a certification when the document already has a signature (a

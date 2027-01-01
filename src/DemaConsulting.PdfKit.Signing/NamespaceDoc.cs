@@ -15,7 +15,10 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         <see cref="IPdfSigner"/>; its <see cref="IPdfSigner.SignHashAsync"/> is awaited, so a remote call never
 ///         blocks a thread. A signature timestamp comes from an <see cref="IPdfTimestampClient"/>, for example
 ///         <see cref="PdfHttpTimestampClient"/>, and <see cref="PdfDocumentSigner"/> can also add a document timestamp
-///         (<see cref="PdfDocumentTimestampOptions"/>). Failures are reported as <see cref="PdfSigningException"/>.
+///         (<see cref="PdfDocumentTimestampOptions"/>). Failures are reported as <see cref="PdfSigningException"/>. Write the
+///         document's custom properties (information entries and XMP properties) before signing: what was written before is
+///         covered by the signature, and a property written after signing is a later revision that the signature does not
+///         cover.
 ///     </para>
 ///     <para>
 ///         <see cref="PdfSignatureVerifier.Verify(ReadOnlyMemory{byte}, PdfVerificationOptions)"/> never throws for a bad

@@ -1124,6 +1124,64 @@ sections:
             tests:
               - DocumentSubsystem_PageLabelsAndXmp_Document_Read
 
+          - id: PdfKitCore-Document-XmpProperties
+            title: >-
+              The Document subsystem shall read, set, and remove custom text properties of the XMP metadata in a
+              namespace the caller names, as simple text read back exactly, refusing namespaces, prefixes, names, and
+              values that PDF/A or XML cannot hold, declaring every written property in a PDF/A extension schema
+              description so that the result stays valid in either order with the PDF/A output and the PDF/UA schema,
+              saving it by full and incremental saves, and reading damaged metadata as empty without throwing.
+            justification: |
+              Documents carry named facts (a digest, an identifier, an approver) that other tools read; PDF/A requires
+              every such property to be declared, and the facts must survive the saves of the library, the PDF/A output,
+              and signing.
+            children:
+              - PdfKitCore-PdfXmpProperties-ReadExactText
+              - PdfKitCore-PdfXmpProperties-ReadForms
+              - PdfKitCore-PdfXmpProperties-ReadContainers
+              - PdfKitCore-PdfXmpProperties-ReadFirstOccurrence
+              - PdfKitCore-PdfXmpProperties-ReadStructuresLeftOut
+              - PdfKitCore-PdfXmpProperties-ReadList
+              - PdfKitCore-PdfXmpProperties-ReadNamespacesApart
+              - PdfKitCore-PdfXmpProperties-ReadStandardNamespaces
+              - PdfKitCore-PdfXmpProperties-WriteFirstDescription
+              - PdfKitCore-PdfXmpProperties-WriteNewPacket
+              - PdfKitCore-PdfXmpProperties-WriteReplacesForms
+              - PdfKitCore-PdfXmpProperties-WriteKeepsPlace
+              - PdfKitCore-PdfXmpProperties-WriteInPlace
+              - PdfKitCore-PdfXmpProperties-WritePrefixReused
+              - PdfKitCore-PdfXmpProperties-WritePrefixConflict
+              - PdfKitCore-PdfXmpProperties-WriteUnchanged
+              - PdfKitCore-PdfXmpProperties-WriteIncremental
+              - PdfKitCore-PdfXmpProperties-RemoveProperty
+              - PdfKitCore-PdfXmpProperties-RemoveDeclaration
+              - PdfKitCore-PdfXmpProperties-RemoveEmptySchema
+              - PdfKitCore-PdfXmpProperties-RemoveAbsent
+              - PdfKitCore-PdfXmpProperties-ValidateNamespace
+              - PdfKitCore-PdfXmpProperties-ValidateManagedNamespace
+              - PdfKitCore-PdfXmpProperties-ValidatePrefix
+              - PdfKitCore-PdfXmpProperties-ValidateName
+              - PdfKitCore-PdfXmpProperties-ValidateValue
+              - PdfKitCore-PdfXmpProperties-ValidateDescription
+              - PdfKitCore-PdfXmpProperties-ValidateNull
+              - PdfKitCore-PdfXmpProperties-ValidateDisposed
+              - PdfKitCore-PdfXmpProperties-SchemaDeclared
+              - PdfKitCore-PdfXmpProperties-SchemaFields
+              - PdfKitCore-PdfXmpProperties-SchemaDescription
+              - PdfKitCore-PdfXmpProperties-SchemaPerNamespace
+              - PdfKitCore-PdfXmpProperties-SchemaAddsToComplete
+              - PdfKitCore-PdfXmpProperties-SchemaRepairsPrefix
+              - PdfKitCore-PdfXmpProperties-SchemaRepairsIncomplete
+              - PdfKitCore-PdfXmpProperties-SchemaRepairsValueType
+              - PdfKitCore-PdfXmpProperties-PdfAEitherOrder
+              - PdfKitCore-PdfXmpProperties-PdfAWithPdfUa
+              - PdfKitCore-PdfXmpProperties-PdfAInfoEntriesKept
+              - PdfKitCore-PdfXmpProperties-ReadDamaged
+              - PdfKitCore-PdfXmpProperties-WriteDamaged
+              - PdfKitCore-PdfXmpProperties-DescriptionLimit
+              - PdfKitCore-PdfXmpProperties-LongValue
+            tests:
+              - DocumentSubsystem_CustomProperties_SetSaveIncrementalRemove_Persisted
           - id: PdfKitCore-Document-PdfAOutput
             title: >-
               The Document subsystem shall write a document enabled for PDF/A-3 (level A, B, or U; the levels of the
@@ -1156,6 +1214,7 @@ sections:
               - PdfKitCore-PdfAChecker-Identification
               - PdfKitCore-PdfAChecker-OutputIntent
               - PdfKitCore-PdfAChecker-Metadata
+              - PdfKitCore-PdfAChecker-DeclaredProperties
               - PdfKitCore-PdfAChecker-Fonts
               - PdfKitCore-PdfAChecker-FileStructure
               - PdfKitCore-PdfAChecker-MissingHeader

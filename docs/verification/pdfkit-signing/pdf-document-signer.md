@@ -37,6 +37,19 @@ the signature revision 2; the dictionary has its type, filter, encoding, name, a
 the time truncated to seconds, the length, the byte range, and sizes. This scenario is tested by
 `PdfDocumentSigner_SignAsync_PendingEdits_SavedAsOwnRevisionWithResult`.
 
+**PdfDocumentSigner_SignAsync_CustomInfoAndXmpProperties_ReadBackAndSignatureIntact**,
+**PdfDocumentSigner_SignAsync_PendingPropertyEditsOnOpenedDocument_BecomeOwnRevisionBeforeSignature**: a saved PDF/A-3b
+document with an Info entry and XMP properties in two namespaces is signed; the signed file starts with the unsigned
+bytes, the one signature is intact over the whole file, both stores read back exactly (an ampersand included), and the
+PDF/A checker finds nothing before and after. Pending property edits of an opened document become revision 2 and the
+signature revision 3, covering them. These scenarios are tested by the tests of the same names.
+
+**PdfDocumentSigner_SignAsync_PropertyWrittenAfterSigning_IsLaterRevisionNotPermittedAndNotWholeFile**: a property
+changed in an incremental update after signing is a later revision: the digest and the signature value still verify, the
+signature does not cover the whole file, the one later revision is classified as another change that is not permitted,
+so the signature is not intact unless the analysis of later changes is switched off, and the update reads the later
+value while the signed revision reads the signed one; this is why properties are written before signing. This scenario
+is tested by `PdfDocumentSigner_SignAsync_PropertyWrittenAfterSigning_IsLaterRevisionNotPermittedAndNotWholeFile`.
 **PdfDocumentSigner_SignAsync_PermissionRules_EnforcedAndLocksApplied**: certifying a signed document is refused;
 signing a field with a lock dictionary records its lock as the signature's FieldMDP lock, both without a requested lock
 and with the same requested lock; a different (weaker) requested lock is refused with a signing exception naming the

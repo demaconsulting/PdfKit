@@ -85,6 +85,16 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="PdfLetter.VisibleFraction"/> tells how much of a partly clipped letter can be seen.
 ///     </para>
 ///     <para>
+///         <b>Content kinds.</b> Every letter reports the kind of content it belongs to
+///         (<see cref="PdfLetter.ContentKind"/>): body text, or the kind of artifact (running header, footer,
+///         watermark, other pagination, layout, background, other) of the innermost <c>/Artifact</c> marked-content
+///         sequence that encloses it (<see cref="PdfContentKinds"/>). <see cref="PdfTextExtractionOptions.ContentKinds"/>
+///         chooses the kinds that are extracted; the default keeps all. A letter of a kind that is not chosen is left out of
+///         <see cref="PdfPageText.Letters"/>, <see cref="PdfPageText.Text"/>, and the text length limit like excluded hidden
+///         text, its replacement text is not applied, and it is not counted in the statistics or reported as an issue.
+///         A file without <c>/Artifact</c> sequences has only body letters.
+///     </para>
+///     <para>
 ///         <b>Annotation text.</b> The text of filled-in form fields, free text notes, and stamps is drawn by the
 ///         annotations' appearance streams, not by the page's content, so it is not extracted by default. With
 ///         <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> the extractor runs the normal appearance of the
@@ -170,6 +180,12 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     ///     replacement text that encloses it (itself included), or null when there is none.
     /// </summary>
     private readonly Dictionary<PdfMarkedContent, PdfMarkedContent?> _outermost = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The open marked-content sequences whose begin event was received, each with the content kind of what it
+    ///     encloses (see <see cref="PdfContentKinds"/>).
+    /// </summary>
+    private readonly Dictionary<PdfMarkedContent, PdfContentKinds> _kinds = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     ///     The open outermost replacement-text span, or null.
@@ -617,13 +633,17 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <param name="e">The event.</param>
     public override void BeginMarkedContent(in PdfMarkedContentEvent e)
     {
-        // Remember the outermost sequence with replacement text of the open sequence, so that neither this event nor
-        // the glyphs inside walk the whole stack of open sequences
+        // Remember the outermost sequence with replacement text and the content kind of the open sequence, so that
+        // neither this event nor the glyphs inside walk the whole stack of open sequences
         if (e.MarkedContent is not { } node)
         {
             return;
         }
 
+        var kind = node.Tag == ExtractionContentKind.ArtifactTag
+            ? ExtractionContentKind.ClassifyArtifact(node, _page.Resolver)
+            : FindContentKind(node.Parent);
+        _kinds[node] = kind;
         var enclosing = FindOutermost(node.Parent);
         var outermost = enclosing ?? (HasActualText(node) ? node : null);
         _outermost[node] = outermost;
@@ -632,9 +652,11 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         // extracted; only the outermost sequence with replacement text opens a span: nested ones are covered by it
         // Once the text limit is reached nothing more is read; optional content that is off is not read when hidden
         // text is excluded, so its replacement text does not appear. The replacement is read here but counted against
-        // the limit only when a kept letter of the span or the end of the span uses it
+        // the limit only when a kept letter of the span or the end of the span uses it. Likewise for a sequence whose
+        // content kind is not selected: its letters are not extracted, so its replacement text is not read
         var excludedHidden = _options.HiddenText == PdfHiddenTextHandling.Exclude && node.IsOptionalContentHidden;
-        if (_truncated || _span is not null || excludedHidden || !ReferenceEquals(outermost, node) || IsInsideType3Glyph(e.Location.Scope))
+        var excludedKind = (_options.ContentKinds & kind) == 0;
+        if (_truncated || _span is not null || excludedHidden || excludedKind || !ReferenceEquals(outermost, node) || IsInsideType3Glyph(e.Location.Scope))
         {
             return;
         }
@@ -652,6 +674,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         if (e.MarkedContent is { } node)
         {
             _outermost.Remove(node);
+            _kinds.Remove(node);
         }
 
         if (_span is null || !ReferenceEquals(e.MarkedContent, _span.Node))
@@ -661,7 +684,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
 
         // The replacement is counted when the first kept letter or this end writes it; after a limit nothing more is
         // written, and a span whose letters were excluded as hidden does not bring its replacement text back
-        if (_options.ApplyActualText && !_span.Written && !_span.HiddenExcluded && !_truncated && ChargeSpan(_span, e.Location))
+        if (_options.ApplyActualText && !_span.Written && !_span.LetterExcluded && !_truncated && ChargeSpan(_span, e.Location))
         {
             AppendText(_span.Text, -1, -1);
         }
@@ -683,6 +706,16 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         if (IsSkippedGlyph(e))
         {
             NotePaintedGlyph(e);
+            return;
+        }
+
+        // A glyph of a content kind that is not selected leaves no trace: it is not classified as hidden or counted, and
+        // the replacement text of its span must not bring it back (its paint still counts for Type 3 glyph procedures)
+        var contentKind = FindContentKind(e.MarkedContent);
+        if ((_options.ContentKinds & contentKind) == 0)
+        {
+            NotePaintedGlyph(e);
+            _span?.ExcludeLetter();
             return;
         }
 
@@ -745,6 +778,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             FillColor = e.State.FillColor,
             StrokeColor = e.State.StrokeColor,
             MarkedContent = e.MarkedContent,
+            ContentKind = contentKind,
             ActualText = span?.Text,
             ActualTextSpan = span?.Index,
             Location = e.Location,
@@ -805,7 +839,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         }
 
         // Replacement text of the span must not bring the excluded text back at the span's end
-        _span?.ExcludeHidden();
+        _span?.ExcludeLetter();
         return true;
     }
 
@@ -1014,6 +1048,27 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     }
 
     /// <summary>
+    ///     Finds the content kind of the content inside a marked-content sequence.
+    /// </summary>
+    /// <remarks>
+    ///     An open sequence whose begin event the extractor received is answered from what it remembered then; any
+    ///     other sequence is walked.
+    /// </remarks>
+    /// <param name="markedContent">The innermost sequence, or null.</param>
+    /// <returns>A single kind; <see cref="PdfContentKinds.Body"/> when the content is in no artifact.</returns>
+    private PdfContentKinds FindContentKind(PdfMarkedContent? markedContent)
+    {
+        if (markedContent is null)
+        {
+            return PdfContentKinds.Body;
+        }
+
+        return _kinds.TryGetValue(markedContent, out var known)
+            ? known
+            : ExtractionContentKind.Classify(markedContent, _page.Resolver);
+    }
+
+    /// <summary>
     ///     Tells whether a marked-content sequence has replacement text, without decoding it.
     /// </summary>
     /// <param name="markedContent">The sequence.</param>
@@ -1125,14 +1180,14 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         public bool Counted { get; set; }
 
         /// <summary>
-        ///     Gets a value indicating whether a hidden letter of the span was excluded, so that the replacement text
-        ///     is not written when the span ends.
+        ///     Gets a value indicating whether a letter of the span was excluded (as hidden text, or because of its
+        ///     content kind), so that the replacement text is not written when the span ends.
         /// </summary>
-        public bool HiddenExcluded { get; private set; }
+        public bool LetterExcluded { get; private set; }
 
         /// <summary>
-        ///     Notes that a hidden letter of the span was excluded.
+        ///     Notes that a letter of the span was excluded.
         /// </summary>
-        public void ExcludeHidden() => HiddenExcluded = true;
+        public void ExcludeLetter() => LetterExcluded = true;
     }
 }

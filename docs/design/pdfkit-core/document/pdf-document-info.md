@@ -60,10 +60,13 @@ the one way to get the text of a date as stored. It reads the dictionary on ever
 keys that have a property (including `Trapped`) and whose value resolves to a string, in dictionary order,
 and returns it read-only.
 
-**SetCustomEntry(key, value)**: refuses an empty key and a key that has a property (including `Trapped`, which is
-set through its property) with `ArgumentException`, then writes or
-removes the entry exactly like a text property setter (disposal check first, the change handler attaches the
-dictionary), so the properties never go out of step with the dictionary.
+**SetCustomEntry(key, value)**: refuses an empty key and a key that has a property (including `Trapped`, which is set
+through its property) with `ArgumentException`, then writes or removes the entry exactly like a text property setter
+(disposal check first, the change handler attaches the dictionary), so the properties never go out of step with the
+dictionary. A custom entry has no counterpart in the XMP metadata: PDF/A-1 to PDF/A-3 do not require one (only the
+standard entries must agree in PDF/A-1), the PDF/A output does not mirror it, and PDF/A-4 allows only `/ModDate` in the
+dictionary; machine-read facts belong in XMP (`PdfDocument.SetXmpProperty`, the `PdfXmpProperties` unit). Custom entries
+are written before signing like every property.
 
 #### Error Handling
 

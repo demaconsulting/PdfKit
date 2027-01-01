@@ -60,6 +60,13 @@ An unsigned document signed with the defaults keeps its bytes as a prefix, gains
 approval signature `Signature1` covering the whole file. This scenario is tested by
 `PdfKitSigning_Sign_UnsignedDocument_OriginalBytesUnchangedAndSignatureValid`.
 
+### Custom Properties
+
+A created PDF/A-3b document with a custom Info entry and a custom XMP property is signed through its document overload;
+the one signature is intact over the whole file, the Info entry and the XMP property read back from the signed file, and
+the identification is still `PDF/A-3b`. This scenario is tested by
+`PdfKitSigning_SignedDocument_CustomProperties_Preserved`.
+
 ### Signature Formats
 
 The default signature is `ETSI.CAdES.detached` with `/Adobe.PPKLite`, a bound signer certificate, the

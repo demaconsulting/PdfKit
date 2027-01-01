@@ -1,4 +1,5 @@
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 
@@ -770,4 +771,80 @@ public class ExtractionSubsystemTests
         Assert.True(images[2].ColorSpace!.TryToAlternate([0.1, 0.2, 0.3], icc));
         Assert.Equal([0.1, 0.2, 0.3], icc);
     }
+
+    /// <summary>
+    ///     Proves that a page written by PdfKit's own content builder, with running header, footer, watermark, layout
+    ///     and background artifacts, is read back by kind: each kind's text is separate, the body alone has no page
+    ///     furniture, a region on the header band composes with the kinds, and the default text is all of it.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_ContentKinds_HeaderFooterWatermarkPage_SeparatedByKind()
+    {
+        // Arrange: a saved and reopened page whose writer tags each piece with the artifact it is
+        using var built = PdfDocument.Create();
+        var content = built.AddPage(PdfPageSize.Letter).BeginContent();
+        using (content.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Header))
+        {
+            DrawLine(content, 72, 760, "Annual Report");
+        }
+
+        DrawLine(content, 72, 600, "Body paragraph");
+        using (content.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Watermark))
+        {
+            DrawLine(content, 200, 400, "DRAFT");
+        }
+
+        using (content.Artifact(PdfArtifactType.Layout))
+        {
+            DrawLine(content, 400, 300, "Margin note");
+        }
+
+        using (content.Artifact(PdfArtifactType.Background))
+        {
+            DrawLine(content, 72, 200, "Texture");
+        }
+
+        using (content.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Footer))
+        {
+            DrawLine(content, 72, 30, "Page 1");
+        }
+
+        content.Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var page = document.Pages[0];
+
+        // Act: extract everything, the body only, and the footer and header together
+        var all = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var body = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Body }, TestContext.Current.CancellationToken);
+        var furniture = PdfTextExtractor.Extract(
+            page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Header | PdfContentKinds.Footer }, TestContext.Current.CancellationToken);
+
+        // Assert: the default text is all of it in content order, as it always was
+        Assert.Equal("Annual ReportBody paragraphDRAFTMargin noteTexturePage 1", all.Text);
+
+        // Assert: each kind has its own text, and the restricted extractions hold only their kinds
+        Assert.Equal("Annual Report", all.GetText(PdfContentKinds.Header));
+        Assert.Equal("DRAFT", all.GetText(PdfContentKinds.Watermark));
+        Assert.Equal("Margin note", all.GetText(PdfContentKinds.Layout));
+        Assert.Equal("Texture", all.GetText(PdfContentKinds.Background));
+        Assert.Equal("Page 1", all.GetText(PdfContentKinds.Footer));
+        Assert.Equal("Body paragraph", body.Text);
+        Assert.Equal("Annual ReportPage 1", furniture.Text);
+        Assert.All(all.Letters.Where(letter => letter.ContentKind != PdfContentKinds.Body), letter => Assert.Contains(new PdfName("Artifact"), letter.MarkedContentTags));
+
+        // Assert: the header band of the displayed page (the top 60 points) composes with the kinds
+        var band = new PdfDisplayRectangle(0, 0, 612, 60);
+        Assert.Equal("Annual Report", all.GetTextIn(band));
+        Assert.Equal(string.Empty, body.GetTextIn(band));
+    }
+
+    /// <summary>
+    ///     Draws a line of text in Helvetica.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="x">The x coordinate of the text origin.</param>
+    /// <param name="y">The y coordinate of the text origin.</param>
+    /// <param name="text">The text.</param>
+    private static void DrawLine(PdfContentBuilder content, double x, double y, string text) =>
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(x, y).ShowText(text).EndText();
 }

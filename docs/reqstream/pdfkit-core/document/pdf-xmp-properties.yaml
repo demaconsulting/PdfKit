@@ -1,0 +1,453 @@
+---
+# PdfXmpProperties Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfXmpProperties unit of the Document subsystem: reading, writing, and removing custom
+#   text properties of the XMP metadata in a namespace the caller names (PdfDocument.FindXmpProperty,
+#   PdfDocument.GetXmpProperties, and PdfDocument.SetXmpProperty), together with the PDF/A extension schema
+#   description that keeps each written property valid
+# - Each requirement states one independently observable criterion, linked to the tests that verify it
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfXmpProperties Unit Requirements
+            requirements:
+              # Reading
+
+              - id: PdfKitCore-PdfXmpProperties-ReadExactText
+                title: >-
+                  The PdfXmpProperties unit shall find a property of a namespace as the exact text that was stored
+                  (plain text, Unicode, XML special characters, surrounding white space, and the empty string
+                  included), also after a save and reopen.
+                justification: |
+                  Named facts are read back by other tools and later sessions, and a reader must return the text
+                  exactly.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_SetThenSaveReopen_ReturnsExactText
+
+              - id: PdfKitCore-PdfXmpProperties-ReadForms
+                title: >-
+                  The PdfXmpProperties unit shall read a property from an attribute or from a simple child element of
+                  any rdf:Description, the first, a later one, or one that binds the namespace to its own prefix.
+                justification: |
+                  Packets written by other producers use either RDF form for a simple property, on any description.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_ForeignPacket_AttributeAndSimpleElementRead
+                  - PdfXmpProperties_FindXmpProperty_LaterDescriptions_BothFormsRead
+
+              - id: PdfKitCore-PdfXmpProperties-ReadContainers
+                title: >-
+                  The PdfXmpProperties unit shall read a property that is an rdf:Alt, rdf:Seq, or rdf:Bag from the
+                  x-default item of the Alt (else its first item) and from the first item of the Seq or Bag.
+                justification: |
+                  Other producers write single values inside containers, and the default or first item is the value a
+                  reader expects.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_ForeignPacket_ContainersReadFromDefaultOrFirstItem
+
+              - id: PdfKitCore-PdfXmpProperties-ReadFirstOccurrence
+                title: >-
+                  The PdfXmpProperties unit shall use the first occurrence of a property name when the packet repeats
+                  it, within and across descriptions.
+                justification: |
+                  A single answer per name keeps reads deterministic for packets that other producers wrote.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_ForeignPacket_FirstOccurrenceWins
+
+              - id: PdfKitCore-PdfXmpProperties-ReadStructuresLeftOut
+                title: >-
+                  The PdfXmpProperties unit shall leave out a property whose value is another structure or an empty
+                  container.
+                justification: |
+                  Only simple text is in scope, and a structure has no single text to return.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_ForeignPacket_StructuresLeftOut
+
+              - id: PdfKitCore-PdfXmpProperties-ReadList
+                title: >-
+                  The PdfXmpProperties unit shall list every property of a namespace in packet order, and give an
+                  empty list for a namespace the packet does not use.
+                justification: |
+                  Callers enumerate the facts of a namespace without knowing the names in advance.
+                tests:
+                  - PdfXmpProperties_GetXmpProperties_TwoProperties_ListedInPacketOrder
+
+              - id: PdfKitCore-PdfXmpProperties-ReadNamespacesApart
+                title: >-
+                  The PdfXmpProperties unit shall keep a property name that occurs in two namespaces apart.
+                justification: |
+                  The namespace, not the local name, identifies a property.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_SameLocalNameInTwoNamespaces_KeptApart
+
+              - id: PdfKitCore-PdfXmpProperties-ReadStandardNamespaces
+                title: >-
+                  The PdfXmpProperties unit shall read properties of the standard namespaces (for example Dublin Core
+                  and the PDF schema), although it refuses to write them.
+                justification: |
+                  Callers read a title or a producer with the same call as their own facts.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_StandardNamespace_Read
+
+              # Writing
+
+              - id: PdfKitCore-PdfXmpProperties-WriteFirstDescription
+                title: >-
+                  The PdfXmpProperties unit shall set a property as one simple text element of the first
+                  rdf:Description of the packet.
+                justification: |
+                  One well-defined place for a written property keeps the packet easy for other tools to read.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_SeveralDescriptions_ElementInFirstDescription
+
+              - id: PdfKitCore-PdfXmpProperties-WriteNewPacket
+                title: >-
+                  The PdfXmpProperties unit shall create a new packet that holds the property when the document has
+                  no metadata.
+                justification: |
+                  A caller must be able to attach a fact to any document.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_NoMetadata_CreatesPacket
+
+              - id: PdfKitCore-PdfXmpProperties-WriteReplacesForms
+                title: >-
+                  The PdfXmpProperties unit shall replace every other occurrence of a property, in any form
+                  (attribute, element, repeated element, or another description), by the one element it writes.
+                justification: |
+                  A property must have one value whichever form earlier writers used.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_Overwrite_ReplacesSingleElementAndSingleDeclaration
+                  - PdfXmpProperties_SetXmpProperty_OtherForms_ReplacedByOneElement
+
+              - id: PdfKitCore-PdfXmpProperties-WriteKeepsPlace
+                title: >-
+                  The PdfXmpProperties unit shall keep a plain element that already names the property in its place
+                  among the other properties.
+                justification: |
+                  Rewriting a value must not reorder the packet that other tools and reviewers compare.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_ExistingElement_KeepsItsPlace
+
+              - id: PdfKitCore-PdfXmpProperties-WriteInPlace
+                title: >-
+                  The PdfXmpProperties unit shall replace a property that sits on a later rdf:Description, as an
+                  attribute or as an element with an attribute, by the one element it writes in that description, in
+                  the place of the element it replaces, and add nothing to the first description.
+                justification: |
+                  The description that holds a fact is part of the packet's meaning, and a copy in the first
+                  description would bind the namespace again and move the fact.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_PropertyOnSecondDescription_ReplacedInPlace
+
+              - id: PdfKitCore-PdfXmpProperties-WritePrefixReused
+                title: >-
+                  The PdfXmpProperties unit shall use the prefix the packet already binds to the namespace, on any
+                  rdf:Description or on an element around them, whatever prefix the caller asks for, without binding
+                  a second prefix, and shall put a new property in a description that has the binding.
+                justification: |
+                  A second prefix for one namespace would make the packet harder to read and to keep consistent.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_PrefixAlreadyBound_ExistingPrefixReused
+                  - PdfXmpProperties_SetXmpProperty_NamespaceBoundOnSecondDescription_ExistingPrefixWins
+                  - PdfXmpProperties_SetXmpProperty_NamespaceBoundOnWrapper_ExistingPrefixWins
+                  - PdfXmpProperties_SetXmpProperty_NamespaceBoundOnSecondDescription_RequestedPrefixBoundElsewhereIgnored
+
+              - id: PdfKitCore-PdfXmpProperties-WritePrefixConflict
+                title: >-
+                  The PdfXmpProperties unit shall refuse, and change nothing, when the requested prefix of a new
+                  binding is bound to another namespace anywhere in the packet, on any description or on an element
+                  around them.
+                justification: |
+                  An existing prefix binding must never change the meaning of the packet.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespace_ThrowsAndChangesNothing
+                  - PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespaceLater_ThrowsAndChangesNothing
+
+              - id: PdfKitCore-PdfXmpProperties-WriteUnchanged
+                title: >-
+                  The PdfXmpProperties unit shall write the packet only when it changed, so that setting an equal value
+                  again leaves the metadata stream as it was.
+                justification: |
+                  Equal writes must not grow the file or add a revision.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_SameValueTwice_DoesNotRewriteMetadata
+
+              - id: PdfKitCore-PdfXmpProperties-WriteIncremental
+                title: >-
+                  The PdfXmpProperties unit shall save a property set on an opened document by an incremental save as
+                  one new revision that keeps the original bytes.
+                justification: |
+                  Incremental saves preserve signed and archived revisions, so a property must not rewrite them.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_OpenedDocumentIncrementalSave_OneNewRevisionAndOriginalBytesKept
+
+              # Removing
+
+              - id: PdfKitCore-PdfXmpProperties-RemoveProperty
+                title: >-
+                  The PdfXmpProperties unit shall remove a property, in every form and in every description, when the
+                  value is null.
+                justification: |
+                  A removed fact must leave no copy behind in another form.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_NullValue_RemovesEveryFormInEveryDescription
+
+              - id: PdfKitCore-PdfXmpProperties-RemoveDeclaration
+                title: >-
+                  The PdfXmpProperties unit shall remove the declaration of a removed property from the extension
+                  schema, and keep the declarations of the properties that stay.
+                justification: |
+                  A declaration that stays would describe a property that no longer exists.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_NullValue_RemovesDeclarationAndKeepsOthers
+
+              - id: PdfKitCore-PdfXmpProperties-RemoveEmptySchema
+                title: >-
+                  The PdfXmpProperties unit shall remove the schema description of a namespace that has no property
+                  left, and the schema list when it has no description left.
+                justification: |
+                  An empty description or list is not valid PDF/A metadata.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_NullValue_RemovesEmptySchemaDescriptionAndList
+
+              - id: PdfKitCore-PdfXmpProperties-RemoveAbsent
+                title: >-
+                  The PdfXmpProperties unit shall change nothing and create no metadata when it removes a property
+                  that is absent.
+                justification: |
+                  Removing what is not there must not add a revision to a file.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_RemoveAbsent_NoMetadataAndNoChange
+
+              # Validation
+
+              - id: PdfKitCore-PdfXmpProperties-ValidateNamespace
+                title: >-
+                  The PdfXmpProperties unit shall refuse, with an argument exception and before anything changes, a
+                  namespace that is empty, is not an absolute URI, or holds white space, control characters, or a
+                  lone surrogate.
+                justification: |
+                  A namespace that XML readers would normalize or reject could not be read back.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_InvalidNamespace_ThrowsAndChangesNothing
+                  - PdfXmpProperties_SetXmpProperty_LoneSurrogate_Throws
+
+              - id: PdfKitCore-PdfXmpProperties-ValidateManagedNamespace
+                title: >-
+                  The PdfXmpProperties unit shall refuse, with an argument exception and before anything changes, a
+                  namespace that PDF/A or PdfKit manages (the predefined schemas, RDF, XML, the XMP wrapper, and the
+                  PDF/UA identification).
+                justification: |
+                  A property in a standard namespace would be overwritten by the synchronization of the PDF/A output.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_ManagedNamespace_ThrowsAndChangesNothing
+
+              - id: PdfKitCore-PdfXmpProperties-ValidatePrefix
+                title: >-
+                  The PdfXmpProperties unit shall refuse, with an argument exception and before anything changes, a
+                  prefix that is empty, is not an XML name without a colon, starts with xml, or is reserved by PDF/A or
+                  XMP.
+                justification: |
+                  A reserved prefix would break the extension schema markup.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_InvalidPrefix_ThrowsAndChangesNothing
+
+              - id: PdfKitCore-PdfXmpProperties-ValidateName
+                title: >-
+                  The PdfXmpProperties unit shall refuse, with an argument exception and before anything changes, a
+                  property name that is empty or is not an XML name without a colon.
+                justification: |
+                  The name becomes an XML element name, so it must be one.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_InvalidName_ThrowsAndChangesNothing
+
+              - id: PdfKitCore-PdfXmpProperties-ValidateValue
+                title: >-
+                  The PdfXmpProperties unit shall refuse, with an argument exception and before anything changes, a
+                  value with a character XML cannot hold (a lone surrogate or a control character) or with a carriage
+                  return.
+                justification: |
+                  A text that XML readers normalize could not be read back exactly.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_InvalidValue_ThrowsAndChangesNothing
+                  - PdfXmpProperties_SetXmpProperty_LoneSurrogate_Throws
+
+              - id: PdfKitCore-PdfXmpProperties-ValidateDescription
+                title: >-
+                  The PdfXmpProperties unit shall refuse, with an argument exception and before anything changes, a
+                  property description that is empty, is white space, has a carriage return, or has a character XML
+                  cannot hold.
+                justification: |
+                  The description becomes part of the PDF/A extension schema, where an empty text is not valid.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_InvalidDescription_ThrowsAndChangesNothing
+                  - PdfXmpProperties_SetXmpProperty_LoneSurrogate_Throws
+
+              - id: PdfKitCore-PdfXmpProperties-ValidateNull
+                title: >-
+                  The PdfXmpProperties unit shall refuse a null namespace, prefix, or name with a null argument
+                  exception, and an empty namespace or name of a read with an argument exception.
+                justification: |
+                  A missing argument is a programming error that must be reported where it is made.
+                tests:
+                  - PdfXmpProperties_Members_NullAndEmptyArguments_Throw
+
+              - id: PdfKitCore-PdfXmpProperties-ValidateDisposed
+                title: >-
+                  The PdfXmpProperties unit shall throw an object disposed exception for a closed document.
+                justification: |
+                  A closed document has no state that a read or a write could use.
+                tests:
+                  - PdfXmpProperties_Members_ClosedDocument_ThrowsObjectDisposed
+
+              # Extension schema
+
+              - id: PdfKitCore-PdfXmpProperties-SchemaDeclared
+                title: >-
+                  The PdfXmpProperties unit shall declare every property it writes in the extension schema description
+                  of its namespace in the pdfaExtension:schemas bag, creating the description and the bag when
+                  missing, whether or not the document is a PDF/A document.
+                justification: |
+                  ISO 19005-1 to 19005-3 require every XMP property outside the predefined schemas to be declared
+                  (veraPDF rule 6.6.2.3.1); declaring on every write lets the declaration travel with the property.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_NonPdfADocument_CreatesBagAndDeclaresProperty
+
+              - id: PdfKitCore-PdfXmpProperties-SchemaFields
+                title: >-
+                  The PdfXmpProperties unit shall write in each declaration the schema name, the namespace, the prefix,
+                  and for each property the name, the value type Text, and the category external.
+                justification: |
+                  These are the fields ISO 19005 requires of an extension schema description.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_Declaration_HasRequiredFields
+
+              - id: PdfKitCore-PdfXmpProperties-SchemaDescription
+                title: >-
+                  The PdfXmpProperties unit shall give a declared property the description the caller gives (trimmed),
+                  else the description it already has, else a generated one, and replace a description by a given one.
+                justification: |
+                  The description is required text; callers who do not care need a valid default, and callers who do
+                  care must not lose theirs.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_DeclarationDescription_GeneratedGivenKeptAndReplaced
+
+              - id: PdfKitCore-PdfXmpProperties-SchemaPerNamespace
+                title: >-
+                  The PdfXmpProperties unit shall declare the properties of each namespace in one schema description
+                  that names its own properties.
+                justification: |
+                  One description per namespace is what the extension schema format defines.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_TwoNamespaces_OneSchemaDescriptionEach
+
+              - id: PdfKitCore-PdfXmpProperties-SchemaAddsToComplete
+                title: >-
+                  The PdfXmpProperties unit shall add a written property to a complete schema description of its
+                  namespace, keeping the name and the other properties of that description.
+                justification: |
+                  Descriptions written by other tools or earlier calls must not be lost or duplicated, wherever in the
+                  packet they sit.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_CompleteSchemaDescription_PropertyAddedToIt
+                  - PdfXmpProperties_SetXmpProperty_SchemaDescriptionOnSecondDescription_ReusedAndRemovedFrom
+
+              - id: PdfKitCore-PdfXmpProperties-SchemaRepairsPrefix
+                title: >-
+                  The PdfXmpProperties unit shall give a schema description that names another prefix than the packet
+                  binds to the namespace the prefix of the packet.
+                justification: |
+                  The declared prefix must match the prefix of the elements it describes.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_SchemaDescriptionWithOtherPrefix_PrefixRepaired
+
+              - id: PdfKitCore-PdfXmpProperties-SchemaRepairsIncomplete
+                title: >-
+                  The PdfXmpProperties unit shall complete an incomplete schema description of the namespace instead
+                  of adding a second one.
+                justification: |
+                  An incomplete description is not valid, and a duplicate would leave the invalid one in the packet.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_IncompleteSchemaDescription_ReplacedNotDuplicated
+
+              - id: PdfKitCore-PdfXmpProperties-SchemaRepairsValueType
+                title: >-
+                  The PdfXmpProperties unit shall replace a declaration of the property with another value type by
+                  the type Text instead of adding a second declaration.
+                justification: |
+                  The property is written as text, so a declaration of another type would be wrong.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_DeclarationWithOtherValueType_ReplacedNotDuplicated
+
+              # Interplay with the PDF/A output
+
+              - id: PdfKitCore-PdfXmpProperties-PdfAEitherOrder
+                title: >-
+                  The PdfXmpProperties unit shall keep the properties and their declarations through the PDF/A output,
+                  whether they are set before or after it is enabled, so that the PDF/A checker finds a PDF/A-3b
+                  document clean.
+                justification: |
+                  The custom properties must survive the synchronization that the PDF/A output performs at every save.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_BeforeAndAfterEnablePdfA_PropertiesAndSchemaSurviveAndCheckerClean
+
+              - id: PdfKitCore-PdfXmpProperties-PdfAWithPdfUa
+                title: >-
+                  The PdfXmpProperties unit shall keep the custom schema descriptions and the PDF/UA schema
+                  description in one bag, in every order of the calls.
+                justification: |
+                  A packet with two schema lists would be invalid, and the order of the calls must not matter.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_WithPdfUaSchema_BothSchemasInOneBag
+
+              - id: PdfKitCore-PdfXmpProperties-PdfAInfoEntriesKept
+                title: >-
+                  The PdfXmpProperties unit shall leave a custom entry of the information dictionary in the dictionary
+                  without mirroring it into the XMP metadata, also in a PDF/A-3b document.
+                justification: |
+                  ISO 19005-1 to 19005-3 do not require custom information entries to be repeated in XMP, and guessing
+                  their value types would be wrong.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_CustomInfoEntryInPdfA3b_NotMirroredAndCheckerClean
+
+              # Damaged metadata
+
+              - id: PdfKitCore-PdfXmpProperties-ReadDamaged
+                title: >-
+                  The PdfXmpProperties unit shall give null or an empty result from the find and list methods, without
+                  throwing, for a document without metadata or with metadata that cannot be decoded, is not
+                  well-formed XML, or has a document type definition.
+                justification: |
+                  A reader asking for a fact must not handle parse exceptions for a damaged file.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_UnreadableOrMissingMetadata_ReturnsNullAndEmpty
+
+              - id: PdfKitCore-PdfXmpProperties-WriteDamaged
+                title: >-
+                  The PdfXmpProperties unit shall throw a format exception from the set method for metadata that is
+                  not well-formed XML or has a document type definition, leaving the damaged metadata as it was.
+                justification: |
+                  A write that silently replaced a damaged packet would destroy data the caller did not mean to touch.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_UnreadablePacket_ThrowsPdfFormatExceptionAndLeavesPacket
+
+              # Bounds
+
+              - id: PdfKitCore-PdfXmpProperties-DescriptionLimit
+                title: >-
+                  The PdfXmpProperties unit shall read at most 1,000 descriptions of a packet.
+                justification: |
+                  A hostile packet must not make a read grow without bound.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_HostilePacket_ReadStopsAtDescriptionLimit
+
+              - id: PdfKitCore-PdfXmpProperties-LongValue
+                title: >-
+                  The PdfXmpProperties unit shall read and write a value of 200,000 characters whole.
+                justification: |
+                  A legitimate value (a digest, a serialized list) must not be cut.
+                tests:
+                  - PdfXmpProperties_FindXmpProperty_LongValue_ExactValue

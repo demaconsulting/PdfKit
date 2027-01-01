@@ -48,6 +48,9 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
   value, and a hidden field is skipped and counted.
 - Letters under a region are selected by the overlap rule exactly for tilted text and rotated pages, and hidden letters
   stay selectable with their reasons.
+- Text is extracted by content kind: a page written with header, footer, watermark, layout, and background artifacts
+  gives the body alone, each kind alone, or all of it by default, and a region on the header band combines with the
+  kinds.
 - An image gives its decode array as stored, its component count, and its intent, and an image whose decode array has
   the wrong length is listed without it and reported once as an image defect.
 - An image gives its color space and its soft mask, stencil mask, matte, and color-key ranges as typed values that a
@@ -153,6 +156,13 @@ both. This scenario is tested by `ExtractionSubsystem_RegionText_TiltedAndRotate
 **ExtractionSubsystem_RegionText_HiddenLetters_StillSelected**: a visible letter and an invisible one beside it are both
 selected by a region over the page, the second still reporting the invisible render mode as its reason. This scenario is
 tested by `ExtractionSubsystem_RegionText_HiddenLetters_StillSelected`.
+
+**ExtractionSubsystem_ContentKinds_HeaderFooterWatermarkPage_SeparatedByKind**: a page written by the content builder
+with a header, body text, a watermark, a layout artifact, a background artifact, and a footer, saved and reopened,
+extracts by default as all six pieces in content order; each kind's text is its piece; the body alone is the body
+text; the header and footer together are the two pieces; every letter of an artifact kind carries the `/Artifact` tag;
+and the top band of the displayed page gives the header with everything extracted and nothing with the body only. This
+scenario is tested by `ExtractionSubsystem_ContentKinds_HeaderFooterWatermarkPage_SeparatedByKind`.
 
 **ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported**: a hand-written page draws a
 CMYK image with the inverted decode array `[1 0 1 0 1 0 1 0]` and the intent `Saturation`, and an RGB image whose decode

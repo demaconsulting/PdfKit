@@ -208,7 +208,9 @@ public sealed class PdfStructureContent
     public IReadOnlyList<PdfAnnotation> Annotations { get; }
 
     /// <summary>
-    ///     Gets the artifacts of the page, one per <c>/Artifact</c> sequence with content, in content order.
+    ///     Gets the artifacts of the page, one per <c>/Artifact</c> sequence with content, in content order. With
+    ///     <see cref="PdfTextExtractionOptions.ContentKinds"/> set to a choice that leaves artifact kinds out, the letters
+    ///     of those kinds are not extracted, so their artifacts are not listed.
     /// </summary>
     public IReadOnlyList<PdfArtifact> Artifacts { get; }
 

@@ -47,7 +47,10 @@ namespace DemaConsulting.PdfKit;
 ///                 annotations (filled-in form fields, free text notes, stamps) is drawn by their appearance streams and
 ///                 is extracted only on request (<see cref="PdfTextExtractionOptions.AnnotationAppearances"/>), with
 ///                 its letters tagged by <see cref="PdfLetter.SourceAnnotation"/> and listed in
-///                 <see cref="PdfPageText.AnnotationTexts"/>.
+///                 <see cref="PdfPageText.AnnotationTexts"/>. Every letter also reports its kind of content
+///                 (<see cref="PdfLetter.ContentKind"/>): body text, or a kind of artifact such as a running header,
+///                 footer, or watermark; <see cref="PdfTextExtractionOptions.ContentKinds"/> chooses the kinds that are
+///                 extracted, and <see cref="PdfPageText.GetText(PdfContentKinds)"/> views one extraction by kind.
 ///             </description>
 ///         </item>
 ///         <item>
@@ -95,7 +98,11 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfDocument.Language"/> the catalog language, and
 ///                 <see cref="PdfDocument.GetXmpInfo"/> the typed <see cref="PdfXmpInfo"/> of the XMP metadata: Dublin
 ///                 Core, XMP Basic, and PDF properties with the PDF/A (<see cref="PdfAIdentification"/>) and PDF/UA
-///                 identification. <see cref="PdfPageImage.DecodeArray"/>, <see cref="PdfPageImage.ComponentCount"/>,
+///                 identification. <b>Custom document properties</b> live in both stores: custom text entries of the information
+///                 dictionary (<see cref="PdfDocumentInfo.SetCustomEntry(string, string?)"/>) and custom XMP properties in a
+///                 namespace the caller names (<see cref="PdfDocument.SetXmpProperty"/>, <see cref="PdfDocument.FindXmpProperty"/>,
+///                 <see cref="PdfDocument.GetXmpProperties"/>), which are declared in a PDF/A extension schema description
+///                 as they are written. <see cref="PdfPageImage.DecodeArray"/>, <see cref="PdfPageImage.ComponentCount"/>,
 ///                 and <see cref="PdfPageImage.Intent"/> give the typed image parameters.
 ///             </description>
 ///         </item>
@@ -309,7 +316,8 @@ namespace DemaConsulting.PdfKit;
 ///         <item>
 ///             <description>
 ///                 Extract text and decide what counts: <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>,
-///                 with <see cref="PdfTextExtractionOptions.HiddenText"/>, <see cref="PdfTextExtractionOptions.UnicodeNormalization"/>,
+///                 with <see cref="PdfTextExtractionOptions.HiddenText"/>, <see cref="PdfTextExtractionOptions.ContentKinds"/>,
+///                 <see cref="PdfTextExtractionOptions.UnicodeNormalization"/>,
 ///                 and the quality counts of <see cref="PdfTextStatistics"/>. Reading order, blocks, tables, lists, and
 ///                 figures are in the Layout package (<c>PdfLayoutAnalyzer</c>).
 ///             </description>

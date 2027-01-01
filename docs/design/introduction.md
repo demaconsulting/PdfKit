@@ -93,6 +93,8 @@ here.
       writable view of the catalog entries, tolerant of damage
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
+    - **PdfXmpProperties (Unit)** — custom XMP properties in a caller-named namespace: read, set, and remove as text,
+      with their PDF/A extension schema declaration
     - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile
       generated in code, and associated files
     - **PdfAChecker (Unit)** — checker of common problems against the claimed or a named PDF/A level (PDF/A-1 to
@@ -419,6 +421,7 @@ src/
 │   │                               PdfNonFullScreenPageMode.cs, PdfReadingDirection.cs, PdfPageBox.cs,
 │   │                               PdfPrintScaling.cs, PdfDuplexMode.cs, PdfPageRange.cs,
 │   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
+│   │                               PdfDocument.XmpProperties.cs, XmpPropertyEditor.cs,
 │   │                               PdfAConformance.cs, PdfIccProfiles.cs, SRgbProfileBuilder.cs, PdfAMetadata.cs,
 │   │                               PdfDocument.PdfA.cs, PdfAChecker.cs, PdfAChecker.Parts.cs,
 │   │                               PdfAChecker.EmbeddedFiles.cs, PdfAProfile.cs, PdfAObjectScan.cs, PdfAIssue.cs,

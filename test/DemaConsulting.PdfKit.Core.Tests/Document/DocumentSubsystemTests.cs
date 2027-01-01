@@ -2224,4 +2224,45 @@ public class DocumentSubsystemTests
         Assert.False(first.ViewerPreferences.DisplayDocTitle);
         Assert.Equal(PdfPageLayout.SinglePage, first.PageLayout);
     }
+
+    /// <summary>
+    ///     Proves that custom XMP properties work with the rest of the subsystem: a property set on a created document
+    ///     is saved and read back, an opened document edits it by an incremental update that keeps the first revision
+    ///     readable as it was, and a removal is persisted.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_CustomProperties_SetSaveIncrementalRemove_Persisted()
+    {
+        // Arrange: a created document with two properties and an Info entry
+        const string Namespace = "https://example.com/ns/report/1.0/";
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4);
+        built.Info.SetCustomEntry("SourceId", "A-42");
+        built.SetXmpProperty(Namespace, "rep", "Digest", "one");
+        built.SetXmpProperty(Namespace, "rep", "Anchor", "top");
+        var original = built.ToArray();
+
+        // Act: change one and remove the other in an opened copy, saved incrementally, then remove both in another update
+        using var opened = PdfDocument.Open(original);
+        opened.SetXmpProperty(Namespace, "rep", "Digest", "two");
+        opened.SetXmpProperty(Namespace, "rep", "Anchor", null);
+        var firstUpdate = opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var afterFirst = PdfDocument.Open(firstUpdate);
+        afterFirst.SetXmpProperty(Namespace, "rep", "Digest", null);
+        var secondUpdate = afterFirst.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+
+        // Assert: each update keeps the bytes before it and adds a revision
+        Assert.True(firstUpdate.AsSpan().StartsWith(original));
+        Assert.True(secondUpdate.AsSpan().StartsWith(firstUpdate));
+        using var first = PdfDocument.Open(original);
+        using var second = PdfDocument.Open(firstUpdate);
+        using var afterSecond = PdfDocument.Open(secondUpdate);
+        Assert.Equal([1, 2, 3], [first.Revisions.Count, second.Revisions.Count, afterSecond.Revisions.Count]);
+
+        // Assert: every state reads its own values; the Info entry is untouched
+        Assert.Equal(["one", "top"], first.GetXmpProperties(Namespace).Values);
+        Assert.Equal(["two"], second.GetXmpProperties(Namespace).Values);
+        Assert.Empty(afterSecond.GetXmpProperties(Namespace));
+        Assert.Equal("A-42", afterSecond.Info.FindText("SourceId"));
+    }
 }

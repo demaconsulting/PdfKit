@@ -23,7 +23,10 @@ public sealed record PdfStructureContentOptions
     ///     They also govern the text the linked content gives: <see cref="PdfTextExtractionOptions.UnmappedCharacter"/>
     ///     for letters without text, <see cref="PdfTextExtractionOptions.ApplyActualText"/> for marked-content
     ///     replacement text, and <see cref="PdfTextExtractionOptions.MaxTextLength"/> as the length limit of
-    ///     <see cref="PdfStructureContent.GetText(PdfStructureElement)"/>.
+    ///     <see cref="PdfStructureContent.GetText(PdfStructureElement)"/>. <see cref="PdfTextExtractionOptions.ContentKinds"/>
+    ///     applies too: the letters of a kind that is not chosen are not extracted, so they are in no element and in no
+    ///     <see cref="PdfStructureContent.Artifacts"/> entry either (use <see cref="PdfLogicalReadingOptions.IncludeArtifacts"/>
+    ///     to read artifacts with the logical structure).
     /// </remarks>
     public PdfTextExtractionOptions? Text { get; init; }
 
