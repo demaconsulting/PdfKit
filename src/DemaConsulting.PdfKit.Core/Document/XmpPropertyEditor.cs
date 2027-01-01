@@ -221,7 +221,7 @@ internal static class XmpPropertyEditor
         var rdf = PdfAMetadata.GetOrAddRdf(ref xmp);
         var host = rdf.Elements(PdfAMetadata.RdfDescription).FirstOrDefault() ?? PdfAMetadata.AddDescription(rdf);
         var usedPrefix = WriteValue(xmp, host, namespaceUri, prefix, name, value);
-        Declare(rdf, host, namespaceUri, usedPrefix, name, description?.Trim());
+        Declare(xmp, host, namespaceUri, usedPrefix, name, description?.Trim());
         return original is not null && XNode.DeepEquals(original, xmp) ? null : xmp;
     }
 
@@ -229,11 +229,20 @@ internal static class XmpPropertyEditor
     ///     Writes the value of a property as one simple text element and removes every other occurrence.
     /// </summary>
     /// <remarks>
-    ///     The first plain element of the property that has a prefix keeps its place and gets the new text, so that
-    ///     setting an equal value again changes nothing; otherwise the element is appended to the host description.
+    ///     <para>
+    ///         The first plain element of the property that has a prefix, in any description, keeps its place and gets
+    ///         the new text, so that setting an equal value again changes nothing. Without one, the first occurrence in
+    ///         any form (an attribute, or an element with attributes or a structure) is replaced by the new element in
+    ///         its own description, in the element's place, or at the end of the description for an attribute.
+    ///         Without any occurrence the element goes to the description that already has the namespace in scope with
+    ///         a prefix (the first such description of the packet), else to the host description.
+    ///     </para>
+    ///     <para>
+    ///         The prefix is decided by <see cref="ResolvePrefix"/>, before the packet is changed.
+    ///     </para>
     /// </remarks>
     /// <param name="xmp">The packet.</param>
-    /// <param name="host">The description that receives a new element.</param>
+    /// <param name="host">The first description, which receives a new element when no description binds the namespace.</param>
     /// <param name="namespaceUri">The namespace name.</param>
     /// <param name="prefix">The requested prefix.</param>
     /// <param name="name">The local name.</param>
@@ -243,44 +252,92 @@ internal static class XmpPropertyEditor
     private static string WriteValue(XDocument xmp, XElement host, string namespaceUri, string prefix, string name, string value)
     {
         var propertyName = XNamespace.Get(namespaceUri) + name;
+        var descriptions = Descriptions(xmp).ToList();
+
+        // The first plain element wins the place; otherwise the first occurrence of any form marks the place
         XElement? keep = null;
-        foreach (var description in Descriptions(xmp).ToList())
+        XObject? first = null;
+        foreach (var description in descriptions)
         {
-            description.Attributes(propertyName).ToList().ForEach(attribute => attribute.Remove());
-            foreach (var element in description.Elements(propertyName).ToList())
+            first ??= description.Attributes(propertyName).FirstOrDefault();
+            foreach (var element in description.Elements(propertyName))
             {
+                first ??= element;
                 if (keep is null && !element.HasAttributes && !string.IsNullOrEmpty(element.GetPrefixOfNamespace(propertyName.Namespace)))
                 {
                     keep = element;
                 }
-                else
-                {
-                    element.Remove();
-                }
             }
         }
 
+        XElement written;
+        string usedPrefix;
         if (keep is not null)
         {
             keep.ReplaceNodes(value);
-            return keep.GetPrefixOfNamespace(propertyName.Namespace)!;
+            written = keep;
+            usedPrefix = keep.GetPrefixOfNamespace(propertyName.Namespace)!;
         }
-
-        // One prefix per namespace: the packet's own binding wins; a requested prefix must not change what it means
-        var usedPrefix = host.GetPrefixOfNamespace(propertyName.Namespace);
-        if (string.IsNullOrEmpty(usedPrefix))
+        else
         {
-            if (host.GetNamespaceOfPrefix(prefix) is { } bound && bound != propertyName.Namespace)
+            var owner = first switch
             {
-                throw new ArgumentException($"The prefix '{prefix}' is already bound to another namespace in the XMP metadata.", nameof(prefix));
+                XElement element => element.Parent!,
+                XAttribute attribute => attribute.Parent!,
+                _ => descriptions.FirstOrDefault(item => !string.IsNullOrEmpty(item.GetPrefixOfNamespace(propertyName.Namespace))) ?? host,
+            };
+            usedPrefix = ResolvePrefix(xmp, owner, propertyName.Namespace, prefix);
+            written = new XElement(propertyName, value);
+            if (first is XElement replaced)
+            {
+                replaced.AddBeforeSelf(written);
             }
-
-            host.SetAttributeValue(XNamespace.Xmlns + prefix, namespaceUri);
-            usedPrefix = prefix;
+            else
+            {
+                owner.Add(written);
+            }
         }
 
-        host.Add(new XElement(propertyName, value));
+        foreach (var description in descriptions)
+        {
+            description.Attributes(propertyName).ToList().ForEach(attribute => attribute.Remove());
+            description.Elements(propertyName).Where(element => element != written).ToList().ForEach(element => element.Remove());
+        }
+
         return usedPrefix;
+    }
+
+    /// <summary>
+    ///     Decides the prefix of a namespace at a description: the prefix the packet already binds there, else the
+    ///     requested prefix, which is then bound on the description.
+    /// </summary>
+    /// <remarks>
+    ///     One prefix per namespace: the packet's own binding wins and the requested prefix is ignored. A new binding
+    ///     is refused when the requested prefix is bound to another namespace anywhere in the packet (on any element,
+    ///     not only in scope of the description), so a request never changes or doubles what a prefix means.
+    /// </remarks>
+    /// <param name="xmp">The packet.</param>
+    /// <param name="description">The description that holds the property.</param>
+    /// <param name="space">The namespace.</param>
+    /// <param name="prefix">The requested prefix.</param>
+    /// <returns>The prefix to use at the description.</returns>
+    /// <exception cref="ArgumentException">Thrown when the prefix is bound to another namespace.</exception>
+    private static string ResolvePrefix(XDocument xmp, XElement description, XNamespace space, string prefix)
+    {
+        if (description.GetPrefixOfNamespace(space) is { Length: > 0 } bound)
+        {
+            return bound;
+        }
+
+        var conflicts = xmp.Descendants().Attributes().Any(attribute =>
+            attribute.Name.Namespace == XNamespace.Xmlns && attribute.Name.LocalName == prefix && attribute.Value != space.NamespaceName);
+        if (conflicts)
+        {
+            throw new ArgumentException($"The prefix '{prefix}' is already bound to another namespace in the XMP metadata.", nameof(prefix));
+        }
+
+        description.SetAttributeValue(XNamespace.Xmlns + prefix, space.NamespaceName);
+        return prefix;
     }
 
     /// <summary>
@@ -345,22 +402,26 @@ internal static class XmpPropertyEditor
     ///     Declares a property in the extension schema description of its namespace, creating or repairing the
     ///     description as needed.
     /// </summary>
-    /// <param name="rdf">The RDF element.</param>
+    /// <remarks>
+    ///     The schema descriptions and the schema list are searched in the whole packet, whichever description holds
+    ///     them; only a new list goes to the host description.
+    /// </remarks>
+    /// <param name="xmp">The packet.</param>
     /// <param name="host">The description that receives a new schema list.</param>
     /// <param name="namespaceUri">The namespace name.</param>
     /// <param name="prefix">The prefix the packet binds to the namespace.</param>
     /// <param name="name">The local name.</param>
     /// <param name="description">The description text, or null to keep a valid existing one.</param>
-    private static void Declare(XElement rdf, XElement host, string namespaceUri, string prefix, string name, string? description)
+    private static void Declare(XDocument xmp, XElement host, string namespaceUri, string prefix, string name, string? description)
     {
-        var resources = PdfAMetadata.SchemaResources(rdf).Where(item => PdfAMetadata.FieldText(item, SchemaNamespaceField) == namespaceUri).ToList();
+        var resources = PdfAMetadata.SchemaResources(xmp).Where(item => PdfAMetadata.FieldText(item, SchemaNamespaceField) == namespaceUri).ToList();
         var resource = resources.FirstOrDefault(PdfAMetadata.IsCompleteSchema);
 
         // A description without a schema name, prefix, or property list is repaired by replacing it
         resources.Where(item => item != resource).ToList().ForEach(item => item.Remove());
         if (resource is null)
         {
-            var bag = GetOrAddSchemaBag(rdf, host);
+            var bag = GetOrAddSchemaBag(xmp, host);
             bag.Add(NewSchema(prefix, namespaceUri, NewEntry(name, description)));
             return;
         }
@@ -395,12 +456,12 @@ internal static class XmpPropertyEditor
     ///     Gets the bag of the extension schema list of a packet, adding the list, and the prefixes PDF/A fixes for
     ///     it, when they are missing.
     /// </summary>
-    /// <param name="rdf">The RDF element.</param>
+    /// <param name="xmp">The packet.</param>
     /// <param name="host">The description that receives a new list.</param>
     /// <returns>The <c>rdf:Bag</c> element.</returns>
-    private static XElement GetOrAddSchemaBag(XElement rdf, XElement host)
+    private static XElement GetOrAddSchemaBag(XDocument xmp, XElement host)
     {
-        var bag = rdf.Descendants(SchemasElement).Select(element => element.Element(PdfAMetadata.Rdf + "Bag")).FirstOrDefault(element => element is not null);
+        var bag = xmp.Descendants(SchemasElement).Select(element => element.Element(PdfAMetadata.Rdf + "Bag")).FirstOrDefault(element => element is not null);
         XElement owner;
         if (bag is null)
         {

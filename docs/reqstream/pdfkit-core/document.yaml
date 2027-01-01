@@ -1148,6 +1148,7 @@ sections:
               - PdfKitCore-PdfXmpProperties-WriteNewPacket
               - PdfKitCore-PdfXmpProperties-WriteReplacesForms
               - PdfKitCore-PdfXmpProperties-WriteKeepsPlace
+              - PdfKitCore-PdfXmpProperties-WriteInPlace
               - PdfKitCore-PdfXmpProperties-WritePrefixReused
               - PdfKitCore-PdfXmpProperties-WritePrefixConflict
               - PdfKitCore-PdfXmpProperties-WriteUnchanged

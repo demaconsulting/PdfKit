@@ -892,6 +892,220 @@ public class PdfXmpPropertiesTests
         Assert.Equal("x", document.FindXmpProperty(Report, "Fact"));
     }
 
+    /// <summary>
+    ///     Builds a packet whose wrapper element binds extra prefixes.
+    /// </summary>
+    /// <param name="wrapperBindings">Namespace declarations for the <c>x:xmpmeta</c> element, or empty.</param>
+    /// <param name="descriptions">The <c>rdf:Description</c> elements.</param>
+    /// <returns>The packet text.</returns>
+    private static string PacketWithWrapperBindings(string wrapperBindings, string descriptions) =>
+        "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>" +
+        $"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" {wrapperBindings}><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+        descriptions +
+        "</rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+
+    /// <summary>
+    ///     Counts the declarations of a namespace in the packet of a document, on every element.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="namespaceUri">The namespace name.</param>
+    /// <returns>The number of <c>xmlns:</c> attributes that bind the namespace.</returns>
+    private static int CountBindings(PdfDocument document, string namespaceUri) =>
+        document.GetXmpMetadataDocument()!.Descendants().Attributes().Count(item => item.IsNamespaceDeclaration && item.Value == namespaceUri);
+
+    /// <summary>
+    ///     Proves that a namespace that only the second description binds, as an attribute or as an element, keeps its
+    ///     prefix: the requested prefix is ignored, no second binding is made, the new property goes to the description
+    ///     that has the binding, the declaration names the existing prefix, and both properties read back.
+    /// </summary>
+    /// <param name="attributeForm">Whether the existing property of the namespace is an attribute or an element.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PdfXmpProperties_SetXmpProperty_NamespaceBoundOnSecondDescription_ExistingPrefixWins(bool attributeForm)
+    {
+        // Arrange: the first description binds another namespace, the second binds the report namespace to r
+        var attribute = attributeForm ? " r:Thing=\"t\"" : string.Empty;
+        var element = attributeForm ? string.Empty : "<r:Thing>t</r:Thing>";
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            "<rdf:Description rdf:about=\"\" xmlns:ex=\"urn:example:other\"><ex:A>a</ex:A></rdf:Description>" +
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"{attribute}>{element}</rdf:Description>"));
+
+        // Act: ask for another prefix
+        document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: the element sits in the second description with the prefix r, and r is the only binding
+        var descriptions = document.GetXmpMetadataDocument()!.Descendants(Rdf + "Description").ToList();
+        Assert.Empty(descriptions[0].Elements(XNamespace.Get(Report) + "Fact"));
+        var fact = Assert.Single(descriptions[1].Elements(XNamespace.Get(Report) + "Fact"));
+        Assert.Equal("r", fact.GetPrefixOfNamespace(Report));
+        Assert.Equal(1, CountBindings(document, Report));
+        Assert.DoesNotContain("xmlns:rep", document.GetXmpMetadata(), StringComparison.Ordinal);
+        Assert.Equal("r", Assert.Single(SchemaResources(document)).Element(PdfASchema + "prefix")!.Value);
+
+        // Assert: both properties read back
+        Assert.Equal("x", document.FindXmpProperty(Report, "Fact"));
+        Assert.Equal("t", document.FindXmpProperty(Report, "Thing"));
+        Assert.Equal(["Thing", "Fact"], document.GetXmpProperties(Report).Keys);
+    }
+
+    /// <summary>
+    ///     Proves that a binding on an element around the descriptions (the <c>x:xmpmeta</c> wrapper) is the existing
+    ///     prefix: it is reused and the requested prefix is not bound again.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_NamespaceBoundOnWrapper_ExistingPrefixWins()
+    {
+        // Arrange: the wrapper binds the report namespace to r
+        using var document = XmpTestPackets.Open(PacketWithWrapperBindings(
+            $"xmlns:r=\"{Report}\"",
+            "<rdf:Description rdf:about=\"\"/>"));
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: one binding, the prefix r on the element and in the declaration
+        var fact = document.GetXmpMetadataDocument()!.Descendants(XNamespace.Get(Report) + "Fact").Single();
+        Assert.Equal("r", fact.GetPrefixOfNamespace(Report));
+        Assert.Equal(1, CountBindings(document, Report));
+        Assert.Equal("r", Assert.Single(SchemaResources(document)).Element(PdfASchema + "prefix")!.Value);
+        Assert.Equal("x", document.FindXmpProperty(Report, "Fact"));
+    }
+
+    /// <summary>
+    ///     Proves that the prefix the packet binds to the namespace wins over a conflict of the requested prefix: a
+    ///     request is ignored, not checked, when the namespace already has a prefix.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_NamespaceBoundOnSecondDescription_RequestedPrefixBoundElsewhereIgnored()
+    {
+        // Arrange: the first description binds rep to another namespace, the second binds r to the report namespace
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            "<rdf:Description rdf:about=\"\" xmlns:rep=\"urn:example:other\"><rep:A>a</rep:A></rdf:Description>" +
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Thing>t</r:Thing></rdf:Description>"));
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: no exception, and the property is in the second description with the prefix r
+        Assert.Equal("x", document.FindXmpProperty(Report, "Fact"));
+        Assert.Equal(1, CountBindings(document, Report));
+        var fact = document.GetXmpMetadataDocument()!.Descendants(XNamespace.Get(Report) + "Fact").Single();
+        Assert.Equal("r", fact.GetPrefixOfNamespace(Report));
+    }
+
+    /// <summary>
+    ///     Proves that a requested prefix that a later description, or the wrapper, binds to another namespace is
+    ///     refused and nothing changes, although that binding is not in scope of the first description.
+    /// </summary>
+    /// <param name="onWrapper">Whether the conflicting binding is on the wrapper element rather than a later description.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespaceLater_ThrowsAndChangesNothing(bool onWrapper)
+    {
+        // Arrange: the conflicting binding of ex is on the second description or on the wrapper, not on the first description
+        var text = onWrapper
+            ? PacketWithWrapperBindings("xmlns:ex=\"urn:example:other\"", "<rdf:Description rdf:about=\"\"/>")
+            : XmpTestPackets.Wrap(
+                "<rdf:Description rdf:about=\"\"/>" +
+                "<rdf:Description rdf:about=\"\" xmlns:ex=\"urn:example:other\"><ex:Thing>t</ex:Thing></rdf:Description>");
+        using var document = XmpTestPackets.Open(text);
+        var before = document.GetXmpMetadata();
+
+        // Act and assert: the conflicting prefix is refused and nothing changed
+        Assert.Throws<ArgumentException>(() => document.SetXmpProperty(Audit, "ex", "Fact", "x"));
+        Assert.Equal(before, document.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that the properties of a namespace are read from any description, in the attribute form and in the
+    ///     element form, also when each description binds the namespace to its own prefix.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_FindXmpProperty_LaterDescriptions_BothFormsRead()
+    {
+        // Arrange: the second description has an attribute and the third an element, each with its own prefix
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            "<rdf:Description rdf:about=\"\" xmlns:ex=\"urn:example:other\"><ex:A>a</ex:A></rdf:Description>" +
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\" r:FromAttribute=\"attribute\"/>" +
+            $"<rdf:Description rdf:about=\"\" xmlns:q=\"{Report}\"><q:FromElement>element</q:FromElement></rdf:Description>"));
+
+        // Act and assert: both are found by name and listed in packet order
+        Assert.Equal("attribute", document.FindXmpProperty(Report, "FromAttribute"));
+        Assert.Equal("element", document.FindXmpProperty(Report, "FromElement"));
+        Assert.Null(document.FindXmpProperty(Report, "A"));
+        Assert.Equal(new Dictionary<string, string> { ["FromAttribute"] = "attribute", ["FromElement"] = "element" }, document.GetXmpProperties(Report));
+    }
+
+    /// <summary>
+    ///     Proves that a property that sits on a later description is replaced there, in place: the attribute becomes
+    ///     an element of that description, and an element with an attribute keeps its place; nothing is added to the
+    ///     first description and no prefix is bound again.
+    /// </summary>
+    /// <param name="attributeForm">Whether the existing property is an attribute or an element with a language attribute.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PdfXmpProperties_SetXmpProperty_PropertyOnSecondDescription_ReplacedInPlace(bool attributeForm)
+    {
+        // Arrange: the property exists only on the second description
+        var attribute = attributeForm ? " r:Fact=\"old\"" : string.Empty;
+        var middle = attributeForm ? string.Empty : "<r:Fact xml:lang=\"en\">old</r:Fact>";
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            "<rdf:Description rdf:about=\"\" xmlns:ex=\"urn:example:other\"><ex:A>a</ex:A></rdf:Description>" +
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"{attribute}><r:Before>b</r:Before>{middle}<r:After>z</r:After></rdf:Description>"));
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", "new");
+
+        // Assert: one plain element in the second description, no attribute, no copy in the first description
+        var xmp = document.GetXmpMetadataDocument()!;
+        var descriptions = xmp.Descendants(Rdf + "Description").ToList();
+        Assert.Empty(descriptions[0].Elements(XNamespace.Get(Report) + "Fact"));
+        var fact = Assert.Single(xmp.Descendants(XNamespace.Get(Report) + "Fact"));
+        Assert.Same(descriptions[1], fact.Parent);
+        Assert.Equal("new", fact.Value);
+        Assert.False(fact.HasAttributes);
+        Assert.Empty(xmp.Descendants().Attributes(XNamespace.Get(Report) + "Fact"));
+        Assert.Equal(1, CountBindings(document, Report));
+        Assert.Equal("new", document.FindXmpProperty(Report, "Fact"));
+
+        // Assert: the element form keeps its place between the other properties
+        string[] expected = attributeForm ? ["Before", "After", "Fact"] : ["Before", "Fact", "After"];
+        Assert.Equal(expected, document.GetXmpProperties(Report).Keys);
+    }
+
+    /// <summary>
+    ///     Proves that a schema description and list that a later description holds are reused and kept in step when a
+    ///     property is set, and that removing the property removes its declaration from them.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_SchemaDescriptionOnSecondDescription_ReusedAndRemovedFrom()
+    {
+        // Arrange: the second description binds the namespace and holds the schema list that describes it
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            "<rdf:Description rdf:about=\"\" xmlns:ex=\"urn:example:other\"><ex:A>a</ex:A></rdf:Description>" +
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Other>o</r:Other>{ReportSchemas("r", null)}</rdf:Description>"));
+
+        // Act: set the property
+        document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: one list and one description, which names both properties; the first description got nothing
+        var xmp = document.GetXmpMetadataDocument()!;
+        Assert.Single(xmp.Descendants(PdfAExtension + "schemas"));
+        Assert.Equal(["Other", "Fact"], DeclaredNames(Assert.Single(SchemaResources(document))));
+        Assert.Equal(1, CountBindings(document, Report));
+        Assert.DoesNotContain("xmlns:rep", document.GetXmpMetadata(), StringComparison.Ordinal);
+
+        // Act: remove the property
+        document.SetXmpProperty(Report, "rep", "Fact", null);
+
+        // Assert: the declaration is gone, the other one stays
+        Assert.Null(document.FindXmpProperty(Report, "Fact"));
+        Assert.Equal(["Other"], DeclaredNames(Assert.Single(SchemaResources(document))));
+    }
+
     /// <summary>Builds the text of a complete schema description of the report namespace.</summary>
     /// <param name="prefix">The prefix the description names.</param>
     /// <param name="factType">The value type the description declares for the property <c>Fact</c>, or null for no such declaration.</param>

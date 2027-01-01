@@ -31,11 +31,12 @@ sections:
               - id: PdfKitCore-PdfXmpProperties-ReadForms
                 title: >-
                   The PdfXmpProperties unit shall read a property from an attribute or from a simple child element of
-                  any rdf:Description.
+                  any rdf:Description, the first, a later one, or one that binds the namespace to its own prefix.
                 justification: |
-                  Packets written by other producers use either RDF form for a simple property.
+                  Packets written by other producers use either RDF form for a simple property, on any description.
                 tests:
                   - PdfXmpProperties_FindXmpProperty_ForeignPacket_AttributeAndSimpleElementRead
+                  - PdfXmpProperties_FindXmpProperty_LaterDescriptions_BothFormsRead
 
               - id: PdfKitCore-PdfXmpProperties-ReadContainers
                 title: >-
@@ -130,23 +131,40 @@ sections:
                 tests:
                   - PdfXmpProperties_SetXmpProperty_ExistingElement_KeepsItsPlace
 
+              - id: PdfKitCore-PdfXmpProperties-WriteInPlace
+                title: >-
+                  The PdfXmpProperties unit shall replace a property that sits on a later rdf:Description, as an
+                  attribute or as an element with an attribute, by the one element it writes in that description, in
+                  the place of the element it replaces, and add nothing to the first description.
+                justification: |
+                  The description that holds a fact is part of the packet's meaning, and a copy in the first
+                  description would bind the namespace again and move the fact.
+                tests:
+                  - PdfXmpProperties_SetXmpProperty_PropertyOnSecondDescription_ReplacedInPlace
+
               - id: PdfKitCore-PdfXmpProperties-WritePrefixReused
                 title: >-
-                  The PdfXmpProperties unit shall use the prefix the packet already binds to the namespace, whatever
-                  prefix the caller asks for.
+                  The PdfXmpProperties unit shall use the prefix the packet already binds to the namespace, on any
+                  rdf:Description or on an element around them, whatever prefix the caller asks for, without binding
+                  a second prefix, and shall put a new property in a description that has the binding.
                 justification: |
                   A second prefix for one namespace would make the packet harder to read and to keep consistent.
                 tests:
                   - PdfXmpProperties_SetXmpProperty_PrefixAlreadyBound_ExistingPrefixReused
+                  - PdfXmpProperties_SetXmpProperty_NamespaceBoundOnSecondDescription_ExistingPrefixWins
+                  - PdfXmpProperties_SetXmpProperty_NamespaceBoundOnWrapper_ExistingPrefixWins
+                  - PdfXmpProperties_SetXmpProperty_NamespaceBoundOnSecondDescription_RequestedPrefixBoundElsewhereIgnored
 
               - id: PdfKitCore-PdfXmpProperties-WritePrefixConflict
                 title: >-
-                  The PdfXmpProperties unit shall refuse, and change nothing, when the requested prefix is bound to
-                  another namespace in the packet.
+                  The PdfXmpProperties unit shall refuse, and change nothing, when the requested prefix of a new
+                  binding is bound to another namespace anywhere in the packet, on any description or on an element
+                  around them.
                 justification: |
                   An existing prefix binding must never change the meaning of the packet.
                 tests:
                   - PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespace_ThrowsAndChangesNothing
+                  - PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespaceLater_ThrowsAndChangesNothing
 
               - id: PdfKitCore-PdfXmpProperties-WriteUnchanged
                 title: >-
@@ -331,9 +349,11 @@ sections:
                   The PdfXmpProperties unit shall add a written property to a complete schema description of its
                   namespace, keeping the name and the other properties of that description.
                 justification: |
-                  Descriptions written by other tools or earlier calls must not be lost or duplicated.
+                  Descriptions written by other tools or earlier calls must not be lost or duplicated, wherever in the
+                  packet they sit.
                 tests:
                   - PdfXmpProperties_SetXmpProperty_CompleteSchemaDescription_PropertyAddedToIt
+                  - PdfXmpProperties_SetXmpProperty_SchemaDescriptionOnSecondDescription_ReusedAndRemovedFrom
 
               - id: PdfKitCore-PdfXmpProperties-SchemaRepairsPrefix
                 title: >-

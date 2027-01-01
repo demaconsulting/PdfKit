@@ -70,8 +70,11 @@ public sealed partial class PdfDocument
     ///         property <paramref name="name"/> of the namespace <paramref name="namespaceUri"/> by one simple text
     ///         element, and writes the packet back as <see cref="SetXmpMetadata(XDocument)"/> does, only when it changed:
     ///         setting an equal value again adds nothing, and an incremental save then appends no new metadata stream.
-    ///         If the packet already binds the namespace to a prefix that prefix is used and <paramref name="prefix"/>
-    ///         is ignored; otherwise <paramref name="prefix"/> is bound on the first description.
+    ///         If the packet already binds the namespace to a prefix, on any description or on an element around it,
+    ///         that prefix is used and <paramref name="prefix"/> is ignored, and a new property goes to the
+    ///         description that has the binding; otherwise <paramref name="prefix"/> is bound on the first
+    ///         description, and is refused when the packet binds it to another namespace anywhere. A property that
+    ///         already sits on a later description is replaced there, in place.
     ///     </para>
     ///     <para>
     ///         The property is also declared in a PDF/A extension schema description (value type <c>Text</c>, category

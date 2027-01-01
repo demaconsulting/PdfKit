@@ -33,8 +33,10 @@ N/A - standard test environment.
   namespace are listed in packet order, kept apart from the same name in another namespace, and read in the standard
   namespaces too.
 - A property is written as an element of the first description (in a new packet when there is none), replaces its other
-  forms, keeps its place, uses the prefix the packet already binds to the namespace and refuses a prefix bound to
-  another namespace, is not written again for an equal value, and is saved incrementally as one new revision.
+  forms, keeps its place, uses the prefix the packet already binds to the namespace on any description or around them
+  (the element then goes to a description that has the binding, and no second prefix is bound) and refuses a prefix
+  bound to another namespace anywhere in the packet, replaces a property that sits on a later description in place,
+  is not written again for an equal value, and is saved incrementally as one new revision.
 - A null value removes the property in every form and description, its declaration, and the empty schema description
   and list, keeps the other declarations, and changes nothing when the property is absent.
 - Every argument that is refused (namespace, managed namespace, prefix, name, value, description, null, and a closed
@@ -54,9 +56,11 @@ accent, `& < > " '` and `]]>`, leading and trailing spaces, a tab and a line fee
 string) are set, saved, and read back equal from the document and from the reopened bytes. This scenario is tested by
 `PdfXmpProperties_FindXmpProperty_SetThenSaveReopen_ReturnsExactText`.
 
-**PdfXmpProperties_FindXmpProperty_ForeignPacket_AttributeAndSimpleElementRead**: a property as an attribute in the
-first description and one as a simple element in the second are read, and a missing name gives null. This scenario is
-tested by `PdfXmpProperties_FindXmpProperty_ForeignPacket_AttributeAndSimpleElementRead`.
+**PdfXmpProperties_FindXmpProperty_ForeignPacket_AttributeAndSimpleElementRead**,
+**PdfXmpProperties_FindXmpProperty_LaterDescriptions_BothFormsRead**: a property as an attribute in the first
+description and one as a simple element in the second are read, and a missing name gives null; an attribute in the
+second description and an element in the third, each description binding the namespace to its own prefix, are read and
+listed in packet order. These scenarios are tested by the tests of the same names.
 
 **PdfXmpProperties_FindXmpProperty_ForeignPacket_ContainersReadFromDefaultOrFirstItem**: an `rdf:Alt` with a default
 item gives the default, an `rdf:Alt` without one gives its first item, and an `rdf:Seq` and an `rdf:Bag` give their
@@ -101,9 +105,26 @@ is set again. This scenario is tested by `PdfXmpProperties_SetXmpProperty_Existi
 written and declared with `r`, and `rep` is never declared. This scenario is tested by
 `PdfXmpProperties_SetXmpProperty_PrefixAlreadyBound_ExistingPrefixReused`.
 
-**PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespace_ThrowsAndChangesNothing** (error path): a packet that
-binds `ex` to another namespace refuses that prefix for a new namespace, and the packet text is unchanged. This scenario
-is tested by `PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespace_ThrowsAndChangesNothing`.
+**PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespace_ThrowsAndChangesNothing**,
+**PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespaceLater_ThrowsAndChangesNothing** (error path): a packet that
+binds `ex` to another namespace, on the first description, on a later description, or on the `x:xmpmeta` wrapper,
+refuses that prefix for a new namespace, and the packet text is unchanged. These scenarios are tested by the tests of
+the same names.
+
+**PdfXmpProperties_SetXmpProperty_NamespaceBoundOnSecondDescription_ExistingPrefixWins**,
+**PdfXmpProperties_SetXmpProperty_NamespaceBoundOnWrapper_ExistingPrefixWins**,
+**PdfXmpProperties_SetXmpProperty_NamespaceBoundOnSecondDescription_RequestedPrefixBoundElsewhereIgnored**: a namespace
+that only the second description (with an attribute, or with an element, of the namespace) or the wrapper binds to `r`
+is written with a request for `rep`: the element is in the description that has the binding, the packet has one binding
+of the namespace and no `xmlns:rep`, the declaration names `r`, and the existing and the new property read back; a
+request for a prefix that another description binds to another namespace is ignored, because the namespace already has a
+prefix. These scenarios are tested by the tests of the same names.
+
+**PdfXmpProperties_SetXmpProperty_PropertyOnSecondDescription_ReplacedInPlace**: a property that only the second
+description holds, as an attribute or as an element with a language attribute, is replaced there by one plain element
+(at the end of the description for the attribute, in its place for the element); the first description gets nothing, the
+namespace keeps its one binding, and the other properties keep their order. This scenario is tested by
+`PdfXmpProperties_SetXmpProperty_PropertyOnSecondDescription_ReplacedInPlace`.
 
 **PdfXmpProperties_SetXmpProperty_SameValueTwice_DoesNotRewriteMetadata**: in a PDF/A-3b document whose packet has its
 own properties after the custom ones, setting the same values again leaves the catalog's metadata reference and the
@@ -158,13 +179,15 @@ each, naming their own properties in order. This scenario is tested by
 `PdfXmpProperties_SetXmpProperty_TwoNamespaces_OneSchemaDescriptionEach`.
 
 **PdfXmpProperties_SetXmpProperty_CompleteSchemaDescription_PropertyAddedToIt**,
+**PdfXmpProperties_SetXmpProperty_SchemaDescriptionOnSecondDescription_ReusedAndRemovedFrom**,
 **PdfXmpProperties_SetXmpProperty_SchemaDescriptionWithOtherPrefix_PrefixRepaired**,
 **PdfXmpProperties_SetXmpProperty_IncompleteSchemaDescription_ReplacedNotDuplicated**,
 **PdfXmpProperties_SetXmpProperty_DeclarationWithOtherValueType_ReplacedNotDuplicated**: a complete description keeps
 its name and its other property and gets the new one; a description with another prefix is corrected to the prefix of
 the packet; an incomplete description of another namespace is completed in place; a declaration of the type `Integer`
 is replaced by `Text` with the generated description, and there is one description per namespace and one declaration
-per property in each case. These scenarios are tested by the tests of the same names.
+per property in each case; a schema list and description that the second description holds are reused, extended, and
+reduced again when the property is removed. These scenarios are tested by the tests of the same names.
 
 **PdfXmpProperties_SetXmpProperty_BeforeAndAfterEnablePdfA_PropertiesAndSchemaSurviveAndCheckerClean**,
 **PdfXmpProperties_SetXmpProperty_WithPdfUaSchema_BothSchemasInOneBag**,

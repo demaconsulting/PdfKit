@@ -52,20 +52,26 @@ when `Edit` returns a packet (it returns `null` when `XNode.DeepEquals` finds th
 pattern `PdfAMetadata.Write` uses). Setting an equal value again therefore adds no stream and no incremental revision.
 
 **Edit with a value**: gets or adds the `rdf:RDF` element and the first description (the helpers of `PdfAMetadata`),
-then `WriteValue`: every attribute of the property is removed from every description; the first plain element with a
-prefix and without attributes keeps its place and gets the new text, and every other element of the property is removed;
-without such an element, the prefix is decided (the prefix the first description already binds to the namespace is used
-and the requested one ignored; otherwise the requested prefix is bound on the first description, and a request for a
-prefix that is bound to another namespace in scope is refused with `ArgumentException`) and a new element is appended to
-the first description. `Declare` then finds the complete extension schema description of the namespace (every `rdf:li`
-of a `pdfaExtension:schemas` bag that names the namespace; the incomplete ones are removed), creates one in the first
-bag, or a new bag on the first description (with the prefixes `pdfaExtension`, `pdfaSchema`, and `pdfaProperty` declared
-where the bag lives), and keeps it in step: the `pdfaSchema:prefix` is set to the prefix the packet uses, a missing
-property is added, and a property declaration that is not a `Text` value type with a category `external` or `internal`
-and a description is replaced. A new declaration is `pdfaProperty:name`, `valueType` `Text`, `category` `external`, and
-the description: the text given, else a valid existing one, else `Custom property {name}`; a given description replaces
-an existing one. The markup is the one the PDF/UA schema description already uses (`rdf:li` with
-`rdf:parseType="Resource"` in an `rdf:Bag`, properties in an `rdf:Seq`), which veraPDF accepts.
+then `WriteValue`, which looks at every description of the packet. The first plain element of the property that has a
+prefix and no attributes, in any description, keeps its place and gets the new text. Without one, the first occurrence
+in any other form (an attribute, or an element with attributes or a structure) is replaced in its own description: an
+element by the new element in its place, an attribute by the new element at the end of the description. Without any
+occurrence, the new element goes to the first description of the packet that has the namespace in scope with a prefix,
+else to the first description. Every other attribute and element of the property is removed from every description. The
+prefix is decided by `ResolvePrefix` before anything changes: the prefix the description that receives the element
+already has in scope for the namespace (its own `xmlns` attribute or one of an enclosing element such as `rdf:RDF` or
+`x:xmpmeta`) is used and the requested one ignored; otherwise the requested prefix is bound on that description, and a
+request for a prefix that any `xmlns` attribute anywhere in the packet binds to another namespace is refused with
+`ArgumentException`, so a namespace never gets a second prefix and a prefix never changes meaning. `Declare` then finds
+the complete extension schema description of the namespace (every `rdf:li` of a `pdfaExtension:schemas` bag anywhere in
+the packet that names the namespace; the incomplete ones are removed), creates one in the first bag, or a new bag on the
+first description (with the prefixes `pdfaExtension`, `pdfaSchema`, and `pdfaProperty` declared where the bag lives),
+and keeps it in step: the `pdfaSchema:prefix` is set to the prefix the packet uses, a missing property is added, and a
+property declaration that is not a `Text` value type with a category `external` or `internal` and a description is
+replaced. A new declaration is `pdfaProperty:name`, `valueType` `Text`, `category` `external`, and the description: the
+text given, else a valid existing one, else `Custom property {name}`; a given description replaces an existing one. The
+markup is the one the PDF/UA schema description already uses (`rdf:li` with `rdf:parseType="Resource"` in an `rdf:Bag`,
+properties in an `rdf:Seq`), which veraPDF accepts.
 
 **Edit with a null value (removal)**: a packet that is missing gives nothing to write. Otherwise the property is
 removed from every description as an attribute and as elements, and from every schema description of the namespace its
