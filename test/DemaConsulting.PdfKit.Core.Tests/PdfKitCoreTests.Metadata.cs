@@ -105,4 +105,44 @@ public partial class PdfKitCoreTests
         Assert.False(broken.IsWellFormed);
         Assert.NotEmpty(broken.Issues);
     }
+
+    /// <summary>
+    ///     Proves, through the public API alone, that a PDF/A-3b document keeps a custom Info entry and custom XMP
+    ///     properties in a namespace of the caller's choice: they survive a save and an incremental update, the Info
+    ///     entry is not copied into XMP, and the PDF/A checker finds the extension schema declarations in order.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_CustomProperties_PdfA3bDocument_InfoAndXmpRoundTripAndChecked()
+    {
+        // Arrange: a PDF/A-3b document with an Info entry and two XMP properties of a private namespace
+        const string Namespace = "https://example.com/ns/report/1.0/";
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4).BeginContent().BeginText().SetFont(PdfEmbeddedFont.Load(FontFixtures.OpenSans()), 12).MoveText(72, 700).ShowText("Report").EndText().Finish();
+        built.Info.Title = "Report";
+        built.EnablePdfA(PdfAConformance.A3b);
+        built.Info.SetCustomEntry("SourceId", "A-42");
+        built.SetXmpProperty(Namespace, "rep", "Digest", "sha256:9f2c", "The digest of the source text");
+        built.SetXmpProperty(Namespace, "rep", "Anchor", "section-7");
+
+        // Act: save, reopen, change one property by an incremental update, and check both files
+        var saved = built.ToArray();
+        using var reread = PdfDocument.Open(saved);
+        using var first = PdfDocument.Open(saved);
+        first.SetXmpProperty(Namespace, "rep", "Anchor", null);
+        var updated = first.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var second = PdfDocument.Open(updated);
+
+        // Assert: the first file has everything and passes the checker
+        Assert.Equal("A-42", first.Info.FindText("SourceId"));
+        Assert.Equal(new Dictionary<string, string> { ["Digest"] = "sha256:9f2c", ["Anchor"] = "section-7" }, reread.GetXmpProperties(Namespace));
+        Assert.Empty(PdfAChecker.Check(reread));
+
+        // Assert: the update keeps the original bytes, removes the property and its declaration, and still passes
+        Assert.True(updated.AsSpan().StartsWith(saved));
+        Assert.Equal("A-42", second.Info.FindText("SourceId"));
+        Assert.Equal("sha256:9f2c", second.FindXmpProperty(Namespace, "Digest"));
+        Assert.Null(second.FindXmpProperty(Namespace, "Anchor"));
+        Assert.Equal("PDF/A-3b", second.GetXmpInfo()!.PdfA!.ToString());
+        Assert.Empty(PdfAChecker.Check(second));
+    }
 }

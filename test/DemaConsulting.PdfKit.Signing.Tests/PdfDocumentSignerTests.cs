@@ -430,4 +430,115 @@ public class PdfDocumentSignerTests
         // Assert: the field is added
         Assert.Contains(SignatureFieldReader.ReadFields(annotations, out _), field => field.FullName == "Late");
     }
+
+    /// <summary>
+    ///     Proves that a custom Info entry and custom XMP properties of a PDF/A-3b document survive signing: the signed
+    ///     file starts with the unsigned bytes, both stores read back exactly, the signature is intact and covers the
+    ///     whole file, and the PDF/A checker still finds nothing in the unsigned and the signed file.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_CustomInfoAndXmpProperties_ReadBackAndSignatureIntact()
+    {
+        // Arrange: a saved PDF/A-3b document with an Info entry and properties in two namespaces
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4);
+        built.Info.Title = "Report";
+        built.EnablePdfA(PdfAConformance.A3b);
+        built.Info.SetCustomEntry("SourceId", "A-42");
+        built.SetXmpProperty("https://example.com/ns/report/1.0/", "rep", "Digest", "sha256:9f2c", "The digest of the source text");
+        built.SetXmpProperty("https://example.com/ns/audit/1.0/", "aud", "Approver", "Jane & Partners");
+        var unsigned = built.ToArray();
+
+        // Act: sign the saved bytes and verify
+        var signedBytes = await PdfDocumentSigner.SignAsync(unsigned, TestCertificates.Signer(), null, TestContext.Current.CancellationToken);
+        var verification = PdfSignatureVerifier.Verify(signedBytes);
+        using var signed = PdfDocument.Open(signedBytes);
+        using var before = PdfDocument.Open(unsigned);
+
+        // Assert: the signature is intact over the whole file, which starts with the unsigned bytes
+        Assert.True(signedBytes.AsSpan().StartsWith(unsigned));
+        var signature = Assert.Single(verification.Signatures);
+        Assert.True(signature.IsIntact);
+        Assert.True(signature.CoversWholeFile);
+
+        // Assert: both stores read back exactly from the signed file, and PDF/A is still checked clean
+        Assert.Equal("A-42", signed.Info.FindText("SourceId"));
+        Assert.Equal("sha256:9f2c", signed.FindXmpProperty("https://example.com/ns/report/1.0/", "Digest"));
+        Assert.Equal("Jane & Partners", signed.FindXmpProperty("https://example.com/ns/audit/1.0/", "Approver"));
+        Assert.Empty(PdfAChecker.Check(before));
+        Assert.Empty(PdfAChecker.Check(signed));
+    }
+
+    /// <summary>
+    ///     Proves that properties set on an opened document that is then signed become their own revision before the
+    ///     signature, so the signature covers them: the file has three revisions, the values read back, and the
+    ///     signature covers the whole file.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_PendingPropertyEditsOnOpenedDocument_BecomeOwnRevisionBeforeSignature()
+    {
+        // Arrange: an opened document with a pending Info entry and a pending XMP property
+        using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        document.Info.SetCustomEntry("SourceId", "A-42");
+        document.SetXmpProperty("https://example.com/ns/report/1.0/", "rep", "Digest", "pending");
+        using var output = new MemoryStream();
+
+        // Act
+        await PdfDocumentSigner.SignAsync(document, output, TestCertificates.Signer(), null, TestContext.Current.CancellationToken);
+        var verification = PdfSignatureVerifier.Verify(output.ToArray());
+        using var signed = PdfDocument.Open(output.ToArray());
+
+        // Assert: the edits are revision 2 and the signature revision 3, and the signature covers both
+        Assert.Equal(3, signed.Revisions.Count);
+        var signature = Assert.Single(verification.Signatures);
+        Assert.Equal(2, signature.CoveredRevisionIndex);
+        Assert.True(signature.IsIntact);
+        Assert.True(signature.CoversWholeFile);
+        Assert.Equal("A-42", signed.Info.FindText("SourceId"));
+        Assert.Equal("pending", signed.FindXmpProperty("https://example.com/ns/report/1.0/", "Digest"));
+    }
+
+    /// <summary>
+    ///     Proves what "write before signing" means: a property written after the signature becomes a later revision,
+    ///     which the signature does not cover and which the change analysis classifies as another change that no
+    ///     signature permits, so the signature no longer counts as intact (its digest and signature value still verify,
+    ///     and the signed revision still holds the signed value), and the later value is readable.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_PropertyWrittenAfterSigning_IsLaterRevisionNotPermittedAndNotWholeFile()
+    {
+        // Arrange: a signed document that has one property
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4);
+        built.SetXmpProperty("https://example.com/ns/report/1.0/", "rep", "Digest", "signed value");
+        var signedBytes = await PdfDocumentSigner.SignAsync(built.ToArray(), TestCertificates.Signer(), null, TestContext.Current.CancellationToken);
+        using var opened = PdfDocument.Open(signedBytes);
+
+        // Act: change the property and save incrementally
+        opened.SetXmpProperty("https://example.com/ns/report/1.0/", "rep", "Digest", "later value");
+        var updated = opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        var verification = PdfSignatureVerifier.Verify(updated);
+        var withoutAnalysis = PdfSignatureVerifier.Verify(updated, new PdfVerificationOptions { AnalyzeChanges = false });
+        using var reopened = PdfDocument.Open(updated);
+        using var original = PdfDocument.Open(signedBytes);
+
+        // Assert: the signed bytes still verify, but one later revision follows that no signature permits, so the
+        // signature is not intact unless the analysis of later changes is switched off
+        var signature = Assert.Single(verification.Signatures);
+        Assert.True(signature.IsDigestValid);
+        Assert.True(signature.IsSignatureValid);
+        Assert.False(signature.CoversWholeFile);
+        Assert.Single(signature.LaterRevisions);
+        Assert.Equal(PdfModificationLevel.Other, signature.Modifications);
+        Assert.False(signature.AreChangesPermitted);
+        Assert.False(signature.IsIntact);
+        Assert.True(Assert.Single(withoutAnalysis.Signatures).IsIntact);
+
+        // Assert: the later value is read from the update and the signed value from the signed revision
+        Assert.Equal("later value", reopened.FindXmpProperty("https://example.com/ns/report/1.0/", "Digest"));
+        Assert.Equal("signed value", original.FindXmpProperty("https://example.com/ns/report/1.0/", "Digest"));
+    }
 }

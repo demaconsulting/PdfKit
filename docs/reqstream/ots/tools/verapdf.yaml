@@ -43,6 +43,9 @@ sections:
               - VeraPdf_PdfA3b_Paint_Compliant
               - VeraPdf_PdfA2b_Paint_Compliant
               - VeraPdf_PdfA1b_Paint_Compliant
+              - VeraPdf_PdfA3b_Properties_Compliant
+              - VeraPdf_PdfA2b_Properties_Compliant
+              - VeraPdf_PdfA1b_Properties_Compliant
 
           - id: PdfKit-OTS-VeraPdf-ViolationDetection
             title: veraPDF shall report a file that violates its validation profile as not compliant, with the failed
@@ -63,7 +66,8 @@ sections:
               also when the only file is an associated file), have a null /UF in a file specification (rule 6.9-2),
               have a page action with the key O (rule 6.6.3-1), or have an open action of an unknown type (rule
               6.6.1-1 for PDF/A-4; rule 6.5.1-1 for PDF/A-2b); and a PDF/A-3b sample with DeviceCMYK shadings under the
-              sRGB output intent (rule 6.2.4.3-3, the only rule that fails); FileAssert asserts that veraPDF reports
+              sRGB output intent (rule 6.2.4.3-3, the only rule that fails); and a PDF/A-3b sample with a custom XMP
+              property that no extension schema describes (rule 6.6.2.3.1); FileAssert asserts that veraPDF reports
               each as not compliant, for that rule.
             tags: [ots]
             tests:
@@ -92,3 +96,4 @@ sections:
               - VeraPdf_PdfA2b_UnknownAction_Detected
               - VeraPdf_PdfA1b_SoftMaskState_Detected
               - VeraPdf_PdfA3b_CmykShading_Detected
+              - VeraPdf_PdfA3b_UndeclaredProperty_Detected

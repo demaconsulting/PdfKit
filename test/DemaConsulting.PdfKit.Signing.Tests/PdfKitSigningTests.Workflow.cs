@@ -271,4 +271,35 @@ public partial class PdfKitSigningTests
         Assert.Equal("Reviewed", review.Reason);
         Assert.True(review.CoversWholeFile);
     }
+
+    /// <summary>
+    ///     Proves, end to end, that a document built with a custom Info entry and custom XMP properties keeps them
+    ///     through signing: a created PDF/A-3b document is signed directly, the signature verifies and covers the whole
+    ///     file, and both kinds of property read back from the signed file.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfKitSigning_SignedDocument_CustomProperties_Preserved()
+    {
+        // Arrange: a created PDF/A-3b document with an Info entry and an XMP property
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4);
+        built.Info.Title = "Contract";
+        built.EnablePdfA(PdfAConformance.A3b);
+        built.Info.SetCustomEntry("ContractId", "C-2026-001");
+        built.SetXmpProperty("https://example.com/ns/contract/1.0/", "con", "Digest", "sha256:1234", "The digest of the contract text");
+        using var output = new MemoryStream();
+
+        // Act: sign the created document and verify the result
+        await PdfDocumentSigner.SignAsync(built, output, TestCertificates.Signer(), null, TestContext.Current.CancellationToken);
+        var verification = PdfSignatureVerifier.Verify(output.ToArray());
+        using var signed = PdfDocument.Open(output.ToArray());
+
+        // Assert: one intact signature over the whole file, and both properties are still there
+        Assert.True(verification.AreAllIntact);
+        Assert.True(Assert.Single(verification.Signatures).CoversWholeFile);
+        Assert.Equal("C-2026-001", signed.Info.FindText("ContractId"));
+        Assert.Equal("sha256:1234", signed.FindXmpProperty("https://example.com/ns/contract/1.0/", "Digest"));
+        Assert.Equal("PDF/A-3b", signed.GetXmpInfo()!.PdfA!.ToString());
+    }
 }

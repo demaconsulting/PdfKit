@@ -25,6 +25,20 @@ sections:
         tests:
           - PdfKitSigning_Sign_UnsignedDocument_OriginalBytesUnchangedAndSignatureValid
 
+      - id: PdfKitSigning-CustomProperties
+        title: >-
+          The library shall preserve the custom document properties of a document (entries of the information
+          dictionary and XMP properties written with the Core library) that were written before signing: the signed
+          file keeps them exactly, and the signature covers the whole file.
+        tags: [system]
+        justification: |
+          Documents that carry their digest, identifier, or approver as properties are signed afterwards; the signature
+          must cover those properties, and a property written after signing is a later revision that the signature does
+          not cover (write before signing).
+        children:
+          - PdfKitSigning-PdfDocumentSigner-Properties
+        tests:
+          - PdfKitSigning_SignedDocument_CustomProperties_Preserved
       - id: PdfKitSigning-SignatureFormats
         title: >-
           The library shall create PAdES baseline signatures (ETSI.CAdES.detached, binding the signer certificate and

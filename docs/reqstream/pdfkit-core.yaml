@@ -2315,6 +2315,22 @@ sections:
         tests:
           - PdfKitCore_XmpInfo_PdfAFile_TypedAccessors
 
+      - id: PdfKitCore-CustomDocumentProperties
+        title: >-
+          The library shall read and write custom document properties in both stores, as custom text entries of the
+          document information dictionary and as custom XMP properties in a namespace the caller names, so that a
+          PDF/A-3b document with both is saved, reopened, updated incrementally, and checked without a further tool,
+          every XMP property being declared in a PDF/A extension schema description.
+        tags: [system]
+        justification: |
+          Documentation and archiving workflows record machine-read facts (digests, identifiers, approvers) in the
+          document itself; PDF/A requires the XMP properties to be declared and forbids the information dictionary in
+          PDF/A-4, so the library writes the declaration with the property and documents which store to use.
+        children:
+          - PdfKitCore-Document-XmpProperties
+          - PdfKitCore-Document-EditDocumentInfo
+        tests:
+          - PdfKitCore_CustomProperties_PdfA3bDocument_InfoAndXmpRoundTripAndChecked
       - id: PdfKitCore-PdfAOutput
         title: >-
           The library shall write a document as PDF/A-3 (level A, B, or U, combinable with PDF/UA-1) on request — the
@@ -2360,7 +2376,9 @@ sections:
           sample with a PDF/A-2b and one with a PDF/A-1b attachment, a PDF/A-4 sample with a PDF/A-4 attachment, a
           PDF/A-4 sample that runs JavaScript, and the paint samples of PDF/A-3b, PDF/A-2b, and PDF/A-1b, which
           paint with gradients, tiling patterns, and soft masks where the part allows them, and the tagged sample that
-          has a gradient banner as an artifact, a gradient figure, and a hatched figure), shall pass veraPDF validation,
+          has a gradient banner as an artifact, a gradient figure, and a hatched figure, and the properties samples of
+          PDF/A-3b, PDF/A-2b, and PDF/A-1b, which have a custom information entry and custom XMP properties declared
+          in an extension schema), shall pass veraPDF validation,
           and veraPDF shall reject
           the negative controls of PDF/A-3, PDF/A-2, PDF/A-1, and PDF/A-4 (a font that is not embedded; an attachment
           that is not PDF/A, JavaScript, and a PDF 2.0 header; an untagged level A file, an image soft mask, a graphics
@@ -2368,7 +2386,8 @@ sections:
           information title that differs from the XMP title, a cross-reference stream, and LZW; an information
           dictionary, a missing revision, a PDF 1.7 header, an attachment that is not PDF/A, a level F file without an
           embedded file, and an additional action key that PDF/A-4 does not allow; DeviceCMYK shadings under the sRGB
-          output intent in PDF/A-3b) for the rule each one breaks, the
+          output intent in PDF/A-3b; a custom XMP property that no extension schema describes in PDF/A-3b) for the
+          rule each one breaks, the
           same rule that the checker of the library reports for the same samples.
         tags: [system]
         justification: |
@@ -2406,6 +2425,9 @@ sections:
           - VeraPdf_PdfA3b_Paint_Compliant
           - VeraPdf_PdfA2b_Paint_Compliant
           - VeraPdf_PdfA1b_Paint_Compliant
+          - VeraPdf_PdfA3b_Properties_Compliant
+          - VeraPdf_PdfA2b_Properties_Compliant
+          - VeraPdf_PdfA1b_Properties_Compliant
 
       - id: PdfKitCore-InternalLayering
         title: >-

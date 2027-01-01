@@ -580,6 +580,40 @@ public class PdfACheckerTests
     }
 
     /// <summary>
+    ///     Proves that a property of a described schema that the description does not declare is reported once per
+    ///     property, in the element and the attribute form, and that a declared property, a predefined schema, and
+    ///     PDF/A-4 are not reported.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_UndeclaredProperty_ReportedPerPropertyUntilDeclared()
+    {
+        // Arrange: a described schema that declares Value only, used with an element, an attribute, a repeat, and a predefined property
+        const string Head = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:my=\"urn:example:my\" xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\"";
+        const string Schema = "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>My schema</pdfaSchema:schema><pdfaSchema:namespaceURI>urn:example:my</pdfaSchema:namespaceURI><pdfaSchema:prefix>my</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Value</pdfaProperty:name></rdf:li></rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas>";
+        const string Identification = "<pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>";
+        const string Tail = "</rdf:Description></rdf:RDF></x:xmpmeta>";
+        using var undeclared = PdfDocument.Open(BuildWithMetadata($"{Head} my:Attr=\"1\">{Identification}{Schema}<my:Value>1</my:Value><my:Other>2</my:Other><my:Other>3</my:Other><dc:unknown>4</dc:unknown>{Tail}"));
+        using var declared = PdfDocument.Open(BuildWithMetadata($"{Head}>{Identification}{Schema}<my:Value>1</my:Value>{Tail}"));
+
+        // Act
+        static List<string> Messages(PdfDocument document, PdfAConformance? level = null) =>
+            PdfAChecker.Check(document, level).Where(issue => issue.Kind == PdfAIssueKind.MissingExtensionSchema).Select(issue => issue.Message).ToList();
+        var messages = Messages(undeclared);
+
+        // Assert: the attribute and the element are reported once each, with the prefix, and nothing else is
+        Assert.Equal(
+            [
+                "The XMP property my:Attr is not declared in the extension schema of urn:example:my.",
+                "The XMP property my:Other is not declared in the extension schema of urn:example:my.",
+            ],
+            messages);
+        Assert.Empty(Messages(declared));
+
+        // Assert: PDF/A-4 has no extension schema rules
+        Assert.Empty(Messages(undeclared, PdfAConformance.A4));
+    }
+
+    /// <summary>
     ///     Proves that the issue record and the kinds are values: records with equal members are equal.
     /// </summary>
     [Fact]

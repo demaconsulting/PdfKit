@@ -270,7 +270,10 @@ public sealed class PdfDocumentInfo
     ///     it, and nothing is changed when the document has been disposed. The nine entries with a property
     ///     (<c>Title</c>, <c>Author</c>, <c>Subject</c>, <c>Keywords</c>, <c>Creator</c>, <c>Producer</c>,
     ///     <c>CreationDate</c>, <c>ModDate</c>, and <c>Trapped</c>, which is a name rather than a text string) are set
-    ///     through their properties and refused here, so that the properties stay in step with the dictionary.
+    ///     through their properties and refused here, so that the properties stay in step with the dictionary. A custom
+    ///     entry has no counterpart in the XMP metadata, which PDF/A-1 to PDF/A-3 do not require and the PDF/A output does
+    ///     not add (PDF/A-4 forbids the dictionary altogether); for facts that machines read, use
+    ///     <see cref="PdfDocument.SetXmpProperty"/>. Like every property, write custom entries before signing the document.
     /// </remarks>
     /// <param name="key">The entry name without the slash; must not be null or empty, and not one of the nine entries with a property.</param>
     /// <param name="value">The text; <see langword="null"/> removes the entry.</param>

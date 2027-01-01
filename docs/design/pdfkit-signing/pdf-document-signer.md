@@ -32,7 +32,11 @@ two covered ranges, `(0, a)` and `(b, c)` as offset and length), `ContentsSize`,
 **SignAsync(document, output, signer, options, cancellationToken)** and **SignAsync(pdf, signer, options,
 cancellationToken)**: validate the arguments and options, then take a snapshot of the file to sign (an encrypted
 document is refused, a repaired one too, a created document is saved in full, an opened one incrementally so its
-pending edits become their own revision and the document object is not changed). Then:
+pending edits become their own revision and the document object is not changed). This is why the custom document
+properties of the document (entries of the information dictionary and XMP properties written with `SetXmpProperty`) that
+were written before signing are inside the signed bytes, while a property written after signing is a later revision that
+the signature does not cover (the verification classifies it as another change): properties are written before signing.
+Then:
 
 1. Open the snapshot; read the fields and the certification (the one recorded by the document's first signed revision:
    the revision a signature covers is opened and must name that signature in `/Perms /DocMDP` with a valid DocMDP level

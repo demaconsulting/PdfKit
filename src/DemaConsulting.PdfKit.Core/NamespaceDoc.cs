@@ -95,7 +95,11 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfDocument.Language"/> the catalog language, and
 ///                 <see cref="PdfDocument.GetXmpInfo"/> the typed <see cref="PdfXmpInfo"/> of the XMP metadata: Dublin
 ///                 Core, XMP Basic, and PDF properties with the PDF/A (<see cref="PdfAIdentification"/>) and PDF/UA
-///                 identification. <see cref="PdfPageImage.DecodeArray"/>, <see cref="PdfPageImage.ComponentCount"/>,
+///                 identification. <b>Custom document properties</b> live in both stores: custom text entries of the information
+///                 dictionary (<see cref="PdfDocumentInfo.SetCustomEntry(string, string?)"/>) and custom XMP properties in a
+///                 namespace the caller names (<see cref="PdfDocument.SetXmpProperty"/>, <see cref="PdfDocument.FindXmpProperty"/>,
+///                 <see cref="PdfDocument.GetXmpProperties"/>), which are declared in a PDF/A extension schema description
+///                 as they are written. <see cref="PdfPageImage.DecodeArray"/>, <see cref="PdfPageImage.ComponentCount"/>,
 ///                 and <see cref="PdfPageImage.Intent"/> give the typed image parameters.
 ///             </description>
 ///         </item>

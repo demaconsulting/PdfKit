@@ -63,7 +63,9 @@ The diagram below shows how an application calls the libraries and how a user or
   limits
 - 🏷️ **Page Labels and Typed Metadata**: Give each page its label (`iv`, `A-12`) and find pages by label, read
   the document language, and read the XMP title, creators, dates, and PDF/A and PDF/UA identification as typed values
-  without parsing RDF, tolerant of damaged metadata, and read the decode array, component count, and intent of images
+  without parsing RDF, tolerant of damaged metadata, read and write custom document properties (information entries and
+  XMP properties in a namespace you name, declared for PDF/A as they are written), and read the decode array, component
+  count, and intent of images
 - 🔎 **Document Inspection**: List the fonts a document uses and whether each is embedded, list the JavaScript it
   carries and where, check whether it is a valid linearized fast web view, and read and set its viewer preferences
   (such as showing the title), page layout, and page mode, as typed values that never throw for damaged files (see

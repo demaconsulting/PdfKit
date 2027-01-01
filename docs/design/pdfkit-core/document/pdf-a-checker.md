@@ -95,15 +95,18 @@ rules, compared by reference), and for each device space the places found, of wh
       stream by identity, so two different direct streams are two profiles; an intent without a profile stream is
       already reported and does not take part in the comparison.
    4. The metadata, when the profile `RequiresExtensionSchemas` (PDF/A-1 to PDF/A-3; PDF/A-4 has no extension schema
-      rules): every namespace used by a property of a description
-      that PDF/A does not predefine and no complete extension schema description (schema name, namespace, prefix, and a
-      property, in a `pdfaExtension:schemas` bag) covers (`MissingExtensionSchema`); and, when it
-      `RequiresInfoXmpEquivalence` (PDF/A-1 only), every information entry that is present, an empty string included,
-      whose XMP property is different or absent (`InformationMismatch`; an empty entry agrees only with an XMP property
-      that is present and empty, which the checker finds in the packet because the typed reader gives null for both an
-      absent and an empty property), with the author compared to the one creator (an author whose XMP metadata lists
-      more than one `dc:creator` is its own mismatch, as in veraPDF rule 6.7.3-3), and the dates compared as instants to
-      the second.
+      rules): every namespace used by a property of a description that PDF/A does not predefine and no complete
+      extension schema description (schema name, namespace, prefix, and a property, in a `pdfaExtension:schemas` bag)
+      covers (`MissingExtensionSchema`), and every property (element or attribute) of a non-predefined namespace whose
+      description is complete but whose `pdfaProperty:name` entries do not include it (`MissingExtensionSchema`, naming
+      the prefix, the local name, and the namespace; once per property, found by
+      `PdfAMetadata.FindUndeclaredProperties`; the individual properties and value types of the predefined schemas are
+      not checked); and, when it `RequiresInfoXmpEquivalence` (PDF/A-1 only), every information entry that is present,
+      an empty string included, whose XMP property is different or absent (`InformationMismatch`; an empty entry agrees
+      only with an XMP property that is present and empty, which the checker finds in the packet because the typed
+      reader gives null for both an absent and an empty property), with the author compared to the one creator (an
+      author whose XMP metadata lists more than one `dc:creator` is its own mismatch, as in veraPDF rule 6.7.3-3), and
+      the dates compared as instants to the second.
    5. The catalog: `/AA` when the profile forbids it, `/NeedAppearances true`, `XFA`, and, for `/OCProperties`, the
       entry itself when the profile forbids optional content (PDF/A-1) and otherwise `/AS` in the default or another
       optional content configuration (`ForbiddenFeature`).

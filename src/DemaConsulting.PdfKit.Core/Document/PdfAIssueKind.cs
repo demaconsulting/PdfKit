@@ -23,7 +23,7 @@ public enum PdfAIssueKind
     /// <summary>A <c>GTS_PDFA1</c> output intent has no identifier, no embedded ICC profile, an invalid profile, or a profile that differs from another intent's.</summary>
     InvalidOutputIntent,
 
-    /// <summary>The XMP metadata uses a schema that PDF/A does not predefine without an extension schema description.</summary>
+    /// <summary>The XMP metadata uses a schema that PDF/A does not predefine without an extension schema description, or a property its description does not declare.</summary>
     MissingExtensionSchema,
 
     /// <summary>An entry of the information dictionary is missing from the XMP metadata or has a different value.</summary>

@@ -117,6 +117,22 @@ sections:
                   - PdfAChecker_Check_Part1InformationEquivalence_TitleAndSingleCreator
                   - PdfAChecker_Check_Part4PrivateSchema_NeedsNoExtensionSchema
 
+              - id: PdfKitCore-PdfAChecker-DeclaredProperties
+                title: >-
+                  The PdfAChecker unit shall report, for a level that requires extension schema descriptions (PDF/A-1
+                  to PDF/A-3), each property that the XMP metadata uses in a namespace that PDF/A does not predefine
+                  and whose extension schema description is complete but does not declare the property, once per
+                  property, as an extension schema problem that names the property (prefix and local name) and the
+                  namespace, for properties written as elements and as attributes; it shall not report a declared
+                  property, a property of a predefined schema, or any property of PDF/A-4.
+                justification: |
+                  ISO 19005 requires every XMP property outside the schemas PDF/A defines to be defined in an extension
+                  schema (veraPDF rule 6.6.2.3.1), not only every namespace, and custom properties written with
+                  SetXmpProperty must be checked as a whole; the individual properties of the predefined schemas and
+                  their value types are not checked.
+                tests:
+                  - PdfAChecker_Check_UndeclaredProperty_ReportedPerPropertyUntilDeclared
+
               - id: PdfKitCore-PdfAChecker-Fonts
                 title: >-
                   The PdfAChecker unit shall report a font whose font program is not embedded, and for levels A and U a

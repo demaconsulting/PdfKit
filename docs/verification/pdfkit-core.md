@@ -1576,6 +1576,16 @@ through an incremental save, and removes it with a full save. Asserts the first 
 file and reads back, the incremental update adds a revision with the replacement, the removed metadata is gone, and the
 page text is unaffected.
 
+### Custom Document Properties: PDF/A-3b Document
+
+**Test**: `PdfKitCore_CustomProperties_PdfA3bDocument_InfoAndXmpRoundTripAndChecked`
+
+Builds a PDF/A-3b document with a custom Info entry and two custom XMP properties in a private namespace (one with a
+given description), saves it, reopens it, removes one property with an incremental update, and reopens that. Asserts the
+Info entry and both properties read back, the PDF/A checker finds nothing in the first file, the update keeps the
+original bytes, the removed property and its declaration are gone while the other stays, the identification is still
+`PDF/A-3b`, and the checker still finds nothing.
+
 ### Annotations: Built Document Saved and Reopened
 
 **Test**: `PdfKitCore_Annotations_BuiltDocument_SavedAndReopened`

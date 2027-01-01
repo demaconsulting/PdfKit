@@ -412,6 +412,11 @@ again, has three revisions, reports a later revision, and is not valid, and keep
 linearized and keeps the title. This scenario is tested by
 `DocumentSubsystem_Linearization_LinearizedFileAndIncrementalUpdate_ValidThenInvalid`.
 
+**DocumentSubsystem_CustomProperties_SetSaveIncrementalRemove_Persisted**: two XMP properties set on a created document
+with an Info entry are saved; an opened copy changes one and removes the other in an incremental update, and that file
+removes the last one in another. Each update keeps the bytes before it and adds one revision, every state reads its own
+values, and the Info entry is untouched. This scenario is tested by
+`DocumentSubsystem_CustomProperties_SetSaveIncrementalRemove_Persisted`.
 **DocumentSubsystem_ViewerPreferences_WrittenAndSaved_ReadBackFullAndIncremental**: a file written independently with an
 indirect preferences dictionary (title display false, reading direction left to right), an outline with one item, and
 the page mode `UseOutlines` is opened and read; the title display is set true, the direction is removed, the print

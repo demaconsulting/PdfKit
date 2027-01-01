@@ -298,14 +298,13 @@ The system exposes the following public API to external consumers:
 - **PdfDocument.Create**: Creates an empty document
 - **PdfImportOptions**: `Default`, `ImportOutlines`, `OutlineTitle`, `ImportFormFields`, `ImportStructure`,
   `StructureWrapper`, `CopyDocumentInfo` (which features travel with imported pages)
-- **PdfDocument**: `HeaderVersion`, `Version` (settable), `Info`, `Pages`, `PageCount`,
-  `Revisions`, `IsEncrypted`, `IsRepaired`, `Resolve`, `Resolve<T>`,
-  `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (with optional `PdfImportOptions`, whose
-  `InsertIndex` chooses the position), `AppendDocument` (with optional options),
-  `CreateFormXObject`, `Save(Stream)`,
-  `Save(string)`, `ToArray`, `GetXmpMetadata`, `GetXmpMetadataDocument`, `SetXmpMetadata` (text or `XDocument`),
-  `RemoveXmpMetadata`, and `Dispose`; the low-level access members `Trailer`, `Catalog`, `GetObject`, `AddObject`, and
-  `SetObject` give documented access to the object graph (see *Low-Level Object Access* below)
+- **PdfDocument**: `HeaderVersion`, `Version` (settable), `Info`, `Pages`, `PageCount`, `Revisions`, `IsEncrypted`,
+  `IsRepaired`, `Resolve`, `Resolve<T>`, `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (with optional
+  `PdfImportOptions`, whose `InsertIndex` chooses the position), `AppendDocument` (with optional options),
+  `CreateFormXObject`, `Save(Stream)`, `Save(string)`, `ToArray`, `GetXmpMetadata`, `GetXmpMetadataDocument`,
+  `SetXmpMetadata` (text or `XDocument`), `RemoveXmpMetadata`, `FindXmpProperty`, `GetXmpProperties`, `SetXmpProperty`
+  (custom XMP properties), and `Dispose`; the low-level access members `Trailer`, `Catalog`, `GetObject`, `AddObject`,
+  and `SetObject` give documented access to the object graph (see *Low-Level Object Access* below)
 - **Saving**: `PdfSaveOptions` (`Mode`, `CrossReferenceFormat`, `UseObjectStreams`, `CompressStreams`,
   `RemoveEncryption`, `Encryption` (a `PdfEncryptionOptions`), and `TrackedObjects`) and `PdfSaveResult` (`Length`,
   `StartOffset`, `CrossReferenceOffset`, `HasNewRevision`, `GetPositions`)

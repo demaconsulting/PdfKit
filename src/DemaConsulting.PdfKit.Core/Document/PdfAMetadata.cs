@@ -6,8 +6,9 @@ namespace DemaConsulting.PdfKit;
 
 /// <summary>
 ///     Writes the PDF/A identification, the extension schemas, and the properties synchronized with the document
-///     information dictionary into the XMP metadata of a document, and finds the schemas a packet uses without a
-///     description.
+///     information dictionary into the XMP metadata of a document, finds the schemas a packet uses without a
+///     description and the properties it uses without a declaration, and provides the packet helpers the custom
+///     property editor shares.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -18,7 +19,10 @@ namespace DemaConsulting.PdfKit;
 ///         <c>xmp:CreatorTool</c>, <c>pdf:Producer</c>, <c>xmp:CreateDate</c>, <c>xmp:ModifyDate</c>, <c>pdf:Trapped</c>), so that both agree
 ///         as PDF/A requires. When the packet uses the PDF/UA identification (<c>pdfuaid</c>), which is not one of the
 ///         schemas PDF/A defines, it adds the extension schema description PDF/A requires for it. Other properties of
-///         existing metadata are kept, and the metadata is written back only when it changed.
+///         existing metadata are kept (the custom properties of <see cref="PdfDocument.SetXmpProperty"/> and their extension
+///         schema descriptions among them, which are merged into the same <c>pdfaExtension:schemas</c> bag), and the
+///         metadata is written back only when it changed. Custom entries of the information dictionary have no XMP
+///         counterpart and are not mirrored: PDF/A-1 to PDF/A-3 require only the standard entries to agree.
 ///     </para>
 ///     <para>
 ///         Part of the PDF/A output unit; stateless and thread-safe.
@@ -54,10 +58,10 @@ internal static class PdfAMetadata
     };
 
     /// <summary>The RDF namespace.</summary>
-    private static readonly XNamespace Rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    internal static readonly XNamespace Rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 
     /// <summary>The XMP wrapper namespace.</summary>
-    private static readonly XNamespace XmpMeta = "adobe:ns:meta/";
+    internal static readonly XNamespace XmpMeta = "adobe:ns:meta/";
 
     /// <summary>The Dublin Core namespace.</summary>
     private static readonly XNamespace DublinCore = "http://purl.org/dc/elements/1.1/";
@@ -72,19 +76,19 @@ internal static class PdfAMetadata
     private static readonly XNamespace PdfAId = "http://www.aiim.org/pdfa/ns/id/";
 
     /// <summary>The PDF/A extension namespace.</summary>
-    private static readonly XNamespace PdfAExtension = "http://www.aiim.org/pdfa/ns/extension/";
+    internal static readonly XNamespace PdfAExtension = "http://www.aiim.org/pdfa/ns/extension/";
 
     /// <summary>The PDF/A schema description namespace.</summary>
-    private static readonly XNamespace PdfASchema = "http://www.aiim.org/pdfa/ns/schema#";
+    internal static readonly XNamespace PdfASchema = "http://www.aiim.org/pdfa/ns/schema#";
 
     /// <summary>The PDF/A property description namespace.</summary>
-    private static readonly XNamespace PdfAProperty = "http://www.aiim.org/pdfa/ns/property#";
+    internal static readonly XNamespace PdfAProperty = "http://www.aiim.org/pdfa/ns/property#";
 
     /// <summary>The PDF/UA identification namespace.</summary>
-    private static readonly XNamespace PdfUaId = "http://www.aiim.org/pdfua/ns/id/";
+    internal static readonly XNamespace PdfUaId = "http://www.aiim.org/pdfua/ns/id/";
 
     /// <summary>The name of the RDF <c>Description</c> element.</summary>
-    private static readonly XName RdfDescription = Rdf + "Description";
+    internal static readonly XName RdfDescription = Rdf + "Description";
 
     /// <summary>
     ///     The properties <see cref="Write"/> manages: the identification and every property synchronized with the
@@ -165,6 +169,88 @@ internal static class PdfAMetadata
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }
+
+    /// <summary>
+    ///     Finds the properties a packet uses in a namespace that PDF/A does not predefine, whose extension schema
+    ///     description is complete but does not declare the property.
+    /// </summary>
+    /// <remarks>
+    ///     A namespace without a complete description is reported by <see cref="FindNamespacesWithoutDescription"/>
+    ///     instead, and the individual properties of the predefined schemas are not checked. A property counts as used
+    ///     when it is an element or an attribute of an <c>rdf:Description</c>.
+    /// </remarks>
+    /// <param name="xmp">The metadata.</param>
+    /// <returns>The distinct properties (prefix as the packet binds it, namespace name, local name), in order of first use.</returns>
+    internal static IReadOnlyList<(string Prefix, string Namespace, string Name)> FindUndeclaredProperties(XDocument xmp)
+    {
+        var declared = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var resource in SchemaResources(xmp).Where(IsCompleteSchema))
+        {
+            var space = FieldText(resource, PdfASchema + "namespaceURI")!;
+            if (!declared.TryGetValue(space, out var names))
+            {
+                names = new HashSet<string>(StringComparer.Ordinal);
+                declared[space] = names;
+            }
+
+            foreach (var entry in PropertyEntries(resource))
+            {
+                if (FieldText(entry, PdfAProperty + "name") is { Length: > 0 } name)
+                {
+                    names.Add(name);
+                }
+            }
+        }
+
+        var found = new List<(string Prefix, string Namespace, string Name)>();
+        var seen = new HashSet<(string, string)>();
+        foreach (var description in xmp.Descendants(RdfDescription))
+        {
+            var used = description.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration)
+                .Select(attribute => (attribute.Name, Prefix: description.GetPrefixOfNamespace(attribute.Name.Namespace)))
+                .Concat(description.Elements().Select(element => (element.Name, Prefix: element.GetPrefixOfNamespace(element.Name.Namespace))));
+            foreach (var (name, prefix) in used)
+            {
+                var space = name.NamespaceName;
+                if (declared.TryGetValue(space, out var names) && !names.Contains(name.LocalName) && seen.Add((space, name.LocalName)))
+                {
+                    found.Add((prefix ?? string.Empty, space, name.LocalName));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    ///     Gets the property entries of a schema description: the <c>rdf:li</c> items of the sequence (or bag) of its
+    ///     <c>pdfaSchema:property</c> field.
+    /// </summary>
+    /// <param name="resource">The schema description resource.</param>
+    /// <returns>The entries; empty when the description has none.</returns>
+    internal static IEnumerable<XElement> PropertyEntries(XElement resource)
+    {
+        var holder = resource.Element(RdfDescription) ?? resource;
+        var container = holder.Element(PdfASchema + "property")?.Elements().FirstOrDefault(child => child.Name == Rdf + "Seq" || child.Name == Rdf + "Bag");
+        return container?.Elements(Rdf + "li") ?? [];
+    }
+
+    /// <summary>
+    ///     Determines whether a namespace name is one PDF/A or PdfKit manages itself: a predefined schema, the
+    ///     RDF, XML, and XMP wrapper namespaces, or the PDF/UA identification.
+    /// </summary>
+    /// <remarks>
+    ///     The comparison is an ordinal comparison of an XML namespace name, which is an identifier and never fetched.
+    /// </remarks>
+    /// <param name="namespaceName">The namespace name.</param>
+    /// <returns><see langword="true"/> when custom properties must not use the namespace.</returns>
+    internal static bool IsManagedNamespace(string namespaceName) =>
+        PredefinedNamespaces.Contains(namespaceName)
+        || namespaceName == Rdf.NamespaceName
+        || namespaceName == XNamespace.Xml.NamespaceName
+        || namespaceName == XNamespace.Xmlns.NamespaceName
+        || namespaceName == XmpMeta.NamespaceName
+        || namespaceName == PdfUaId.NamespaceName;
 
     /// <summary>
     ///     Formats a date as an XMP date: ISO 8601 with a time zone offset, to the second.
@@ -329,7 +415,7 @@ internal static class PdfAMetadata
     /// </summary>
     /// <param name="xmp">The packet or one of its elements.</param>
     /// <returns>The schema description resources.</returns>
-    private static IEnumerable<XElement> SchemaResources(XContainer xmp) =>
+    internal static IEnumerable<XElement> SchemaResources(XContainer xmp) =>
         xmp.Descendants(PdfAExtension + "schemas").Descendants(Rdf + "li")
             .Where(resource => FieldText(resource, PdfASchema + "namespaceURI") is not null);
 
@@ -340,7 +426,7 @@ internal static class PdfAMetadata
     /// <param name="resource">The schema description resource.</param>
     /// <param name="name">The field name.</param>
     /// <returns>The trimmed text, or null when the field is missing.</returns>
-    private static string? FieldText(XElement resource, XName name)
+    internal static string? FieldText(XElement resource, XName name)
     {
         var holder = resource.Element(RdfDescription) ?? resource;
         return (holder.Element(name)?.Value ?? holder.Attribute(name)?.Value)?.Trim();
@@ -352,7 +438,7 @@ internal static class PdfAMetadata
     /// </summary>
     /// <param name="resource">The schema description resource.</param>
     /// <returns><see langword="true"/> when the description is complete.</returns>
-    private static bool IsCompleteSchema(XElement resource)
+    internal static bool IsCompleteSchema(XElement resource)
     {
         var holder = resource.Element(RdfDescription) ?? resource;
         return !string.IsNullOrEmpty(FieldText(resource, PdfASchema + "schema"))
@@ -401,7 +487,7 @@ internal static class PdfAMetadata
     /// </summary>
     /// <param name="xmp">The packet; replaced by a new packet when the wrapper cannot hold the RDF element.</param>
     /// <returns>The RDF element.</returns>
-    private static XElement GetOrAddRdf(ref XDocument xmp)
+    internal static XElement GetOrAddRdf(ref XDocument xmp)
     {
         var rdf = xmp.Descendants(Rdf + "RDF").FirstOrDefault();
         if (rdf is not null)
@@ -426,7 +512,7 @@ internal static class PdfAMetadata
     /// </summary>
     /// <param name="rdf">The RDF element.</param>
     /// <returns>The description.</returns>
-    private static XElement AddDescription(XElement rdf)
+    internal static XElement AddDescription(XElement rdf)
     {
         var description = new XElement(RdfDescription, new XAttribute(Rdf + "about", string.Empty));
         rdf.Add(description);
@@ -437,7 +523,7 @@ internal static class PdfAMetadata
     ///     Creates an empty XMP packet with an RDF description.
     /// </summary>
     /// <returns>The packet.</returns>
-    private static XDocument NewPacket() => new(
+    internal static XDocument NewPacket() => new(
         new XProcessingInstruction("xpacket", "begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\""),
         new XElement(
             XmpMeta + "xmpmeta",

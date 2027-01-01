@@ -203,7 +203,9 @@ public sealed partial class PdfDocument
     ///     </para>
     ///     <para>
     ///         The method does not create or check the XMP schema content, and does not synchronize the document
-    ///         information dictionary (<see cref="Info"/>) with it.
+    ///         information dictionary (<see cref="Info"/>) with it. It replaces the whole packet, the custom properties of
+    ///         <see cref="SetXmpProperty"/> and their extension schema descriptions included: set the raw XMP first, then
+    ///         the properties.
     ///     </para>
     /// </remarks>
     /// <param name="xml">The XML text; must not be null and must be well-formed XML without a document type definition.</param>

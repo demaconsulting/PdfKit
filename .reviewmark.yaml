@@ -1150,6 +1150,22 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAIdentification.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/XmpDate.cs"                  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfXmpInfoTests.cs"   # unit tests
+  # PdfKitCore-Document-PdfXmpProperties Review (one per unit)
+  - id: PdfKitCore-Document-PdfXmpProperties
+    title: Review that PdfKitCore Document PdfXmpProperties Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-xmp-properties.yaml"                   # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-xmp-properties.md"                        # unit design
+      - "docs/verification/pdfkit-core/document/pdf-xmp-properties.md"                  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.XmpProperties.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/XmpPropertyEditor.cs"                  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfXmpPropertiesTests.cs"       # unit tests
+
   # PdfKitCore-Document-PdfAction Review (one per unit)
   - id: PdfKitCore-Document-PdfAction
     title: Review that PdfKitCore Document PdfAction Implementation is Correct

@@ -68,6 +68,7 @@ includes:
   - docs/reqstream/pdfkit-core/document/pdf-linearization.yaml
   - docs/reqstream/pdfkit-core/document/pdf-viewer-preferences.yaml
   - docs/reqstream/pdfkit-core/document/pdf-xmp-info.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-xmp-properties.yaml
   - docs/reqstream/pdfkit-core/document/pdf-action.yaml
   - docs/reqstream/pdfkit-core/document/pdf-named-destination-builder.yaml
   - docs/reqstream/pdfkit-core/document/review-annotation-writer.yaml

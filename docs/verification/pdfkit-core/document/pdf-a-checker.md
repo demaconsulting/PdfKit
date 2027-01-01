@@ -279,6 +279,11 @@ reports two (rules 6.1.3-4 and 6.1.3-5, the second naming `/Title`); with `/Piec
 accepted and the title is reported once; PDF/A-2 reports none of them. This scenario is tested by
 `PdfAChecker_Check_Part4InformationDictionary_AbsentUnlessPieceInfoAndOnlyModDate`.
 
+**PdfAChecker_Check_UndeclaredProperty_ReportedPerPropertyUntilDeclared**: a packet whose schema description declares
+only `Value` and that uses `my:Attr` as an attribute, `my:Value`, `my:Other` twice, and `dc:unknown` reports exactly the
+undeclared properties `my:Attr` and `my:Other` once each, in order of use, naming the namespace; the same packet with
+only the declared property reports none, and PDF/A-4 reports none. This scenario is tested by
+`PdfAChecker_Check_UndeclaredProperty_ReportedPerPropertyUntilDeclared`.
 **PdfAChecker_Check_Part4PrivateSchema_NeedsNoExtensionSchema**: a property of a schema that PDF/A does not predefine
 and nothing describes is reported as a missing extension schema for PDF/A-2 and PDF/A-3 and not for PDF/A-4. This
 scenario is tested by `PdfAChecker_Check_Part4PrivateSchema_NeedsNoExtensionSchema`.

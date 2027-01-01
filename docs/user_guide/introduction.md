@@ -783,9 +783,14 @@ info.SetCustomEntry("Department", "Legal");
 info.SetCustomEntry("Reviewed", null); // removes the entry
 ```
 
-`PdfDate.TryParse` parses a PDF date found elsewhere, for example in an annotation. It accepts the common variants
-writers produce: a missing `D:` prefix, missing trailing fields, and the PDF 1.7 offset form with a trailing
-apostrophe. A date without an offset is taken as universal time:
+Which store should a custom fact go in? A custom entry of the information dictionary is read by every PDF tool, but it
+is the legacy store: PDF/A-1 to PDF/A-3 allow custom keys and do **not** require them to be repeated in the XMP metadata
+(only the standard entries must agree, and only in PDF/A-1), PdfKit does not copy them into XMP, and PDF/A-4 allows only
+`/ModDate` in the information dictionary. For a fact that machines read (a digest, an identifier, an approver) use a
+custom XMP property (see *Custom XMP Properties*), and keep a custom entry only for legacy readers. Write both before
+signing the document (see *Digital Signatures*). `PdfDate.TryParse` parses a PDF date found elsewhere, for example in an
+annotation. It accepts the common variants writers produce: a missing `D:` prefix, missing trailing fields, and the PDF
+1.7 offset form with a trailing apostrophe. A date without an offset is taken as universal time:
 
 ```csharp
 if (PdfDate.TryParse("D:20240131154500+01'00'", out var date))
@@ -3261,6 +3266,73 @@ writes it as a new, uncompressed UTF-8 metadata stream named by the catalog; sav
 that scan files for XMP packets find it. `RemoveXmpMetadata` removes the catalog's entry. PdfKit does not keep the XMP
 metadata and the document information (`Info`) in step: update both when both should change.
 
+### Custom XMP Properties
+
+`SetXmpProperty`, `FindXmpProperty`, and `GetXmpProperties` read and write named text facts in the XMP metadata, in a
+namespace that you choose (the URI of your own schema) with a prefix of your choice, without writing RDF:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+const string Report = "https://example.com/ns/report/1.0/";
+using var document = PdfDocument.Create();
+document.AddPage(PdfPageSize.A4);
+
+document.SetXmpProperty(Report, "rep", "Digest", "sha256:9f2c5a", "The digest of the text the report was made from");
+document.SetXmpProperty(Report, "rep", "Approver", "Jane Doe");
+
+Console.WriteLine(document.FindXmpProperty(Report, "Digest")); // sha256:9f2c5a
+foreach (var (name, text) in document.GetXmpProperties(Report))
+{
+    Console.WriteLine($"{name} = {text}");                      // Digest = sha256:9f2c5a, then Approver = Jane Doe
+}
+
+document.SetXmpProperty(Report, "rep", "Approver", null);       // removes the property and its declaration
+```
+
+A value is text and is read back exactly (Unicode, `&`, `<`, leading and trailing spaces, tabs, line feeds, and the
+empty string all survive a save). Numbers and dates are yours to format; structured values are not written. The
+arguments are checked before anything changes, with `ArgumentException`: the namespace must be an absolute URI without
+white space and must not be one that PDF/A or PdfKit manages (the Dublin Core, XMP Basic, PDF, and other standard
+schemas, RDF, XML, the XMP wrapper, and the PDF/UA identification, for which PdfKit has its own members); the prefix and
+the name must be XML names without a colon, the prefix must not start with `xml` and must not be one that PDF/A or XMP
+reserves (`dc`, `xmp`, `pdf`, `pdfaid`, `pdfaExtension`, and so on); and the value must not contain a character that XML
+cannot hold or a carriage return, which XML readers turn into a line feed and which could therefore not be read back
+exactly. If the packet already binds the namespace to a prefix, that prefix is used and the one you pass is ignored; a
+prefix that the packet binds to another namespace is refused.
+
+The optional `description` is the human-readable description that PDF/A requires for each property. Each written
+property is declared in the extension schema description of its namespace (the `pdfaExtension:schemas` markup, with the
+value type `Text` and the category `external`), **whether or not the document is a PDF/A document**, in the same place
+where PdfKit describes the PDF/UA identification. A valid existing description is kept when you give none, a given one
+replaces it, and one is generated (`Custom property Digest`) for a new property. Because the declaration is written with
+the property, the order does not matter: you can set properties before or after `EnablePdfA`, with or without PDF/UA
+(`EnablePdfA` only rewrites its own properties), and the result passes `PdfAChecker`, which reports an XMP property
+that its schema description does not declare (the individual properties of the schemas PDF/A defines are not checked).
+Setting an equal value again changes nothing and adds no revision to an incremental save; removing a property that is
+absent creates no metadata.
+
+| Store | PDF/A-1 to PDF/A-3 | PDF/A-4 |
+| --- | --- | --- |
+| XMP property (`SetXmpProperty`) | Declaration required (written for you) | Declaration not required |
+| Info entry (`SetCustomEntry`) | Allowed; no XMP copy required | Forbidden (only `/ModDate`) |
+
+Reading is tolerant: a document without metadata, or with metadata that is damaged or has a document type definition,
+gives `null` or an empty result and never throws, and the same property is found in the attribute form or in the first
+(or `x-default`) item of an `rdf:Alt`, `rdf:Seq`, or `rdf:Bag` that another tool wrote. Writing to a packet that cannot
+be read throws `PdfFormatException` and leaves it as it was, instead of replacing it. The read is bounded at 1,000
+descriptions. `SetXmpMetadata` and `RemoveXmpMetadata` replace or drop the whole packet, custom properties included, so
+set the raw XMP first and the properties after it. For a PDF/A document, build it first and check it with
+`PdfAChecker` (see *Checking PDF/A Files*); the samples that the build validates with veraPDF include a document with
+custom properties.
+
+Write the properties before you sign the document. A property written before signing is inside the bytes the signature
+covers, whether the document was saved, is created in memory, or is an opened document with pending edits (which the
+signer saves as their own revision first). A property written after signing is a later revision: the digest and the
+signature value still verify for what the signature covered, but it no longer covers the whole file, and the
+verification classifies the later change as one that no signature permits, so the signature is no longer reported as
+intact (see *Digital Signatures*).
+
 ### Typed XMP Properties
 
 `GetXmpInfo` reads the properties applications ask for most and gives them typed, so you do not have to walk the RDF
@@ -3863,11 +3935,13 @@ foreach (var issue in PdfAChecker.Check(reopened))
 
 **What is written.** The XMP metadata gets `pdfaid:part` 3 and `pdfaid:conformance` (`A`, `B`, or `U`), and, when the
 metadata uses the PDF/UA identification, the extension schema description for `pdfuaid` that PDF/A requires (an
-incomplete description of it is replaced, and it uses the prefix the metadata binds). The XMP
-properties are kept equal to the information dictionary (`Title`, `Author`, `Subject`, `Keywords`, `Creator`,
-`Producer`, and both dates) at every save, also for values you set after calling `EnablePdfA`; a producer
-(`DemaConsulting.PdfKit`) and the two dates are set when they are missing. The catalog gets a `GTS_PDFA1` output intent
-with `sRGB IEC61966-2.1` and an embedded ICC profile. The profile is generated in code from the published sRGB
+incomplete description of it is replaced, and it uses the prefix the metadata binds). The XMP properties are kept equal
+to the information dictionary (`Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, and both dates) at every
+save, also for values you set after calling `EnablePdfA`; a producer (`DemaConsulting.PdfKit`) and the two dates are set
+when they are missing. Other XMP properties are kept, the custom properties of *Custom XMP Properties* and their
+extension schema descriptions among them, in whichever order you call `SetXmpProperty` and `EnablePdfA`; custom
+information entries are not copied into XMP, which PDF/A-3 does not require. The catalog gets a `GTS_PDFA1` output
+intent with `sRGB IEC61966-2.1` and an embedded ICC profile. The profile is generated in code from the published sRGB
 parameters (no profile file is shipped, so there is no license to carry); `PdfIccProfiles.SRgb` gives its bytes. Files
 embedded without a relationship become associated files with the relationship `Unspecified`, a media type
 (`application/octet-stream` when you gave none), and a modification date. Every full save writes the file identifier
@@ -3976,7 +4050,7 @@ Unlike the earlier parts, a file of one level of PDF/A-4 does not satisfy a requ
 | Cross-reference streams, object streams | forbidden | allowed | allowed |
 | JPEG 2000 (`JPXDecode`) | forbidden | allowed | allowed |
 | Information dictionary and XMP | must agree, one `dc:creator` | not required | not required |
-| XMP extension schemas | required | required | required |
+| XMP extension schemas | required, also per property | required, also per property | required, also per property |
 | Attachments | none | PDF/A-1 or PDF/A-2 files only | any format, associated |
 | Names of attachments | n/a | `/F` and `/UF` | `/F` and `/UF` |
 | Action types | GoTo, GoToR, Thread, URI, Named, SubmitForm | those and GoToE (allow-list) | the same |
@@ -4034,10 +4108,11 @@ from the catalog are counted in one `ForbiddenFilter` issue of its own), no exte
 `/NeedAppearances true`, no XFA, no automatic optional content states, a valid `%PDF-` header (a file opened without
 one, or with an invalid version, has the version 1.4 assumed for it and is reported as `VersionNotSupported`, so the
 assumed version never passes the header check), and, in PDF/A-1 to PDF/A-3, XMP extension schemas for the properties
-PDF/A does not predefine. The information dictionary and the XMP metadata are required to be equal in PDF/A-1 only
-(title, author with exactly one `dc:creator`, subject, keywords, creator, producer, and both dates, each when the
-information entry is present); PDF/A-2 and PDF/A-3 do not require it, and PDF/A-4 forbids the information dictionary
-instead.
+PDF/A does not predefine (a namespace without a description is reported, and so is a property that the description of
+its schema does not declare; custom properties written with `SetXmpProperty` are declared as they are written). The
+information dictionary and the XMP metadata are required to be equal in PDF/A-1 only (title, author with exactly one
+`dc:creator`, subject, keywords, creator, producer, and both dates, each when the information entry is present); PDF/A-2
+and PDF/A-3 do not require it, and PDF/A-4 allows only `/ModDate` in the information dictionary instead.
 
 For PDF/A-4 (ISO 19005-4, based on PDF 2.0) the checker reports a header other than `%PDF-2.n` (6.1.2-1), a missing or
 other `pdfaid:rev` than 2020 (6.7.3-5) and a conformance letter other than none, `E`, or `F` (6.7.3-3), a trailer with
@@ -4087,7 +4162,7 @@ rest is left to veraPDF:
 | Header, file identifier, encryption | Checked | Checked | Checked | Checked |
 | Output intent and ICC header | Checked | Checked | Checked | Checked |
 | Device colors against the output intent | Checked | Checked | Checked | Checked, with page intent and blending space |
-| XMP extension schemas | Checked | Checked | Checked | Not needed |
+| XMP extension schemas (namespaces and properties) | Checked | Checked | Checked | Not needed |
 | Information dictionary | Matches XMP | Not checked | Not checked | Absence rules |
 | Fonts embedded, Unicode (A, U) | Checked | Checked | Checked | Embedded only |
 | Filters, external streams | Checked | Checked | Checked | Checked |
@@ -7466,6 +7541,15 @@ supported for encrypted documents; they throw `PdfUnsupportedFeatureException`. 
 `InvalidOperationException`, because its byte offsets are not reliable: save it in full, open the saved file, and sign
 that.
 
+**Write document properties before signing.** The custom properties of a document (entries of the information
+dictionary, see *Document Information*, and XMP properties, see *Custom XMP Properties*) that were written before
+signing are inside the signed bytes: a saved file, a document created in memory, and the pending edits of an opened
+document (which become their own revision before the signature's) all give a signed file that reads the same values and
+a signature that covers the whole file. A property written after signing is a later revision that the signature does not
+cover: the digest and the signature value still verify, `CoversWholeFile` is `false`, the later revision is classified
+as `PdfModificationLevel.Other` (a change that no signature permits), and the signature is therefore not reported as
+intact (`IsIntact`) unless the analysis of later changes is switched off (`PdfVerificationOptions.AnalyzeChanges`).
+
 ### Signature Options
 
 `PdfSignatureOptions` holds the choices of a signature; every one has a default:
@@ -8143,7 +8227,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `pdfa.missing-language` | `PdfAIssue` | The catalog has no `/Lang` entry, which the conformance level requires. |
 | `pdfa.missing-output-intent` | `PdfAIssue` | The document has no output intent. |
 | `pdfa.invalid-output-intent` | `PdfAIssue` | An output intent is not valid. |
-| `pdfa.missing-extension-schema` | `PdfAIssue` | A property the XMP metadata uses has no extension schema. |
+| `pdfa.missing-extension-schema` | `PdfAIssue` | An XMP property has no extension schema or is not declared in it. |
 | `pdfa.information-mismatch` | `PdfAIssue` | The information dictionary and the XMP metadata disagree. |
 | `pdfa.missing-file-identifier` | `PdfAIssue` | The trailer has no file identifier. |
 | `pdfa.version-not-supported` | `PdfAIssue` | The PDF version is not supported by the conformance level. |
@@ -8448,6 +8532,12 @@ new.
 - `void RemoveXmpMetadata()`: removes the catalog's `/Metadata` entry.
 - `PdfXmpInfo? GetXmpInfo()`: the typed view of the XMP metadata; `null` when there is none; never throws for metadata
   it cannot read (see *Typed XMP Properties*).
+- `string? FindXmpProperty(string namespaceUri, string name)`, `IReadOnlyDictionary<string, string>
+  GetXmpProperties(string namespaceUri)`, and `void SetXmpProperty(string namespaceUri, string prefix, string name,
+  string? value, string? description = null)`: read, list, and set (`null` removes) custom text properties in a
+  namespace you name; a written property is declared in a PDF/A extension schema description; reading never throws for
+  damaged metadata, and writing to a packet that cannot be read throws `PdfFormatException` (see *Custom XMP
+  Properties*).
 - `string? Language`: the catalog's `/Lang` text, or `null`.
 - `PdfLinearization? Linearization`: the linearization (fast web view) of the file as it was opened, or `null` when the
   file is not linearized; cached (see *Linearization*).

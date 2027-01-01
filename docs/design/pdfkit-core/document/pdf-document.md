@@ -324,7 +324,10 @@ that omits the declaration and keeps whitespace (writer failures become `Argumen
 `PdfStream.Create` (no filters) and a dictionary `/Type /Metadata /Subtype /XML`, add it with `AddObject`, and set the
 catalog's `/Metadata` to the reference. Saving never compresses streams of type `/Metadata` (`ObjectSerializer`), so
 the text stays readable in the file; the catalog edit is found by incremental saves, and full saves drop the replaced
-stream when nothing else refers to it. **RemoveXmpMetadata()** removes the catalog's entry when present.
+stream when nothing else refers to it. **RemoveXmpMetadata()** removes the catalog's entry when present. The custom XMP
+property members (`FindXmpProperty`, `GetXmpProperties`, and `SetXmpProperty`) are designed by the `PdfXmpProperties`
+unit; they use `GetXmpMetadataDocument` and `SetXmpMetadata(XDocument)`, so a `SetXmpMetadata` call replaces the custom
+properties as it replaces the rest of the packet.
 
 **FindPageIndex(pageDictionary)** (internal): builds the page index map for the current `Pages` list when it is missing
 or was built for another list (the first page wins for a dictionary listed twice), then looks the dictionary up by
