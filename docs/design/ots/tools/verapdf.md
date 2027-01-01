@@ -59,7 +59,8 @@ veraPDF 1.30.4 does not report the JPEG 2000 filter or object streams for PDF/A-
 streams is rejected for its cross-reference stream), so those two rules of the PdfKit checker have no sample here; the
 tests of the checker cover them. The PDF/A-4 samples are made the same way from documents that PdfKit writes for PDF 2.0
 (version 2.0 before the first save); the retargeting adds `pdfaid:rev` 2020 (and `pdfaid:conformance` `E` or `F` for
-levels E and F) and removes the information dictionary from the trailer, which PDF/A-4 forbids: `pdfa-4.pdf`,
+levels E and F) and removes the information dictionary from the trailer, which PDF/A-4 allows only with `/PieceInfo`
+(and then only `/ModDate`): `pdfa-4.pdf`,
 `pdfa-4e.pdf`, and `pdfa-4f.pdf` (with the Markdown source attached, which levels E and F allow in any format and which
 gives level F the `/EmbeddedFiles` name tree that it needs), `pdfa-4f-empty-tree.pdf` (level F with an empty name tree
 and no file, which veraPDF accepts, because rule 6.9-5 asks for the entry only), `pdfa-4-javascript.pdf` (an open action

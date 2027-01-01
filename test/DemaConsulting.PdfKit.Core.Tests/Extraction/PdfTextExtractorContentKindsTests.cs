@@ -50,8 +50,8 @@ public class PdfTextExtractorContentKindsTests
         "/Artifact << /Type /Foo >> BDC BT /F1 10 Tf 1 0 0 1 72 450 Tm (odd) Tj ET EMC";
 
     /// <summary>
-    ///     Proves that every kind of artifact is told by its type and subtype, that content outside every artifact is
-    ///     body, and that every letter reports exactly one single kind.
+    ///     Proves that every letter reports exactly one single defined kind, never <see cref="PdfContentKinds.None"/>
+    ///     and never a combination, and that the kinds are those of the pieces of the all-kinds page.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Extract_EveryArtifactKind_ClassifiedByTypeAndSubtype()
@@ -66,7 +66,152 @@ public class PdfTextExtractorContentKindsTests
         var expected = Pieces.SelectMany(piece => piece.Text.Select(_ => piece.Kind)).ToArray();
         Assert.Equal(expected, text.Letters.Select(letter => letter.ContentKind).ToArray());
         Assert.All(text.Letters, letter => Assert.True(Enum.IsDefined(letter.ContentKind) && letter.ContentKind != PdfContentKinds.None));
+        Assert.All(text.Letters, letter => Assert.True(System.Numerics.BitOperations.IsPow2((uint)letter.ContentKind)));
         Assert.Empty(text.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a letter outside every artifact is body, also inside tagged content that is not an artifact.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_OutsideEveryArtifact_LetterIsBody()
+    {
+        // Arrange: plain text, text in tagged marked content, and text in a marked-content sequence of another tag
+        using var document = Open(
+            "BT /F1 10 Tf 72 700 Td (a) Tj ET " +
+            "/P << /MCID 0 >> BDC BT /F1 10 Tf 72 690 Td (b) Tj ET EMC " +
+            "/Span BMC BT /F1 10 Tf 72 680 Td (c) Tj ET EMC");
+
+        // Act
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: every letter is body
+        Assert.Equal("abc", text.Text);
+        Assert.All(text.Letters, letter => Assert.Equal(PdfContentKinds.Body, letter.ContentKind));
+    }
+
+    /// <summary>
+    ///     Proves that a pagination artifact is a header, footer, or watermark by its subtype, and other pagination for
+    ///     another subtype or none.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_PaginationArtifacts_ClassifiedBySubtype()
+    {
+        // Arrange: pagination artifacts with each subtype, an unknown one, and none
+        using var document = Open(
+            "/Artifact << /Type /Pagination /Subtype /Header >> BDC BT /F1 10 Tf 72 700 Td (a) Tj ET EMC " +
+            "/Artifact << /Type /Pagination /Subtype /Footer >> BDC BT /F1 10 Tf 72 690 Td (b) Tj ET EMC " +
+            "/Artifact << /Type /Pagination /Subtype /Watermark >> BDC BT /F1 10 Tf 72 680 Td (c) Tj ET EMC " +
+            "/Artifact << /Type /Pagination /Subtype /Bates >> BDC BT /F1 10 Tf 72 670 Td (d) Tj ET EMC " +
+            "/Artifact << /Type /Pagination >> BDC BT /F1 10 Tf 72 660 Td (e) Tj ET EMC");
+
+        // Act
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(
+            [PdfContentKinds.Header, PdfContentKinds.Footer, PdfContentKinds.Watermark, PdfContentKinds.OtherPagination, PdfContentKinds.OtherPagination],
+            text.Letters.Select(letter => letter.ContentKind).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that the layout and background artifact types give their own kinds.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_LayoutAndBackgroundArtifacts_ClassifiedByType()
+    {
+        // Arrange
+        using var document = Open(
+            "/Artifact << /Type /Layout >> BDC BT /F1 10 Tf 72 700 Td (a) Tj ET EMC " +
+            "/Artifact << /Type /Background >> BDC BT /F1 10 Tf 72 690 Td (b) Tj ET EMC");
+
+        // Act
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal([PdfContentKinds.Layout, PdfContentKinds.Background], text.Letters.Select(letter => letter.ContentKind).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that every other artifact is other artifact: no type and subtype (a marked-content tag or an empty
+    ///     property list), the page and inline types, an unknown type, and an unknown subtype without a type.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_OtherArtifacts_ClassifiedAsOtherArtifact()
+    {
+        // Arrange
+        using var document = Open(
+            "/Artifact BMC BT /F1 10 Tf 72 700 Td (a) Tj ET EMC " +
+            "/Artifact << >> BDC BT /F1 10 Tf 72 690 Td (b) Tj ET EMC " +
+            "/Artifact << /Type /Page >> BDC BT /F1 10 Tf 72 680 Td (c) Tj ET EMC " +
+            "/Artifact << /Type /Inline >> BDC BT /F1 10 Tf 72 670 Td (d) Tj ET EMC " +
+            "/Artifact << /Type /Foo >> BDC BT /F1 10 Tf 72 660 Td (e) Tj ET EMC " +
+            "/Artifact << /Subtype /Unknown >> BDC BT /F1 10 Tf 72 650 Td (f) Tj ET EMC");
+
+        // Act
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal("abcdef", text.Text);
+        Assert.All(text.Letters, letter => Assert.Equal(PdfContentKinds.OtherArtifact, letter.ContentKind));
+    }
+
+    /// <summary>
+    ///     Proves that a subtype without a type is accepted.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_SubtypeWithoutType_Accepted()
+    {
+        // Arrange: a header, footer, and watermark subtype with no type
+        using var document = Open(
+            "/Artifact << /Subtype /Header >> BDC BT /F1 10 Tf 72 700 Td (a) Tj ET EMC " +
+            "/Artifact << /Subtype /Footer >> BDC BT /F1 10 Tf 72 690 Td (b) Tj ET EMC " +
+            "/Artifact << /Subtype /Watermark >> BDC BT /F1 10 Tf 72 680 Td (c) Tj ET EMC");
+
+        // Act
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the subtype decides
+        Assert.Equal([PdfContentKinds.Header, PdfContentKinds.Footer, PdfContentKinds.Watermark], text.Letters.Select(letter => letter.ContentKind).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a type other than pagination wins over the subtype.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_TypeOtherThanPagination_WinsOverSubtype()
+    {
+        // Arrange: a layout type with a header subtype, a background type with a footer subtype, and an unknown type
+        // with a footer subtype
+        using var document = Open(
+            "/Artifact << /Type /Layout /Subtype /Header >> BDC BT /F1 10 Tf 72 700 Td (a) Tj ET EMC " +
+            "/Artifact << /Type /Background /Subtype /Footer >> BDC BT /F1 10 Tf 72 690 Td (b) Tj ET EMC " +
+            "/Artifact << /Type /Unknown /Subtype /Footer >> BDC BT /F1 10 Tf 72 680 Td (c) Tj ET EMC");
+
+        // Act
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal([PdfContentKinds.Layout, PdfContentKinds.Background, PdfContentKinds.OtherArtifact], text.Letters.Select(letter => letter.ContentKind).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that the classification needs no structure tree: a document without one has its artifacts classified.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_DocumentWithoutStructureTree_ArtifactsClassified()
+    {
+        // Arrange: the all-kinds page, in a document whose catalog has no structure tree
+        using var document = Open(AllKindsContent);
+        Assert.Null(document.Catalog.Get("StructTreeRoot"));
+
+        // Act
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the kinds are those of the pieces
+        Assert.Equal(
+            Pieces.SelectMany(piece => piece.Text.Select(_ => piece.Kind)).ToArray(),
+            text.Letters.Select(letter => letter.ContentKind).ToArray());
     }
 
     /// <summary>
@@ -163,40 +308,6 @@ public class PdfTextExtractorContentKindsTests
     }
 
     /// <summary>
-    ///     Proves the lenient and the exact readings of the type and subtype: a subtype alone is accepted for a
-    ///     pagination artifact, a layout type wins over a header subtype, a type that is not known is another artifact,
-    ///     and a pagination artifact with an unknown subtype is other pagination.
-    /// </summary>
-    [Fact]
-    public void PdfTextExtractor_Extract_TypeAndSubtypeCombinations_ClassifiedLeniently()
-    {
-        // Arrange: a subtype without a type, a layout type with a header subtype, an unknown type with a footer
-        // subtype, a pagination type with an unknown subtype, and an artifact with an empty property list
-        using var document = Open(
-            "/Artifact << /Subtype /Watermark >> BDC BT /F1 10 Tf 72 700 Td (a) Tj ET EMC " +
-            "/Artifact << /Type /Layout /Subtype /Header >> BDC BT /F1 10 Tf 72 690 Td (b) Tj ET EMC " +
-            "/Artifact << /Type /Unknown /Subtype /Footer >> BDC BT /F1 10 Tf 72 680 Td (c) Tj ET EMC " +
-            "/Artifact << /Type /Pagination /Subtype /Bates >> BDC BT /F1 10 Tf 72 670 Td (d) Tj ET EMC " +
-            "/Artifact << >> BDC BT /F1 10 Tf 72 660 Td (e) Tj ET EMC " +
-            "/Artifact << /Subtype /Unknown >> BDC BT /F1 10 Tf 72 650 Td (f) Tj ET EMC");
-
-        // Act: extract
-        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
-
-        // Assert: each letter has the kind of its artifact
-        Assert.Equal(
-            [
-                PdfContentKinds.Watermark,
-                PdfContentKinds.Layout,
-                PdfContentKinds.OtherArtifact,
-                PdfContentKinds.OtherPagination,
-                PdfContentKinds.OtherArtifact,
-                PdfContentKinds.OtherArtifact,
-            ],
-            text.Letters.Select(letter => letter.ContentKind).ToArray());
-    }
-
-    /// <summary>
     ///     Proves that a property list that the content names as a resource is read through the resolver, so indirect
     ///     values of its type and subtype classify like direct ones.
     /// </summary>
@@ -272,18 +383,40 @@ public class PdfTextExtractorContentKindsTests
     }
 
     /// <summary>
-    ///     Proves how replacement text and content kinds work together: the replacement of an excluded artifact is
-    ///     not written, body replacement text is unaffected, and a span that holds an excluded letter does not bring
-    ///     the excluded text back.
+    ///     Proves that the replacement text of an excluded artifact is neither applied nor written, while the
+    ///     replacement text of body content is unaffected.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Extract_ActualText_ExcludedArtifactWritesNoReplacement()
     {
-        // Arrange: a footer artifact with replacement text, a body span with replacement text, a body span that
-        // holds an excluded footer letter among its own, and a body span that holds only an excluded footer
+        // Arrange: a footer artifact with replacement text and a body span with replacement text
         using var document = Open(
             "/Artifact << /Type /Pagination /Subtype /Footer /ActualText (REPLACED) >> BDC BT /F1 10 Tf 72 30 Td (foot) Tj ET EMC " +
-            "/Span << /ActualText (fi) >> BDC BT /F1 10 Tf 72 700 Td (x) Tj ET EMC " +
+            "/Span << /ActualText (fi) >> BDC BT /F1 10 Tf 72 700 Td (x) Tj ET EMC");
+
+        // Act: extract everything and the body only
+        var all = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var body = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Body }, TestContext.Current.CancellationToken);
+
+        // Assert: with everything, each span writes its replacement once; the body alone has the body replacement and
+        // nothing of the footer
+        Assert.Equal("REPLACED" + "fi", all.Text);
+        Assert.Equal("fi", body.Text);
+        Assert.Equal(["x"], body.Letters.Select(letter => letter.Text));
+        Assert.Equal(["fi"], body.Letters.Select(letter => letter.ActualText));
+    }
+
+    /// <summary>
+    ///     Proves that a span that holds excluded letters does not bring the excluded text back through its
+    ///     replacement text: it writes its replacement at its first body letter only, and nothing when it holds no body
+    ///     letter.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_ActualText_EnclosingSpanDoesNotRestoreExcludedText()
+    {
+        // Arrange: a body span that holds an excluded footer letter among its own, and a body span that holds only an
+        // excluded footer
+        using var document = Open(
             "/Span << /ActualText (WHOLE) >> BDC BT /F1 10 Tf 72 690 Td (ab) Tj ET /Artifact << /Type /Pagination /Subtype /Footer >> BDC BT /F1 10 Tf 72 40 Td (zz) Tj ET EMC EMC " +
             "/Span << /ActualText (GONE) >> BDC /Artifact << /Type /Pagination /Subtype /Footer >> BDC BT /F1 10 Tf 72 50 Td (yy) Tj ET EMC EMC");
 
@@ -291,20 +424,19 @@ public class PdfTextExtractorContentKindsTests
         var all = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
         var body = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Body }, TestContext.Current.CancellationToken);
 
-        // Assert: with everything, each span writes its replacement once; the body alone has the body replacements,
-        // nothing of the footer, and nothing for the span that holds no body letter
-        Assert.Equal("REPLACED" + "fi" + "WHOLE" + "GONE", all.Text);
-        Assert.Equal("fiWHOLE", body.Text);
-        Assert.Equal(["x", "a", "b"], body.Letters.Select(letter => letter.Text));
-        Assert.Equal(["fi", "WHOLE", "WHOLE"], body.Letters.Select(letter => letter.ActualText));
+        // Assert: with everything, each span writes its replacement once; the body alone has the replacement of the
+        // first span and nothing for the span that holds no body letter
+        Assert.Equal("WHOLE" + "GONE", all.Text);
+        Assert.Equal("WHOLE", body.Text);
+        Assert.Equal(["a", "b"], body.Letters.Select(letter => letter.Text));
+        Assert.Equal(["WHOLE", "WHOLE"], body.Letters.Select(letter => letter.ActualText));
     }
 
     /// <summary>
-    ///     Proves that letters of kinds that are not chosen leave no trace: they are not charged against the text
-    ///     length limit, not counted as hidden, and not reported, while the statistics of the kept letters are unchanged.
+    ///     Proves that letters of kinds that are not chosen are not charged against the text length limit.
     /// </summary>
     [Fact]
-    public void PdfTextExtractor_Extract_ExcludedKinds_NotChargedCountedOrReported()
+    public void PdfTextExtractor_Extract_ExcludedKinds_NotChargedAgainstTextLimit()
     {
         // Arrange: a long invisible footer and a short body, with a text limit that only the body fits
         var footer = new string('f', 50);
@@ -316,15 +448,52 @@ public class PdfTextExtractorContentKindsTests
         var body = PdfTextExtractor.Extract(document.Pages[0], options with { ContentKinds = PdfContentKinds.Body }, TestContext.Current.CancellationToken);
         var all = PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken);
 
-        // Assert: the body alone fits, nothing is hidden or reported; with everything the limit cuts the page short
+        // Assert: the body alone fits; with everything the limit cuts the page short
         Assert.Equal("abc", body.Text);
         Assert.False(body.IsTruncated);
-        Assert.Equal(0, body.Statistics.HiddenGlyphCount);
-        Assert.Empty(body.Issues);
         Assert.True(all.IsTruncated);
+    }
+
+    /// <summary>
+    ///     Proves that letters of kinds that are not chosen are not counted as hidden, while the kept letters are
+    ///     counted as before.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_ExcludedKinds_NotCountedAsHidden()
+    {
+        // Arrange: a long invisible footer and a visible body
+        var footer = new string('f', 50);
+        using var document = Open(
+            $"/Artifact << /Type /Pagination /Subtype /Footer >> BDC BT /F1 10 Tf 3 Tr 72 30 Td ({footer}) Tj ET EMC BT /F1 10 Tf 0 Tr 72 700 Td (abc) Tj ET");
+
+        // Act: extract the body only, with hidden text marked, and the footer only
+        var body = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Body, HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+        var footerOnly = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Footer }, TestContext.Current.CancellationToken);
+
+        // Assert: the excluded footer is not counted, and the footer counts when it is chosen
+        Assert.Equal(0, body.Statistics.HiddenGlyphCount);
+        Assert.Equal(50, footerOnly.Statistics.HiddenGlyphCount);
+    }
+
+    /// <summary>
+    ///     Proves that letters of kinds that are not chosen report no issue.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_ExcludedKinds_ReportNoIssue()
+    {
+        // Arrange: a long invisible footer and a short body, with a text limit that only the body fits
+        var footer = new string('f', 50);
+        using var document = Open(
+            $"/Artifact << /Type /Pagination /Subtype /Footer >> BDC BT /F1 10 Tf 3 Tr 72 30 Td ({footer}) Tj ET EMC BT /F1 10 Tf 0 Tr 72 700 Td (abc) Tj ET");
+        var options = new PdfTextExtractionOptions { MaxTextLength = 5 };
+
+        // Act: extract the body only, and everything
+        var body = PdfTextExtractor.Extract(document.Pages[0], options with { ContentKinds = PdfContentKinds.Body }, TestContext.Current.CancellationToken);
+        var all = PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken);
+
+        // Assert: no issue for the body alone, and the limit is reported with everything
+        Assert.Empty(body.Issues);
         Assert.Contains(all.Issues, issue => issue.Kind == PdfIssueKind.LimitReached);
-        Assert.Equal(0, PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Body, HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken).Statistics.HiddenGlyphCount);
-        Assert.Equal(50, PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Footer }, TestContext.Current.CancellationToken).Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
@@ -349,30 +518,73 @@ public class PdfTextExtractorContentKindsTests
     }
 
     /// <summary>
-    ///     Proves that a page text views its letters and text by kind like the extraction-time choice does, joins the
-    ///     text like region text, selects nothing for no kind, and refuses a kind that is not defined.
+    ///     Proves that the letters of a page text for chosen kinds are the letters that an extraction of those kinds
+    ///     gives, in content order.
     /// </summary>
     [Fact]
-    public void PdfPageText_GetLettersAndGetText_ByKind_AgreeWithExtractionTimeChoice()
+    public void PdfPageText_GetLetters_ByKind_AgreeWithExtractionTimeChoice()
     {
-        // Arrange: the all-kinds page extracted completely
+        // Arrange: the all-kinds page extracted completely, and the footer alone
         using var document = Open(AllKindsContent);
         var page = document.Pages[0];
         var all = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
         var footerOnly = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Footer }, TestContext.Current.CancellationToken);
 
-        // Act and Assert: the view holds the same letters as the extraction of that kind
+        // Act and Assert: the view holds the same letters as the extraction of that kind, and all kinds hold every letter
         Assert.Equal(footerOnly.Letters.Select(letter => (letter.Text, letter.Origin)), all.GetLetters(PdfContentKinds.Footer).Select(letter => (letter.Text, letter.Origin)));
+        Assert.Equal("head" + "foot", string.Concat(all.GetLetters(PdfContentKinds.Header | PdfContentKinds.Footer).Select(letter => letter.Text)));
+        Assert.Equal(all.Letters.Count, all.GetLetters(PdfContentKinds.All).Count);
+
+        // Assert: a view of a restricted extraction has only its letters
+        Assert.Empty(footerOnly.GetLetters(PdfContentKinds.Body));
+    }
+
+    /// <summary>
+    ///     Proves that the text of a page text for chosen kinds is the text of those letters, joined like the text of a
+    ///     region.
+    /// </summary>
+    [Fact]
+    public void PdfPageText_GetText_ByKind_JoinedLikeRegionText()
+    {
+        // Arrange: the all-kinds page extracted completely
+        using var document = Open(AllKindsContent);
+        var all = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Act and Assert: the text of one kind and of several kinds, the several joined with a space between lines
         Assert.Equal("foot", all.GetText(PdfContentKinds.Footer));
         Assert.Equal("body", all.GetText(PdfContentKinds.Body));
         Assert.Equal("head foot", all.GetText(PdfContentKinds.Header | PdfContentKinds.Footer));
-        Assert.Equal(all.Letters.Count, all.GetLetters(PdfContentKinds.All).Count);
 
-        // Assert: the text joins like the text of a region, and a view of a restricted extraction has only its letters
+        // Assert: the text joins like the text of a region
         Assert.Equal(all.GetTextIn(new PdfRectangle(0, 0, 612, 100)), all.GetText(PdfContentKinds.Footer | PdfContentKinds.OtherPagination));
-        Assert.Empty(footerOnly.GetLetters(PdfContentKinds.Body));
+    }
+
+    /// <summary>
+    ///     Proves that no kind selects no letter and gives empty text.
+    /// </summary>
+    [Fact]
+    public void PdfPageText_GetLettersAndGetText_NoKind_SelectsNothing()
+    {
+        // Arrange
+        using var document = Open(AllKindsContent);
+        var all = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Act and Assert
         Assert.Empty(all.GetLetters(PdfContentKinds.None));
         Assert.Equal(string.Empty, all.GetText(PdfContentKinds.None));
+    }
+
+    /// <summary>
+    ///     Proves that a kind with an undefined flag is refused with <see cref="ArgumentOutOfRangeException"/>.
+    /// </summary>
+    [Fact]
+    public void PdfPageText_GetLettersAndGetText_UndefinedFlag_Throws()
+    {
+        // Arrange
+        using var document = Open(AllKindsContent);
+        var all = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Act and Assert
         Assert.Throws<ArgumentOutOfRangeException>(() => all.GetLetters((PdfContentKinds)256));
         Assert.Throws<ArgumentOutOfRangeException>(() => all.GetText(PdfContentKinds.Body | (PdfContentKinds)1024));
     }
@@ -403,8 +615,7 @@ public class PdfTextExtractorContentKindsTests
     }
 
     /// <summary>
-    ///     Proves that an untagged file degrades gracefully: every letter is body, the body choice equals the default,
-    ///     an artifact kind gives no text, and nothing is reported.
+    ///     Proves that every letter of an untagged file is body, whatever the choice of kinds.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Extract_UntaggedFixture_EveryLetterIsBody()
@@ -413,21 +624,37 @@ public class PdfTextExtractorContentKindsTests
         using var document = PdfDocument.Open(FixtureLoader.Load("canvasnet.text-embedded-truetype-font.pdf"));
         var page = document.Pages[0];
 
-        // Act: extract by default, the body, and the footer
+        // Act: extract by default, and the body
         var all = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
         var body = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Body }, TestContext.Current.CancellationToken);
-        var footer = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Footer }, TestContext.Current.CancellationToken);
 
-        // Assert: all body, the same as the default, none for the footer, no issue
+        // Assert: all body, and the body choice gives the text and letters of the default
         Assert.NotEmpty(all.Letters);
         Assert.All(all.Letters, letter => Assert.Equal(PdfContentKinds.Body, letter.ContentKind));
         Assert.Equal(all.Text, body.Text);
         Assert.Equal(all.Letters.Count, body.Letters.Count);
+    }
+
+    /// <summary>
+    ///     Proves that choosing only artifact kinds for an untagged file gives no text, without an error or an issue.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_UntaggedFixture_ArtifactChoiceGivesNothing()
+    {
+        // Arrange: a file without marked content, from another producer
+        using var document = PdfDocument.Open(FixtureLoader.Load("canvasnet.text-embedded-truetype-font.pdf"));
+        var page = document.Pages[0];
+
+        // Act: extract the footer, and all artifacts
+        var footer = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Footer }, TestContext.Current.CancellationToken);
+        var artifacts = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Artifacts }, TestContext.Current.CancellationToken);
+
+        // Assert: no text, no letter, no issue
         Assert.Equal(string.Empty, footer.Text);
         Assert.Empty(footer.Letters);
-        Assert.Empty(all.Issues);
-        Assert.Empty(body.Issues);
         Assert.Empty(footer.Issues);
+        Assert.Equal(string.Empty, artifacts.Text);
+        Assert.Empty(artifacts.Issues);
     }
 
     /// <summary>

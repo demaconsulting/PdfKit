@@ -1136,14 +1136,49 @@ sections:
               every such property to be declared, and the facts must survive the saves of the library, the PDF/A output,
               and signing.
             children:
-              - PdfKitCore-PdfXmpProperties-Read
-              - PdfKitCore-PdfXmpProperties-Write
-              - PdfKitCore-PdfXmpProperties-Remove
-              - PdfKitCore-PdfXmpProperties-Validation
-              - PdfKitCore-PdfXmpProperties-ExtensionSchema
-              - PdfKitCore-PdfXmpProperties-PreservedByPdfA
-              - PdfKitCore-PdfXmpProperties-Tolerant
-              - PdfKitCore-PdfXmpProperties-Bounds
+              - PdfKitCore-PdfXmpProperties-ReadExactText
+              - PdfKitCore-PdfXmpProperties-ReadForms
+              - PdfKitCore-PdfXmpProperties-ReadContainers
+              - PdfKitCore-PdfXmpProperties-ReadFirstOccurrence
+              - PdfKitCore-PdfXmpProperties-ReadStructuresLeftOut
+              - PdfKitCore-PdfXmpProperties-ReadList
+              - PdfKitCore-PdfXmpProperties-ReadNamespacesApart
+              - PdfKitCore-PdfXmpProperties-ReadStandardNamespaces
+              - PdfKitCore-PdfXmpProperties-WriteFirstDescription
+              - PdfKitCore-PdfXmpProperties-WriteNewPacket
+              - PdfKitCore-PdfXmpProperties-WriteReplacesForms
+              - PdfKitCore-PdfXmpProperties-WriteKeepsPlace
+              - PdfKitCore-PdfXmpProperties-WritePrefixReused
+              - PdfKitCore-PdfXmpProperties-WritePrefixConflict
+              - PdfKitCore-PdfXmpProperties-WriteUnchanged
+              - PdfKitCore-PdfXmpProperties-WriteIncremental
+              - PdfKitCore-PdfXmpProperties-RemoveProperty
+              - PdfKitCore-PdfXmpProperties-RemoveDeclaration
+              - PdfKitCore-PdfXmpProperties-RemoveEmptySchema
+              - PdfKitCore-PdfXmpProperties-RemoveAbsent
+              - PdfKitCore-PdfXmpProperties-ValidateNamespace
+              - PdfKitCore-PdfXmpProperties-ValidateManagedNamespace
+              - PdfKitCore-PdfXmpProperties-ValidatePrefix
+              - PdfKitCore-PdfXmpProperties-ValidateName
+              - PdfKitCore-PdfXmpProperties-ValidateValue
+              - PdfKitCore-PdfXmpProperties-ValidateDescription
+              - PdfKitCore-PdfXmpProperties-ValidateNull
+              - PdfKitCore-PdfXmpProperties-ValidateDisposed
+              - PdfKitCore-PdfXmpProperties-SchemaDeclared
+              - PdfKitCore-PdfXmpProperties-SchemaFields
+              - PdfKitCore-PdfXmpProperties-SchemaDescription
+              - PdfKitCore-PdfXmpProperties-SchemaPerNamespace
+              - PdfKitCore-PdfXmpProperties-SchemaAddsToComplete
+              - PdfKitCore-PdfXmpProperties-SchemaRepairsPrefix
+              - PdfKitCore-PdfXmpProperties-SchemaRepairsIncomplete
+              - PdfKitCore-PdfXmpProperties-SchemaRepairsValueType
+              - PdfKitCore-PdfXmpProperties-PdfAEitherOrder
+              - PdfKitCore-PdfXmpProperties-PdfAWithPdfUa
+              - PdfKitCore-PdfXmpProperties-PdfAInfoEntriesKept
+              - PdfKitCore-PdfXmpProperties-ReadDamaged
+              - PdfKitCore-PdfXmpProperties-WriteDamaged
+              - PdfKitCore-PdfXmpProperties-DescriptionLimit
+              - PdfKitCore-PdfXmpProperties-LongValue
             tests:
               - DocumentSubsystem_CustomProperties_SetSaveIncrementalRemove_Persisted
           - id: PdfKitCore-Document-PdfAOutput

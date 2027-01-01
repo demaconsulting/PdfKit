@@ -1009,22 +1009,38 @@ gap of 5 points, and "Next" on the next line give "Hello World Next" for the who
 
 **PdfTextExtractor_Extract_EveryArtifactKind_ClassifiedByTypeAndSubtype**: one page with body text and one piece for
 each way of writing an artifact (header, footer, watermark, page number, pagination without subtype, layout,
-background, page, an artifact without properties, and an unknown type) gives each letter exactly the kind of its piece
-(a single defined value, never `None`) and no issue. This scenario is tested by
+background, page, an artifact without properties, and an unknown type) gives each letter exactly the kind of its piece,
+always a single defined value that is one flag and never `None`, and no issue. This scenario is tested by
 `PdfTextExtractor_Extract_EveryArtifactKind_ClassifiedByTypeAndSubtype`.
 
+**PdfTextExtractor_Extract_OutsideEveryArtifact_LetterIsBody**: plain text, text in tagged content, and text in another
+marked-content sequence are all body. This scenario is tested by
+`PdfTextExtractor_Extract_OutsideEveryArtifact_LetterIsBody`.
+
+**PdfTextExtractor_Extract_PaginationArtifacts_ClassifiedBySubtype**,
+**PdfTextExtractor_Extract_LayoutAndBackgroundArtifacts_ClassifiedByType**,
+**PdfTextExtractor_Extract_OtherArtifacts_ClassifiedAsOtherArtifact** (boundary): pagination artifacts with the
+subtypes header, footer, and watermark, an unknown subtype, and none give header, footer, watermark, and other
+pagination twice; layout and background types give layout and background; an artifact marked by a tag alone, with an
+empty property list, of type page, inline, or an unknown type, or with an unknown subtype and no type is another
+artifact. These scenarios are tested by the tests of the same names.
+
+**PdfTextExtractor_Extract_SubtypeWithoutType_Accepted**,
+**PdfTextExtractor_Extract_TypeOtherThanPagination_WinsOverSubtype** (boundary): a header, footer, and watermark subtype
+without a type give those kinds; a layout type with a header subtype, a background type with a footer subtype, and an
+unknown type with a footer subtype give layout, background, and another artifact. These scenarios are tested by the
+tests of the same names.
+
 **PdfTextExtractor_Extract_NestedArtifacts_InnermostDecides**,
-**PdfTextExtractor_Extract_TypeAndSubtypeCombinations_ClassifiedLeniently**,
 **PdfTextExtractor_Extract_NamedPropertyListWithIndirectType_Classified**,
 **PdfTextExtractor_Extract_FormXObjects_ArtifactKindSpansForms**,
+**PdfTextExtractor_Extract_DocumentWithoutStructureTree_ArtifactsClassified**,
 **PdfTextExtractor_Extract_ArtifactMixedWithMcidAndOtherTags_StaysArtifact** (boundary): a layout artifact inside a
-header artifact gives its own kind and the outer text keeps the header kind; a subtype without a type is accepted, a
-layout type wins over a header subtype, an unknown type with a footer subtype is another artifact, a pagination type
-with an unknown subtype is other pagination, and an empty or unknown-subtype property list is another artifact; a
-property list named as a page resource with an indirect type and a direct subtype is a footer; an artifact inside a
-form drawn by body content and a form drawn inside an artifact both carry their kinds; an artifact with an MCID, body
-marked content inside an artifact, and an artifact inside tagged content are artifacts, and tagged content with no
-artifact is body. These scenarios are tested by the tests of the same names.
+header artifact gives its own kind and the outer text keeps the header kind; a property list named as a page resource
+with an indirect type and a direct subtype is a footer; an artifact inside a form drawn by body content and a form drawn
+inside an artifact both carry their kinds; a document whose catalog has no structure tree classifies the all-kinds
+page; an artifact with an MCID, body marked content inside an artifact, and an artifact inside tagged content are
+artifacts, and tagged content with no artifact is body. These scenarios are tested by the tests of the same names.
 
 **PdfTextExtractor_Extract_DefaultOptions_AllTextAsBefore** (golden): the all-kinds page extracted with the default
 options and with `All` chosen gives the same 41 letters and the text of the eleven pieces one after the other, and
@@ -1039,35 +1055,44 @@ pieces in content order, with no issue. This scenario is tested by
 combination with such a bit are refused with `ArgumentOutOfRangeException`; the default is `All`, and a copy made with
 `with` keeps the choice. This scenario is tested by `PdfTextExtractionOptions_ContentKinds_InvalidValues_Throw`.
 
-**PdfTextExtractor_Extract_ActualText_ExcludedArtifactWritesNoReplacement**: a footer with replacement text writes it
-only when the footer is extracted; a body span keeps its replacement; a body span that holds an excluded footer letter
-writes its replacement once at its first body letter and nothing of the footer; a body span that holds only an excluded
-footer writes nothing. This scenario is tested by
-`PdfTextExtractor_Extract_ActualText_ExcludedArtifactWritesNoReplacement`.
+**PdfTextExtractor_Extract_ActualText_ExcludedArtifactWritesNoReplacement**,
+**PdfTextExtractor_Extract_ActualText_EnclosingSpanDoesNotRestoreExcludedText**: a footer with replacement text writes
+it only when the footer is extracted, and a body span keeps its replacement; a body span that holds an excluded footer
+letter writes its replacement once at its first body letter and nothing of the footer; a body span that holds only an
+excluded footer writes nothing. These scenarios are tested by the tests of the same names.
 
-**PdfTextExtractor_Extract_ExcludedKinds_NotChargedCountedOrReported**,
+**PdfTextExtractor_Extract_ExcludedKinds_NotChargedAgainstTextLimit**,
+**PdfTextExtractor_Extract_ExcludedKinds_NotCountedAsHidden**,
+**PdfTextExtractor_Extract_ExcludedKinds_ReportNoIssue**,
 **PdfTextExtractor_Extract_ExcludedArtifactPaint_StillCoversBodyText** (boundary): a 50-letter invisible footer does not
-count against a text limit of 5 when only the body (3 letters) is extracted, is not counted as hidden, and gives no
-issue, while the whole page is truncated and the footer alone counts 50 hidden glyphs; an opaque rectangle in a
-background artifact still hides the body text under it as occluded whether the artifact is extracted or not. These
+count against a text limit of 5 when only the body (3 letters) is extracted, while the whole page is truncated; it is
+not counted as hidden when the body is extracted and counts 50 hidden glyphs when the footer alone is chosen; it gives
+no issue for the body alone while the whole page reports the limit; and an opaque rectangle in a background artifact
+still hides the body text under it as occluded whether the artifact is extracted or not. These scenarios are tested by
+the tests of the same names.
+
+**PdfTextExtractor_Extract_UntaggedFixture_EveryLetterIsBody**,
+**PdfTextExtractor_Extract_UntaggedFixture_ArtifactChoiceGivesNothing**: a file from another producer without marked
+content (`canvasnet.text-embedded-truetype-font.pdf`) has only body letters and the body choice gives the text and
+letters of the default; the footer choice and the artifact choice give no text, no letter, and no issue. These
 scenarios are tested by the tests of the same names.
 
-**PdfTextExtractor_Extract_UntaggedFixture_EveryLetterIsBody**: a file from another producer without marked content
-(`canvasnet.text-embedded-truetype-font.pdf`) has only body letters; the body choice gives the text and letters of the
-default; the footer choice gives nothing; no issue is reported. This scenario is tested by
-`PdfTextExtractor_Extract_UntaggedFixture_EveryLetterIsBody`.
-
-**PdfPageText_GetLettersAndGetText_ByKind_AgreeWithExtractionTimeChoice**,
-**PdfPageText_GetTextIn_HeaderBand_ComposesWithContentKinds**: the views of the complete extraction by kind hold the
-letters of the extraction-time choice, join like the text of a region, select nothing for `None` and for a kind the
-extraction dropped, and refuse an undefined bit; the top band of the displayed page gives the header text with
-everything extracted and nothing with the body only, and the body region gives the body. These scenarios are tested by
-the tests of the same names.
+**PdfPageText_GetLetters_ByKind_AgreeWithExtractionTimeChoice**,
+**PdfPageText_GetText_ByKind_JoinedLikeRegionText**,
+**PdfPageText_GetLettersAndGetText_NoKind_SelectsNothing**,
+**PdfPageText_GetLettersAndGetText_UndefinedFlag_Throws**,
+**PdfPageText_GetTextIn_HeaderBand_ComposesWithContentKinds**: the letters of the complete extraction by kind are those
+of the extraction-time choice and a view of a restricted extraction has only its letters; the text joins like the text
+of a region; `None` selects nothing and gives empty text; an undefined bit is refused with
+`ArgumentOutOfRangeException`; the top band of the displayed page gives the header text with everything extracted and
+nothing with the body only, and the body region gives the body. These scenarios are tested by the tests of the same
+names.
 
 **PdfStructureContent_Link_ContentKinds_ArtifactsAgreeWithLetterKinds**: a document written by the structure writer
 with a header, a layout, and a footer artifact and a tagged paragraph is linked with everything extracted (three
 artifacts whose type and subtype agree with the kind of their letters, an independent check of the classifier) and with
-the body only (no artifact, the paragraph's text linked). This scenario is tested by
+the body only (no artifact, the paragraph's text linked). This scenario is a regression check of the
+`PdfStructureContent` unit and the classifier together and is tested by
 `PdfStructureContent_Link_ContentKinds_ArtifactsAgreeWithLetterKinds`.
 
 **IssueLog_Add_DuplicateMessages_KeptOnceInOrder**,

@@ -214,28 +214,84 @@ public class PdfXmpPropertiesTests
     }
 
     /// <summary>
-    ///     Proves that two namespaces and two properties of one namespace are all declared, listed in packet order, and
-    ///     kept apart when the local name is the same.
+    ///     Proves that the properties of a namespace are listed in the order of the packet, and that a namespace
+    ///     without properties gives an empty result.
     /// </summary>
     [Fact]
-    public void PdfXmpProperties_GetXmpProperties_TwoNamespacesAndTwoProperties_AllDeclaredInPacketOrder()
+    public void PdfXmpProperties_GetXmpProperties_TwoProperties_ListedInPacketOrder()
+    {
+        // Arrange: two properties whose names are not in alphabetical order
+        using var document = NewDocument();
+        document.SetXmpProperty(Report, "rep", "Zeta", "z");
+        document.SetXmpProperty(Report, "rep", "Alpha", "a");
+
+        // Act
+        using var reopened = Reopen(document);
+        var report = reopened.GetXmpProperties(Report);
+
+        // Assert: packet order, and an empty result for a namespace that is not in the packet
+        Assert.Equal(["Zeta", "Alpha"], report.Keys);
+        Assert.Equal(["z", "a"], report.Values);
+        Assert.Empty(reopened.GetXmpProperties("urn:example:none"));
+    }
+
+    /// <summary>
+    ///     Proves that the same local name in two namespaces gives two properties that are read apart.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_FindXmpProperty_SameLocalNameInTwoNamespaces_KeptApart()
     {
         // Arrange
         using var document = NewDocument();
-        document.SetXmpProperty(Report, "rep", "Zeta", "z");
         document.SetXmpProperty(Report, "rep", "Alpha", "a");
         document.SetXmpProperty(Audit, "aud", "Alpha", "other");
 
         // Act
         using var reopened = Reopen(document);
-        var report = reopened.GetXmpProperties(Report);
-        var audit = reopened.GetXmpProperties(Audit);
 
-        // Assert: packet order, distinct namespaces, and one description per namespace naming its properties
-        Assert.Equal(["Zeta", "Alpha"], report.Keys);
-        Assert.Equal(["z", "a"], report.Values);
-        Assert.Equal(new Dictionary<string, string> { ["Alpha"] = "other" }, audit);
-        Assert.Empty(reopened.GetXmpProperties("urn:example:none"));
+        // Assert: each namespace has its own value and its own list
+        Assert.Equal("a", reopened.FindXmpProperty(Report, "Alpha"));
+        Assert.Equal("other", reopened.FindXmpProperty(Audit, "Alpha"));
+        Assert.Equal(new Dictionary<string, string> { ["Alpha"] = "a" }, reopened.GetXmpProperties(Report));
+        Assert.Equal(new Dictionary<string, string> { ["Alpha"] = "other" }, reopened.GetXmpProperties(Audit));
+    }
+
+    /// <summary>
+    ///     Proves that a property of a document without metadata is written as one declared element in a new packet,
+    ///     with one schema description in one <c>pdfaExtension:schemas</c> bag, although the document is not PDF/A.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_NonPdfADocument_CreatesBagAndDeclaresProperty()
+    {
+        // Arrange: a document without metadata and without PDF/A
+        using var document = NewDocument();
+        Assert.Null(document.GetXmpMetadata());
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: one bag that holds one description, which declares the property
+        var xmp = document.GetXmpMetadataDocument()!;
+        var bag = Assert.Single(xmp.Descendants(PdfAExtension + "schemas")).Element(Rdf + "Bag");
+        Assert.NotNull(bag);
+        Assert.Equal(["Fact"], DeclaredNames(Assert.Single(SchemaResources(document))));
+        Assert.Equal("x", Assert.Single(xmp.Descendants(XNamespace.Get(Report) + "Fact")).Value);
+    }
+
+    /// <summary>
+    ///     Proves that two namespaces are declared in two schema descriptions, each naming its own properties.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_TwoNamespaces_OneSchemaDescriptionEach()
+    {
+        // Arrange and act: two properties in one namespace and one in another
+        using var document = NewDocument();
+        document.SetXmpProperty(Report, "rep", "Zeta", "z");
+        document.SetXmpProperty(Report, "rep", "Alpha", "a");
+        document.SetXmpProperty(Audit, "aud", "Alpha", "other");
+        using var reopened = Reopen(document);
+
+        // Assert: one description per namespace, naming its properties in order
         var resources = SchemaResources(reopened);
         Assert.Equal(2, resources.Count);
         Assert.Equal(["Zeta", "Alpha"], DeclaredNames(resources.Single(item => item.Element(PdfASchema + "namespaceURI")!.Value == Report)));
@@ -243,34 +299,53 @@ public class PdfXmpPropertiesTests
     }
 
     /// <summary>
-    ///     Proves that the declaration holds what PDF/A requires of an extension schema property: the schema name, the
-    ///     namespace, the prefix, and for each property the name, the value type Text, the category external, and a
-    ///     description, which is generated, given, kept, and replaced as the method documents.
+    ///     Proves that the declaration holds the schema name, the namespace, the prefix, and for each property the name,
+    ///     the value type Text, and the category external.
     /// </summary>
     [Fact]
-    public void PdfXmpProperties_SetXmpProperty_Declaration_HasRequiredFieldsAndDescriptionRules()
+    public void PdfXmpProperties_SetXmpProperty_Declaration_HasRequiredFields()
+    {
+        // Arrange and act: two properties in one namespace
+        using var document = NewDocument();
+        document.SetXmpProperty(Report, "rep", "Plain", "1");
+        document.SetXmpProperty(Report, "rep", "Other", "2");
+        var resource = SchemaResources(document).Single();
+        var entries = resource.Descendants(PdfAProperty + "name").Select(item => item.Parent!).ToList();
+        static string Field(XElement entry, string name) => entry.Element(PdfAProperty + name)!.Value;
+
+        // Assert: the fields of the description and of each property
+        Assert.Equal("Custom properties (rep)", resource.Element(PdfASchema + "schema")!.Value);
+        Assert.Equal(Report, resource.Element(PdfASchema + "namespaceURI")!.Value);
+        Assert.Equal("rep", resource.Element(PdfASchema + "prefix")!.Value);
+        Assert.Equal(["Plain", "Other"], entries.Select(entry => Field(entry, "name")));
+        Assert.Equal(["Text", "Text"], entries.Select(entry => Field(entry, "valueType")));
+        Assert.Equal(["external", "external"], entries.Select(entry => Field(entry, "category")));
+    }
+
+    /// <summary>
+    ///     Proves that the description of a declared property is generated, given (trimmed), kept when a later write
+    ///     gives none, and replaced when a later write gives one.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_DeclarationDescription_GeneratedGivenKeptAndReplaced()
     {
         // Arrange and act: the first property has a generated description, the second a given one
         using var document = NewDocument();
         document.SetXmpProperty(Report, "rep", "Plain", "1");
         document.SetXmpProperty(Report, "rep", "Described", "2", "  What it means  ");
-        var entries = SchemaResources(document).Single().Descendants(PdfAProperty + "name").Select(item => item.Parent!).ToList();
-        static string Field(XElement entry, string name) => entry.Element(PdfAProperty + name)!.Value;
+        static string Description(PdfDocument document, string name) =>
+            SchemaResources(document).Single().Descendants(PdfAProperty + "name").Single(item => item.Value == name).Parent!
+                .Element(PdfAProperty + "description")!.Value;
 
-        // Assert: the fields, and the trimmed given description
-        var resource = SchemaResources(document).Single();
-        Assert.Equal("Custom properties (rep)", resource.Element(PdfASchema + "schema")!.Value);
-        Assert.Equal(Report, resource.Element(PdfASchema + "namespaceURI")!.Value);
-        Assert.Equal("rep", resource.Element(PdfASchema + "prefix")!.Value);
-        Assert.Equal(["Text", "Text"], entries.Select(entry => Field(entry, "valueType")));
-        Assert.Equal(["external", "external"], entries.Select(entry => Field(entry, "category")));
-        Assert.Equal(["Custom property Plain", "What it means"], entries.Select(entry => Field(entry, "description")));
+        // Assert: generated and trimmed given descriptions
+        Assert.Equal("Custom property Plain", Description(document, "Plain"));
+        Assert.Equal("What it means", Description(document, "Described"));
 
         // Act: setting again without a description keeps it; a given one replaces it
         document.SetXmpProperty(Report, "rep", "Described", "3");
-        var kept = Field(SchemaResources(document).Single().Descendants(PdfAProperty + "name").Select(item => item.Parent!).Last(), "description");
+        var kept = Description(document, "Described");
         document.SetXmpProperty(Report, "rep", "Described", "3", "Changed");
-        var replaced = Field(SchemaResources(document).Single().Descendants(PdfAProperty + "name").Select(item => item.Parent!).Last(), "description");
+        var replaced = Description(document, "Described");
 
         // Assert
         Assert.Equal("What it means", kept);
@@ -278,11 +353,11 @@ public class PdfXmpPropertiesTests
     }
 
     /// <summary>
-    ///     Proves that a null value removes the property, its declaration, and the schema description and list when they
-    ///     become empty, and keeps the declarations of the properties that stay.
+    ///     Proves that a null value removes the declaration of the property and keeps the declarations of the
+    ///     properties that stay.
     /// </summary>
     [Fact]
-    public void PdfXmpProperties_SetXmpProperty_NullValue_RemovesPropertyDeclarationAndEmptySchema()
+    public void PdfXmpProperties_SetXmpProperty_NullValue_RemovesDeclarationAndKeepsOthers()
     {
         // Arrange: two properties in one namespace and one in another
         using var document = NewDocument();
@@ -290,20 +365,120 @@ public class PdfXmpPropertiesTests
         document.SetXmpProperty(Report, "rep", "Two", "2");
         document.SetXmpProperty(Audit, "aud", "Only", "3");
 
-        // Act and assert: removing one keeps the other and its declaration
+        // Act: remove one property
         document.SetXmpProperty(Report, "rep", "One", null);
-        Assert.Null(document.FindXmpProperty(Report, "One"));
-        Assert.Equal("2", document.FindXmpProperty(Report, "Two"));
-        Assert.Equal(["Two"], DeclaredNames(SchemaResources(document).Single(item => item.Element(PdfASchema + "namespaceURI")!.Value == Report)));
 
-        // Act and assert: removing the last property of a namespace drops its description, and the last description the list
+        // Assert: the other property and its declaration stay, and so does the other namespace
+        Assert.Equal(["Two"], DeclaredNames(SchemaResources(document).Single(item => item.Element(PdfASchema + "namespaceURI")!.Value == Report)));
+        Assert.Equal(["Only"], DeclaredNames(SchemaResources(document).Single(item => item.Element(PdfASchema + "namespaceURI")!.Value == Audit)));
+        Assert.Equal("2", document.FindXmpProperty(Report, "Two"));
+    }
+
+    /// <summary>
+    ///     Proves that removing the last property of a namespace drops its schema description, and removing the last
+    ///     description drops the schema list.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_NullValue_RemovesEmptySchemaDescriptionAndList()
+    {
+        // Arrange: one property in each of two namespaces
+        using var document = NewDocument();
+        document.SetXmpProperty(Report, "rep", "Two", "2");
+        document.SetXmpProperty(Audit, "aud", "Only", "3");
+
+        // Act and assert: removing the last property of a namespace drops its description
         document.SetXmpProperty(Report, "rep", "Two", null);
         Assert.Equal(Audit, Assert.Single(SchemaResources(document)).Element(PdfASchema + "namespaceURI")!.Value);
+
+        // Act and assert: removing the last description drops the list
         document.SetXmpProperty(Audit, "aud", "Only", null);
         Assert.Empty(document.GetXmpMetadataDocument()!.Descendants(PdfAExtension + "schemas"));
         using var reopened = Reopen(document);
         Assert.Empty(reopened.GetXmpProperties(Report));
         Assert.Empty(reopened.GetXmpProperties(Audit));
+    }
+
+    /// <summary>
+    ///     Proves that a null value removes the property in every form and in every description: the attribute, an
+    ///     element with a language attribute, and repeated elements.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_NullValue_RemovesEveryFormInEveryDescription()
+    {
+        // Arrange: the property as an attribute, as elements in two descriptions, next to another property
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\" r:Fact=\"attribute\"><r:Fact xml:lang=\"en\">with attribute</r:Fact><r:Keep>k</r:Keep></rdf:Description>" +
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Fact>second</r:Fact><r:Fact>third</r:Fact></rdf:Description>"));
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", null);
+
+        // Assert: nothing of the property remains and the other property is untouched
+        var xmp = document.GetXmpMetadataDocument()!;
+        Assert.Empty(xmp.Descendants(XNamespace.Get(Report) + "Fact"));
+        Assert.DoesNotContain(xmp.Descendants(Rdf + "Description").SelectMany(item => item.Attributes()), attribute => attribute.Name.LocalName == "Fact");
+        Assert.Null(document.FindXmpProperty(Report, "Fact"));
+        Assert.Equal("k", document.FindXmpProperty(Report, "Keep"));
+    }
+
+    /// <summary>
+    ///     Proves that a property is written as a simple text element of the first description of a packet that has
+    ///     several.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_SeveralDescriptions_ElementInFirstDescription()
+    {
+        // Arrange: a packet with two descriptions
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            "<rdf:Description rdf:about=\"\" xmlns:ex=\"urn:example:other\"><ex:A>a</ex:A></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\" xmlns:ex=\"urn:example:other\"><ex:B>b</ex:B></rdf:Description>"));
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: the element is a child of the first description and holds the text
+        var descriptions = document.GetXmpMetadataDocument()!.Descendants(Rdf + "Description").ToList();
+        var element = Assert.Single(descriptions[0].Elements(XNamespace.Get(Report) + "Fact"));
+        Assert.Equal("x", element.Value);
+        Assert.False(element.HasElements);
+        Assert.Empty(descriptions[1].Elements(XNamespace.Get(Report) + "Fact"));
+    }
+
+    /// <summary>
+    ///     Proves that a property of a document without metadata creates a new packet that holds it.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_NoMetadata_CreatesPacket()
+    {
+        // Arrange: a document without metadata
+        using var document = NewDocument();
+        Assert.Null(document.GetXmpMetadata());
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: a packet exists, and the value is in it after a save
+        Assert.NotNull(document.GetXmpMetadata());
+        using var reopened = Reopen(document);
+        Assert.Equal("x", reopened.FindXmpProperty(Report, "Fact"));
+    }
+
+    /// <summary>
+    ///     Proves that an element that is replaced keeps its place among the other properties of its description.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_ExistingElement_KeepsItsPlace()
+    {
+        // Arrange: a property between two others
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Before>b</r:Before><r:Fact>old</r:Fact><r:After>a</r:After></rdf:Description>"));
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", "new");
+
+        // Assert: the order of the properties is unchanged and the value is new
+        Assert.Equal(["Before", "Fact", "After"], document.GetXmpProperties(Report).Keys);
+        Assert.Equal("new", document.FindXmpProperty(Report, "Fact"));
     }
 
     /// <summary>
@@ -356,42 +531,94 @@ public class PdfXmpPropertiesTests
     }
 
     /// <summary>
-    ///     Proves that properties written by other tools are read: the attribute form, a simple element, and the first
-    ///     or default item of an <c>rdf:Alt</c>, <c>rdf:Seq</c>, and <c>rdf:Bag</c>, the first occurrence winning and a
-    ///     structure being left out, and that the standard namespaces can be read too.
+    ///     Proves that a property is read from the attribute form and from a simple child element of a description.
     /// </summary>
     [Fact]
-    public void PdfXmpProperties_FindXmpProperty_ForeignPacket_AttributeFormAndContainersRead()
+    public void PdfXmpProperties_FindXmpProperty_ForeignPacket_AttributeAndSimpleElementRead()
     {
-        // Arrange: a packet with every form in two descriptions
+        // Arrange: one property as an attribute and one as an element, in the second of two descriptions
         using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
-            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\" xmlns:dc=\"{DublinCore}\" r:Attr=\"attribute value\">" +
-            "<r:Simple>element value</r:Simple>" +
-            "<r:Alt><rdf:Alt><rdf:li xml:lang=\"de\">German</rdf:li><rdf:li xml:lang=\"x-default\">Default</rdf:li></rdf:Alt></r:Alt>" +
-            "<r:Seq><rdf:Seq><rdf:li>first</rdf:li><rdf:li>second</rdf:li></rdf:Seq></r:Seq>" +
-            "<r:Bag><rdf:Bag><rdf:li>only</rdf:li></rdf:Bag></r:Bag>" +
-            "<r:Structure><r:Inner>x</r:Inner></r:Structure>" +
-            "<r:Empty><rdf:Seq/></r:Empty>" +
-            "<r:Twice>one</r:Twice>" +
-            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">A title</rdf:li></rdf:Alt></dc:title></rdf:Description>" +
-            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Twice>two</r:Twice><r:Later>later</r:Later></rdf:Description>"));
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\" r:Attr=\"attribute value\"></rdf:Description>" +
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Simple>element value</r:Simple></rdf:Description>"));
 
-        // Act
-        var all = document.GetXmpProperties(Report);
-
-        // Assert: each form is read, the first occurrence wins, and unreadable structures are absent
+        // Act and assert: both forms give their text, and a missing name gives null
         Assert.Equal("attribute value", document.FindXmpProperty(Report, "Attr"));
         Assert.Equal("element value", document.FindXmpProperty(Report, "Simple"));
+        Assert.Null(document.FindXmpProperty(Report, "Missing"));
+        Assert.Equal(["Attr", "Simple"], document.GetXmpProperties(Report).Keys);
+    }
+
+    /// <summary>
+    ///     Proves that a property is read from the default item (else the first item) of an <c>rdf:Alt</c>, and from
+    ///     the first item of an <c>rdf:Seq</c> and an <c>rdf:Bag</c>.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_FindXmpProperty_ForeignPacket_ContainersReadFromDefaultOrFirstItem()
+    {
+        // Arrange: an Alt with a default item, an Alt without one, a Seq, and a Bag
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\">" +
+            "<r:Alt><rdf:Alt><rdf:li xml:lang=\"de\">German</rdf:li><rdf:li xml:lang=\"x-default\">Default</rdf:li></rdf:Alt></r:Alt>" +
+            "<r:AltFirst><rdf:Alt><rdf:li xml:lang=\"de\">German</rdf:li><rdf:li xml:lang=\"fr\">French</rdf:li></rdf:Alt></r:AltFirst>" +
+            "<r:Seq><rdf:Seq><rdf:li>first</rdf:li><rdf:li>second</rdf:li></rdf:Seq></r:Seq>" +
+            "<r:Bag><rdf:Bag><rdf:li>only</rdf:li></rdf:Bag></r:Bag></rdf:Description>"));
+
+        // Act and assert: the default item, else the first item
         Assert.Equal("Default", document.FindXmpProperty(Report, "Alt"));
+        Assert.Equal("German", document.FindXmpProperty(Report, "AltFirst"));
         Assert.Equal("first", document.FindXmpProperty(Report, "Seq"));
         Assert.Equal("only", document.FindXmpProperty(Report, "Bag"));
+    }
+
+    /// <summary>
+    ///     Proves that the first occurrence of a name wins, also across descriptions.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_FindXmpProperty_ForeignPacket_FirstOccurrenceWins()
+    {
+        // Arrange: a name twice in the first description and again in the second
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Twice>one</r:Twice><r:Twice>zero</r:Twice></rdf:Description>" +
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Twice>two</r:Twice><r:Later>later</r:Later></rdf:Description>"));
+
+        // Act and assert: the first text, listed once
         Assert.Equal("one", document.FindXmpProperty(Report, "Twice"));
         Assert.Equal("later", document.FindXmpProperty(Report, "Later"));
+        Assert.Equal(["Twice", "Later"], document.GetXmpProperties(Report).Keys);
+        Assert.Equal("one", document.GetXmpProperties(Report)["Twice"]);
+    }
+
+    /// <summary>
+    ///     Proves that a property that holds another structure, or an empty container, is left out.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_FindXmpProperty_ForeignPacket_StructuresLeftOut()
+    {
+        // Arrange: a structure, an empty sequence, and a simple property
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\">" +
+            "<r:Structure><r:Inner>x</r:Inner></r:Structure><r:Empty><rdf:Seq/></r:Empty><r:Simple>s</r:Simple></rdf:Description>"));
+
+        // Act and assert: only the simple property is found
         Assert.Null(document.FindXmpProperty(Report, "Structure"));
         Assert.Null(document.FindXmpProperty(Report, "Empty"));
-        Assert.Null(document.FindXmpProperty(Report, "Missing"));
-        Assert.Equal(["Attr", "Simple", "Alt", "Seq", "Bag", "Twice", "Later"], all.Keys);
+        Assert.Equal(["Simple"], document.GetXmpProperties(Report).Keys);
+    }
+
+    /// <summary>
+    ///     Proves that the properties of the standard namespaces can be read too.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_FindXmpProperty_StandardNamespace_Read()
+    {
+        // Arrange: a Dublin Core title and a PDF schema producer
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:dc=\"{DublinCore}\" xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" pdf:Producer=\"Engine 3\">" +
+            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">A title</rdf:li></rdf:Alt></dc:title></rdf:Description>"));
+
+        // Act and assert
         Assert.Equal("A title", document.FindXmpProperty(DublinCore, "title"));
+        Assert.Equal("Engine 3", document.FindXmpProperty("http://ns.adobe.com/pdf/1.3/", "Producer"));
     }
 
     /// <summary>
@@ -440,53 +667,132 @@ public class PdfXmpPropertiesTests
     }
 
     /// <summary>
-    ///     Proves that arguments the method refuses throw <see cref="ArgumentException"/>: an empty, relative, or
-    ///     white-space namespace, a namespace PDF/A or PdfKit manages, a reserved or invalid prefix, an invalid name, a
-    ///     value with a character XML cannot hold or a carriage return, and an empty description.
+    ///     Proves that an empty namespace, a namespace that is not an absolute URI, and a namespace with white space or
+    ///     control characters are refused with <see cref="ArgumentException"/> before anything changes.
     /// </summary>
     /// <param name="namespaceUri">The namespace.</param>
-    /// <param name="prefix">The prefix.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="value">The value.</param>
-    /// <param name="description">The description.</param>
     [Theory]
-    [InlineData("", "p", "n", "v", null)]
-    [InlineData("relative/namespace", "p", "n", "v", null)]
-    [InlineData("urn:has space", "p", "n", "v", null)]
-    [InlineData("urn:has\ttab", "p", "n", "v", null)]
-    [InlineData("http://purl.org/dc/elements/1.1/", "ex", "title", "v", null)]
-    [InlineData("http://ns.adobe.com/pdf/1.3/", "ex", "Keywords", "v", null)]
-    [InlineData("http://www.aiim.org/pdfa/ns/id/", "ex", "part", "v", null)]
-    [InlineData("http://www.aiim.org/pdfa/ns/extension/", "ex", "schemas", "v", null)]
-    [InlineData("http://www.aiim.org/pdfua/ns/id/", "ex", "part", "v", null)]
-    [InlineData("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "ex", "about", "v", null)]
-    [InlineData("http://www.w3.org/XML/1998/namespace", "ex", "lang", "v", null)]
-    [InlineData("adobe:ns:meta/", "ex", "xmpmeta", "v", null)]
-    [InlineData(Report, "", "n", "v", null)]
-    [InlineData(Report, "dc", "n", "v", null)]
-    [InlineData(Report, "pdfaExtension", "n", "v", null)]
-    [InlineData(Report, "xml", "n", "v", null)]
-    [InlineData(Report, "xml.p", "n", "v", null)]
-    [InlineData(Report, "1p", "n", "v", null)]
-    [InlineData(Report, "a:b", "n", "v", null)]
-    [InlineData(Report, "a b", "n", "v", null)]
-    [InlineData(Report, "p", "", "v", null)]
-    [InlineData(Report, "p", "1n", "v", null)]
-    [InlineData(Report, "p", "a:b", "v", null)]
-    [InlineData(Report, "p", "a b", "v", null)]
-    [InlineData(Report, "p", "n", "a\rb", null)]
-    [InlineData(Report, "p", "n", "a\u0001b", null)]
-    [InlineData(Report, "p", "n", "\uFFFF", null)]
-    [InlineData(Report, "p", "n", "v", "")]
-    [InlineData(Report, "p", "n", "v", "   ")]
-    [InlineData(Report, "p", "n", "v", "line\rbreak")]
-    public void PdfXmpProperties_SetXmpProperty_InvalidArguments_ThrowsAndChangesNothing(string namespaceUri, string prefix, string name, string? value, string? description)
+    [InlineData("")]
+    [InlineData("relative/namespace")]
+    [InlineData("urn:has space")]
+    [InlineData("urn:has\ttab")]
+    [InlineData("urn:has\u0001control")]
+    public void PdfXmpProperties_SetXmpProperty_InvalidNamespace_ThrowsAndChangesNothing(string namespaceUri)
     {
         // Arrange
         using var document = NewDocument();
 
         // Act and assert: refused, and no metadata was created
-        Assert.Throws<ArgumentException>(() => document.SetXmpProperty(namespaceUri, prefix, name, value, description));
+        Assert.Throws<ArgumentException>(() => document.SetXmpProperty(namespaceUri, "p", "n", "v"));
+        Assert.Null(document.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that a namespace that PDF/A or PdfKit manages (the predefined schemas, RDF, XML, the XMP wrapper, and
+    ///     the PDF/UA identification) is refused with <see cref="ArgumentException"/> before anything changes.
+    /// </summary>
+    /// <param name="namespaceUri">The managed namespace.</param>
+    /// <param name="name">A name in that namespace.</param>
+    [Theory]
+    [InlineData("http://purl.org/dc/elements/1.1/", "title")]
+    [InlineData("http://ns.adobe.com/pdf/1.3/", "Keywords")]
+    [InlineData("http://www.aiim.org/pdfa/ns/id/", "part")]
+    [InlineData("http://www.aiim.org/pdfa/ns/extension/", "schemas")]
+    [InlineData("http://www.aiim.org/pdfua/ns/id/", "part")]
+    [InlineData("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "about")]
+    [InlineData("http://www.w3.org/XML/1998/namespace", "lang")]
+    [InlineData("adobe:ns:meta/", "xmpmeta")]
+    public void PdfXmpProperties_SetXmpProperty_ManagedNamespace_ThrowsAndChangesNothing(string namespaceUri, string name)
+    {
+        // Arrange
+        using var document = NewDocument();
+
+        // Act and assert: refused, and no metadata was created
+        Assert.Throws<ArgumentException>(() => document.SetXmpProperty(namespaceUri, "ex", name, "v"));
+        Assert.Null(document.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that an empty prefix, a prefix that is not an XML name without a colon, a prefix that starts with
+    ///     xml, and a prefix that PDF/A or XMP reserves are refused with <see cref="ArgumentException"/> before
+    ///     anything changes.
+    /// </summary>
+    /// <param name="prefix">The prefix.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("dc")]
+    [InlineData("pdfaExtension")]
+    [InlineData("xml")]
+    [InlineData("xml.p")]
+    [InlineData("1p")]
+    [InlineData("a:b")]
+    [InlineData("a b")]
+    public void PdfXmpProperties_SetXmpProperty_InvalidPrefix_ThrowsAndChangesNothing(string prefix)
+    {
+        // Arrange
+        using var document = NewDocument();
+
+        // Act and assert: refused, and no metadata was created
+        Assert.Throws<ArgumentException>(() => document.SetXmpProperty(Report, prefix, "n", "v"));
+        Assert.Null(document.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that an empty name and a name that is not an XML name without a colon are refused with
+    ///     <see cref="ArgumentException"/> before anything changes.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("1n")]
+    [InlineData("a:b")]
+    [InlineData("a b")]
+    public void PdfXmpProperties_SetXmpProperty_InvalidName_ThrowsAndChangesNothing(string name)
+    {
+        // Arrange
+        using var document = NewDocument();
+
+        // Act and assert: refused, and no metadata was created
+        Assert.Throws<ArgumentException>(() => document.SetXmpProperty(Report, "p", name, "v"));
+        Assert.Null(document.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that a value with a carriage return or a character XML cannot hold is refused with
+    ///     <see cref="ArgumentException"/> before anything changes.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    [Theory]
+    [InlineData("a\rb")]
+    [InlineData("a\u0001b")]
+    [InlineData("\uFFFF")]
+    public void PdfXmpProperties_SetXmpProperty_InvalidValue_ThrowsAndChangesNothing(string value)
+    {
+        // Arrange
+        using var document = NewDocument();
+
+        // Act and assert: refused, and no metadata was created
+        Assert.Throws<ArgumentException>(() => document.SetXmpProperty(Report, "p", "n", value));
+        Assert.Null(document.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that an empty or white-space description, a description with a carriage return, and a description
+    ///     with a character XML cannot hold are refused with <see cref="ArgumentException"/> before anything changes.
+    /// </summary>
+    /// <param name="description">The description.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("line\rbreak")]
+    [InlineData("control\u0001")]
+    public void PdfXmpProperties_SetXmpProperty_InvalidDescription_ThrowsAndChangesNothing(string description)
+    {
+        // Arrange
+        using var document = NewDocument();
+
+        // Act and assert: refused, and no metadata was created
+        Assert.Throws<ArgumentException>(() => document.SetXmpProperty(Report, "p", "n", "v", description));
         Assert.Null(document.GetXmpMetadata());
     }
 
@@ -509,14 +815,14 @@ public class PdfXmpPropertiesTests
     }
 
     /// <summary>
-    ///     Proves that null arguments, a closed document, and an empty lookup are refused with the documented
-    ///     exceptions, and that reads accept any non-empty namespace and name.
+    ///     Proves that null arguments are refused with <see cref="ArgumentNullException"/>, and that the reads refuse an
+    ///     empty namespace or name with <see cref="ArgumentException"/>.
     /// </summary>
     [Fact]
-    public void PdfXmpProperties_Members_NullArgumentsAndClosedDocument_Throw()
+    public void PdfXmpProperties_Members_NullAndEmptyArguments_Throw()
     {
         // Arrange
-        var document = NewDocument();
+        using var document = NewDocument();
 
         // Act and assert: null arguments
         Assert.Throws<ArgumentNullException>(() => document.SetXmpProperty(null!, "p", "n", "v"));
@@ -525,34 +831,57 @@ public class PdfXmpPropertiesTests
         Assert.Throws<ArgumentNullException>(() => document.FindXmpProperty(null!, "n"));
         Assert.Throws<ArgumentNullException>(() => document.FindXmpProperty(Report, null!));
         Assert.Throws<ArgumentNullException>(() => document.GetXmpProperties(null!));
+
+        // Act and assert: empty lookups
         Assert.Throws<ArgumentException>(() => document.FindXmpProperty(string.Empty, "n"));
         Assert.Throws<ArgumentException>(() => document.FindXmpProperty(Report, string.Empty));
         Assert.Throws<ArgumentException>(() => document.GetXmpProperties(string.Empty));
+        Assert.Null(document.GetXmpMetadata());
+    }
 
-        // Act and assert: a closed document
+    /// <summary>
+    ///     Proves that a closed document refuses the members with <see cref="ObjectDisposedException"/>.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_Members_ClosedDocument_ThrowsObjectDisposed()
+    {
+        // Arrange
+        var document = NewDocument();
         document.Dispose();
+
+        // Act and assert
         Assert.Throws<ObjectDisposedException>(() => document.SetXmpProperty(Report, "p", "n", "v"));
         Assert.Throws<ObjectDisposedException>(() => document.FindXmpProperty(Report, "n"));
         Assert.Throws<ObjectDisposedException>(() => document.GetXmpProperties(Report));
     }
 
     /// <summary>
-    ///     Proves that a prefix that the packet binds to another namespace is refused, while the prefix the packet
-    ///     already uses for the namespace is reused whatever prefix is asked for.
+    ///     Proves that a prefix that the packet binds to another namespace is refused and nothing changes.
     /// </summary>
     [Fact]
-    public void PdfXmpProperties_SetXmpProperty_PrefixBindings_ConflictRefusedAndExistingPrefixReused()
+    public void PdfXmpProperties_SetXmpProperty_PrefixBoundToOtherNamespace_ThrowsAndChangesNothing()
     {
-        // Arrange: a packet that binds ex to another namespace and r to the report namespace
+        // Arrange: a packet that binds ex to another namespace
         using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
-            $"<rdf:Description rdf:about=\"\" xmlns:ex=\"urn:example:other\" xmlns:r=\"{Report}\"><ex:Thing>t</ex:Thing></rdf:Description>"));
+            "<rdf:Description rdf:about=\"\" xmlns:ex=\"urn:example:other\"><ex:Thing>t</ex:Thing></rdf:Description>"));
+        var before = document.GetXmpMetadata();
 
         // Act and assert: the conflicting prefix is refused and nothing changed
-        var before = document.GetXmpMetadata();
         Assert.Throws<ArgumentException>(() => document.SetXmpProperty(Audit, "ex", "Fact", "x"));
         Assert.Equal(before, document.GetXmpMetadata());
+    }
 
-        // Act: the report namespace is already bound to r
+    /// <summary>
+    ///     Proves that the prefix the packet already binds to the namespace is reused whatever prefix is asked for.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_PrefixAlreadyBound_ExistingPrefixReused()
+    {
+        // Arrange: a packet that binds r to the report namespace
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Thing>t</r:Thing></rdf:Description>"));
+
+        // Act: ask for another prefix
         document.SetXmpProperty(Report, "rep", "Fact", "x");
         var xmp = document.GetXmpMetadataDocument()!;
 
@@ -563,42 +892,106 @@ public class PdfXmpPropertiesTests
         Assert.Equal("x", document.FindXmpProperty(Report, "Fact"));
     }
 
+    /// <summary>Builds the text of a complete schema description of the report namespace.</summary>
+    /// <param name="prefix">The prefix the description names.</param>
+    /// <param name="factType">The value type the description declares for the property <c>Fact</c>, or null for no such declaration.</param>
+    /// <returns>The <c>pdfaExtension:schemas</c> element.</returns>
+    private static string ReportSchemas(string prefix, string? factType)
+    {
+        var fact = factType is null
+            ? string.Empty
+            : $"<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Fact</pdfaProperty:name><pdfaProperty:valueType>{factType}</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>Old</pdfaProperty:description></rdf:li>";
+        return
+            "<pdfaExtension:schemas xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\"><rdf:Bag>" +
+            $"<rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>Mine</pdfaSchema:schema><pdfaSchema:namespaceURI>{Report}</pdfaSchema:namespaceURI><pdfaSchema:prefix>{prefix}</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Other</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>internal</pdfaProperty:category><pdfaProperty:description>Kept</pdfaProperty:description></rdf:li>" +
+            fact +
+            "</rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas>";
+    }
+
     /// <summary>
-    ///     Proves that an existing schema description of the namespace is repaired rather than duplicated: a
-    ///     description with another prefix gets the prefix of the packet and keeps its other properties, an incomplete
-    ///     description is replaced, and a declaration with another value type is replaced.
+    ///     Proves that a property is added to a complete schema description of its namespace, which keeps its other
+    ///     properties, its name, and its single place.
     /// </summary>
     [Fact]
-    public void PdfXmpProperties_SetXmpProperty_ExistingSchemaDescription_RepairedNotDuplicated()
+    public void PdfXmpProperties_SetXmpProperty_CompleteSchemaDescription_PropertyAddedToIt()
     {
-        // Arrange: a complete description with a wrong prefix and a property of an unsuitable type, plus an incomplete one for another namespace
-        const string Schemas =
-            "<pdfaExtension:schemas xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\"><rdf:Bag>" +
-            $"<rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>Mine</pdfaSchema:schema><pdfaSchema:namespaceURI>{Report}</pdfaSchema:namespaceURI><pdfaSchema:prefix>wrong</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Other</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>internal</pdfaProperty:category><pdfaProperty:description>Kept</pdfaProperty:description></rdf:li>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Fact</pdfaProperty:name><pdfaProperty:valueType>Integer</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>Old</pdfaProperty:description></rdf:li>" +
-            "</rdf:Seq></pdfaSchema:property></rdf:li>" +
-            $"<rdf:li rdf:parseType=\"Resource\"><pdfaSchema:namespaceURI>{Audit}</pdfaSchema:namespaceURI></rdf:li>" +
-            "</rdf:Bag></pdfaExtension:schemas>";
+        // Arrange: a complete description with the right prefix and one declared property
         using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
-            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\" xmlns:a=\"{Audit}\"><r:Other>o</r:Other>{Schemas}</rdf:Description>"));
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Other>o</r:Other>{ReportSchemas("r", null)}</rdf:Description>"));
 
         // Act
         document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: one description, with its name, both properties, and the new one declared as text
+        var report = Assert.Single(SchemaResources(document));
+        Assert.Equal("Mine", report.Element(PdfASchema + "schema")!.Value);
+        Assert.Equal(["Other", "Fact"], DeclaredNames(report));
+    }
+
+    /// <summary>
+    ///     Proves that a complete schema description that names another prefix than the packet binds gets the prefix of
+    ///     the packet instead of a second description.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_SchemaDescriptionWithOtherPrefix_PrefixRepaired()
+    {
+        // Arrange: a description that names the prefix wrong while the packet binds r
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Other>o</r:Other>{ReportSchemas("wrong", null)}</rdf:Description>"));
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: one description with the prefix of the packet
+        var report = Assert.Single(SchemaResources(document));
+        Assert.Equal("r", report.Element(PdfASchema + "prefix")!.Value);
+        Assert.Equal(["Other", "Fact"], DeclaredNames(report));
+    }
+
+    /// <summary>
+    ///     Proves that an incomplete schema description of the namespace is replaced by a complete one instead of being
+    ///     duplicated.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_IncompleteSchemaDescription_ReplacedNotDuplicated()
+    {
+        // Arrange: a description that has only the namespace
+        var schemas =
+            "<pdfaExtension:schemas xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\"><rdf:Bag>" +
+            $"<rdf:li rdf:parseType=\"Resource\"><pdfaSchema:namespaceURI>{Audit}</pdfaSchema:namespaceURI></rdf:li></rdf:Bag></pdfaExtension:schemas>";
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:a=\"{Audit}\">{schemas}</rdf:Description>"));
+
+        // Act
         document.SetXmpProperty(Audit, "aud", "Approver", "Jane");
 
-        // Assert: one description per namespace, with the repaired prefix, both report properties, and the text type
-        var resources = SchemaResources(document);
-        Assert.Equal(2, resources.Count);
-        var report = resources.Single(item => item.Element(PdfASchema + "namespaceURI")!.Value == Report);
-        Assert.Equal("r", report.Element(PdfASchema + "prefix")!.Value);
-        Assert.Equal("Mine", report.Element(PdfASchema + "schema")!.Value);
+        // Assert: one description, complete, with the property declared
+        var audit = Assert.Single(SchemaResources(document));
+        Assert.Equal(["Approver"], DeclaredNames(audit));
+        Assert.Equal("Custom properties (a)", audit.Element(PdfASchema + "schema")!.Value);
+        Assert.Equal("a", audit.Element(PdfASchema + "prefix")!.Value);
+    }
+
+    /// <summary>
+    ///     Proves that a declaration of the property with another value type is replaced by the type Text instead of
+    ///     being duplicated.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_SetXmpProperty_DeclarationWithOtherValueType_ReplacedNotDuplicated()
+    {
+        // Arrange: a declaration of Fact as an Integer
+        using var document = XmpTestPackets.Open(XmpTestPackets.Wrap(
+            $"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Other>o</r:Other>{ReportSchemas("r", "Integer")}</rdf:Description>"));
+
+        // Act
+        document.SetXmpProperty(Report, "rep", "Fact", "x");
+
+        // Assert: one declaration of Fact, as text
+        var report = Assert.Single(SchemaResources(document));
         Assert.Equal(["Other", "Fact"], DeclaredNames(report));
         var fact = report.Descendants(PdfAProperty + "name").Single(item => item.Value == "Fact").Parent!;
         Assert.Equal(("Text", "Custom property Fact"), (fact.Element(PdfAProperty + "valueType")!.Value, fact.Element(PdfAProperty + "description")!.Value));
-        var audit = resources.Single(item => item.Element(PdfASchema + "namespaceURI")!.Value == Audit);
-        Assert.Equal(["Approver"], DeclaredNames(audit));
-        Assert.Equal("Custom properties (a)", audit.Element(PdfASchema + "schema")!.Value);
     }
 
     /// <summary>
@@ -698,11 +1091,10 @@ public class PdfXmpPropertiesTests
     }
 
     /// <summary>
-    ///     Proves that the read is bounded by the description limit of the typed view, and that a very long value
-    ///     round trips whole.
+    ///     Proves that the read is bounded by the description limit of the typed view.
     /// </summary>
     [Fact]
-    public void PdfXmpProperties_FindXmpProperty_HostilePacketAndLongValue_BoundedReadAndExactValue()
+    public void PdfXmpProperties_FindXmpProperty_HostilePacket_ReadStopsAtDescriptionLimit()
     {
         // Arrange: 1,001 descriptions, the property in the first and a second one only in the last
         var descriptions = new StringBuilder($"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:First>yes</r:First></rdf:Description>");
@@ -713,6 +1105,21 @@ public class PdfXmpPropertiesTests
 
         descriptions.Append($"<rdf:Description rdf:about=\"\" xmlns:r=\"{Report}\"><r:Beyond>no</r:Beyond></rdf:Description>");
         using var hostile = XmpTestPackets.Open(XmpTestPackets.Wrap(descriptions.ToString()));
+
+        // Act and assert: the read stops at the limit
+        Assert.Equal("yes", hostile.FindXmpProperty(Report, "First"));
+        Assert.Equal("v", hostile.FindXmpProperty(Report, "N5"));
+        Assert.Null(hostile.FindXmpProperty(Report, "Beyond"));
+        Assert.Equal(PdfXmpInfo.MaxDescriptions, hostile.GetXmpProperties(Report).Count);
+    }
+
+    /// <summary>
+    ///     Proves that a very long value round trips whole.
+    /// </summary>
+    [Fact]
+    public void PdfXmpProperties_FindXmpProperty_LongValue_ExactValue()
+    {
+        // Arrange
         var longValue = new string('x', 200_000);
         using var document = NewDocument();
         document.SetXmpProperty(Report, "rep", "Long", longValue);
@@ -720,11 +1127,7 @@ public class PdfXmpPropertiesTests
         // Act
         using var reopened = Reopen(document);
 
-        // Assert: the read stops at the limit, the long value is whole
-        Assert.Equal("yes", hostile.FindXmpProperty(Report, "First"));
-        Assert.Equal("v", hostile.FindXmpProperty(Report, "N5"));
-        Assert.Null(hostile.FindXmpProperty(Report, "Beyond"));
-        Assert.Equal(PdfXmpInfo.MaxDescriptions, hostile.GetXmpProperties(Report).Count);
+        // Assert: the long value is whole
         Assert.Equal(longValue, reopened.FindXmpProperty(Report, "Long"));
     }
 

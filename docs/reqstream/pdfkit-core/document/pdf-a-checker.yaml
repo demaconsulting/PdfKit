@@ -196,9 +196,9 @@ sections:
                   (the header range, the letters E and F with pdfaid:rev 2020, and the rules of the earlier parts that
                   PDF/A-4 does not have).
                 justification: |
-                  PDF/A-4 forbids the information dictionary that the earlier parts allow (veraPDF 6.1.3-4 and 6.1.3-5)
-                  and has no extension schema rules; the checker must report the first and must not report the second
-                  for the metadata that PDF/A-4 files carry.
+                  PDF/A-4 restricts the information dictionary that the earlier parts allow (veraPDF 6.1.3-4 and
+                  6.1.3-5) and has no extension schema rules; the checker must report the first and must not report
+                  the second for the metadata that PDF/A-4 files carry.
                 tests:
                   - PdfAChecker_Check_Part4InformationDictionary_AbsentUnlessPieceInfoAndOnlyModDate
                   - PdfAChecker_Check_Part4PrivateSchema_NeedsNoExtensionSchema

@@ -429,10 +429,34 @@ sections:
               Headers, footers, and watermarks repeat on every page and pollute search and language-model input; the
               tagging that separates them is already in the files, and the region selection covers the untagged ones.
             children:
-              - PdfKitCore-PdfTextExtractor-ContentKinds
-              - PdfKitCore-PdfTextExtractor-ContentKindsExclusion
+              - PdfKitCore-PdfTextExtractor-ContentKindBody
+              - PdfKitCore-PdfTextExtractor-ContentKindSingleValue
+              - PdfKitCore-PdfTextExtractor-ContentKindPagination
+              - PdfKitCore-PdfTextExtractor-ContentKindLayoutBackground
+              - PdfKitCore-PdfTextExtractor-ContentKindOtherArtifact
+              - PdfKitCore-PdfTextExtractor-ContentKindSubtypeOnly
+              - PdfKitCore-PdfTextExtractor-ContentKindTypeOverSubtype
+              - PdfKitCore-PdfTextExtractor-ContentKindNesting
+              - PdfKitCore-PdfTextExtractor-ContentKindForms
+              - PdfKitCore-PdfTextExtractor-ContentKindIndirectResources
+              - PdfKitCore-PdfTextExtractor-ContentKindStructureIndependent
+              - PdfKitCore-PdfTextExtractor-ContentKindMcidIndependent
+              - PdfKitCore-PdfTextExtractor-ContentKindsDefault
+              - PdfKitCore-PdfTextExtractor-ContentKindsChoice
+              - PdfKitCore-PdfTextExtractor-ContentKindsInvalidChoice
+              - PdfKitCore-PdfTextExtractor-ContentKindsTextLimit
+              - PdfKitCore-PdfTextExtractor-ContentKindsNotHidden
+              - PdfKitCore-PdfTextExtractor-ContentKindsNoIssues
+              - PdfKitCore-PdfTextExtractor-ContentKindsPaintCovers
+              - PdfKitCore-PdfTextExtractor-ContentKindsActualTextDropped
+              - PdfKitCore-PdfTextExtractor-ContentKindsActualTextNotRestored
               - PdfKitCore-PdfTextExtractor-ContentKindsUntagged
-              - PdfKitCore-PdfTextExtractor-ContentKindsViews
+              - PdfKitCore-PdfTextExtractor-ContentKindsUntaggedArtifactChoice
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewLetters
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewText
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewNone
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewInvalid
+              - PdfKitCore-PdfTextExtractor-ContentKindsViewRegion
               - PdfKitCore-Extraction-RegionText
             tests:
               - ExtractionSubsystem_ContentKinds_HeaderFooterWatermarkPage_SeparatedByKind

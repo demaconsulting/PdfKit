@@ -4106,10 +4106,11 @@ check, such as the `/CIDSet` of a subset CID font; run veraPDF for the verdict t
 **How do I check a file against PDF/A-4?** Run `pdfkit check-pdfa file.pdf --level 4` (or `4e`, `4f`), call
 `PdfAChecker.Check` with `PdfAConformance.A4`, `A4e`, or `A4f`, or leave the level out for a file whose XMP metadata
 claims PDF/A-4 (`pdfaid:part` 4, `pdfaid:rev` 2020, and for the engineering and file levels `pdfaid:conformance` `E` or
-`F`). A PDF/A-4 file has a `%PDF-2.n` header, no information dictionary (the metadata lives in the XMP packet), and for
-level F an `/EmbeddedFiles` entry in the name dictionary of the catalog (veraPDF rule 6.9-5; the name tree may be empty,
-and a file that is only associated or attached by an annotation does not count); the checker reports each of these.
-Unlike the earlier parts, a file of one level of PDF/A-4 does not satisfy a request for another level of the part.
+`F`). A PDF/A-4 file has a `%PDF-2.n` header, no information dictionary unless the catalog has `/PieceInfo`; when
+present, it may contain only `/ModDate` (the metadata lives in the XMP packet), and for level F an `/EmbeddedFiles`
+entry in the name dictionary of the catalog (veraPDF rule 6.9-5; the name tree may be empty, and a file that is only
+associated or attached by an annotation does not count); the checker reports each of these. Unlike the earlier parts, a
+file of one level of PDF/A-4 does not satisfy a request for another level of the part.
 
 **What differs per part.** The four parts share one rule set; a level only changes how it is applied:
 
