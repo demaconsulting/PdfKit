@@ -30,6 +30,7 @@ const DemaConsulting.PdfKit.PdfErrorCodes.EncryptionInvalid = "encryption.invali
 const DemaConsulting.PdfKit.PdfErrorCodes.EncryptionPasswordIncorrect = "encryption.password-incorrect" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.EncryptionPasswordRequired = "encryption.password-required" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.EncryptionPdfAForbidden = "encryption.pdfa-forbidden" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.EncryptionUnreadable = "encryption.unreadable" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.EncryptionUnsupportedHandler = "encryption.unsupported-handler" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.EncryptionUnsupportedMethod = "encryption.unsupported-method" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.EncryptionUnsupportedVersion = "encryption.unsupported-version" -> string!
@@ -58,13 +59,18 @@ const DemaConsulting.PdfKit.PdfErrorCodes.FontLicenseRestricted = "font.license-
 const DemaConsulting.PdfKit.PdfErrorCodes.FontProgramInvalid = "font.program-invalid" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FontUnsupported = "font.unsupported" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatConflictingTrailers = "format.conflicting-trailers" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.FormatGenerationClamped = "format.generation-clamped" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.FormatHeaderMissing = "format.header-missing" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.FormatHeaderVersionInvalid = "format.header-version-invalid" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatImageInvalid = "format.image-invalid" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatMalformed = "format.malformed" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatObjectStreamInvalid = "format.object-stream-invalid" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatPageTreeInvalid = "format.page-tree-invalid" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatPredictorRowSize = "format.predictor-row-size" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatReplacedObject = "format.replaced-object" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.FormatRootFallback = "format.root-fallback" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatStreamInvalid = "format.stream-invalid" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.FormatStructureRepaired = "format.structure-repaired" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatSyntax = "format.syntax" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatXrefInvalid = "format.xref-invalid" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormDefect = "form.defect" -> string!
@@ -660,6 +666,18 @@ DemaConsulting.PdfKit.PdfContentIssueKind.UnbalancedRestore = 9 -> DemaConsultin
 DemaConsulting.PdfKit.PdfContentIssueKind.UnexpectedToken = 1 -> DemaConsulting.PdfKit.PdfContentIssueKind
 DemaConsulting.PdfKit.PdfContentIssueKind.UnknownOperator = 6 -> DemaConsulting.PdfKit.PdfContentIssueKind
 DemaConsulting.PdfKit.PdfContentIssueKind.UnreadableContent = 17 -> DemaConsulting.PdfKit.PdfContentIssueKind
+DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.All = DemaConsulting.PdfKit.PdfContentKinds.Body | DemaConsulting.PdfKit.PdfContentKinds.Artifacts -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Artifacts = DemaConsulting.PdfKit.PdfContentKinds.Header | DemaConsulting.PdfKit.PdfContentKinds.Footer | DemaConsulting.PdfKit.PdfContentKinds.Watermark | DemaConsulting.PdfKit.PdfContentKinds.OtherPagination | DemaConsulting.PdfKit.PdfContentKinds.Layout | DemaConsulting.PdfKit.PdfContentKinds.Background | DemaConsulting.PdfKit.PdfContentKinds.OtherArtifact -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Background = 64 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Body = 1 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Footer = 4 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Header = 2 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Layout = 32 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.None = 0 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.OtherArtifact = 128 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.OtherPagination = 16 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Watermark = 8 -> DemaConsulting.PdfKit.PdfContentKinds
 DemaConsulting.PdfKit.PdfContentLocation
 DemaConsulting.PdfKit.PdfContentLocation.GetPath() -> int[]!
 DemaConsulting.PdfKit.PdfContentLocation.OperationIndex.get -> int
@@ -798,12 +816,14 @@ DemaConsulting.PdfKit.PdfDocument.EmbeddedFileBuilder.get -> DemaConsulting.PdfK
 DemaConsulting.PdfKit.PdfDocument.EmbeddedFiles.get -> DemaConsulting.PdfKit.PdfEmbeddedFiles!
 DemaConsulting.PdfKit.PdfDocument.EnablePdfA(DemaConsulting.PdfKit.PdfAConformance conformance) -> void
 DemaConsulting.PdfKit.PdfDocument.Encryption.get -> DemaConsulting.PdfKit.PdfEncryptionInfo?
+DemaConsulting.PdfKit.PdfDocument.FindXmpProperty(string! namespaceUri, string! name) -> string?
 DemaConsulting.PdfKit.PdfDocument.Form.get -> DemaConsulting.PdfKit.PdfForm!
 DemaConsulting.PdfKit.PdfDocument.GetObject(DemaConsulting.PdfKit.Objects.PdfObjectId id) -> DemaConsulting.PdfKit.Objects.PdfObject!
 DemaConsulting.PdfKit.PdfDocument.GetPageLabel(int pageIndex) -> string!
 DemaConsulting.PdfKit.PdfDocument.GetXmpInfo() -> DemaConsulting.PdfKit.PdfXmpInfo?
 DemaConsulting.PdfKit.PdfDocument.GetXmpMetadata() -> string?
 DemaConsulting.PdfKit.PdfDocument.GetXmpMetadataDocument() -> System.Xml.Linq.XDocument?
+DemaConsulting.PdfKit.PdfDocument.GetXmpProperties(string! namespaceUri) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 DemaConsulting.PdfKit.PdfDocument.HeaderVersion.get -> System.Version!
 DemaConsulting.PdfKit.PdfDocument.ImportPages(DemaConsulting.PdfKit.PdfDocument! source, System.Collections.Generic.IEnumerable<int>! sourcePageIndexes, DemaConsulting.PdfKit.PdfImportOptions? options = null) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPage!>!
 DemaConsulting.PdfKit.PdfDocument.Info.get -> DemaConsulting.PdfKit.PdfDocumentInfo!
@@ -839,6 +859,7 @@ DemaConsulting.PdfKit.PdfDocument.SetObject(DemaConsulting.PdfKit.Objects.PdfObj
 DemaConsulting.PdfKit.PdfDocument.SetPageLabels(System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfPageLabelRange!>! ranges) -> void
 DemaConsulting.PdfKit.PdfDocument.SetXmpMetadata(string! xml) -> void
 DemaConsulting.PdfKit.PdfDocument.SetXmpMetadata(System.Xml.Linq.XDocument! document) -> void
+DemaConsulting.PdfKit.PdfDocument.SetXmpProperty(string! namespaceUri, string! prefix, string! name, string? value, string? description = null) -> void
 DemaConsulting.PdfKit.PdfDocument.StructureBuilder.get -> DemaConsulting.PdfKit.PdfStructureBuilder!
 DemaConsulting.PdfKit.PdfDocument.ToArray(DemaConsulting.PdfKit.PdfSaveOptions? options = null) -> byte[]!
 DemaConsulting.PdfKit.PdfDocument.Trailer.get -> DemaConsulting.PdfKit.Objects.PdfDictionary!
@@ -977,6 +998,7 @@ DemaConsulting.PdfKit.PdfEncryptionAlgorithm.None = 0 -> DemaConsulting.PdfKit.P
 DemaConsulting.PdfKit.PdfEncryptionAlgorithm.Rc4 = 1 -> DemaConsulting.PdfKit.PdfEncryptionAlgorithm
 DemaConsulting.PdfKit.PdfEncryptionCredential
 DemaConsulting.PdfKit.PdfEncryptionCredential.EmptyUserPassword = 0 -> DemaConsulting.PdfKit.PdfEncryptionCredential
+DemaConsulting.PdfKit.PdfEncryptionCredential.NotAuthenticated = 3 -> DemaConsulting.PdfKit.PdfEncryptionCredential
 DemaConsulting.PdfKit.PdfEncryptionCredential.OwnerPassword = 2 -> DemaConsulting.PdfKit.PdfEncryptionCredential
 DemaConsulting.PdfKit.PdfEncryptionCredential.UserPassword = 1 -> DemaConsulting.PdfKit.PdfEncryptionCredential
 DemaConsulting.PdfKit.PdfEncryptionInfo
@@ -1595,6 +1617,8 @@ DemaConsulting.PdfKit.PdfIssueKind.ConflictingTrailers = 23 -> DemaConsulting.Pd
 DemaConsulting.PdfKit.PdfIssueKind.ContentOperation = 2 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.ContentSyntax = 1 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.EmbeddedFileDefect = 20 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.EncryptionUnreadable = 29 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfIssueKind.FileStructureRepaired = 28 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.FontDefect = 4 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.FormDefect = 18 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.HiddenText = 16 -> DemaConsulting.PdfKit.PdfIssueKind
@@ -1663,6 +1687,7 @@ DemaConsulting.PdfKit.PdfLetter.ActualTextSpan.get -> int?
 DemaConsulting.PdfKit.PdfLetter.Bounds.get -> DemaConsulting.PdfKit.PdfRectangle
 DemaConsulting.PdfKit.PdfLetter.CharacterCode.get -> int
 DemaConsulting.PdfKit.PdfLetter.Cid.get -> int?
+DemaConsulting.PdfKit.PdfLetter.ContentKind.get -> DemaConsulting.PdfKit.PdfContentKinds
 DemaConsulting.PdfKit.PdfLetter.DisplayBounds.get -> DemaConsulting.PdfKit.PdfDisplayRectangle
 DemaConsulting.PdfKit.PdfLetter.EndPoint.get -> DemaConsulting.PdfKit.PdfPoint
 DemaConsulting.PdfKit.PdfLetter.FillColor.get -> DemaConsulting.PdfKit.PdfColorState!
@@ -2178,9 +2203,11 @@ DemaConsulting.PdfKit.PdfPageRange.PdfPageRange(int FirstPageIndex, int LastPage
 DemaConsulting.PdfKit.PdfPageSize
 DemaConsulting.PdfKit.PdfPageText
 DemaConsulting.PdfKit.PdfPageText.AnnotationTexts.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfAnnotationText!>!
+DemaConsulting.PdfKit.PdfPageText.GetLetters(DemaConsulting.PdfKit.PdfContentKinds kinds) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
 DemaConsulting.PdfKit.PdfPageText.GetLettersIn(DemaConsulting.PdfKit.PdfDisplayRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
 DemaConsulting.PdfKit.PdfPageText.GetLettersIn(DemaConsulting.PdfKit.PdfQuadrilateral region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
 DemaConsulting.PdfKit.PdfPageText.GetLettersIn(System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfQuadrilateral>! regions, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
+DemaConsulting.PdfKit.PdfPageText.GetText(DemaConsulting.PdfKit.PdfContentKinds kinds) -> string!
 DemaConsulting.PdfKit.PdfPageText.GetTextIn(DemaConsulting.PdfKit.PdfDisplayRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
 DemaConsulting.PdfKit.PdfPageText.GetTextIn(DemaConsulting.PdfKit.PdfQuadrilateral region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
 DemaConsulting.PdfKit.PdfPageText.GetTextIn(System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfQuadrilateral>! regions, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
@@ -2754,6 +2781,8 @@ DemaConsulting.PdfKit.PdfTextExtractionOptions.AnnotationAppearances.get -> Dema
 DemaConsulting.PdfKit.PdfTextExtractionOptions.AnnotationAppearances.init -> void
 DemaConsulting.PdfKit.PdfTextExtractionOptions.ApplyActualText.get -> bool
 DemaConsulting.PdfKit.PdfTextExtractionOptions.ApplyActualText.init -> void
+DemaConsulting.PdfKit.PdfTextExtractionOptions.ContentKinds.get -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfTextExtractionOptions.ContentKinds.init -> void
 DemaConsulting.PdfKit.PdfTextExtractionOptions.ExpandLigatures.get -> bool
 DemaConsulting.PdfKit.PdfTextExtractionOptions.ExpandLigatures.init -> void
 DemaConsulting.PdfKit.PdfTextExtractionOptions.HiddenText.get -> DemaConsulting.PdfKit.PdfHiddenTextHandling
