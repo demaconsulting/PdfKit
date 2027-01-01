@@ -18,9 +18,10 @@ The subsystem lives in the `Extraction/` source folder; every type is public and
 - **PdfTextExtractor** — the text extraction device (`PdfTextExtractor`), its letters (`PdfLetter`), its result
   (`PdfPageText`), its options (`PdfTextExtractionOptions`), and the diagnostics types both extractors share
   (`PdfIssue` with `PdfIssueKind` and `PdfIssueSeverity`, in the `Foundation` folder; the internal
-  `ExtractionIssueMapper`), the glyph counts (`PdfTextStatistics`), and the hidden content types (`PdfHiddenReasons`,
+  `ExtractionIssueMapper`), the glyph counts (`PdfTextStatistics`), the hidden content types (`PdfHiddenReasons`,
   `PdfHiddenTextHandling`, and the internal
-  `ExtractionVisibility`, which the image extractor shares).
+  `ExtractionVisibility`, which the image extractor shares), and the content kinds (`PdfContentKinds` and the internal
+  `ExtractionContentKind`).
 - **PdfImageExtractor** — the image listing device (`PdfImageExtractor`), its page images (`PdfPageImage` with
   `PdfPageImageSource`), and its options (`PdfImageExtractionOptions`).
 - **ImageFileExporter** — `PdfPageImage.TryExportFile` and its result `PdfExportedImage`: a complete JPEG, JPEG 2000,
@@ -68,7 +69,10 @@ structure tree is not applied (marked-content `/ActualText` is).
   `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass alone. Text under a region:
   `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, or a display-space rectangle; a page-space
   `PdfRectangle` converts implicitly to a quadrilateral) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by
-  default, `HalfArea`, `Any`, `Contained`).
+  default, `HalfArea`, `Any`, `Contained`). Content kinds: `PdfLetter.ContentKind` (a single `PdfContentKinds` value,
+  `Body` or the kind of the innermost `/Artifact` sequence), `PdfTextExtractionOptions.ContentKinds` (a
+  `PdfContentKinds` flags value, `All` by default), and the views `PdfPageText.GetLetters(PdfContentKinds)` and
+  `GetText(PdfContentKinds)`.
 - *Constraints*: Never throws for malformed content (what can be read is extracted and what went wrong is reported in
   `Issues`); `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments,
   `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
@@ -407,6 +411,35 @@ display transformation, so rotated pages are exact. The text joins the selected 
 space at a gap or a line change (see *PdfTextExtractor*); words and reading order are the layout library's. Hidden
 letters and letters from annotation appearances are not filtered by the page helpers (they carry their reasons and
 `SourceAnnotation`); the annotation conveniences leave the appearance letters out.
+
+**Content kinds.** Page furniture (running headers and footers, watermarks, layout decoration) repeats on every page and
+pollutes search and language-model input, so tagging producers wrap it in `/Artifact` marked content (ISO 32000-2
+§14.8.2.2) with a `/Type` (`Pagination`, `Layout`, `Page`, `Background`, `Inline`) and a `/Subtype` (`Header`, `Footer`,
+`Watermark`, `PageNum`, `Bates`, ...). The text extractor classifies every glyph by the **innermost** `/Artifact`
+sequence of its marked-content chain (`ExtractionContentKind`), which works for artifacts inside form XObjects, for
+property lists named as page resources (the entries are resolved through the document's resolver, tolerantly), and
+without `/MarkInfo` or a structure tree: no `/Artifact` in the chain is `Body`; `/Type /Pagination` (or no type)
+with `/Subtype /Header`, `/Footer`, or `/Watermark` is that kind (a producer that writes only the subtype is accepted);
+any other pagination artifact is `OtherPagination`; `/Type /Layout` and `/Type /Background` are `Layout` and
+`Background` (a type other than `Pagination` wins over the subtype); everything else (no type and no known subtype,
+`/Page`, `/Inline`, an unknown type) is `OtherArtifact`. The innermost `/Artifact` decides even when tagged content
+(an MCID) lies inside it, so an artifact is never counted as body because it carries an MCID, unlike
+`PdfStructureContent`, which links tagged content inside an artifact to its element. The result is cached per open
+sequence when it begins, so a glyph costs one lookup. `PdfLetter.ContentKind` always holds the single kind.
+
+`PdfTextExtractionOptions.ContentKinds` (a flags value, `All` by default, refused when `None` or with an undefined bit)
+chooses the kinds that are extracted. A glyph of another kind leaves no trace, exactly like hidden text that is
+excluded: it is not classified as hidden, tallied, or charged to `MaxTextLength`, its paint is still noted (so what it
+covers is still decided, and the Type 3 watch sees it), and the replacement-text span that holds it does not write its
+replacement at its end (the flag of the span that hidden exclusion uses), while a span opened by an excluded artifact
+itself is never opened, so its `/ActualText` is neither read nor charged. With the default the new path is a single bit
+test, and the output is byte for byte what extraction gave before. A file without `/Artifact` sequences has only `Body`
+letters: `Body` equals the default, and an artifact kind gives nothing, with no issue. For such files the user guide
+shows region extraction (`GetTextIn` on a band of the displayed page) and the header and footer detector of the Layout
+package. `PdfPageText.GetLetters(kinds)` and `GetText(kinds)` view one extraction by kind (`GetText` joins like
+`GetTextIn`); a region composes with them by extracting the kinds wanted and then selecting the region. Linking a
+structure tree (`PdfStructureContent`) uses the options' kinds too: letters of a kind that is not chosen are in no
+element and in no artifact.
 
 **Cancellation.** The `Extract` methods pass their `CancellationToken` to the interpreter, which polls it before
 the run, at the start of every content stream, and every 64 units of work (see *PdfContentInterpreter*). A cancelled

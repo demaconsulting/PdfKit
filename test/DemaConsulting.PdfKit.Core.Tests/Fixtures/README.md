@@ -123,6 +123,31 @@ Each file is listed with what it exercises, its size in bytes, and its SHA-256 h
 - `canvasnet/path-construction-rotated-page.pdf`: a page with `/Rotate 90` and a filled rectangle. 443 bytes,
   `cd8fa34a2f56a68e5b2639a9c269de06711025658263739704392c09c583e11f`.
 
+## PrintMark Fixture
+
+The `printmark/` folder holds one PDF that the content kind tests read as a document written by another producer, with
+the inputs it was compiled from in `printmark/source/`. It is the work of this repository (no third-party content), MIT
+license like the rest, compiled with the PrintMark tool version that the tool manifest (`.config/dotnet-tools.json`)
+pins, `demaconsulting.printmark.tool` 0.1.10, from the `printmark/` folder:
+
+```text
+dotnet printmark source/printmark.yaml -o printmark-header-footer-watermark.pdf --strict
+```
+
+The sources are a project (`printmark.yaml`), a theme (`fixture.theme.yaml`), and the text (`fixture.md`), all ASCII
+(so no `--system-fonts` is needed). The theme gives every page a running header (`Fixture Header`), a footer with the
+page number (`Fixture Footer` and `Sheet 1`, `Sheet 2`), a text layer marked as an artifact (`Side Decoration`), and a
+watermark layer (`DRAFT`). The body is three paragraphs on two pages. The PDF is not reproducible byte for byte (it
+holds dates and identifiers), so the tests assert texts and kinds, never bytes.
+
+- `printmark/printmark-header-footer-watermark.pdf`: two pages. Each page has the header `Fixture Header`, the footer
+  `Fixture Footer` and `Sheet N` (both `/Artifact` with type `Pagination` and subtype `Header` or `Footer`), and the
+  `Side Decoration` and `DRAFT` layers (`/Artifact` with type `Pagination` and subtype `Watermark`: PrintMark 0.1.10
+  writes a text layer marked `artifact: true` with the watermark subtype, so the fixture has no text of the `Layout`
+  kind). The body is `First body paragraph on page one.` and `Second body paragraph on page one.`, and then `Body
+  paragraph on page two.` 13838 bytes, SHA-256
+  `8b9ec56c481b5a458ec3de1e699923227cd0d6145bc16c94aaad37513b47442b`.
+
 ## Font Fixtures
 
 The `Fonts/` folder holds two real, unmodified fonts that the font-embedding tests load as test data. They were copied

@@ -15,6 +15,12 @@ Opt-in, it also extracts the text of annotations (filled-in form fields, free te
 drawn by their appearance streams and not by the page's content: after the page it runs the normal appearance of each
 selected annotation, tags the letters with the annotation and form field, and reports each annotation's text.
 
+Opt-in, it also extracts only some kinds of content: every letter reports whether it is body text or the kind of
+artifact (running header, footer, watermark, and others) it lies in, from the marked content, and
+`PdfTextExtractionOptions.ContentKinds` chooses the kinds that are extracted (`PdfContentKinds`; all by default, which
+leaves the result as it was). `PdfPageText.GetLetters(kinds)` and `GetText(kinds)` give the same views of one
+extraction.
+
 Opt-in, it also cleans the plain text: `ExpandLigatures` and `UnicodeNormalization` rewrite `PdfPageText.Text` (letters
 keep the text of their glyphs), by the public `PdfTextNormalizer`. It always counts the letters whose text is a private
 use character (`PdfPageText.Statistics.PrivateUseCount`, `PdfLetter.IsPrivateUse`) and reports them with one issue per
@@ -24,7 +30,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `
 annotation pass), `PdfTextExtractor.Painted.cs`, `PaintTracker.cs` and `PaintTracker.Backdrop.cs` (the paint record and
 the backdrop query), `BlendModes.cs` (the blend mode arithmetic), `ExtractionColors.cs`, `ExtractionVisibility.cs`,
 `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextStatistics.cs`, `PdfTextExtractionOptions.cs`,
-`PdfTextNormalizer.cs`, `PdfUnicodeNormalization.cs`, `PdfAnnotationAppearanceKinds.cs`,
+`PdfTextNormalizer.cs`, `PdfUnicodeNormalization.cs`, `PdfAnnotationAppearanceKinds.cs`, `PdfContentKinds.cs`,
+`ExtractionContentKind.cs`,
 `PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `ExtractionIssueMapper.cs` (shared with the image extractor), and,
 in the `Foundation` folder, `PdfIssue.cs`, `PdfIssueKind.cs`, `PdfIssueSeverity.cs`, `IssueFactory.cs` (the issue
 construction shared with the `Document` classes), and `IssueLog.cs` (the thread-safe, bounded issue list of the
@@ -32,17 +39,17 @@ snapshots of document data).
 
 #### Data Model
 
-`PdfTextExtractor` (public sealed class, a `PdfContentDevice`): the page, the options, the page's display
-transformation (captured at construction, so one extraction uses one transformation), the list of letters, the plain
-text builder, the open replacement-text span (`ActualTextSpan`: the marked-content node, the replacement text, the
-span number, and whether the replacement was written), the open marked-content sequences whose begin event it received,
-each with the outermost sequence with replacement text enclosing it (itself included; a reference map, entries removed
-when the sequence ends), the count of spans opened so far, the length of the text kept so far (letters' text and
-replacement texts read), and the truncated flag. For diagnostics it also holds the issues found so far, the number of
-them that count against the issue budget (limit issues do not) and whether one was dropped, the fonts whose warnings
-were reported (a set by reference) with the last font checked, and the tally of unmapped glyphs per font (private
-`UnmappedTally`: the font, the resource name and location of its first unmapped glyph, and the count; in the order the
-fonts first showed one), and the total count.
+`PdfTextExtractor` (public sealed class, a `PdfContentDevice`): the page, the options, the page's display transformation
+(captured at construction, so one extraction uses one transformation), the list of letters, the plain text builder, the
+open replacement-text span (`ActualTextSpan`: the marked-content node, the replacement text, the span number, and
+whether the replacement was written), the open marked-content sequences whose begin event it received, each with the
+outermost sequence with replacement text enclosing it (itself included; a reference map, entries removed when the
+sequence ends), the open sequences with the content kind of what they enclose (`_kinds`, likewise), the count of spans
+opened so far, the length of the text kept so far (letters' text and replacement texts read), and the truncated flag.
+For diagnostics it also holds the issues found so far, the number of them that count against the issue budget (limit
+issues do not) and whether one was dropped, the fonts whose warnings were reported (a set by reference) with the last
+font checked, and the tally of unmapped glyphs per font (private `UnmappedTally`: the font, the resource name and
+location of its first unmapped glyph, and the count; in the order the fonts first showed one), and the total count.
 
 `PdfLetter` (public sealed record with internal constructor and internal `init` accessors): `Text` (null when unknown),
 `CharacterCode`, `Cid`, `GlyphId`, `GlyphName`, `Font` and the derived `FontName` (`/BaseFont`, subset tag kept),
@@ -50,7 +57,8 @@ fonts first showed one), and the total count.
 (`PdfPoint`: origin plus the glyph's displacement), `Quad` and `Bounds` (page space), `DisplayBounds` (display space;
 the default value when the mapped box is out of range), `Rotation` (baseline direction in display space, degrees
 clockwise, 0 to below 360), `RenderingMode` and the derived `IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`,
-`MarkedContent` with the derived `Mcid` (nearest) and `MarkedContentTags` (outermost first), `ActualText`,
+`MarkedContent` with the derived `Mcid` (nearest) and `MarkedContentTags` (outermost first), `ContentKind` (a single
+`PdfContentKinds` value, `Body` unless an `/Artifact` sequence encloses the glyph), `ActualText`,
 `ActualTextSpan`, `Location`, and `IndexInOperation`, and (internal `init`) `SourceAnnotation` (`PdfAnnotation?`),
 `SourceAnnotationIndex` (`int?`), and `SourceFieldName` (`string?`), null for a glyph of the page's own content and set
 for a glyph an annotation's appearance draws.
@@ -71,7 +79,14 @@ page at every level (`PdfLogicalPage`, `PdfLayoutPage`) and, as the sum over its
 sealed record):
 `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000),
 `MaxIssues` (1,000), `AnnotationAppearances` (`PdfAnnotationAppearanceKinds.None`), `ExpandLigatures` (false),
-`UnicodeNormalization` (`PdfUnicodeNormalization.None`), and `Default`.
+`UnicodeNormalization` (`PdfUnicodeNormalization.None`), `ContentKinds` (`PdfContentKinds.All`; refused when `None` or
+with an undefined bit), and `Default`. `PdfContentKinds` (public `[Flags]` enum, explicit values): `None` (0), `Body`
+(1), `Header` (2), `Footer` (4), `Watermark` (8), `OtherPagination` (16), `Layout` (32), `Background` (64),
+`OtherArtifact` (128), `Artifacts` (254, every artifact kind), and `All` (255). `PdfPageText.GetLetters(kinds)` filters
+the letters by `(letter.ContentKind & kinds) != 0` and `GetText(kinds)` joins the result with
+`PdfRegionGeometry.JoinLetters`, the joining of `GetTextIn`; both refuse an undefined bit and give nothing for `None`.
+`ExtractionContentKind` (internal static class, stateless): `Classify(node, resolver)` and
+`ClassifyArtifact(artifact, resolver)`.
 
 `PdfUnicodeNormalization` (public enum, explicit values): `None` (0), `NFC` (1), `NFKC` (2).
 `PdfTextNormalizer` (public static class): `Normalize(text, expandLigatures, normalization)`, `ExpandLigatures(text)`,
@@ -248,6 +263,22 @@ letter in the plain text (the span exists and `ApplyActualText` is set): `CountU
 `CountPrivateUse` when it has a private use character (`ContainsPrivateUse`). Each adds to its total and to the font's
 tally (`AddToTally`), which keeps the resource name and location of the first such glyph.
 
+**Content kinds.** `BeginMarkedContent` also caches the content kind of the sequence in a reference map (`_kinds`,
+removed by `EndMarkedContent` and cleared with the annotation pass's other marked-content state): the classification of
+the sequence itself when its tag is `/Artifact` (`ExtractionContentKind.ClassifyArtifact`), the kind of its parent
+(`FindContentKind`) otherwise, so the innermost artifact decides and a glyph costs one lookup (a sequence whose begin
+event was not received is classified by walking its parents, `ExtractionContentKind.Classify`). `ClassifyArtifact` reads
+`/Type` and `/Subtype` through `NameTreeReader.TryResolve` (tolerant: a value that cannot be loaded is absent): a type
+other than `Pagination` decides alone (`Layout`, `Background`, else `OtherArtifact`); otherwise (type `Pagination`, or
+no type) the subtype `Header`, `Footer`, or `Watermark` gives that kind, and any other gives `OtherPagination` when the
+type is `Pagination` and `OtherArtifact` when it is missing. `ShowGlyph` takes the kind after the skipped glyphs and
+before the hidden-text classification: when `PdfTextExtractionOptions.ContentKinds` does not contain it, the glyph notes
+its paint (`NotePaintedGlyph`), marks the open span as having an excluded letter (`ExcludeLetter`, the flag hidden
+exclusion uses, so the replacement of a span is not written at its end), and returns with no tally, no `_glyphsSeen`, no
+issue, and no charge to the text limit; `BeginMarkedContent` does not open a span for an excluded sequence (so its
+`/ActualText` is neither read nor charged), like it does not for hidden optional content. The kept letter gets
+`ContentKind`. With the default (`All`) the test is one bit mask and changes nothing.
+
 **ShowGlyph(e)**: returns for a glyph whose scope chain holds a Type 3 glyph scope (text drawn by a glyph procedure is
 part of the glyph), for an invisible glyph when invisible text is excluded, and once truncated. Otherwise it reports the
 font's warnings (`ReportFontWarnings`), finds the glyph's span and charges its replacement text once to `ChargeSpan`
@@ -308,7 +339,7 @@ mark). Counting is `_glyphsSeen`, `_hiddenCount`, and once per single flag in `_
 definite reason, and `_undeterminedCount` and once per single flag in `_undeterminedReasonCounts` for a glyph with
 undetermined reasons only (`TallyHidden`; a glyph is in one tally). With `PdfHiddenTextHandling.Exclude` a definitely
 hidden glyph (`IsExcludedAsHidden`: a definite reason) then returns, recorded nowhere but the tallies, and marks the
-open replacement-text span so that its replacement is not written at its end (`ActualTextSpan.ExcludeHidden`); a span in
+open replacement-text span so that its replacement is not written at its end (`ActualTextSpan.ExcludeLetter`); a span in
 optional content that is off is not opened at all; a glyph of undetermined visibility is kept like visible text.
 Otherwise the letter keeps the reasons in `HiddenReasons`, with its `VisibleFraction`. The partial file
 `PdfTextExtractor.Painted.cs` holds the event overrides that feed the tracker (not for annotation appearances) and the
@@ -372,7 +403,9 @@ of vertical fonts are joined as they are. Words, hyphen removal, and reading ord
 #### Error Handling
 
 The constructor throws `ArgumentNullException` for a null page, `ArgumentException` for a null unmapped-character text,
-and `ArgumentOutOfRangeException` for a negative `MaxTextLength` or `MaxIssues`. Text beyond `MaxTextLength` is not an
+and `ArgumentOutOfRangeException` for a negative `MaxTextLength` or `MaxIssues`, and for a `ContentKinds` value that is
+`None` or has an undefined flag (from the `init` accessor; `PdfPageText.GetLetters` and `GetText` refuse an undefined
+flag). Text beyond `MaxTextLength` is not an
 error: extraction keeps what it has, marks the result truncated, and explains it with a `LimitReached` issue. Content
 defects are the interpreter's: they are reported to `ReportIssue`, which records them as issues instead of failing;
 unreadable `/ActualText` values are ignored; a glyph box whose display
@@ -394,12 +427,14 @@ returned. Extractors are not thread-safe (one per page and run), while a `Cancel
 - **PdfMatrix** (Content subsystem) — the text rendering and display matrices, and the inverse of the display matrix
   that maps display-space regions back to page space.
 - **PdfContentIssue** (Content subsystem) — the issues the interpreter reports, mapped to extraction issues.
-- **PdfObject**, **PdfName**, and **PdfString** (Objects subsystem) — reading `/ActualText`.
+- **PdfObject**, **PdfName**, and **PdfString** (Objects subsystem) — reading `/ActualText`, `/Type`, and `/Subtype`.
+- **NameTreeReader** (Document subsystem) — the tolerant resolution (`TryResolve`) of the artifact's `/Type` and
+  `/Subtype`.
 
 #### Callers
 
 - Applications — extract the text of pages and read its issues; opt in to annotation text; select the text under a
-  region.
+  region; extract the body or the page furniture by content kind.
 - **PdfAnnotation** (Document subsystem) — `PdfTextMarkupAnnotation` and `PdfLinkAnnotation` select the letters under
   their areas with `PdfPageText`.
 - **PdfStructureContent** (Structure subsystem) — runs the text pass of a page with a token and reads its issues.

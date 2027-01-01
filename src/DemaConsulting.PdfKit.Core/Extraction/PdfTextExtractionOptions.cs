@@ -79,6 +79,11 @@ public sealed record PdfTextExtractionOptions
     private PdfUnicodeNormalization _unicodeNormalization = PdfUnicodeNormalization.None;
 
     /// <summary>
+    ///     The value of <see cref="ContentKinds"/>.
+    /// </summary>
+    private PdfContentKinds _contentKinds = PdfContentKinds.All;
+
+    /// <summary>
     ///     Gets a value indicating whether invisible text (rendering mode 3, such as the text layer of a scanned page)
     ///     is extracted; true by default. When false, invisible glyphs give no letters and no text.
     /// </summary>
@@ -361,6 +366,46 @@ public sealed record PdfTextExtractionOptions
             }
 
             _unicodeNormalization = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the kinds of content that are extracted: body text and the kinds of artifacts such as running headers,
+    ///     footers, and watermarks (<see cref="PdfContentKinds"/>); <see cref="PdfContentKinds.All"/> by default, which
+    ///     extracts all text of the page. Must be a non-empty combination of defined flags.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The kind of each glyph comes from the innermost <c>/Artifact</c> marked-content sequence that encloses it
+    ///         (<see cref="PdfLetter.ContentKind"/>). A letter of a kind that is not chosen is dropped, as excluded hidden
+    ///         text is (<see cref="HiddenText"/>): it is not in <see cref="PdfPageText.Letters"/> or
+    ///         <see cref="PdfPageText.Text"/>, is not charged against <see cref="MaxTextLength"/>, is not counted in
+    ///         <see cref="PdfPageText.Statistics"/>, and gives no issue; the replacement text of an <c>/ActualText</c>
+    ///         sequence that is dropped with it is not applied. Choose <see cref="PdfContentKinds.Body"/> for the text
+    ///         without headers, footers, and watermarks, for example as input for search or a language model.
+    ///     </para>
+    ///     <para>
+    ///         A file that marks no artifacts (an untagged file) has only body letters: <see cref="PdfContentKinds.Body"/>
+    ///         then gives the same result as the default, and choosing an artifact kind gives no text. To extract the
+    ///         header or footer of such a file by position, use the region overloads of
+    ///         <see cref="PdfPageText.GetTextIn(PdfDisplayRectangle, PdfOverlapRule)"/>, or the header and footer
+    ///         detection of the PdfKitLayout package.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when set to <see cref="PdfContentKinds.None"/> or to a value with an undefined flag.
+    /// </exception>
+    public PdfContentKinds ContentKinds
+    {
+        get => _contentKinds;
+        init
+        {
+            if (value == PdfContentKinds.None || (value & ~PdfContentKinds.All) != 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The content kinds must be a non-empty combination of defined flags.");
+            }
+
+            _contentKinds = value;
         }
     }
 }

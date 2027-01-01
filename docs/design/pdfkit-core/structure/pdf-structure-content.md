@@ -31,7 +31,9 @@ extraction options. `StructureTextBuilder` (internal sealed class): a `StringBui
 replacement spans written, by page and span number.
 
 `PdfStructureContentOptions` (public sealed record): `Text` and `Images` extraction options (null for the defaults);
-`Default`.
+`Default`. The text options' `ContentKinds` apply to the letters that are linked: letters of a kind that is not chosen
+are not extracted, so they are in no element and in no `PdfArtifact` (the extractor's kind of a letter and the
+artifact's `Type` and `Subtype` agree for the letters of an artifact that has no tagged content inside it).
 
 `PdfArtifact` (public sealed class): `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached` (the distinct edges
 `/Top`, `/Bottom`, `/Left`, `/Right` among the first 16 entries of `/Attached`, in the order first written, at most 4),

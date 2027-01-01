@@ -47,7 +47,10 @@ namespace DemaConsulting.PdfKit;
 ///                 annotations (filled-in form fields, free text notes, stamps) is drawn by their appearance streams and
 ///                 is extracted only on request (<see cref="PdfTextExtractionOptions.AnnotationAppearances"/>), with
 ///                 its letters tagged by <see cref="PdfLetter.SourceAnnotation"/> and listed in
-///                 <see cref="PdfPageText.AnnotationTexts"/>.
+///                 <see cref="PdfPageText.AnnotationTexts"/>. Every letter also reports its kind of content
+///                 (<see cref="PdfLetter.ContentKind"/>): body text, or a kind of artifact such as a running header,
+///                 footer, or watermark; <see cref="PdfTextExtractionOptions.ContentKinds"/> chooses the kinds that are
+///                 extracted, and <see cref="PdfPageText.GetText(PdfContentKinds)"/> views one extraction by kind.
 ///             </description>
 ///         </item>
 ///         <item>
@@ -313,7 +316,8 @@ namespace DemaConsulting.PdfKit;
 ///         <item>
 ///             <description>
 ///                 Extract text and decide what counts: <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>,
-///                 with <see cref="PdfTextExtractionOptions.HiddenText"/>, <see cref="PdfTextExtractionOptions.UnicodeNormalization"/>,
+///                 with <see cref="PdfTextExtractionOptions.HiddenText"/>, <see cref="PdfTextExtractionOptions.ContentKinds"/>,
+///                 <see cref="PdfTextExtractionOptions.UnicodeNormalization"/>,
 ///                 and the quality counts of <see cref="PdfTextStatistics"/>. Reading order, blocks, tables, lists, and
 ///                 figures are in the Layout package (<c>PdfLayoutAnalyzer</c>).
 ///             </description>

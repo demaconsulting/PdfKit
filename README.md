@@ -48,6 +48,10 @@ The diagram below shows how an application calls the libraries and how a user or
   as regions, superscript and subscript words, and monospace (code) text
 - 🔎 **Text Under Regions**: The letters and words under a highlight, underline, or link (or any region, rotated or
   not), with a documented overlap rule, to quote highlights and label links
+- 🧹 **Body Text Without Page Furniture**: Every letter reports whether it is body text or a header, footer, watermark,
+  or other artifact the file marks, and extraction can keep only the kinds you choose (for example the body alone, for
+  search or a language model); untagged files degrade to all body text, and a region of the page picks their headers
+  and footers by position
 - 🕵️ **Hidden Text and Layers**: Optional content (layers), clip tracking, and detection of invisible, clipped, and
   off-layer text, with options to mark or exclude it before the text reaches a language model; text PdfKit cannot judge
   is reported as undetermined, not hidden, so a renderer is asked only where needed

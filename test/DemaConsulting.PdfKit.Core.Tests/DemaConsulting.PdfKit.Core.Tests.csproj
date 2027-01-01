@@ -72,6 +72,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Fixtures/*.pdf" />
     <EmbeddedResource Include="Fixtures/canvasnet/*.pdf" />
+    <EmbeddedResource Include="Fixtures/printmark/*.pdf" />
   </ItemGroup>
 
   <!-- OFL-licensed font test fixtures (see Fixtures/README.md for provenance and licenses), embedded

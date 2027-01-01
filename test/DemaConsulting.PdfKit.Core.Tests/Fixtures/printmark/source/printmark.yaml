@@ -1,0 +1,8 @@
+---
+printmark: 1
+strict: true
+theme: [fixture.theme.yaml]
+metadata:
+  title: PrintMark Artifact Fixture
+  author: PdfKit Tests
+files: [fixture.md]

@@ -2181,6 +2181,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs"  # unit source (shared with images)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReasons.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfContentKinds.cs"        # unit source (content kinds)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionContentKind.cs"  # unit source (artifact classification)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextNormalizationTests.cs"  # unit tests (normalization)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs"  # unit tests (hidden)
@@ -2192,6 +2194,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorGlyphHiddenTests.cs"  # unit tests (glyphs)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs"  # unit tests (regions)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorContentKindsTests.cs"  # unit tests (kinds)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/IssueLogTests.cs"  # unit tests (issue log)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextStatisticsTests.cs"  # unit tests (statistics)
 

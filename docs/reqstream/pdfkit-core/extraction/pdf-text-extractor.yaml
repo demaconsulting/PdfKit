@@ -798,6 +798,73 @@ sections:
                 tests:
                   - PdfPageText_GetTextIn_GapsAndLineBreaks_InsertSpaces
 
+              - id: PdfKitCore-PdfTextExtractor-ContentKinds
+                title: >-
+                  The PdfTextExtractor unit shall give each letter a content kind (PdfContentKinds), always one single
+                  defined value and never None, taken from the innermost /Artifact marked-content sequence that
+                  encloses its glyph, also across form XObjects and for property lists named as page resources with
+                  indirect entries, without a structure tree and independent of any marked-content identifier:
+                  Body when there is none, Header, Footer, or Watermark for /Type /Pagination with that /Subtype (the
+                  /Subtype alone is accepted when /Type is missing), OtherPagination for another or no subtype,
+                  Layout and Background for those types (a type other than Pagination wins over the subtype), and
+                  OtherArtifact for any other artifact (no type and subtype, /Page, /Inline, or an unknown type).
+                justification: |
+                  Page furniture (running headers, footers, watermarks) is marked as artifacts by tagging producers;
+                  telling the kinds apart from the marked content alone lets search and language-model input drop it
+                  without needing a complete structure tree.
+                tests:
+                  - PdfTextExtractor_Extract_EveryArtifactKind_ClassifiedByTypeAndSubtype
+                  - PdfTextExtractor_Extract_NestedArtifacts_InnermostDecides
+                  - PdfTextExtractor_Extract_TypeAndSubtypeCombinations_ClassifiedLeniently
+                  - PdfTextExtractor_Extract_NamedPropertyListWithIndirectType_Classified
+                  - PdfTextExtractor_Extract_FormXObjects_ArtifactKindSpansForms
+                  - PdfTextExtractor_Extract_ArtifactMixedWithMcidAndOtherTags_StaysArtifact
+                  - PdfStructureContent_Link_ContentKinds_ArtifactsAgreeWithLetterKinds
+
+              - id: PdfKitCore-PdfTextExtractor-ContentKindsExclusion
+                title: >-
+                  The PdfTextExtractor unit shall, when the content kinds option chooses fewer kinds than the default
+                  (all), drop the letters of the other kinds from the letters, the text, and the text length limit
+                  without counting them as hidden, classifying them, or reporting an issue, while their paint still
+                  covers earlier text, not apply or read the replacement text of marked content that is dropped with
+                  them or bring dropped text back through the replacement text of an enclosing sequence, keep the
+                  default (all kinds) output exactly as extraction always gave it, and refuse a choice of no kind or a
+                  choice with an undefined flag by an argument-out-of-range exception.
+                justification: |
+                  Callers that want the body text alone must get exactly that, at the cost of the body; the default
+                  must not change for existing callers, and an empty or meaningless choice is a programming error.
+                tests:
+                  - PdfTextExtractor_Extract_DefaultOptions_AllTextAsBefore
+                  - PdfTextExtractor_Extract_ChosenKinds_OnlyThoseLettersAndText
+                  - PdfTextExtractor_Extract_ActualText_ExcludedArtifactWritesNoReplacement
+                  - PdfTextExtractor_Extract_ExcludedKinds_NotChargedCountedOrReported
+                  - PdfTextExtractor_Extract_ExcludedArtifactPaint_StillCoversBodyText
+                  - PdfTextExtractionOptions_ContentKinds_InvalidValues_Throw
+
+              - id: PdfKitCore-PdfTextExtractor-ContentKindsUntagged
+                title: >-
+                  The PdfTextExtractor unit shall classify every letter of a page without /Artifact marked content (an
+                  untagged file, or a tagged one that marks no artifacts) as Body, so that choosing Body gives the
+                  same result as the default and choosing an artifact kind gives no text, without an error or an issue.
+                justification: |
+                  Most files in the wild are untagged; the feature must degrade to the plain extraction instead of
+                  failing, and the documentation points such files to region extraction.
+                tests:
+                  - PdfTextExtractor_Extract_UntaggedFixture_EveryLetterIsBody
+
+              - id: PdfKitCore-PdfTextExtractor-ContentKindsViews
+                title: >-
+                  The PdfTextExtractor unit shall give the letters and the text of a page text for chosen content kinds
+                  (joined like the text of a region, selecting no letter for None, refusing an undefined flag), so that
+                  one extraction serves the body, the headers, and the footers, and so that a region of the page (a
+                  header band) can be combined with the kinds.
+                justification: |
+                  One extraction with every kind kept lets a caller read the body and the furniture separately;
+                  combining the views with the existing region selection covers untagged files by position.
+                tests:
+                  - PdfPageText_GetLettersAndGetText_ByKind_AgreeWithExtractionTimeChoice
+                  - PdfPageText_GetTextIn_HeaderBand_ComposesWithContentKinds
+
               - id: PdfKitCore-PdfTextExtractor-SnapshotIssues
                 title: >-
                   The PdfTextExtractor unit shall define the embedded file, metadata, and image defect issue kinds (with

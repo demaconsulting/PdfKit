@@ -1121,4 +1121,73 @@ public partial class PdfKitCoreTests
         Assert.Equal([0.0, 0.0, 0.0, 0.0], none);
         Assert.Equal(2, array.Count);
     }
+
+    /// <summary>
+    ///     Proves through the public API on a whole file from another producer that text is extracted by content
+    ///     kind: a PDF compiled with PrintMark, whose pages have a running header, a footer with a page number, and a
+    ///     watermark, gives the body alone, each kind alone, and everything by default, on every page, and the kinds
+    ///     agree with the artifact type and subtype that the structure reading reports for the same file.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ExtractByContentKind_PrintMarkDocument_BodyHeaderFooterWatermarkSeparated()
+    {
+        // Arrange: the fixture (two pages; see Fixtures/README.md for its source and for what each piece is)
+        using var document = PdfDocument.Open(FixtureLoader.Load("printmark.printmark-header-footer-watermark.pdf"));
+        string[] bodies = ["First body paragraph on page one. Second body paragraph on page one.", "Body paragraph on page two."];
+
+        for (var index = 0; index < document.PageCount; index++)
+        {
+            var page = document.Pages[index];
+
+            // Act: extract everything, and the body alone
+            var all = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+            var body = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Body }, TestContext.Current.CancellationToken);
+
+            // Assert: the default text has everything, the body alone has only the paragraphs, and each kind is its string
+            Assert.Contains("Fixture Header", all.Text, StringComparison.Ordinal);
+            Assert.Contains("Fixture Footer", all.Text, StringComparison.Ordinal);
+            Assert.Contains("DRAFT", all.Text, StringComparison.Ordinal);
+            Assert.Contains("Side Decoration", all.Text, StringComparison.Ordinal);
+            Assert.Equal(bodies[index], body.Text.Trim());
+            Assert.Equal(bodies[index], all.GetText(PdfContentKinds.Body).Trim());
+            Assert.Equal("Fixture Header", all.GetText(PdfContentKinds.Header));
+            Assert.Equal($"Fixture Footer Sheet {index + 1}", all.GetText(PdfContentKinds.Footer));
+
+            // PrintMark 0.1.10 writes its decoration text layer with the watermark subtype, so the watermark kind holds
+            // both the decoration and the watermark
+            Assert.Equal("Side Decoration DRAFT", all.GetText(PdfContentKinds.Watermark));
+            Assert.Equal(string.Empty, all.GetText(PdfContentKinds.Layout | PdfContentKinds.Background | PdfContentKinds.OtherArtifact | PdfContentKinds.OtherPagination));
+            Assert.Empty(all.Issues);
+            Assert.Empty(body.Issues);
+        }
+
+        // Assert: the structure reading of the same file agrees, artifact by artifact, with the kind of each letter
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var artifacts = Enumerable.Range(0, document.PageCount)
+            .SelectMany(index => PdfStructureContent.Link(tree, document.Pages[index], null, TestContext.Current.CancellationToken).Artifacts)
+            .ToArray();
+        Assert.NotEmpty(artifacts);
+        Assert.All(
+            artifacts,
+            artifact => Assert.All(
+                artifact.Letters,
+                letter => Assert.Equal(KindOf(artifact.Type?.Value, artifact.Subtype?.Value), letter.ContentKind)));
+    }
+
+    /// <summary>
+    ///     Gives the kind that the type and subtype of an artifact stand for, independent of the extractor.
+    /// </summary>
+    /// <param name="type">The artifact type, or null.</param>
+    /// <param name="subtype">The artifact subtype, or null.</param>
+    /// <returns>The content kind.</returns>
+    private static PdfContentKinds KindOf(string? type, string? subtype) => (type, subtype) switch
+    {
+        ("Pagination", "Header") => PdfContentKinds.Header,
+        ("Pagination", "Footer") => PdfContentKinds.Footer,
+        ("Pagination", "Watermark") => PdfContentKinds.Watermark,
+        ("Pagination", _) => PdfContentKinds.OtherPagination,
+        ("Layout", _) => PdfContentKinds.Layout,
+        ("Background", _) => PdfContentKinds.Background,
+        _ => PdfContentKinds.OtherArtifact,
+    };
 }

@@ -254,6 +254,17 @@ public sealed record PdfLetter
     public PdfMarkedContent? MarkedContent { get; internal init; }
 
     /// <summary>
+    ///     Gets the kind of content the letter belongs to, taken from the innermost <c>/Artifact</c> marked-content
+    ///     sequence that encloses the glyph: <see cref="PdfContentKinds.Body"/> when there is none.
+    /// </summary>
+    /// <remarks>
+    ///     Always one single value of <see cref="PdfContentKinds"/>, never <see cref="PdfContentKinds.None"/>, whether or
+    ///     not <see cref="PdfTextExtractionOptions.ContentKinds"/> restricted the extraction. A file without
+    ///     <c>/Artifact</c> sequences (an untagged file) has only <see cref="PdfContentKinds.Body"/> letters.
+    /// </remarks>
+    public PdfContentKinds ContentKind { get; internal init; } = PdfContentKinds.Body;
+
+    /// <summary>
     ///     Gets the marked-content identifier (<c>/MCID</c>) of the innermost enclosing sequence that has one, which
     ///     links the glyph to the structure tree; null when none has.
     /// </summary>

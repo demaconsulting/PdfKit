@@ -5,9 +5,26 @@ const DemaConsulting.PdfKit.PdfErrorCodes.FormatHeaderMissing = "format.header-m
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatHeaderVersionInvalid = "format.header-version-invalid" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatRootFallback = "format.root-fallback" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatStructureRepaired = "format.structure-repaired" -> string!
+DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.All = DemaConsulting.PdfKit.PdfContentKinds.Body | DemaConsulting.PdfKit.PdfContentKinds.Artifacts -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Artifacts = DemaConsulting.PdfKit.PdfContentKinds.Header | DemaConsulting.PdfKit.PdfContentKinds.Footer | DemaConsulting.PdfKit.PdfContentKinds.Watermark | DemaConsulting.PdfKit.PdfContentKinds.OtherPagination | DemaConsulting.PdfKit.PdfContentKinds.Layout | DemaConsulting.PdfKit.PdfContentKinds.Background | DemaConsulting.PdfKit.PdfContentKinds.OtherArtifact -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Background = 64 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Body = 1 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Footer = 4 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Header = 2 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Layout = 32 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.None = 0 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.OtherArtifact = 128 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.OtherPagination = 16 -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfContentKinds.Watermark = 8 -> DemaConsulting.PdfKit.PdfContentKinds
 DemaConsulting.PdfKit.PdfDocument.FindXmpProperty(string! namespaceUri, string! name) -> string?
 DemaConsulting.PdfKit.PdfDocument.GetXmpProperties(string! namespaceUri) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 DemaConsulting.PdfKit.PdfDocument.SetXmpProperty(string! namespaceUri, string! prefix, string! name, string? value, string? description = null) -> void
 DemaConsulting.PdfKit.PdfEncryptionCredential.NotAuthenticated = 3 -> DemaConsulting.PdfKit.PdfEncryptionCredential
 DemaConsulting.PdfKit.PdfIssueKind.EncryptionUnreadable = 29 -> DemaConsulting.PdfKit.PdfIssueKind
 DemaConsulting.PdfKit.PdfIssueKind.FileStructureRepaired = 28 -> DemaConsulting.PdfKit.PdfIssueKind
+DemaConsulting.PdfKit.PdfLetter.ContentKind.get -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfPageText.GetLetters(DemaConsulting.PdfKit.PdfContentKinds kinds) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
+DemaConsulting.PdfKit.PdfPageText.GetText(DemaConsulting.PdfKit.PdfContentKinds kinds) -> string!
+DemaConsulting.PdfKit.PdfTextExtractionOptions.ContentKinds.get -> DemaConsulting.PdfKit.PdfContentKinds
+DemaConsulting.PdfKit.PdfTextExtractionOptions.ContentKinds.init -> void

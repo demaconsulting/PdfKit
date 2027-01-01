@@ -2030,6 +2030,80 @@ bow tie) is replaced by its bounds, a region without area contains no letter, an
 glyph) is judged by its center. `PdfLetter.IsIn(region, rule)` tests one letter. A display-space region is mapped back
 to page space with the inverse of `PdfPage.DisplayTransform` (`PdfMatrix.TryInvert`), so it is exact on rotated pages.
 
+### Body Text, Headers, Footers, and Watermarks
+
+Running headers, footers, page numbers, and watermarks repeat on every page, which makes them noise for a search index
+or a language model. A producer that tags its output marks them as artifacts (`/Artifact` marked content, see
+*Artifacts*), and text extraction tells them apart from the body by that marked content alone: it needs no structure
+tree and no `/MarkInfo`. Every `PdfLetter` has a `ContentKind`, one value of the `PdfContentKinds` flags enumeration,
+and `PdfTextExtractionOptions.ContentKinds` chooses the kinds that an extraction keeps (`All` by default, which is the
+extraction you always had):
+
+| Kind | The letter is in |
+| --- | --- |
+| `Body` | no `/Artifact` sequence |
+| `Header`, `Footer`, `Watermark` | an artifact of type `Pagination` with that subtype (a subtype alone is accepted) |
+| `OtherPagination` | a pagination artifact with another subtype (`PageNum`, `Bates`) or none |
+| `Layout`, `Background` | an artifact of that type (a type other than `Pagination` wins over the subtype) |
+| `OtherArtifact` | any other artifact: no type, `Page`, `Inline`, or an unknown type |
+
+`Artifacts` combines every artifact kind, and `All` is `Body | Artifacts`. The innermost `/Artifact` sequence that
+encloses a glyph decides, also in a form XObject that the page draws. This works on files that PrintMark compiles, on
+pages you write with `PdfContentBuilder.Artifact`, and on any other tagged file:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+var page = document.Pages[0];
+
+// The body alone: no header, footer, or watermark, and nothing of them in Letters, Text, or the text length limit
+var body = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.Body });
+Console.WriteLine(body.Text);
+
+// Everything but watermarks
+var withoutMarks = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ContentKinds = PdfContentKinds.All & ~PdfContentKinds.Watermark });
+
+// One extraction, several views: the body, the footer, and the letters of a kind
+var all = PdfTextExtractor.Extract(page);
+Console.WriteLine(all.GetText(PdfContentKinds.Body));
+Console.WriteLine(all.GetText(PdfContentKinds.Header | PdfContentKinds.Footer));
+foreach (var letter in all.GetLetters(PdfContentKinds.Watermark))
+{
+    Console.WriteLine($"'{letter.Text}' is {letter.ContentKind}");
+}
+```
+
+A letter of a kind that the options leave out is dropped like hidden text that is excluded: it is not in `Letters` or
+`Text`, is not charged to `MaxTextLength`, is not counted in `Statistics`, gives no issue, and its replacement text
+(`/ActualText`) is not applied. Its paint still counts, so an artifact that covers body text still makes that text
+`Occluded`. `PdfPageText.GetLetters(kinds)` and `GetText(kinds)` are views of an extraction that kept the kinds; the
+text is joined like `GetTextIn` (with a space at a gap or a line change, and without replacement text).
+`PdfContentKinds.None` is refused by the options, since extracting nothing is a mistake, and gives no letters in the
+views. Linking a structure tree with `PdfStructureContent.Link` uses the same options
+(`PdfStructureContentOptions.Text`): the letters of a kind that is left out are in no element and in no `PdfArtifact`.
+
+**Untagged files.** Most files have no artifact marks. Every letter of such a file is `Body`, so `ContentKinds = Body`
+gives the same text as the default, an artifact kind gives an empty text, and nothing is reported or thrown. The same
+holds for a tagged file that marks no artifacts. To take the header or footer out of such a file, select it by position
+with the region overloads of *Text Under a Region*: the bands of the displayed page that hold them. Region extraction
+composes with the kinds (extract the kinds you want, then ask for a region):
+
+```csharp
+// Page furniture of an untagged file, by position: the top and bottom 50 points of the displayed page
+var text = PdfTextExtractor.Extract(page);
+var header = text.GetTextIn(new PdfDisplayRectangle(0, 0, page.DisplayWidth, 50));
+var footer = text.GetTextIn(new PdfDisplayRectangle(0, page.DisplayHeight - 50, page.DisplayWidth, 50));
+
+// Tagged files: the same band, restricted to what the file marks as a header
+var taggedHeader = text.GetLettersIn(new PdfDisplayRectangle(0, 0, page.DisplayWidth, 50))
+    .Where(letter => letter.ContentKind == PdfContentKinds.Header);
+```
+
+For a better guess than a fixed band, the Layout package finds headers, footers, and page numbers that repeat from page
+to page (see *Headers, Footers, and Page Numbers* under *Layout Analysis*); it also honors the artifact marks of a
+tagged file.
+
 ### Cancellation
 
 Extraction of a hostile or very large page can take long even within its limits. The extraction and reading methods
@@ -4331,7 +4405,9 @@ marked as an artifact. `Artifacts` lists them in content order, each a `PdfArtif
 `Letters`, `Images`, and `Text`. `Attached` holds each of `/Top`, `/Bottom`, `/Left`, and `/Right` at most once, as
 found among the first 16 entries of the artifact's `/Attached` array; other entries are ignored. Content that is
 neither linked nor an artifact is reported in `UnreferencedLetters`, `UnreferencedImages`, and
-`UnreferencedAnnotations`.
+`UnreferencedAnnotations`. To extract the text without the artifacts, or only some kinds of them, without a structure
+tree, use `PdfTextExtractionOptions.ContentKinds` (see *Body Text, Headers, Footers, and Watermarks* under *Extracting
+Text*).
 
 ### Logical Reading Order
 
@@ -9098,7 +9174,9 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 `double MinimumContrast` (1.1), and
 `PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
 `bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`; the enum is `None`, `NFC`,
-and `NFKC`).
+and `NFKC`), and `PdfContentKinds ContentKinds` (`All`; see *Body Text, Headers, Footers, and Watermarks*).
+`public enum PdfContentKinds` is the flags enum `None`, `Body`, `Header`, `Footer`, `Watermark`, `OtherPagination`,
+`Layout`, `Background`, `OtherArtifact`, `Artifacts` (every artifact kind), and `All` (`Body | Artifacts`).
 `public static class PdfTextNormalizer`: `string Normalize(string text, bool expandLigatures, PdfUnicodeNormalization
 normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivateUse(string text)`.
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
@@ -9134,10 +9212,13 @@ which extracts only the annotations selected by the options (see *Annotation Tex
 `public enum PdfOverlapRule` (`Center`, `HalfArea`, `Any`, `Contained`) decides when a letter is in a region (see *Text
 Under a Region*). `PdfPageText` has `IReadOnlyList<PdfLetter> GetLettersIn(region, PdfOverlapRule rule = Center)` and
 `string GetTextIn(region, PdfOverlapRule rule = Center)` for a `PdfQuadrilateral`, an `IReadOnlyList<PdfQuadrilateral>`,
-a `PdfRectangle` (page space), and a `PdfDisplayRectangle` (display space); `PdfLetter` has `bool IsIn(region,
-PdfOverlapRule rule = Center)` for a quadrilateral, a rectangle, and a list; `PdfMatrix` has `bool TryInvert(out
-PdfMatrix inverse)`. `PdfTextMarkupAnnotation` has `GetMarkedLetters(PdfPageText, rule)` and `GetMarkedText`, and
-`PdfLinkAnnotation` has `GetLinkLetters(PdfPageText, rule)` and `GetLinkText`.
+a `PdfRectangle` (page space), and a `PdfDisplayRectangle` (display space); `PdfLetter` has
+`bool IsIn(region, PdfOverlapRule rule = Center)` for a quadrilateral, a rectangle, and a list; `PdfMatrix` has
+`bool TryInvert(out PdfMatrix inverse)`. `PdfPageText` also has
+`IReadOnlyList<PdfLetter> GetLetters(PdfContentKinds kinds)` and `string GetText(PdfContentKinds kinds)`, the views of
+an extraction by kind, and `PdfLetter` has `PdfContentKinds ContentKind`. `PdfTextMarkupAnnotation` has
+`GetMarkedLetters(PdfPageText, rule)` and `GetMarkedText`, and `PdfLinkAnnotation` has
+`GetLinkLetters(PdfPageText, rule)` and `GetLinkText`.
 
 `public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, string Message) : IPdfIssue`: a problem
 found while reading or extracting, with `string Code` (the stable code of the reason; for an issue made from a content
@@ -9153,11 +9234,11 @@ annotation, embedded file, metadata, image, and trailer kinds listed under *The 
 `public enum PdfIssueSeverity` (not exhaustive): `Information`, `Warning`, and `Error`.
 
 `public sealed record PdfLetter`: one glyph; `Text` (`null` when the font gives none), `bool HasUnicode`, `Code`, `Cid`,
-`GlyphId`, `GlyphName`, `Font`, `FontName`,
-`FontSize`, `PointSize`, `Origin`, `EndPoint`, `Quad`, `Bounds`, `DisplayBounds`, `Rotation`, `RenderingMode`,
-`IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent`, `Mcid`, `MarkedContentTags`, `ActualText`,
-`ActualTextSpan`, `Location`, `IndexInOperation`, `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`
-(the annotation and form field whose appearance drew the glyph; `null` for the page's own letters).
+`GlyphId`, `GlyphName`, `Font`, `FontName`, `FontSize`, `PointSize`, `Origin`, `EndPoint`, `Quad`, `Bounds`,
+`DisplayBounds`, `Rotation`, `RenderingMode`, `IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent`,
+`Mcid`, `MarkedContentTags`, `ContentKind`, `ActualText`, `ActualTextSpan`, `Location`, `IndexInOperation`,
+`SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName` (the annotation and form field whose appearance drew
+the glyph; `null` for the page's own letters).
 
 ### PdfImageExtractor and PdfPageImage
 

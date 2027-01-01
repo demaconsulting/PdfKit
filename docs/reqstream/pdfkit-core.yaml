@@ -2127,6 +2127,22 @@ sections:
         tests:
           - PdfKitCore_TextUnderRegion_HighlightAndLink_QuotedFromRotatedPage
 
+      - id: PdfKitCore-ExtractByContentKind
+        title: >-
+          The library shall extract the text of a page by kind of content — the body, and running headers, footers,
+          watermarks, and other page artifacts as the file's marked content tells them — choosing the kinds to keep
+          (all by default, leaving the output unchanged), reporting each letter's kind, and degrading to all body text
+          for a file without artifacts, for which a region of the page selects the header or footer by position.
+        tags: [system]
+        justification: |
+          A consumer that indexes documents or feeds them to a language model wants the text of the document without
+          the header, footer, and watermark that repeat on every page; files that mark them as artifacts (such as
+          those PrintMark compiles) let the library drop them exactly.
+        children:
+          - PdfKitCore-Extraction-ContentKinds
+        tests:
+          - PdfKitCore_ExtractByContentKind_PrintMarkDocument_BodyHeaderFooterWatermarkSeparated
+
       - id: PdfKitCore-EmbeddedFiles
         title: >-
           The library shall list the files embedded in a document — the attachments of the catalog's name tree, file

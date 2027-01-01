@@ -253,6 +253,42 @@ public sealed class PdfPageText
         PdfRegionGeometry.JoinLetters(GetLettersIn(regions, rule), "\uFFFD");
 
     /// <summary>
+    ///     Gets the letters of the chosen content kinds, in content order.
+    /// </summary>
+    /// <remarks>
+    ///     A view of <see cref="Letters"/> by <see cref="PdfLetter.ContentKind"/>: one extraction gives the body, the
+    ///     headers, and the footers by turns. A letter that extraction left out
+    ///     (<see cref="PdfTextExtractionOptions.ContentKinds"/>) is not here. Costs the number of letters.
+    /// </remarks>
+    /// <param name="kinds">The kinds to select; <see cref="PdfContentKinds.None"/> selects no letter.</param>
+    /// <returns>The selected letters; empty when none.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="kinds"/> has an undefined flag.</exception>
+    public IReadOnlyList<PdfLetter> GetLetters(PdfContentKinds kinds)
+    {
+        if ((kinds & ~PdfContentKinds.All) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(kinds), kinds, "The content kinds contain an undefined flag.");
+        }
+
+        return [.. Letters.Where(letter => (letter.ContentKind & kinds) != 0)];
+    }
+
+    /// <summary>
+    ///     Gets the text of the letters of the chosen content kinds.
+    /// </summary>
+    /// <remarks>
+    ///     The text of <see cref="GetLetters(PdfContentKinds)"/> in content order, joined like
+    ///     <see cref="GetTextIn(PdfQuadrilateral, PdfOverlapRule)"/>: each letter's <see cref="PdfLetter.Text"/> (U+FFFD
+    ///     for a letter without Unicode text), with one space inserted where the glyph boxes show a gap wider than a fifth
+    ///     of a point size or a change of line and the text has no space. Replacement text is not applied.
+    /// </remarks>
+    /// <param name="kinds">The kinds to select; <see cref="PdfContentKinds.None"/> selects no letter.</param>
+    /// <returns>The text; empty when no letter is of the kinds.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="kinds"/> has an undefined flag.</exception>
+    public string GetText(PdfContentKinds kinds) =>
+        PdfRegionGeometry.JoinLetters(GetLetters(kinds), "\uFFFD");
+
+    /// <summary>
     ///     Returns the plain text.
     /// </summary>
     /// <returns><see cref="Text"/>.</returns>

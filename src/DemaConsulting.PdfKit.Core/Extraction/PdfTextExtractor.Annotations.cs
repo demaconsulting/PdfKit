@@ -289,6 +289,7 @@ public sealed partial class PdfTextExtractor
             _currentFieldName = null;
             _span = null;
             _outermost.Clear();
+            _kinds.Clear();
         }
 
         // An appearance that showed no text gives no entry, and its line break is taken back
