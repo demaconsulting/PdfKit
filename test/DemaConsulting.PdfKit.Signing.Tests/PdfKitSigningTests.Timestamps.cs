@@ -80,7 +80,7 @@ public partial class PdfKitSigningTests
         var timestamped = await PdfDocumentSigner.AddDocumentTimestampAsync(original, new TestTimestampAuthority(), null, token);
 
         // Act: sign with the faulty authority, and verify the document timestamp after a covered byte changed
-        await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.SignAsync(
+        await Assert.ThrowsAsync<PdfTimestampException>(() => PdfDocumentSigner.SignAsync(
             original, TestCertificates.Signer(), new PdfSignatureOptions { TimestampClient = wrong }, token));
         timestamped[7] = (byte)(timestamped[7] == '7' ? '6' : '7');
         var timestamp = Assert.Single(PdfSignatureVerifier.Verify(timestamped).Signatures);

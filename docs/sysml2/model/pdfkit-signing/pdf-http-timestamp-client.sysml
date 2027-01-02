@@ -4,7 +4,7 @@ package PdfKitSigning_PdfHttpTimestampClient {
     private import PdfKitSigning_PdfCertificateSigner::*;
 
     part def PdfHttpTimestampClient {
-        doc /* RFC 3161 timestamps: the IPdfTimestampClient contract of a time-stamping authority (token size estimate and a token for a digest), the client for authorities reached over HTTP or HTTPS (requests with a fresh nonce, a certificate request, and an optional policy through the caller's HttpClient, responses bounded while they are read, and checked answers), and the token check that reports a token's time, authority, policy, whether its imprint and signature are valid, and whether its imprint uses the weak SHA-1 hash. */
+        doc /* RFC 3161 timestamps: the IPdfTimestampClient contract of a time-stamping authority (token size estimate and a token for a digest), the client for authorities reached over HTTP or HTTPS (requests with a fresh nonce, a certificate request, and an optional policy through the caller's HttpClient, responses bounded while they are read, checked answers, failures reported as timestamp exceptions with a kind and a status, and an opt-in, bounded per-attempt timeout and retry policy for transient failures that sends a single request by default), and the token check that reports a token's time, authority, policy, imprint algorithm, serial number, whether its imprint and signature are valid, and whether its imprint uses the weak SHA-1 hash. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

@@ -5,7 +5,7 @@ package PdfKitSigning_CmsSignatureBuilder {
     private import PdfKitSigning_PdfHttpTimestampClient::*;
 
     part def CmsSignatureBuilder {
-        doc /* Builds the detached CMS SignedData of a PDF signature around a signature value awaited from an IPdfSigner: DER-encodes the signed attributes (content type, message digest, signing-certificate-v2, and the signing time only when requested), has their digest signed, converts ECDSA values to DER (a complete DER value first, then the IEEE P1363 reading, keeping the one that verifies with the certificate's public key), adds a checked signature timestamp token as an unsigned attribute, assembles the SignedData with the certificates and algorithm identifiers, decodes it as a self-check, and estimates the encoded size for the space reservation. */
+        doc /* Builds the detached CMS SignedData of a PDF signature around a signature value awaited from an IPdfSigner: DER-encodes the signed attributes (content type, message digest, signing-certificate-v2, and the signing time only when requested), has their digest signed, converts ECDSA values to DER (a complete DER value first, then the IEEE P1363 reading, keeping the one that verifies with the certificate's public key), adds a checked signature timestamp token as an unsigned attribute (raising every failure of the authority as a timestamp exception), assembles the SignedData with the certificates and algorithm identifiers, decodes it as a self-check, and estimates the encoded size for the space reservation. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

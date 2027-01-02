@@ -57,7 +57,9 @@ Then:
 4. Add the placeholders, save incrementally to memory with them tracked, patch the byte range, and digest the covered
    bytes (SignatureByteRange).
 5. Build the CMS (CmsSignatureBuilder) with the signing time as attribute only for `Pkcs7Detached`; failures of the
-   signer or authority other than cancellation are wrapped in `PdfSigningException`.
+   signer other than the caller's cancellation are wrapped in `PdfSigningException` (`ProduceAsync` receives the
+   caller's token, so an `OperationCanceledException` is rethrown only when the caller canceled; a timeout of the
+   signer is a signing failure), and failures of the authority are raised by the builder as `PdfTimestampException`.
 6. When the CMS fits, write it and return; otherwise, with an estimated reservation, rebuild once from step 1 with the
    measured size plus a margin (calling the signer and authority again); with an explicit reservation, or after the
    retry, throw naming the size needed.
@@ -99,7 +101,9 @@ client's estimate as the reservation.
 (before any key operation); `PdfUnsupportedFeatureException` for encrypted documents; `InvalidOperationException` for
 repaired documents; `PdfSigningException` for permissions, unusable fields (including a field name in use and a
 certification that forbids a new field when adding an empty field), appearance text, insufficient space, and
-failures of the signer or authority (with the inner exception); `OperationCanceledException` on cancellation. Nothing
+failures of the signer (with the inner exception); `PdfTimestampException` (derived from `PdfSigningException`) for
+failures of the time-stamping authority, including a timeout that the caller did not request, and for an unusable token;
+`OperationCanceledException` only when the caller's token is canceled. Nothing
 is written to the output unless signing succeeds; an I/O failure while writing is reported as `IOException` and may
 leave a partial file on the stream.
 

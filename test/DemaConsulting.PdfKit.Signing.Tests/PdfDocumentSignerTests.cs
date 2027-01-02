@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
 
@@ -341,7 +342,7 @@ public class PdfDocumentSignerTests
         using var output = new MemoryStream();
 
         // Act: timestamp with both
-        await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.AddDocumentTimestampAsync(
+        await Assert.ThrowsAsync<PdfTimestampException>(() => PdfDocumentSigner.AddDocumentTimestampAsync(
             pdf, new TestTimestampAuthority { Fault = TestTimestampFault.WrongImprint }, null, token));
         var result = await PdfDocumentSigner.AddDocumentTimestampAsync(document, output, authority, new PdfDocumentTimestampOptions { FieldName = "Stamp" }, token);
 
@@ -350,6 +351,84 @@ public class PdfDocumentSignerTests
         Assert.Equal(authority.Time, result.TimestampTime);
         Assert.Equal("Stamp", result.FieldName);
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDocumentTimestampOptions { ContentsSize = 1 });
+    }
+
+    /// <summary>
+    ///     Proves that a timeout of the authority while the caller did not cancel is a timestamp failure of kind
+    ///     timed out, not a cancellation, and that the caller's own cancellation stays a cancellation.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_TimestampTimeout_NotReportedAsCancellation()
+    {
+        // Arrange: an authority that times out, and one that times out because the caller canceled
+        var pdf = SigningTestDocuments.SimpleDocument();
+        var timedOut = new FailingTimestampClient(new TaskCanceledException("timed out"));
+        using var source = new CancellationTokenSource();
+        var canceled = new FailingTimestampClient(token =>
+        {
+            source.Cancel();
+            return new TaskCanceledException("canceled", null, token);
+        });
+
+        // Act
+        var timeout = await Assert.ThrowsAsync<PdfTimestampException>(() => PdfDocumentSigner.SignAsync(
+            pdf, TestCertificates.Signer(), new PdfSignatureOptions { TimestampClient = timedOut }, TestContext.Current.CancellationToken));
+        var cancellation = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PdfDocumentSigner.SignAsync(
+            pdf, TestCertificates.Signer(), new PdfSignatureOptions { TimestampClient = canceled }, source.Token));
+
+        // Assert: the first is a seal failure of kind timed out that a base handler catches; the second is a cancellation
+        Assert.Equal(PdfTimestampFailureKind.TimedOut, timeout.Kind);
+        Assert.IsAssignableFrom<PdfSigningException>(timeout);
+        Assert.IsNotAssignableFrom<PdfException>(cancellation);
+    }
+
+    /// <summary>
+    ///     Proves that a timeout of the signer while the caller did not cancel is a signing failure, and that the
+    ///     caller's own cancellation of the signer stays a cancellation.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_SignerTimeout_NotReportedAsCancellation()
+    {
+        // Arrange: a signer that times out without the caller canceling, and a canceled token for the second call
+        var pdf = SigningTestDocuments.SimpleDocument();
+        var inner = TestCertificates.Signer();
+        var timingOut = new TimeoutSigner(inner);
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+
+        // Act
+        var failure = await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.SignAsync(
+            pdf, timingOut, null, TestContext.Current.CancellationToken));
+        var cancellation = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PdfDocumentSigner.SignAsync(
+            pdf, timingOut, null, canceled.Token));
+
+        // Assert: a signing failure with the timeout as its cause; the canceled call is a cancellation
+        Assert.IsAssignableFrom<OperationCanceledException>(failure.InnerException);
+        Assert.IsNotAssignableFrom<PdfException>(cancellation);
+    }
+
+    /// <summary>
+    ///     Proves that the failure of the authority while adding a document timestamp is a timestamp exception with the
+    ///     cause as its inner exception, which a handler for the signing exception catches.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_AddDocumentTimestampAsync_AuthorityFails_RaisesTimestampException()
+    {
+        // Arrange: an authority that cannot be reached
+        var pdf = SigningTestDocuments.SimpleDocument();
+        var cause = new HttpRequestException("connection refused");
+
+        // Act: add a document timestamp
+        var exception = await Assert.ThrowsAsync<PdfTimestampException>(() => PdfDocumentSigner.AddDocumentTimestampAsync(
+            pdf, new FailingTimestampClient(cause), null, TestContext.Current.CancellationToken));
+
+        // Assert: kind, cause, and hierarchy
+        Assert.Equal(PdfTimestampFailureKind.Unreachable, exception.Kind);
+        Assert.Same(cause, exception.InnerException);
+        Assert.IsAssignableFrom<PdfSigningException>(exception);
     }
 
     /// <summary>
@@ -540,5 +619,29 @@ public class PdfDocumentSignerTests
         // Assert: the later value is read from the update and the signed value from the signed revision
         Assert.Equal("later value", reopened.FindXmpProperty("https://example.com/ns/report/1.0/", "Digest"));
         Assert.Equal("signed value", original.FindXmpProperty("https://example.com/ns/report/1.0/", "Digest"));
+    }
+
+    /// <summary>
+    ///     A signer that has a real certificate but whose signing call always times out (a cancellation exception that
+    ///     the caller did not request).
+    /// </summary>
+    /// <param name="inner">The signer that supplies the certificate and algorithm.</param>
+    private sealed class TimeoutSigner(IPdfSigner inner) : IPdfSigner
+    {
+        /// <inheritdoc />
+        public X509Certificate2 Certificate => inner.Certificate;
+
+        /// <inheritdoc />
+        public IReadOnlyList<X509Certificate2> CertificateChain => inner.CertificateChain;
+
+        /// <inheritdoc />
+        public PdfSignatureAlgorithm SignatureAlgorithm => inner.SignatureAlgorithm;
+
+        /// <inheritdoc />
+        public Task<byte[]> SignHashAsync(
+            ReadOnlyMemory<byte> hash,
+            PdfDigestAlgorithm digestAlgorithm,
+            CancellationToken cancellationToken) =>
+            Task.FromException<byte[]>(new TaskCanceledException("The signing service timed out."));
     }
 }

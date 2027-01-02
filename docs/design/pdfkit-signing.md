@@ -62,13 +62,15 @@ The system exposes the following public API to external consumers (namespace `De
   `PdfCertificateSigner`, `PdfSignatureAlgorithm` (`RsaPkcs1`, `RsaPss`, `Ecdsa`), and `PdfDigestAlgorithm`
   (`Sha256`, `Sha384`, `Sha512`)
 - **Timestamps**: `IPdfTimestampClient` (`EstimatedTokenSize`, `GetTimestampTokenAsync`) and `PdfHttpTimestampClient`
-  (`ServiceUri`, `EstimatedTokenSize`, `MaxResponseSize`, `PolicyOid`)
+  (`ServiceUri`, `EstimatedTokenSize`, `MaxResponseSize`, `PolicyOid`, `RequestTimeout`, `MaxRetries`, `RetryDelay`)
 - **Signing options and results**: `PdfSignatureOptions`, `PdfDocumentTimestampOptions`, `PdfSubFilter`,
   `PdfCertificationLevel`, `PdfFieldLock`, `PdfFieldLockAction`, `PdfSignatureAppearance`,
-  `PdfSignatureAppearanceContext`, `PdfSigningResult`, and `PdfSigningException`
+  `PdfSignatureAppearanceContext`, `PdfSigningResult`, `PdfSigningException`, `PdfTimestampException`, and
+  `PdfTimestampFailureKind`
 - **Verification**: `PdfSignatureVerifier.Verify(ReadOnlyMemory<byte>, PdfVerificationOptions?)` and `Verify(Stream,
   ...)`, `PdfVerificationOptions`, `PdfSignatureVerification`, `PdfSignatureInfo`, `PdfSignatureKind`,
-  `PdfTimestampInfo`, `PdfChainValidation`, `PdfRevisionChanges`, `PdfModificationLevel`, `PdfSignatureIssue`, and
+  `PdfTimestampInfo`, `PdfChainValidation`, `PdfRevocationMode`, `PdfCheckResult`, `PdfVerificationCheck`,
+  `PdfVerificationCheckKind`, `PdfRevisionChanges`, `PdfModificationLevel`, `PdfSignatureIssue`, and
   `PdfSignatureIssueKind`
 
 | Interface | Direction | Format | Constraints |
@@ -76,11 +78,11 @@ The system exposes the following public API to external consumers (namespace `De
 | `PdfDocumentSigner` | Inbound | Document or bytes, signer, options | Not encrypted or repaired |
 | `IPdfSigner.SignHashAsync` | Outbound | A digest of the DER signed attributes | RSA or ECDSA (P1363 or DER) value |
 | `IPdfTimestampClient` | Outbound | A digest (message imprint) | A DER RFC 3161 TimeStampToken |
-| HTTP RFC 3161 | Outbound | `application/timestamp-query` POST | Caller's `HttpClient`; bounded response |
+| HTTP RFC 3161 | Outbound | `application/timestamp-query` POST | Caller's `HttpClient`; bounded; one request |
 | Signed PDF | Outbound | Original bytes plus one update | ISO 32000-2 §12.8, ETSI EN 319 142-1 |
-| `PdfSignatureVerifier` | Inbound | PDF bytes or a stream, options | Untrusted; bounded by the options |
+| `PdfSignatureVerifier` | Inbound | PDF bytes or a stream, options | Untrusted; bounded; offline by default |
 | Results | Outbound | Immutable result models | Thread-safe to read |
-| Exceptions | Outbound | `PdfSigningException`, argument and PdfKitCore exceptions | Documented per member |
+| Exceptions | Outbound | Signing and timestamp exceptions, argument exceptions | Documented per member |
 
 The signature dictionary is `/Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached` (or
 `/adbe.pkcs7.detached`) with `/ByteRange`, `/Contents`, `/M`, `/Name`, and optional `/Reason`, `/Location`,
@@ -182,8 +184,32 @@ within the library, not segregated items.
   certification's own revision, and any later change to or removal of the permissions, as another change. A
   certification whose permissions were later removed stays a certification, and the removal is reported as a change
   that is not permitted.
-- **Shared types in their own unit.** The exception, certification level, and field lock are used by most units; they
+- **Shared types in their own unit.** The exceptions, certification level, and field lock are used by most units; they
   form the PdfSigningTypes unit below the facades so that no unit depends on the signing facade for them.
+- **Offline trust and revocation that fails closed.** A chain policy made with the defaults of `X509ChainPolicy` is
+  online: it checks revocation over the network and downloads missing certificates, so "trust this root" silently
+  reached the network. `PdfVerificationOptions.TrustedRoots` (with intermediates and a `PdfRevocationMode`) makes the
+  verifier build a network-locked policy itself (custom root trust, downloads disabled unless online), and an explicit
+  `RevocationMode` does the same for a caller's policy and for a caller's timestamp chain policy (the network lock
+  covers the chains of time-stamping authorities too); only `Online` can cause traffic. Revocation that cannot be
+  determined is a failure (the chain is not valid, revocation is inconclusive) unless the caller sets
+  `AcceptUnknownRevocation`, which applies only when that is the chain's sole problem, keeps the unknown visible, and
+  never overrides a revocation. A caller's own `Ignore*RevocationUnknown` flags on a chain policy are honored (an
+  explicit opt-in on a policy the caller controls) and reported as inconclusive. `Offline` means the platform's own
+  cache, not the PDF's embedded revocation data: the platform chain engine cannot be given CRL or OCSP data, so using
+  embedded data needs a parser and an evaluator and is the long-term validation work. The default of a chain policy
+  given alone is unchanged (it may reach the network and the result reports that), because changing it would break
+  callers; hardening it is left for a breaking release. A loopback listener that counts connections proves the absence
+  of requests, with an online positive control, because the proof must be able to fail.
+- **One failure type for the authority.** `PdfSigningException` already was the base of seal failures; the missing part
+  was to tell an authority failure from a signer failure and from the caller's cancellation, and to say whether a retry
+  is worthwhile. `PdfTimestampException` derives from it (so every existing handler keeps working) and carries the kind,
+  the HTTP status, and the transience. The signer converts every failure of the authority, including a timeout the
+  caller did not request (which is no cancellation), while the HTTP client, used directly, keeps its shipped
+  `HttpRequestException` and `OperationCanceledException`. Caller-state errors (`InvalidOperationException` for a
+  repaired document, `PdfUnsupportedFeatureException` for an encrypted one, argument exceptions) keep their types.
+- **Timeout and retry are opt-in.** The defaults send one request and add no traffic; retries are bounded (5), delayed
+  with a doubling, capped wait, and limited to transient failures.
 - **Change classification.** Each later revision is compared object by object with the previous one through
   `PdfRevision.DefinedObjects`; changes are classified by role, and added objects inherit the class of what refers to
   them (see *RevisionChangeAnalyzer*). Without certification, changes up to annotations are permitted.
@@ -197,7 +223,8 @@ large chains or tokens; parsing the cross-reference sections again in the Signin
 small PdfKitCore addition of the objects each revision defines.
 
 **Out of scope (future):** long-term validation (the document security store with certificates, CRLs, and OCSP
-responses, and PAdES B-LT and B-LTA), seed values (`/SV`), signing encrypted documents (needs encryption writing in
+responses, and PAdES B-LT and B-LTA, including evaluating revocation data embedded in the PDF, which would add a value
+to `PdfRevocationMode`), seed values (`/SV`), signing encrypted documents (needs encryption writing in
 PdfKitCore), a deferred two-phase signing API, and `pdfkit` tool
 commands for signing and verification.
 
@@ -212,7 +239,10 @@ filling.
 | --- | --- | --- |
 | `PdfSignatureOptions.ContentsSize` | Estimate, one retry | `PdfSigningException` naming the size needed |
 | Reservation | 1 KiB to 4 MiB | Options refused, or the signature fails |
-| `PdfHttpTimestampClient.MaxResponseSize` | 1 MiB | `PdfSigningException`; never buffered past the limit |
+| `PdfHttpTimestampClient.MaxResponseSize` | 1 MiB | `PdfTimestampException`; never buffered past it |
+| `PdfHttpTimestampClient.RequestTimeout` | None; 1 ms to 10 min | `PdfTimestampException` (timed out) |
+| `PdfHttpTimestampClient.MaxRetries` | 0; at most 5 | Last failure rethrown; at most `MaxRetries + 1` requests |
+| `PdfHttpTimestampClient.RetryDelay` | 1 s, doubled, at most 1 min | The wait ends when the caller cancels |
 | `PdfVerificationOptions.MaxSignatureContentsSize` | 1 MiB | Invalid byte range issue |
 | `PdfVerificationOptions.MaxRevisionsAnalyzed` | 100 | Truncated analysis; not intact |
 | `PdfVerificationOptions.MaxChangedObjects` | 10 000 | Truncated revision; not intact |

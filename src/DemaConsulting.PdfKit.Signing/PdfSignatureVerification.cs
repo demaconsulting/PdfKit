@@ -35,6 +35,19 @@ public sealed class PdfSignatureVerification
     public IReadOnlyList<PdfSignatureIssue> Issues { get; internal init; } = [];
 
     /// <summary>
+    ///     Gets the revocation mode the certificate chains were validated with; <see cref="PdfRevocationMode.None"/> when
+    ///     no chain was evaluated (see <see cref="PdfSignatureInfo.Checks"/>, whose chain check is then not checked) or
+    ///     revocation checking was off.
+    /// </summary>
+    /// <remarks>
+    ///     It is the mode of the signer chain policy: the mode of <see cref="PdfVerificationOptions.RevocationMode"/>, or
+    ///     that of <see cref="PdfVerificationOptions.ChainPolicy"/> as given. A
+    ///     <see cref="PdfVerificationOptions.TimestampChainPolicy"/> is used as given and reports its own result in
+    ///     <see cref="PdfChainValidation.Revocation"/>.
+    /// </remarks>
+    public PdfRevocationMode RevocationMode { get; internal init; }
+
+    /// <summary>
     ///     Gets a value indicating whether the document has at least one signature, verification was complete, and
     ///     every signature is intact.
     /// </summary>

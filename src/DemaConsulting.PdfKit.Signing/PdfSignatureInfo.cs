@@ -180,6 +180,28 @@ public sealed class PdfSignatureInfo
     public IReadOnlyList<PdfSignatureIssue> Issues { get; internal init; } = [];
 
     /// <summary>
+    ///     Gets the checked/not-checked summary: always four entries, in the order of
+    ///     <see cref="PdfVerificationCheckKind"/> (chain, revocation, timestamp, coverage), each stating whether that
+    ///     property passed, failed, was inconclusive, or was not checked.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The summary separates "good" from "not looked at", so that an application does not read the absence of a
+    ///         failure as a pass: without a chain policy the chain and revocation entries are
+    ///         <see cref="PdfCheckResult.NotChecked"/>, and a signature without a timestamp has a timestamp entry
+    ///         that is <see cref="PdfCheckResult.NotChecked"/>. An application that requires a property requires
+    ///         <see cref="PdfCheckResult.Passed"/>. The coverage entry is <see cref="PdfCheckResult.Failed"/> when later
+    ///         revisions follow the signature, which for a signature that is followed by permitted changes does not make
+    ///         <see cref="IsIntact"/> false (see <see cref="PdfVerificationOptions.RequireWholeFileCoverage"/>).
+    ///     </para>
+    ///     <para>
+    ///         The messages are text for people; act on <see cref="PdfVerificationCheck.Kind"/> and
+    ///         <see cref="PdfVerificationCheck.Result"/>.
+    ///     </para>
+    /// </remarks>
+    public IReadOnlyList<PdfVerificationCheck> Checks { get; internal init; } = [];
+
+    /// <summary>
     ///     Gets a value indicating whether the signature is intact: valid byte range, digest, and signature, a signature
     ///     dictionary and field bound to the signed revision (written in or before it, unchanged since, and excluded by
     ///     the byte range as its own <c>/Contents</c>), a bound signer certificate for PAdES, a valid timestamp when
@@ -190,7 +212,9 @@ public sealed class PdfSignatureInfo
     ///         <b>It does not mean that nothing follows the signature.</b> A signature stays intact when later revisions
     ///         only do what it permits (a second signature, form filling, annotations, as its certification level and
     ///         field lock allow); <see cref="CoversWholeFile"/> and <see cref="Modifications"/> say whether and what
-    ///         followed. Check <see cref="CoversWholeFile"/> as well when no bytes at all may follow the last signature.
+    ///         followed. Check <see cref="CoversWholeFile"/> as well when no bytes at all may follow the last signature,
+    ///         or set <see cref="PdfVerificationOptions.RequireWholeFileCoverage"/> to have the verifier report the
+    ///         last signature that leaves bytes after it as not intact.
     ///         The value says nothing about whose key signed: <see cref="IsTrusted"/> adds the chain check.
     ///     </para>
     ///     <para>
@@ -203,7 +227,8 @@ public sealed class PdfSignatureInfo
 
     /// <summary>
     ///     Gets a value indicating whether the signature is intact and its signer certificate chain validated under the
-    ///     caller's chain policy.
+    ///     caller's chain policy (which, unless <see cref="PdfVerificationOptions.AcceptUnknownRevocation"/> was set,
+    ///     includes that revocation is not unknown or revoked when revocation checking is on).
     /// </summary>
     public bool IsTrusted => IsIntact && Chain?.IsValid == true;
 }

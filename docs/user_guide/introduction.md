@@ -7781,6 +7781,64 @@ as `PdfSigningResult.TimestampTime`. `PdfHttpTimestampClient` limits the respons
 default; a larger response is refused while it is read, never buffered whole) and can ask for a `PolicyOid`;
 `EstimatedTokenSize` (8,192 bytes by default) is the room reserved for the token.
 
+**Timeouts and retries.** The `HttpClient` you supply owns the transport policy, so its `Timeout` (100 seconds by
+default) applies to every request. `PdfHttpTimestampClient` adds an optional per-attempt limit and an optional, bounded
+retry; both are off by default, so by default the client sends one request and nothing else:
+
+- `RequestTimeout` (none by default; 1 ms to 10 min): the longest one attempt (the request and reading its response)
+  may take; it fails with a `PdfTimestampException` of kind `TimedOut`.
+- `MaxRetries` (0 by default; 0 to 5): how many times a request that failed for a transient reason is repeated.
+- `RetryDelay` (1 second by default; 0 to 1 minute): the wait before the first retry, doubled for each further retry and
+  never more than 1 minute.
+
+```csharp
+var client = new PdfHttpTimestampClient(new Uri("https://timestamp.example.com/tsa"), http)
+{
+    RequestTimeout = TimeSpan.FromSeconds(10),
+    MaxRetries = 2,
+    RetryDelay = TimeSpan.FromSeconds(2),
+};
+```
+
+Only a transient failure is retried: the authority could not be reached, an attempt timed out, or it answered HTTP 408,
+429, 500, 502, 503, or 504. Each retry is a new request with a fresh nonce. A rejection, an invalid or oversized
+response, any other HTTP status, and a cancellation by your token are never retried, and a `Retry-After` header is not
+honored. The work is bounded: at most `MaxRetries + 1` requests, so the longest the call can take is that many attempt
+timeouts plus the waits. Used directly, the client throws `HttpRequestException` for a transport failure and
+`OperationCanceledException` when the `HttpClient.Timeout` expires (unchanged), and after the retries are used up it
+rethrows the last failure with its own type.
+
+**Failures.** Signing reports every failure of the authority as one exception type, `PdfTimestampException`, which
+derives from `PdfSigningException` (so an existing `catch (PdfSigningException)` still catches it) and carries what an
+application needs to react:
+
+- `Kind`: `Unreachable`, `TimedOut`, `HttpStatus`, `Rejected`, `ResponseTooLarge`, `InvalidToken`, or `Other` (any other
+  failure, including that of your own `IPdfTimestampClient`).
+- `StatusCode`: the HTTP status, for `HttpStatus`.
+- `IsTransient`: true for `Unreachable`, `TimedOut`, and HTTP 408, 429, 500, 502, 503, and 504; trying again later may
+  succeed.
+- `InnerException`: the underlying cause, such as the `HttpRequestException`.
+- `Code`: `signing.timestamp-failed`.
+
+```csharp
+try
+{
+    var signed = await PdfDocumentSigner.SignAsync(bytes, signer, options, cancellationToken);
+}
+catch (PdfTimestampException ex) when (ex.IsTransient)
+{
+    // The authority is down or slow: queue the document and try again later
+}
+catch (PdfSigningException ex)
+{
+    // A key, document, or permission problem (or a timestamp failure that trying again will not fix): ex.InnerException has the cause
+}
+```
+
+A timeout that you did not ask for is not a cancellation: signing rethrows an `OperationCanceledException` only when
+your own `CancellationToken` was canceled. What else `PdfDocumentSigner` can throw, and is not a `PdfSigningException`,
+is listed under *Exceptions*.
+
 A document timestamp (`/DocTimeStamp`, `/ETSI.RFC3161`) timestamps the whole document as it is, with no signer:
 `PdfDocumentSigner.AddDocumentTimestampAsync(document, output, client, options)` adds one in a new revision, with
 `PdfDocumentTimestampOptions` for its `FieldName`, `DigestAlgorithm`, and `ContentsSize`. Document timestamps are
@@ -7826,8 +7884,8 @@ public sealed class KeyVaultSigner(CryptographyClient client, X509Certificate2 c
 }
 ```
 
-Exceptions that the signer or the timestamp client throws, other than cancellation, are wrapped in
-`PdfSigningException`.
+Exceptions that the signer throws, other than your own cancellation, are wrapped in `PdfSigningException`; those of the
+timestamp client are raised as `PdfTimestampException` (see *Timestamps*).
 
 For an EC key in the store, return `PdfSignatureAlgorithm.Ecdsa` from `SignatureAlgorithm` and map the digest to the
 `ES256`, `ES384`, or `ES512` algorithm of the store; Key Vault returns the signature in IEEE P1363 form, which is
@@ -7891,7 +7949,8 @@ makes `AreAllIntact` false), document-level `Issues`, and `AreAllIntact`. Each `
 - The checks: `ByteRange` and `IsByteRangeValid` (the range starts at 0, leaves out exactly the `/Contents` string, and
   ends at the end of a revision), `IsDigestValid`, `IsSignatureValid`, `IsSigningCertificateBound` (the
   signing-certificate attribute names the signer certificate; `null` when there is none), `DigestAlgorithmOid`,
-  `SignatureAlgorithmOid`, and `Timestamp` (`PdfTimestampInfo`: `Time`, `Authority`, `PolicyOid`, and `IsValid`).
+  `SignatureAlgorithmOid`, and `Timestamp` (`PdfTimestampInfo`: `Time`, `Authority`, `PolicyOid`, `ImprintAlgorithmOid`,
+  `SerialNumber` in hexadecimal, `IsTimeConsistent`, `Chain`, and `IsValid`).
 - The revisions: `CoveredRevisionIndex`, `CoversWholeFile`, `LaterRevisions` (`PdfRevisionChanges` for each later
   revision: the `AddedObjects`, `ModifiedObjects`, and `FreedObjectNumbers`, the `AddedSignatureFields`,
   `CreatedSignatureFields`, and
@@ -7900,7 +7959,38 @@ makes `AreAllIntact` false), document-level `Issues`, and `AreAllIntact`. Each `
 - The verdict: `CertificationLevel` and `FieldLock` of the signature, `AreChangesPermitted`, `Issues`
   (`PdfSignatureIssue`: `Kind`, `Code`, `Severity`, and `Message`), and `IsIntact`, which is true when the byte range,
   digest, and signature are valid, the signature is bound to the revision it signed, a PAdES signer certificate is
-  bound, a timestamp, when present, is valid, and later changes are permitted.
+  bound, a timestamp, when present, is valid, and later changes are permitted (and, when you set
+  `RequireWholeFileCoverage`, the last signature covers the whole file).
+- The summary: `Checks`, always four `PdfVerificationCheck` entries in the order chain, revocation, timestamp, and
+  coverage, each with a `Result` of `Passed`, `Failed`, `Inconclusive`, or `NotChecked` and a `Message` for people (act
+  on `Kind` and `Result`, not on the text). It separates "good" from "not looked at": without a chain policy or trusted
+  roots the chain and revocation entries are `NotChecked`, a signature without a timestamp has a `NotChecked` timestamp
+  entry, and an application that requires a property requires `Passed`. The coverage entry is `Failed` whenever later
+  revisions follow the signature, although a signature followed by permitted changes is still `IsIntact`.
+
+```csharp
+foreach (var check in signature.Checks)
+{
+    Console.WriteLine($"  {check.Kind}: {check.Result}");
+}
+
+var chainPassed = signature.Checks.Single(check => check.Kind == PdfVerificationCheckKind.Chain).Result == PdfCheckResult.Passed;
+```
+
+A timestamp cannot be earlier than the signature it timestamps. `PdfTimestampInfo.IsTimeConsistent` is `false` when the
+time the token certifies is earlier than the signing time the signature claims (the later of `SigningTime` and
+`CmsSigningTime`) by more than `MaxTimestampClockSkew` (5 minutes by default, 0 to 1 day), which is also reported as an
+`InconsistentTimestamp` warning and turns the timestamp check to `Failed`. It does not change `IsIntact`. It is `null`
+when there is nothing to compare (a document timestamp, a token that does not decode, or no claimed time). A timestamp
+later than the claim is the normal case and is not judged, and one in the future of your clock is not either:
+verification has no trusted clock.
+
+By default a signature that later signatures or permitted changes follow is still intact, and `CoversWholeFile` says
+that bytes follow it. Set `RequireWholeFileCoverage` in `PdfVerificationOptions` when nothing may follow the last
+signature: the signature that reaches furthest (the one that covers the latest revision) must then cover the whole file,
+otherwise it gets an `IncompleteCoverage` error issue and is not intact, so `AreAllIntact` is false. Earlier signatures
+are not affected: a signature followed by a second signature or a document timestamp is the normal workflow. Nothing
+is thrown; the issues still say what followed.
 
 A signature is bound to the revision it signed when its signature dictionary was written in or before that revision and
 never rewritten afterwards, the byte range leaves out that dictionary's own `/Contents`, and the field already held the
@@ -7937,13 +8027,34 @@ computed over. To recover the whole document as the signer saw it, cut the file 
 
 Verification never trusts a certificate on its own: `IsIntact` says that the signed revision, the signature, and the
 changes made after it check out (a permitted later signature keeps it intact; `CoversWholeFile` and `Modifications` tell
-what followed), not whose key it was. To check the signer, give an `X509ChainPolicy` with the trust roots of your
-choice:
+what followed), not whose key it was. Without trust settings no chain is evaluated and `IsTrusted` is false. There are
+two ways to say whom to trust, and they exclude each other (giving both, or `IntermediateCertificates` without
+`TrustedRoots`, throws `ArgumentException` when you verify).
+
+**Roots you supply (offline).** `TrustedRoots` (and, if the signature does not embed them, `IntermediateCertificates`)
+make PdfKit build the policy itself: only those roots are trusted (not the system roots), a missing intermediate is
+never downloaded, and nothing is read from the network unless you choose `PdfRevocationMode.Online`:
 
 ```csharp
 using System.Security.Cryptography.X509Certificates;
 using DemaConsulting.PdfKit.Signing;
 
+using var root = X509CertificateLoader.LoadCertificateFromFile("company-root.cer");
+var verification = PdfSignatureVerifier.Verify(bytes, new PdfVerificationOptions { TrustedRoots = [root] });
+Console.WriteLine($"revocation mode {verification.RevocationMode}");
+var trusted = verification.Signatures.All(signature => signature.IsTrusted);
+```
+
+The lists are copied when set; keep the certificates alive while the options are used. An empty list trusts nothing. The
+time-stamping authority's chain is built from the same roots and intermediates, for the time-stamping purpose, at the
+time its token certifies, unless you set `TimestampChainPolicy`. A `TimestampChainPolicy` you set next to `TrustedRoots`
+keeps its own trust anchors and time, but gets the same revocation mode and certificate-download lock as the signer
+policy, so even one made with the platform defaults does not reach the network.
+
+**A chain policy you supply.** `ChainPolicy` is an `X509ChainPolicy` with the trust mode, roots, flags, and
+verification time of your choice, used as given (on a copy):
+
+```csharp
 var policy = new X509ChainPolicy
 {
     TrustMode = X509ChainTrustMode.CustomRootTrust,
@@ -7952,17 +8063,66 @@ var policy = new X509ChainPolicy
 policy.CustomTrustStore.Add(X509CertificateLoader.LoadCertificateFromFile("company-root.cer"));
 
 var verification = PdfSignatureVerifier.Verify(bytes, new PdfVerificationOptions { ChainPolicy = policy });
-var trusted = verification.Signatures.All(signature => signature.IsTrusted);
 ```
 
-`PdfSignatureInfo.Chain` (`PdfChainValidation`: `IsValid`, `Elements`, and `Status`) reports the result, and
-`IsTrusted` is `IsIntact` with a valid chain. The chain is built as the policy says, at its `VerificationTime` (the
-current time unless you set one, for example to the timestamp time); the certificates embedded in the signature are
-added to its extra store. `TimestampChainPolicy` checks the chain of the time-stamping authority in the same way (and
-is then used as given, with its own `VerificationTime`), and `ChainPolicy` is used for it when `TimestampChainPolicy`
-is not set; the authority's chain is then evaluated at the time the token certifies rather than at the policy's time,
-and an authority chain is always built for the time-stamping purpose (id-kp-timeStamping) unless the policy names
-application policies of its own.
+> **A policy with the platform defaults is online.** A new `X509ChainPolicy` checks revocation over the network and
+> downloads missing certificates, so a "trust this root" policy that does not set `RevocationMode` and
+> `DisableCertificateDownloads` reaches the network while it verifies. PdfKit uses your policy as given and reports the
+> mode in `PdfSignatureVerification.RevocationMode`. To keep a policy offline without touching it, set
+> `PdfVerificationOptions.RevocationMode` to `None` or `Offline`: that replaces the policy's mode and disables
+> certificate downloads on the copy, and does the same to a `TimestampChainPolicy` you supply. A `TimestampChainPolicy`
+> next to a chain policy that sets no `RevocationMode` is used as given, so it is online if it has the platform
+> defaults.
+
+`PdfSignatureInfo.Chain` (`PdfChainValidation`: `IsValid`, `Elements`, `Status`, and `Revocation`) reports the result,
+and `IsTrusted` is `IsIntact` with a valid chain. With a chain policy the chain is built as the policy says, at its
+`VerificationTime` (the current time unless you set one, for example to the timestamp time); the certificates embedded
+in the signature are added to its extra store. `TimestampChainPolicy` checks the chain of the time-stamping authority in
+the same way (and is then used as given, with its own `VerificationTime`), and the signer policy is used for it when
+`TimestampChainPolicy` is not set; the authority's chain is then evaluated at the time the token certifies rather than
+at the policy's time, and an authority chain is always built for the time-stamping purpose (id-kp-timeStamping) unless
+the policy names application policies of its own.
+
+**Revocation modes.** `PdfVerificationOptions.RevocationMode` (`PdfRevocationMode`) says how revocation is checked; the
+mode that was used is reported in `PdfSignatureVerification.RevocationMode`, and the outcome for each chain in
+`PdfChainValidation.Revocation` and the revocation entry of `Checks`:
+
+- `None` (the default with `TrustedRoots`): nothing is consulted and the result is `NotChecked`; never the network, for
+  the signer chain and for time-stamping authority chains (including a `TimestampChainPolicy` you supply).
+- `Offline`: only revocation data already on this machine (the platform's cache of earlier CRL and OCSP answers); never
+  the network, for the signer chain and for time-stamping authority chains alike.
+- `Online`: CRLs and OCSP responses at the addresses named in the certificates; the only mode that reaches the
+  network. (The exception is a chain policy you supply without any `RevocationMode`: it is used as given and may reach
+  the network by its own settings.)
+
+`Offline` does not read the revocation data embedded in the PDF (the document security store); that is not supported
+yet (see *Interoperability and Limitations*). It depends on the machine: the platform keeps a cache of CRLs by address,
+so the same file can verify offline where an earlier online check fetched the CRLs and fail where none was fetched.
+When `RevocationMode` is null, a `ChainPolicy` keeps its own mode and `TrustedRoots` means `None`. Setting it without a
+chain policy or trusted roots throws, because the setting would otherwise be silently ignored.
+
+**Unknown revocation fails closed.** A chain whose revocation status cannot be determined (offline with nothing cached,
+or an unreachable responder) is not valid: `IsTrusted` is false, `Revocation` is `Inconclusive`, and the issue says so.
+A revoked certificate is always invalid, with `Revocation` `Failed`. The one weaker policy is explicit:
+
+```csharp
+var options = new PdfVerificationOptions
+{
+    TrustedRoots = [root],
+    RevocationMode = PdfRevocationMode.Offline,
+    AcceptUnknownRevocation = true,
+};
+```
+
+> **`AcceptUnknownRevocation` is a weaker policy.** Set it only when a chain that could not be checked for revocation is
+> acceptable. It applies only when the unknown status is the only problem of the chain (every other status still makes
+> it invalid), it never overrides a revocation, and the result stays visible: `IsValid` is true but `Revocation` is
+> still `Inconclusive` and the unknown statuses remain in `Status`.
+>
+> Your own policy's `Ignore*RevocationUnknown` flags (`X509VerificationFlags.IgnoreEndRevocationUnknown` and the like)
+> are a separate, explicit opt-in that PdfKit honors: the platform then builds the chain despite the unknown revocation,
+> so the chain is valid without `AcceptUnknownRevocation`, but `Revocation` is still reported as `Inconclusive`, never
+> as `Passed`. Leave those flags unset to fail closed.
 
 ### Verification Limits
 
@@ -7983,8 +8143,9 @@ or not, is a disallowed change, so a multi-step workflow certified at that level
 document before certifying (create them with PdfDocumentSigner.AddEmptySignatureField). Set
 `AllowNewSignatureFieldsUnderFormFillCertification` in `PdfVerificationOptions` to accept new fields under `/P 2`, or
 certify with `FormFillingAndAnnotations`. Long-term validation (embedding revocation data in a document security store,
-PAdES B-LT and B-LTA) is not supported yet, nor are revocation checks beyond what the chain policy asks for, or signing
-encrypted documents.
+PAdES B-LT and B-LTA) is not supported yet, so revocation is checked only through the platform (the revocation mode
+above: the platform's cache when offline, the network when online) and never from data embedded in the PDF; signing
+encrypted documents is not supported either.
 
 ## The Issue Model
 
@@ -8236,6 +8397,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `font.license-restricted` | `PdfFontLicenseException` | The font's license does not permit embedding it. |
 | `font.license-bitmap-only` | `PdfFontLicenseException` | The font's license permits only bitmap embedding. |
 | `signing.failed` | `PdfSigningException` | A signature or document timestamp could not be created. |
+| `signing.timestamp-failed` | `PdfTimestampException` | A time-stamping authority failed while a token was requested. |
 | `resource.missing` | `PdfContentIssue`, `PdfIssue` | A named resource is not defined. |
 | `resource.invalid` | `PdfContentIssue`, `PdfIssue` | A named resource has the wrong type for its use. |
 | `resource.unreadable` | `PdfContentIssue`, `PdfIssue` | A named resource is defined but cannot be read. |
@@ -8334,6 +8496,8 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `signature.change-analysis-incomplete` | `PdfSignatureIssue` | Later changes could not be fully analyzed. |
 | `signature.not-covered` | `PdfSignatureIssue` | A signature does not cover the revision it should. |
 | `signature.invalid-certification` | `PdfSignatureIssue` | A certification signature is not valid. |
+| `signature.incomplete-coverage` | `PdfSignatureIssue` | The last signature does not cover the whole file. |
+| `signature.inconsistent-timestamp` | `PdfSignatureIssue` | A timestamp is earlier than the signing time. |
 
 #### Constants of PdfErrorCodes
 
@@ -8404,6 +8568,7 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `FontLicenseBitmapOnly` | `font.license-bitmap-only` |
 | `FontCMapUnavailable` | `font.cmap-unavailable` |
 | `SigningFailed` | `signing.failed` |
+| `SigningTimestampFailed` | `signing.timestamp-failed` |
 | `ResourceMissing` | `resource.missing` |
 | `ResourceInvalid` | `resource.invalid` |
 | `ResourceUnreadable` | `resource.unreadable` |
@@ -8501,6 +8666,8 @@ named here, grouped by family as in the class. The constant is the code in Pasca
 | `SignatureChangeAnalysisIncomplete` | `signature.change-analysis-incomplete` |
 | `SignatureNotCovered` | `signature.not-covered` |
 | `SignatureInvalidCertification` | `signature.invalid-certification` |
+| `SignatureIncompleteCoverage` | `signature.incomplete-coverage` |
+| `SignatureInconsistentTimestamp` | `signature.inconsistent-timestamp` |
 
 A new exception type of your own derives from `PdfException` (or a subtype) and overrides the protected `DefaultCode`
 property with the code of its failure: it is what `Code` returns when no code was given. `PdfException` returns
@@ -9897,7 +10064,9 @@ ReadOnlyMemory<byte> hash, PdfDigestAlgorithm digestAlgorithm, CancellationToken
 RFC 3161 timestamp token.
 
 `public sealed class PdfHttpTimestampClient : IPdfTimestampClient`: `PdfHttpTimestampClient(Uri serviceUri,
-HttpClient httpClient)`, `ServiceUri`, `PolicyOid`, `EstimatedTokenSize` (8,192), and `MaxResponseSize` (1 MiB).
+HttpClient httpClient)`, `ServiceUri`, `PolicyOid`, `EstimatedTokenSize` (8,192), `MaxResponseSize` (1 MiB),
+`TimeSpan? RequestTimeout` (none; 1 ms to 10 min per attempt), `int MaxRetries` (0; 0 to 5), and `TimeSpan RetryDelay`
+(1 s; 0 to 1 min, doubled per retry). The defaults send one request. See *Timestamps*.
 
 ### PdfSignatureVerifier and PdfVerificationOptions
 
@@ -9905,13 +10074,22 @@ HttpClient httpClient)`, `ServiceUri`, `PolicyOid`, `EstimatedTokenSize` (8,192)
 PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificationOptions? options = null)`.
 
 `public sealed record PdfVerificationOptions` (with `Default`; a limit below its minimum throws when it is set):
-`Password`, `X509ChainPolicy? ChainPolicy` and `TimestampChainPolicy` (null: no chain validation), `AnalyzeChanges`
-(`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`), `MaxInputSize` (1 GiB),
-`MaxSignatureContentsSize` (1 MiB),
-`MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10,000), and `MaxSignatures` (1,000).
+`Password`, `X509ChainPolicy? ChainPolicy` (used as given), `IReadOnlyList<X509Certificate2>? TrustedRoots` and
+`IntermediateCertificates` (offline trust; copied when set; exclusive with `ChainPolicy`),
+`PdfRevocationMode? RevocationMode` (null: the policy's own mode, `None` with `TrustedRoots`), `AcceptUnknownRevocation`
+(`false`: unknown revocation fails closed; `true` is a weaker policy), `RequireWholeFileCoverage` (`false`),
+`TimeSpan MaxTimestampClockSkew` (5 minutes; 0 to 1 day), `TimestampChainPolicy` (null: the signer policy),
+`AnalyzeChanges` (`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`), `MaxInputSize` (1 GiB),
+`MaxSignatureContentsSize` (1 MiB), `MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10,000), and `MaxSignatures`
+(1,000). Inconsistent trust options throw `ArgumentException` when verifying.
+
+`public enum PdfRevocationMode`: `None`, `Offline`, and `Online`. `public enum PdfCheckResult`: `NotChecked`, `Passed`,
+`Failed`, and `Inconclusive`. `public enum PdfVerificationCheckKind`: `Chain`, `Revocation`, `Timestamp`, and
+`Coverage`. `public sealed record PdfVerificationCheck(PdfVerificationCheckKind Kind, PdfCheckResult Result, string
+Message)`.
 
 `public sealed class PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `IsComplete`, `Issues`,
-and `AreAllIntact`.
+`PdfRevocationMode RevocationMode` (the mode of the signer chain policy that was used), and `AreAllIntact`.
 
 ### PdfSignatureInfo and Its Parts
 
@@ -9920,10 +10098,13 @@ and `AreAllIntact`.
 `CmsSigningTime`, `SignerCertificate`, `Certificates`, `DigestAlgorithmOid`, `SignatureAlgorithmOid`, `ByteRange`,
 `IsByteRangeValid`, `CoveredRevisionIndex`, `CoversWholeFile`, `IsDigestValid`, `IsSignatureValid`,
 `IsSigningCertificateBound`, `Timestamp`, `Chain`, `CertificationLevel`, `FieldLock`, `LaterRevisions`,
-`PdfModificationLevel Modifications`, `AreChangesPermitted`, `Issues`, `IsIntact`, and `IsTrusted`.
+`PdfModificationLevel Modifications`, `AreChangesPermitted`, `Issues`, `IReadOnlyList<PdfVerificationCheck> Checks`,
+`IsIntact`, and `IsTrusted`.
 
-`public sealed class PdfTimestampInfo`: `Time`, `Authority`, `PolicyOid`, `IsDecoded`, `IsImprintValid`,
-`IsSignatureValid`, `Chain`, and `IsValid`.
+`public sealed class PdfTimestampInfo`: `Time`, `Authority`, `PolicyOid`, `ImprintAlgorithmOid`, `SerialNumber`,
+`bool? IsTimeConsistent`, `IsDecoded`, `IsImprintValid`, `IsSignatureValid`, `Chain`, and `IsValid`.
+
+`public sealed class PdfChainValidation`: `IsValid`, `Elements`, `Status`, and `PdfCheckResult Revocation`.
 
 `public sealed class PdfChainValidation`: `IsValid`, `Elements`, and `Status`.
 
@@ -9937,8 +10118,8 @@ and `AreAllIntact`.
 `Severity`. `public enum
 PdfSignatureIssueKind`: `MalformedSignature`, `InvalidByteRange`, `ContentsMismatch`, `MalformedCms`, `Unsupported`,
 `WeakAlgorithm`, `DigestMismatch`, `InvalidSignature`, `SigningCertificateNotBound`, `InvalidTimestamp`,
-`UntrustedCertificate`, `DisallowedChanges`, `ChangeAnalysisIncomplete`, `SignatureNotCovered`, and
-`InvalidCertification`.
+`UntrustedCertificate`, `DisallowedChanges`, `ChangeAnalysisIncomplete`, `SignatureNotCovered`,
+`InvalidCertification`, `IncompleteCoverage` (an error), and `InconsistentTimestamp` (a warning).
 
 ### Object Model
 
@@ -9998,7 +10179,15 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
 - `PdfFontLicenseException`: a font whose embedding permissions forbid embedding; `int EmbeddingPermissions` is the
   font's `fsType` value.
 - `PdfSigningException` (signing package): a signature or document timestamp that cannot be made, such as a signer
-  that fails, a reserved space that is too small, or a field that is already signed.
+  that fails, a reserved space that is too small, or a field that is already signed. It is the one base type of every
+  seal failure. What `PdfDocumentSigner` throws that is not a `PdfSigningException`: `ArgumentException` (and its
+  derived types) for your mistakes, `InvalidOperationException` for a document that was repaired or needs repair,
+  `PdfUnsupportedFeatureException` for an encrypted document, and `OperationCanceledException` when your own token is
+  canceled.
+- `PdfTimestampException` (signing package; derives from `PdfSigningException`): a failure of the time-stamping
+  authority or its client. `PdfTimestampFailureKind Kind` (`Other`, `Unreachable`, `TimedOut`, `HttpStatus`,
+  `Rejected`, `ResponseTooLarge`, or `InvalidToken`), `HttpStatusCode? StatusCode`, and `bool IsTransient`; the cause is
+  the inner exception. See *Timestamps*.
 - `static class PdfErrorCodes`: the `const string` codes, grouped by family (`format.*`, `limit.*`, `encryption.*`,
   `feature.*`, `font.*`, `resource.*`, `content.*`, `text.*`, …).
 

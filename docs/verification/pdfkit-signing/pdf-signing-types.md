@@ -41,3 +41,9 @@ and an include lock without fields are refused; an exclude lock without fields i
 **PdfSigningException_Constructors_MessageAndCause**: the default, message, and message-and-cause constructors give a
 PdfKit exception with a non-empty default message, the given message, and the given cause. This scenario is tested by
 `PdfSigningException_Constructors_MessageAndCause`.
+
+**PdfTimestampException_Constructors_KindStatusTransientAndCode**: the timestamp exception is a signing exception and a
+PdfKit exception, caught by a handler for the signing exception, with the code `signing.timestamp-failed`, a default
+message, the kind other by default, no status, the given cause, and a transience that is true for the unreachable and
+timed-out kinds and for HTTP 408, 429, 500, 502, 503, and 504, and false for the other kinds and for HTTP 400, 401, and
+404. This scenario is tested by `PdfTimestampException_Constructors_KindStatusTransientAndCode`.

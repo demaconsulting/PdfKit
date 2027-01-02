@@ -37,8 +37,9 @@ and 32 bytes for the timestamp attribute wrapper.
    (leading zeros trimmed), and used when it verifies. A DER value can be exactly two coordinates long (about once in
    2²⁴ P-256 signatures), so the length alone never decides the form.
 4. A value in neither form, or one with no reading that verifies, is refused.
-5. With a timestamp client, request a token over the digest of the signature value and check it with the
-   PdfHttpTimestampClient unit's token check (decoded, imprint, signature). The imprint is compared
+5. With a timestamp client, request a token over the digest of the signature value with `RequestTimestampAsync`, which
+   calls the client and checks the token with the PdfHttpTimestampClient unit's token check (decoded, imprint,
+   signature). The imprint is compared
    with the digest that was requested, only when the token uses the requested digest algorithm: a token of another
    algorithm (SHA-1 for example) has no digest to be compared with and is refused. Keep its normalized DER and time.
 6. Encode ContentInfo/SignedData version 1: the digest algorithm, detached id-data content, the certificates
@@ -52,11 +53,20 @@ and 32 bytes for the timestamp attribute wrapper.
 chain, the attribute overhead with two digests, the issuer name, and the serial number, the largest signature value of
 the key (modulus length for RSA, two coordinates plus 9 bytes for ECDSA DER), and the timestamp reservation.
 
+**RequestTimestampAsync(client, digest, digestAlgorithm, subject, cancellationToken)** (internal, also used by the
+document timestamp path of `PdfDocumentSigner`): calls the client and classifies every failure of the authority as a
+`PdfTimestampException` with the cause as the inner exception: a `PdfTimestampException` of the client passes through
+unchanged (it already states its kind); an `OperationCanceledException` while the caller's token is not canceled is a
+timeout (`TimedOut`); an `HttpRequestException` is `Unreachable`; any other exception is `Other`. A cancellation through
+the caller's token propagates as a cancellation. It then checks the token (decoded, imprint of the requested digest and
+algorithm, signature) and refuses an unusable one as `InvalidToken`.
+
 ### Error Handling
 
-`PdfSigningException` for a null value, an ECDSA value in neither form, a value that does not verify, an invalid
-timestamp token, or a result that does not decode. Exceptions of the signer and the timestamp client propagate; the
-document signer wraps them. Cancellation propagates as `OperationCanceledException`.
+`PdfSigningException` for a null value, an ECDSA value in neither form, a value that does not verify, or a result that
+does not decode; `PdfTimestampException` (a `PdfSigningException`) for every failure of the timestamp authority and for
+an invalid token. Exceptions of the signer propagate; the document signer wraps them. Cancellation propagates as
+`OperationCanceledException`.
 
 ### Dependencies
 

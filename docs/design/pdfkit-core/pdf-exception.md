@@ -9,7 +9,7 @@ or its use. Its single responsibility is to classify a failure so that consumers
 type for "any PDF failure", and one derived type for each failure a consumer can act on differently.
 
 The unit consists of eight public types in the root `DemaConsulting.PdfKit` namespace (the signing library adds
-`PdfSigningException`, derived from `PdfException`) and one internal class:
+`PdfSigningException` and its subtype `PdfTimestampException`, derived from `PdfException`) and one internal class:
 
 - `PdfException` — the base of every PDF-specific exception.
 - `PdfFormatException` — malformed input that the library cannot recover from.
@@ -38,8 +38,9 @@ overload can be confused with a message and a cause) and a throw site writes
 `new PdfFormatException(message, offset) { Code = PdfErrorCodes.FormatXrefInvalid }`. The getter returns the code that
 was set, else the protected virtual **DefaultCode** of the type: `pdf.failure` for `PdfException`, `format.malformed`
 for `PdfFormatException`, `encryption.password-required` for `PdfPasswordException`, `feature.unsupported` for
-`PdfUnsupportedFeatureException`, `font.license-restricted` for `PdfFontLicenseException`, and `signing.failed` for
-`PdfSigningException`. Setting an empty code throws `ArgumentException`.
+`PdfUnsupportedFeatureException`, `font.license-restricted` for `PdfFontLicenseException`, `signing.failed` for
+`PdfSigningException`, and `signing.timestamp-failed` for `PdfTimestampException`. Setting an empty code throws
+`ArgumentException`.
 
 **PdfPasswordException.Filter**, **SubFilter**, **Version**, **Revision**: the `/Filter`, `/SubFilter`, `/V`, and `/R`
 of the encryption dictionary, set by `StandardSecurityHandler` (whose `CreatePasswordException` also chooses between
@@ -123,7 +124,9 @@ they come from (the user guide lists every code with its meaning):
   `PdfFontLicenseException`), and `font.license-bitmap-only`; set by the CFF, sfnt, and AFM readers, the standard font
   data, the encodings, the embedded font loader, and the interpreter's font issues.
 - **signing**: `signing.failed`, the default of `PdfSigningException`, which also wraps the `CryptographicException` of
-  a private key the platform cannot use.
+  a private key the platform cannot use, and `signing.timestamp-failed`, the default of its subtype
+  `PdfTimestampException` (a failure of a time-stamping authority). The `signature.*` codes include
+  `signature.incomplete-coverage` and `signature.inconsistent-timestamp`.
 - **structure, pdfua, pdfa, signature**: `structure.cyclic-element`, `structure.shared-element`,
   `structure.invalid-kid`, `structure.missing-type`, `structure.role-map-cycle`, `structure.missing-page`,
   `structure.invalid-attribute`, `structure.unresolved-object` (the defects of the structure tree), one `pdfua.*` code

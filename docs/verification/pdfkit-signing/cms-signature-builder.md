@@ -67,3 +67,14 @@ tested by `CmsSignatureBuilder_BuildAsync_TokenFromNonTimeStampingCertificate_Th
 **CmsSignatureBuilder_BuildAsync_TokenFromMixedPurposeCertificate_Throws** (error path): a token with the right SHA-256
 imprint signed by a certificate whose critical extended key usage lists time stamping and code signing is refused. This
 scenario is tested by `CmsSignatureBuilder_BuildAsync_TokenFromMixedPurposeCertificate_Throws`.
+
+**CmsSignatureBuilder_BuildAsync_AuthorityFails_RaisesTimestampExceptionWithInnerCause** (error path): an authority that
+fails with a transport exception, a cancellation exception while the caller did not cancel, an unrelated exception, or
+a timestamp exception of its own is reported as a timestamp exception of kind unreachable, timed out, other, and the
+client's own kind, with the cause as the inner exception (the client's exception itself for the last). This scenario is
+tested by `CmsSignatureBuilder_BuildAsync_AuthorityFails_RaisesTimestampExceptionWithInnerCause`.
+
+**CmsSignatureBuilder_BuildAsync_GarbageTokenOrCallerCancel_InvalidTokenOrCancellation** (error path): a token that is
+garbage is a timestamp exception of kind invalid token; when the caller's token is canceled, the cancellation of the
+authority stays a cancellation and is not a PdfKit exception. This scenario is tested by
+`CmsSignatureBuilder_BuildAsync_GarbageTokenOrCallerCancel_InvalidTokenOrCancellation`.

@@ -349,6 +349,48 @@ sections:
           - PdfKitSigning_Sign_SignatureTimestamp_EmbedsValidToken
           - PdfKitSigning_Verify_TimestampWrongImprint_ReportsInvalidTimestamp
 
+      - id: PdfKitSigning-OfflineVerification
+        title: >-
+          The library shall verify signatures against caller-supplied trusted roots and intermediates without reaching
+          the network unless online revocation is explicitly chosen (for signer and time-stamping authority chains
+          alike), state the revocation mode used, treat revocation
+          that cannot be determined as a failure unless the caller explicitly accepts it (never overriding a
+          revocation), summarize for every signature what was checked, not checked, or inconclusive, and optionally
+          require the last signature to cover the whole file.
+        tags: [system]
+        justification: |
+          Evidence handling, air-gapped and privacy-sensitive verification must not leak requests to third parties,
+          and a result must never present an unexamined property as a pass.
+        children:
+          - PdfKitSigning-PdfSignatureVerifier-OfflineTrust
+          - PdfKitSigning-PdfSignatureVerifier-RevocationMode
+          - PdfKitSigning-PdfSignatureVerifier-Checks
+          - PdfKitSigning-PdfSignatureVerifier-StrictCoverage
+          - PdfKitSigning-PdfSignatureVerifier-TimestampDetails
+        tests:
+          - PdfKitSigning_Verify_OfflineTrustedRoots_NoNetworkAndStatedRevocationMode
+
+      - id: PdfKitSigning-TimestampFailures
+        title: >-
+          The library shall report every failure of a time-stamping authority while signing as one exception type
+          derived from the signing exception, with the kind of failure, the HTTP status, whether it is transient, and
+          the cause, and shall offer an opt-in, bounded timeout and retry policy for its HTTP timestamp client that
+          sends a single request by default.
+        tags: [system]
+        justification: |
+          Callers of a signing service must distinguish an authority that is down from a key failure or their own
+          cancellation, and retries must never add network traffic that was not asked for.
+        children:
+          - PdfKitSigning-PdfSigningTypes-TimestampException
+          - PdfKitSigning-CmsSignatureBuilder-TimestampFailures
+          - PdfKitSigning-PdfDocumentSigner-Failures
+          - PdfKitSigning-PdfDocumentSigner-DocumentTimestamp
+          - PdfKitSigning-PdfHttpTimestampClient-FailureKinds
+          - PdfKitSigning-PdfHttpTimestampClient-Timeout
+          - PdfKitSigning-PdfHttpTimestampClient-Retry
+        tests:
+          - PdfKitSigning_Sign_TimestampAuthorityDown_SinglePdfSigningExceptionBaseCatchable
+
       - id: PdfKitSigning-LaterChanges
         title: >-
           The library shall report, for each signature, the revisions added after it with the objects they added,

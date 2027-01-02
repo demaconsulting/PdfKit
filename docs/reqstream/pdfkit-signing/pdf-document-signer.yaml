@@ -25,14 +25,19 @@ sections:
           - id: PdfKitSigning-PdfDocumentSigner-Failures
             title: >-
               The PdfDocumentSigner unit shall stop on cancellation and report a failure of the signer or the
-              time-stamping authority as a signing exception with the cause, writing nothing to the output; shall
+              time-stamping authority as a signing exception with the cause (a failure of the authority as the derived
+              timestamp exception), writing nothing to the output; shall treat as a cancellation only a cancellation
+              that the caller requested, reporting a timeout that the caller did not request as a signing failure; shall
               honor cancellation only before the first byte is written; and shall truncate a seekable output stream to
               the end of the signed file, so that it holds exactly that file.
             justification: |
-              A failed signature must never leave a partial file, and callers need the underlying cause.
+              A failed signature must never leave a partial file, callers need the underlying cause, and a timeout
+              must not be mistaken for the caller's own cancellation.
             tests:
               - PdfDocumentSigner_SignAsync_CanceledOrSignerFails_NothingWritten
               - PdfDocumentSigner_SignAsync_LongerExistingStream_TruncatedToSignedFile
+              - PdfDocumentSigner_SignAsync_TimestampTimeout_NotReportedAsCancellation
+              - PdfDocumentSigner_SignAsync_SignerTimeout_NotReportedAsCancellation
 
           - id: PdfKitSigning-PdfDocumentSigner-Update
             title: >-
@@ -102,3 +107,4 @@ sections:
               A document timestamp is evidence of time only when its token is valid for the document.
             tests:
               - PdfDocumentSigner_AddDocumentTimestampAsync_TokenChecked
+              - PdfDocumentSigner_AddDocumentTimestampAsync_AuthorityFails_RaisesTimestampException

@@ -157,3 +157,96 @@ sections:
               signs). For 21 CFR Part 11 manifestations (11.50) the meaning of a signature is part of the record.
             tests:
               - PdfSignatureVerifier_Verify_CertificationClaims_OnlySignedFirstCertification
+
+          - id: PdfKitSigning-PdfSignatureVerifier-OfflineTrust
+            title: >-
+              The PdfSignatureVerifier unit shall, when the caller supplies trusted roots (and optionally
+              intermediates), build the chain itself with only those roots trusted, without downloading any
+              certificate or reading any revocation data from the network unless revocation mode online is chosen,
+              and apply the same revocation mode and download lock to a caller-supplied timestamp chain policy, so that
+              neither the signer chain nor a time-stamping authority chain reaches the network; shall refuse a chain
+              policy together with trusted roots, intermediates without roots, and a revocation
+              mode without either, and a list with a null item; shall apply the same roots to the chain of a
+              time-stamping authority without a policy of its own, judged at the time its token certifies; and shall use a
+              chain policy given alone (and a timestamp policy next to it) as given, reporting its effective revocation
+              mode.
+            justification: |
+              A verifier that is told to trust only a private root must not reach for the network behind the
+              caller's back (privacy, air-gapped and evidence-handling use), and a security setting must not be
+              silently ignored, for the authority's chain as much as for the signer's. Proven with a loopback listener
+              that counts connections, including online positive controls for the signer and the authority chain, so
+              that the absence of a connection is meaningful.
+            tests:
+              - PdfSignatureVerifier_Verify_TrustedRootsOffline_ChainValidNoNetwork
+              - PdfSignatureVerifier_Verify_TrustedRoots_MissingIntermediate_PartialChainNoDownload
+              - PdfSignatureVerifier_Verify_InvalidTrustOptions_Throw
+              - PdfSignatureVerifier_Verify_TimestampChainUnderTrustedRoots_OfflineAtTokenTime
+              - PdfSignatureVerifier_Verify_TrustedRoots_TimestampFallback_UsesRootsNoNetwork
+              - PdfSignatureVerifier_Verify_TrustedRoots_DefaultTimestampPolicy_LockedNoNetwork
+              - PdfSignatureVerifier_Verify_LegacyChainPolicyMode_DefaultTimestampPolicy_LockedNoNetwork
+              - PdfSignatureVerifier_Verify_LegacyPolicies_WithoutMode_TimestampChainGoesOnline
+              - PdfSignatureVerifier_Verify_LegacyChainPolicy_UsedAsGiven_ModeReported
+              - PdfKitSigning_Verify_OfflineTrustedRoots_NoNetworkAndStatedRevocationMode
+
+          - id: PdfKitSigning-PdfSignatureVerifier-RevocationMode
+            title: >-
+              The PdfSignatureVerifier unit shall report the revocation mode used (none, offline using only data the
+              platform already holds, or online), shall contact the network for revocation only in the online mode
+              (an explicit mode override also disabling certificate downloads of a chain policy and of a timestamp chain
+              policy for the other modes), shall treat a chain whose revocation status cannot be determined, for a
+              signer or a time-stamping authority, as not valid with an
+              inconclusive revocation result unless the caller explicitly accepts unknown revocation, in which case the
+              chain is valid only when that is its sole problem and the result stays inconclusive, shall never accept
+              a revoked certificate, and shall honor the caller's own ignore-unknown-revocation verification flags of a
+              chain policy as an explicit opt-in, reporting the result as inconclusive.
+            justification: |
+              Revocation that cannot be determined must never look like a pass: unknown fails closed, the one weaker
+              policy is an explicit opt-in that stays visible in the result, and a revocation is final. A policy the
+              caller wrote with its own ignore flags is the caller's explicit choice and is not rewritten.
+            tests:
+              - PdfSignatureVerifier_Verify_RevocationModeNone_NotCheckedAndNoNetwork
+              - PdfSignatureVerifier_Verify_RevocationModeOffline_NothingCached_FailsClosedNoNetwork
+              - PdfSignatureVerifier_Verify_RevocationModeOffline_AcceptUnknown_ChainValidButInconclusive
+              - PdfSignatureVerifier_Verify_RevocationModeOnline_FetchesCrl_GoodAndRevoked
+              - PdfSignatureVerifier_Verify_RevocationModeOffline_AfterOnline_UsesCacheNoNetwork
+              - PdfSignatureVerifier_Verify_RevocationModeOverridesLegacyPolicy_DownloadsDisabled
+              - PdfSignatureVerifier_Verify_OfflineMode_TimestampChain_FailsClosedUnlessAccepted
+              - PdfSignatureVerifier_Verify_AcceptUnknownRevocation_OtherStatus_StaysInvalid
+              - PdfSignatureVerifier_Verify_LegacyPolicyIgnoresUnknownRevocation_HonoredAndInconclusive
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Checks
+            title: >-
+              The PdfSignatureVerifier unit shall list for every signature exactly four checks (chain, revocation,
+              timestamp, and coverage), in that order, each reported as passed, failed, inconclusive, or not checked, so
+              that a property that was not examined is never reported as passed.
+            justification: |
+              Applications show what was and was not verified; the absence of a failure must not read as a pass.
+            tests:
+              - PdfSignatureVerifier_Verify_Checks_ReportsChainRevocationTimestampCoverage
+
+          - id: PdfKitSigning-PdfSignatureVerifier-StrictCoverage
+            title: >-
+              The PdfSignatureVerifier unit shall, when whole-file coverage is required, report the signature that
+              covers the latest revision as not intact with an incomplete-coverage issue when bytes follow it, shall
+              not affect earlier signatures or a signature followed by a document timestamp that covers the whole file,
+              and shall leave the default behavior unchanged.
+            justification: |
+              Some workflows require that nothing follows the last signature; the check is opt-in because a signature
+              followed by permitted changes is otherwise normal, and it is reported rather than thrown.
+            tests:
+              - PdfSignatureVerifier_Verify_RequireWholeFileCoverage_LastSignatureFollowedByChange_NotIntact
+              - PdfSignatureVerifier_Verify_RequireWholeFileCoverage_SignatureFollowedByDocTimestamp_StillIntact
+
+          - id: PdfKitSigning-PdfSignatureVerifier-TimestampDetails
+            title: >-
+              The PdfSignatureVerifier unit shall report for a timestamp its certified time, policy, imprint algorithm,
+              serial number, authority, and authority chain, and for a signature timestamp whether its time is
+              consistent with the signing time the signature claims (not earlier beyond a configurable tolerance), as a
+              warning that does not change whether the signature is intact and not at all for a document timestamp.
+            justification: |
+              A timestamp cannot precede what it timestamps; the details let an auditor reproduce the evidence, and the
+              inconsistency is reported without changing the verdicts of existing callers.
+            tests:
+              - PdfSignatureVerifier_Verify_TimestampDetails_ReportsImprintAlgorithmSerialGenTimeAuthorityChain
+              - PdfSignatureVerifier_Verify_TimestampBeforeClaimedSigningTime_InconsistentWarningIntactUnchanged
+              - PdfSignatureVerifier_Verify_TimestampBeforeClaimedSigningTime_DocumentTimestamp_NoConsistencyClaim
