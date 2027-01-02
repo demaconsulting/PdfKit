@@ -30,10 +30,13 @@ internal sealed class OfflineTrustFixture : IDisposable
         var rootCrl = Guard.UrlFor("root.crl").AbsoluteUri;
         var issuer = Guard.UrlFor("intermediate.cer").AbsoluteUri;
 
-        Root = CreateCa("CN=Offline Test Root", null, null);
-        Intermediate = CreateCa("CN=Offline Test Intermediate", Root, rootCrl);
-        Leaf = CreateLeaf(intermediateCrl, issuer);
-        Tsa = CreateLeaf(intermediateCrl, issuer, "CN=Offline Test TSA", timeStamping: true);
+        // Unique subject names: .NET on Linux keeps downloaded intermediates and CRLs in per-user stores keyed by name, so
+        // a fixed name would let one fixture's stale issuer (different key) be picked for the next fixture's chain.
+        var id = Guid.NewGuid().ToString("N")[..12];
+        Root = CreateCa($"CN=Offline Test Root {id}", null, null);
+        Intermediate = CreateCa($"CN=Offline Test Intermediate {id}", Root, rootCrl);
+        Leaf = CreateLeaf(intermediateCrl, issuer, $"CN=Offline Test Signer {id}");
+        Tsa = CreateLeaf(intermediateCrl, issuer, $"CN=Offline Test TSA {id}", timeStamping: true);
     }
 
     /// <summary>
