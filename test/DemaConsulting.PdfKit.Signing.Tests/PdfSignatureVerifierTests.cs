@@ -13,7 +13,7 @@ namespace DemaConsulting.PdfKit.Signing.Tests;
 ///     Inputs are files signed by the library (the signer is test infrastructure here, not a dependency of the unit)
 ///     and the pyHanko fixtures, changed in place where a test needs a defect.
 /// </remarks>
-public class PdfSignatureVerifierTests
+public partial class PdfSignatureVerifierTests
 {
     /// <summary>
     ///     Proves that an unsigned document has no signatures and reports its revisions.

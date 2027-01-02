@@ -242,7 +242,7 @@ public class CmsSignatureBuilderTests
         var authority = new TestTimestampAuthority { Fault = fault };
 
         // Act / Assert: the token is refused
-        await Assert.ThrowsAsync<PdfSigningException>(() => CmsSignatureBuilder.BuildAsync(
+        await Assert.ThrowsAsync<PdfTimestampException>(() => CmsSignatureBuilder.BuildAsync(
             TestCertificates.Signer(), PdfDigestAlgorithm.Sha256, SHA256.HashData(Content), null, authority, TestContext.Current.CancellationToken));
     }
 
@@ -266,7 +266,7 @@ public class CmsSignatureBuilderTests
         var sha256 = new FixedTokenClient(TestTimestampAuthority.CreateToken(SHA256.HashData(value), TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, time));
 
         // Act / Assert: the SHA-1 token is refused, and the SHA-256 token over the same value is embedded
-        await Assert.ThrowsAsync<PdfSigningException>(() => CmsSignatureBuilder.BuildAsync(
+        await Assert.ThrowsAsync<PdfTimestampException>(() => CmsSignatureBuilder.BuildAsync(
             signer, PdfDigestAlgorithm.Sha256, digest, null, sha1, token));
         var stamped = await CmsSignatureBuilder.BuildAsync(signer, PdfDigestAlgorithm.Sha256, digest, null, sha256, token);
         Assert.Equal(time, stamped.TimestampTime);
@@ -290,7 +290,7 @@ public class CmsSignatureBuilderTests
             SHA256.HashData(value), TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, DateTimeOffset.UtcNow, authority: TestCertificates.EcP256));
 
         // Act / Assert: the token is refused
-        await Assert.ThrowsAsync<PdfSigningException>(() => CmsSignatureBuilder.BuildAsync(
+        await Assert.ThrowsAsync<PdfTimestampException>(() => CmsSignatureBuilder.BuildAsync(
             signer, PdfDigestAlgorithm.Sha256, digest, null, forged, token));
     }
 
@@ -313,8 +313,68 @@ public class CmsSignatureBuilderTests
             SHA256.HashData(value), TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, DateTimeOffset.UtcNow, authority: mixed));
 
         // Act / Assert: the token is refused
-        await Assert.ThrowsAsync<PdfSigningException>(() => CmsSignatureBuilder.BuildAsync(
+        await Assert.ThrowsAsync<PdfTimestampException>(() => CmsSignatureBuilder.BuildAsync(
             signer, PdfDigestAlgorithm.Sha256, digest, null, forged, token));
+    }
+
+    /// <summary>
+    ///     Proves that every failure of the authority reaches the caller as a timestamp exception with the cause as its
+    ///     inner exception and the right kind, that a timestamp exception of a client passes through unchanged, and
+    ///     that an unusable token is an invalid-token failure.
+    /// </summary>
+    /// <param name="failure">The failure the authority raises.</param>
+    /// <param name="kind">The expected kind.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("Http", PdfTimestampFailureKind.Unreachable)]
+    [InlineData("Timeout", PdfTimestampFailureKind.TimedOut)]
+    [InlineData("Custom", PdfTimestampFailureKind.Other)]
+    [InlineData("Passthrough", PdfTimestampFailureKind.Rejected)]
+    public async Task CmsSignatureBuilder_BuildAsync_AuthorityFails_RaisesTimestampExceptionWithInnerCause(
+        string failure,
+        PdfTimestampFailureKind kind)
+    {
+        // Arrange: an authority that fails in the given way
+        var cause = failure switch
+        {
+            "Http" => new HttpRequestException("connection refused"),
+            "Timeout" => (Exception)new TaskCanceledException("timed out"),
+            "Passthrough" => new PdfTimestampException("rejected") { Kind = PdfTimestampFailureKind.Rejected },
+            _ => new InvalidOperationException("custom failure"),
+        };
+        var authority = new FailingTimestampClient(cause);
+
+        // Act: build with a timestamp while the caller does not cancel
+        var exception = await Assert.ThrowsAsync<PdfTimestampException>(() => CmsSignatureBuilder.BuildAsync(
+            TestCertificates.Signer(), PdfDigestAlgorithm.Sha256, SHA256.HashData(Content), null, authority, TestContext.Current.CancellationToken));
+
+        // Assert: the kind, and the cause (the exception itself for a timestamp exception)
+        Assert.Equal(kind, exception.Kind);
+        Assert.Same(cause, failure == "Passthrough" ? exception : exception.InnerException);
+    }
+
+    /// <summary>
+    ///     Proves that an unusable token is raised as a timestamp exception of kind invalid token, and that the caller's
+    ///     own cancellation is not converted.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_BuildAsync_GarbageTokenOrCallerCancel_InvalidTokenOrCancellation()
+    {
+        // Arrange: an authority with garbage, and a token that is already canceled
+        var garbage = new TestTimestampAuthority { Fault = TestTimestampFault.Garbage };
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+
+        // Act
+        var invalid = await Assert.ThrowsAsync<PdfTimestampException>(() => CmsSignatureBuilder.BuildAsync(
+            TestCertificates.Signer(), PdfDigestAlgorithm.Sha256, SHA256.HashData(Content), null, garbage, TestContext.Current.CancellationToken));
+        var cancellation = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CmsSignatureBuilder.BuildAsync(
+            TestCertificates.Signer(), PdfDigestAlgorithm.Sha256, SHA256.HashData(Content), null, new FailingTimestampClient(new TaskCanceledException()), canceled.Token));
+
+        // Assert: invalid token kind; the caller's cancellation stays a cancellation
+        Assert.Equal(PdfTimestampFailureKind.InvalidToken, invalid.Kind);
+        Assert.IsNotAssignableFrom<PdfException>(cancellation);
     }
 
     /// <summary>

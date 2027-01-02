@@ -54,6 +54,33 @@ public sealed class PdfTimestampInfo
     public string? PolicyOid { get; internal init; }
 
     /// <summary>
+    ///     Gets the object identifier of the hash algorithm of the token's message imprint, or null when the token does
+    ///     not decode.
+    /// </summary>
+    public string? ImprintAlgorithmOid { get; internal init; }
+
+    /// <summary>
+    ///     Gets the serial number the authority gave the token, in hexadecimal without separators, or null when the
+    ///     token does not decode.
+    /// </summary>
+    public string? SerialNumber { get; internal init; }
+
+    /// <summary>
+    ///     Gets whether the time the token certifies is consistent with the signing time the signature claims: true
+    ///     when <see cref="Time"/> is not earlier than the claim (the later of <see cref="PdfSignatureInfo.SigningTime"/>
+    ///     and <see cref="PdfSignatureInfo.CmsSigningTime"/>) by more than
+    ///     <see cref="PdfVerificationOptions.MaxTimestampClockSkew"/>, false when it is; null when there is nothing to
+    ///     compare (a document timestamp, a token that does not decode, or a signature that claims no time).
+    /// </summary>
+    /// <remarks>
+    ///     A timestamp proves that the signature existed at its time, so it cannot precede the time the signer claims.
+    ///     Only that direction is checked: a timestamp later than the claim is the normal case, and a timestamp in the
+    ///     future of the verifier is not judged, because verification has no trusted clock. An inconsistency is
+    ///     reported as an issue of kind <see cref="PdfSignatureIssueKind.InconsistentTimestamp"/>.
+    /// </remarks>
+    public bool? IsTimeConsistent { get; internal init; }
+
+    /// <summary>
     ///     Gets a value indicating whether the token decoded.
     /// </summary>
     public bool IsDecoded { get; internal init; }

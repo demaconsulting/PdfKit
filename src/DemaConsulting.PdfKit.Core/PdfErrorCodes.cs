@@ -79,10 +79,12 @@ namespace DemaConsulting.PdfKit;
 ///             </description>
 ///         </item>
 ///         <item>
-///             <term><c>pdfa.*</c>, <c>pdfua.*</c>, <c>signature.*</c> (checker and verifier issues), <c>signing.failed</c> (an exception)</term>
+///             <term><c>pdfa.*</c>, <c>pdfua.*</c>, <c>signature.*</c> (checker and verifier issues), <c>signing.failed</c> and <c>signing.timestamp-failed</c> (exceptions)</term>
 ///             <description>
 ///                 Findings about conformance or signatures are never thrown: report them to the user. A signing attempt
-///                 that cannot complete throws <c>PdfSigningException</c> with <c>signing.failed</c> (Signing package).
+///                 that cannot complete throws <c>PdfSigningException</c> with <c>signing.failed</c>, or its subtype
+///                 <c>PdfTimestampException</c> with <c>signing.timestamp-failed</c> when the time-stamping authority
+///                 failed (Signing package).
 ///             </description>
 ///         </item>
 ///     </list>
@@ -471,6 +473,12 @@ public static class PdfErrorCodes
     ///     <c>PdfSigningException</c>).
     /// </summary>
     public const string SigningFailed = "signing.failed";
+
+    /// <summary>
+    ///     A time-stamping authority, or the client that reaches it, failed while a signature timestamp or document
+    ///     timestamp was being requested (the default of the signing library's <c>PdfTimestampException</c>).
+    /// </summary>
+    public const string SigningTimestampFailed = "signing.timestamp-failed";
 
     /// <summary>
     ///     A named resource (font, XObject, graphics state, color space, pattern, shading, or property list) is not
@@ -980,4 +988,15 @@ public static class PdfErrorCodes
     ///     A certification signature is not valid (a signature issue).
     /// </summary>
     public const string SignatureInvalidCertification = "signature.invalid-certification";
+
+    /// <summary>
+    ///     A signature does not cover the whole file although the caller required it to (a signature issue).
+    /// </summary>
+    public const string SignatureIncompleteCoverage = "signature.incomplete-coverage";
+
+    /// <summary>
+    ///     The time certified by a timestamp is not consistent with the signing time the signature claims (a signature
+    ///     issue).
+    /// </summary>
+    public const string SignatureInconsistentTimestamp = "signature.inconsistent-timestamp";
 }

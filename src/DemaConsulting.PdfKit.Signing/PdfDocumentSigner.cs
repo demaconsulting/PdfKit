@@ -175,7 +175,8 @@ public static class PdfDocumentSigner
     /// <exception cref="PdfSigningException">
     ///     Thrown when the document's permissions forbid the signature, the field cannot be used, the appearance text
     ///     cannot be shown, the reserved space is too small, or the signer or authority fails or returns an unusable
-    ///     value (the cause is the inner exception).
+    ///     value (the cause is the inner exception). A failure of the time-stamping authority, including a timeout that
+    ///     the caller did not request, is the derived <see cref="PdfTimestampException"/>.
     /// </exception>
     /// <exception cref="PdfFormatException">Thrown when an object of the document cannot be read.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
@@ -236,8 +237,11 @@ public static class PdfDocumentSigner
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document is encrypted.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the document was repaired.</exception>
     /// <exception cref="PdfSigningException">
-    ///     Thrown when the field cannot be used, the reserved space is too small, or the authority fails or returns an
-    ///     unusable token.
+    ///     Thrown when the field cannot be used or the reserved space is too small.
+    /// </exception>
+    /// <exception cref="PdfTimestampException">
+    ///     Thrown (it is a <see cref="PdfSigningException"/>) when the authority fails, times out while the caller did
+    ///     not cancel, or returns an unusable token; see <see cref="PdfTimestampException.Kind"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     /// <exception cref="IOException">Thrown when writing to the stream fails.</exception>
@@ -422,7 +426,8 @@ public static class PdfDocumentSigner
                         digest,
                         options.SubFilter == PdfSubFilter.Pkcs7Detached ? signingTime : null,
                         options.TimestampClient,
-                        token)).ConfigureAwait(false);
+                        token),
+                    token).ConfigureAwait(false);
                 return (cms.Encoded, signingTime, cms.TimestampTime);
             },
             cancellationToken);
@@ -454,18 +459,12 @@ public static class PdfDocumentSigner
             document => PrepareTimestamp(document, options),
             async (digest, token) =>
             {
-                // The token's imprint must be the digest of the covered bytes, and it must verify
-                var received = await ProduceAsync(() => client.GetTimestampTokenAsync(digest, algorithm, token)).ConfigureAwait(false);
-                var check = TimestampToken.Check(
-                    received ?? [],
-                    name => name == algorithm.ToHashAlgorithmName() ? digest : []);
-                if (!check.IsDecoded || !check.IsImprintValid || !check.IsSignatureValid || check.Time is null)
-                {
-                    throw new PdfSigningException(
-                        "The time-stamping authority returned a token that is malformed, does not cover the document, or does not verify.");
-                }
-
-                return (check.Encoded, check.Time.Value, check.Time);
+                // The token's imprint must be the digest of the covered bytes, and it must verify; every failure of the
+                // authority is a PdfTimestampException
+                var check = await CmsSignatureBuilder
+                    .RequestTimestampAsync(client, digest, algorithm, "the document", token)
+                    .ConfigureAwait(false);
+                return (check.Encoded, check.Time!.Value, check.Time);
             },
             cancellationToken);
     }
@@ -892,19 +891,25 @@ public static class PdfDocumentSigner
     }
 
     /// <summary>
-    ///     Calls the signer or the authority, wrapping its failures.
+    ///     Calls the signer, wrapping its failures.
     /// </summary>
+    /// <remarks>
+    ///     A cancellation is passed on only when the caller's token is canceled; a <see cref="OperationCanceledException"/>
+    ///     raised while the caller did not cancel is a timeout of the signer and is a signing failure. The time-stamping
+    ///     authority is classified separately (see <see cref="CmsSignatureBuilder.RequestTimestampAsync"/>).
+    /// </remarks>
     /// <typeparam name="T">The result type.</typeparam>
     /// <param name="call">The call.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
     /// <returns>The result.</returns>
-    /// <exception cref="PdfSigningException">Thrown for every failure except cancellation.</exception>
-    private static async Task<T> ProduceAsync<T>(Func<Task<T>> call)
+    /// <exception cref="PdfSigningException">Thrown for every failure except the caller's cancellation.</exception>
+    private static async Task<T> ProduceAsync<T>(Func<Task<T>> call, CancellationToken cancellationToken)
     {
         try
         {
             return await call().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not PdfSigningException)
+        catch (Exception ex) when (ex is not PdfSigningException && (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
         {
             throw new PdfSigningException("The signer or time-stamping authority failed: " + ex.Message, ex);
         }

@@ -80,3 +80,17 @@ sections:
               - CmsSignatureBuilder_BuildAsync_TokenOfOtherDigestAlgorithm_Throws
               - CmsSignatureBuilder_BuildAsync_TokenFromNonTimeStampingCertificate_Throws
               - CmsSignatureBuilder_BuildAsync_TokenFromMixedPurposeCertificate_Throws
+
+          - id: PdfKitSigning-CmsSignatureBuilder-TimestampFailures
+            title: >-
+              The CmsSignatureBuilder unit shall raise every failure of the time-stamping authority, and every token
+              it refuses, as a PdfTimestampException with the cause as its inner exception (unreachable for a transport
+              exception, timed out for a cancellation that the caller did not request, invalid token for an unusable
+              token, other for any other exception), keep the kind of a timestamp exception that the client raised, and
+              leave the caller's own cancellation as a cancellation.
+            justification: |
+              Callers handle one failure type for the authority, can tell it from a signer failure and from their own
+              cancellation, and keep the cause for diagnosis.
+            tests:
+              - CmsSignatureBuilder_BuildAsync_AuthorityFails_RaisesTimestampExceptionWithInnerCause
+              - CmsSignatureBuilder_BuildAsync_GarbageTokenOrCallerCancel_InvalidTokenOrCancellation

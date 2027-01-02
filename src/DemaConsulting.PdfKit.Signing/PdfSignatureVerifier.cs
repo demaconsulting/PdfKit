@@ -128,6 +128,8 @@ public static class PdfSignatureVerifier
     public static PdfSignatureVerification Verify(ReadOnlyMemory<byte> pdf, PdfVerificationOptions? options = null)
     {
         options ??= PdfVerificationOptions.Default;
+        options.Validate();
+        var chainPolicy = VerificationChainPolicy.Create(options);
         using var document = PdfDocument.Open(pdf, options.Password);
 
         // The signature fields; a damaged or oversized field tree is reported, not thrown. Any limit or failure leaves
@@ -176,7 +178,7 @@ public static class PdfSignatureVerifier
         }
 
         var verified = signed.Take(options.MaxSignatures).ToList();
-        using var context = new VerificationContext(pdf, document, options, verified, claimedCertification);
+        using var context = new VerificationContext(pdf, document, options, chainPolicy, verified, claimedCertification);
         var signatures = verified.Select(context.VerifySignature).ToList();
         return new PdfSignatureVerification
         {
@@ -185,6 +187,7 @@ public static class PdfSignatureVerifier
             IsEncrypted = document.IsEncrypted,
             IsComplete = isComplete,
             Issues = issues.AsReadOnly(),
+            RevocationMode = chainPolicy.RevocationMode,
         };
     }
 
@@ -217,6 +220,7 @@ public static class PdfSignatureVerifier
         }
 
         options ??= PdfVerificationOptions.Default;
+        options.Validate();
         var limit = options.MaxInputSize;
         var message = $"The stream is longer than the maximum input size of {limit} bytes.";
 
@@ -246,6 +250,10 @@ public static class PdfSignatureVerifier
     /// <summary>
     ///     Validates a certificate chain under a copy of the caller's policy, with the embedded certificates as extras.
     /// </summary>
+    /// <remarks>
+    ///     Unknown revocation fails closed here as well (see <see cref="VerificationChainPolicy"/>); the policy is used
+    ///     as given, without the network lock of the verification options.
+    /// </remarks>
     /// <param name="certificate">The end certificate.</param>
     /// <param name="extra">The certificates embedded in the signature or token.</param>
     /// <param name="policy">The caller's policy.</param>
@@ -260,33 +268,8 @@ public static class PdfSignatureVerifier
         IEnumerable<X509Certificate2> extra,
         X509ChainPolicy policy,
         DateTime? verificationTime = null,
-        string? applicationPolicy = null)
-    {
-        using var chain = new X509Chain();
-        chain.ChainPolicy = policy.Clone();
-        chain.ChainPolicy.ExtraStore.AddRange(extra.ToArray());
-        if (verificationTime is { } time)
-        {
-            chain.ChainPolicy.VerificationTime = time;
-        }
-
-        if (applicationPolicy is not null && chain.ChainPolicy.ApplicationPolicy.Count == 0)
-        {
-            chain.ChainPolicy.ApplicationPolicy.Add(new Oid(applicationPolicy));
-        }
-
-        var isValid = chain.Build(certificate);
-
-        // Copy the elements, so the result outlives the chain
-        var elements = new List<X509Certificate2>();
-        foreach (var elementCertificate in chain.ChainElements.Select(element => element.Certificate))
-        {
-            elements.Add(X509CertificateLoader.LoadCertificate(elementCertificate.RawData));
-            elementCertificate.Dispose();
-        }
-
-        return new PdfChainValidation(isValid, elements.AsReadOnly(), chain.ChainStatus.ToList().AsReadOnly());
-    }
+        string? applicationPolicy = null) =>
+        VerificationChainPolicy.Evaluate(certificate, extra, policy, verificationTime, applicationPolicy, acceptUnknown: false);
 
     /// <summary>
     ///     The state shared by the verification of the signatures of one document.
@@ -294,6 +277,7 @@ public static class PdfSignatureVerifier
     /// <param name="data">The whole file.</param>
     /// <param name="document">The opened document.</param>
     /// <param name="options">The options.</param>
+    /// <param name="chainPolicy">The effective chain policy.</param>
     /// <param name="fields">The signed fields verified.</param>
     /// <param name="claimedCertification">The identity of the signature dictionary the latest catalog names as the
     ///     certification signature, or null; only a claim.</param>
@@ -301,6 +285,7 @@ public static class PdfSignatureVerifier
         ReadOnlyMemory<byte> data,
         PdfDocument document,
         PdfVerificationOptions options,
+        VerificationChainPolicy chainPolicy,
         IReadOnlyList<SignatureFieldEntry> fields,
         PdfObjectId? claimedCertification) : IDisposable
     {
@@ -324,6 +309,16 @@ public static class PdfSignatureVerifier
         ///     Whether the certification signature was searched.
         /// </summary>
         private bool _isCertificationSearched;
+
+        /// <summary>
+        ///     The latest revision any signature covers, once searched.
+        /// </summary>
+        private int? _lastCoveredRevision;
+
+        /// <summary>
+        ///     Whether the latest covered revision was searched.
+        /// </summary>
+        private bool _isLastSearched;
 
         /// <summary>
         ///     The document as of each covered revision, opened once and shared between signatures; null when it
@@ -366,6 +361,7 @@ public static class PdfSignatureVerifier
                 {
                     FieldName = field.FullName,
                     Issues = [new PdfSignatureIssue(PdfSignatureIssueKind.MalformedSignature, "The signature cannot be read: " + ex.Message)],
+                    Checks = Summarize(null, null, false, null),
                 };
             }
         }
@@ -382,7 +378,12 @@ public static class PdfSignatureVerifier
             {
                 issues.Add(new PdfSignatureIssue(
                     PdfSignatureIssueKind.MalformedSignature, "The signature field's value is not a readable signature dictionary."));
-                return new PdfSignatureInfo { FieldName = field.FullName, Issues = issues.AsReadOnly() };
+                return new PdfSignatureInfo
+                {
+                    FieldName = field.FullName,
+                    Issues = issues.AsReadOnly(),
+                    Checks = Summarize(null, null, false, null),
+                };
             }
 
             // The byte range, checked against the raw file, and the contents it excludes
@@ -414,11 +415,12 @@ public static class PdfSignatureVerifier
 
             var contentsMatch = CheckContents(source, range.Contents, issues);
 
-            // The cryptographic checks for the encoding
+            // The cryptographic checks for the encoding; the time the signer claims (/M) is what a timestamp is compared with
+            var claimedTime = PdfDate.TryParse(Text(binding.Signed, SignatureNames.M, sourceDocument), out var claimed) ? claimed : (DateTimeOffset?)null;
             var crypto = new CryptoFindings();
             if (range.Contents is not null && range.Values.Count == 4)
             {
-                crypto = isTimestamp ? VerifyDocumentTimestamp(subFilter, range, issues) : VerifyCms(subFilter, range, issues);
+                crypto = isTimestamp ? VerifyDocumentTimestamp(subFilter, range, issues) : VerifyCms(subFilter, range, claimedTime, issues);
             }
 
             // The later revisions and whether the certification and lock permit them
@@ -430,8 +432,18 @@ public static class PdfSignatureVerifier
             var modifications = later.Count == 0 ? PdfModificationLevel.None : later.Max(change => change.Level);
             var permitted = ArePermitted(later, modifications, certification?.Level, LocksOf(field, range, fieldLock), issues);
 
+            // Strict coverage: the signature that reaches furthest must cover the whole file
+            var coverageRequired = options.RequireWholeFileCoverage && !range.CoversWholeFile &&
+                                   range.CoveredRevisionIndex is { } coveredIndex && coveredIndex == LastCoveredRevision();
+            if (coverageRequired)
+            {
+                issues.Add(new PdfSignatureIssue(
+                    PdfSignatureIssueKind.IncompleteCoverage,
+                    "The last signature does not cover the whole file, but whole-file coverage is required: bytes follow it."));
+            }
+
             var intact = range.IsValid && binding.IsBound && contentsMatch && crypto.IsDigestValid && crypto.IsSignatureValid &&
-                         crypto.IsBindingValid && (crypto.Timestamp?.IsValid ?? true) && permitted;
+                         crypto.IsBindingValid && (crypto.Timestamp?.IsValid ?? true) && permitted && !coverageRequired;
 
             // The signer's descriptive entries are shown only as signed; a dictionary missing from the covered revision has none
             var signed = binding.Signed;
@@ -445,7 +457,7 @@ public static class PdfSignatureVerifier
                 Reason = Text(signed, SignatureNames.Reason, sourceDocument),
                 Location = Text(signed, SignatureNames.Location, sourceDocument),
                 ContactInfo = Text(signed, SignatureNames.ContactInfo, sourceDocument),
-                SigningTime = PdfDate.TryParse(Text(signed, SignatureNames.M, sourceDocument), out var time) ? time : null,
+                SigningTime = claimedTime,
                 CmsSigningTime = crypto.CmsSigningTime,
                 SignerCertificate = crypto.SignerCertificate,
                 Certificates = crypto.Certificates,
@@ -466,8 +478,127 @@ public static class PdfSignatureVerifier
                 Modifications = modifications,
                 AreChangesPermitted = permitted,
                 Issues = issues.AsReadOnly(),
+                Checks = Summarize(crypto.Chain, crypto.Timestamp, range.CoversWholeFile, range.CoveredRevisionIndex),
                 IsIntact = intact,
             };
+        }
+
+        /// <summary>
+        ///     Finds, once, the latest revision any signature covers: the signature that covers it is the last one.
+        /// </summary>
+        /// <returns>The revision index, or null when no signature has a valid covered revision.</returns>
+        private int? LastCoveredRevision()
+        {
+            if (!_isLastSearched)
+            {
+                _isLastSearched = true;
+                foreach (var field in fields)
+                {
+                    if (field.ValueDictionary is { } signature &&
+                        RangeOf(field, signature).CoveredRevisionIndex is { } index &&
+                        (_lastCoveredRevision is null || index > _lastCoveredRevision))
+                    {
+                        _lastCoveredRevision = index;
+                    }
+                }
+            }
+
+            return _lastCoveredRevision;
+        }
+
+        /// <summary>
+        ///     Builds the checked/not-checked summary of a signature: exactly one entry for each kind of check.
+        /// </summary>
+        /// <param name="chain">The chain validation of the signer (or the authority of a document timestamp), or null.</param>
+        /// <param name="timestamp">The timestamp findings, or null.</param>
+        /// <param name="coversWholeFile">Whether the signature covers the whole file.</param>
+        /// <param name="coveredRevisionIndex">The revision the signature covers, or null.</param>
+        /// <returns>The four checks, in the order of <see cref="PdfVerificationCheckKind"/>.</returns>
+        private IReadOnlyList<PdfVerificationCheck> Summarize(
+            PdfChainValidation? chain,
+            PdfTimestampInfo? timestamp,
+            bool coversWholeFile,
+            int? coveredRevisionIndex)
+        {
+            // Chain: not checked without a policy, failed when the policy could not be applied to a certificate
+            var chainCheck = chain switch
+            {
+                null when !chainPolicy.IsEvaluated =>
+                    new PdfVerificationCheck(PdfVerificationCheckKind.Chain, PdfCheckResult.NotChecked, "No chain policy or trusted roots were given."),
+                null => new PdfVerificationCheck(
+                    PdfVerificationCheckKind.Chain, PdfCheckResult.Failed, "The certificate chain could not be evaluated: no certificate was read."),
+                { IsValid: true } => new PdfVerificationCheck(
+                    PdfVerificationCheckKind.Chain, PdfCheckResult.Passed, "The certificate chain validates under the trust settings."),
+                _ => new PdfVerificationCheck(
+                    PdfVerificationCheckKind.Chain, PdfCheckResult.Failed, "The certificate chain does not validate under the trust settings."),
+            };
+
+            // Revocation: only what the chain evaluation found
+            var revocationCheck = chain is null
+                ? new PdfVerificationCheck(PdfVerificationCheckKind.Revocation, PdfCheckResult.NotChecked, "No chain was evaluated.")
+                : new PdfVerificationCheck(
+                    PdfVerificationCheckKind.Revocation,
+                    chain.Revocation,
+                    chain.Revocation switch
+                    {
+                        PdfCheckResult.NotChecked => "Revocation checking is off (revocation mode None).",
+                        PdfCheckResult.Passed => "No certificate of the chain is revoked.",
+                        PdfCheckResult.Failed => "A certificate of the chain is revoked.",
+                        _ => "The revocation status could not be determined.",
+                    });
+
+            // Timestamp
+            var timestampCheck = SummarizeTimestamp(timestamp);
+
+            // Coverage
+            var coverageMessage = "The signature covers the whole file.";
+            if (!coversWholeFile)
+            {
+                coverageMessage = coveredRevisionIndex is null
+                    ? "The signature does not cover a revision of the file."
+                    : "Later revisions follow the signature.";
+            }
+
+            var coverageCheck = new PdfVerificationCheck(
+                PdfVerificationCheckKind.Coverage,
+                coversWholeFile ? PdfCheckResult.Passed : PdfCheckResult.Failed,
+                coverageMessage);
+
+            return new List<PdfVerificationCheck> { chainCheck, revocationCheck, timestampCheck, coverageCheck }.AsReadOnly();
+        }
+
+        /// <summary>
+        ///     Summarizes the timestamp of a signature.
+        /// </summary>
+        /// <param name="timestamp">The timestamp findings, or null.</param>
+        /// <returns>The timestamp check.</returns>
+        private static PdfVerificationCheck SummarizeTimestamp(PdfTimestampInfo? timestamp)
+        {
+            const PdfVerificationCheckKind Kind = PdfVerificationCheckKind.Timestamp;
+            if (timestamp is null)
+            {
+                return new PdfVerificationCheck(Kind, PdfCheckResult.NotChecked, "The signature has no timestamp.");
+            }
+
+            if (!timestamp.IsValid)
+            {
+                return new PdfVerificationCheck(Kind, PdfCheckResult.Failed, "The timestamp is not valid.");
+            }
+
+            if (timestamp.IsTimeConsistent == false)
+            {
+                return new PdfVerificationCheck(Kind, PdfCheckResult.Failed, "The timestamp is earlier than the signing time the signature claims.");
+            }
+
+            if (timestamp.Chain is { IsValid: false })
+            {
+                return new PdfVerificationCheck(Kind, PdfCheckResult.Failed, "The time-stamping authority's chain does not validate.");
+            }
+
+            // Valid, but no policy to judge the authority, or trusted only because unknown revocation was accepted
+            return timestamp.Chain is null || timestamp.Chain.Revocation == PdfCheckResult.Inconclusive
+                ? new PdfVerificationCheck(Kind, PdfCheckResult.Inconclusive, "The timestamp is valid, but its authority was not fully judged.")
+                : new PdfVerificationCheck(Kind, PdfCheckResult.Passed, "The timestamp is valid, consistent, and its authority is trusted.");
         }
 
         /// <summary>
@@ -862,9 +993,10 @@ public static class PdfSignatureVerifier
         /// </summary>
         /// <param name="subFilter">The encoding.</param>
         /// <param name="range">The checked byte range.</param>
+        /// <param name="claimedTime">The signing time claimed in <c>/M</c>, or null.</param>
         /// <param name="issues">The issues; extended.</param>
         /// <returns>The findings.</returns>
-        private CryptoFindings VerifyCms(PdfName? subFilter, ByteRangeCheck range, List<PdfSignatureIssue> issues)
+        private CryptoFindings VerifyCms(PdfName? subFilter, ByteRangeCheck range, DateTimeOffset? claimedTime, List<PdfSignatureIssue> issues)
         {
             var isCades = subFilter == SignatureNames.CadesDetached;
             if (!isCades && subFilter != SignatureNames.Pkcs7Detached)
@@ -883,20 +1015,31 @@ public static class PdfSignatureVerifier
 
             ReportCmsIssues(cms, isCades, issues);
 
-            // The signature timestamp certifies the signature value
+            // The signature timestamp certifies the signature value; it cannot be earlier than the time the signer claims
+            // (the later of /M and the CMS signing-time attribute)
             PdfTimestampInfo? timestamp = null;
             if (cms.TimestampToken is not null)
             {
-                (timestamp, _) = CheckTimestamp(cms.TimestampToken, name => HashOf(name, cms.SignatureValue), issues);
+                var claim = LatestClaim(claimedTime, cms.SigningTime);
+                (timestamp, _) = CheckTimestamp(cms.TimestampToken, name => HashOf(name, cms.SignatureValue), claim, issues);
             }
 
-            var chain = options.ChainPolicy is not null && cms.SignerCertificate is not null
-                ? ValidateChain(cms.SignerCertificate, cms.Certificates, options.ChainPolicy)
+            var chain = cms.SignerCertificate is not null
+                ? chainPolicy.ValidateSigner(cms.SignerCertificate, cms.Certificates)
                 : null;
             if (chain is { IsValid: false })
             {
                 issues.Add(new PdfSignatureIssue(
-                    PdfSignatureIssueKind.UntrustedCertificate, "The signer certificate chain does not validate under the chain policy."));
+                    PdfSignatureIssueKind.UntrustedCertificate,
+                    chain.Revocation switch
+                    {
+                        PdfCheckResult.Failed => "The signer certificate chain contains a revoked certificate.",
+                        PdfCheckResult.Inconclusive when chain.Status.Any(item =>
+                            item.Status.HasFlag(X509ChainStatusFlags.RevocationStatusUnknown) ||
+                            item.Status.HasFlag(X509ChainStatusFlags.OfflineRevocation)) =>
+                            "The signer certificate chain does not validate under the chain policy: the revocation status could not be determined.",
+                        _ => "The signer certificate chain does not validate under the chain policy.",
+                    }));
             }
 
             return new CryptoFindings
@@ -916,6 +1059,22 @@ public static class PdfSignatureVerifier
         }
 
         /// <summary>
+        ///     Chooses the signing time a timestamp is compared with: the later of the claims that exist.
+        /// </summary>
+        /// <param name="first">The <c>/M</c> time, or null.</param>
+        /// <param name="second">The CMS signing time, or null.</param>
+        /// <returns>The later time, or null when neither exists.</returns>
+        private static DateTimeOffset? LatestClaim(DateTimeOffset? first, DateTimeOffset? second)
+        {
+            if (first is { } one && second is { } two)
+            {
+                return one > two ? one : two;
+            }
+
+            return first ?? second;
+        }
+
+        /// <summary>
         ///     Verifies a document timestamp token over the covered bytes.
         /// </summary>
         /// <param name="subFilter">The encoding.</param>
@@ -932,7 +1091,7 @@ public static class PdfSignatureVerifier
             }
 
             var (timestamp, certificates) = CheckTimestamp(
-                range.Contents!, name => SignatureByteRange.Digest(data.Span, range.Values, name), issues);
+                range.Contents!, name => SignatureByteRange.Digest(data.Span, range.Values, name), null, issues);
             if (timestamp.IsDecoded && !timestamp.IsImprintValid)
             {
                 issues.Add(new PdfSignatureIssue(
@@ -956,11 +1115,13 @@ public static class PdfSignatureVerifier
         /// </summary>
         /// <param name="token">The encoded token.</param>
         /// <param name="digestOf">Computes the digest of the timestamped data.</param>
+        /// <param name="claimedTime">The signing time the signature claims, or null for none (a document timestamp).</param>
         /// <param name="issues">The issues; extended.</param>
         /// <returns>The timestamp findings and the certificates embedded in the token.</returns>
         private (PdfTimestampInfo Timestamp, IReadOnlyList<X509Certificate2> Certificates) CheckTimestamp(
             byte[] token,
             Func<HashAlgorithmName, byte[]> digestOf,
+            DateTimeOffset? claimedTime,
             List<PdfSignatureIssue> issues)
         {
             var check = TimestampToken.Check(token, digestOf);
@@ -982,10 +1143,8 @@ public static class PdfSignatureVerifier
             // The authority's chain must be valid for time stamping, and is judged at the time the token certifies: a
             // certificate that expired later still validates. A policy the caller gave for timestamps is used as given
             // (including its verification time); the signer policy it falls back to is evaluated at the token's time.
-            var policy = options.TimestampChainPolicy ?? options.ChainPolicy;
-            DateTime? atTime = options.TimestampChainPolicy is null && check.Time is { } certified ? certified.UtcDateTime : null;
-            var chain = policy is not null && check.Authority is not null
-                ? ValidateChain(check.Authority, check.Certificates, policy, atTime, CmsObjectIdentifiers.TimeStamping)
+            var chain = check.Authority is not null
+                ? chainPolicy.ValidateAuthority(check.Authority, check.Certificates, check.Time)
                 : null;
             if (chain is { IsValid: false })
             {
@@ -993,11 +1152,25 @@ public static class PdfSignatureVerifier
                     PdfSignatureIssueKind.UntrustedCertificate, "The time-stamping authority's chain does not validate under the chain policy."));
             }
 
+            // A timestamp cannot be earlier than the time the signer claims; a later one is the normal case
+            bool? isConsistent = check.IsDecoded && check.Time is { } certified && claimedTime is { } claim
+                ? certified >= claim - options.MaxTimestampClockSkew
+                : null;
+            if (isConsistent == false)
+            {
+                issues.Add(new PdfSignatureIssue(
+                    PdfSignatureIssueKind.InconsistentTimestamp,
+                    "The timestamp certifies a time earlier than the signing time the signature claims."));
+            }
+
             var timestamp = new PdfTimestampInfo
             {
                 Time = check.Time,
                 Authority = check.Authority,
                 PolicyOid = check.PolicyOid,
+                ImprintAlgorithmOid = check.ImprintAlgorithmOid,
+                SerialNumber = check.SerialNumber,
+                IsTimeConsistent = isConsistent,
                 IsDecoded = check.IsDecoded,
                 IsImprintValid = check.IsImprintValid,
                 IsSignatureValid = check.IsSignatureValid,

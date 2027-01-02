@@ -95,6 +95,20 @@ public enum PdfSignatureIssueKind
     ///     later change when changes are analyzed.
     /// </summary>
     InvalidCertification,
+
+    /// <summary>
+    ///     The caller required the last signature to cover the whole file
+    ///     (<see cref="PdfVerificationOptions.RequireWholeFileCoverage"/>), but bytes follow it. The signature is then
+    ///     not intact.
+    /// </summary>
+    IncompleteCoverage,
+
+    /// <summary>
+    ///     The time a timestamp certifies is earlier than the signing time the signature claims, beyond the tolerance
+    ///     <see cref="PdfVerificationOptions.MaxTimestampClockSkew"/>: a timestamp cannot precede what it timestamps.
+    ///     This does not by itself make the signature not intact.
+    /// </summary>
+    InconsistentTimestamp,
 }
 
 /// <summary>
@@ -134,20 +148,24 @@ public sealed record PdfSignatureIssue(PdfSignatureIssueKind Kind, string Messag
         PdfSignatureIssueKind.ChangeAnalysisIncomplete => PdfErrorCodes.SignatureChangeAnalysisIncomplete,
         PdfSignatureIssueKind.SignatureNotCovered => PdfErrorCodes.SignatureNotCovered,
         PdfSignatureIssueKind.InvalidCertification => PdfErrorCodes.SignatureInvalidCertification,
+        PdfSignatureIssueKind.IncompleteCoverage => PdfErrorCodes.SignatureIncompleteCoverage,
+        PdfSignatureIssueKind.InconsistentTimestamp => PdfErrorCodes.SignatureInconsistentTimestamp,
         _ => PdfErrorCodes.IssueOther,
     };
 
     /// <summary>
     ///     Gets how much the issue matters: <see cref="PdfIssueSeverity.Warning"/> for
     ///     <see cref="PdfSignatureIssueKind.Unsupported"/>, <see cref="PdfSignatureIssueKind.WeakAlgorithm"/>,
-    ///     <see cref="PdfSignatureIssueKind.UntrustedCertificate"/>, and
-    ///     <see cref="PdfSignatureIssueKind.ChangeAnalysisIncomplete"/>, which do not prove the signature wrong, and
+    ///     <see cref="PdfSignatureIssueKind.UntrustedCertificate"/>,
+    ///     <see cref="PdfSignatureIssueKind.ChangeAnalysisIncomplete"/>, and
+    ///     <see cref="PdfSignatureIssueKind.InconsistentTimestamp"/>, which do not prove the signature wrong, and
     ///     <see cref="PdfIssueSeverity.Error"/> for every other kind.
     /// </summary>
     public PdfIssueSeverity Severity => Kind is PdfSignatureIssueKind.Unsupported
         or PdfSignatureIssueKind.WeakAlgorithm
         or PdfSignatureIssueKind.UntrustedCertificate
         or PdfSignatureIssueKind.ChangeAnalysisIncomplete
+        or PdfSignatureIssueKind.InconsistentTimestamp
         ? PdfIssueSeverity.Warning
         : PdfIssueSeverity.Error;
 

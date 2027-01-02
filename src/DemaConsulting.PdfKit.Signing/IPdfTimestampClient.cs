@@ -13,6 +13,16 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         requested digest, and its signature must verify.
 ///     </para>
 ///     <para>
+///         <b>Contract for implementers.</b> Retries and timeouts belong to the implementation: the signer requests a
+///         token once per seal and never repeats a request. Whatever an implementation throws, the signer reports as a
+///         <see cref="PdfTimestampException"/> with the exception as its inner exception: an
+///         <see cref="HttpRequestException"/> as <see cref="PdfTimestampFailureKind.Unreachable"/>, an
+///         <see cref="OperationCanceledException"/> while the caller's token is not canceled (a timeout) as
+///         <see cref="PdfTimestampFailureKind.TimedOut"/>, anything else as <see cref="PdfTimestampFailureKind.Other"/>;
+///         a <see cref="PdfTimestampException"/> passes through unchanged, so an implementation can state the kind itself.
+///         Cancellation through the caller's token is never converted.
+///     </para>
+///     <para>
 ///         Implementations used concurrently by several signing operations must be thread-safe.
 ///     </para>
 /// </remarks>

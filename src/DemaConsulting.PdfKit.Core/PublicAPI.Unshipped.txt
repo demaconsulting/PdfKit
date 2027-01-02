@@ -1,1 +1,4 @@
 #nullable enable
+const DemaConsulting.PdfKit.PdfErrorCodes.SignatureIncompleteCoverage = "signature.incomplete-coverage" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.SignatureInconsistentTimestamp = "signature.inconsistent-timestamp" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.SigningTimestampFailed = "signing.timestamp-failed" -> string!

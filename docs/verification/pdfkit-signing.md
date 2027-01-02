@@ -25,10 +25,13 @@ System tests reside in the `DemaConsulting.PdfKit.Signing.Tests` project and are
 - `PdfKitSigningTests.Verification.cs`: tampering, later changes, trust, encrypted and pyHanko-signed documents, and
   hostile signatures
 - `PdfKitSigningTests.Timestamps.cs`: signature timestamps and document timestamps
+- `PdfKitSigningTests.Trust.cs`: offline verification against supplied roots and the failure model of the
+  time-stamping authority
 - `PdfKitSigningTests.PublicSurface.cs`: the public types are all in the one signing namespace
 
-The shared test support (`TestCertificates`, `TestTimestampAuthority`, `AsyncTestSigner`, `SigningTestDocuments`, and
-`Fixtures`) resides in `TestSupport/`. Unit tests of each unit reside in `{UnitName}Tests.cs` of the same project.
+The shared test support (`TestCertificates`, `TestTimestampAuthority`, `AsyncTestSigner`, `SigningTestDocuments`,
+`Fixtures`, and for the offline tests `NetworkTouchGuard`, `OfflineTrustFixture`, and `FailingTimestampClient`) resides
+in `TestSupport/`. Unit tests of each unit reside in `{UnitName}Tests.cs` of the same project.
 
 Outside the suite, sample files signed by the library (PAdES and PKCS #7, RSA-PSS with SHA-512, visible ECDSA P-384,
 certified workflows with three signers, field locks, PAdES B-T, and document timestamps) were validated with pyHanko and
@@ -39,7 +42,8 @@ implementation report.
 
 The tests run on the standard xUnit test runner with no external services or configuration: certificates and keys are
 created in memory with `CertificateRequest` for each test run (never written to disk), documents are generated in
-memory, the pyHanko fixtures are embedded resources, and no network is used. They run on every target framework
+memory, the pyHanko fixtures are embedded resources, and no external network is used (the offline tests connect only to
+a loopback listener that they start themselves). They run on every target framework
 (`net10.0` and `net11.0`) and, in CI, on Windows, Linux, and macOS.
 
 ## Acceptance Criteria
@@ -203,6 +207,23 @@ wrong imprint is refused when signing, and a document timestamp over changed byt
 tested by `PdfKitSigning_Sign_SignatureTimestamp_EmbedsValidToken`,
 `PdfKitSigning_AddDocumentTimestamp_ValidDocTimeStamp`, and
 `PdfKitSigning_Verify_TimestampWrongImprint_ReportsInvalidTimestamp`.
+
+### Verification: Offline Trust and Revocation Mode
+
+A file signed with a private hierarchy whose certificates name a loopback listener (which counts connections and would
+serve the CRLs and the issuer) is verified against the supplied root and intermediate with revocation mode none: the
+signature is trusted, the reported mode is none, and the revocation check is not checked. Verified with revocation
+mode offline and nothing cached, it fails closed (not trusted, revocation inconclusive, reported mode offline). In both
+cases the listener has no connection. This scenario is tested by
+`PdfKitSigning_Verify_OfflineTrustedRoots_NoNetworkAndStatedRevocationMode`.
+
+### Timestamp Failures
+
+A client over a handler that answers HTTP 503, and one over a handler that cannot connect, each make signing fail with
+an exception that a handler for the signing exception catches; the first is a timestamp exception of kind HTTP status
+with the status 503 and transient, the second of kind unreachable with the transport exception as its cause, and both
+have the code `signing.timestamp-failed`. This scenario is tested by
+`PdfKitSigning_Sign_TimestampAuthorityDown_SinglePdfSigningExceptionBaseCatchable`.
 
 ### Public Namespace: Every Public Type Is in the Signing Namespace
 

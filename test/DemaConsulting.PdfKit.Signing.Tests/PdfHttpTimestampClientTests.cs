@@ -83,7 +83,7 @@ public class PdfHttpTimestampClientTests
         var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxResponseSize = 2048 };
 
         // Act / Assert: the answer is refused
-        await Assert.ThrowsAsync<PdfSigningException>(() => client.GetTimestampTokenAsync(
+        await Assert.ThrowsAsync<PdfTimestampException>(() => client.GetTimestampTokenAsync(
             SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
     }
 
@@ -105,7 +105,7 @@ public class PdfHttpTimestampClientTests
         var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxResponseSize = 2048 };
 
         // Act: request a token
-        var exception = await Assert.ThrowsAsync<PdfSigningException>(() => client.GetTimestampTokenAsync(
+        var exception = await Assert.ThrowsAsync<PdfTimestampException>(() => client.GetTimestampTokenAsync(
             SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
 
         // Assert: refused as oversize after reading nothing (declared) or at most one read past the limit (undeclared)
@@ -135,6 +135,299 @@ public class PdfHttpTimestampClientTests
     }
 
     /// <summary>
+    ///     Proves that a request that does not answer within the client's own timeout fails with a timestamp exception
+    ///     of kind timed out, that is transient, and that is not a cancellation.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_RequestTimeout_ThrowsTimedOutTimestampException()
+    {
+        // Arrange: an authority that never answers, and a short request timeout
+        using var handler = new TokenHandler(async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { RequestTimeout = TimeSpan.FromMilliseconds(50) };
+
+        // Act: request a token without canceling
+        var exception = await Assert.ThrowsAsync<PdfTimestampException>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
+
+        // Assert: a timeout of the attempt, not a cancellation, with the cause kept
+        Assert.Equal(PdfTimestampFailureKind.TimedOut, exception.Kind);
+        Assert.True(exception.IsTransient);
+        Assert.IsAssignableFrom<OperationCanceledException>(exception.InnerException);
+        Assert.Equal(PdfErrorCodes.SigningTimestampFailed, exception.Code);
+    }
+
+    /// <summary>
+    ///     Proves that the timeout of the caller's own <see cref="HttpClient"/> keeps its shipped contract when the client
+    ///     is called directly: a cancellation exception, not a timestamp exception.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_HttpClientTimeout_StaysOperationCanceled()
+    {
+        // Arrange: an authority that never answers and an HTTP client with a short timeout
+        using var handler = new TokenHandler(async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(50) };
+        var client = new PdfHttpTimestampClient(ServiceUri, http);
+
+        // Act / Assert: the HTTP client's timeout surfaces as it always did
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
+        Assert.IsNotAssignableFrom<PdfException>(exception);
+    }
+
+    /// <summary>
+    ///     Proves that with retries enabled a transient failure is repeated with a new request (a fresh nonce) until the
+    ///     authority grants a token.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_RetryTransientThenSuccess_ReturnsTokenWithFreshNonce()
+    {
+        // Arrange: an authority that is unavailable twice (once as a status, once as a transport failure) and then grants
+        var nonces = new List<string>();
+        var calls = 0;
+        using var handler = new StubHandler(async request =>
+        {
+            var parsed = await ParseAsync(request);
+            nonces.Add(Convert.ToHexString(parsed.GetNonce()!.Value.Span));
+            return Interlocked.Increment(ref calls) switch
+            {
+                1 => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+                2 => throw new HttpRequestException("connection refused"),
+                _ => Response(Granted(parsed)),
+            };
+        });
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxRetries = 2, RetryDelay = TimeSpan.Zero };
+
+        // Act: request a token
+        var token = await client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken);
+
+        // Assert: three requests, each with its own nonce, and a token at the end
+        Assert.Equal(3, calls);
+        Assert.Equal(3, nonces.Distinct().Count());
+        Assert.True(Rfc3161TimestampToken.TryDecode(token, out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves that when the retries are exhausted the last failure is rethrown with its original type and that at
+    ///     most one request more than the retries is sent.
+    /// </summary>
+    /// <param name="useStatus">Whether the failure is an HTTP status rather than a transport failure.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_RetriesExhausted_RethrowsLastFailureOfOriginalType(bool useStatus)
+    {
+        // Arrange: an authority that always fails transiently
+        var calls = 0;
+        using var handler = new StubHandler(_ =>
+        {
+            Interlocked.Increment(ref calls);
+            return useStatus
+                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway))
+                : throw new HttpRequestException("connection refused");
+        });
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxRetries = 2, RetryDelay = TimeSpan.Zero };
+
+        // Act: request a token
+        Exception failure = await Assert.ThrowsAnyAsync<Exception>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
+
+        // Assert: one request plus two retries, and the failure of the last one with its own type
+        Assert.Equal(3, calls);
+        if (useStatus)
+        {
+            var timestamp = Assert.IsType<PdfTimestampException>(failure);
+            Assert.Equal(HttpStatusCode.BadGateway, timestamp.StatusCode);
+        }
+        else
+        {
+            Assert.IsType<HttpRequestException>(failure);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that failures that a repeated request would not fix are never retried: other HTTP error statuses and a
+    ///     rejection.
+    /// </summary>
+    /// <param name="fault">The failure.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("NotFound")]
+    [InlineData("Unauthorized")]
+    [InlineData("Rejected")]
+    [InlineData("Oversize")]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_NonTransientStatusOrRejection_NotRetried(string fault)
+    {
+        // Arrange: an authority that answers with a permanent failure
+        var calls = 0;
+        using var handler = new StubHandler(_ =>
+        {
+            Interlocked.Increment(ref calls);
+            return Task.FromResult(fault switch
+            {
+                "NotFound" => new HttpResponseMessage(HttpStatusCode.NotFound),
+                "Unauthorized" => new HttpResponseMessage(HttpStatusCode.Unauthorized),
+                "Rejected" => Response(Rejected()),
+                _ => Response(new byte[4096]),
+            });
+        });
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxRetries = 3, RetryDelay = TimeSpan.Zero, MaxResponseSize = 2048 };
+
+        // Act / Assert: refused after one request
+        await Assert.ThrowsAsync<PdfTimestampException>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
+        Assert.Equal(1, calls);
+    }
+
+    /// <summary>
+    ///     Proves that by default the client sends exactly one request and does not retry, so it makes no network
+    ///     request beyond the one asked for.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_DefaultNoRetry_OneRequest()
+    {
+        // Arrange: a transiently failing authority and a client with the default policy
+        var calls = 0;
+        using var handler = new StubHandler(_ =>
+        {
+            Interlocked.Increment(ref calls);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        });
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http);
+
+        // Act / Assert: one request, the defaults are as documented
+        await Assert.ThrowsAsync<PdfTimestampException>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
+        Assert.Equal(1, calls);
+        Assert.Equal(0, client.MaxRetries);
+        Assert.Null(client.RequestTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(1), client.RetryDelay);
+    }
+
+    /// <summary>
+    ///     Proves that canceling while the client waits before a retry cancels the request, and that no further request
+    ///     is sent.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_CancelDuringDelay_Canceled()
+    {
+        // Arrange: an authority that fails once; the caller cancels shortly after that request while the client waits a minute
+        using var source = new CancellationTokenSource();
+        var calls = 0;
+        using var handler = new StubHandler(_ =>
+        {
+            Interlocked.Increment(ref calls);
+            source.CancelAfter(TimeSpan.FromMilliseconds(500));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        });
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxRetries = 1, RetryDelay = TimeSpan.FromMinutes(1) };
+
+        // Act / Assert: the wait is canceled by the caller
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, source.Token));
+        Assert.Equal(1, calls);
+    }
+
+    /// <summary>
+    ///     Proves that the timeout and retry options are validated on init, at their limits.
+    /// </summary>
+    [Fact]
+    public void PdfHttpTimestampClient_Options_OutOfRange_Throw()
+    {
+        // Arrange: an HTTP client that is never used
+        using var http = new HttpClient();
+
+        // Act / Assert: values outside the documented ranges are refused
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfHttpTimestampClient(ServiceUri, http) { RequestTimeout = TimeSpan.Zero });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfHttpTimestampClient(ServiceUri, http) { RequestTimeout = TimeSpan.FromMinutes(11) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfHttpTimestampClient(ServiceUri, http) { MaxRetries = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfHttpTimestampClient(ServiceUri, http) { MaxRetries = 6 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfHttpTimestampClient(ServiceUri, http) { RetryDelay = TimeSpan.FromSeconds(-1) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfHttpTimestampClient(ServiceUri, http) { RetryDelay = TimeSpan.FromMinutes(2) });
+
+        // And the limits themselves are accepted
+        var limits = new PdfHttpTimestampClient(ServiceUri, http)
+        {
+            RequestTimeout = TimeSpan.FromMinutes(10),
+            MaxRetries = 5,
+            RetryDelay = TimeSpan.FromMinutes(1),
+        };
+        Assert.Equal(5, limits.MaxRetries);
+    }
+
+    /// <summary>
+    ///     Proves that each kind of failure the client detects is reported with its kind, and that an HTTP status is
+    ///     reported with its code and whether it is transient.
+    /// </summary>
+    /// <param name="fault">The failure.</param>
+    /// <param name="kind">The expected kind.</param>
+    /// <param name="status">The expected HTTP status, or 0 for none.</param>
+    /// <param name="isTransient">The expected transience.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("503", PdfTimestampFailureKind.HttpStatus, 503, true)]
+    [InlineData("429", PdfTimestampFailureKind.HttpStatus, 429, true)]
+    [InlineData("408", PdfTimestampFailureKind.HttpStatus, 408, true)]
+    [InlineData("500", PdfTimestampFailureKind.HttpStatus, 500, true)]
+    [InlineData("504", PdfTimestampFailureKind.HttpStatus, 504, true)]
+    [InlineData("404", PdfTimestampFailureKind.HttpStatus, 404, false)]
+    [InlineData("401", PdfTimestampFailureKind.HttpStatus, 401, false)]
+    [InlineData("Rejected", PdfTimestampFailureKind.Rejected, 0, false)]
+    [InlineData("WrongNonce", PdfTimestampFailureKind.Rejected, 0, false)]
+    [InlineData("Oversize", PdfTimestampFailureKind.ResponseTooLarge, 0, false)]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_HttpStatus_ReportsStatusCodeAndTransience(
+        string fault,
+        PdfTimestampFailureKind kind,
+        int status,
+        bool isTransient)
+    {
+        // Arrange: an authority answering with the failure
+        using var handler = new StubHandler(async request =>
+        {
+            var parsed = await ParseAsync(request);
+            return fault switch
+            {
+                "Rejected" => Response(Rejected()),
+                "WrongNonce" => Response(Granted(parsed, wrongNonce: true)),
+                "Oversize" => Response(new byte[4096]),
+                _ => new HttpResponseMessage((HttpStatusCode)int.Parse(fault, System.Globalization.CultureInfo.InvariantCulture)),
+            };
+        });
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxResponseSize = 2048 };
+
+        // Act: request a token
+        var exception = await Assert.ThrowsAsync<PdfTimestampException>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
+
+        // Assert: the kind, the status, and the transience
+        Assert.Equal(kind, exception.Kind);
+        Assert.Equal(status == 0 ? null : (HttpStatusCode?)status, exception.StatusCode);
+        Assert.Equal(isTransient, exception.IsTransient);
+        Assert.IsAssignableFrom<PdfSigningException>(exception);
+    }
+
+    /// <summary>
     ///     Proves that a valid token reports its time, authority, policy, and passing checks.
     /// </summary>
     [Fact]
@@ -155,6 +448,8 @@ public class PdfHttpTimestampClientTests
         Assert.Equal(time, check.Time);
         Assert.Equal(TestCertificates.Tsa.Thumbprint, check.Authority!.Thumbprint);
         Assert.Equal(TestTimestampAuthority.PolicyOid, check.PolicyOid);
+        Assert.Equal(TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), check.ImprintAlgorithmOid);
+        Assert.False(string.IsNullOrEmpty(check.SerialNumber));
     }
 
     /// <summary>
@@ -339,6 +634,17 @@ public class PdfHttpTimestampClientTests
         using var hash = IncrementalHash.CreateHash(name);
         hash.AppendData(data);
         return hash.GetHashAndReset();
+    }
+
+    /// <summary>
+    ///     A message handler that answers every request with a callback that also receives the cancellation token.
+    /// </summary>
+    /// <param name="answer">The callback.</param>
+    private sealed class TokenHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> answer) : HttpMessageHandler
+    {
+        /// <inheritdoc />
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            answer(request, cancellationToken);
     }
 
     /// <summary>

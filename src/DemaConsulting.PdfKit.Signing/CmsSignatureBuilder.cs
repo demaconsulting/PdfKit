@@ -120,20 +120,11 @@ internal static class CmsSignatureBuilder
         if (timestampClient is not null)
         {
             var signatureDigest = digestAlgorithm.Hash(signature);
-            var received = await timestampClient
-                .GetTimestampTokenAsync(signatureDigest, digestAlgorithm, cancellationToken)
-                .ConfigureAwait(false);
+
             // The token must be for the digest that was requested, with the requested algorithm: a token of another
             // algorithm (SHA-1 for example) has no digest to be compared with and is refused
-            var check = TimestampToken.Check(
-                received ?? [],
-                name => name == digestAlgorithm.ToHashAlgorithmName() ? signatureDigest : []);
-            if (!check.IsDecoded || !check.IsImprintValid || !check.IsSignatureValid)
-            {
-                throw new PdfSigningException(
-                    "The time-stamping authority returned a token that is malformed, does not cover the signature with the requested digest algorithm, or does not verify.");
-            }
-
+            var check = await RequestTimestampAsync(
+                timestampClient, signatureDigest, digestAlgorithm, "the signature", cancellationToken).ConfigureAwait(false);
             token = check.Encoded;
             timestampTime = check.Time;
         }
@@ -150,6 +141,69 @@ internal static class CmsSignatureBuilder
         }
 
         return new CmsSignature(encoded, timestampTime);
+    }
+
+    /// <summary>
+    ///     Requests a timestamp token from an authority and checks it against the digest that was requested.
+    /// </summary>
+    /// <remarks>
+    ///     Every failure of the authority is raised as a <see cref="PdfTimestampException"/> with the cause as its inner
+    ///     exception, so that a caller handles one type; cancellation through <paramref name="cancellationToken"/> is
+    ///     the exception, because it is the caller's own request.
+    /// </remarks>
+    /// <param name="client">The authority.</param>
+    /// <param name="digest">The digest to timestamp.</param>
+    /// <param name="digestAlgorithm">The algorithm that produced <paramref name="digest"/>.</param>
+    /// <param name="subject">What the token must cover, for the message ("the signature" or "the document").</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns>The checked token, which is decoded, covers the digest, and verifies.</returns>
+    /// <exception cref="PdfTimestampException">Thrown when the authority fails or the token is unusable.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
+    public static async Task<TimestampTokenCheck> RequestTimestampAsync(
+        IPdfTimestampClient client,
+        byte[] digest,
+        PdfDigestAlgorithm digestAlgorithm,
+        string subject,
+        CancellationToken cancellationToken)
+    {
+        byte[]? received;
+        try
+        {
+            received = await client.GetTimestampTokenAsync(digest, digestAlgorithm, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PdfTimestampException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // A timeout of the client or its HTTP stack is not a cancellation by the caller
+            throw new PdfTimestampException("The request to the time-stamping authority timed out: " + ex.Message, ex)
+            {
+                Kind = PdfTimestampFailureKind.TimedOut,
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new PdfTimestampException("The time-stamping authority failed: " + ex.Message, ex)
+            {
+                Kind = ex is HttpRequestException ? PdfTimestampFailureKind.Unreachable : PdfTimestampFailureKind.Other,
+            };
+        }
+
+        var check = TimestampToken.Check(
+            received ?? [],
+            name => name == digestAlgorithm.ToHashAlgorithmName() ? digest : []);
+        if (!check.IsDecoded || !check.IsImprintValid || !check.IsSignatureValid || check.Time is null)
+        {
+            throw new PdfTimestampException(
+                $"The time-stamping authority returned a token that is malformed, does not cover {subject} with the requested digest algorithm, or does not verify.")
+            {
+                Kind = PdfTimestampFailureKind.InvalidToken,
+            };
+        }
+
+        return check;
     }
 
     /// <summary>

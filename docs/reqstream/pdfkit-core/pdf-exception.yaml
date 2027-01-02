@@ -104,7 +104,10 @@ sections:
               Consumers that map PdfKit failures onto their own error contract need codes that do not change with the
               wording of messages: the reason a document could not be opened (an unsupported security handler, a
               missing password, a damaged cross-reference table) must be distinguishable without parsing text, and the
-              catalog must be well formed and free of duplicates so that matching on a code is unambiguous.
+              catalog must be well formed and free of duplicates so that matching on a code is unambiguous. The catalog
+              includes the codes of the signing library (signing.failed and its subtype's signing.timestamp-failed,
+              and the signature.* issue codes, among them signature.incomplete-coverage and
+              signature.inconsistent-timestamp).
             tests:
               - PdfException_Code_DefaultPerTypeAndOverridable_ReportsCode
               - PdfException_SchemeAndFeature_Given_Reported

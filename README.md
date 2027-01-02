@@ -75,7 +75,8 @@ The diagram below shows how an application calls the libraries and how a user or
   (such as showing the title), page layout, and page mode, as typed values that never throw for damaged files (see
   [inspecting a document][link-guide-inspecting])
 - 🔏 **Signing**: PAdES signatures, timestamps, certification, and external key stores
-- ✔️ **Verification**: Check each signature, its certificate chain, and later changes
+- ✔️ **Verification**: Check each signature, its certificate chain (against roots you supply, offline unless you opt
+  in to online revocation), later changes, and a checked/not-checked summary
 - 🗄️ **PDF/A**: Write PDF/A-3 documents and check files against the PDF/A level they claim or one you name (PDF/A-1,
   PDF/A-2, PDF/A-3, and PDF/A-4 including 4e and 4f; a claim of a part that is not checked is reported, never passed
   silently), also with `pdfkit check-pdfa --level`

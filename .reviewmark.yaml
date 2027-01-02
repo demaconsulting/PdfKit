@@ -2821,6 +2821,8 @@ reviews:
       - "docs/design/pdfkit-signing/pdf-signing-types.md"                   # unit design
       - "docs/verification/pdfkit-signing/pdf-signing-types.md"             # unit verification
       - "src/DemaConsulting.PdfKit.Signing/PdfSigningException.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfTimestampException.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfTimestampFailureKind.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfCertificationLevel.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfFieldLock.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfFieldLockAction.cs"           # unit source
@@ -2859,7 +2861,12 @@ reviews:
       - "src/DemaConsulting.PdfKit.Signing/PdfTimestampInfo.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfChainValidation.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfSignatureIssue.cs"            # unit source
-      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfSignatureVerifierTests.cs"  # unit tests
+      - "src/DemaConsulting.PdfKit.Signing/VerificationChainPolicy.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfRevocationMode.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfCheckResult.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfVerificationCheckKind.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfVerificationCheck.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfSignatureVerifierTests*.cs"  # unit tests
 
   # PdfKitCore-StructureWriting Review (one per subsystem)
   - id: PdfKitCore-StructureWriting

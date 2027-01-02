@@ -15,7 +15,9 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         <see cref="IPdfSigner"/>; its <see cref="IPdfSigner.SignHashAsync"/> is awaited, so a remote call never
 ///         blocks a thread. A signature timestamp comes from an <see cref="IPdfTimestampClient"/>, for example
 ///         <see cref="PdfHttpTimestampClient"/>, and <see cref="PdfDocumentSigner"/> can also add a document timestamp
-///         (<see cref="PdfDocumentTimestampOptions"/>). Failures are reported as <see cref="PdfSigningException"/>. Write the
+///         (<see cref="PdfDocumentTimestampOptions"/>). Failures are reported as <see cref="PdfSigningException"/>, and
+///         a failure of the time-stamping authority (unreachable, timed out, an HTTP status, a rejection) as its subtype
+///         <see cref="PdfTimestampException"/>, so one handler for the base catches every seal failure. Write the
 ///         document's custom properties (information entries and XMP properties) before signing: what was written before is
 ///         covered by the signature, and a property written after signing is a later revision that the signature does not
 ///         cover.
@@ -33,6 +35,21 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         <see cref="PdfSignatureInfo.Modifications"/> tell what followed). It does not say whose key it was either:
 ///         supply trust roots in <see cref="PdfVerificationOptions"/> and read
 ///         <see cref="PdfSignatureInfo.IsTrusted"/> to check the signer.
+///     </para>
+///     <para>
+///         <b>Trust and the network.</b> Verification is offline by default: <see cref="PdfVerificationOptions.TrustedRoots"/>
+///         (with <see cref="PdfVerificationOptions.IntermediateCertificates"/>) trusts only the roots you give it and
+///         trusts only the roots you give it and never downloads a certificate, and
+///         <see cref="PdfVerificationOptions.RevocationMode"/>
+///         (<see cref="PdfRevocationMode"/>) is <see cref="PdfRevocationMode.None"/> unless you choose otherwise; only
+///         <see cref="PdfRevocationMode.Online"/> can reach the network, for the chains of time-stamping authorities as
+///         well (a <see cref="PdfVerificationOptions.TimestampChainPolicy"/> you give is locked the same way). A chain
+///         policy you give without a revocation mode is used as given and can go online. Revocation that cannot be
+///         determined fails
+///         closed unless <see cref="PdfVerificationOptions.AcceptUnknownRevocation"/> is set. Each signature lists what
+///         was checked, not checked, or inconclusive in <see cref="PdfSignatureInfo.Checks"/>
+///         (<see cref="PdfVerificationCheck"/>, <see cref="PdfCheckResult"/>), and
+///         <see cref="PdfVerificationOptions.RequireWholeFileCoverage"/> requires that nothing follows the last signature.
 ///     </para>
 ///     <para>
 ///         <b>How do I...?</b> Start from these members; each page has the details.
@@ -80,7 +97,8 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         <item>
 ///             <description>
 ///                 Verify: <see cref="PdfSignatureVerifier.Verify(ReadOnlyMemory{byte}, PdfVerificationOptions)"/>; trust
-///                 roots go in <see cref="PdfVerificationOptions.ChainPolicy"/>, and the findings are in
+///                 roots go in <see cref="PdfVerificationOptions.TrustedRoots"/> (offline) or
+///                 <see cref="PdfVerificationOptions.ChainPolicy"/>, and the findings are in
 ///                 <see cref="PdfSignatureInfo"/> and <see cref="PdfSignatureIssue"/>.
 ///             </description>
 ///         </item>
@@ -107,7 +125,7 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         </item>
 ///         <item>
 ///             <description>
-///                 Handle failures: signing throws <see cref="PdfSigningException"/>; verification returns
+///                 Handle failures: signing throws <see cref="PdfSigningException"/> (<see cref="PdfTimestampException"/> for the time-stamping authority); verification returns
 ///                 <see cref="PdfSignatureIssue"/> items, each with a stable code from <see cref="PdfErrorCodes"/>.
 ///             </description>
 ///         </item>

@@ -17,6 +17,8 @@ namespace DemaConsulting.PdfKit.Signing;
 /// <param name="Certificates">The certificates embedded in the token.</param>
 /// <param name="Encoded">The token in DER form (normalized), or the input when not decoded.</param>
 /// <param name="IsImprintWeak">Whether the token's message imprint uses the weak SHA-1 hash.</param>
+/// <param name="ImprintAlgorithmOid">The object identifier of the imprint's hash algorithm, or null when not decoded.</param>
+/// <param name="SerialNumber">The token's serial number in hexadecimal, or null when not decoded.</param>
 internal sealed record TimestampTokenCheck(
     bool IsDecoded,
     DateTimeOffset? Time,
@@ -26,7 +28,9 @@ internal sealed record TimestampTokenCheck(
     string? PolicyOid,
     IReadOnlyList<X509Certificate2> Certificates,
     byte[] Encoded,
-    bool IsImprintWeak = false);
+    bool IsImprintWeak = false,
+    string? ImprintAlgorithmOid = null,
+    string? SerialNumber = null);
 
 /// <summary>
 ///     Decodes and checks RFC 3161 timestamp tokens for the signer (before embedding a token) and the verifier
@@ -107,10 +111,13 @@ internal static class TimestampToken
         var imprint = info.GetMessageHash();
         var cms = decoded.AsSignedCms();
         var certificates = cms.Certificates.Cast<X509Certificate2>().ToList().AsReadOnly();
+        var imprintOid = info.HashAlgorithmId.Value;
+        var serial = Convert.ToHexString(info.GetSerialNumber().Span);
         if (!PdfDigestAlgorithms.TryGetHashAlgorithmName(info.HashAlgorithmId.Value, out var hashName))
         {
             return new TimestampTokenCheck(
-                true, info.Timestamp, false, false, null, info.PolicyId.Value, certificates, cms.Encode());
+                true, info.Timestamp, false, false, null, info.PolicyId.Value, certificates, cms.Encode(),
+                ImprintAlgorithmOid: imprintOid, SerialNumber: serial);
         }
 
         var isImprintValid = imprint.Span.SequenceEqual(digestOf(hashName));
@@ -148,7 +155,9 @@ internal static class TimestampToken
             info.PolicyId.Value,
             certificates,
             cms.Encode(),
-            hashName == HashAlgorithmName.SHA1);
+            hashName == HashAlgorithmName.SHA1,
+            imprintOid,
+            serial);
     }
 
     /// <summary>

@@ -1,7 +1,9 @@
+using System.Net;
+
 namespace DemaConsulting.PdfKit.Signing.Tests;
 
 /// <summary>
-///     Unit tests for the PdfSigningTypes unit: the signing exception, the certification levels, and the field lock.
+///     Unit tests for the PdfSigningTypes unit: the signing and timestamp exceptions, the certification levels, and the field lock.
 /// </summary>
 /// <remarks>
 ///     The types have no collaborators other than the PdfKitCore exception base class, so they are tested directly.
@@ -126,6 +128,60 @@ public class PdfSigningTypesTests
         Assert.Equal("no space", withMessage.Message);
         Assert.Equal("signer failed", withCause.Message);
         Assert.Same(cause, withCause.InnerException);
+        Assert.Equal(PdfErrorCodes.SigningFailed, withDefault.Code);
+    }
+
+    /// <summary>
+    ///     Proves that the timestamp exception is a signing exception (so existing handlers for the base still catch
+    ///     it) with its own code, a kind, an HTTP status, and a transience that follows the kind and the status.
+    /// </summary>
+    [Fact]
+    public void PdfTimestampException_Constructors_KindStatusTransientAndCode()
+    {
+        // Arrange: a cause and one exception of every constructor and kind
+        var cause = new HttpRequestException("connection refused");
+        var withDefault = new PdfTimestampException();
+        var withMessage = new PdfTimestampException("down");
+        var withCause = new PdfTimestampException("unreachable", cause) { Kind = PdfTimestampFailureKind.Unreachable };
+        var byKind = Enum.GetValues<PdfTimestampFailureKind>()
+            .ToDictionary(kind => kind, kind => new PdfTimestampException("m") { Kind = kind }.IsTransient);
+
+        // Act: catch it through the base types
+        PdfSigningException? caughtAsSigning = null;
+        try
+        {
+            throw withCause;
+        }
+        catch (PdfSigningException ex)
+        {
+            caughtAsSigning = ex;
+        }
+
+        // Assert: the hierarchy, the code, the defaults, the cause, and the transience of each kind
+        Assert.Same(withCause, caughtAsSigning);
+        Assert.IsAssignableFrom<PdfException>(withDefault);
+        Assert.Equal("signing.timestamp-failed", withDefault.Code);
+        Assert.Equal(PdfErrorCodes.SigningTimestampFailed, withCause.Code);
+        Assert.False(string.IsNullOrEmpty(withDefault.Message));
+        Assert.Equal("down", withMessage.Message);
+        Assert.Equal(PdfTimestampFailureKind.Other, withMessage.Kind);
+        Assert.Null(withMessage.StatusCode);
+        Assert.Same(cause, withCause.InnerException);
+        Assert.True(byKind[PdfTimestampFailureKind.Unreachable]);
+        Assert.True(byKind[PdfTimestampFailureKind.TimedOut]);
+        Assert.False(byKind[PdfTimestampFailureKind.Other]);
+        Assert.False(byKind[PdfTimestampFailureKind.Rejected]);
+        Assert.False(byKind[PdfTimestampFailureKind.ResponseTooLarge]);
+        Assert.False(byKind[PdfTimestampFailureKind.InvalidToken]);
+        Assert.False(byKind[PdfTimestampFailureKind.HttpStatus]);
+
+        // An HTTP status is transient only for the statuses that a repeated request can fix
+        Assert.All(
+            new[] { HttpStatusCode.RequestTimeout, HttpStatusCode.TooManyRequests, HttpStatusCode.InternalServerError, HttpStatusCode.BadGateway, HttpStatusCode.ServiceUnavailable, HttpStatusCode.GatewayTimeout },
+            status => Assert.True(new PdfTimestampException("m") { Kind = PdfTimestampFailureKind.HttpStatus, StatusCode = status }.IsTransient));
+        Assert.All(
+            new[] { HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized, HttpStatusCode.NotFound },
+            status => Assert.False(new PdfTimestampException("m") { Kind = PdfTimestampFailureKind.HttpStatus, StatusCode = status }.IsTransient));
     }
 
     /// <summary>
@@ -154,6 +210,10 @@ public class PdfSigningTypesTests
         Assert.Equal(PdfIssueSeverity.Error, new PdfSignatureIssue(PdfSignatureIssueKind.DigestMismatch, "m").Severity);
         Assert.Equal(PdfIssueSeverity.Warning, new PdfSignatureIssue(PdfSignatureIssueKind.WeakAlgorithm, "m").Severity);
         Assert.Equal(PdfIssueSeverity.Warning, new PdfSignatureIssue(PdfSignatureIssueKind.UntrustedCertificate, "m").Severity);
+        Assert.Equal(PdfIssueSeverity.Warning, new PdfSignatureIssue(PdfSignatureIssueKind.InconsistentTimestamp, "m").Severity);
+        Assert.Equal(PdfIssueSeverity.Error, new PdfSignatureIssue(PdfSignatureIssueKind.IncompleteCoverage, "m").Severity);
+        Assert.Equal("signature.incomplete-coverage", new PdfSignatureIssue(PdfSignatureIssueKind.IncompleteCoverage, "m").Code);
+        Assert.Equal("signature.inconsistent-timestamp", new PdfSignatureIssue(PdfSignatureIssueKind.InconsistentTimestamp, "m").Code);
         Assert.Equal(PdfErrorCodes.IssueOther, new PdfSignatureIssue((PdfSignatureIssueKind)999, "m").Code);
     }
 }

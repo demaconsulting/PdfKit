@@ -60,6 +60,21 @@ field, before the signer is called. This scenario is tested by
 reports the authority's time and the field name; a 1-byte reservation is refused. This scenario is tested by
 `PdfDocumentSigner_AddDocumentTimestampAsync_TokenChecked`.
 
+**PdfDocumentSigner_SignAsync_TimestampTimeout_NotReportedAsCancellation** (error path): an authority that fails with a
+cancellation exception while the caller did not cancel is reported as a timestamp exception of kind timed out (which a
+handler for the signing exception catches); when the caller cancels, the call ends as a cancellation. This scenario is
+tested by `PdfDocumentSigner_SignAsync_TimestampTimeout_NotReportedAsCancellation`.
+
+**PdfDocumentSigner_SignAsync_SignerTimeout_NotReportedAsCancellation** (error path): a signer that fails with a
+cancellation exception while the caller did not cancel is reported as a signing exception with the timeout as its
+cause; a call with a canceled token ends as a cancellation. This scenario is tested by
+`PdfDocumentSigner_SignAsync_SignerTimeout_NotReportedAsCancellation`.
+
+**PdfDocumentSigner_AddDocumentTimestampAsync_AuthorityFails_RaisesTimestampException** (error path): an authority that
+cannot be reached gives a timestamp exception of kind unreachable with the transport exception as its cause, caught as
+a signing exception. This scenario is tested by
+`PdfDocumentSigner_AddDocumentTimestampAsync_AuthorityFails_RaisesTimestampException`.
+
 **PdfDocumentSigner_SignAsync_OutputNotAtStart_Throws** (error path): a seekable stream that already holds bytes is
 refused for signing and for adding a document timestamp, before the signer is called and without writing. This scenario
 is tested by `PdfDocumentSigner_SignAsync_OutputNotAtStart_Throws`.

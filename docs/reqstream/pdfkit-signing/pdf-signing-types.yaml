@@ -3,7 +3,7 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfSigningTypes unit of the PdfKitSigning system: the public types shared by the
-#   signing and verification units (the signing exception, the certification levels, and the field lock)
+#   signing and verification units (the signing and timestamp exceptions, the certification levels, and the field lock)
 
 sections:
   - title: PdfKitSigning Requirements
@@ -60,3 +60,14 @@ sections:
             tests:
               - PdfSigningException_Constructors_MessageAndCause
               - PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity
+
+          - id: PdfKitSigning-PdfSigningTypes-TimestampException
+            title: >-
+              The PdfSigningTypes unit shall define the timestamp exception as a signing exception (and so a PdfKit
+              exception) with its own stable code, the kind of failure, the HTTP status when there is one, and whether
+              the failure is transient, so that a handler for the signing exception catches it.
+            justification: |
+              Callers separate the failure of a time-stamping authority from signer and document failures and decide
+              whether to retry, while every existing handler for the signing exception keeps working.
+            tests:
+              - PdfTimestampException_Constructors_KindStatusTransientAndCode

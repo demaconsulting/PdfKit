@@ -49,9 +49,15 @@ internal sealed class TestTimestampAuthority : IPdfTimestampClient
     public TestTimestampFault Fault { get; init; }
 
     /// <summary>
-    ///     Gets or sets the time the authority certifies.
+    ///     Gets the certificate that signs the tokens, or null for the shared test TSA certificate.
     /// </summary>
-    public DateTimeOffset Time { get; init; } = new(2026, 3, 4, 5, 6, 7, TimeSpan.Zero);
+    public X509Certificate2? Authority { get; init; }
+
+    /// <summary>
+    ///     Gets or sets the time the authority certifies; by default the time the authority was created, to the second,
+    ///     so that a timestamp is never earlier than the signature it is made for.
+    /// </summary>
+    public DateTimeOffset Time { get; init; } = TruncatedNow();
 
     /// <inheritdoc />
     public int EstimatedTokenSize { get; init; } = 4096;
@@ -84,13 +90,23 @@ internal sealed class TestTimestampAuthority : IPdfTimestampClient
         }
 
         var imprint = Fault == TestTimestampFault.WrongImprint ? new byte[hash.Length] : hash.ToArray();
-        var token = CreateToken(imprint, HashOid(digestAlgorithm), null, Time, paddingSize: PaddingSize);
+        var token = CreateToken(imprint, HashOid(digestAlgorithm), null, Time, paddingSize: PaddingSize, authority: Authority);
         if (Fault == TestTimestampFault.TamperedSignature)
         {
             token[^5] ^= 0x01;
         }
 
         return token;
+    }
+
+    /// <summary>
+    ///     Gets the current time truncated to the second.
+    /// </summary>
+    /// <returns>The time.</returns>
+    private static DateTimeOffset TruncatedNow()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
     }
 
     /// <summary>
