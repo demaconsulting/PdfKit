@@ -71,7 +71,13 @@ public partial class PdfSignatureVerifierTests
         Assert.Contains(signature.Issues, issue => issue.Kind == PdfSignatureIssueKind.UntrustedCertificate);
         Assert.Equal(0, fixture.Guard.Connections);
 
-        // Positive control: a caller policy that allows downloads fetches the intermediate from the guard
+        // Positive control (not where the platform does not fetch from certificate addresses, as on macOS): a caller
+        // policy that allows downloads fetches the intermediate from the guard
+        if (OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
         var downloading = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
         downloading.CustomTrustStore.Add(fixture.Root);
         var control = PdfSignatureVerifier.Verify(pdf, new PdfVerificationOptions { ChainPolicy = downloading });
@@ -177,7 +183,8 @@ public partial class PdfSignatureVerifierTests
     [Fact]
     public async Task PdfSignatureVerifier_Verify_RevocationModeOnline_FetchesCrl_GoodAndRevoked()
     {
-        // Arrange: one hierarchy whose CRLs list nothing, and another whose CRL lists the leaf as revoked
+        // Arrange: macOS does not fetch CRLs from the addresses in the certificates (so there is no positive control)
+        Assert.SkipWhen(OperatingSystem.IsMacOS(), "The platform does not fetch CRLs from certificate addresses on macOS.");
         using var good = new OfflineTrustFixture();
         good.ServeRevocationLists();
         using var revoked = new OfflineTrustFixture();
@@ -282,6 +289,13 @@ public partial class PdfSignatureVerifierTests
         Assert.False(Assert.Single(offline.Signatures).IsTrusted);
         Assert.Equal(0, connectionsAfterOffline);
         Assert.Equal(PdfRevocationMode.Online, online.RevocationMode);
+
+        // The online policy reaches the guard only where the platform fetches from certificate addresses (not on macOS)
+        if (OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
         Assert.True(Assert.Single(online.Signatures).IsTrusted);
         Assert.True(fixture.Guard.Connections >= 1, "The guard did not see the online policy's fetch.");
     }
@@ -480,8 +494,8 @@ public partial class PdfSignatureVerifierTests
     [Fact]
     public async Task PdfSignatureVerifier_Verify_LegacyPolicies_WithoutMode_TimestampChainGoesOnline()
     {
-        // Arrange: a signer policy that checks nothing (so only the authority chain can touch), and a default timestamp
-        // policy without the intermediate, which the authority certificate's issuer address serves
+        // Arrange: macOS does not fetch certificates or CRLs from the addresses in the certificates (no positive control)
+        Assert.SkipWhen(OperatingSystem.IsMacOS(), "The platform does not fetch from certificate addresses on macOS.");
         using var fixture = new OfflineTrustFixture();
         fixture.ServeIssuer();
         fixture.ServeRevocationLists();
